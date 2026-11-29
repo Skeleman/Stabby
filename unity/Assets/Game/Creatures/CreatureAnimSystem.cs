@@ -123,7 +123,7 @@ namespace Stabby.Game
         float carry, slack;
         int skipped, capacity, partCapacity;
         public int Trims;
-        const int SegCap = 64, PartCap = 32, OutCap = 4 * SegCap;
+        const int SegCap = CreatureBody.SegmentCap, PartCap = CreatureBody.PartCap, OutCap = 4 * SegCap;
 
         public void OnCreate(ref SystemState state)
         {
