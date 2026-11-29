@@ -681,7 +681,7 @@ namespace Stabby.World
             return n;
         }
 
-        static float Hold(Span<float> hs, Span<float> ha, Span<float> hm, Span<float> hp, int n, float h, float s, float top)
+        static float Hold(ReadOnlySpan<float> hs, ReadOnlySpan<float> ha, ReadOnlySpan<float> hm, ReadOnlySpan<float> hp, int n, float h, float s, float top)
         {
             int lo = 0, hi = n;
             while (lo < hi)
