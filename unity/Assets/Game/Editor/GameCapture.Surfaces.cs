@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator SurfacesTour(Camera cam, string dir)
         {
             for (var c = CliffStripesTour(cam, dir, 9f, "surfaces-cliff-"); c.MoveNext();) yield return c.Current;
-            for (var b = BoulderTour(cam, dir); b.MoveNext();) yield return b.Current;
+            for (var b = BoulderTour(cam, dir, true); b.MoveNext();) yield return b.Current;
             for (int k = 0; k < 2; k++)
             {
                 string name = k == 0 ? "surfaces-beach-mid" : "surfaces-beach-close";
