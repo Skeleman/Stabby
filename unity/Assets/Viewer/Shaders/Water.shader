@@ -87,7 +87,7 @@ Shader "Stabby/Water"
             static const float2 SwGroupDir = float2(0.8, 0.6), SwWarpA = float2(0.6, 0.8), SwWarpB = float2(-0.8, 0.6);
             static const float SwGroupDepth = 0.3, SwGroupL = 260, SwGroupSpeed = 4, SwWarpGain = 0.25, SwWarpAL = 3100, SwWarpBL = 2700, SwPeak = 3.3 * 1.3, SwWayMip = 5, SwWayFloor = 0.002;
             static const float SwStart = 12, SwFull = 4, SwRef = 8, SwBreaking = 0.39, SwSharp = 2.5, SwEase = 0.125, SwShoreSlope = 0.05, SwG = 9.81, SwShoreFade = 0.3, SwPeakShare = 0.5;
-            static const float WakeTilt = 0.18, WakeCrest = 0.12;
+            static const float WakeTilt = 0.25, WakeCrest = 0.45;
             static const float SeaSnap = 2, SwellPxLo = 0.75, SwellPxHi = 2.5, CrestShare = 0.06, CrestPxLo = 1, CrestPxHi = 3;
             static const float2x2 Spin = float2x2(-0.737, -0.675, 0.675, -0.737);
             static const int ChopOctaves = 4;
@@ -449,7 +449,7 @@ Shader "Stabby/Water"
                         float churn = smoothstep(0.3, -0.8, x) * 0.3 * Noise(p * 2.1 + float2(t * 0.25, -t * 0.2)).x;
                         float wet = smoothstep(0.02, 0.2, sub) * (1 - smoothstep(stand, stand + 0.8, sub));
                         hh = wet * (arm + churn) * fade * saturate(back / (rad + 0.3)) * rsqrt(1 + 0.15 * back)
-                            * 0.02 * lerp(a2.z, b2.z, f) * saturate(s * 0.8) * saturate(1.5 - fp * 3 / lam);
+                            * 0.04 * lerp(a2.z, b2.z, f) * saturate(s * 0.8) * saturate(1.5 - fp * 3 / lam);
                     }
                     hs += wgt * hh;
                     ws += wgt;
@@ -498,7 +498,7 @@ Shader "Stabby/Water"
                                 float bowA = (ah - 0.55 * rad) / (0.7 * rad + 0.1), bowB = bs / (1.1 * rad + 0.1);
                                 float bow = exp(-bowA * bowA - bowB * bowB);
                                 float sideA = ah / (1.2 * rad + 0.1), sideB = (bs - 1.15 * rad) / (0.5 * rad + 0.1);
-                                hh += (bow - 0.4 * exp(-sideA * sideA - sideB * sideB)) * 0.015 * gn.y * min(s, 3) * saturate(1.5 - fp / (0.7 * rad + 0.1));
+                                hh += (bow - 0.4 * exp(-sideA * sideA - sideB * sideB)) * 0.025 * gn.y * min(s, 3) * saturate(1.5 - fp / (0.7 * rad + 0.1));
                             }
                             hk += hh * wet;
                         }
@@ -797,7 +797,7 @@ Shader "Stabby/Water"
                     refl = lerp(skyR, hit.rgb, hit.a);
                 }
                 c = lerp(c, refl, fres);
-                c += (l.color * 0.2 + sky * 0.3) * (WakeCrest * smoothstep(0.01, 0.08, wk.z));
+                c += (l.color * 0.2 + sky * 0.3) * (WakeCrest * smoothstep(0.005, 0.06, wk.z));
                 c = lerp(c, refl, slick * 0.2 * (1 - ndv));
                 float3 hv = l.direction + v;
                 float3 h = hv * rsqrt(max(dot(hv, hv), 1e-6));

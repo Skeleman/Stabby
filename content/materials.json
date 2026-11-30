@@ -17,7 +17,7 @@
     "fadePixels": 4, "fullPixels": 12, "ringAmplitude": 1.2, "vAmplitude": 1, "normalStrength": 2,
     "refSpeedMps": 1.6, "refSizeM": 1.2, "speedExponent": 0.5, "sizeExponent": 0.5, "maxGain": 3, "speedSmoothS": 0.25,
     "trailLifeS": 2.5, "trailSpacingM": 0.25, "trailPoints": 24, "trailLengthM": 8, "creatureMinGain": 2,
-    "idleAmplitudeM": 0.02, "idleWidthM": 0.45, "idleWavelengthM": 1.4, "idleReachM": 4, "idlePeriodS": 2.6
+    "idleAmplitudeM": 0.03, "idleWidthM": 0.45, "idleWavelengthM": 1.4, "idleReachM": 4, "idlePeriodS": 2.6
   },
   "liquids": [
     {
