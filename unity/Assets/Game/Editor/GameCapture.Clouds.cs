@@ -45,7 +45,7 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator DeckView(Camera cam, string dir, List<string> lines, string name)
         {
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
-            float deck = 1200f, top = float.MinValue;
+            float deck = Shader.GetGlobalVectorArray("_StabbySheetShape") is { Length: > 1 } shapes && shapes[1].x > 0 ? shapes[1].x : 1200f, top = float.MinValue;
             var peak = Vector3.zero;
             for (float x = 0; x <= 24000f; x += 300f)
                 for (float z = 0; z <= 24000f; z += 300f)

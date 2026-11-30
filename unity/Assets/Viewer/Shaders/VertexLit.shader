@@ -70,7 +70,7 @@ Shader "Stabby/VertexLit"
                 o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)i.stitch.w & 8192u) != 0 ? 1 : 0);
                 float dk = lerp(i.dark.x, i.dark.y, t);
                 o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, sw < -3 ? saturate(-sw - 3) : sw < -1 ? saturate(-sw - 1) : 0, sw < -3 ? 1 : 0);
-                o.fog = float4(StabbyFogColor(p.positionWS), StabbyFogFactor(p.positionCS.z, p.positionWS));
+                o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
                 return o;
             }
 
@@ -329,7 +329,7 @@ Shader "Stabby/VertexLit"
                 float sky = saturate(i.sky.x);
                 float3 c = (LookColor(m.albedo, 1) * (sky * (l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + ambient) + LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap)) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
                 [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
-                return half4(MixFogColor(c, i.fog.rgb * sky, i.fog.w), 1);
+                return half4(MixFogColor(StabbyDeckMix(c, float3(xv.x, h, xv.y), sky), i.fog.rgb * sky, i.fog.w), 1);
             }
             ENDHLSL
         }

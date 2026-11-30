@@ -414,7 +414,7 @@ Shader "Stabby/Water"
                 c += l.color * (glint * 3 * detail + pow(saturate(dot(n, h3)), 120) * 0.3) * (1 - white);
                 c += lg.spec * 0.3 * (1 - white);
                 float alpha = saturate(lerp(0.9, 1, white)) * edge * lerp(0.35, 1, gap) * lerp(0.6, 1, spill) * L7.y * smoothstep(-CurtainDrown, 0, wl);
-                return half4(StabbyMixFog(c, i.positionWS, i.fog), alpha);
+                return half4(StabbyMixFog(StabbyDeckMix(c, i.positionWS, 1), i.positionWS, i.fog), alpha);
             }
 
             StructuredBuffer<float4> _StabbyWakes;
@@ -561,7 +561,7 @@ Shader "Stabby/Water"
                 o.positionCS = cs;
                 o.positionWS = wp;
                 o.color = i.color;
-                o.fog = StabbyFogFactor(cs.z, wp);
+                o.fog = ComputeFogFactor(cs.z);
                 o.screen = ComputeScreenPos(cs);
                 o.chan = float4(i.chan, i.reach.xy);
                 o.along = i.reach.z;
@@ -909,7 +909,7 @@ Shader "Stabby/Water"
                 if (river && i.fall.y > 0 && L3.w >= 0) alpha *= smoothstep(0, PoolShore, depth);
                 if (i.curt.x < 0.001) alpha *= 1 - saturate(i.curt.w);
                 float clear = dot(trans, 1.0 / 3) * (1 - fres) * (1 - foam * 0.7) * (1 - opacity) * (1 - film);
-                return half4(lerp(StabbyMixFog(c, i.positionWS, i.fog), c, clear), alpha);
+                return half4(lerp(StabbyMixFog(StabbyDeckMix(c, i.positionWS, 1), i.positionWS, i.fog), c, clear), alpha);
             }
 
             half4 frag(Varyings i) : SV_Target

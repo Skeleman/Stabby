@@ -111,7 +111,7 @@ Shader "Stabby/Object"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
-                o.pof = float4(i.positionOS.xyz, StabbyFogFactor(p.positionCS.z, p.positionWS));
+                o.pof = float4(i.positionOS.xyz, ComputeFogFactor(p.positionCS.z));
                 float4x4 m = UNITY_MATRIX_M;
                 float3 scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
                 bool isLog = _BaseColor.a > 0.5 && _BaseColor.a < 1.5;
@@ -792,7 +792,7 @@ Shader "Stabby/Object"
                 [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, float3(0.2126, 0.7152, 0.0722));
                 float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(bounce, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;
                 float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * ao + emberGlow;
-                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.pof.w), 1);
+                return half4(MixFogColor(StabbyDeckMix(c, i.positionWS, sky), unity_FogColor.rgb * sky, i.pof.w), 1);
             }
             ENDHLSL
         }

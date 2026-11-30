@@ -166,7 +166,7 @@ Shader "Stabby/Creature"
                 float4x4 m = UNITY_MATRIX_M;
                 #endif
                 float3 scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
-                o.local = float4(i.positionOS.xyz * scale, StabbyFogFactor(o.positionCS.z, o.positionWS));
+                o.local = float4(i.positionOS.xyz * scale, ComputeFogFactor(o.positionCS.z));
                 o.tone = i.tone;
                 o.origin = m._m03_m13_m23;
                 return o;
@@ -246,7 +246,7 @@ Shader "Stabby/Creature"
                 float rim = eye ? 0 : pow(1 - saturate(dot(n, v)), 4) * 0.25 * saturate(dot(-v, l.direction) + 0.3);
                 float3 c = LookColor(albedo, 1) * (l.color * (wrap + rim) * l.shadowAttenuation + (ambient + LocalLights(wp, n, i.positionCS)) * ao);
                 c += eye ? l.color * l.shadowAttenuation * 0.6 * pow(saturate(dot(n, normalize(l.direction + v))), 120) + ambient * 0.05 * pow(1 - saturate(dot(n, v)), 2) : LookSheen(n, v, l.direction, l.color * l.shadowAttenuation, tmRough) * ao * 0.5;
-                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.local.w), 1);
+                return half4(MixFogColor(StabbyDeckMix(c, i.positionWS, sky), unity_FogColor.rgb * sky, i.local.w), 1);
             }
             ENDHLSL
         }
