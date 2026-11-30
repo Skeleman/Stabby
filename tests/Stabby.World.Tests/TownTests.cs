@@ -34,11 +34,12 @@ public class TownTests
                 if (m.Def != house) continue;
                 seen++;
                 float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
-                float side = -p.Uz * (m.X - p.X) + p.Ux * (m.Z - p.Z);
-                float toward = -(-p.Uz * fx + p.Ux * fz) * Math.Sign(side);
-                Assert.True(toward > 0.9f, $"house at {m.X:F0},{m.Z:F0} faces {fx:F2},{fz:F2}, lane {p.Ux:F2},{p.Uz:F2}");
+                float gap = p.LaneGap(m.X, m.Z, out float qx, out float qz);
+                float toward = (fx * (qx - m.X) + fz * (qz - m.Z)) / Math.Max(gap, 1e-3f);
+                Assert.True(toward > 0.9f, $"house at {m.X:F0},{m.Z:F0} faces {fx:F2},{fz:F2}, lane point {qx:F0},{qz:F0}");
             }
         Assert.True(seen > 0, "no house placed");
+        Assert.Contains(field.TownPlans(), p => !p.StraightLanes());
     }
 
     [Fact]
