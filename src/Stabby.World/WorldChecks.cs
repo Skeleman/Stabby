@@ -1000,6 +1000,11 @@ namespace Stabby.World
                 if (!channel) { e.Add(at + " spans no river or dry bed"); return; }
                 if (!across) { e.Add(at + " runs along the flow"); return; }
                 int mid = (a + b) / 2;
+                for (int f = 0; f < 2; f++)
+                {
+                    float fy = f == 0 ? edits[a].Ay : edits[b].By, sink = (f == 0 ? detail.HeightAt(ax, az) : detail.HeightAt(bx, bz)) - fy, fr = f == 0 ? edits[a].R : edits[b].R;
+                    if (sink < 0 || sink > Features.ArchSink * fr + 0.01f) { e.Add($"{at} has a foot sunk {sink:F1} m for radius {fr:F1}"); return; }
+                }
                 if (edits[a].R < Features.ArchFootMin * edits[mid].R || edits[b].R < Features.ArchFootMin * edits[mid].R) { e.Add(at + " has feet no heavier than its crown"); return; }
                 float crown = Math.Max(edits[mid].Ay, edits[mid].By), rise = (crown - Math.Max(detail.HeightAt(ax, az), detail.HeightAt(bx, bz))) / (len * cm);
                 if (rise > Features.ArchRiseMax) { e.Add($"{at} rises {rise:F2} of its span"); return; }

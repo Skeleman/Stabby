@@ -524,7 +524,7 @@ namespace Stabby.World
                     float mx = bx + ux * 0.5f * span, mz = bz + uz * 0.5f * span, fx = bx + ux * span, fz = bz + uz * span;
                     if (Math.Min(bx, fx) < x0 || Math.Min(bz, fz) < z0 || Math.Max(bx, fx) >= x0 + sx || Math.Max(bz, fz) >= z0 + sz) continue;
                     float qw = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + ux))), qy = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
-                    if (!Accept(d, mx, mz, size, qw, qy, out var s, built: built, shared: shared)) continue;
+                    if (!Accept(d, mx, mz, size, qw, qy, out var s, built: built, shared: shared) || (!shared && OnDiscovery(s))) continue;
                     s.Variant = variant;
                     s.Id = ObjectIds.Make(chunk, d, ordinal++);
                     list.Add(s);
@@ -546,7 +546,7 @@ namespace Stabby.World
         {
             if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz) return;
             float qw = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + ux))), qy = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
-            if (!Accept(h, x, z, size, qw, qy, out var s, built: built, shared: shared)) return;
+            if (!Accept(h, x, z, size, qw, qy, out var s, built: built, shared: shared) || (!shared && OnDiscovery(s))) return;
             s.Variant = (int)(Rng.Mix(chainKey ^ ((ulong)(cap + 1) * 0xD1B54A32D192ED03UL)) % (ulong)lib.Objects[h].Variants);
             s.Id = ObjectIds.Make(chunk, h, heads++);
             list.Add(s);
