@@ -368,7 +368,9 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
             float a2 = smoothstep(hm - 0.1, hm + 0.1, 0.55 * dens) * smoothstep(0.2, 0.5, sn2) * ws2 / (ws2 + wa);
             float r2 = abs(e2) * 2.6 / (max(sn2, 0.2) * (ws2 + wa)), tc2 = saturate(r2);
             float k2 = a2 * (1 - tc2 * tc2 * (3 - 2 * tc2));
-            float kb = floor(b + 0.5), eb = b - kb + 0.05 * gate.x + 0.04 * fwt * weather.x + 0.015 * mn.x;
+            float kb = floor(b + 0.5);
+            float bw = 0.11 * OrgNoise2(pw * (1.0 / 2.9) + kb * float2(17.3, 5.9)).x + 0.035 * OrgNoise2(pw * (1.0 / 1.2) + kb * float2(3.1, 23.7) + 41.3).x;
+            float eb = b - kb + bw + 0.05 * gate.x + 0.07 * fwt * weather.x + 0.04 * mn.x;
             int ic = (int)kb ^ (sd * 5 + 2);
             float hr0 = OrgHash(int3(ic, 11, 107));
             float tp = sa * (1.0 / 7) + hr0 * 4.1, jp = floor(tp), fq = tp - jp;
@@ -382,8 +384,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
             float sj = e1, tj2 = tc1, aj = a1, sj2 = sn1, rj = r1;
             if (k2 > k1) { nj = float3(d2.x, 0, d2.y); sj = e2; tj2 = tc2; aj = a2; sj2 = sn2; rj = r2; }
             if (k3 > max(k1, k2)) { nj = float3(0, 1, 0); sj = eb; tj2 = tc3; aj = a3; sj2 = nl; rj = r3; }
-            float hl = saturate(1 - 0.2 * rj);
-            seam = fcr * (0.8 * max(k1, max(k2, k3)) + 0.25 * wx * aj * hl * hl);
+            float hl = saturate(1 - 0.12 * rj);
+            seam = fcr * (0.8 * max(k1, max(k2, k3)) + 0.4 * wx * aj * hl * hl);
             o.grad += stone * fcr * 0.5 * aj * 6 * tj2 * (1 - tj2) * (sj < 0 ? -1 : 1) * (nj - n * dot(n, nj)) / max(sj2, 0.2);
         }
         float pit = smoothstep(0.1, 0.6, -bump.x * ra.w - 0.25 * fwt * weather.x);
