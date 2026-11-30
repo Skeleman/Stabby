@@ -13,7 +13,7 @@ src/Stabby.World/LightBudget.cs -> LightBudgetTests
 src/Stabby.World/Detail.cs src/Stabby.World/FoliageDefs.cs -> DetailTests|ObjectRegionTests|LightBudgetTests|ObjectTests|CreatureTests|CarvedMeshTests|LintTests
 src/Stabby.World/FMath.cs -> MathTests|WorldTests
 src/Stabby.World/Scenarios.cs content/scenarios/* -> ScenarioTests
-src/Stabby.World/Sketch.cs src/Stabby.World/Mesa*.cs src/Stabby.World/Volcano*.cs src/Stabby.World/Climate.cs src/Stabby.World/Biomes.cs content/biomes.json content/schemas/biomes.schema.json content/schemas/sketch.schema.json -> WorldTests|ObjectTests|ChunkTests|ScenarioTests|ContentParityTests
+src/Stabby.World/Sketch.cs src/Stabby.World/Mesa*.cs src/Stabby.World/Volcano*.cs src/Stabby.World/Climate.cs src/Stabby.World/Biomes.cs content/biomes.json content/schemas/biomes.schema.json content/schemas/sketch.schema.json -> WorldTests|ObjectTests|ChunkTests|ScenarioTests|ContentParityTests|CoatContrastTests
 src/Stabby.World/Materials.cs src/Stabby.World/TintChecks.cs content/materials.json content/schemas/materials.schema.json -> WorldTests|ObjectTests|CaveTests|ContentParityTests
 src/Stabby.Content/* tests/Stabby.World.Tests/Legacy/* -> ContentParityTests|WorldTests|ObjectTests|CreatureTests|SkyTests|CaveTests|ScenarioTests
 tests/Stabby.World.Tests/TestWorlds.cs -> RoadTests|DiscoveryTests|InnTests|TownTests|ObjectRegionTests|ObjectTests|StructureTests|WorldTests|TestWorldsTests|MineTests|DungeonLinkTests|CarvedMeshTests|CreatureTests

@@ -1968,6 +1968,45 @@ namespace Stabby.World
         public const float CliffSlope = 1.1f, FootSlope = 0.35f, FootWalkM = 24f;
         public const int CliffFeet = 160;
 
+        public const float CoatContrastMin = 12f;
+
+        public static void CheckCoatContrast(GeneratedWorld w, IReadOnlyList<BiomeDef> defs, List<string> e)
+        {
+            if (w.Biome == null || w.BiomeIds == null || defs == null) return;
+            int n = w.Config.Size, nb = w.BiomeIds.Length;
+            var table = Relief.KindTable(w.BiomeIds);
+            var lab = new double[nb][];
+            for (int b = 0; b < nb; b++)
+                foreach (var d in defs)
+                    if (d.Id == w.BiomeIds[b]) lab[b] = Lab(d.Color);
+            var seen = new bool[nb * nb];
+            void Pair(int a, int b)
+            {
+                if (b < 0 || table[a] == table[b] || seen[a * nb + b] || lab[a] == null || lab[b] == null) return;
+                seen[a * nb + b] = seen[b * nb + a] = true;
+                double dl = lab[a][0] - lab[b][0], da = lab[a][1] - lab[b][1], db = lab[a][2] - lab[b][2];
+                double de = Math.Sqrt(dl * dl + da * da + db * db);
+                if (de < CoatContrastMin) e.Add($"coat contrast {w.BiomeIds[a]}/{w.BiomeIds[b]} dE {de:F1} < {CoatContrastMin}");
+            }
+            for (int y = 0; y < n - 1; y++)
+                for (int x = 0; x < n - 1; x++)
+                {
+                    int b = w.Biome[y * n + x];
+                    if (b < 0) continue;
+                    Pair(b, w.Biome[y * n + x + 1]);
+                    Pair(b, w.Biome[(y + 1) * n + x]);
+                }
+        }
+
+        public static double[] Lab(uint rgb)
+        {
+            double L(uint c) { double v = c / 255.0; return v <= 0.04045 ? v / 12.92 : FMath.Pow((v + 0.055) / 1.055, 2.4); }
+            double r = L((rgb >> 16) & 255), g = L((rgb >> 8) & 255), bl = L(rgb & 255);
+            double F(double t) => t > 0.008856 ? FMath.Pow(t, 1.0 / 3.0) : 7.787 * t + 16.0 / 116.0;
+            double fx = F((0.4124 * r + 0.3576 * g + 0.1805 * bl) / 0.95047), fy = F(0.2126 * r + 0.7152 * g + 0.0722 * bl), fz = F((0.0193 * r + 0.1192 * g + 0.9505 * bl) / 1.08883);
+            return new[] { 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz) };
+        }
+
         public const float ReliefContrastMin = 1.3f;
 
         static void CheckReliefContrast(GeneratedWorld w, TerrainDetail detail, List<string> e)

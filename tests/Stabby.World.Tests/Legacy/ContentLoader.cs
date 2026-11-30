@@ -155,6 +155,7 @@ public static class ContentLoader
         public float CoatPatchWavelengthM { get; set; }
         public RockEntry? Rock { get; set; }
         public CoatsEntry? Coats { get; set; }
+        public List<ToneEntry> Tones { get; set; } = new();
     }
 
     sealed class RockEntry
@@ -175,6 +176,13 @@ public static class ContentLoader
         public CoatEntry? Soil { get; set; }
         public CoatEntry? Sand { get; set; }
         public CoatEntry? Snow { get; set; }
+    }
+
+    sealed class ToneEntry
+    {
+        public string Biome { get; set; } = "";
+        public string Tone { get; set; } = "";
+        public float Mottle { get; set; }
     }
 
     sealed class CoatEntry
@@ -362,6 +370,8 @@ public static class ContentLoader
                 Parallax = c.Parallax, AlbedoVar = c.AlbedoVar ?? float.NaN, Roughness = c.Roughness ?? float.NaN,
             };
         }
+        foreach (var t in e.Tones)
+            d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle });
         return d;
     }
 

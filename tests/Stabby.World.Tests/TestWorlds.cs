@@ -6,7 +6,7 @@ namespace Stabby.World.Tests;
 static class TestWorlds
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
+    public static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
     public static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
     static readonly CaveLibrary Caves = ContentLoader.LoadCaves(Root);
