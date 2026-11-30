@@ -45,7 +45,21 @@ namespace Stabby.Game.Editor
             int playerWakes = WakeCount(view);
             Shot(cam, null, "warmup");
             Shot(cam, dir, "wakes-player");
+            var turnTo = -along * 0.5f - side * 0.866f;
+            float yawTurn = math.degrees(math.atan2(turnTo.x, turnTo.y));
+            for (int k = 0; k < 70; k++)
+            {
+                PlayerControls.Yaw = Mathf.LerpAngle(yaw, yawTurn, math.saturate(k / 50f));
+                yield return null;
+            }
+            int turnWakes = WakeCount(view);
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "wakes-turn");
             PlayerControls.ScriptMove = float2.zero;
+            PlayerControls.Pitch = 38f;
+            for (int k = 0; k < 240; k++) yield return null;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "wakes-idle");
 
             GameStatus.HoldCamera = true;
             PlaceServerPlayers(server, (Vector2)(spot + along * 45f));
@@ -79,7 +93,7 @@ namespace Stabby.Game.Editor
             PlayerControls.Scripted = false;
 
             var sky = DayNightSystem.Shown;
-            GameStatus.Lines["~wakes"] = $"wakes: shallow water at {spot.x:F0},{spot.y:F0} depth {depth:F2} m (lake level {level:F1}), creature bed depth {level - bed:F2} m, emitters {playerWakes} with the player wading, {creatureWakes} with the deer, pinned hour {sky.Hour:F2} moon {sky.Phase:F2}";
+            GameStatus.Lines["~wakes"] = $"wakes: shallow water at {spot.x:F0},{spot.y:F0} depth {depth:F2} m (lake level {level:F1}), creature bed depth {level - bed:F2} m, emitters {playerWakes} with the player wading, {turnWakes} turning, {creatureWakes} with the deer, pinned hour {sky.Hour:F2} moon {sky.Phase:F2}";
         }
 
         static int WakeCount(Unity.Entities.World view) => view.GetExistingSystemManaged<WakePresenterSystem>()?.Count ?? -1;

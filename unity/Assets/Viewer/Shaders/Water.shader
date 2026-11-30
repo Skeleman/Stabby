@@ -416,54 +416,88 @@ Shader "Stabby/Water"
             }
 
             StructuredBuffer<float4> _StabbyWakes;
+            StructuredBuffer<float4> _StabbyWakePoints;
             int _StabbyWakeCount;
+            float4 _StabbyWakeIdle, _StabbyWakeTrail;
+
+            float WakeTrail(float2 p, float surfaceY, float t, float fp, float stand, float rad, int start, int count, float now)
+            {
+                float h = 0, life = max(_StabbyWakeTrail.y, 0.1);
+                for (int j = 0; j < count; j++)
+                {
+                    int q = 3 * (start + j);
+                    float4 q0 = _StabbyWakePoints[q], q1 = _StabbyWakePoints[q + 1];
+                    float2 rel = p - q0.xz;
+                    float ah = dot(rel, q1.xy), gap = ah > 0 ? q1.w : q1.z;
+                    float hat = gap > 1e-4 ? saturate(1 - abs(ah) / gap) : 0;
+                    float sub = surfaceY - q0.y;
+                    [branch] if (hat > 0 && sub > 0.02)
+                    {
+                        float4 q2 = _StabbyWakePoints[q + 2];
+                        float s = q2.y, bs = abs(dot(rel, float2(q1.y, -q1.x)));
+                        float u = max(now - q2.x - ah, 0), age = max(q0.w - ah / max(s, 0.3), 0);
+                        float lam = clamp(6.283 * s * s / 9.81, 0.3, 2.2), kw = 6.283 / lam;
+                        float spread = lerp(0.62, 0.36, saturate(s * 0.5));
+                        float da = bs - rad * 0.9 - u * spread;
+                        float fade = saturate(1 - age / life);
+                        float decay = fade * fade * saturate(u / (rad + 0.2));
+                        float along = q2.x + ah;
+                        float wob = Noise(float2(bs, along) * 0.7).x;
+                        float arm = exp(-(da * da) / (lam * lam * 0.6)) * cos(kw * (da * 1.3 - along * 0.45) - t * 0.6 + wob * 1.2);
+                        float inside = smoothstep(0.3, -0.6 * lam, da);
+                        float trans = inside * cos(kw * along - t * 0.4 + wob * 2) * 0.07 * (0.6 + 0.4 * wob);
+                        float wet = smoothstep(0.02, 0.2, sub) * (1 - smoothstep(stand, stand + 0.8, sub));
+                        h += hat * wet * (arm + trans) * decay * 0.11 * q2.z * saturate(s * 1.2) * saturate(1.5 - fp * 3 / lam);
+                    }
+                }
+                return h;
+            }
 
             float WakeAt(float2 p, float surfaceY, float t, float pace, float fp, float bend)
             {
                 float h = 0;
+                float4 idle = _StabbyWakeIdle;
+                float period = max(_StabbyWakeTrail.x, 0.1);
                 for (int k = 0; k < _StabbyWakeCount; k++)
                 {
-                    float4 a = _StabbyWakes[3 * k], m = _StabbyWakes[3 * k + 1], gn = _StabbyWakes[3 * k + 2];
-                    float rad = a.w, sub = surfaceY - a.y;
-                    float s = length(m.xy), trail = 2 + 4 * min(s, 4);
-                    float2 rel = p - a.xz;
-                    float r2 = dot(rel, rel), reach = rad * 3 + trail * 1.5 + 1.5;
-                    [branch] if (m.w > 0 && sub > 0.02 && r2 < reach * reach)
+                    float4 a = _StabbyWakes[5 * k], m = _StabbyWakes[5 * k + 1], gn = _StabbyWakes[5 * k + 2], bd = _StabbyWakes[5 * k + 3];
+                    float2 off = p - bd.xy;
+                    [branch] if (m.w > 0 && dot(off, off) < bd.z * bd.z)
                     {
-                        float wet = m.w * smoothstep(0.02, 0.2, sub) * (1 - smoothstep(m.z, m.z + 0.8, sub));
-                        float r = sqrt(r2);
-                        float still = 1 - 0.7 * saturate(s * 0.8);
-                        float rings = 0;
-                        for (int n = 0; n < 3; n++)
+                        float4 tr = _StabbyWakes[5 * k + 4];
+                        float rad = a.w, sub = surfaceY - a.y;
+                        float s = length(m.xy);
+                        float2 rel = p - a.xz;
+                        float r2 = dot(rel, rel), reach = rad * 3 + idle.w + 2 * idle.y + 1;
+                        float hk = 0;
+                        [branch] if (sub > 0.02 && r2 < reach * reach)
                         {
-                            float age = frac(t / 1.7 + n / 3.0 + k * 0.618);
-                            float rr = rad + age * 2.6 * pace;
-                            float wd = 0.08 + 0.12 * age;
-                            float d = (r - rr) / wd;
-                            rings += exp(-d * d) * sin(d * 2.4) * (1 - age) * (1 - age);
+                            float wet = smoothstep(0.02, 0.2, sub) * (1 - smoothstep(m.z, m.z + 0.8, sub));
+                            float r = sqrt(r2);
+                            float still = 1 - 0.8 * saturate(s * 0.8);
+                            float rings = 0;
+                            for (int n = 0; n < 3; n++)
+                            {
+                                float age = frac(t / period + n / 3.0 + k * 0.618);
+                                float rr = rad + age * idle.w * pace;
+                                float wd = idle.y * (0.5 + age);
+                                float d = r - rr, e = d / wd;
+                                rings += exp(-e * e) * sin(6.283 * d / idle.z) * (1 - age) * (1 - age) * smoothstep(0, 0.15, age);
+                            }
+                            float hh = rings * idle.x * gn.x * still * saturate(1.5 - fp * 2 / idle.z);
+                            [branch] if (s > 0.08)
+                            {
+                                float2 dir = m.xy / s, side = float2(dir.y, -dir.x);
+                                float ah = dot(rel, dir), bs = abs(dot(rel, side));
+                                float bowA = (ah - 0.55 * rad) / (0.7 * rad + 0.1), bowB = bs / (1.1 * rad + 0.1);
+                                float bow = exp(-bowA * bowA - bowB * bowB);
+                                float sideA = ah / (1.2 * rad + 0.1), sideB = (bs - 1.15 * rad) / (0.35 * rad + 0.08);
+                                hh += (bow - 0.6 * exp(-sideA * sideA - sideB * sideB)) * 0.13 * gn.y * min(s, 3) * saturate(1.5 - fp / (0.7 * rad + 0.1));
+                            }
+                            hk += hh * wet;
                         }
-                        float hk = rings * 0.07 * gn.x * still * saturate(1.5 - fp * 5);
-                        [branch] if (s > 0.08)
-                        {
-                            float2 dir = m.xy / s, side = float2(dir.y, -dir.x);
-                            float ah = dot(rel, dir), bs = abs(dot(rel, side));
-                            float lam = clamp(6.283 * s * s / 9.81, 0.3, 2.2) * (0.6 + 0.4 * pace);
-                            float kw = 6.283 / lam;
-                            float bowA = (ah - 0.55 * rad) / (0.7 * rad + 0.1), bowB = bs / (1.1 * rad + 0.1);
-                            float bow = exp(-bowA * bowA - bowB * bowB);
-                            float sideA = ah / (1.2 * rad + 0.1), sideB = (bs - 1.15 * rad) / (0.35 * rad + 0.08);
-                            hk += (bow - 0.6 * exp(-sideA * sideA - sideB * sideB)) * 0.13 * gn.y * min(s, 3) * saturate(1.5 - fp / (0.7 * rad + 0.1));
-                            float u = max(-ah + 0.4 * rad, 0);
-                            float spread = lerp(0.62, 0.36, saturate(s * 0.5));
-                            float da = bs - rad * 0.9 - u * spread;
-                            float decay = exp(-u / trail) * saturate(u / (rad + 0.2));
-                            float wob = Noise(float2(bs, u) * 0.7 + k * 3.1).x;
-                            float arm = exp(-(da * da) / (lam * lam * 0.6)) * cos(kw * (da * 1.3 + u * 0.45) - t * 0.6 + wob * 1.2);
-                            float inside = smoothstep(0.3, -0.6 * lam, da);
-                            float trans = inside * cos(kw * u - t * 0.4 + wob * 2) * 0.25 * (0.7 + 0.3 * wob);
-                            hk += (arm + trans) * decay * 0.11 * gn.y * saturate(s * 1.2) * saturate(1.5 - fp * 3 / lam);
-                        }
-                        h += hk * wet * lerp(1, gn.z, bend);
+                        hk += WakeTrail(p, surfaceY, t, fp, m.z, rad, (int)tr.x, (int)tr.y, bd.w);
+                        h += hk * m.w * lerp(1, gn.z, bend);
                     }
                 }
                 return h;
