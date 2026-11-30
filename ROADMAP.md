@@ -215,22 +215,22 @@ One visual identity (Zach): every shader follows the same look budget, with shar
   that read as raked. Make them much shallower and irregular: varied bed
   thickness, broken and fading runs, no continuous stripes; remove if that
   still reads as stripes.
-- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: in progress (lanes pt-water, pt-cracks).
+- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: in progress (pt-cracks round 1 pushed, partings open; pt-house-light diagnosed, before shots taken; both paused until 2 AM, one lane at a time).
   - Camera: drop the low pitch clamp (now -15..70) so he can look up; much shorter boom (now 14 m); try a first-person mode. Done 11-29 (1d6f38b1): pitch -80..80, boom 5.5 m, first person on V or right stick press.
   - Clouds read smudged; want finer detail (fold into the cloud types entry).
   - Rock and cliff scratch marks (TmCrag streaks) read drawn on; subtler, wider, less linear. Done 11-29 (206c4519): warped, broken, wider streaks; swash and shore sand softened too.
-  - Joint cracks on cliffs and boulders (Zach, after 206c4519) still look arbitrarily placed, not organic. They should follow bedding and joint sets, cluster, branch and taper, and sit where rock would break (edges, steep faces), not as an even noise net.
-  - Shadows jitter: 2048 map over 1024 m, 4 cascades; the sun already steps every 0.1 s. Try a bigger map or shorter distance and stable cascade snapping before slowing the sun.
-  - Beach swash lines (TmSwash) too strong; the shore-to-inland sand change is stark because the noise differs; shore sand needs more normal noise.
+  - Joint cracks on cliffs and boulders (Zach, after 206c4519) still look arbitrarily placed, not organic. They should follow bedding and joint sets, cluster, branch and taper, and sit where rock would break (edges, steep faces), not as an even noise net. Round 1 on b/pt-cracks (5431f0bd): regional joint sets, vertical joints organic; bedding partings still straight. Separate: `mn` dash flecks (TerrainMaterials.hlsl ~306) read as streaks.
+  - Shadows jitter: 2048 map over 1024 m, 4 cascades; the sun already steps every 0.1 s. Try a bigger map or shorter distance and stable cascade snapping before slowing the sun. Done 11-29 (1990ab1b): 4096 shadow map, sun quantised to 0.25 deg.
+  - Beach swash lines (TmSwash) too strong; the shore-to-inland sand change is stark because the noise differs; shore sand needs more normal noise. Done 11-29 (206c4519).
   - Player capsule is URP/Lit with the scene's fixed flat ambient, so it glows at night; give it the shared ambient, CaveDark and local lights (or the creature shader). Done 11-29 (1d6f38b1): player uses the Creature material; a dev-only player light (L) helps judge dark scenes.
   - Labyrinth entrance: water appears from nothing, runs uphill into the mouth and sloshes back and forth. Done 11-29 (6769bb64): drift follows the flow frame; a check fails any brook running back into its cave mouth. Open: a 0.27 m lip outside seed 3's mouth.
   - Arch: one uniform tube radius gives smooth, constant low-frequency shape that reads sculpted; likely too tall (rise 0.45-0.7 of span) so it looks narrow and flat topped. Wants rock-like irregularity and lower proportions. Done 11-29 (6769bb64): rise 0.25-0.4, tapered radii, sway, sag and lumps, feet sunk into the rims (checked).
   - Tor on a mountain top hangs over the edge: not intended (TorSite has no slope or edge check). Done 11-29 (6769bb64): the tor footprint must sit whole on ground, checked.
-  - Wakes: the trail is rebuilt each frame from the current heading, so it swings round when the character turns; leave a world-space trail instead. Idle rings too sharp; gentler and wider.
+  - Wakes: the trail is rebuilt each frame from the current heading, so it swings round when the character turns; leave a world-space trail instead. Idle rings too sharp; gentler and wider. Done 11-29 (1990ab1b): world-space trail, soft crest bands without refraction streaks, creature trails 8 m, gentler idle rings.
   - Two bridges side by side over one river: add a minimum spacing between bridges. Done 11-29 (6769bb64): bridges at least 150 m apart on one river, checked; wall chains also keep off discovery sites.
   - Biomes look alike: today they change ground coat, plants and objects, towns and liquid tint, plus biome-gated landforms (tors, hoodoos, mesas, dunes); they do not shape the heightfield. Wants stronger differences.
   - Houses look uniform: one gable thatch style, small size range, same weathering spots. Wants varied floorplans, window and door placement from the existing kit parts, more building types and styles, and town layouts beyond one straight lane.
-  - Sunlight leaks through house seams (one-sided casters, abutting thin boxes); needs sealed casters or interior occlusion.
+  - Sunlight leaks through house seams (one-sided casters, abutting thin boxes); needs sealed casters or interior occlusion. Cause: shadow normal bias opens gaps between butted kit boxes; fix planned: Cull Off and no normal bias in the shadow pass for structure pieces (pt-house-light).
   - Debug player light (dev builds only) so caves can be inspected while they stay dark in play. Done 11-29 (1d6f38b1): L key.
 - Combat: not defined yet, waits until the other two take shape. | later
 
