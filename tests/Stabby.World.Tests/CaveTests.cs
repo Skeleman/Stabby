@@ -276,7 +276,7 @@ public class CaveTests
             var streams = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
             graphs += s.Graphs.Count(g => !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g));
             var e = new List<string>();
-            WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, streams, null, e);
+            WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, streams, null, e, s.Detail);
             Assert.True(e.Count == 0, string.Join("; ", e));
             foreach (var x in streams)
             {
@@ -322,13 +322,18 @@ public class CaveTests
         var back = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
         var end = s.Graphs[x.Graph].Nodes[x.Nodes[x.Nodes.Length - 1]];
         float ux = end.X - x.Points[last - 2 * st], uz = end.Z - x.Points[last - 2 * st + 2], ul = MathF.Sqrt(ux * ux + uz * uz);
-        back.Points[last - st] = end.X + 0.2f * ux / ul;
-        back.Points[last - st + 2] = end.Z + 0.2f * uz / ul;
-        back.Points[last] = end.X + 0.6f * ux / ul;
-        back.Points[last + 2] = end.Z + 0.6f * uz / ul;
+        back.Points[last - st] = end.X + 0.6f * ux / ul;
+        back.Points[last - st + 2] = end.Z + 0.6f * uz / ul;
+        back.Points[last] = end.X + 0.2f * ux / ul;
+        back.Points[last + 2] = end.Z + 0.2f * uz / ul;
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { back }, null, e);
         Assert.Contains(e, m => m.Contains("runs back into its cave mouth"));
+        var sunk = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
+        sunk.Points[last + 1] -= 1f;
+        e.Clear();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { sunk }, null, e, s.Detail);
+        Assert.Contains(e, m => m.Contains("lip outside its cave mouth"));
     }
 
     [Fact]
