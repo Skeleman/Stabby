@@ -721,6 +721,13 @@ namespace Stabby.World
             if (w.Sketch != null)
                 foreach (var v in w.Sketch.Volcanoes)
                     if (Volcanoes.SegmentGap(v.X, v.Z, x0, z0, x1, z1) < v.Rc + RoadHalfM) return "enters a volcano crater";
+            if (w.Sketch != null)
+                foreach (var m in w.Sketch.Moraines)
+                    for (int k = 0; k < m.Kettles.Count; k += 4)
+                    {
+                        float g = Glacial.WaterShare * m.Kettles[k + 2] + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM;
+                        if (PointSegment2(m.Kettles[k], m.Kettles[k + 1], x0, z0, x1, z1) < g * g) return "floods in a kettle";
+                    }
             if (siteCells != null)
             {
                 last = -1;

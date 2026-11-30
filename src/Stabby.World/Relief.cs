@@ -17,7 +17,7 @@ namespace Stabby.World
         public static readonly float[] AmpScale = { 0.55f, 0.7f, 1f, 1f, 0.35f, 1f };
         public const float BlendM = 200f, ReachFrac = 0.75f;
         public const float SwellM = 85f, SwellFrac = 0.7f;
-        public const float HummockM = 14f, HummockMaxM = 1f, HummockFrac = 0.5f;
+        public const float HummockM = 20f, HummockMaxM = 1f, HummockFrac = 0.5f;
         public const float RuggedM = 60f, RuggedFrac = 0.4f, RuggedMaxM = 6f;
         public const float TerraceM = 5f, TerraceWarpM = 45f, TerraceRiser = 0.6f, TerraceFrac = 0.5f;
         const uint SaltSwell = 0x51E11u, SaltHummock = 0x4B33Du, SaltRugged = 0x2C6A7u, SaltTerrace = 0x7E44Bu;
@@ -144,7 +144,7 @@ namespace Stabby.World
             }
         }
 
-        static float Ridge(float n) => (float)Math.Sqrt(n * n + 0.01f);
+        static float Ridge(float n) => (float)Math.Sqrt(n * n + 0.04f);
 
         static float Clamp1(float v) => Math.Max(-1f, Math.Min(1f, v));
     }
