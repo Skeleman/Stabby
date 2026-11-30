@@ -1997,13 +1997,12 @@ namespace Stabby.World
         public const float CliffSlope = 1.1f, FootSlope = 0.35f, FootWalkM = 24f;
         public const int CliffFeet = 160;
 
-        public const float CoatContrastMin = 12f;
+        public const float CoatContrastMin = 13.5f;
 
         public static void CheckCoatContrast(GeneratedWorld w, IReadOnlyList<BiomeDef> defs, List<string> e)
         {
             if (w.Biome == null || w.BiomeIds == null || defs == null) return;
             int n = w.Config.Size, nb = w.BiomeIds.Length;
-            var table = Relief.KindTable(w.BiomeIds);
             var lab = new double[nb][];
             for (int b = 0; b < nb; b++)
                 foreach (var d in defs)
@@ -2011,7 +2010,7 @@ namespace Stabby.World
             var seen = new bool[nb * nb];
             void Pair(int a, int b)
             {
-                if (b < 0 || table[a] == table[b] || seen[a * nb + b] || lab[a] == null || lab[b] == null) return;
+                if (b < 0 || a == b || seen[a * nb + b] || lab[a] == null || lab[b] == null) return;
                 seen[a * nb + b] = seen[b * nb + a] = true;
                 double dl = lab[a][0] - lab[b][0], da = lab[a][1] - lab[b][1], db = lab[a][2] - lab[b][2];
                 double de = Math.Sqrt(dl * dl + da * da + db * db);
