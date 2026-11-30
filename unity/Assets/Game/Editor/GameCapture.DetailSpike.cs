@@ -37,6 +37,12 @@ namespace Stabby.Game.Editor
             string tag = "base";
             var grass = lib.Foliage.Grass;
             var line = new string[1];
+            if (variantOnly == "grass")
+            {
+                for (var g = GrassBench(cam, dir, grass, recs, line); g.MoveNext();) yield return null;
+                foreach (var r in recs) r.Dispose();
+                yield break;
+            }
             for (int v = 0; v < 3; v++)
             {
                 string name = v == 0 ? "meadow" : v == 1 ? "forest" : "canyon";
@@ -89,6 +95,101 @@ namespace Stabby.Game.Editor
             string blades = GrassViewSystem.Counts();
             yield return null;
             into[0] = $"{label} {SpikeH}p {ms[1]:F2} ms ({ms[0]:F2}-{ms[2]:F2}), gfx {recs[0].LastValue >> 20} MB, sys {recs[1].LastValue >> 20} MB, {blades}";
+        }
+
+        static System.Collections.IEnumerator GrassBench(Camera cam, string dir, GrassDef grass, List<ProfilerRecorder> recs, string[] line)
+        {
+            for (int k = -2; k < 8; k++)
+            {
+                bool aimed = k == -2 ? AimMeadow(cam) : k == -1 ? CloseUp(cam, 1) : AimGrass(cam, k);
+                if (!aimed) { GameStatus.Lines[$"~grass probe {k}"] = $"grass probe {k}: no view"; if (k >= 0) break; continue; }
+                for (var w = Settle(120); w.MoveNext();) yield return null;
+                Shot(cam, null, "warmup");
+                Shot(cam, null, "warmup");
+                var p = cam.transform.position;
+                int blades = BladeTotal();
+                GameStatus.Lines[$"~grass probe {k}"] = $"grass probe {(k == -2 ? "old meadow aim" : k == -1 ? "grass close-up" : "flat grass " + k)}: eye {p.x:F0},{p.y:F0},{p.z:F0}, {p.y - GroundHeight(p.x, p.z):F1} m above ground, coat tex {(Shader.GetGlobalTexture("_StabbyCoat") != null ? "set" : "missing")}, {GrassViewSystem.Counts()}";
+                if (k >= 0 && blades > 20000) break;
+            }
+            if (BladeTotal() == 0) { GameStatus.Lines["~grass bench"] = GameStatus.Failure = "grass bench: no view drew blades"; yield break; }
+            for (var w = Settle(120); w.MoveNext();) yield return null;
+            float perM2 = grass.PerM2, clump = grass.Clump;
+            string[] names = { "base", "2x", "clumps", "2x-clumps" };
+            for (int v = 0; v < names.Length; v++)
+            {
+                grass.PerM2 = v % 2 == 1 ? 2f * perM2 : perM2;
+                grass.Clump = v >= 2 ? 1f : 0f;
+                GrassViewSystem.Rescatter = true;
+                Shot(cam, null, "warmup");
+                GrassViewSystem.Rescatter = false;
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, $"grass-{names[v]}");
+                for (var m = SpikeMeasure(cam, recs, names[v], line); m.MoveNext();) yield return null;
+                GameStatus.Lines[$"~grass bench {v}"] = $"grass bench {line[0]}";
+            }
+            grass.PerM2 = perM2;
+            grass.Clump = clump;
+            GrassViewSystem.Rescatter = true;
+            Shot(cam, null, "warmup");
+            GrassViewSystem.Rescatter = false;
+        }
+
+        static int BladeTotal()
+        {
+            var s = GrassViewSystem.Counts();
+            const string at = "grass blades ";
+            if (!s.StartsWith(at)) return 0;
+            int e = s.IndexOf(' ', at.Length);
+            return int.TryParse(s.Substring(at.Length, e - at.Length), out int t) ? t : 0;
+        }
+
+        static bool AimGrass(Camera cam, int k)
+        {
+            foreach (var w in Unity.Entities.World.All)
+            {
+                var sys = w.GetExistingSystemManaged<ClientMapSystem>();
+                var map = sys?.Map;
+                var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
+                if (map == null || map.Biome == null || sys.Materials?.Surface == null || q.CalculateEntityCount() != 1) continue;
+                var ground = q.GetSingleton<Ground>();
+                int n = map.Config.Size;
+                float cm = map.Config.CellMeters;
+                var cands = new List<(float d, int i)>();
+                for (int z = 8; z < n - 8; z += 4)
+                    for (int x = 8; x < n - 8; x += 4)
+                    {
+                        int i = z * n + x;
+                        if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Biome[i] < 0 || map.Height[i] < 3 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
+                        if (Mathf.Abs(map.Height[i + 4] - map.Height[i - 4]) > 0.4f * cm || Mathf.Abs(map.Height[i + 4 * n] - map.Height[i - 4 * n]) > 0.4f * cm) continue;
+                        cands.Add(((new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude, i));
+                    }
+                cands.Sort((a, b) => a.d.CompareTo(b.d));
+                var picks = new List<Vector2>();
+                foreach (var c in cands)
+                {
+                    var p = new Vector2(c.i % n * cm, c.i / n * cm);
+                    bool near = false;
+                    foreach (var o in picks) near |= (o - p).sqrMagnitude < 150f * 150f;
+                    if (near) continue;
+                    picks.Add(p);
+                    if (picks.Count <= k) continue;
+                    float h0 = ground.HeightAt(p.x, p.y), bestRough = float.MaxValue;
+                    Vector2 dir = Vector2.right;
+                    for (int a = 0; a < 8; a++)
+                    {
+                        var d = new Vector2(Mathf.Cos(a * Mathf.PI / 4), Mathf.Sin(a * Mathf.PI / 4));
+                        float rough = 0;
+                        for (int r = 10; r <= 40; r += 10) rough = Mathf.Max(rough, Mathf.Abs(ground.HeightAt(p.x + d.x * r, p.y + d.y * r) - h0));
+                        if (rough < bestRough) { bestRough = rough; dir = d; }
+                    }
+                    var eye = new Vector3(p.x, h0 + 1.7f, p.y);
+                    cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(new Vector3(dir.x, -0.15f, dir.y)));
+                    GameStatus.Lines[$"~aim grass {k}"] = $"flat grass {k} at {p.x:F0},{h0:F0},{p.y:F0}, {Mathf.Sqrt(c.d):F0} m from the player, {bestRough:F1} m rise over 40 m, biome {map.BiomeIds[map.Biome[c.i]]}";
+                    return true;
+                }
+                return false;
+            }
+            return false;
         }
 
         static bool AimMeadow(Camera cam)
