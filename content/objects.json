@@ -182,7 +182,7 @@
       "id": "fir", "name": "Douglas fir", "kind": "animated", "material": "fir-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "conifer", "form": "tall", "solid": "on", "leafMaterial": "fir-needle" } ],
       "placement": { "biomes": ["temperate-rain", "boreal"], "perHectare": 14, "slopeMax": 0.6, "sizeMinM": 25, "sizeMaxM": 35, "clusterCount": 4, "clusterRadiusM": 16, "sink": 0.02,
-        "biomeDensity": [ { "biome": "boreal", "scale": 0.2 } ] }
+        "biomeDensity": [ { "biome": "boreal", "scale": 0.5 } ] }
     },
     {
       "id": "dry-stone-wall", "name": "Dry-stone wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,

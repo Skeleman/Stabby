@@ -48,6 +48,7 @@ namespace Stabby.World
         public static readonly string[] EndNames = { "auto", "torn", "sawn", "rooted", "snapped", "worn" };
         public const int FormAuto = 0, FormCanopy = 1, FormTall = 2;
         public static readonly string[] FormNames = { "auto", "canopy", "tall" };
+        public static readonly float[] FormSpread = { 1f, 0.4f, 0.3f };
 
         public string Id;
         public int Shape;
