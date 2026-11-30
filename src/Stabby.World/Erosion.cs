@@ -256,6 +256,7 @@ namespace Stabby.World
                         float gate = RillGate(src, i, n, cm);
                         if (gate <= 0) continue;
                         float mx = Rill(src, i, 1), my = Rill(src, i, n);
+                        if (mx > 0 && my > 0) continue; // a pit in both axes is a basin that lakes and cave mouths read, not a rill
                         h[i] = Math.Max(MinLandHeight, src[i] + 0.5f * gate * (Math.Abs(mx) > Math.Abs(my) ? mx : my));
                     }
                 });
