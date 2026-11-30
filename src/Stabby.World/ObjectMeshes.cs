@@ -388,55 +388,115 @@ namespace Stabby.World
         internal static ObjectMesh CliffSlab(ulong key, int levels)
         {
             var rng = new Rng(Rng.Mix(key ^ 0x3C6EF372FE94F82BUL));
-            bool buttress = rng.NextFloat() < 0.35f;
-            int planes = rng.Range(6, 11);
-            var pn = new float[planes * 4];
-            for (int k = 0; k < planes; k++)
+            var b = Builder.New();
+            bool buttress = rng.NextFloat() < 0.35f, chips = levels >= 2, fine = levels >= 3;
+            float top = buttress ? rng.Range(0.8f, 1f) : rng.Range(0.55f, 0.85f), lean = rng.Range(-0.12f, 0.12f);
+            var prof = new List<float>(12);
+            if (buttress)
             {
-                Unit(ref rng, out float x, out float y, out float z);
-                y *= 0.4f;
-                float l = (float)Math.Sqrt(x * x + y * y + z * z);
-                pn[k * 4] = x / l; pn[k * 4 + 1] = y / l; pn[k * 4 + 2] = z / l; pn[k * 4 + 3] = rng.Range(0.6f, 0.9f);
+                int cols = rng.Range(2, 4);
+                for (int c = 0; c < cols; c++)
+                {
+                    float w = rng.Range(0.8f, 1f) / cols, cx = (c + 0.5f) / cols - 0.5f, h = top * rng.Range(0.75f, 1f);
+                    float z0 = -1 + rng.Range(0f, 0.35f), z1 = 1 - rng.Range(0f, 0.5f), joint = z0 + (z1 - z0) * rng.Range(0.35f, 0.7f);
+                    float sh = rng.Range(0.3f, 0.5f), sl = rng.Range(0.3f, 0.5f), tilt = rng.Range(-0.08f, 0.08f);
+                    float s0 = rng.Range(0f, 0.3f), s1 = rng.Range(0.2f, 0.6f), sj = rng.Range(0f, 0.04f);
+                    for (int seg = 0; seg < 2; seg++)
+                    {
+                        float hs = h * (seg == 0 ? rng.Range(0.85f, 1f) : 1f), dx = rng.Range(-0.04f, 0.04f);
+                        prof.Clear();
+                        Pt(prof, -w, -CliffBury); Pt(prof, w, -CliffBury);
+                        if (chips) { Pt(prof, w, hs * 0.55f); Pt(prof, w * sh, hs); Pt(prof, -w * sl, hs * (1 - tilt)); Pt(prof, -w, hs * 0.5f); }
+                        else { Pt(prof, w, hs); Pt(prof, -w, hs * (1 - tilt)); }
+                        if (fine) Extrude(ref b, prof, cx + dx, seg == 0 ? z0 : joint, seg == 0 ? joint : z1, seg == 0 ? s0 : sj, seg == 0 ? sj : s1, lean);
+                        else if (seg == 0) Extrude(ref b, prof, cx + dx, z0, z1, s0, s1, lean);
+                    }
+                }
             }
-            float taper = buttress ? rng.Range(0.45f, 0.65f) : rng.Range(0.82f, 1f);
-            float top = buttress ? rng.Range(0.8f, 1f) : rng.Range(0.55f, 0.8f);
-            int ledges = rng.Range(2, 5);
-            float ledge = rng.Range(0.12f, 0.28f), phase = rng.NextFloat(), lean = rng.Range(-0.15f, 0.15f);
-            var b = Icosphere(levels);
+            else
+            {
+                int tiers = rng.Range(2, 5);
+                float z = -1;
+                for (int t = 0; t < tiers; t++)
+                {
+                    float z1 = t == tiers - 1 ? 1 : z + 2f / tiers * rng.Range(0.7f, 1.3f);
+                    float w = 0.5f * rng.Range(0.6f, 1f), h = top * (t == 0 ? 1 : rng.Range(0.5f, 1f)), cx = rng.Range(-0.15f, 0.15f);
+                    float cr = rng.Range(0.1f, 0.35f), cr2 = rng.Range(0.1f, 0.4f), cl = rng.Range(0.1f, 0.35f), cl2 = rng.Range(0.1f, 0.4f), tilt = rng.Range(-0.3f, 0.3f);
+                    float s0 = t == 0 ? rng.Range(0.2f, 0.6f) : rng.Range(0f, 0.05f), s1 = t == tiers - 1 ? rng.Range(0.3f, 0.8f) : rng.Range(0f, 0.05f);
+                    prof.Clear();
+                    Pt(prof, -w, -CliffBury); Pt(prof, w, -CliffBury);
+                    if (chips) { Pt(prof, w, h * (1 - cr)); Pt(prof, w * (1 - cr2), h); }
+                    if (fine) { Pt(prof, -w * (1 - cl2), h * (1 - tilt)); Pt(prof, -w, h * (1 - tilt) * (1 - cl)); }
+                    else if (chips) Pt(prof, -w, h * (1 - tilt));
+                    else { Pt(prof, w, h); Pt(prof, -w, h * (1 - tilt)); }
+                    Extrude(ref b, prof, cx, z, z1, s0, s1, lean);
+                    z = z1;
+                }
+            }
             int count = b.P.Count / 3;
             float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
             for (int v = 0; v < count; v++)
             {
-                float dx = b.P[v * 3], dy = b.P[v * 3 + 1], dz = b.P[v * 3 + 2];
-                float r = 1f;
-                for (int k = 0; k < planes; k++)
-                {
-                    float dot = dx * pn[k * 4] + dy * pn[k * 4 + 1] + dz * pn[k * 4 + 2];
-                    if (dot > 1e-3f) r = Math.Min(r, pn[k * 4 + 3] / dot);
-                }
-                r = 0.75f * r + 0.25f;
-                float x = dx * r, y = dy * r, z = dz * r;
-                float u = 0.5f * (z + 1);
-                x *= 1 - (1 - taper) * u;
-                x += lean * z;
-                if (y > 0)
-                {
-                    float saw = ledges * u + phase;
-                    saw -= (float)Math.Floor(saw);
-                    y *= top * (1 - ledge * saw * Math.Min(1, 1.5f * y));
-                }
-                else y *= CliffBury;
-                b.P[v * 3] = x; b.P[v * 3 + 1] = y; b.P[v * 3 + 2] = z;
-                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+                minX = Math.Min(minX, b.P[v * 3]); maxX = Math.Max(maxX, b.P[v * 3]);
+                minZ = Math.Min(minZ, b.P[v * 3 + 2]); maxZ = Math.Max(maxZ, b.P[v * 3 + 2]);
             }
-            float cx = 0.5f * (minX + maxX), cz = 0.5f * (minZ + maxZ);
+            float mx = 0.5f * (minX + maxX), mz = 0.5f * (minZ + maxZ);
             float sx = 1f / Math.Max(1e-3f, maxX - minX), sz = 1f / Math.Max(1e-3f, maxZ - minZ);
             for (int v = 0; v < count; v++)
             {
-                b.P[v * 3] = (b.P[v * 3] - cx) * sx;
-                b.P[v * 3 + 2] = (b.P[v * 3 + 2] - cz) * sz;
+                b.P[v * 3] = (b.P[v * 3] - mx) * sx;
+                b.P[v * 3 + 2] = (b.P[v * 3 + 2] - mz) * sz;
             }
             return b.Finish();
+        }
+
+        static void Pt(List<float> prof, float x, float y) { prof.Add(x); prof.Add(y); }
+
+        static void Extrude(ref Builder b, List<float> prof, float cx, float z0, float z1, float s0, float s1, float lean)
+        {
+            int n = prof.Count / 2;
+            float span = 0;
+            for (int k = 0; k < n; k++) span = Math.Max(span, prof[k * 2 + 1] + CliffBury);
+            float room = 0.8f * (z1 - z0) / Math.Max(1e-3f, span * (s0 + s1));
+            if (room < 1) { s0 *= room; s1 *= room; }
+            float ox = 0, oy = 0, oz = 0.5f * (z0 + z1);
+            for (int k = 0; k < n; k++) { ox += prof[k * 2]; oy += prof[k * 2 + 1]; }
+            ox = ox / n + cx; oy /= n;
+            ox += lean * oz;
+            var ring = new float[n * 6];
+            for (int k = 0; k < n; k++)
+            {
+                float x = prof[k * 2] + cx, y = prof[k * 2 + 1], dy = y + CliffBury;
+                float za = z0 + s0 * dy, zb = z1 - s1 * dy;
+                ring[k * 6] = x + lean * za; ring[k * 6 + 1] = y; ring[k * 6 + 2] = za;
+                ring[k * 6 + 3] = x + lean * zb; ring[k * 6 + 4] = y; ring[k * 6 + 5] = zb;
+            }
+            Span<int> f = stackalloc int[8];
+            for (int k = 0; k < n; k++)
+            {
+                int j = (k + 1) % n;
+                f[0] = k * 6; f[1] = j * 6; f[2] = j * 6 + 3; f[3] = k * 6 + 3;
+                Face(ref b, ring, f.Slice(0, 4), ox, oy, oz);
+            }
+            for (int end = 0; end < 2; end++)
+            {
+                for (int k = 0; k < n; k++) f[k] = k * 6 + end * 3;
+                Face(ref b, ring, f.Slice(0, n), ox, oy, oz);
+            }
+        }
+
+        static void Face(ref Builder b, float[] ring, Span<int> at, float ox, float oy, float oz)
+        {
+            int n = at.Length, a0 = at[0], a1 = at[1], a2 = at[2];
+            float ux = ring[a1] - ring[a0], uy = ring[a1 + 1] - ring[a0 + 1], uz = ring[a1 + 2] - ring[a0 + 2];
+            float vx = ring[a2] - ring[a0], vy = ring[a2 + 1] - ring[a0 + 1], vz = ring[a2 + 2] - ring[a0 + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            bool flip = nx * (ring[a0] - ox) + ny * (ring[a0 + 1] - oy) + nz * (ring[a0 + 2] - oz) < 0;
+            int first = b.P.Count / 3;
+            for (int k = 0; k < n; k++) b.Add(ring[at[k]], ring[at[k] + 1], ring[at[k] + 2]);
+            for (int k = 1; k + 1 < n; k++)
+                if (flip) b.Tri(first, first + k + 1, first + k);
+                else b.Tri(first, first + k, first + k + 1);
         }
 
         public static float RockHeight(ulong key)

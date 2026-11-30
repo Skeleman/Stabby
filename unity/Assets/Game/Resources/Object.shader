@@ -590,6 +590,7 @@ Shader "Stabby/Object"
                 bool flat = i.tone.w > 15.5;
                 i.tone.w -= flat ? 16 : 0;
                 float4 base = _BaseColor;
+                bool cliff = base.a > 0.002 && base.a < 0.006;
                 float3 wp = i.positionWS;
                 float la = length(ddx(wp)), lb = length(ddy(wp));
                 float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
@@ -672,12 +673,12 @@ Shader "Stabby/Object"
                     int3 cell = int3(floor(i.origin * 4.1));
                     float h1 = OrgHash(cell), h2 = OrgHash(cell + int3(7, 3, 5));
                     float3 tilt = normalize(float3(h1 - 0.5, 1.1, h2 - 0.5));
-                    off += i.tone.x > 0.25 ? 0 : (0.15 + 0.7 * h2) * period + dot(wp - i.origin, tilt) - (wp.y - i.origin.y);
+                    off += i.tone.x > 0.25 || cliff ? 0 : (0.15 + 0.7 * h2) * period + dot(wp - i.origin, tilt) - (wp.y - i.origin.y);
                     float u0 = (wp.y + off) / period;
                     float3 band = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), 0).rgb, mean = 0;
                     [unroll] for (int k = 1; k < 6; k++) mean += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + k * 0.1667, 0.5), 0).rgb;
                     mean = (mean + band) * 0.1667;
-                    float3 pull = lerp(1, clamp((mean + 0.02) / (band + 0.02), 0.6, 1.6), 0.6);
+                    float3 pull = cliff ? 1 : lerp(1, clamp((mean + 0.02) / (band + 0.02), 0.6, 1.6), 0.6);
                     bool own = base.a > 0.006, keep = base.a > 0.016, rust = base.a > 0.0205;
                     float2 dux = float2(ddx(u0), 0), duy = float2(ddy(u0), 0);
                     [branch] if (_StabbyDetailOff > 0)
@@ -690,7 +691,7 @@ Shader "Stabby/Object"
                         float4 cwn = cw / max(dot(cw, 1), 1e-3);
                         float surf = 1;
                         [branch] if (_StabbyFieldUV.x > 0) surf = smoothstep(6, 2, ContactBed(wp.xz) - wp.y);
-                        cwn *= keep ? 0 : surf;
+                        cwn *= keep ? 0 : surf * (cliff ? smoothstep(0.8, 0.95, n.y) : 1);
                         mossy = mossy && !keep;
                         [branch] if (i.tone.x > 0.25)
                         {
@@ -744,7 +745,7 @@ Shader "Stabby/Object"
                             float3 g = m.grad + 0.1 * lump.yzw * 0.7 + 0.05 * bf * nub.yzw * 2.9;
                             g -= n * dot(g, n);
                             n = normalize(n - g);
-                            float crust = smoothstep(0.15, 0.7, n.y) * bf * smoothstep(0.25, 0.6, nub.x + 0.6 * lump.x) * (1 - saturate(2 * (cwn.x + 0.4 * cwn.y)));
+                            float crust = smoothstep(0.15, 0.7, n.y) * bf * smoothstep(0.25, 0.6, nub.x + 0.6 * lump.x) * (1 - saturate(2 * (cwn.x + 0.4 * cwn.y))) * (cliff ? smoothstep(0.8, 0.95, n.y) : 1);
                             float lum = dot(m.albedo, float3(0.2126, 0.7152, 0.0722));
                             albedo = lerp(m.albedo, lum * lerp(float3(1.1, 1.12, 0.92), float3(1.35, 1.1, 0.62), h1 * h1), 0.35 * crust);
                         }
@@ -762,8 +763,7 @@ Shader "Stabby/Object"
                 float4x4 mm = UNITY_MATRIX_M;
                 float hang = mm._m11 < 0 ? -1 : 1;
                 float thick = flat ? 0.05 : abs(mm._m10) + abs(mm._m11) + abs(mm._m12);
-                float3 upW = mm._m01_m11_m21;
-                float wall = 1 - smoothstep(0.55, 0.7, abs(upW.y) / length(upW));
+                float wall = cliff ? 1 : 0;
                 ground = lerp(ground, wp.y - i.local.y, wall);
                 [branch] if (_StabbyFieldUV.x > 0)
                 {
@@ -789,7 +789,7 @@ Shader "Stabby/Object"
                     gc = lerp(gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, fade.z));
                     [branch] if (_StabbyFieldUV.x > 0) gc = BounceGround(gc, wp.xz, fade.z);
                     float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
-                    bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above));
+                    bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above) * (1 - wall));
                 }
                 [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, float3(0.2126, 0.7152, 0.0722));
                 float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(bounce, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;

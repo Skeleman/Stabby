@@ -5,6 +5,8 @@ namespace Stabby.World.Tests;
 
 public class CliffSlabTests
 {
+    const int First = 1, Stride = 5, MinSampled = 200, MaxPerChunk = 16000;
+
     [Fact]
     public void SlabsSitOnSteepGroundBuriedAndAligned()
     {
@@ -13,12 +15,15 @@ public class CliffSlabTests
         int def = lib.Objects.FindIndex(d => d.Id == "cliff-slab");
         Assert.True(def >= 0);
         float cm = p.W.Config.CellMeters, min = lib.Objects[def].Placement.SlopeMin, s = ObjectField.SlopeStepM;
-        int across = p.Field.ChunksAcross, count = 0;
-        for (int c = 0; c < across * across; c++)
+        int across = p.Field.ChunksAcross, count = 0, most = 0;
+        for (int c = First; c < across * across; c += Stride)
+        {
+            int here = 0;
             foreach (var o in p.Field.Chunk(c % across, c / across))
             {
                 if (o.Def != def) continue;
                 count++;
+                here++;
                 string at = string.Create(CultureInfo.InvariantCulture, $"slab at {o.X:F0},{o.Z:F0}");
                 float gx = (ObjectField.GroundAt(p.Detail, cm, o.X + s, o.Z) - ObjectField.GroundAt(p.Detail, cm, o.X - s, o.Z)) / (2 * s);
                 float gz = (ObjectField.GroundAt(p.Detail, cm, o.X, o.Z + s) - ObjectField.GroundAt(p.Detail, cm, o.X, o.Z - s)) / (2 * s);
@@ -30,7 +35,10 @@ public class CliffSlabTests
                 ObjectField.Rotate(o, 0, 0, 1, out float fx, out float fy, out float fz);
                 Assert.True(fy > 0.5f, at + " long axis does not run up the wall");
             }
-        Assert.True(count > 200, $"only {count} cliff slabs on seed 14");
+            most = System.Math.Max(most, here);
+        }
+        Assert.True(count > MinSampled, $"only {count} cliff slabs in sampled chunks of seed 14");
+        Assert.True(most <= MaxPerChunk, $"{most} cliff slabs in one chunk");
     }
 
     [Fact]

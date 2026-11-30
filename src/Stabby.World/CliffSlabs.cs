@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float CliffGradMin = 0.3f, CliffAmpMin = 0.06f, CliffJitter = 0.3f, CliffGapShare = 0.8f;
+        public const float CliffGradMin = 0.3f, CliffAmpMin = 0.06f, CliffJitter = 0.3f, CliffGapShare = 0.8f, CliffBandM = 28f, CliffBandShare = 0.4f;
 
         void EmitCliff(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal)
         {
@@ -31,6 +31,8 @@ namespace Stabby.World
                         int variant = (int)(rng.NextU32() % (uint)def.Variants);
                         float j = rng.Range(-CliffJitter, CliffJitter), thin = rng.NextFloat();
                         if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz) continue;
+                        float band = GroundAt(detail, cm, x, z) / CliffBandM + 0.35f * (float)Math.Sin(0.011f * x + 0.007f * z);
+                        if (band - (float)Math.Floor(band) >= CliffBandShare) continue;
                         float gxs = GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z);
                         float gzs = GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s);
                         float gl = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
