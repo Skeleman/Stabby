@@ -22,6 +22,9 @@ namespace Stabby.Game.Editor
             cam.transform.rotation = Quaternion.LookRotation(Vector3.up * 0.6f + cam.transform.forward);
             for (var w = Settle(30); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "dusk sky-filled"));
+            cam.fieldOfView = 35f;
+            for (var w = SkyView(cam, dir, lines, eye, PinnedMidday, Stabby.World.SkyDef.FullMoon, "clouds-close", false, 120f, -0.75f); w.MoveNext();) yield return null;
+            cam.fieldOfView = 60f;
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
