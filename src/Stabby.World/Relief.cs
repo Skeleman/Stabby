@@ -14,7 +14,7 @@ namespace Stabby.World
             new[] { "shrubland", "cold-desert" },
             new[] { "desert", "mangrove" },
         };
-        public static readonly float[] AmpScale = { 0.55f, 0.7f, 1f, 1f, 0.35f, 1f };
+        public static readonly float[] AmpScale = { 0.55f, 0.6f, 1f, 1f, 0.35f, 1f };
         public const float BlendM = 200f, ReachFrac = 0.75f;
         public const float SwellM = 85f, SwellFrac = 0.7f;
         public const float HummockM = 20f, HummockMaxM = 1f, HummockFrac = 0.5f;
