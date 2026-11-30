@@ -170,6 +170,7 @@ namespace Stabby.World
             if (m <= 0 || n <= m || n % m != 0)
             {
                 Steps(c, s, lib, h, rain(c, h, SeaOf(s.Land)), c.ErosionSteps);
+                SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
             }
             int f = n / m;
@@ -227,6 +228,53 @@ namespace Stabby.World
             else
                 for (int i = 0; i < n * n; i++)
                     if (s.Land[i]) h[i] = Math.Max(MinLandHeight, h[i]);
+            SmoothRills(n, c.CellMeters, h, s.Land);
+        }
+
+        const int RillPasses = 4;
+        public const float RillMaxCellM = 23f, RillSteepLo = 1f, RillSteepHi = 1.4f, RillCheckSlope = 0.7f, RillCheckShare = 0.005f;
+
+        public static float RillGate(float[] h, int i, int n, float cm)
+        {
+            float gx = h[i + 1] - h[i - 1], gy = h[i + n] - h[i - n];
+            return 1 - Grid.Smoothstep(RillSteepLo, RillSteepHi, (float)Math.Sqrt(gx * gx + gy * gy) / (2 * cm));
+        }
+
+        static void SmoothRills(int n, float cm, float[] h, bool[] land)
+        {
+            if (cm > RillMaxCellM) return;
+            var src = new float[n * n];
+            for (int pass = 0; pass < RillPasses; pass++)
+            {
+                Array.Copy(h, src, h.Length);
+                Parallel.For(2, n - 2, y =>
+                {
+                    for (int x = 2; x < n - 2; x++)
+                    {
+                        int i = y * n + x;
+                        if (!land[i] || !land[i - 1] || !land[i + 1] || !land[i - 2] || !land[i + 2] || !land[i - n] || !land[i + n] || !land[i - 2 * n] || !land[i + 2 * n]) continue;
+                        float gate = RillGate(src, i, n, cm);
+                        if (gate <= 0) continue;
+                        float mx = Rill(src, i, 1), my = Rill(src, i, n);
+                        if (mx > 0 && my > 0 && Sink(src, i, n)) continue;
+                        h[i] = Math.Max(MinLandHeight, src[i] + 0.5f * gate * (Math.Abs(mx) > Math.Abs(my) ? mx : my));
+                    }
+                });
+            }
+        }
+
+        public static bool Sink(float[] h, int i, int n)
+        {
+            float c = h[i];
+            return c < h[i - 1] && c < h[i + 1] && c < h[i - n] && c < h[i + n] && c < h[i - n - 1] && c < h[i - n + 1] && c < h[i + n - 1] && c < h[i + n + 1];
+        }
+
+        public static float Rill(float[] h, int i, int s)
+        {
+            float a = h[i - s], b = h[i + s], c = h[i];
+            if ((c - a) * (c - b) <= 0) return 0;
+            float d1 = a + b - 2 * c, e = d1 - 0.25f * (h[i - 2 * s] + h[i + 2 * s] - 2 * c);
+            return e * d1 > 0 ? e : 0;
         }
 
         static WorldSketch Coarse(WorldSketch s, int f, int m)

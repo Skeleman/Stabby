@@ -258,10 +258,14 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
     }
     else
     {
-        float fib = CloudNoise(float2(s.x * 2 + drift.y, s.y * 10 + warp * 6), 255u);
+        float fib = CloudNoise(float2(s.x * 4 + drift.y, s.y * 10 + warp * 6), 255u);
+        // Strands sharing one direction converge on a single horizon point and read as rays, so patches turn about 35 degrees either way.
+        float2 r = float2(s.x * 0.42 - sign(warp) * s.y * 0.91, s.y * 0.42 + sign(warp) * s.x * 0.91);
+        float fibB = CloudNoise(float2(r.x * 4 + drift.y, r.y * 10 + warp * 6) + 53.1, 255u);
+        fib = lerp(fib, fibB, smoothstep(0.06, 0.2, abs(warp)));
         // A strand wider than a few dozen reference pixels reads as a shaft converging on the wind's horizon point, so wide strands ease to a soft veil.
-        float soft = smoothstep(16, 64, unitPx / 15);
-        dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * lerp(smoothstep(0.3, 0.85, fib), 0.32 + 0.16 * fib, soft);
+        float soft = smoothstep(8, 32, unitPx / 15);
+        dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * lerp(smoothstep(0.3, 0.85, fib), 0.36 + 0.08 * fib, soft);
         float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
         alpha = dens * cd.y * fade;
         float phase = 0.45 + 1.2 * pow(saturate(mu), 8) + 0.3 * saturate(mu);
