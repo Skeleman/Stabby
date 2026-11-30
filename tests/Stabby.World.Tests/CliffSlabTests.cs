@@ -34,7 +34,7 @@ public class CliffSlabTests
                 float nl = System.MathF.Sqrt(gx * gx + 1 + gz * gz);
                 Assert.True((-gx * ux + uy - gz * uz) / nl > 0.95f, at + " does not face out of the wall");
                 ObjectField.Rotate(o, 0, 0, 1, out _, out float fy, out _);
-                Assert.True(System.MathF.Abs(fy) < 0.15f, at + " long face does not follow the contour");
+                Assert.True(System.MathF.Abs(fy) < 0.15f || System.MathF.Abs(fy) > 0.6f, at + " long face neither follows the contour nor stands as a pillar");
             }
         }
         Assert.True(all.Count > MinSlabs, $"only {all.Count} cliff slabs on seed 14");

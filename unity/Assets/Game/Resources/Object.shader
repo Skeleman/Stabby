@@ -742,9 +742,11 @@ Shader "Stabby/Object"
                             float3 q = wp - orgO;
                             float bf = OrgRungW(0, fp);
                             float4 lump = OrgNoise3(q * 0.7 + h1 * 13.1, int3(0, 0, 0)), nub = OrgRP3(q, OrgF(0), 5.3, 0);
-                            float3 g = m.grad + 0.1 * lump.yzw * 0.7 + 0.05 * bf * nub.yzw * 2.9;
+                            float4 frac0 = cliff ? OrgNoise3(q * 0.16 + h2 * 17.3, int3(0, 0, 0)) : 0;
+                            float3 g = m.grad + (cliff ? 0.22 : 0.07) * lump.yzw + 0.05 * bf * nub.yzw * 2.9 + 0.035 * frac0.yzw;
                             g -= n * dot(g, n);
                             n = normalize(n - g);
+                            m.albedo *= cliff ? lerp(0.78, 1.16, saturate(0.5 + 0.6 * frac0.x + 0.25 * lump.x)) : 1;
                             float crust = smoothstep(0.15, 0.7, n.y) * bf * smoothstep(0.25, 0.6, nub.x + 0.6 * lump.x) * (1 - saturate(2 * (cwn.x + 0.4 * cwn.y))) * (cliff ? smoothstep(0.8, 0.95, n.y) : 1);
                             float lum = dot(m.albedo, float3(0.2126, 0.7152, 0.0722));
                             albedo = lerp(m.albedo, lum * lerp(float3(1.1, 1.12, 0.92), float3(1.35, 1.1, 0.62), h1 * h1), 0.35 * crust);

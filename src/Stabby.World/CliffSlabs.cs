@@ -7,9 +7,11 @@ namespace Stabby.World
     {
         public const float CliffGradMin = 0.3f, CliffAmpMin = 0.06f, CliffGapShare = 0.8f;
         public const float CliffWallTan = 1.19f, CliffSpanM = 6f, CliffReliefM = 15f, CliffReliefSpanM = 10f, CliffEndTan = 0.9f;
-        public const float CliffSeedM = 40f, CliffTierM = 12f, CliffStep = 0.9f, CliffReach = 1.1f, CliffLift = 0.12f, CliffDepth = 0.25f, CliffSnapM = 8f;
+        public const float CliffSeedM = 40f, CliffTierM = 9f, CliffReach = 1.1f, CliffLift = 0.12f, CliffSnapM = 8f;
         public const int CliffRunMin = 6, CliffRunMax = 14, CliffRunKeep = 3;
-        public const float CliffJitter = 0.4f, CliffYaw = 0.12f, CliffSeat = 0.25f, CliffSinkMax = 0.5f, CliffDropMax = 0.4f;
+        public const float CliffJitter = 0.4f, CliffYaw = 0.12f, CliffSeat = 0.25f, CliffSinkMax = 0.75f, CliffDropMax = 0.4f;
+        public const float CliffSizeLo = 0.6f, CliffSizeHi = 1.6f, CliffOverlapLo = 0.15f, CliffOverlapHi = 0.3f, CliffPillar = 0.12f, CliffLean = 0.1f;
+        public const float CliffProudLo = 0.5f, CliffProudHi = 1.5f, CliffTopMean = 0.72f, CliffTallM = 30f, CliffTallSpanM = 22f;
 
         public ObjectInstance[] CliffChunk(int cx, int cz)
         {
@@ -43,7 +45,7 @@ namespace Stabby.World
             var def = lib.Objects[d];
             var pl = def.Placement;
             var p = def.Parts[0];
-            float pitch = CliffSeedM, reach = CliffRunMax * CliffStep * p.ScaleZ * pl.SizeMaxM + pitch;
+            float pitch = CliffSeedM, mid = 0.5f * (pl.SizeMinM + pl.SizeMaxM), reach = CliffRunMax * (1 - CliffOverlapLo) * p.ScaleZ * mid * CliffSizeHi + pitch;
             var starts = new Dictionary<(int, int, int), (float x, float z)>();
             var run = new List<(float x, float z, float ux, float uz, float g, float size)>();
             int ia = (int)Math.Floor((x0 - reach) / pitch), ib = (int)Math.Floor((x0 + sx + reach) / pitch);
@@ -54,14 +56,16 @@ namespace Stabby.World
                     if (!Seed(d, ix, jz, out _, out _, out int lvl) || !Start(d, ix, jz, lvl, starts, out float px, out float pz)) continue;
                     var rng = new Rng(Rng.Mix(cliffStream ^ key[d] ^ ((ulong)(uint)ix << 32 | (uint)jz) * 0x9E3779B97F4A7C15UL ^ 0xD6E8FEB86659FD93UL));
                     int cap = CliffRunMin + (int)(rng.NextU32() % (uint)(CliffRunMax - CliffRunMin + 1));
-                    float level = lvl * CliffTierM, size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * rng.NextFloat();
-                    bool handed = false;
+                    float level = lvl * CliffTierM, size = mid * rng.Range(CliffSizeLo, CliffSizeHi);
+                    bool handed = false, stagger = (lvl & 1) != 0;
                     run.Clear();
                     while (run.Count < cap)
                     {
                         CliffWall(detail, cm, px, pz, out float wx, out float wz);
-                        float g = (float)Math.Sqrt(wx * wx + wz * wz), ux = wx / g, uz = wz / g, tx = -uz, tz = ux, len = p.ScaleZ * size, ahead = CliffStep * len;
-                        run.Add((px, pz, ux, uz, g, size));
+                        float next = mid * rng.Range(CliffSizeLo, CliffSizeHi), lap = rng.Range(CliffOverlapLo, CliffOverlapHi);
+                        float g = (float)Math.Sqrt(wx * wx + wz * wz), ux = wx / g, uz = wz / g, tx = -uz, tz = ux, len = p.ScaleZ * size;
+                        float ahead = stagger ? 0.5f * len : 0.5f * (len + p.ScaleZ * next) * (1 - lap);
+                        if (!stagger) run.Add((px, pz, ux, uz, g, size));
                         if (Handoff(d, ix, jz, (int)Math.Floor(level / CliffTierM + 0.5f), px, pz, tx, tz, ahead, len, pitch, starts)) { handed = true; break; }
                         bool moved = false;
                         for (int k = 0; k < 3 && !moved; k++)
@@ -73,17 +77,21 @@ namespace Stabby.World
                             px = qx; pz = qz; level = at; moved = true;
                         }
                         if (!moved) break;
-                        size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * rng.NextFloat();
+                        if (!stagger) size = next;
+                        stagger = false;
                     }
                     if (!handed && run.Count < CliffRunKeep) continue;
                     var look = new Rng(Rng.Mix(cliffStream ^ key[d] ^ ((ulong)(uint)ix << 32 | (uint)jz) * 0x9E3779B97F4A7C15UL ^ 0xA0761D6478BD642FUL));
                     foreach (var (x, z, ux, uz, g, sz0) in run)
                     {
                         int variant = (int)(look.NextU32() % (uint)def.Variants);
-                        float yaw = look.Range(-CliffYaw, CliffYaw), flip = look.NextFloat() < 0.5f ? -1f : 1f;
-                        float lift = look.Range(-CliffLift, CliffLift) * CliffTierM, depth = look.NextFloat() * CliffDepth;
-                        if (x >= x0 && z >= z0 && x < x0 + sx && z < z0 + sz)
-                            Slab(d, chunk, x + ux * lift / g, z + uz * lift / g, sz0, variant, yaw, flip, depth, list, ref ordinal);
+                        bool pillar = look.NextFloat() < CliffPillar;
+                        float yaw = pillar ? look.Range(1 - CliffYaw, 1) : look.Range(-CliffYaw, CliffYaw), flip = look.NextFloat() < 0.5f ? -1f : 1f;
+                        float lift = look.Range(-CliffLift, CliffLift) * CliffTierM + (pillar ? 0.5f * CliffTierM : 0), proud = look.Range(CliffProudLo, CliffProudHi);
+                        float lean = look.Range(-CliffLean, CliffLean), turn = look.Range(-CliffLean, CliffLean);
+                        float qx = x + ux * lift / g, qz = z + uz * lift / g;
+                        if (qx >= x0 && qz >= z0 && qx < x0 + sx && qz < z0 + sz)
+                            Slab(d, chunk, qx, qz, sz0, variant, yaw, flip, proud, lean, turn, list, ref ordinal);
                     }
                 }
         }
@@ -101,7 +109,7 @@ namespace Stabby.World
             float hx = detail.Height(gz * n + Math.Min(n - 1, gx + 1)) - detail.Height(gz * n + Math.Max(0, gx - 1));
             float hz = detail.Height(Math.Min(n - 1, gz + 1) * n + gx) - detail.Height(Math.Max(0, gz - 1) * n + gx);
             if ((float)Math.Sqrt(hx * hx + hz * hz) / (2 * cm) < CliffGradMin && detail.Amplitude(i) / cm < CliffAmpMin) return false;
-            if (!CliffWall(detail, cm, x, z, out _, out _)) return false;
+            if (!CliffWall(detail, cm, x, z, out float wx, out float wz) || !Tall(detail, cm, x, z, wx, wz)) return false;
             k0 = (int)Math.Floor(GroundAt(detail, cm, x, z) / CliffTierM + 0.5f);
             return true;
         }
@@ -129,6 +137,12 @@ namespace Stabby.World
             return false;
         }
 
+        static bool Tall(TerrainDetail detail, float cm, float x, float z, float gx, float gz)
+        {
+            float g = (float)Math.Sqrt(gx * gx + gz * gz), ux = gx / g * CliffTallSpanM, uz = gz / g * CliffTallSpanM, h = GroundAt(detail, cm, x, z);
+            return GroundAt(detail, cm, x + ux, z + uz) - GroundAt(detail, cm, x - ux, z - uz) >= CliffTallM;
+        }
+
         static bool Snap(TerrainDetail detail, float cm, float level, ref float x, ref float z)
         {
             float s = CliffSpanM;
@@ -146,15 +160,16 @@ namespace Stabby.World
             return Math.Abs(GroundAt(detail, cm, x, z) - level) < 1.5f;
         }
 
-        void Slab(int d, int chunk, float x, float z, float size, int variant, float yaw, float flip, float depth, List<ObjectInstance> list, ref int ordinal)
+        void Slab(int d, int chunk, float x, float z, float size, int variant, float yaw, float flip, float proud, float lean, float turn, List<ObjectInstance> list, ref int ordinal)
         {
             var p = lib.Objects[d].Parts[0];
             if (!CliffWall(detail, cm, x, z, out float wx, out float wz)) return;
             float g = (float)Math.Sqrt(wx * wx + wz * wz), ux = wx / g, uz = wz / g, half = 0.5f * p.ScaleZ * size;
             if (WallTan(detail, cm, x - uz * half, z + ux * half) < CliffEndTan || WallTan(detail, cm, x + uz * half, z - ux * half) < CliffEndTan) return;
             if (!Accept(d, x, z, size, 1, 0, out var o, variant: variant)) return;
-            Face(ref o, wx, wz, yaw, flip);
-            o.Y -= depth * p.ScaleY * size;
+            float lx = wx * (1 + lean) - uz * g * turn, lz = wz * (1 + lean) + ux * g * turn;
+            Face(ref o, lx, lz, yaw, flip);
+            o.Y -= Math.Min(0.5f * size, Math.Max(0, CliffTopMean * p.ScaleY * size - proud) * (float)Math.Sqrt(1 + lx * lx + lz * lz));
             if (!Seat(detail, cm, p, ref o)) return;
             if (CliffFault(detail, cm, lib, o) != null) return;
             o.Id = ObjectIds.Make(chunk, d, ordinal++);

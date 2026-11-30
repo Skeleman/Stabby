@@ -10,8 +10,29 @@ namespace Stabby.Game.Editor
     {
         const int CanyonKitRing = 6;
         const float CanyonKitHour = 10f, CanyonKitMoon = 0.5f, CanyonKitRunM = 60f;
-        static readonly float[] CanyonKitBackM = { 14f, 70f, 260f }, CanyonKitUpM = { 3f, 18f, 70f };
+        static readonly float[] CanyonKitBackM = { 14f, 70f, 640f }, CanyonKitUpM = { 3f, 18f, 120f };
+        static readonly float[] CanyonKitYaws = { 0f, -25f, 25f, -50f, 50f };
         static readonly string[] CanyonKitNames = { "canyonkit-wall", "canyonkit-mid", "canyonkit-far" };
+
+        static Vector3 CanyonKitClear(Ground ground, Vector3 centre, Vector3 out2)
+        {
+            var best = Vector3.zero;
+            float bestY = float.MaxValue;
+            foreach (float yaw in CanyonKitYaws)
+            {
+                var d = Quaternion.Euler(0, yaw, 0) * out2;
+                var eye = centre + d * CanyonKitBackM[2];
+                float need = Mathf.Max(ground.HeightAt(eye.x, eye.z) + 2f, centre.y + CanyonKitUpM[2]);
+                for (float t = 0.1f; t < 1f; t += 0.02f)
+                {
+                    var q = centre + d * (CanyonKitBackM[2] * t);
+                    need = Mathf.Max(need, centre.y + (ground.HeightAt(q.x, q.z) + 6f - centre.y) / t);
+                }
+                if (need < bestY) { bestY = need; best = eye; }
+            }
+            best.y = bestY;
+            return best;
+        }
 
         static System.Collections.IEnumerator CanyonKitTour(Camera cam, string dir)
         {
@@ -29,7 +50,12 @@ namespace Stabby.Game.Editor
             }
             if (field == null) { GameStatus.Lines["~canyonkit"] = GameStatus.Failure = "canyonkit: no object field"; yield break; }
             int def = field.Library.Objects.FindIndex(o => o.Id == "cliff-slab");
-            int hx = (int)(home.x / field.ChunkMeters), hz = (int)(home.z / field.ChunkMeters);
+            var pin = (System.Environment.GetEnvironmentVariable("STABBY_CANYONKIT_AT") ?? "").Split(',');
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            float ax = 0, az = 0;
+            bool pinned = pin.Length == 2 && float.TryParse(pin[0], System.Globalization.NumberStyles.Float, inv, out ax) && float.TryParse(pin[1], System.Globalization.NumberStyles.Float, inv, out az);
+            float pinX = pinned ? ax : home.x, pinZ = pinned ? az : home.z;
+            int hx = (int)(pinX / field.ChunkMeters), hz = (int)(pinZ / field.ChunkMeters);
             var job = System.Threading.Tasks.Task.Run(() =>
             {
                 var found = new List<ObjectInstance>();
@@ -55,8 +81,8 @@ namespace Stabby.Game.Editor
                             if (cells.TryGetValue(((int)(a.X / CanyonKitRunM) + dx, (int)(a.Z / CanyonKitRunM) + dz), out var l))
                                 foreach (int j in l)
                                     if ((found[j].X - a.X) * (found[j].X - a.X) + (found[j].Z - a.Z) * (found[j].Z - a.Z) < CanyonKitRunM * CanyonKitRunM) run++;
-                    float d = (a.X - home.x) * (a.X - home.x) + (a.Z - home.z) * (a.Z - home.z);
-                    if (run > bestRun || (run == bestRun && d < bestD)) { best = k; bestRun = run; bestD = d; }
+                    float d = (a.X - pinX) * (a.X - pinX) + (a.Z - pinZ) * (a.Z - pinZ);
+                    if (pinned ? d < bestD : run > bestRun || (run == bestRun && d < bestD)) { best = k; bestRun = run; bestD = d; }
                 }
                 if (best > 0) { var t = found[0]; found[0] = found[best]; found[best] = t; }
                 return found;
@@ -77,8 +103,8 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~canyonkit"] = $"canyonkit: {all.Count} slabs in {2 * CanyonKitRing + 1}^2 chunks, {near} within {CanyonKitBackM[1]:F0} m of shown {s.X:F0},{s.Y:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, GV {WorldConfig.GeneratorVersion}";
             for (int k = 0; k < CanyonKitNames.Length; k++)
             {
-                var eye = centre + out2 * CanyonKitBackM[k];
-                eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z) + 2f, centre.y + CanyonKitUpM[k]);
+                var eye = k < 2 ? centre + out2 * CanyonKitBackM[k] : CanyonKitClear(ground, centre, out2);
+                if (k < 2) eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z) + 2f, centre.y + CanyonKitUpM[k]);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre - eye));
                 for (var w = Settle(k == 0 ? 180 : 90); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
