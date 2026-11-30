@@ -27,8 +27,9 @@ namespace Stabby.World
     public sealed class CloudDef
     {
         public const float NoisePeriod = 256;
-        public const string Cumulus = "cumulus", Cirrus = "cirrus";
-        public static readonly string[] Kinds = { Cumulus, Cirrus };
+        public const string Cumulus = "cumulus", Cirrus = "cirrus", Stratus = "stratus";
+        public static readonly string[] Kinds = { Cumulus, Cirrus, Stratus };
+        public static readonly string[] Sheets = { Cirrus, Stratus };
         public string Kind = Cumulus;
         public float Density = 1.2f, HeightM = 1800, ThicknessM = 700, ScaleM = 3200, WindDirDeg = 250, WindSpeedMs = 9, Churn = 1.6f;
         public float CoverClear = 0.25f, CoverOvercast = 0.9f;
@@ -75,6 +76,7 @@ namespace Stabby.World
                 if (!(c.Density >= 0 && c.Density <= 8)) e.Add($"{at}.density {c.Density} outside 0..8");
                 if (!(c.HeightM >= 200 && c.HeightM <= 12000)) e.Add($"{at}.heightM {c.HeightM} outside 200..12000");
                 if (c.Kind == Cirrus && !(c.HeightM >= 4000)) e.Add($"{at}.heightM {c.HeightM} below 4000");
+                if (c.Kind == Stratus && !(c.HeightM <= 3000)) e.Add($"{at}.heightM {c.HeightM} above 3000");
                 if (!(c.ThicknessM >= 50 && c.ThicknessM <= 5000)) e.Add($"{at}.thicknessM {c.ThicknessM} outside 50..5000");
                 if (!(c.ScaleM >= 100 && c.ScaleM <= 50000)) e.Add($"{at}.scaleM {c.ScaleM} outside 100..50000");
                 if (!(c.WindDirDeg >= 0 && c.WindDirDeg < 360)) e.Add($"{at}.windDirDeg {c.WindDirDeg} outside 0..360");

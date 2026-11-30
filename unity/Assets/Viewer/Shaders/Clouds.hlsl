@@ -2,7 +2,7 @@
 #define STABBY_CLOUDS_INCLUDED
 
 float4 _StabbyCloudShape, _StabbyWeather, _StabbyCloudDrift, _StabbyCloudLight, _StabbyCloudLightDir, _StabbyCloudMapAt;
-float4 _StabbyCloudCover, _StabbySheetShape, _StabbySheetDrift;
+float4 _StabbyCloudCover, _StabbySheetCover, _StabbySheetShape[2], _StabbySheetDrift[2];
 float _StabbyCloudsOff;
 #ifndef STABBY_ORGANIC
 float4 _StabbyDetail;
@@ -228,28 +228,47 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     return float4(light, trans);
 }
 
-float4 StabbySheet(float3 d, float3 horizon, float3 zenith, float3 glow, float toward)
+float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, float toward)
 {
-    float cover = _StabbyCloudCover.y;
-    if (_StabbyCloudsOff > 0 || d.y < 0.01 || cover <= 0 || _StabbySheetShape.x <= 0) return float4(0, 0, 0, 1);
-    float t = max(_StabbySheetShape.x - _WorldSpaceCameraPos.y, 1000) / d.y;
-    float2 q = (_WorldSpaceCameraPos.xz + d.xz * t) * _StabbySheetShape.y;
-    float2 w = _StabbySheetShape.zw;
-    float2 s = float2(dot(q, w) * 0.5 + _StabbySheetDrift.x, (q.x * w.y - q.y * w.x) * 1.5);
+    float2 cd = i == 0 ? _StabbySheetCover.xy : _StabbySheetCover.zw;
+    float4 shape = _StabbySheetShape[i], drift = _StabbySheetDrift[i];
+    float cover = cd.x;
+    if (_StabbyCloudsOff > 0 || d.y < 0.01 || cover <= 0 || shape.x <= 0) return float4(0, 0, 0, 1);
+    bool low = i == 1;
+    float t = max(shape.x - _WorldSpaceCameraPos.y, low ? 150 : 1000) / d.y;
+    float2 q = (_WorldSpaceCameraPos.xz + d.xz * t) * shape.y;
+    float2 w = shape.zw;
+    float2 stretch = low ? float2(1.2, 0.35) : float2(0.5, 1.5);
+    float2 s = float2(dot(q, w) * stretch.x + drift.x, (q.x * w.y - q.y * w.x) * stretch.y);
     float warp = CloudNoise(s + 91.7, 255u) - 0.5;
     float base = CloudBase(s + float2(warp, -warp) * 0.8, 2);
-    float fib = CloudNoise(float2(s.x * 2 + _StabbySheetDrift.y, s.y * 10 + warp * 6), 255u);
-    // A strand wider than a few dozen reference pixels reads as a shaft converging on the wind's horizon point, so wide strands ease to a soft veil.
-    float strandPx = 540 * abs(UNITY_MATRIX_P._m11) / (15 * _StabbySheetShape.y * t);
-    float soft = smoothstep(16, 64, strandPx);
-    float dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * lerp(smoothstep(0.3, 0.85, fib), 0.32 + 0.16 * fib, soft);
-    float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
-    float alpha = dens * _StabbyCloudCover.z * fade;
+    float unitPx = 540 * abs(UNITY_MATRIX_P._m11) / (shape.y * t);
     float mu = dot(d, normalize(_StabbyCloudLightDir.xyz));
-    float phase = 0.45 + 1.2 * pow(saturate(mu), 8) + 0.3 * saturate(mu);
-    float3 amb = zenith * 0.55 + horizon * 0.35 + glow * (0.5 + 1.5 * toward * toward);
-    float3 light = _StabbyCloudLight.rgb * phase * (0.6 + 0.9 * (1 - dens)) + amb;
-    light = lerp(horizon, light, exp(-t / 80000));
+    float dens, alpha;
+    float3 light;
+    if (low)
+    {
+        float fine = CloudNoise(float2(s.x * 4 + drift.y, s.y * 4 + warp * 2), 255u) - 0.5;
+        float n = base + fine * 0.3 * smoothstep(3, 12, unitPx / 4);
+        dens = saturate((n - lerp(0.75, 0.3, cover)) * 2.5);
+        alpha = saturate(dens * cd.y) * saturate(d.y * 12);
+        float3 amb = lerp(horizon, zenith, 0.3) * 0.9 + glow * (0.4 + toward * toward);
+        light = amb * (0.95 - 0.45 * smoothstep(0.35, 0.8, n)) + _StabbyCloudLight.rgb * (0.08 + 0.5 * pow(saturate(mu), 6)) * (1 - dens);
+        light = lerp(horizon, light, smoothstep(0, 0.3, d.y));
+    }
+    else
+    {
+        float fib = CloudNoise(float2(s.x * 2 + drift.y, s.y * 10 + warp * 6), 255u);
+        // A strand wider than a few dozen reference pixels reads as a shaft converging on the wind's horizon point, so wide strands ease to a soft veil.
+        float soft = smoothstep(16, 64, unitPx / 15);
+        dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * lerp(smoothstep(0.3, 0.85, fib), 0.32 + 0.16 * fib, soft);
+        float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
+        alpha = dens * cd.y * fade;
+        float phase = 0.45 + 1.2 * pow(saturate(mu), 8) + 0.3 * saturate(mu);
+        float3 amb = zenith * 0.55 + horizon * 0.35 + glow * (0.5 + 1.5 * toward * toward);
+        light = _StabbyCloudLight.rgb * phase * (0.6 + 0.9 * (1 - dens)) + amb;
+        light = lerp(horizon, light, exp(-t / 80000));
+    }
     return float4(light * alpha, 1 - alpha);
 }
 
