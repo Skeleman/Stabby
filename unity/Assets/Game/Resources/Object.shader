@@ -4,6 +4,8 @@ Shader "Stabby/Object"
     {
         _BaseColor ("Color", Color) = (1, 1, 1, 0)
         _Fade ("Fade", Vector) = (1, 1, 0, 0)
+        [Enum(UnityEngine.Rendering.CullMode)] _ShadowCull ("Shadow cull", Float) = 2
+        _ShadowNormal ("Shadow normal bias", Float) = 1
     }
     SubShader
     {
@@ -15,6 +17,8 @@ Shader "Stabby/Object"
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
         float4 _Fade;
+        float _ShadowCull;
+        float _ShadowNormal;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -799,7 +803,7 @@ Shader "Stabby/Object"
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            Cull Back
+            Cull [_ShadowCull]
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -819,7 +823,7 @@ Shader "Stabby/Object"
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
                 float3 wp = TransformObjectToWorld(i.positionOS.xyz);
                 float3 wn = TransformObjectToWorldNormal(i.normalOS);
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
+                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn * _ShadowNormal, _LightDirection));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else
