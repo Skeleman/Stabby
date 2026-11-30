@@ -5,40 +5,63 @@ namespace Stabby.World.Tests;
 
 public class CliffSlabTests
 {
-    const int First = 1, Stride = 5, MinSampled = 200, MaxPerChunk = 16000;
+    const int MinSlabs = 200, MaxPerChunk = 16000;
+    const float MinLinked = 0.6f, Linked = 1.4f;
 
     [Fact]
-    public void SlabsSitOnSteepGroundBuriedAndAligned()
+    public void SlabsLineTrueWallsBuriedAndAlongTheContour()
     {
         var p = TestWorlds.Place(14, 256);
         var lib = p.W.Objects;
         int def = lib.Objects.FindIndex(d => d.Id == "cliff-slab");
         Assert.True(def >= 0);
-        float cm = p.W.Config.CellMeters, min = lib.Objects[def].Placement.SlopeMin, s = ObjectField.SlopeStepM;
-        int across = p.Field.ChunksAcross, count = 0, most = 0;
-        for (int c = First; c < across * across; c += Stride)
+        float cm = p.W.Config.CellMeters;
+        int across = p.Field.ChunksAcross, most = 0;
+        var all = new List<ObjectInstance>();
+        for (int c = 0; c < across * across; c++)
         {
-            int here = 0;
-            foreach (var o in p.Field.Chunk(c % across, c / across))
+            var here = p.Field.CliffChunk(c % across, c / across);
+            most = System.Math.Max(most, here.Length);
+            foreach (var o in here)
             {
-                if (o.Def != def) continue;
-                count++;
-                here++;
+                Assert.Equal(def, o.Def);
+                all.Add(o);
                 string at = string.Create(CultureInfo.InvariantCulture, $"slab at {o.X:F0},{o.Z:F0}");
-                float gx = (ObjectField.GroundAt(p.Detail, cm, o.X + s, o.Z) - ObjectField.GroundAt(p.Detail, cm, o.X - s, o.Z)) / (2 * s);
-                float gz = (ObjectField.GroundAt(p.Detail, cm, o.X, o.Z + s) - ObjectField.GroundAt(p.Detail, cm, o.X, o.Z - s)) / (2 * s);
-                Assert.True(System.MathF.Sqrt(gx * gx + gz * gz) >= min - 1e-3f, at + " stands on gentle ground");
+                Assert.True(ObjectField.CliffWall(p.Detail, cm, o.X, o.Z, out float gx, out float gz), at + " is not on a tall steep wall");
                 Assert.Null(ObjectField.CliffFault(p.Detail, cm, lib, o));
                 ObjectField.Rotate(o, 0, 1, 0, out float ux, out float uy, out float uz);
                 float nl = System.MathF.Sqrt(gx * gx + 1 + gz * gz);
-                Assert.True((-gx * ux + uy - gz * uz) / nl > 0.98f, at + " is not aligned to the wall");
-                ObjectField.Rotate(o, 0, 0, 1, out float fx, out float fy, out float fz);
-                Assert.True(fy > 0.5f, at + " long axis does not run up the wall");
+                Assert.True((-gx * ux + uy - gz * uz) / nl > 0.95f, at + " does not face out of the wall");
+                ObjectField.Rotate(o, 0, 0, 1, out _, out float fy, out _);
+                Assert.True(System.MathF.Abs(fy) < 0.15f, at + " long face does not follow the contour");
             }
-            most = System.Math.Max(most, here);
         }
-        Assert.True(count > MinSampled, $"only {count} cliff slabs in sampled chunks of seed 14");
+        Assert.True(all.Count > MinSlabs, $"only {all.Count} cliff slabs on seed 14");
         Assert.True(most <= MaxPerChunk, $"{most} cliff slabs in one chunk");
+        var grid = new Dictionary<(int, int), List<int>>();
+        for (int k = 0; k < all.Count; k++)
+        {
+            var key = ((int)(all[k].X / 40), (int)(all[k].Z / 40));
+            if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
+            l.Add(k);
+        }
+        int linked = 0;
+        for (int k = 0; k < all.Count; k++)
+        {
+            var a = all[k];
+            bool found = false;
+            for (int dz = -1; dz <= 1 && !found; dz++)
+                for (int dx = -1; dx <= 1 && !found; dx++)
+                    if (grid.TryGetValue(((int)(a.X / 40) + dx, (int)(a.Z / 40) + dz), out var l))
+                        foreach (int j in l)
+                        {
+                            if (j == k) continue;
+                            float ex = all[j].X - a.X, ez = all[j].Z - a.Z, r = Linked * System.Math.Max(a.Size, all[j].Size);
+                            if (ex * ex + ez * ez <= r * r) { found = true; break; }
+                        }
+            if (found) linked++;
+        }
+        Assert.True(linked >= MinLinked * all.Count, $"only {linked} of {all.Count} cliff slabs continue a wall");
     }
 
     [Fact]
