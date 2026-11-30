@@ -60,6 +60,7 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             float4 _StabbySky, _StabbyFieldUV;
             float4 _StabbyTintSlot;
@@ -560,7 +561,7 @@ Shader "Stabby/Water"
                 o.positionCS = cs;
                 o.positionWS = wp;
                 o.color = i.color;
-                o.fog = ComputeFogFactor(cs.z);
+                o.fog = StabbyFogFactor(cs.z, wp);
                 o.screen = ComputeScreenPos(cs);
                 o.chan = float4(i.chan, i.reach.xy);
                 o.along = i.reach.z;

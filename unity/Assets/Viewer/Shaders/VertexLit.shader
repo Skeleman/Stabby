@@ -43,6 +43,7 @@ Shader "Stabby/VertexLit"
             #include "Assets/Game/Grass/Wind.hlsl"
             #include "Assets/Viewer/Shaders/Clock.hlsl"
             #include "Contact.hlsl"
+            #include "Clouds.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float2 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; };
@@ -69,7 +70,7 @@ Shader "Stabby/VertexLit"
                 o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)i.stitch.w & 8192u) != 0 ? 1 : 0);
                 float dk = lerp(i.dark.x, i.dark.y, t);
                 o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, sw < -3 ? saturate(-sw - 3) : sw < -1 ? saturate(-sw - 1) : 0, sw < -3 ? 1 : 0);
-                o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
+                o.fog = float4(StabbyFogColor(p.positionWS), StabbyFogFactor(p.positionCS.z, p.positionWS));
                 return o;
             }
 

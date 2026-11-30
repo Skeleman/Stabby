@@ -132,6 +132,7 @@ Shader "Stabby/Creature"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; float3 skin : TEXCOORD1; CREATURE_INPUT };
             struct Varyings
@@ -165,7 +166,7 @@ Shader "Stabby/Creature"
                 float4x4 m = UNITY_MATRIX_M;
                 #endif
                 float3 scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
-                o.local = float4(i.positionOS.xyz * scale, ComputeFogFactor(o.positionCS.z));
+                o.local = float4(i.positionOS.xyz * scale, StabbyFogFactor(o.positionCS.z, o.positionWS));
                 o.tone = i.tone;
                 o.origin = m._m03_m13_m23;
                 return o;

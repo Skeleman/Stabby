@@ -21,6 +21,7 @@ Shader "Stabby/GrassBlade"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             struct Blade { float4 p0; uint4 q; };
             StructuredBuffer<Blade> _Blades;
@@ -70,7 +71,7 @@ Shader "Stabby/GrassBlade"
                 float glow = 1 + _GrassLook.y * fade * t * t;
                 o.color = float4(root * glow, fade * (0.3 + 0.4 * frac(seed * 13.7)));
                 o.tint = float4(dryCol * glow, dw);
-                o.look = float4(t, shade, fade, ComputeFogFactor(o.positionCS.z));
+                o.look = float4(t, shade, fade, StabbyFogFactor(o.positionCS.z, o.positionWS));
                 return o;
             }
 

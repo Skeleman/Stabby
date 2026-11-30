@@ -17,7 +17,7 @@
   "clouds": [
     { "kind": "cumulus", "density": 1.2, "heightM": 1800, "thicknessM": 700, "scaleM": 3200, "windDirDeg": 250, "windSpeedMs": 9, "churn": 1.6, "coverClear": 0.25, "coverOvercast": 0.9 },
     { "kind": "cirrus", "density": 0.45, "heightM": 9000, "thicknessM": 300, "scaleM": 9000, "windDirDeg": 270, "windSpeedMs": 24, "churn": 0.5, "coverClear": 0.6, "coverOvercast": 0.2 },
-    { "kind": "stratus", "density": 2.5, "heightM": 1200, "thicknessM": 400, "scaleM": 5000, "windDirDeg": 245, "windSpeedMs": 6, "churn": 0.4, "coverClear": 0, "coverOvercast": 0.85 }
+    { "kind": "stratus", "density": 2.5, "heightM": 1200, "thicknessM": 400, "scaleM": 5000, "windDirDeg": 245, "windSpeedMs": 6, "churn": 0.4, "coverClear": 0, "coverOvercast": 0.85, "fogBandM": 120 }
   ],
   "weather": {
     "spellS": 900, "coverMin": 0.25, "coverMax": 0.9, "wetFrom": 0.6, "snowBelowC": 0.5, "sleetBandC": 1.5, "minPx": 4, "overcastSun": 0.3, "overcastSky": 0.65,

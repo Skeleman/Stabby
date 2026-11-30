@@ -158,6 +158,7 @@ Shader "Stabby/Foliage"
             #include "Assets/Viewer/Shaders/Bark.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             struct Varyings
             {
@@ -189,7 +190,7 @@ Shader "Stabby/Foliage"
                 o.positionCS = _StabbyFoliageOff > 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
                 o.normalWS = n;
                 o.origin = UNITY_MATRIX_M._m03_m13_m23;
-                o.fog = ComputeFogFactor(o.positionCS.z);
+                o.fog = StabbyFogFactor(o.positionCS.z, o.positionWS);
                 return o;
             }
 

@@ -228,6 +228,42 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     return float4(light, trans);
 }
 
+float2 SheetPlane(int i, float2 xz)
+{
+    float4 shape = _StabbySheetShape[i];
+    float2 q = xz * shape.y;
+    float2 w = shape.zw;
+    float2 stretch = i == 1 ? float2(1.2, 0.35) : float2(0.5, 1.5);
+    return float2(dot(q, w) * stretch.x + _StabbySheetDrift[i].x, (q.x * w.y - q.y * w.x) * stretch.y);
+}
+
+float StratusNoise(float2 s, float warp, float base, float unitPx)
+{
+    float fine = CloudNoise(float2(s.x * 4 + _StabbySheetDrift[1].y, s.y * 4 + warp * 2), 255u) - 0.5;
+    return base + fine * 0.3 * smoothstep(3, 12, unitPx / 4);
+}
+
+float StabbyDeckFog(float3 p)
+{
+    float4 shape = _StabbySheetShape[1];
+    float cover = _StabbySheetCover.z, band = _StabbySheetDrift[1].z;
+    if (_StabbyCloudsOff > 0 || cover <= 0 || band <= 0 || shape.x <= 0) return 0;
+    float inBand = 1 - smoothstep(0.4, 1, abs(p.y - shape.x) / band);
+    if (inBand <= 0) return 0;
+    float dist = distance(p, _WorldSpaceCameraPos);
+    float2 s = SheetPlane(1, p.xz);
+    float warp = CloudNoise(s + 91.7, 255u) - 0.5;
+    float base = CloudBase(s + float2(warp, -warp) * 0.8, 2);
+    float n = StratusNoise(s, warp, base, 540 * abs(UNITY_MATRIX_P._m11) / (shape.y * max(dist, 1)));
+    float dens = saturate(saturate((n - lerp(0.75, 0.3, cover)) * 2.5) * _StabbySheetCover.w);
+    return inBand * saturate(cover) * lerp(0.4, 1, dens) * (1 - exp(-dist / (band * 2)));
+}
+
+float StabbyFogFactor(float z, float3 positionWS)
+{
+    return ComputeFogFactor(z) * (1 - StabbyDeckFog(positionWS));
+}
+
 float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, float toward)
 {
     float2 cd = i == 0 ? _StabbySheetCover.xy : _StabbySheetCover.zw;
@@ -236,10 +272,7 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
     if (_StabbyCloudsOff > 0 || d.y < 0.01 || cover <= 0 || shape.x <= 0) return float4(0, 0, 0, 1);
     bool low = i == 1;
     float t = max(shape.x - _WorldSpaceCameraPos.y, low ? 150 : 1000) / d.y;
-    float2 q = (_WorldSpaceCameraPos.xz + d.xz * t) * shape.y;
-    float2 w = shape.zw;
-    float2 stretch = low ? float2(1.2, 0.35) : float2(0.5, 1.5);
-    float2 s = float2(dot(q, w) * stretch.x + drift.x, (q.x * w.y - q.y * w.x) * stretch.y);
+    float2 s = SheetPlane(i, _WorldSpaceCameraPos.xz + d.xz * t);
     float warp = CloudNoise(s + 91.7, 255u) - 0.5;
     float base = CloudBase(s + float2(warp, -warp) * 0.8, 2);
     float unitPx = 540 * abs(UNITY_MATRIX_P._m11) / (shape.y * t);
@@ -248,8 +281,7 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
     float3 light;
     if (low)
     {
-        float fine = CloudNoise(float2(s.x * 4 + drift.y, s.y * 4 + warp * 2), 255u) - 0.5;
-        float n = base + fine * 0.3 * smoothstep(3, 12, unitPx / 4);
+        float n = StratusNoise(s, warp, base, unitPx);
         dens = saturate((n - lerp(0.75, 0.3, cover)) * 2.5);
         alpha = saturate(dens * cd.y) * saturate(d.y * 12);
         float3 amb = lerp(horizon, zenith, 0.3) * 0.9 + glow * (0.4 + toward * toward);

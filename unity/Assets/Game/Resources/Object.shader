@@ -77,6 +77,7 @@ Shader "Stabby/Object"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -110,7 +111,7 @@ Shader "Stabby/Object"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(i.normalOS);
-                o.pof = float4(i.positionOS.xyz, ComputeFogFactor(p.positionCS.z));
+                o.pof = float4(i.positionOS.xyz, StabbyFogFactor(p.positionCS.z, p.positionWS));
                 float4x4 m = UNITY_MATRIX_M;
                 float3 scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
                 bool isLog = _BaseColor.a > 0.5 && _BaseColor.a < 1.5;
