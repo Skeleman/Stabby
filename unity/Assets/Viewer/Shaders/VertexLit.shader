@@ -25,7 +25,6 @@ Shader "Stabby/VertexLit"
 
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
             float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
-            float _StabbyHairDbg;
             float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
@@ -57,7 +56,7 @@ Shader "Stabby/VertexLit"
                 float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), i.stitch);
                 VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, i.stitch.xyz, t));
                 o.positionCS = p.positionCS;
-                o.normalWS = TransformObjectToWorldNormal(normalize(lerp(i.normalOS, i.stitchNormal.xyz, _StabbyHairDbg == 3 ? 0 : t)));
+                o.normalWS = TransformObjectToWorldNormal(normalize(lerp(i.normalOS, i.stitchNormal.xyz, t)));
                 o.color = lerp(i.color, i.stitchColor, t);
                 float cv = i.strata.z;
                 o.strata = float4(i.strata.x, lerp(i.strata.y, i.stitchNormal.w, t), p.positionWS.y + lift, FieldShare(cv));
@@ -80,7 +79,6 @@ Shader "Stabby/VertexLit"
             half4 frag(Varyings i) : SV_Target
             {
                 float3 n = normalize(i.normalWS);
-                if (_StabbyHairDbg == 1) return half4(frac(n * 10), 1);
                 float3 color = i.color.rgb;
                 float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = min(i.color.a, 1), fw = fwidth(i.foot.x), foot = 0;
                 float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq));
@@ -109,7 +107,7 @@ Shader "Stabby/VertexLit"
                         fc = ToLinear(bo.rgb);
                         fr = saturate((slope - 0.25) / 0.35) * (1 - shore);
                     }
-                    n = normalize(lerp(n, fn, _StabbyHairDbg == 4 ? 0 : f * i.field * (1 - foot)));
+                    n = normalize(lerp(n, fn, f * i.field * (1 - foot)));
                     color = lerp(color, fc, f);
                     off = lerp(off, bo.a, f);
                     mix = lerp(mix, fr, f);
@@ -133,9 +131,6 @@ Shader "Stabby/VertexLit"
                 }
                 tmRoof = i.sky.y;
                 float3 ng = n;
-                if (_StabbyHairDbg == 2) return half4(frac(n * 10), 1);
-                if (_StabbyHairDbg == 5) { float3 fz = normalize(ff); fz = fz.y < 0 ? -fz : fz; return half4(frac(fz * 10), 1); }
-                if (_StabbyHairDbg == 6) return half4(saturate(length(fwidth(n)) * 10).xxx, 1);
                 TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
                 n = m.grad;
                 [branch] if (i.sinter > 0.01)
