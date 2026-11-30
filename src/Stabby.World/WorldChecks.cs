@@ -220,6 +220,7 @@ namespace Stabby.World
 
             CheckTint(w, e);
             CheckLakeCover(w, e);
+            CheckCoatContrast(w, w.Biomes, e);
         }
 
         static void CheckRiverBed(GeneratedWorld w, RiverSegment s, List<string> e)
