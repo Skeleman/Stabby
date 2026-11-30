@@ -54,7 +54,7 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class ObjectViewSystem : SystemBase
     {
-        public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, DespawnBudget = 8000, Frames = 8, Cell = 64;
+        public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, Frames = 8, Cell = 64;
         const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
@@ -204,6 +204,9 @@ namespace Stabby.Game
         public static int ChunksHeld { get; private set; }
         public static int ChunksUnloaded { get; private set; }
         public static float LastMs { get; private set; }
+        public static float LastDespawnMs { get; private set; }
+        public static float LastSpawnMs { get; private set; }
+        public static int LastDespawned { get; private set; }
         static int[] liveByDefShared;
         static ObjectLibrary libShared;
 
@@ -919,14 +922,14 @@ namespace Stabby.Game
 
         static float Since(long t0) => (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000f / System.Diagnostics.Stopwatch.Frequency;
 
-        void Despawn()
+        void Despawn(ref FrameBudget budget, long t0)
         {
             var doomed = new NativeList<Entity>(Allocator.Temp);
             foreach (long key in doomedKeys)
             {
                 if (!spawned.Contains(key)) continue;
                 int d = (int)(key >> 40);
-                if (doomed.Length >= DespawnBudget) { Pending = 1; why |= 4; break; }
+                if ((budget.Spent > 0 && Since(t0) > StreamMs) || !budget.Take(tileEntities.CountValuesForKey(key))) { Pending = 1; why |= 4; break; }
                 int count = doomed.Length;
                 if (tileEntities.TryGetFirstValue(key, out var e, out var it))
                     do doomed.Add(e); while (tileEntities.TryGetNextValue(out e, ref it));
@@ -940,9 +943,9 @@ namespace Stabby.Game
             doomed.Dispose();
         }
 
-        int Spawn(long t0)
+        int Spawn(ref FrameBudget budget, long t0)
         {
-            int budget = SpawnBudget, waiting = 0, frame = UnityEngine.Time.frameCount;
+            int waiting = 0, frame = UnityEngine.Time.frameCount;
             float now = UnityEngine.Time.realtimeSinceStartup;
             bool watch = settled && !GameStatus.AfterTool;
             writes = new NativeList<SpawnWrite>(256, Allocator.TempJob);
@@ -965,10 +968,10 @@ namespace Stabby.Game
                     continue;
                 }
                 if (!ranges.TryGetValue(key, out var range)) { spawned.Add(key); continue; }
-                if (budget <= 0 || Since(t0) > StreamMs) { waiting++; why |= budget <= 0 ? 16 : 32; continue; }
+                if (Since(t0) > StreamMs) { waiting++; why |= 32; continue; }
+                if (!budget.Take(range.y)) { waiting++; why |= 16; continue; }
                 pickKeys.Add(key);
                 pickRanges.Add(range);
-                budget -= range.y;
             }
             if (pickKeys.Count > 0) SpawnPicked();
             if (writes.Length > 0)
@@ -1183,9 +1186,16 @@ namespace Stabby.Game
             if (math.distance(pos, lastPos) > span) settled = false;
             lastPos = pos;
             using (LoadMarker.Auto()) LoadChunks(pos, maxReach);
-            using (DespawnMarker.Auto()) Despawn();
+            long tDespawn = System.Diagnostics.Stopwatch.GetTimestamp();
+            int liveBefore = liveEntities;
+            var budget = new FrameBudget(SpawnBudget);
+            using (DespawnMarker.Auto()) Despawn(ref budget, t0);
+            LastDespawnMs = Since(tDespawn);
+            LastDespawned = liveBefore - liveEntities;
+            long tSpawn = System.Diagnostics.Stopwatch.GetTimestamp();
             int waiting;
-            using (SpawnMarker.Auto()) waiting = Spawn(t0);
+            using (SpawnMarker.Auto()) waiting = Spawn(ref budget, t0);
+            LastSpawnMs = Since(tSpawn);
             if (waiting > 0) Pending = 1;
             if (waiting == 0 && GameStatus.TerrainBuilt) settled = true;
             if (Pending == 0) { readyAt = scanAt; readyFrame = UnityEngine.Time.frameCount; }
