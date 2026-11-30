@@ -292,6 +292,7 @@ namespace Stabby.Content
                     SpeedExponent = wakes.Float("speedExponent", w0.SpeedExponent), SizeExponent = wakes.Float("sizeExponent", w0.SizeExponent),
                     MaxGain = wakes.Float("maxGain", w0.MaxGain), SpeedSmoothS = wakes.Float("speedSmoothS", w0.SpeedSmoothS),
                     TrailLifeS = wakes.Float("trailLifeS", w0.TrailLifeS), TrailSpacingM = wakes.Float("trailSpacingM", w0.TrailSpacingM), TrailPoints = wakes.Int("trailPoints", w0.TrailPoints),
+                    TrailLengthM = wakes.Float("trailLengthM", w0.TrailLengthM), CreatureMinGain = wakes.Float("creatureMinGain", w0.CreatureMinGain),
                     IdleAmplitudeM = wakes.Float("idleAmplitudeM", w0.IdleAmplitudeM), IdleWidthM = wakes.Float("idleWidthM", w0.IdleWidthM), IdleWavelengthM = wakes.Float("idleWavelengthM", w0.IdleWavelengthM),
                     IdleReachM = wakes.Float("idleReachM", w0.IdleReachM), IdlePeriodS = wakes.Float("idlePeriodS", w0.IdlePeriodS),
                 };

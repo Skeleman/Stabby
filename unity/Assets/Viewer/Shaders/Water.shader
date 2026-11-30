@@ -87,6 +87,7 @@ Shader "Stabby/Water"
             static const float2 SwGroupDir = float2(0.8, 0.6), SwWarpA = float2(0.6, 0.8), SwWarpB = float2(-0.8, 0.6);
             static const float SwGroupDepth = 0.3, SwGroupL = 260, SwGroupSpeed = 4, SwWarpGain = 0.25, SwWarpAL = 3100, SwWarpBL = 2700, SwPeak = 3.3 * 1.3, SwWayMip = 5, SwWayFloor = 0.002;
             static const float SwStart = 12, SwFull = 4, SwRef = 8, SwBreaking = 0.39, SwSharp = 2.5, SwEase = 0.125, SwShoreSlope = 0.05, SwG = 9.81, SwShoreFade = 0.3, SwPeakShare = 0.5;
+            static const float WakeTilt = 0.18, WakeCrest = 0.12;
             static const float SeaSnap = 2, SwellPxLo = 0.75, SwellPxHi = 2.5, CrestShare = 0.06, CrestPxLo = 1, CrestPxHi = 3;
             static const float2x2 Spin = float2x2(-0.737, -0.675, 0.675, -0.737);
             static const int ChopOctaves = 4;
@@ -422,32 +423,33 @@ Shader "Stabby/Water"
 
             float WakeTrail(float2 p, float surfaceY, float t, float fp, float stand, float rad, int start, int count, float now)
             {
-                float hs = 0, ws = 0, life = max(_StabbyWakeTrail.y, 0.1);
+                float hs = 0, ws = 0;
                 float4 a0 = _StabbyWakePoints[3 * start], a2 = _StabbyWakePoints[3 * start + 2];
+                float oldest = a2.x;
                 for (int j = 1; j < count; j++)
                 {
                     int q = 3 * (start + j);
                     float4 b0 = _StabbyWakePoints[q], b2 = _StabbyWakePoints[q + 2];
                     float2 seg = b0.xz - a0.xz, rel = p - a0.xz;
                     float len2 = dot(seg, seg);
-                    float f = len2 > 1e-6 ? saturate(dot(rel, seg) / len2) : 1;
+                    float fu = len2 > 1e-6 ? dot(rel, seg) / len2 : 1, f = saturate(fu);
                     float d = length(rel - seg * f);
                     float wgt = 1 / (d * d * d * d + 0.02);
                     float back = max(now - lerp(a2.x, b2.x, f), 0);
-                    float age = lerp(a0.w, b0.w, f), s = lerp(a2.y, b2.y, f);
+                    float age = lerp(a0.w, b0.w, f), s = lerp(a2.y, b2.y, f), life = max(lerp(a2.w, b2.w, f), 0.1);
                     float sub = surfaceY - lerp(a0.y, b0.y, f);
                     float hh = 0;
                     [branch] if (sub > 0.02 && age < life)
                     {
                         float lam = clamp(6.283 * s * s / 9.81, 0.4, 1.2), kw = 6.283 / lam;
                         float x = d - rad * 0.9 - back * 0.34, w = lam * (0.4 + 0.06 * back);
-                        float fade = 1 - age / life;
+                        float fade = smoothstep(0, 1, 1 - age / life) * smoothstep(0, 1.2, a2.x + (b2.x - a2.x) * fu - oldest);
                         float wob = 0.7 + 0.3 * Noise(float2(d * 0.6, lerp(a2.x, b2.x, f) * 0.5) + 3.1).x;
                         float arm = exp(-x * x / (w * w)) * cos(kw * x * 0.8 + 0.6) * wob;
                         float churn = smoothstep(0.3, -0.8, x) * 0.3 * Noise(p * 2.1 + float2(t * 0.25, -t * 0.2)).x;
                         float wet = smoothstep(0.02, 0.2, sub) * (1 - smoothstep(stand, stand + 0.8, sub));
                         hh = wet * (arm + churn) * fade * saturate(back / (rad + 0.3)) * rsqrt(1 + 0.15 * back)
-                            * 0.1 * lerp(a2.z, b2.z, f) * saturate(s * 0.8) * saturate(1.5 - fp * 3 / lam);
+                            * 0.02 * lerp(a2.z, b2.z, f) * saturate(s * 0.8) * saturate(1.5 - fp * 3 / lam);
                     }
                     hs += wgt * hh;
                     ws += wgt;
@@ -495,8 +497,8 @@ Shader "Stabby/Water"
                                 float ah = dot(rel, dir), bs = abs(dot(rel, side));
                                 float bowA = (ah - 0.55 * rad) / (0.7 * rad + 0.1), bowB = bs / (1.1 * rad + 0.1);
                                 float bow = exp(-bowA * bowA - bowB * bowB);
-                                float sideA = ah / (1.2 * rad + 0.1), sideB = (bs - 1.15 * rad) / (0.35 * rad + 0.08);
-                                hh += (bow - 0.6 * exp(-sideA * sideA - sideB * sideB)) * 0.04 * gn.y * min(s, 3) * saturate(1.5 - fp / (0.7 * rad + 0.1));
+                                float sideA = ah / (1.2 * rad + 0.1), sideB = (bs - 1.15 * rad) / (0.5 * rad + 0.1);
+                                hh += (bow - 0.4 * exp(-sideA * sideA - sideB * sideB)) * 0.015 * gn.y * min(s, 3) * saturate(1.5 - fp / (0.7 * rad + 0.1));
                             }
                             hk += hh * wet;
                         }
@@ -571,7 +573,7 @@ Shader "Stabby/Water"
                 return o;
             }
 
-            float2 Wakes(float2 xz, float surfaceY, float visc, float fp)
+            float3 Wakes(float2 xz, float surfaceY, float visc, float fp)
             {
                 if (_StabbyWakeCount <= 0) return 0;
                 float pace = 1 - 0.8 * visc, t = StabbyTime * pace;
@@ -579,7 +581,8 @@ Shader "Stabby/Water"
                 float c = WakeAt(xz, surfaceY, t, pace, fp, 1);
                 float hx = WakeAt(xz + float2(e, 0), surfaceY, t, pace, fp, 1);
                 float hz = WakeAt(xz + float2(0, e), surfaceY, t, pace, fp, 1);
-                return float2(hx - c, hz - c) / e * (1 - 0.9 * visc);
+                float2 g = float2(hx - c, hz - c) / e * (1 - 0.9 * visc);
+                return float3(g * rsqrt(1 + dot(g, g) / (WakeTilt * WakeTilt)), c * (1 - 0.9 * visc));
             }
 
             half4 Sheet(Varyings i, float3 v, float dist, float2 uv)
@@ -716,7 +719,8 @@ Shader "Stabby/Water"
                     bub *= L5.z * saturate(2 - fp * 5);
                 }
                 g += swGrad;
-                g = g * (1 - visc) + bub.yz + Wakes(xz, i.positionWS.y, visc, fp);
+                float3 wk = Wakes(xz, i.positionWS.y, visc, fp);
+                g = g * (1 - visc) + bub.yz + wk.xy;
                 UNITY_BRANCH if (gw > 0.01)
                 {
                     float3 s1 = Noise(xz * 9 + 3.7), s2 = Noise(mul(Turn, xz) * 23 + 8.3);
@@ -793,6 +797,7 @@ Shader "Stabby/Water"
                     refl = lerp(skyR, hit.rgb, hit.a);
                 }
                 c = lerp(c, refl, fres);
+                c += (l.color * 0.2 + sky * 0.3) * (WakeCrest * smoothstep(0.01, 0.08, wk.z));
                 c = lerp(c, refl, slick * 0.2 * (1 - ndv));
                 float3 hv = l.direction + v;
                 float3 h = hv * rsqrt(max(dot(hv, hv), 1e-6));

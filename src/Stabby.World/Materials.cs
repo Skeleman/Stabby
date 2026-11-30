@@ -248,7 +248,7 @@ namespace Stabby.World
         public float RingAmplitude = 1f, VAmplitude = 1f, NormalStrength = 1.5f;
         public float RefSpeedMps = 1.6f, RefSizeM = 1.2f, SpeedExponent = 0.5f, SizeExponent = 0.5f, MaxGain = 3f;
         public float SpeedSmoothS = 0.25f;
-        public float TrailLifeS = 2.5f, TrailSpacingM = 0.25f;
+        public float TrailLifeS = 2.5f, TrailSpacingM = 0.25f, TrailLengthM = 8f, CreatureMinGain = 2f;
         public int TrailPoints = 24;
         public float IdleAmplitudeM = 0.03f, IdleWidthM = 0.3f, IdleWavelengthM = 0.9f, IdleReachM = 4f, IdlePeriodS = 2.6f;
 
@@ -272,6 +272,8 @@ namespace Stabby.World
             if (!(MaxGain >= 1 && MaxGain <= 10)) errors.Add($"wakes.maxGain {MaxGain} outside 1..10");
             if (!(SpeedSmoothS >= 0 && SpeedSmoothS <= 2)) errors.Add($"wakes.speedSmoothS {SpeedSmoothS} outside 0..2");
             if (!(TrailLifeS >= 0.2f && TrailLifeS <= 10)) errors.Add($"wakes.trailLifeS {TrailLifeS} outside 0.2..10");
+            if (!(TrailLengthM >= 0 && TrailLengthM <= 40)) errors.Add($"wakes.trailLengthM {TrailLengthM} outside 0..40");
+            if (!(CreatureMinGain >= 1 && CreatureMinGain <= MaxGain)) errors.Add($"wakes.creatureMinGain {CreatureMinGain} outside 1..maxGain");
             if (!(TrailSpacingM >= 0.05f && TrailSpacingM <= 4)) errors.Add($"wakes.trailSpacingM {TrailSpacingM} outside 0.05..4");
             if (!(TrailPoints >= 2 && TrailPoints <= 40)) errors.Add($"wakes.trailPoints {TrailPoints} outside 2..40");
             if (!(IdleAmplitudeM >= 0 && IdleAmplitudeM <= 0.5f)) errors.Add($"wakes.idleAmplitudeM {IdleAmplitudeM} outside 0..0.5");

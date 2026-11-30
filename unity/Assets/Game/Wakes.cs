@@ -22,7 +22,7 @@ namespace Stabby.Game
     {
         public float3 Pos;
         public float2 Dir;
-        public float Speed, Along, Time, Strength;
+        public float Speed, Along, Time, Strength, Life;
     }
 
     public struct WakeTrail
@@ -30,13 +30,13 @@ namespace Stabby.Game
         public FixedList4096Bytes<WakePoint> Points;
         public float3 Last;
         public float2 Dir;
-        public float Along, Seen;
+        public float Along, Seen, Life;
         public bool Live;
     }
 
     public struct WakeRule
     {
-        public float FadePixels, FullPixels, Ring, V, Normal, RefSpeed, RefSize, SpeedExp, SizeExp, MaxGain, SmoothS, Life, Spacing;
+        public float FadePixels, FullPixels, Ring, V, Normal, RefSpeed, RefSize, SpeedExp, SizeExp, MaxGain, SmoothS, Life, Spacing, Length, CreatureMin;
         public int Points;
         public float4 Idle;
         public float IdlePeriod;
@@ -45,7 +45,7 @@ namespace Stabby.Game
         {
             FadePixels = d.FadePixels, FullPixels = d.FullPixels, Ring = d.RingAmplitude, V = d.VAmplitude, Normal = d.NormalStrength, RefSpeed = d.RefSpeedMps, RefSize = d.RefSizeM,
             SpeedExp = d.SpeedExponent, SizeExp = d.SizeExponent, MaxGain = d.MaxGain, SmoothS = d.SpeedSmoothS,
-            Life = d.TrailLifeS, Spacing = d.TrailSpacingM, Points = math.min(d.TrailPoints, WakeEmitterSystem.TrailCap - 1),
+            Life = d.TrailLifeS, Spacing = d.TrailSpacingM, Length = d.TrailLengthM, CreatureMin = d.CreatureMinGain, Points = math.min(d.TrailPoints, WakeEmitterSystem.TrailCap - 1),
             Idle = new float4(d.IdleAmplitudeM, d.IdleWidthM, d.IdleWavelengthM, d.IdleReachM), IdlePeriod = d.IdlePeriodS,
         };
 
@@ -61,16 +61,19 @@ namespace Stabby.Game
             tr.Live = true;
             tr.Last = pos;
             tr.Seen = now;
-            while (tr.Points.Length > 0 && now - tr.Points[0].Time > Life) tr.Points.RemoveAt(0);
+            while (tr.Points.Length > 0 && now - tr.Points[0].Time > tr.Points[0].Life) tr.Points.RemoveAt(0);
             if (tr.Points.Length == 0 && tr.Along > 1000f) tr.Along = 0f;
             float speed = math.length(vel);
             if (speed < 0.08f) return;
             tr.Dir = vel / speed;
-            float spacing = math.max(Spacing, speed * Life / math.max(Points - 1, 1));
+            tr.Life = LifeAt(speed);
+            float spacing = math.max(Spacing, speed * tr.Life / math.max(Points - 1, 1));
             if (tr.Points.Length > 0 && tr.Along - tr.Points[tr.Points.Length - 1].Along < spacing) return;
             if (tr.Points.Length >= Points) tr.Points.RemoveAt(0);
-            tr.Points.Add(new WakePoint { Pos = pos, Dir = tr.Dir, Speed = speed, Along = tr.Along, Time = now, Strength = strength });
+            tr.Points.Add(new WakePoint { Pos = pos, Dir = tr.Dir, Speed = speed, Along = tr.Along, Time = now, Strength = strength, Life = tr.Life });
         }
+
+        public float LifeAt(float speed) => math.clamp(Length / math.max(speed, 0.1f), Life, 3f * Life);
 
         public float Weight(DetailView view, float sizeM, float3 at, out float px)
         {
@@ -79,11 +82,11 @@ namespace Stabby.Game
             return Detail.Crossfade(px, FadePixels / q, FullPixels / q);
         }
 
-        public float4 Gain(float speed, float sizeM)
+        public float4 Gain(float speed, float sizeM, float floor = 1f)
         {
             float size = math.pow(math.max(sizeM, 0.01f) / RefSize, SizeExp);
             float pace = math.pow(math.max(speed, 0f) / RefSpeed, SpeedExp);
-            float v = math.clamp(size * pace, 1f, MaxGain);
+            float v = math.clamp(size * pace, speed > 0.08f ? floor : 1f, MaxGain);
             return new float4(Ring * math.clamp(size, 1f, MaxGain), V * v, 1f + (Normal - 1f) * math.saturate(v - 1f), 0f);
         }
     }
@@ -152,7 +155,7 @@ namespace Stabby.Game
             candidates.Clear();
             var h = new CreatureWakeJob { Ground = ground, View = view, Rule = Rule, Now = now, Trails = trails, Out = candidates }.Schedule(state.Dependency);
             h = new PlayerWakeJob { View = view, Rule = Rule, Dt = dt, Now = now, Last = last, Trails = trails, Out = candidates }.Schedule(h);
-            running = new PickWakesJob { In = candidates, Trails = trails, Now = now, Life = Rule.Life, Out = back, Points = backPoints }.Schedule(h);
+            running = new PickWakesJob { In = candidates, Trails = trails, Now = now, Life = 3f * Rule.Life, Out = back, Points = backPoints }.Schedule(h);
             state.Dependency = running;
             scheduled = true;
         }
@@ -178,7 +181,7 @@ namespace Stabby.Game
                 if (w <= 0f) return;
                 math.sincos(c.Heading, out float s, out float co);
                 float speed = c.Move * c.WalkSpeed;
-                var gain = Rule.Gain(speed, size);
+                var gain = Rule.Gain(speed, size, Rule.CreatureMin);
                 Trails.TryGetValue(e, out var tr);
                 Rule.Record(ref tr, new float3(c.Position.x, bed, c.Position.z), new float2(s, co) * speed, gain.y, Now);
                 Trails[e] = tr;
@@ -283,7 +286,7 @@ namespace Stabby.Game
                         var p = tr.Points[i];
                         float back = i > 0 ? p.Along - tr.Points[i - 1].Along : 0f;
                         float fwd = (i + 1 < n ? tr.Points[i + 1].Along : tr.Along) - p.Along;
-                        Emit(p.Pos, Now - p.Time, p.Dir, back, fwd, p.Along, p.Speed, p.Strength);
+                        Emit(p.Pos, Now - p.Time, p.Dir, back, fwd, p.Along, p.Speed, p.Strength, p.Life);
                         lo = math.min(lo, p.Pos.xz);
                         hi = math.max(hi, p.Pos.xz);
                         count++;
@@ -293,7 +296,7 @@ namespace Stabby.Game
                     if (gap > 1e-3f)
                     {
                         float speed = math.length(c.Motion.xy);
-                        Emit(c.At.xyz, 0f, tr.Dir, gap, 0f, tr.Along, math.max(speed, head.Speed * 0.5f), speed > 0.08f ? c.Gain.y : head.Strength);
+                        Emit(c.At.xyz, 0f, tr.Dir, gap, 0f, tr.Along, math.max(speed, head.Speed * 0.5f), speed > 0.08f ? c.Gain.y : head.Strength, head.Life);
                         count++;
                     }
                 }
@@ -302,11 +305,11 @@ namespace Stabby.Game
                 Out.Add(new float4(start, count, 0f, 0f));
             }
 
-            void Emit(float3 pos, float age, float2 dir, float back, float fwd, float along, float speed, float strength)
+            void Emit(float3 pos, float age, float2 dir, float back, float fwd, float along, float speed, float strength, float life)
             {
                 Points.Add(new float4(pos, age));
                 Points.Add(new float4(dir, back, fwd));
-                Points.Add(new float4(along, speed, strength, 0f));
+                Points.Add(new float4(along, speed, strength, life));
             }
         }
     }

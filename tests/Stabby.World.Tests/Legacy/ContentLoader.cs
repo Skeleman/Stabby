@@ -77,6 +77,8 @@ public static class ContentLoader
         public float TrailLifeS { get; set; } = 2.5f;
         public float TrailSpacingM { get; set; } = 0.25f;
         public int TrailPoints { get; set; } = 24;
+        public float TrailLengthM { get; set; } = 8f;
+        public float CreatureMinGain { get; set; } = 2f;
         public float IdleAmplitudeM { get; set; } = 0.03f;
         public float IdleWidthM { get; set; } = 0.3f;
         public float IdleWavelengthM { get; set; } = 0.9f;
@@ -286,6 +288,7 @@ public static class ContentLoader
                 RefSpeedMps = file.Wakes.RefSpeedMps, RefSizeM = file.Wakes.RefSizeM, SpeedExponent = file.Wakes.SpeedExponent, SizeExponent = file.Wakes.SizeExponent,
                 MaxGain = file.Wakes.MaxGain, SpeedSmoothS = file.Wakes.SpeedSmoothS,
                 TrailLifeS = file.Wakes.TrailLifeS, TrailSpacingM = file.Wakes.TrailSpacingM, TrailPoints = file.Wakes.TrailPoints,
+                TrailLengthM = file.Wakes.TrailLengthM, CreatureMinGain = file.Wakes.CreatureMinGain,
                 IdleAmplitudeM = file.Wakes.IdleAmplitudeM, IdleWidthM = file.Wakes.IdleWidthM, IdleWavelengthM = file.Wakes.IdleWavelengthM, IdleReachM = file.Wakes.IdleReachM, IdlePeriodS = file.Wakes.IdlePeriodS,
             },
             Look = file.Look == null ? null! : new LookDef
