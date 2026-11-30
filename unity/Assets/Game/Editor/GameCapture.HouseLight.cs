@@ -2,7 +2,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        static readonly float[] HouseLightHours = { 8f, 17f };
+        static readonly float[] HouseLightHours = { 8f, 12f, 17f, DuskHour };
 
         static System.Collections.IEnumerator HouseLightTour(UnityEngine.Camera cam, string dir)
         {

@@ -1451,14 +1451,26 @@ namespace Stabby.World
             if (probes > 0 && settled < Underground.SettledShare * probes) e.Add($"cave floors are not settled: {settled} of {probes} side probes sit within {Underground.SettledM:F1} m of the passage centre");
             var pools = CheckCaveObjects(w, detail, edits, e);
             var brooks = CaveBrooks.Build(w, detail, edits, caves);
-            CheckCaveBrooks(w, caves, edits, brooks, pools, e);
+            CheckCaveBrooks(w, caves, edits, brooks, pools, e, detail);
             CheckCaveFalls(detail, edits, brooks, pools, e);
             CheckCaveBrookBanks(w, detail, edits, caves, brooks, e);
         }
 
-        public const float StreamSlackM = 1e-3f, StreamEndM = 1f, StreamPoolM = 0.05f;
+        public const float StreamSlackM = 1e-3f, StreamEndM = 1f, StreamPoolM = 0.05f, MouthLipM = 0.05f;
         public const float BankPadM = 0.3f, BankRiseM = 0.1f, BankShare = 0.95f, BankProbeM = 1.5f, BedShowM = 0.05f, BedShare = 0.9f, BedCapM = 0.5f;
         public const int BedEvery = 8, BedCells = 8;
+
+        static int MouthRow(CaveBrook s, CaveNode end, out float d)
+        {
+            int m = 0;
+            d = float.MaxValue;
+            for (int k = 0; k < s.Rows; k++)
+            {
+                float dx = s.Points[k * CaveBrook.Stride] - end.X, dz = s.Points[k * CaveBrook.Stride + 2] - end.Z, dk = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (dk <= d) { d = dk; m = k; }
+            }
+            return m;
+        }
 
         public static void CheckCaveBrookBanks(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, CaveBrook[] streams, List<string> e)
         {
@@ -1482,7 +1494,7 @@ namespace Stabby.World
                 float pool = s.End == CaveBrook.Pool ? q[(rows - 1) * st + 1] + StreamSlackM : float.MinValue;
                 var at = new float[rows];
                 for (int k = 1; k < rows; k++) at[k] = at[k - 1] + Plan(q, k, st);
-                float total = at[rows - 1];
+                float total = at[s.End == CaveBrook.Spring ? MouthRow(s, caves[s.Graph].Nodes[s.Nodes[s.Nodes.Length - 1]], out _) : rows - 1];
                 for (int k = 0; k < rows; k++)
                 {
                     float along = at[k], tail = total - along;
@@ -1557,8 +1569,10 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
-        public static void CheckCaveBrooks(GeneratedWorld w, CaveGraph[] caves, FeatureEdit[] edits, CaveBrook[] streams, LiquidPool[] pools, List<string> e)
+        public static void CheckCaveBrooks(GeneratedWorld w, CaveGraph[] caves, FeatureEdit[] edits, CaveBrook[] streams, LiquidPool[] pools, List<string> e, TerrainDetail detail = null)
         {
+            var ground = new DetailGround { Detail = detail };
+            EditGrid grid = null;
             foreach (var s in streams)
             {
                 var g = caves[s.Graph];
@@ -1571,12 +1585,26 @@ namespace Stabby.World
                 var end = g.Nodes[s.Nodes[s.Nodes.Length - 1]];
                 if (s.End == CaveBrook.Spring)
                 {
-                    float d = (float)Math.Sqrt((ex - end.X) * (ex - end.X) + (ez - end.Z) * (ez - end.Z));
+                    int m = MouthRow(s, end, out float d);
                     if (!end.Entrance || d > StreamEndM) { e.Add(at + " springs away from a cave mouth"); return; }
-                    int pv = last - CaveBrook.Stride;
-                    float px = s.Points[pv] - end.X, pz = s.Points[pv + 2] - end.Z;
-                    if (px * px + pz * pz < d * d) { e.Add(at + " runs back into its cave mouth"); return; }
+                    float hl = (float)Math.Sqrt(end.Hx * end.Hx + end.Hz * end.Hz), ox = hl > 0f ? -end.Hx / hl : 0f, oz = hl > 0f ? -end.Hz / hl : 0f;
+                    for (int k = Math.Max(1, m); k < rows; k++)
+                    {
+                        int a = (k - 1) * CaveBrook.Stride, b = k * CaveBrook.Stride;
+                        if ((s.Points[b] - s.Points[a]) * ox + (s.Points[b + 2] - s.Points[a + 2]) * oz <= 0f) { e.Add(at + " runs back into its cave mouth"); return; }
+                    }
                     if (s.Outlet != CaveBrooks.CellOf(w, end.X, end.Z) || w.Sea[s.Outlet]) { e.Add(at + " springs onto no drainage cell"); return; }
+                    if (detail != null)
+                    {
+                        grid ??= new EditGrid(edits, w.Config.Size * w.Config.CellMeters);
+                        float lip = float.MinValue;
+                        for (float t = CaveBrooks.SpillProbeM; t <= CaveBrooks.SpillReachM; t += CaveBrooks.SpillProbeM)
+                        {
+                            float x = ex + ox * t, z = ez + oz * t;
+                            lip = Math.Max(lip, Walk.Surface(ground, grid.Cell(x, z), LatticeStepM, x, z, ey + 1f, ey - 2f) - ey);
+                        }
+                        if (lip > MouthLipM) { e.Add(at + $" leaves a {lip:F2} m lip outside its cave mouth at {ex:F0},{ez:F0}"); return; }
+                    }
                 }
                 else if (s.End == CaveBrook.Pool)
                 {
@@ -1969,13 +1997,12 @@ namespace Stabby.World
         public const float CliffSlope = 1.1f, FootSlope = 0.35f, FootWalkM = 24f;
         public const int CliffFeet = 160;
 
-        public const float CoatContrastMin = 12f;
+        public const float CoatContrastMin = 13.5f;
 
         public static void CheckCoatContrast(GeneratedWorld w, IReadOnlyList<BiomeDef> defs, List<string> e)
         {
             if (w.Biome == null || w.BiomeIds == null || defs == null) return;
             int n = w.Config.Size, nb = w.BiomeIds.Length;
-            var table = Relief.KindTable(w.BiomeIds);
             var lab = new double[nb][];
             for (int b = 0; b < nb; b++)
                 foreach (var d in defs)
@@ -1983,7 +2010,7 @@ namespace Stabby.World
             var seen = new bool[nb * nb];
             void Pair(int a, int b)
             {
-                if (b < 0 || table[a] == table[b] || seen[a * nb + b] || lab[a] == null || lab[b] == null) return;
+                if (b < 0 || a == b || seen[a * nb + b] || lab[a] == null || lab[b] == null) return;
                 seen[a * nb + b] = seen[b * nb + a] = true;
                 double dl = lab[a][0] - lab[b][0], da = lab[a][1] - lab[b][1], db = lab[a][2] - lab[b][2];
                 double de = Math.Sqrt(dl * dl + da * da + db * db);
