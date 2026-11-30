@@ -82,7 +82,7 @@
     },
     "wakes": {
       "type": "object",
-      "required": ["fadePixels", "fullPixels", "ringAmplitude", "vAmplitude", "normalStrength", "refSpeedMps", "refSizeM", "speedExponent", "sizeExponent", "maxGain", "speedSmoothS"],
+      "required": ["fadePixels", "fullPixels", "ringAmplitude", "vAmplitude", "normalStrength", "refSpeedMps", "refSizeM", "speedExponent", "sizeExponent", "maxGain", "speedSmoothS", "trailLifeS", "trailSpacingM", "trailPoints", "trailLengthM", "creatureMinGain", "idleAmplitudeM", "idleWidthM", "idleWavelengthM", "idleReachM", "idlePeriodS"],
       "additionalProperties": false,
       "properties": {
         "fadePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
@@ -95,7 +95,17 @@
         "speedExponent": { "type": "number", "minimum": 0, "maximum": 2 },
         "sizeExponent": { "type": "number", "minimum": 0, "maximum": 2 },
         "maxGain": { "type": "number", "minimum": 1, "maximum": 10 },
-        "speedSmoothS": { "type": "number", "minimum": 0, "maximum": 2 }
+        "speedSmoothS": { "type": "number", "minimum": 0, "maximum": 2 },
+        "trailLifeS": { "type": "number", "minimum": 0.2, "maximum": 10 },
+        "trailSpacingM": { "type": "number", "minimum": 0.05, "maximum": 4 },
+        "trailPoints": { "type": "integer", "minimum": 2, "maximum": 40 },
+        "trailLengthM": { "type": "number", "minimum": 0, "maximum": 40 },
+        "creatureMinGain": { "type": "number", "minimum": 1, "maximum": 10 },
+        "idleAmplitudeM": { "type": "number", "minimum": 0, "maximum": 0.5 },
+        "idleWidthM": { "type": "number", "minimum": 0.02, "maximum": 4 },
+        "idleWavelengthM": { "type": "number", "minimum": 0.05, "maximum": 8 },
+        "idleReachM": { "type": "number", "minimum": 0.2, "maximum": 20 },
+        "idlePeriodS": { "type": "number", "minimum": 0.2, "maximum": 20 }
       }
     },
     "liquids": {
