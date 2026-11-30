@@ -2011,7 +2011,7 @@ namespace Stabby.World
                     swell[k] += 0.5 * (Math.Abs(R(px + Broad, pz) + R(px - Broad, pz) - 2 * c0) + Math.Abs(R(px, pz + Broad) + R(px, pz - Broad) - 2 * c0));
                     count[k]++;
                 }
-            const int MinSamples = 24;
+            const int MinSamples = 48;
             for (int k1 = 0; k1 < Relief.Kinds; k1++)
                 for (int k2 = k1 + 1; k2 < Relief.Kinds; k2++)
                 {

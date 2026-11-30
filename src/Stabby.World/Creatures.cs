@@ -666,7 +666,7 @@ namespace Stabby.World
                 {
                     int e = (d + turn) % 8 * 2;
                     float ux = Eight[e], uz = Eight[e + 1], tx = pools[k] + ux * r, tz = pools[k + 1] + uz * r;
-                    if (!PoolStand(w, cells, pools, k, tx, tz)) continue;
+                    if (!PoolStand(w, cells, pools, k, tx, tz) || Bank(w, tx, tz, -ux, -uz)) continue;
                     float slope = Footing.SlopeSq(cells, tx, tz);
                     if (slope < steep) { steep = slope; qx = tx; qz = tz; wx = -ux; wz = -uz; }
                 }
