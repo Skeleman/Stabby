@@ -36,6 +36,7 @@ namespace Stabby.Game
         static readonly int CloudShapeId = Shader.PropertyToID("_StabbyCloudShape"), CloudDriftId = Shader.PropertyToID("_StabbyCloudDrift"), TimePinId = Shader.PropertyToID("_StabbyTimePin");
         static readonly int CloudLightId = Shader.PropertyToID("_StabbyCloudLight"), CloudLightDirId = Shader.PropertyToID("_StabbyCloudLightDir");
         static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
+        static readonly Vector4[] sheetShape = new Vector4[2], sheetDrift = new Vector4[2];
 
         Task<SkyDef> load;
         SkyDef sky;
@@ -76,10 +77,14 @@ namespace Stabby.Game
             double at = pin.x > 0 ? pin.y : Clock;
             sky.Cumulus.Drift(at, out float cx, out float cz, out float chx, out float chz);
             Shader.SetGlobalVector(CloudDriftId, new Vector4(cx, cz, chx, chz));
-            var sheet = sky.Layer(CloudDef.Cirrus);
-            float along = 0, churn = 0;
-            if (sheet != null) sheet.Stream(at, out along, out churn);
-            Shader.SetGlobalVector(SheetDriftId, new Vector4(along, churn, 0, 0));
+            for (int k = 0; k < sheetDrift.Length; k++)
+            {
+                var sheet = sky.Layer(CloudDef.Sheets[k]);
+                float along = 0, churn = 0;
+                if (sheet != null) sheet.Stream(at, out along, out churn);
+                sheetDrift[k] = new Vector4(along, churn, 0, 0);
+            }
+            Shader.SetGlobalVectorArray(SheetDriftId, sheetDrift);
             if (light == null)
             {
                 light = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
@@ -133,9 +138,13 @@ namespace Stabby.Game
             var lit = new Color(s.Light.R, s.Light.G, s.Light.B).linear * s.Intensity * sunScale;
             Shader.SetGlobalVector(CloudShapeId, new Vector4(c.HeightM, c.ThicknessM, 1f / c.ScaleM, 0));
             Shader.SetGlobalVector(CloudLightId, new Vector4(lit.r, lit.g, lit.b, c.Density));
-            var sh = sky.Layer(CloudDef.Cirrus);
-            float wind = sh != null ? sh.WindDirDeg * Mathf.Deg2Rad : 0;
-            Shader.SetGlobalVector(SheetShapeId, sh != null ? new Vector4(sh.HeightM, 1f / sh.ScaleM, math.sin(wind), math.cos(wind)) : Vector4.zero);
+            for (int k = 0; k < sheetShape.Length; k++)
+            {
+                var sh = sky.Layer(CloudDef.Sheets[k]);
+                float wind = sh != null ? sh.WindDirDeg * Mathf.Deg2Rad : 0;
+                sheetShape[k] = sh != null ? new Vector4(sh.HeightM, 1f / sh.ScaleM, math.sin(wind), math.cos(wind)) : Vector4.zero;
+            }
+            Shader.SetGlobalVectorArray(SheetShapeId, sheetShape);
             Shader.SetGlobalVector(CloudLightDirId, s.Moon ? new Vector4(s.MoonX, s.MoonY, s.MoonZ, 0) : new Vector4(s.SunX, s.SunY, s.SunZ, 0));
             Shown = s;
             ShownHour = s.Hour;

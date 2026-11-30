@@ -55,7 +55,7 @@
         "required": ["kind", "density", "heightM", "thicknessM", "scaleM", "windDirDeg", "windSpeedMs", "churn", "coverClear", "coverOvercast"],
         "additionalProperties": false,
         "properties": {
-          "kind": { "enum": ["cumulus", "cirrus"] },
+          "kind": { "enum": ["cumulus", "cirrus", "stratus"] },
           "density": { "type": "number", "minimum": 0, "maximum": 8 },
           "heightM": { "type": "number", "minimum": 200, "maximum": 12000 },
           "thicknessM": { "type": "number", "minimum": 50, "maximum": 5000 },
