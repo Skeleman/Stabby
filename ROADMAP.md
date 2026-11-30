@@ -215,14 +215,14 @@ One visual identity (Zach): every shader follows the same look budget, with shar
   that read as raked. Make them much shallower and irregular: varied bed
   thickness, broken and fading runs, no continuous stripes; remove if that
   still reads as stripes.
-- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: in progress (lanes pt-view, pt-water, pt-landforms, pt-cracks).
-  - Camera: drop the low pitch clamp (now -15..70) so he can look up; much shorter boom (now 14 m); try a first-person mode.
+- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: in progress (lanes pt-water, pt-landforms, pt-cracks).
+  - Camera: drop the low pitch clamp (now -15..70) so he can look up; much shorter boom (now 14 m); try a first-person mode. Done 11-29 (1d6f38b1): pitch -80..80, boom 5.5 m, first person on V or right stick press.
   - Clouds read smudged; want finer detail (fold into the cloud types entry).
   - Rock and cliff scratch marks (TmCrag streaks) read drawn on; subtler, wider, less linear. Done 11-29 (206c4519): warped, broken, wider streaks; swash and shore sand softened too.
   - Joint cracks on cliffs and boulders (Zach, after 206c4519) still look arbitrarily placed, not organic. They should follow bedding and joint sets, cluster, branch and taper, and sit where rock would break (edges, steep faces), not as an even noise net.
   - Shadows jitter: 2048 map over 1024 m, 4 cascades; the sun already steps every 0.1 s. Try a bigger map or shorter distance and stable cascade snapping before slowing the sun.
   - Beach swash lines (TmSwash) too strong; the shore-to-inland sand change is stark because the noise differs; shore sand needs more normal noise.
-  - Player capsule is URP/Lit with the scene's fixed flat ambient, so it glows at night; give it the shared ambient, CaveDark and local lights (or the creature shader).
+  - Player capsule is URP/Lit with the scene's fixed flat ambient, so it glows at night; give it the shared ambient, CaveDark and local lights (or the creature shader). Done 11-29 (1d6f38b1): player uses the Creature material; a dev-only player light (L) helps judge dark scenes.
   - Labyrinth entrance: water appears from nothing, runs uphill into the mouth and sloshes back and forth.
   - Arch: one uniform tube radius gives smooth, constant low-frequency shape that reads sculpted; likely too tall (rise 0.45-0.7 of span) so it looks narrow and flat topped. Wants rock-like irregularity and lower proportions.
   - Tor on a mountain top hangs over the edge: not intended (TorSite has no slope or edge check).
