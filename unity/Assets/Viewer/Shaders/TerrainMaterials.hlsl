@@ -179,7 +179,7 @@ float TmCragPlane(float u, float y, float fp, float hard, float mass, out float2
     float3 jr = fj * OrgNoise2(float2(u * 3.1, y * 2.6) + 77.7);
     float3 jv = OrgNoise2(float2(y * (1.0 / 4), ij * 2.9 + 11));
     float wj = 0.024 * lerp(0.5, 1.7, saturate(0.5 + 0.6 * jv.x)) * lerp(0.6, 1.4, hk) * lerp(0.4, 1, run), dj;
-    float dpj = 0.4 * lerp(0.5, 1.2, hard) * pj * fj;
+    float dpj = 0.22 * lerp(0.5, 1.2, hard) * pj * fj;
     float hj = dpj * TmChip(abs(e), wj, wj * 0.5 * jr.x, dj);
     g += dpj * dj * (float2((e < 0 ? -1 : 1) * (1.0 / 4.6), 0) + wj * 0.5 * jr.yz * float2(3.1, 2.6));
     h += hj;
