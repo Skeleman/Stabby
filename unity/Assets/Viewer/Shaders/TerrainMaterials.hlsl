@@ -166,7 +166,7 @@ float TmCragPlane(float u, float y, float fp, float hard, float mass, out float2
     float2 t2 = float2(OrgHash(int3(i2, 47)), OrgHash(int3(i2, 53))) - 0.5;
     g += ff * k1 * lerp(0.45, 0.8, mass) * t1 + fs * k2 * lerp(0.15, 0.4, mass) * t2;
     tone = ff * k1 * 0.1 * (OrgHash(int3(i1, 59)) - 0.5) + fs * k2 * 0.05 * (OrgHash(int3(i2, 61)) - 0.5);
-    float xj = u * (1.0 / 4.6) + 0.3 * OrgNoise2(float2(y * (1.0 / 6), u * (1.0 / 30)) + 91.3).x + 0.12 * OrgNoise2(float2(y * (1.0 / 1.7), u * (1.0 / 9)) + 15.9).x + 0.06 * fl.x;
+    float xj = u * (1.0 / 4.6) + 0.08 * OrgNoise2(float2(y * (1.0 / 6), u * (1.0 / 30)) + 91.3).x + 0.02 * OrgNoise2(float2(y * (1.0 / 1.7), u * (1.0 / 9)) + 15.9).x + 0.015 * fl.x;
     float ij = floor(xj + 0.5);
     float hj0 = OrgHash(int2((int)ij, 71)), hk = OrgHash(int2((int)ij, 73));
     float e = xj - ij - 0.32 * (hj0 - 0.5);
@@ -186,7 +186,7 @@ float TmCragPlane(float u, float y, float fp, float hard, float mass, out float2
     float3 je = OrgNoise2(float2(u * 0.9, y * 0.7) + 49.1);
     float lw0 = lerp(0.12, 0.55, saturate(0.5 + 0.6 * jv.x)) * (1 + 0.45 * je.x), lw = lw0 + 1.5 * fp;
     float jl = fjf * pj * saturate(0.55 + 0.9 * je.x) * (lw0 / lw) * (1 - smoothstep(0, lw, abs(e) * 4.6 + 0.2 * lw0 * jr.x));
-    cav = saturate(0.6 * gully + 0.7 * jl - 0.15 * h);
+    cav = saturate(0.6 * gully + 0.25 * jl - 0.15 * h);
     float3 sw =OrgNoise2(float2(u * (1.0 / 5.3), y * (1.0 / 7.9)) + 81.7);
     float fsw = OrgFade(1.0 / 1.9, fp), fs1 = OrgFade(1.0 / 2.4, fp);
     float3 sw2 = fsw * OrgNoise2(float2(u * (1.0 / 1.9), y * (1.0 / 2.7)) + 37.3);
