@@ -2,7 +2,11 @@
 #define STABBY_CLOUDS_INCLUDED
 
 float4 _StabbyCloudShape, _StabbyWeather, _StabbyCloudDrift, _StabbyCloudLight, _StabbyCloudLightDir, _StabbyCloudMapAt;
+float4 _StabbyCloudCover, _StabbySheetShape, _StabbySheetDrift;
 float _StabbyCloudsOff;
+#ifndef STABBY_ORGANIC
+float4 _StabbyDetail;
+#endif
 TEXTURE2D(_StabbyCloudMap);
 SAMPLER(sampler_StabbyCloudMap);
 
@@ -46,14 +50,28 @@ float CloudRamp(float x)
     return x <= 0 ? 0 : x < 1 ? 0.5 * x * x : x - 0.5;
 }
 
+float2 CloudDetailScale()
+{
+    float f = _StabbyDetail.x / max(_StabbyCloudShape.z, 1e-6), lac = _StabbyDetail.y;
+    if (_StabbyDetail.x <= 0 || lac <= 1) return float2(8, 22);
+    float m = max(round(f / pow(lac, round(log(f / 8) / log(lac)))), 1);
+    return float2(m, max(round(m * lac), m + 1));
+}
+
 float CloudBody(float2 xz, float2 churn, int octaves, float detail, out float raw)
 {
     float2 p = xz * _StabbyCloudShape.z;
     float2 warp = float2(CloudNoise(p * 0.5 + _StabbyCloudDrift.xy * 0.5 + 91.7, 127u), CloudNoise(p * 0.5 + _StabbyCloudDrift.xy * 0.5 + 13.1, 127u)) - 0.5;
     float n = CloudBase(p + _StabbyCloudDrift.xy + warp * 0.6, octaves);
-    raw = (n - lerp(0.68, 0.32, _StabbyWeather.x) + _StabbyWeather.y * 0.06) * 4.5;
+    raw = (n - lerp(0.68, 0.32, _StabbyCloudCover.x) + _StabbyWeather.y * 0.06) * 5.5;
     float body = saturate(raw);
-    if (detail > 0) body -= (CloudBase(p * 8 + churn * 8, 2) - 0.5) * 0.45 * (1 - body * 0.6) * detail;
+    if (detail > 0)
+    {
+        float2 m = CloudDetailScale();
+        float gain = _StabbyDetail.w > 0 ? _StabbyDetail.w : 0.55;
+        float e = (CloudNoise(p * m.x + churn * m.x, 255u) - 0.5) * saturate(detail * 2) + (CloudNoise(p * m.y + churn * m.y + 37.1, 255u) - 0.5) * gain * saturate(detail * 2 - 1);
+        body -= e * 0.6 * (1 - body * 0.7);
+    }
     raw += body - saturate(raw);
     return body;
 }
@@ -63,7 +81,7 @@ float CloudCap(float body, float h0, float h1)
     float top = body * (0.55 + 0.45 * body);
     float h = (h0 + h1) * 0.5;
     float w = h1 - h0;
-    float cap = w > 1e-4 ? (CloudRamp((top - h0) * 5) - CloudRamp((top - h1) * 5)) / (5 * w) : saturate((top - h) * 5);
+    float cap = w > 1e-4 ? (CloudRamp((top - h0) * 6.5) - CloudRamp((top - h1) * 6.5)) / (6.5 * w) : saturate((top - h) * 6.5);
     return cap * saturate(h * 6 + 0.25);
 }
 
@@ -93,7 +111,7 @@ float3 CloudMapRead(float2 xz)
 struct CloudLit
 {
     float3 l, under, over, sun;
-    float phase, sigma, wet;
+    float phase, rim, sigma, wet;
 };
 
 float4 CloudMarch(float3 d, float bottom, float thick, float t0, float span, int steps, bool map, CloudLit c)
@@ -139,7 +157,8 @@ float4 CloudMarch(float3 d, float bottom, float thick, float t0, float span, int
         float lod = (shade * 1.4 + densS * 0.6) * c.sigma;
         float direct = exp(-lod * 1.6) * (1 - exp(-odS * 2.2) * 0.35);
         float3 amb = lerp(c.under, c.over, hS) * (0.65 + 0.35 * (1 - densS)) * (1 - c.wet * 0.55 * (1 - hS));
-        light += trans * a * (c.sun * direct * c.phase + amb);
+        float rim = (1 - densS) * (1 - densS) * exp(-lod * 0.5) * c.rim;
+        light += trans * a * (c.sun * (direct * c.phase + rim) + amb);
         trans *= 1 - a;
         if (trans < 0.02) break;
     }
@@ -148,7 +167,7 @@ float4 CloudMarch(float3 d, float bottom, float thick, float t0, float span, int
 
 float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 glow, float toward)
 {
-    if (_StabbyCloudsOff > 0 || d.y < 0.012 || _StabbyWeather.x <= 0) return float4(0, 0, 0, 1);
+    if (_StabbyCloudsOff > 0 || d.y < 0.012 || _StabbyCloudCover.x <= 0) return float4(0, 0, 0, 1);
     CloudLit c;
     c.wet = _StabbyWeather.y;
     float thick = _StabbyCloudShape.y;
@@ -158,6 +177,7 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     c.l = normalize(_StabbyCloudLightDir.xyz);
     float mu = dot(d, c.l);
     c.phase = 0.55 + 0.9 * pow(saturate(mu), 6) + 0.25 * saturate(mu);
+    c.rim = 0.2 + 1.4 * pow(saturate(mu), 4);
     c.sigma = _StabbyCloudLight.w * (1 + c.wet);
     c.under = horizon * 0.55 + glow * (1.2 + 2.6 * toward * toward);
     c.over = zenith * 0.75 + horizon * 0.25;
@@ -175,6 +195,28 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     light = lerp(horizon * (1 - trans), light, haze) * fade;
     trans = lerp(1, trans, fade);
     return float4(light, trans);
+}
+
+float4 StabbySheet(float3 d, float3 horizon, float3 zenith, float3 glow, float toward)
+{
+    float cover = _StabbyCloudCover.y;
+    if (_StabbyCloudsOff > 0 || d.y < 0.01 || cover <= 0 || _StabbySheetShape.x <= 0) return float4(0, 0, 0, 1);
+    float t = max(_StabbySheetShape.x - _WorldSpaceCameraPos.y, 1000) / d.y;
+    float2 q = (_WorldSpaceCameraPos.xz + d.xz * t) * _StabbySheetShape.y;
+    float2 w = _StabbySheetShape.zw;
+    float2 s = float2(dot(q, w) * 0.5 + _StabbySheetDrift.x, (q.x * w.y - q.y * w.x) * 1.5);
+    float warp = CloudNoise(s + 91.7, 255u) - 0.5;
+    float base = CloudBase(s + float2(warp, -warp) * 0.8, 2);
+    float fib = CloudNoise(float2(s.x * 2 + _StabbySheetDrift.y, s.y * 10 + warp * 6), 255u);
+    float dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * smoothstep(0.3, 0.85, fib);
+    float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
+    float alpha = dens * _StabbyCloudCover.z * fade;
+    float mu = dot(d, normalize(_StabbyCloudLightDir.xyz));
+    float phase = 0.45 + 1.2 * pow(saturate(mu), 8) + 0.3 * saturate(mu);
+    float3 amb = zenith * 0.55 + horizon * 0.35 + glow * (0.5 + 1.5 * toward * toward);
+    float3 light = _StabbyCloudLight.rgb * phase * (0.6 + 0.9 * (1 - dens)) + amb;
+    light = lerp(horizon, light, exp(-t / 80000));
+    return float4(light * alpha, 1 - alpha);
 }
 
 #endif

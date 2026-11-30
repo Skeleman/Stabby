@@ -27,7 +27,20 @@ namespace Stabby.World
     public sealed class CloudDef
     {
         public const float NoisePeriod = 256;
+        public const string Cumulus = "cumulus", Cirrus = "cirrus";
+        public static readonly string[] Kinds = { Cumulus, Cirrus };
+        public string Kind = Cumulus;
         public float Density = 1.2f, HeightM = 1800, ThicknessM = 700, ScaleM = 3200, WindDirDeg = 250, WindSpeedMs = 9, Churn = 1.6f;
+        public float CoverClear = 0.25f, CoverOvercast = 0.9f;
+
+        public float Cover(WeatherDef w, float cover)
+        {
+            float span = w.CoverMax - w.CoverMin;
+            float t = span > 0 ? (cover - w.CoverMin) / span : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            float c = CoverClear + (CoverOvercast - CoverClear) * t;
+            return c < 0 ? 0 : c > 1 ? 1 : c;
+        }
 
         public void Drift(double clockS, out float x, out float z, out float churnX, out float churnZ)
         {
@@ -39,18 +52,38 @@ namespace Stabby.World
             churnZ = Wrap(dz * Churn);
         }
 
+        public void Stream(double clockS, out float along, out float churn)
+        {
+            double d = clockS * WindSpeedMs / ScaleM;
+            along = Wrap(d);
+            churn = Wrap(d * Churn);
+        }
+
         static float Wrap(double v) => (float)(v - Math.Floor(v / NoisePeriod) * NoisePeriod);
 
-        public static void Validate(List<string> e, CloudDef c)
+        public static void Validate(List<string> e, List<CloudDef> layers)
         {
-            if (c == null) { e.Add("sky.clouds: required"); return; }
-            if (!(c.Density >= 0 && c.Density <= 8)) e.Add($"sky.clouds.density {c.Density} outside 0..8");
-            if (!(c.HeightM >= 200 && c.HeightM <= 12000)) e.Add($"sky.clouds.heightM {c.HeightM} outside 200..12000");
-            if (!(c.ThicknessM >= 50 && c.ThicknessM <= 5000)) e.Add($"sky.clouds.thicknessM {c.ThicknessM} outside 50..5000");
-            if (!(c.ScaleM >= 100 && c.ScaleM <= 50000)) e.Add($"sky.clouds.scaleM {c.ScaleM} outside 100..50000");
-            if (!(c.WindDirDeg >= 0 && c.WindDirDeg < 360)) e.Add($"sky.clouds.windDirDeg {c.WindDirDeg} outside 0..360");
-            if (!(c.WindSpeedMs >= 0 && c.WindSpeedMs <= 60)) e.Add($"sky.clouds.windSpeedMs {c.WindSpeedMs} outside 0..60");
-            if (!(c.Churn >= 0 && c.Churn <= 4)) e.Add($"sky.clouds.churn {c.Churn} outside 0..4");
+            if (layers == null || layers.Count == 0) { e.Add("sky.clouds: required"); return; }
+            var seen = new List<string>();
+            foreach (var c in layers)
+            {
+                if (c == null) { e.Add("sky.clouds: null layer"); continue; }
+                string at = $"sky.clouds[{c.Kind}]";
+                if (Array.IndexOf(Kinds, c.Kind) < 0) e.Add($"{at}: unknown kind");
+                else if (seen.Contains(c.Kind)) e.Add($"{at}: duplicate kind");
+                seen.Add(c.Kind);
+                if (!(c.Density >= 0 && c.Density <= 8)) e.Add($"{at}.density {c.Density} outside 0..8");
+                if (!(c.HeightM >= 200 && c.HeightM <= 12000)) e.Add($"{at}.heightM {c.HeightM} outside 200..12000");
+                if (c.Kind == Cirrus && !(c.HeightM >= 4000)) e.Add($"{at}.heightM {c.HeightM} below 4000");
+                if (!(c.ThicknessM >= 50 && c.ThicknessM <= 5000)) e.Add($"{at}.thicknessM {c.ThicknessM} outside 50..5000");
+                if (!(c.ScaleM >= 100 && c.ScaleM <= 50000)) e.Add($"{at}.scaleM {c.ScaleM} outside 100..50000");
+                if (!(c.WindDirDeg >= 0 && c.WindDirDeg < 360)) e.Add($"{at}.windDirDeg {c.WindDirDeg} outside 0..360");
+                if (!(c.WindSpeedMs >= 0 && c.WindSpeedMs <= 60)) e.Add($"{at}.windSpeedMs {c.WindSpeedMs} outside 0..60");
+                if (!(c.Churn >= 0 && c.Churn <= 4)) e.Add($"{at}.churn {c.Churn} outside 0..4");
+                if (!(c.CoverClear >= 0 && c.CoverClear <= 1)) e.Add($"{at}.coverClear {c.CoverClear} outside 0..1");
+                if (!(c.CoverOvercast >= 0 && c.CoverOvercast <= 1)) e.Add($"{at}.coverOvercast {c.CoverOvercast} outside 0..1");
+            }
+            if (!seen.Contains(Cumulus)) e.Add("sky.clouds: needs a cumulus layer");
         }
     }
 
@@ -72,7 +105,15 @@ namespace Stabby.World
         public float MoonIntensity = 0.18f, MoonSwitchHeight = -0.06f, MoonFadeHeight = 0.1f;
         public float MoonCycleDays = 8, MoonStartPhase = 0.5f, NewMoonLight = 0.03f, NewMoonAmbient = 0.2f, MoonGlow = 0.02f, StarBrightness = 0.01f;
         public const float FullMoon = 0.5f;
-        public CloudDef Clouds = new CloudDef();
+        public List<CloudDef> Clouds = new List<CloudDef> { new CloudDef() };
+
+        public CloudDef Cumulus => Layer(CloudDef.Cumulus);
+
+        public CloudDef Layer(string kind)
+        {
+            foreach (var c in Clouds) if (c != null && c.Kind == kind) return c;
+            return null;
+        }
         public WeatherDef Weather = new WeatherDef();
         public List<SkyStop> Stops = new List<SkyStop>();
 

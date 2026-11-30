@@ -35,6 +35,7 @@ namespace Stabby.Game
         static readonly int MoonDirId = Shader.PropertyToID("_StabbyMoonDir"), MoonTintId = Shader.PropertyToID("_StabbyMoonTint"), StarsId = Shader.PropertyToID("_StabbyStars");
         static readonly int CloudShapeId = Shader.PropertyToID("_StabbyCloudShape"), CloudDriftId = Shader.PropertyToID("_StabbyCloudDrift"), TimePinId = Shader.PropertyToID("_StabbyTimePin");
         static readonly int CloudLightId = Shader.PropertyToID("_StabbyCloudLight"), CloudLightDirId = Shader.PropertyToID("_StabbyCloudLightDir");
+        static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
 
         Task<SkyDef> load;
         SkyDef sky;
@@ -72,8 +73,13 @@ namespace Stabby.Game
             }
             Scrub();
             var pin = Shader.GetGlobalVector(TimePinId);
-            sky.Clouds.Drift(pin.x > 0 ? pin.y : Clock, out float cx, out float cz, out float chx, out float chz);
+            double at = pin.x > 0 ? pin.y : Clock;
+            sky.Cumulus.Drift(at, out float cx, out float cz, out float chx, out float chz);
             Shader.SetGlobalVector(CloudDriftId, new Vector4(cx, cz, chx, chz));
+            var sheet = sky.Layer(CloudDef.Cirrus);
+            float along = 0, churn = 0;
+            if (sheet != null) sheet.Stream(at, out along, out churn);
+            Shader.SetGlobalVector(SheetDriftId, new Vector4(along, churn, 0, 0));
             if (light == null)
             {
                 light = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
@@ -123,10 +129,13 @@ namespace Stabby.Game
             Shader.SetGlobalFloat(StarsId, s.Stars);
             Shader.SetGlobalColor(SkyId, Grey(s.AmbientSky, o, skyScale).linear);
             Shader.SetGlobalColor(GroundId, (new Color(s.AmbientGround.R, s.AmbientGround.G, s.AmbientGround.B) * skyScale).linear);
-            var c = sky.Clouds;
+            var c = sky.Cumulus;
             var lit = new Color(s.Light.R, s.Light.G, s.Light.B).linear * s.Intensity * sunScale;
             Shader.SetGlobalVector(CloudShapeId, new Vector4(c.HeightM, c.ThicknessM, 1f / c.ScaleM, 0));
             Shader.SetGlobalVector(CloudLightId, new Vector4(lit.r, lit.g, lit.b, c.Density));
+            var sh = sky.Layer(CloudDef.Cirrus);
+            float wind = sh != null ? sh.WindDirDeg * Mathf.Deg2Rad : 0;
+            Shader.SetGlobalVector(SheetShapeId, sh != null ? new Vector4(sh.HeightM, 1f / sh.ScaleM, math.sin(wind), math.cos(wind)) : Vector4.zero);
             Shader.SetGlobalVector(CloudLightDirId, s.Moon ? new Vector4(s.MoonX, s.MoonY, s.MoonZ, 0) : new Vector4(s.SunX, s.SunY, s.SunZ, 0));
             Shown = s;
             ShownHour = s.Hour;
