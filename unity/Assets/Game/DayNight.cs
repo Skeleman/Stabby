@@ -23,6 +23,7 @@ namespace Stabby.Game
         public static double Clock;
         public static float? PinnedHour, PinnedPhase;
         public static Quaternion? LightOverride;
+        public static float SunQuantDeg = 0.25f;
         public static float ShownHour = float.NaN;
         public static bool ShownPinned;
         public static SkyState Shown;
@@ -97,7 +98,7 @@ namespace Stabby.Game
         void Apply(SkyState s)
         {
             var rotation = LightOverride ?? Quaternion.LookRotation(new Vector3(s.DirX, s.DirY, s.DirZ));
-            if (!light.transform.rotation.Equals(rotation)) light.transform.rotation = rotation;
+            if (LightOverride.HasValue ? !light.transform.rotation.Equals(rotation) : Quaternion.Angle(light.transform.rotation, rotation) >= SunQuantDeg) light.transform.rotation = rotation;
             light.color = new Color(s.Light.R, s.Light.G, s.Light.B);
             var w = sky.Weather;
             float o = w.Overcast(PrecipSystem.Cover, PrecipSystem.Precip);

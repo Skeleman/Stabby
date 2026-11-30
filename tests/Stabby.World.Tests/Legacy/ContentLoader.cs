@@ -74,6 +74,16 @@ public static class ContentLoader
         public float SizeExponent { get; set; } = 0.5f;
         public float MaxGain { get; set; } = 3f;
         public float SpeedSmoothS { get; set; } = 0.25f;
+        public float TrailLifeS { get; set; } = 2.5f;
+        public float TrailSpacingM { get; set; } = 0.25f;
+        public int TrailPoints { get; set; } = 24;
+        public float TrailLengthM { get; set; } = 8f;
+        public float CreatureMinGain { get; set; } = 2f;
+        public float IdleAmplitudeM { get; set; } = 0.03f;
+        public float IdleWidthM { get; set; } = 0.3f;
+        public float IdleWavelengthM { get; set; } = 0.9f;
+        public float IdleReachM { get; set; } = 4f;
+        public float IdlePeriodS { get; set; } = 2.6f;
     }
 
     sealed class PeatEntry
@@ -277,6 +287,9 @@ public static class ContentLoader
                 FadePixels = file.Wakes.FadePixels, FullPixels = file.Wakes.FullPixels, RingAmplitude = file.Wakes.RingAmplitude, VAmplitude = file.Wakes.VAmplitude, NormalStrength = file.Wakes.NormalStrength,
                 RefSpeedMps = file.Wakes.RefSpeedMps, RefSizeM = file.Wakes.RefSizeM, SpeedExponent = file.Wakes.SpeedExponent, SizeExponent = file.Wakes.SizeExponent,
                 MaxGain = file.Wakes.MaxGain, SpeedSmoothS = file.Wakes.SpeedSmoothS,
+                TrailLifeS = file.Wakes.TrailLifeS, TrailSpacingM = file.Wakes.TrailSpacingM, TrailPoints = file.Wakes.TrailPoints,
+                TrailLengthM = file.Wakes.TrailLengthM, CreatureMinGain = file.Wakes.CreatureMinGain,
+                IdleAmplitudeM = file.Wakes.IdleAmplitudeM, IdleWidthM = file.Wakes.IdleWidthM, IdleWavelengthM = file.Wakes.IdleWavelengthM, IdleReachM = file.Wakes.IdleReachM, IdlePeriodS = file.Wakes.IdlePeriodS,
             },
             Look = file.Look == null ? null! : new LookDef
             {
