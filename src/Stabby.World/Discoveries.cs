@@ -756,6 +756,11 @@ namespace Stabby.World
             VentEdits(o, pools, own, carves);
             own.AddRange(carves);
             var shape = own.ToArray();
+            foreach (var f in shape)
+            {
+                float hx = 0.5f * (f.MaxX - f.MinX), hz = 0.5f * (f.MaxZ - f.MinZ);
+                if (InTownGround(f.MinX + hx, f.MinZ + hz, (float)Math.Sqrt(hx * hx + hz * hz), true)) return "vent reaches town ground";
+            }
             for (int k = 0; k < pools.Count; k += SpringStride)
             {
                 var basin = Pool(kind, liquid, pools[k], pools[k + 1], pools[k + 3], pools[k + 4], pools[k + 7], pools[k + 8], shape);

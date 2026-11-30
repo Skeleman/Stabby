@@ -59,6 +59,7 @@ namespace Stabby.Game
         public BlobArray<RiverPiece> Pieces;
         public BlobArray<ushort> Dune;
         public BlobArray<DuneSpec> DuneSpecs;
+        public BlobArray<uint> Relief;
         public BlobArray<FeatureEdit> Edits;
         public BlobArray<int> EditStart, EditItems;
         public BlobArray<float2> CaveLight;
@@ -113,6 +114,7 @@ namespace Stabby.Game
             public RiverPiece Piece(int p) => Blob.Value.Pieces[p];
             public int Dune(int i) => Blob.Value.Dune.Length == 0 ? 0 : Blob.Value.Dune[i];
             public DuneSpec DuneRegion(int r) => Blob.Value.DuneSpecs[r];
+            public uint Relief(int i) => Blob.Value.Relief.Length == 0 ? 0u : Blob.Value.Relief[i];
         }
 
         public static GroundParts Fill(GeneratedWorld w)
@@ -155,6 +157,8 @@ namespace Stabby.Game
             for (int i = 0; i < c.DuneCount; i++) dune[i] = (ushort)c.Dune(i);
             var specs = b.Allocate(ref root.DuneSpecs, c.SpecCount);
             for (int r = 0; r < c.SpecCount; r++) specs[r] = c.DuneRegion(r);
+            var relief = b.Allocate(ref root.Relief, c.ReliefCount);
+            for (int i = 0; i < c.ReliefCount; i++) relief[i] = c.Relief(i);
             var e = b.Allocate(ref root.Edits, edits.Length);
             for (int i = 0; i < edits.Length; i++) e[i] = edits[i];
             EditGrid.Build(edits, n * c.CellMeters, out root.EditAcross, out var cellStart, out var cellItems);

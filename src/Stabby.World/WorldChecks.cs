@@ -1068,6 +1068,7 @@ namespace Stabby.World
                 CheckChunkBounds(w, grid, e);
                 CheckArchStitch(detail, grid, e);
                 CheckCliffFoot(w, detail, edits, e);
+                CheckReliefContrast(w, detail, e);
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
@@ -1966,6 +1967,61 @@ namespace Stabby.World
 
         public const float CliffSlope = 1.1f, FootSlope = 0.35f, FootWalkM = 24f;
         public const int CliffFeet = 160;
+
+        public const float ReliefContrastMin = 1.3f;
+
+        static void CheckReliefContrast(GeneratedWorld w, TerrainDetail detail, List<string> e)
+        {
+            if (w.Biome == null || w.BiomeIds == null) return;
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var table = Relief.KindTable(w.BiomeIds);
+            var adj = new bool[Relief.Kinds * Relief.Kinds];
+            for (int y = 0; y < n - 1; y++)
+                for (int x = 0; x < n - 1; x++)
+                {
+                    int b = w.Biome[y * n + x];
+                    if (b < 0) continue;
+                    int r = w.Biome[y * n + x + 1], d = w.Biome[(y + 1) * n + x];
+                    if (r >= 0 && table[r] != table[b]) { adj[table[b] * Relief.Kinds + table[r]] = true; adj[table[r] * Relief.Kinds + table[b]] = true; }
+                    if (d >= 0 && table[d] != table[b]) { adj[table[b] * Relief.Kinds + table[d]] = true; adj[table[d] * Relief.Kinds + table[b]] = true; }
+                }
+            int reach = Math.Max(1, (int)Math.Round(Relief.BlendM / cm)) + 2, stride = Math.Max(1, n / 128);
+            var rough = new double[Relief.Kinds];
+            var swell = new double[Relief.Kinds];
+            var count = new int[Relief.Kinds];
+            const float Fine = 4f, Broad = 20f;
+            float R(float px, float pz) => detail.Sample(px, pz) - detail.Smooth(px, pz);
+            for (int y = reach; y < n - reach; y += stride)
+                for (int x = reach; x < n - reach; x += stride)
+                {
+                    int i = y * n + x, b = w.Biome[i];
+                    if (b < 0 || detail.Amplitude(i) < 1f) continue;
+                    int k = table[b];
+                    bool core = true;
+                    for (int dy = -reach; dy <= reach && core; dy += reach)
+                        for (int dx = -reach; dx <= reach && core; dx += reach)
+                        {
+                            int o = w.Biome[(y + dy) * n + x + dx];
+                            core = o >= 0 && table[o] == k && detail.Amplitude((y + dy) * n + x + dx) > 0;
+                        }
+                    if (!core) continue;
+                    float px = x * cm, pz = y * cm, c0 = R(px, pz);
+                    rough[k] += 0.5 * (Math.Abs(R(px + Fine, pz) + R(px - Fine, pz) - 2 * c0) + Math.Abs(R(px, pz + Fine) + R(px, pz - Fine) - 2 * c0));
+                    swell[k] += 0.5 * (Math.Abs(R(px + Broad, pz) + R(px - Broad, pz) - 2 * c0) + Math.Abs(R(px, pz + Broad) + R(px, pz - Broad) - 2 * c0));
+                    count[k]++;
+                }
+            const int MinSamples = 48;
+            for (int k1 = 0; k1 < Relief.Kinds; k1++)
+                for (int k2 = k1 + 1; k2 < Relief.Kinds; k2++)
+                {
+                    if (!adj[k1 * Relief.Kinds + k2] || count[k1] < MinSamples || count[k2] < MinSamples) continue;
+                    double r1 = rough[k1] / count[k1], r2 = rough[k2] / count[k2], s1 = swell[k1] / count[k1], s2 = swell[k2] / count[k2];
+                    double rr = Math.Max(r1, r2) / Math.Max(1e-6, Math.Min(r1, r2)), sr = Math.Max(s1, s2) / Math.Max(1e-6, Math.Min(s1, s2));
+                    if (rr < ReliefContrastMin && sr < ReliefContrastMin)
+                        e.Add($"relief {Relief.Names[k1]} and {Relief.Names[k2]} look alike: roughness {r1:F3}/{r2:F3}, swell {s1:F3}/{s2:F3} ({count[k1]}/{count[k2]} samples)");
+                }
+        }
 
         static void CheckCliffFoot(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)
         {
