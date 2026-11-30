@@ -215,6 +215,22 @@ One visual identity (Zach): every shader follows the same look budget, with shar
   that read as raked. Make them much shallower and irregular: varied bed
   thickness, broken and fading runs, no continuous stripes; remove if that
   still reads as stripes.
+- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: idea, paused until Zach resumes.
+  - Camera: drop the low pitch clamp (now -15..70) so he can look up; much shorter boom (now 14 m); try a first-person mode.
+  - Clouds read smudged; want finer detail (fold into the cloud types entry).
+  - Rock and cliff scratch marks (TmCrag streaks) read drawn on; subtler, wider, less linear.
+  - Shadows jitter: 2048 map over 1024 m, 4 cascades; the sun already steps every 0.1 s. Try a bigger map or shorter distance and stable cascade snapping before slowing the sun.
+  - Beach swash lines (TmSwash) too strong; the shore-to-inland sand change is stark because the noise differs; shore sand needs more normal noise.
+  - Player capsule is URP/Lit with the scene's fixed flat ambient, so it glows at night; give it the shared ambient, CaveDark and local lights (or the creature shader).
+  - Labyrinth entrance: water appears from nothing, runs uphill into the mouth and sloshes back and forth.
+  - Arch: one uniform tube radius gives smooth, constant low-frequency shape that reads sculpted; likely too tall (rise 0.45-0.7 of span) so it looks narrow and flat topped. Wants rock-like irregularity and lower proportions.
+  - Tor on a mountain top hangs over the edge: not intended (TorSite has no slope or edge check).
+  - Wakes: the trail is rebuilt each frame from the current heading, so it swings round when the character turns; leave a world-space trail instead. Idle rings too sharp; gentler and wider.
+  - Two bridges side by side over one river: add a minimum spacing between bridges.
+  - Biomes look alike: today they change ground coat, plants and objects, towns and liquid tint, plus biome-gated landforms (tors, hoodoos, mesas, dunes); they do not shape the heightfield. Wants stronger differences.
+  - Houses look uniform: one gable thatch style, small size range, same weathering spots. Wants varied floorplans, window and door placement from the existing kit parts, more building types and styles, and town layouts beyond one straight lane.
+  - Sunlight leaks through house seams (one-sided casters, abutting thin boxes); needs sealed casters or interior occlusion.
+  - Debug player light (dev builds only) so caves can be inspected while they stay dark in play.
 - Combat: not defined yet, waits until the other two take shape. | later
 
 ## Later
