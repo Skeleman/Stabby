@@ -93,6 +93,9 @@
             "translucency": { "type": "number", "minimum": 0, "maximum": 1 },
             "coatMin": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
             "slopeMax": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+            "clump": { "type": "number", "minimum": 0, "maximum": 1 },
+            "clumpM": { "type": "number", "minimum": 0.1, "maximum": 5 },
+            "clumpPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
             "maxBlades": { "type": "integer", "minimum": 1024, "maximum": 4194304 }
           }
         }

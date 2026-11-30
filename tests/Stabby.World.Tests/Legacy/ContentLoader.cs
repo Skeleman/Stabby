@@ -488,6 +488,9 @@ public static class ContentLoader
         public float CoatMin { get; set; } = D.CoatMin;
         public float SlopeMax { get; set; } = D.SlopeMax;
         public int MaxBlades { get; set; } = D.MaxBlades;
+        public float ClumpM { get; set; } = D.ClumpM;
+        public float Clump { get; set; } = D.Clump;
+        public float ClumpPixels { get; set; } = D.ClumpPixels;
     }
 
     sealed class LightEntry
@@ -721,6 +724,7 @@ public static class ContentLoader
                     Lod1Pixels = g.Lod1Pixels, Lod2Pixels = g.Lod2Pixels, HeightMinM = g.HeightMinM, HeightMaxM = g.HeightMaxM,
                     WidthM = g.WidthM, Bend = g.Bend, TipLight = g.TipLight, Translucency = g.Translucency,
                     CoatMin = g.CoatMin, SlopeMax = g.SlopeMax, MaxBlades = g.MaxBlades,
+                    ClumpM = g.ClumpM, Clump = g.Clump, ClumpPixels = g.ClumpPixels,
                 },
             };
         }

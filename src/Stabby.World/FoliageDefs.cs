@@ -15,7 +15,7 @@ namespace Stabby.World
 
     public sealed class GrassDef
     {
-        public float PerM2 = 160f;
+        public float PerM2 = 320f;
         public float NearPixels = 112.24f;
         public float ReachPixels = 7.015f;
         public float ThinPow = 1.2f;
@@ -30,6 +30,7 @@ namespace Stabby.World
         public float CoatMin = 0.35f;
         public float SlopeMax = 0.7f;
         public int MaxBlades = 131072;
+        public float ClumpM = 0.55f, Clump = 1f, ClumpPixels = 6f;
 
         public float ReachAt(float pixels, float pixelsPerMetre) => Detail.Reach(HeightMaxM, pixels, pixelsPerMetre);
     }
@@ -110,6 +111,9 @@ namespace Stabby.World
             if (g.Translucency < 0 || g.Translucency > 1) errors.Add("foliage grass: translucency must be 0-1");
             if (g.CoatMin < 0 || g.CoatMin >= 1) errors.Add("foliage grass: coatMin must be in 0-1");
             if (g.SlopeMax <= 0 || g.SlopeMax > 3) errors.Add("foliage grass: slopeMax must be above 0, at most 3");
+            if (g.ClumpM < 0.1f || g.ClumpM > 5) errors.Add("foliage grass: clumpM must be 0.1-5");
+            if (g.Clump < 0 || g.Clump > 1) errors.Add("foliage grass: clump must be 0-1");
+            if (g.ClumpPixels <= 0 || g.ClumpPixels > 200) errors.Add("foliage grass: clumpPixels must be above 0, at most 200");
             if (g.MaxBlades < 1024 || g.MaxBlades > 4194304) errors.Add("foliage grass: maxBlades must be 1024-4194304");
         }
     }

@@ -33,6 +33,7 @@ float4 _GrassA;
 float4 _GrassB;
 float4 _GrassC;
 float4 _GrassD;
+float4 _GrassE;
 uint4 _Layout;
 
 float Rand(int3 cell, uint salt) { return OrgHashU(uint3(cell.x, cell.y, cell.z * 16 + salt)) * (1.0 / 4294967296.0); }
@@ -131,7 +132,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float cl = OrgL2(xa - orgO.xz, _StabbyCoatB[0].y, 3.7).x;
         gw *= saturate(0.85 + 0.45 * cl + 0.04 * hn) * (1 - 0.05 * dirt) * 1.2;
         if (gw <= gate) continue;
-        float2 cg = xa * (1.0 / 0.55), cf = frac(cg), bo = 0;
+        float2 cg = xa * _GrassE.w, cf = frac(cg), bo = 0;
         int2 ci = (int2)floor(cg), bc = ci;
         float best = 9;
         [unroll] for (int j = 0; j < 9; j++)
@@ -145,6 +146,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         uint ch = OrgHashU(uint3((uint)bc.x, (uint)bc.y, 0x9e37u));
         float4 cr4 = float4(ch & 255, (ch >> 8) & 255, (ch >> 16) & 255, ch >> 24) * (1.0 / 255);
         float dr = saturate(sqrt(best) * 1.5);
+        if (OrgHashU(uint3(cell.x, cell.y, cell.z ^ 0x3c6eu)) * (1.0 / 4294967296.0) > lerp(1, smoothstep(0.85, 0.35, dr), _GrassE.x * saturate((_GrassE.z - d) / max(_GrassE.z - _GrassE.y, 1e-3)))) continue;
         float faceA = atan2(-bo.y, -bo.x) * (1.0 / 6.2831853) + (Rand(cell, 5) - 0.5) * 0.3;
         float leanAmt = saturate((0.2 + 0.8 * dr) * (0.55 + 0.9 * cr4.z));
         float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : 0;
