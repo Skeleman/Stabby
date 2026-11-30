@@ -44,7 +44,7 @@ namespace Stabby.World
             int n = w.Config.Size, across = field.ChunksAcross, cx = c % across, cz = c / across;
             float cm = w.Config.CellMeters, span = WorldChunks.Size * cm;
             var found = new List<KeyValuePair<int, string>>();
-            var seen = new bool[13];
+            var seen = new bool[14];
             var idFaults = new List<string>();
             CheckObjectIds(a, c, idFaults);
             foreach (var m in idFaults) found.Add(new KeyValuePair<int, string>(-1, m));
@@ -98,6 +98,11 @@ namespace Stabby.World
                     {
                         string seat = SeatFault(w, detail, o);
                         if (seat != null) Fail(7, seat);
+                    }
+                    if (!seen[13] && def.Placement.PerSteepHectare > 0)
+                    {
+                        string cliff = ObjectField.CliffFault(detail, cm, w.Objects, o);
+                        if (cliff != null) Fail(13, " " + cliff);
                     }
                     if (!seen[12])
                     {

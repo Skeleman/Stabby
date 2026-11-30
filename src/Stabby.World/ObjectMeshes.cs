@@ -53,6 +53,7 @@ namespace Stabby.World
             if (shape == ObjectPart.Crystals) return Crystals(key, lod);
             if (shape == ObjectPart.Dripstone) return Dripstone(key, lod, aspect > 0 ? aspect : 0.3f);
             if (shape == ObjectPart.DripColumn) return DripColumn(key, lod);
+            if (shape == ObjectPart.CliffSlab) return CliffSlab(key, RockLevels[lod]);
             return Rock(key, RockLevels[lod]);
         }
 
@@ -378,6 +379,62 @@ namespace Stabby.World
                 b.P[v * 3] = (b.P[v * 3] - cx) * sh;
                 b.P[v * 3 + 1] = (b.P[v * 3 + 1] - minY) * sv * height;
                 b.P[v * 3 + 2] = (b.P[v * 3 + 2] - cz) * sh;
+            }
+            return b.Finish();
+        }
+
+        public const float CliffBury = 0.8f;
+
+        internal static ObjectMesh CliffSlab(ulong key, int levels)
+        {
+            var rng = new Rng(Rng.Mix(key ^ 0x3C6EF372FE94F82BUL));
+            bool buttress = rng.NextFloat() < 0.35f;
+            int planes = rng.Range(6, 11);
+            var pn = new float[planes * 4];
+            for (int k = 0; k < planes; k++)
+            {
+                Unit(ref rng, out float x, out float y, out float z);
+                y *= 0.4f;
+                float l = (float)Math.Sqrt(x * x + y * y + z * z);
+                pn[k * 4] = x / l; pn[k * 4 + 1] = y / l; pn[k * 4 + 2] = z / l; pn[k * 4 + 3] = rng.Range(0.6f, 0.9f);
+            }
+            float taper = buttress ? rng.Range(0.45f, 0.65f) : rng.Range(0.82f, 1f);
+            float top = buttress ? rng.Range(0.8f, 1f) : rng.Range(0.55f, 0.8f);
+            int ledges = rng.Range(2, 5);
+            float ledge = rng.Range(0.12f, 0.28f), phase = rng.NextFloat(), lean = rng.Range(-0.15f, 0.15f);
+            var b = Icosphere(levels);
+            int count = b.P.Count / 3;
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int v = 0; v < count; v++)
+            {
+                float dx = b.P[v * 3], dy = b.P[v * 3 + 1], dz = b.P[v * 3 + 2];
+                float r = 1f;
+                for (int k = 0; k < planes; k++)
+                {
+                    float dot = dx * pn[k * 4] + dy * pn[k * 4 + 1] + dz * pn[k * 4 + 2];
+                    if (dot > 1e-3f) r = Math.Min(r, pn[k * 4 + 3] / dot);
+                }
+                r = 0.75f * r + 0.25f;
+                float x = dx * r, y = dy * r, z = dz * r;
+                float u = 0.5f * (z + 1);
+                x *= 1 - (1 - taper) * u;
+                x += lean * z;
+                if (y > 0)
+                {
+                    float saw = ledges * u + phase;
+                    saw -= (float)Math.Floor(saw);
+                    y *= top * (1 - ledge * saw * Math.Min(1, 1.5f * y));
+                }
+                else y *= CliffBury;
+                b.P[v * 3] = x; b.P[v * 3 + 1] = y; b.P[v * 3 + 2] = z;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+            }
+            float cx = 0.5f * (minX + maxX), cz = 0.5f * (minZ + maxZ);
+            float sx = 1f / Math.Max(1e-3f, maxX - minX), sz = 1f / Math.Max(1e-3f, maxZ - minZ);
+            for (int v = 0; v < count; v++)
+            {
+                b.P[v * 3] = (b.P[v * 3] - cx) * sx;
+                b.P[v * 3 + 2] = (b.P[v * 3 + 2] - cz) * sz;
             }
             return b.Finish();
         }

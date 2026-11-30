@@ -762,12 +762,15 @@ Shader "Stabby/Object"
                 float4x4 mm = UNITY_MATRIX_M;
                 float hang = mm._m11 < 0 ? -1 : 1;
                 float thick = flat ? 0.05 : abs(mm._m10) + abs(mm._m11) + abs(mm._m12);
+                float3 upW = mm._m01_m11_m21;
+                float wall = 1 - smoothstep(0.55, 0.7, abs(upW.y) / length(upW));
+                ground = lerp(ground, wp.y - i.local.y, wall);
                 [branch] if (_StabbyFieldUV.x > 0)
                 {
                     float bed = ContactBed(i.origin.xz);
                     bedHere = ContactBed(wp.xz);
-                    ground += (bedHere - bed) * smoothstep(6, 2, bed - fade.z);
-                    surface = smoothstep(2, 6, bed - fade.z) * smoothstep(bedHere - 0.6, bedHere - 0.2, wp.y);
+                    ground += (bedHere - bed) * smoothstep(6, 2, bed - fade.z) * (1 - wall);
+                    surface = smoothstep(2, 6, bed - fade.z) * smoothstep(bedHere - 0.6, bedHere - 0.2, wp.y) * (1 - wall);
                     float3 deep = ContactObject(albedo, wp, ground, size, thick, hang, iceWrap > 0 ? 1 : 0);
                     [branch] if (surface > 0) deep = lerp(deep, ContactObject(albedo, wp, bedHere, size, thick, 1, iceWrap > 0 ? 1 : 0), surface);
                     albedo = deep;

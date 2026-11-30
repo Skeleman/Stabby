@@ -149,7 +149,7 @@ namespace Stabby.World
         readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream;
+        readonly ulong stream, footStream, thinStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, cliffStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -198,6 +198,7 @@ namespace Stabby.World
             caveStream = Rng.Stream(w.Config.Seed, "objects-cave").NextU64();
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
+            cliffStream = Rng.Stream(w.Config.Seed, "objects-cliff").NextU64();
             caveCarves = CaveCarves(solid);
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
             strata = new StrataField(w.Config, w.Materials);
@@ -402,6 +403,11 @@ namespace Stabby.World
                 if (pl.Cave > 0)
                 {
                     if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCave(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+                    continue;
+                }
+                if (pl.PerSteepHectare > 0)
+                {
+                    if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCliff(d, chunk, x0, z0, sx, sz, list, ref ordinal);
                     continue;
                 }
                 if (pl.Oasis != null)

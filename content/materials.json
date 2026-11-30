@@ -166,6 +166,7 @@
     { "id": "scree-grey",       "name": "Scree grey",       "color": "#7d7a74" },
     { "id": "talus-grey",       "name": "Talus grey",       "color": "#7f7b74" },
     { "id": "cliff-scree-grey", "name": "Cliff scree grey", "color": "#7a7771" },
+    { "id": "cliff-face-grey",  "name": "Cliff face grey",  "color": "#78736b" },
     { "id": "weathered-grey",   "name": "Weathered grey",   "color": "#8e897f" },
     { "id": "boulder-grey",     "name": "Boulder grey",     "color": "#8c877e" },
     { "id": "lichen-grey",      "name": "Lichen grey",      "color": "#837f77" },
