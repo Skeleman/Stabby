@@ -181,10 +181,25 @@ float TmCragPlane(float u, float y, float fp, float hard, float mass, out float2
     float lw0 = lerp(0.12, 0.55, saturate(0.5 + 0.6 * jv.x)) * (1 + 0.45 * je.x), lw = lw0 + 1.5 * fp;
     float jl = fjf * pj * saturate(0.55 + 0.9 * je.x) * (lw0 / lw) * (1 - smoothstep(0, lw, abs(e) * 4.6 + 0.2 * lw0 * jr.x));
     cav = saturate(0.6 * gully + 0.7 * jl - 0.15 * h);
-    float3 st1 = OrgNoise2(float2(u * (1.0 / 0.9), y * (1.0 / 24)) + 13.3);
-    float3 st2 = OrgNoise2(float2(u * (1.0 / 3.8), y * (1.0 / 60)) + 29.9);
+    float3 sw =OrgNoise2(float2(u * (1.0 / 5.3), y * (1.0 / 7.9)) + 81.7);
+    float fsw = OrgFade(1.0 / 1.9, fp), fs1 = OrgFade(1.0 / 2.4, fp);
+    float3 sw2 = fsw * OrgNoise2(float2(u * (1.0 / 1.9), y * (1.0 / 2.7)) + 37.3);
+    float us = u + 1.1 * sw.x + 0.35 * sw2.x;
+    float2 du = float2(1 + 1.1 * sw.y * (1.0 / 5.3) + 0.35 * sw2.y * (1.0 / 1.9), 1.1 * sw.z * (1.0 / 7.9) + 0.35 * sw2.z * (1.0 / 2.7));
+    float3 st1 = OrgNoise2(float2(us * (1.0 / 2.4), y * (1.0 / 8.5)) + 13.3);
+    float3 st2 = OrgNoise2(float2(us * (1.0 / 6.5), y * (1.0 / 21)) + 29.9);
+    float3 sb = OrgNoise2(float2(u * (1.0 / 3.1), y * (1.0 / 4.3)) + 45.1);
+    float brk = smoothstep(-0.35, 0.3, sb.x + 0.3 * sw2.x);
     float lf = frac(y * (1.0 / 6.5) + 0.6 * mw.x + 0.3 * b2.x);
-    streak = smoothstep(0.05, 0.6, 0.5 * OrgFade(1.0 / 0.9, fp) * st1.x + 0.6 * st2.x + 0.4 * gully) * lerp(0.3, 1, lf * lf);
+    float band = lerp(0.35, 1, lf * lf * smoothstep(1, 0.84, lf)) * brk;
+    float sa = 0.45 * fs1 * st1.x + 0.5 * st2.x + 0.35 * gully, ts = saturate((sa - 0.1) / 0.65);
+    float2 ga = 0.45 * fs1 * (st1.y * (1.0 / 2.4) * du + float2(0, st1.z * (1.0 / 8.5))) + 0.5 * (st2.y * (1.0 / 6.5) * du + float2(0, st2.z * (1.0 / 21)));
+    streak = ts * ts * (3 - 2 * ts) * band;
+    float dr = 0.07 * amp;
+    float fpt = OrgFade(1.3, fp);
+    float3 pt = fpt * OrgNoise2(float2(u * 1.3, y * 1.1) + 5.9);
+    g += streak * 0.1 * pt.yz * float2(1.3, 1.1) - dr * band * 6 * ts * (1 - ts) * (1.0 / 0.65) * ga;
+    h -= dr * streak;
     return h;
 }
 
@@ -292,7 +307,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float dm = fm * lerp(0.1, 1.8, smoothstep(-0.25, 0.35, 0.6 * drift.x + 0.4 * drift2.x)), gs = gw * grain.x * 0.5;
     float lgt = dm * (1 + gs) * smoothstep(0.35, 0.75, mn.x), drk = dm * (1 - gs) * smoothstep(0.35, 0.75, -mn.x);
     c = lerp(c, dot(c, lw) * 1.6, 0.2 * lgt) * (1 - 0.17 * drk);
-    c *= (1 - 0.3 * saturate(-hr / (_StabbyRockB.y * 1.2 + 1e-4))) * (1 - 0.35 * crs * cav) * (1 - 0.4 * crs * vg * streak * float3(1, 0.99, 0.97));
+    c *= (1 - 0.3 * saturate(-hr / (_StabbyRockB.y * 1.2 + 1e-4))) * (1 - 0.35 * crs * cav) * (1 - 0.18 * crs * vg * streak * float3(1, 0.99, 0.97));
     c *= 1 + 0.3 * (1 - 0.5 * stone) * bump.x * ra.w;
     float up = saturate(n.y), dn = saturate((0.05 - n.y) * 2.5);
     float cl = dot(c, lw);
@@ -300,13 +315,13 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     c = lerp(c, cl, 0.6 * dn) * lerp(1, float3(0.94, 0.97, 1.03), dn);
     float steep = saturate(1 - n.y * n.y);
     float fs = steep * vg * OrgFade(1.3, fp);
-    float sn = OrgLN3(q * float3(1, 0.06, 1), 1.3, 23.7, fs).x;
+    float sn = OrgLN3((q + float3(0.9 * drift2.x, 0, 0.9 * drift.x)) * float3(1, 0.22, 1), 1.3, 23.7, fs).x;
     float3 sv = OrgNoise2(float2(sa * 0.29, bed * 3.7) + 61.3);
     float fb = saturate(bedF + 0.05 * sv.x), wv = 0.06 + 0.1 * saturate(0.5 + 0.7 * sv.y) + fp * _StabbyRockB.x;
     float3 sr = OrgNoise2(float2(sa * lerp(0.4, 1.6, OrgHash(int2((int)bed, 29))), bed * 5.3) + 67.1);
     float scl = smoothstep(0, 0.4, OrgNoise2(float2(sa * 0.045, q.y * 0.03) + 73.9).x);
     float seep = fs * (0.3 + 0.7 * bk) * smoothstep(0.2, 0.9, fb) * smoothstep(1, 1 - wv, fb) * smoothstep(0.25, 0.6, sr.x + 0.25 * gw * grain.x) * scl;
-    c *= (1 - 0.1 * fs * layered * saturate(sn)) * (1 - 0.5 * seep * float3(1, 1.03, 1.08));
+    c *= (1 - 0.06 * fs * layered * saturate(sn)) * (1 - 0.5 * seep * float3(1, 1.03, 1.08));
     float lic = layered * OrgFade(1.1, fp) * smoothstep(-0.2, 0.55, n.y) * smoothstep(0.05, 0.35, drift2.x + 0.35 * gw * grain.x + 0.25 * mn.x);
     c = lerp(c, dot(c, lw) * float3(0.96, 1.02, 0.86) * (1.12 + 0.12 * mn.x), 0.35 * lic);
     [branch] if (stone > 0)
@@ -315,7 +330,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         float4 weather = OrgLN3(q, 0.9, 3.3, fwt);
         float4 gate = OrgLN3(q, 0.22, 7.7, fcr);
         float4 crack = OrgLN3(q, 0.45, 23.1, fcr);
-        c *= 1 - stone * 0.12 * fs * saturate(OrgLN3(q * float3(1, 0.057, 1), OrgF(0), 9.7, fs).x);
+        c *= 1 - stone * 0.06 * fs * saturate(OrgLN3((q + float3(0.5 * weather.x, 0, 0.5 * gate.x)) * float3(1, 0.2, 1), OrgF(0), 9.7, fs).x);
         float w0 = 0.035 * (0.5 + saturate(0.5 + 0.8 * weather.x)), w = w0 + 0.3 * fp;
         float ax = abs(crack.x + 0.012 * fwt * weather.y), tc = saturate(ax / w), cg = fcr * smoothstep(-0.1, 0.3, gate.x) * (w0 / w);
         float seam = (1 - tc * tc * (3 - 2 * tc)) * cg;
@@ -549,14 +564,15 @@ float TmSwash(float2 p, float hw, float fp, inout float2 g)
         float li = floor(s), x = (frac(s) - 0.5) * lam;
         float hi = OrgHash(int3((int)li, 0x5a1, 3));
         float br = OrgLN2(p, 0.16 + 0.1 * hi, 77.7 + 9.13 * hi, 1).x;
-        float gap = smoothstep(-0.3, 0.1, br + 0.45 * hi - 0.15);
+        float gap = smoothstep(-0.05, 0.45, br + 0.4 * hi - 0.1 + 0.35 * fw * w1.x);
         float crisp = smoothstep(16, 1, dp);
         float wid = max(lam * (0.045 + 0.05 * hi) * (0.75 + 0.45 * fv * w2.x) * (1 + 1.4 * (1 - crisp)), 0.02);
-        float wx = x > 0 ? 0.55 * wid : wid, e = exp(-x * x / (wx * wx));
+        wid *= 1.6;
+        float wx = x > 0 ? 0.8 * wid : wid, e = exp(-x * x / (wx * wx));
         float fl = OrgFade(0.3 / wid, fp);
-        float amp = rel * gap * (0.3 + 0.7 * crisp) * (0.6 + 0.8 * hi);
+        float amp = rel * gap * (0.3 + 0.7 * crisp) * (0.6 + 0.8 * hi) * (0.75 + 0.25 * fw * w1.y);
         r = amp * lerp(min(1, 1.3 * wid / lam), e, fl);
-        g += amp * fl * 0.018 * (-2 * x / (wx * wx)) * e * gd;
+        g += amp * fl * 0.007 * (-2 * x / (wx * wx)) * e * gd;
     }
     return r;
 }
@@ -568,19 +584,26 @@ TmOut TmSand(float3 wp, float3 n, float3 v, float3 base, float fp, float shore, 
     float calm = saturate((n.y - 0.85) / 0.1) * saturate(1 - 6 * max(0, dot(n.xz, wind))) * OrgFade(f * 4, fp);
     float3 warp = OrgN2((p + orgO.xz) * f * 0.1 + 13.1, calm);
     float3 patch = OrgLN2(p, 0.15, 17.3, 1);
-    float dune = smoothstep(0.5, 3.2, hw + 1.3 * OrgLN2(p, 0.045, 23.9, 1).x + 0.5 * patch.x) * (1 - 0.6 * shore);
+    float dn = OrgLN2(p, 0.045, 23.9, 1).x;
+    float dune = smoothstep(0.5, 3.2, hw + 1.3 * dn + 0.5 * patch.x) * (1 - 0.6 * shore);
+    float rip = smoothstep(0.2, 5, hw + 1.5 * dn + 0.7 * patch.x) * (1 - 0.5 * shore);
+    float wpk = 1 - rip;
     float warm = dune * smoothstep(0.36, 0.5, (base.r - base.b) / max(base.r, 1e-3));
-    float ripple = B.x * calm * 1.2 * dune * cos(6.2831853 * (dot(p, wind) * f + k0 + 0.5 * warp.x));
+    float ripple = B.x * calm * 1.2 * rip * rip * (3 - 2 * rip) * cos(6.2831853 * (dot(p, wind) * f + k0 + 0.5 * warp.x));
     float3 bump = A.x * cb;
     float fg = OrgRungW(2, fp);
     float3 grain = OrgLN2(p, OrgF(2), 2.9, fg);
+    float fp0 = OrgRungW(0, fp), fp1 = OrgRungW(1, fp);
+    float3 pk0 = OrgLN2(p, OrgF(0), 61.3, fp0), pk1 = OrgLN2(p, OrgF(1), 63.7, fp1);
+    float lump = smoothstep(-0.2, 0.6, pk0.x + 0.4 * pk1.x);
     float2 g = bump.yz + ripple * (wind + 0.05 * f * warp.yz) + 0.3 * A.z * fg * grain.yz;
+    g += (0.012 + 0.05 * wpk) * (fp0 * (0.6 + 0.8 * lump) * pk0.yz + 0.7 * fp1 * pk1.yz) + (0.01 + 0.035 * wpk) * fg * grain.yz;
     float fm = OrgRungW(1, fp);
     float3 mid = OrgLN2(p, OrgF(1), 5.7, fm);
     float3 sand = lerp(base, ToLinear(_StabbySand.rgb), 1 - 0.5 * dune) * lerp(1, float3(1.03, 0.95, 0.78), warm);
     float3 c = sand * (1 + A.z * fg * grain.x) * (1 + B.w * patch.x) * (1 + 0.5 * B.w * fm * mid.x * float3(1, 1, 0.8));
     float sw = TmSwash(p, hw, fp, g);
-    c *= 1 - sw * float3(0.3, 0.33, 0.38);
+    c *= (1 - sw * float3(0.11, 0.12, 0.14)) * (1 + 0.04 * wpk * fp1 * pk1.x);
     TmOut o;
     o.grad = float3(g.x, 0, g.y);
     o.albedo = c;
