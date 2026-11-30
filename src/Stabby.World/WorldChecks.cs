@@ -1990,7 +1990,8 @@ namespace Stabby.World
             var rough = new double[Relief.Kinds];
             var swell = new double[Relief.Kinds];
             var count = new int[Relief.Kinds];
-            const float Fine = 4f, Broad = 40f;
+            const float Fine = 4f, Broad = 20f;
+            float R(float px, float pz) => detail.Sample(px, pz) - detail.Smooth(px, pz);
             for (int y = reach; y < n - reach; y += stride)
                 for (int x = reach; x < n - reach; x += stride)
                 {
@@ -2005,9 +2006,9 @@ namespace Stabby.World
                             core = o >= 0 && table[o] == k && detail.Amplitude((y + dy) * n + x + dx) > 0;
                         }
                     if (!core) continue;
-                    float px = x * cm, pz = y * cm, c0 = detail.Sample(px, pz);
-                    rough[k] += 0.5 * (Math.Abs(detail.Sample(px + Fine, pz) + detail.Sample(px - Fine, pz) - 2 * c0) + Math.Abs(detail.Sample(px, pz + Fine) + detail.Sample(px, pz - Fine) - 2 * c0));
-                    swell[k] += 0.5 * (Math.Abs(detail.Sample(px + Broad, pz) + detail.Sample(px - Broad, pz) - 2 * c0) + Math.Abs(detail.Sample(px, pz + Broad) + detail.Sample(px, pz - Broad) - 2 * c0));
+                    float px = x * cm, pz = y * cm, c0 = R(px, pz);
+                    rough[k] += 0.5 * (Math.Abs(R(px + Fine, pz) + R(px - Fine, pz) - 2 * c0) + Math.Abs(R(px, pz + Fine) + R(px, pz - Fine) - 2 * c0));
+                    swell[k] += 0.5 * (Math.Abs(R(px + Broad, pz) + R(px - Broad, pz) - 2 * c0) + Math.Abs(R(px, pz + Broad) + R(px, pz - Broad) - 2 * c0));
                     count[k]++;
                 }
             const int MinSamples = 24;
