@@ -42,22 +42,26 @@ namespace Stabby.Game
                 if (!on && emitter != Entity.Null) { EntityManager.DestroyEntity(emitter); emitter = Entity.Null; }
             }
             if (!on || !SystemAPI.TryGetSingleton<NetworkId>(out var me)) return;
+            bool found = false;
+            float3 at = default;
             foreach (var (t, owner) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<GhostOwner>>().WithAll<Player>())
             {
                 if (owner.ValueRO.NetworkId != me.Value) continue;
-                var at = t.ValueRO.Position + new float3(0, HeightM, 0);
-                if (emitter == Entity.Null)
-                {
-                    emitter = EntityManager.CreateEntity();
-                    EntityManager.AddComponentData(emitter, LightEmitter.Of(kind.Result, at, Warm, RangeM, Intensity));
-                }
-                else
-                {
-                    var e = EntityManager.GetComponentData<LightEmitter>(emitter);
-                    e.Position = at;
-                    EntityManager.SetComponentData(emitter, e);
-                }
+                at = t.ValueRO.Position + new float3(0, HeightM, 0);
+                found = true;
                 break;
+            }
+            if (!found) return;
+            if (emitter == Entity.Null || !EntityManager.Exists(emitter))
+            {
+                emitter = EntityManager.CreateEntity();
+                EntityManager.AddComponentData(emitter, LightEmitter.Of(kind.Result, at, Warm, RangeM, Intensity));
+            }
+            else
+            {
+                var e = EntityManager.GetComponentData<LightEmitter>(emitter);
+                e.Position = at;
+                EntityManager.SetComponentData(emitter, e);
             }
         }
     }
