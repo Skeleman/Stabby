@@ -12,7 +12,7 @@ namespace Stabby.Content
         public const int MaterialSchemaVersion = 6;
         public const int ObjectSchemaVersion = 6;
         public const int CreatureSchemaVersion = 2;
-        public const int SkySchemaVersion = 1;
+        public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
 
         public static string FindContentRoot(string start)
@@ -121,7 +121,7 @@ namespace Stabby.Content
                 MoonCycleDays = root.Float("moonCycleDays", 0), MoonStartPhase = root.Float("moonStartPhase", 0),
                 NewMoonLight = root.Float("newMoonLight", 0), NewMoonAmbient = root.Float("newMoonAmbient", 0),
                 MoonGlow = root.Float("moonGlow", 0), StarBrightness = root.Float("starBrightness", 0),
-                Clouds = Clouds(root.Object("clouds")), Weather = Weather(root.Object("weather"), source),
+                Clouds = Clouds(root.Objects("clouds", true)), Weather = Weather(root.Object("weather"), source),
             };
             foreach (var s in root.Objects("stops", true))
             {
@@ -137,16 +137,20 @@ namespace Stabby.Content
             return d;
         }
 
-        static CloudDef Clouds(Json o)
+        static List<CloudDef> Clouds(List<Json> layers)
         {
-            if (o == null) return null;
-            var c = new CloudDef
+            var list = new List<CloudDef>();
+            foreach (var o in layers)
             {
-                Density = o.Float("density", -1), HeightM = o.Float("heightM", 0), ThicknessM = o.Float("thicknessM", 0),
-                ScaleM = o.Float("scaleM", 0), WindDirDeg = o.Float("windDirDeg", -1), WindSpeedMs = o.Float("windSpeedMs", -1), Churn = o.Float("churn", -1),
-            };
-            o.End();
-            return c;
+                list.Add(new CloudDef
+                {
+                    Kind = o.String("kind", ""), Density = o.Float("density", -1), HeightM = o.Float("heightM", 0), ThicknessM = o.Float("thicknessM", 0),
+                    ScaleM = o.Float("scaleM", 0), WindDirDeg = o.Float("windDirDeg", -1), WindSpeedMs = o.Float("windSpeedMs", -1), Churn = o.Float("churn", -1),
+                    CoverClear = o.Float("coverClear", -1), CoverOvercast = o.Float("coverOvercast", -1),
+                });
+                o.End();
+            }
+            return list;
         }
 
         static WeatherDef Weather(Json o, string source)

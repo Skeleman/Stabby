@@ -59,6 +59,8 @@ Shader "Stabby/Sky"
                 c += _StabbyStars * star * saturate(d.y * 5 - 0.1) * float3(0.9, 0.95, 1);
 
                 float toward = StabbySkyToward(d);
+                float4 sh = StabbySheet(d, StabbySkyHorizon(d), _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
+                c = c * sh.a + sh.rgb;
                 float4 cl = StabbyClouds(d, i.positionCS.xy, StabbySkyHorizon(d), _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
                 c = c * cl.a + cl.rgb;
 

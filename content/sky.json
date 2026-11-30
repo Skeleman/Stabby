@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "dayLengthS": 1440,
   "startHour": 9,
   "sun": { "noonElevationDeg": 38, "noonAzimuthDeg": 320, "hourOffset": 0 },
@@ -14,7 +14,10 @@
   "newMoonAmbient": 0.2,
   "moonGlow": 0.012,
   "starBrightness": 0.012,
-  "clouds": { "density": 1.2, "heightM": 1800, "thicknessM": 700, "scaleM": 3200, "windDirDeg": 250, "windSpeedMs": 9, "churn": 1.6 },
+  "clouds": [
+    { "kind": "cumulus", "density": 1.2, "heightM": 1800, "thicknessM": 700, "scaleM": 3200, "windDirDeg": 250, "windSpeedMs": 9, "churn": 1.6, "coverClear": 0.25, "coverOvercast": 0.9 },
+    { "kind": "cirrus", "density": 0.45, "heightM": 9000, "thicknessM": 300, "scaleM": 9000, "windDirDeg": 270, "windSpeedMs": 24, "churn": 0.5, "coverClear": 0.6, "coverOvercast": 0.2 }
+  ],
   "weather": {
     "spellS": 900, "coverMin": 0.25, "coverMax": 0.9, "wetFrom": 0.6, "snowBelowC": 0.5, "sleetBandC": 1.5, "minPx": 4, "overcastSun": 0.3, "overcastSky": 0.65,
     "rain": { "count": 24000, "fallMs": 8, "lengthM": 0.9, "widthM": 0.01, "swayM": 0, "alpha": 0.3, "color": [0.62, 0.66, 0.7] },

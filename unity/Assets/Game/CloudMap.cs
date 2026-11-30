@@ -8,7 +8,7 @@ namespace Stabby.Game
         const int Size = 1024;
         const float NearM = 4000f;
         static readonly int MapId = Shader.PropertyToID("_StabbyCloudMap"), AtId = Shader.PropertyToID("_StabbyCloudMapAt"), SizeId = Shader.PropertyToID("_StabbyCloudMapSize");
-        static readonly int OffId = Shader.PropertyToID("_StabbyCloudsOff"), WeatherId = Shader.PropertyToID("_StabbyWeather");
+        static readonly int OffId = Shader.PropertyToID("_StabbyCloudsOff"), CoverId = Shader.PropertyToID("_StabbyCloudCover");
         static RenderTexture map;
         static Material material;
         static CommandBuffer cmd;
@@ -40,7 +40,7 @@ namespace Stabby.Game
         static void Draw(ScriptableRenderContext context, Camera cam)
         {
             if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
-            if (Shader.GetGlobalFloat(OffId) > 0 || Shader.GetGlobalVector(WeatherId).x <= 0) return;
+            if (Shader.GetGlobalFloat(OffId) > 0 || Shader.GetGlobalVector(CoverId).x <= 0) return;
             var p = cam.transform.position;
             cmd.Clear();
             cmd.SetGlobalVector(AtId, new Vector4(p.x, p.z, NearM, 1));

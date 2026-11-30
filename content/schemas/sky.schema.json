@@ -32,7 +32,7 @@
     }
   },
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "dayLengthS": { "type": "number", "minimum": 10, "maximum": 86400 },
     "startHour": { "type": "number", "minimum": 0, "exclusiveMaximum": 24 },
     "sun": { "$ref": "#/$defs/orbit" },
@@ -48,17 +48,24 @@
     "moonGlow": { "type": "number", "minimum": 0, "maximum": 0.2 },
     "starBrightness": { "type": "number", "minimum": 0, "maximum": 0.05 },
     "clouds": {
-      "type": "object",
-      "required": ["density", "heightM", "thicknessM", "scaleM", "windDirDeg", "windSpeedMs", "churn"],
-      "additionalProperties": false,
-      "properties": {
-        "density": { "type": "number", "minimum": 0, "maximum": 8 },
-        "heightM": { "type": "number", "minimum": 200, "maximum": 12000 },
-        "thicknessM": { "type": "number", "minimum": 50, "maximum": 5000 },
-        "scaleM": { "type": "number", "minimum": 100, "maximum": 50000 },
-        "windDirDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
-        "windSpeedMs": { "type": "number", "minimum": 0, "maximum": 60 },
-        "churn": { "type": "number", "minimum": 0, "maximum": 4 }
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["kind", "density", "heightM", "thicknessM", "scaleM", "windDirDeg", "windSpeedMs", "churn", "coverClear", "coverOvercast"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["cumulus", "cirrus"] },
+          "density": { "type": "number", "minimum": 0, "maximum": 8 },
+          "heightM": { "type": "number", "minimum": 200, "maximum": 12000 },
+          "thicknessM": { "type": "number", "minimum": 50, "maximum": 5000 },
+          "scaleM": { "type": "number", "minimum": 100, "maximum": 50000 },
+          "windDirDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+          "windSpeedMs": { "type": "number", "minimum": 0, "maximum": 60 },
+          "churn": { "type": "number", "minimum": 0, "maximum": 4 },
+          "coverClear": { "type": "number", "minimum": 0, "maximum": 1 },
+          "coverOvercast": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
       }
     },
     "weather": {
