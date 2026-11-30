@@ -185,6 +185,7 @@ namespace Stabby.World
                 {
                     var (qx, qz) = runs[r - 1];
                     int kind = joins[r - 1];
+                    if (kind == RoadSegment.Bridge) laidBridges?.Add((qx[qx.Count - 1], qz[qz.Count - 1], px[0], pz[0]));
                     list.Add(new RoadSegment { X0 = qx[qx.Count - 1], Z0 = qz[qz.Count - 1], X1 = px[0], Z1 = pz[0], HalfWidth = kind == RoadSegment.Tunnel ? TunnelHalfM : RoadHalfM, Kind = kind });
                 }
                 for (int k = 0; k + 1 < px.Count; k++)
@@ -207,6 +208,7 @@ namespace Stabby.World
                 if (roads != null) return roads;
                 if (roadDraft != null) return roadDraft;
                 var list = new List<RoadSegment>();
+                laidBridges = new List<(float ax, float az, float bx, float bz)>();
                 var plans = TownPlans();
                 TunnelStart();
                 stepBlocks = null;
@@ -899,6 +901,7 @@ namespace Stabby.World
                     int j = (nz - z0) * bw + (nx - x0);
                     if (k < 2 || done[j]) continue;
                     if (!BridgeOk(cz * n + cx, nz * n + nx)) { if (++tries >= BridgeTries) return; continue; }
+                    if (Crowded(ax, az, nx * cm, nz * cm) || CrowdedOnPath(cur, ax, az, nx * cm, nz * cm)) return;
                     float c = cost[cur] + k * step * BridgeCost;
                     if (c < cost[j])
                     {
@@ -907,6 +910,16 @@ namespace Stabby.World
                     }
                     return;
                 }
+            }
+            bool CrowdedOnPath(int cur, float ax, float az, float bx, float bz)
+            {
+                for (int k = cur; k >= 0 && from[k] >= 0; k = from[k])
+                {
+                    if (tun[k] != 2) continue;
+                    int f = from[k];
+                    if (ObjectField.BridgesCrowd(ax, az, bx, bz, (f % bw + x0) * cm, (f / bw + z0) * cm, (k % bw + x0) * cm, (k / bw + z0) * cm, BridgeSpacingM)) return true;
+                }
+                return false;
             }
             int start = (sz - z0) * bw + (sx - x0), end = -1;
             cost[start] = 0;

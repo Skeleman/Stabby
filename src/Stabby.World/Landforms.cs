@@ -6,7 +6,7 @@ namespace Stabby.World
     public static class Landforms
     {
         public const float TorChance = 0.45f, HoodooChance = 0.55f;
-        public const float TorMinR = 14f, TorMaxR = 18f, TorRound = 0.15f, TorWide = 0.62f, TorCore = 0.1f, TorDome = 0.06f, TorTaper = 0.4f, TorLump = 0.35f, TorShrink = 0.16f, TorShift = 0.26f, TorTurn = 0.3f, TorFuse = 0.3f, TorSink = 0.3f, TorJoint = 0.18f;
+        public const float TorMinR = 14f, TorMaxR = 18f, TorRound = 0.15f, TorWide = 0.62f, TorCore = 0.1f, TorDome = 0.06f, TorTaper = 0.4f, TorLump = 0.35f, TorShrink = 0.16f, TorShift = 0.26f, TorTurn = 0.3f, TorFuse = 0.3f, TorSink = 0.3f, TorJoint = 0.18f, TorDrop = 0.6f, TorShoulder = 0.3f;
         public const float HoodooMinR = 6f, HoodooMaxR = 7.5f, HoodooMinRise = 8f, HoodooMaxRise = 14f, HoodooMinPinch = 0.2f, HoodooMaxPinch = 0.38f, HoodooCap = 1.15f, HoodooSpread = 5f, HoodooGap = 2.8f, HoodooCapR = 0.78f, HoodooMinBands = 2.2f, HoodooMaxBands = 3.4f, HoodooBand = 0.32f, HoodooLump = 0.12f, HoodooCapLump = 0.3f;
         public const float HoodooFoot = 1f / (1f - FeatureEdit.Flare);
         public const int TorLayers = 5, HoodooCount = 6;
@@ -52,7 +52,7 @@ namespace Stabby.World
             return true;
         }
 
-        public static int TorSite(GeneratedWorld w, StrataField strata, bool[] biomes, int tx, int ty)
+        public static int TorSite(GeneratedWorld w, TerrainDetail detail, StrataField strata, bool[] biomes, int tx, int ty, float size, float ux, float uz)
         {
             int n = w.Config.Size, pad = Pad(w, (1.5f + TorJoint) * TorMaxR), best = -1, t = Features.TileCells;
             float score = float.MinValue;
@@ -62,8 +62,10 @@ namespace Stabby.World
                     int i = y * n + x, b = w.Biome[i];
                     if (b < 0 || !biomes[b] || !Features.Dry(w, i)) continue;
                     bool crest = true;
-                    for (int k = 0; k < 8 && crest; k++) crest = w.Height[i + Grid.DY[k] * n + Grid.DX[k]] <= w.Height[i];
+                    for (int k = 0; k < 8 && crest; k++) crest = w.Height[i + Grid.DY[k] * n + Grid.DX[k]] <= w.Height[i] + TorShoulder * size;
                     if (!crest || !DryAround(w, x, y, 1)) continue;
+                    float lo = TorBase(detail, x, y, size, ux, uz, w.Config.CellMeters, out float hi);
+                    if (hi - lo > TorDrop * size) continue;
                     float v = strata.Hardness(i, w.Height[i]);
                     if (v > score) { score = v; best = i; }
                 }
@@ -171,6 +173,20 @@ namespace Stabby.World
             return lo;
         }
 
+        public static float TorBase(TerrainDetail detail, float cx, float cz, float size, float ux, float uz, float cm, out float hi)
+        {
+            float round = TorRound * size, along = (size - 0.5f * round) / cm, across = (TorWide * size - round) / cm, lo = float.MaxValue;
+            hi = float.MinValue;
+            for (int a = -2; a <= 2; a++)
+                for (int b = -1; b <= 1; b++)
+                {
+                    float h = detail.HeightAt(cx + ux * along * 0.5f * a - uz * across * b, cz + uz * along * 0.5f * a + ux * across * b);
+                    lo = Math.Min(lo, h);
+                    hi = Math.Max(hi, h);
+                }
+            return lo;
+        }
+
         static void Unit(ref float x, ref float z)
         {
             float l = (float)Math.Sqrt(x * x + z * z);
@@ -184,12 +200,14 @@ namespace Stabby.World
             var shift = new float[TorLayers * 6];
             for (int k = 0; k < shift.Length; k++) shift[k] = r.Range(-1f, 1f);
             if (roll >= TorChance) return;
-            int site = TorSite(w, strata, biomes, tx, ty);
+            Unit(ref dx, ref dz);
+            float bx = dx - dz * TorTurn * Away(shift[2]), bz = dz + dx * TorTurn * Away(shift[2]), bs = r0 * (1f + 0.08f * shift[3]);
+            Unit(ref bx, ref bz);
+            int site = TorSite(w, detail, strata, biomes, tx, ty, bs, bx, bz);
             if (site < 0) return;
             int n = w.Config.Size, layers = 3 + (int)(layerRoll * (TorLayers - 2));
             float cm = w.Config.CellMeters, cx = site % n, cz = site / n;
-            Unit(ref dx, ref dz);
-            float foot = Foot(detail, cx, cz, r0, cm), crest = detail.HeightAt(cx, cz), px = cx * cm, pz = cz * cm, y = foot, last = 0f;
+            float foot = TorBase(detail, cx, cz, bs, bx, bz, cm, out _), crest = detail.HeightAt(cx, cz), px = cx * cm, pz = cz * cm, y = foot, last = 0f;
             for (int k = 0; k < layers; k++)
             {
                 int o = k * 6;

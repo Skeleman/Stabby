@@ -447,7 +447,7 @@ namespace Stabby.World
 
         float Lump(float x, float y, float z)
         {
-            float k = 1f / (Wave * R);
+            float k = 1f / (Wave * (Shape == Arch ? F : R));
             uint seed = Seed;
             return 0.65f * Value(seed, x * k, y * k, z * k) + 0.35f * Value(seed ^ 0x68E31DA4u, 2.1f * k * x, 2.1f * k * y, 2.1f * k * z);
         }
@@ -856,7 +856,7 @@ namespace Stabby.World
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
             var strata = new StrataField(w.Config, w.Materials);
             int tiles = w.Config.Size / TileCells;
-            ulong ro = Rng.Stream(w.Config.Seed, "overhangs").NextU64(), ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
+            ulong ro = Rng.Stream(w.Config.Seed, "overhangs").NextU64(), ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
             ulong rk = Rng.Stream(w.Config.Seed, "cave-rock").NextU64(), rd = Rng.Stream(w.Config.Seed, "cave-speleothems").NextU64(), rf = Rng.Stream(w.Config.Seed, "cave-flowstone").NextU64();
             ulong ru = Rng.Stream(w.Config.Seed, "undercuts").NextU64();
             ulong rw = Rng.Stream(w.Config.Seed, "cave-width").NextU64(), rp = Rng.Stream(w.Config.Seed, "cave-pools").NextU64(), rg = Rng.Stream(w.Config.Seed, "cave-crystal").NextU64(), ri = Rng.Stream(w.Config.Seed, "cave-ice").NextU64(), rv = Rng.Stream(w.Config.Seed, "cave-obsidian").NextU64();
@@ -880,7 +880,8 @@ namespace Stabby.World
                     Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(ra + t));
                     tile.Clear();
-                    Arch(w, detail, tx, ty, ref r, tile);
+                    var shape = new Rng(Rng.Mix(rq + t));
+                    Arch(w, detail, tx, ty, ref r, ref shape, tile);
                     Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rc + t));
                     tile.Clear();
@@ -1030,7 +1031,7 @@ namespace Stabby.World
             });
         }
 
-        public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f;
+        public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f, ArchFootMin = 1.3f, ArchRiseMax = 0.45f, ArchRiseLo = 0.25f, ArchRiseHi = 0.4f, ArchFoot = 1.7f, ArchKnee = 1.3f, ArchCrown = 1.1f, ArchSink = 0.8f, ArchSway = 0.03f, ArchSag = 0.025f, ArchLump = 0.25f;
         public const int FlowSteps = 3;
 
         public static bool Channel(GeneratedWorld w, int i) => w.Water.IsRiver[i] || (!w.Sea[i] && w.Water.LakeId[i] < 0 && w.Height[i] > 0 && w.Water.DischargeM3s[i] >= DryBedShare * w.Config.RiverMinDischarge);
@@ -1057,13 +1058,14 @@ namespace Stabby.World
             return ix >= 0 && iz >= 0 && ix < n && iz < n && Dry(w, iz * n + ix);
         }
 
-        static void Arch(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
+        static void Arch(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, ref Rng shape, List<FeatureEdit> output)
         {
-            float roll = r.NextFloat(), span = r.Range(110f, 200f), radius = r.Range(16f, 22f), rise = r.Range(0.45f, 0.7f);
+            float roll = r.NextFloat(), span = r.Range(110f, 200f), radius = r.Range(16f, 22f), rise = r.Range(ArchRiseLo, ArchRiseHi);
+            float foot = ArchFoot * radius, knee = ArchKnee * radius, crown = ArchCrown * radius;
             if (roll >= ArchChance) return;
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters, half = span * 0.5f / cm, leg = radius / cm;
-            float pad = MarginCells + radius / cm, x0 = tx * TileCells + pad, x1 = (tx + 1) * TileCells - pad, z0 = ty * TileCells + pad, z1 = (ty + 1) * TileCells - pad;
+            float cm = w.Config.CellMeters, half = span * 0.5f / cm, leg = foot / cm;
+            float pad = MarginCells + foot / cm, x0 = tx * TileCells + pad, x1 = (tx + 1) * TileCells - pad, z0 = ty * TileCells + pad, z1 = (ty + 1) * TileCells - pad;
             float best = 0, ax = 0, az = 0, bx = 0, bz = 0, ha = 0, hb = 0;
             for (int y = (int)Math.Ceiling(z0); y <= (int)z1; y++)
                 for (int x = (int)Math.Ceiling(x0); x <= (int)x1; x++)
@@ -1077,18 +1079,21 @@ namespace Stabby.World
                     if (score <= best) continue;
                     float ground = Math.Max(qa, qb);
                     for (int s = 1; s < 8; s++) ground = Math.Max(ground, detail.HeightAt(pax + (pbx - pax) * s / 8f, paz + (pbz - paz) * s / 8f));
-                    if (Math.Max(qa, qb) + span * rise - radius < ground + ArchClearM) continue;
+                    if (Math.Max(qa, qb) + span * rise - crown < ground + ArchClearM) continue;
                     best = score; ax = pax; az = paz; bx = pbx; bz = pbz; ha = qa; hb = qb;
                 }
             if (!(best > 0)) return;
-            float apex = Math.Max(ha, hb) + span * rise, y0 = ha - radius * 0.5f, y1 = hb - radius * 0.5f, ctrl = 2f * apex - 0.5f * (y0 + y1);
+            float apex = Math.Max(ha, hb) + span * rise, y0 = ha - ArchSink * foot, y1 = hb - ArchSink * foot, ctrl = 2f * apex - 0.5f * (y0 + y1);
+            float lump = shape.NextFloat(), wx = (bz - az) / (2f * half), wz = -(bx - ax) / (2f * half);
             const int Pieces = 5;
+            float[] radii = { foot, knee, crown, crown, knee, foot };
             float lx = ax, lz = az, ly = y0;
             for (int s = 1; s <= Pieces; s++)
             {
-                float t = s / (float)Pieces, u = 1 - t;
-                float nx = ax + (bx - ax) * t, nz = az + (bz - az) * t, ny = u * u * y0 + 2 * u * t * ctrl + t * t * y1;
-                output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Arch, R = radius, Ax = lx * cm, Ay = ly, Az = lz * cm, Bx = nx * cm, By = ny, Bz = nz * cm });
+                float t = s / (float)Pieces, u = 1 - t, sway = s < Pieces ? ArchSway * span * (2f * shape.NextFloat() - 1f) / cm : 0f, sag = s < Pieces ? ArchSag * span * (2f * shape.NextFloat() - 1f) : 0f;
+                float nx = ax + (bx - ax) * t + wx * sway, nz = az + (bz - az) * t + wz * sway, ny = u * u * y0 + 2 * u * t * ctrl + t * t * y1 + sag;
+                float r0 = radii[s - 1], r1 = radii[s], big = Math.Max(r0, r1);
+                output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Arch, R = big, P = 1f - Math.Min(r0, r1) / big, T = r0 >= r1 ? 1f : 0f, N = ArchLump * radius, S = lump, F = radius, Ax = lx * cm, Ay = ly, Az = lz * cm, Bx = nx * cm, By = ny, Bz = nz * cm });
                 lx = nx; ly = ny; lz = nz;
             }
         }

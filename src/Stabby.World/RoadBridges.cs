@@ -20,6 +20,46 @@ namespace Stabby.World
         }
 
         public const int BridgeLookCells = 3, BridgeTries = 3;
+        public const float BridgeSpacingM = 150f, BridgeCheckM = 140f, BridgeSameM = 6f;
+
+        public static bool SameCrossing(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz)
+        {
+            bool Near(float x0, float z0, float x1, float z1) => Math.Abs(x0 - x1) <= BridgeSameM && Math.Abs(z0 - z1) <= BridgeSameM;
+            return (Near(ax, az, cx, cz) && Near(bx, bz, dx, dz)) || (Near(ax, az, dx, dz) && Near(bx, bz, cx, cz));
+        }
+
+        public static bool BridgesCrowd(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz, float spacing)
+        {
+            if (SameCrossing(ax, az, bx, bz, cx, cz, dx, dz)) return false;
+            float mx = 0.5f * (ax + bx - cx - dx), mz = 0.5f * (az + bz - cz - dz);
+            return mx * mx + mz * mz < spacing * spacing;
+        }
+
+        public static string CrowdedBridges(RoadSegment[] segs, float spacing)
+        {
+            var spans = new List<RoadSegment>();
+            foreach (var s in segs) if (s.Kind == RoadSegment.Bridge) spans.Add(s);
+            for (int a = 0; a < spans.Count; a++)
+                for (int b = a + 1; b < spans.Count; b++)
+                {
+                    RoadSegment p = spans[a], q = spans[b];
+                    if (BridgesCrowd(p.X0, p.Z0, p.X1, p.Z1, q.X0, q.Z0, q.X1, q.Z1, spacing))
+                        return $"bridge {p.X0:F0},{p.Z0:F0} stands {Math.Sqrt(Sq(0.5f * (p.X0 + p.X1 - q.X0 - q.X1)) + Sq(0.5f * (p.Z0 + p.Z1 - q.Z0 - q.Z1))):F0} m from bridge {q.X0:F0},{q.Z0:F0}";
+                }
+            return null;
+        }
+
+        static float Sq(float v) => v * v;
+
+        List<(float ax, float az, float bx, float bz)> laidBridges;
+
+        bool Crowded(float ax, float az, float bx, float bz)
+        {
+            var laid = laidBridges;
+            if (laid == null) return false;
+            foreach (var b in laid) if (BridgesCrowd(ax, az, bx, bz, b.ax, b.az, b.bx, b.bz, BridgeSpacingM)) return true;
+            return false;
+        }
 
         Dictionary<long, bool> bridgeSeen;
 

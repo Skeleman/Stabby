@@ -591,6 +591,28 @@ public class ObjectTests
     }
 
     [Fact]
+    public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
+    {
+        var p = TestWorlds.Default;
+        float cm = p.W.Config.CellMeters;
+        var e = new List<string>();
+        WorldChecks.CheckLandforms(p.W, p.Detail, p.Edits, e);
+        Assert.True(e.Count == 0, string.Join("; ", e));
+        int n = p.W.Config.Size, steep = -1;
+        float most = 0f;
+        for (int y = 2; y < n - 2; y++)
+            for (int x = 2; x < n - 2; x++)
+            {
+                float d = Math.Abs(p.Detail.HeightAt(x + 1, y) - p.Detail.HeightAt(x - 1, y));
+                if (d > most) { most = d; steep = y * n + x; }
+            }
+        float cx = steep % n, cz = steep / n, ground = p.Detail.HeightAt(cx, cz), half = 0.5f * cm;
+        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2f, W = 6f, H = 2f, Ax = (cx - 0.5f) * cm, Az = cz * cm, Bx = (cx + 0.5f) * cm, Bz = cz * cm, Ay = ground + 3.9f, By = ground + 3.9f };
+        Assert.True(WorldChecks.TorOverhangs(p.Detail, slab, cm, out var why), $"a slab across a {most:F0} m step over {2 * cm:F0} m stays legal");
+        Assert.False(string.IsNullOrEmpty(why));
+    }
+
+    [Fact]
     public void ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround()
     {
         var (w, _, edits, _) = TestWorlds.Get(2, 1024);

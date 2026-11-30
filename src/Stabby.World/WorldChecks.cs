@@ -975,7 +975,7 @@ namespace Stabby.World
             return true;
         }
 
-        static void CheckArches(GeneratedWorld w, FeatureEdit[] edits, List<string> e)
+        static void CheckArches(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -999,6 +999,15 @@ namespace Stabby.World
                 }
                 if (!channel) { e.Add(at + " spans no river or dry bed"); return; }
                 if (!across) { e.Add(at + " runs along the flow"); return; }
+                int mid = (a + b) / 2;
+                for (int f = 0; f < 2; f++)
+                {
+                    float fy = f == 0 ? edits[a].Ay : edits[b].By, sink = (f == 0 ? detail.HeightAt(ax, az) : detail.HeightAt(bx, bz)) - fy, fr = f == 0 ? edits[a].R : edits[b].R;
+                    if (sink < 0 || sink > Features.ArchSink * fr + 0.01f) { e.Add($"{at} has a foot sunk {sink:F1} m for radius {fr:F1}"); return; }
+                }
+                if (edits[a].R < Features.ArchFootMin * edits[mid].R || edits[b].R < Features.ArchFootMin * edits[mid].R) { e.Add(at + " has feet no heavier than its crown"); return; }
+                float crown = Math.Max(edits[mid].Ay, edits[mid].By), rise = (crown - Math.Max(detail.HeightAt(ax, az), detail.HeightAt(bx, bz))) / (len * cm);
+                if (rise > Features.ArchRiseMax) { e.Add($"{at} rises {rise:F2} of its span"); return; }
             }
         }
 
@@ -1030,10 +1039,10 @@ namespace Stabby.World
             if (clock.Start("objects"))
             {
                 if (field != null) CheckObjects(w, detail, grid, field, e);
-                CheckLandforms(w, edits, e);
+                CheckLandforms(w, detail, edits, e);
                 CheckCenotes(w, detail, edits, field, e);
                 CheckSlotCanyons(w, detail, edits, field, e);
-                CheckArches(w, edits, e);
+                CheckArches(w, detail, edits, e);
                 CheckSeaStacks(w, detail, edits, field, e);
                 if (w.Objects != null && w.Biome != null) CheckBoulders(w, detail, grid, e);
                 if (field != null) CheckGlacialGround(w, detail, grid, field, e);
@@ -1112,7 +1121,7 @@ namespace Stabby.World
             }
         }
 
-        static void CheckLandforms(GeneratedWorld w, FeatureEdit[] edits, List<string> e)
+        public static void CheckLandforms(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)
         {
             float cm = w.Config.CellMeters, span = w.Config.Size * cm;
             int n = w.Config.Size;
@@ -1132,10 +1141,31 @@ namespace Stabby.World
                 for (int j = j0; j <= j1; j++)
                     for (int i = i0; i <= i1; i++)
                         if (x.Under(i * cm, j * cm) && !Features.Dry(w, j * n + i)) { e.Add(at + " stands in water"); return; }
+                if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
                     if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && Features.TileOf(y, cm) == tile
                         && x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ) { e.Add(at + " overlaps a terrain feature"); return; }
             }
+        }
+
+        public static bool TorOverhangs(TerrainDetail detail, FeatureEdit x, float cm, out string why)
+        {
+            why = null;
+            float ex = x.Bx - x.Ax, ez = x.Bz - x.Az, half = 0.5f * (float)Math.Sqrt(ex * ex + ez * ez);
+            float ux = half > 0f ? ex / (2f * half) : 1f, uz = half > 0f ? ez / (2f * half) : 0f;
+            float mx = 0.5f * (x.Ax + x.Bx), mz = 0.5f * (x.Az + x.Bz), bottom = x.Ay - x.H - x.R, mid = detail.HeightAt(mx / cm, mz / cm);
+            if (mid < bottom) return false;
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int a = -1; a <= 1; a++)
+                for (int b = -1; b <= 1; b++)
+                {
+                    float px = mx + ux * half * a - uz * x.W * b, pz = mz + uz * half * a + ux * x.W * b, h = detail.HeightAt(px / cm, pz / cm);
+                    lo = Math.Min(lo, h);
+                    hi = Math.Max(hi, h);
+                }
+            if (lo < bottom - x.R) { why = $" overhangs falling ground by {bottom - lo:F1} m"; return true; }
+            if (hi - lo > Landforms.TorDrop * Landforms.TorMaxR * (1f + 0.08f)) { why = $" stands on a {hi - lo:F1} m drop"; return true; }
+            return false;
         }
 
         public static void CheckSeaStacks(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectField field, List<string> e)
@@ -1541,6 +1571,9 @@ namespace Stabby.World
                 {
                     float d = (float)Math.Sqrt((ex - end.X) * (ex - end.X) + (ez - end.Z) * (ez - end.Z));
                     if (!end.Entrance || d > StreamEndM) { e.Add(at + " springs away from a cave mouth"); return; }
+                    int pv = last - CaveBrook.Stride;
+                    float px = s.Points[pv] - end.X, pz = s.Points[pv + 2] - end.Z;
+                    if (px * px + pz * pz < d * d) { e.Add(at + " runs back into its cave mouth"); return; }
                     if (s.Outlet != CaveBrooks.CellOf(w, end.X, end.Z) || w.Sea[s.Outlet]) { e.Add(at + " springs onto no drainage cell"); return; }
                 }
                 else if (s.End == CaveBrook.Pool)
