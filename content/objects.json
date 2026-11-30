@@ -553,8 +553,8 @@
     },
     {
       "id": "cliff-slab", "name": "Cliff slab", "kind": "static", "material": "cliff-face-grey", "variants": 12,
-      "parts": [ { "id": "body", "shape": "cliff-slab", "scale": [0.7, 0.38, 1.5] } ],
-      "placement": { "perHectare": 0, "perSteepHectare": 100, "slopeMin": 0.6, "sizeMinM": 14, "sizeMaxM": 20, "sink": 0, "alignToSlope": 1 }
+      "parts": [ { "id": "body", "shape": "cliff-slab", "scale": [1, 0.2, 1] } ],
+      "placement": { "perHectare": 0, "perSteepHectare": 100, "slopeMin": 1.43, "sizeMinM": 20, "sizeMaxM": 50, "sink": 0, "alignToSlope": 1 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "shadowTexels": 1 },

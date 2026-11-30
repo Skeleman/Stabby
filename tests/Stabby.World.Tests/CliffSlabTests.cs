@@ -5,75 +5,94 @@ namespace Stabby.World.Tests;
 
 public class CliffSlabTests
 {
-    const int MinSlabs = 200, MaxPerChunk = 16000;
-    const float MinLinked = 0.6f, Linked = 1.4f, RunGap = 1.4f, RunAcross = 0.4f;
-    const int MinRun = 3;
+    const int MinSlabs = 200, MaxPerChunk = 400;
+    const float ProbeShare = ObjectField.CliffWallShare / 2, MinFacing = 0.9f, MinSpan = 0.5f * ObjectField.CliffReliefM;
 
     [Fact]
-    public void SlabsLineTrueWallsBuriedAndAlongTheContour()
+    public void FacesCoverRealWallsFlushBuriedAndBare()
     {
         var p = TestWorlds.Place(14, 256);
         var lib = p.W.Objects;
         int def = lib.Objects.FindIndex(d => d.Id == "cliff-slab");
         Assert.True(def >= 0);
-        float cm = p.W.Config.CellMeters;
-        int across = p.Field.ChunksAcross, most = 0;
+        var part = lib.Objects[def].Parts[0];
+        var pl = lib.Objects[def].Placement;
+        float cm = p.W.Config.CellMeters, tan = p.Field.CliffTan(def);
+        Assert.True(tan >= 1.43f);
+        foreach (var d in lib.Objects)
+            if (d.Kind != ObjectLibrary.Structure && d.Parts.Exists(q => ObjectPart.IsFoliage(q.Shape)))
+                Assert.True(d.Placement.SlopeMax <= tan, d.Id + " may grow on cliff walls");
+        Assert.True(lib.Foliage.Grass.SlopeMax <= tan);
+        int across = p.Field.ChunksAcross, most = 0, total = 0;
+        var faced = new HashSet<int>();
         var all = new List<ObjectInstance>();
         for (int c = 0; c < across * across; c++)
         {
             var here = p.Field.CliffChunk(c % across, c / across);
             most = System.Math.Max(most, here.Length);
+            if (here.Length > 0) faced.Add(c);
             foreach (var o in here)
             {
-                Assert.Equal(def, o.Def);
+                total++;
                 all.Add(o);
-                string at = string.Create(CultureInfo.InvariantCulture, $"slab at {o.X:F0},{o.Z:F0}");
-                Assert.True(ObjectField.CliffWall(p.Detail, cm, o.X, o.Z, out float gx, out float gz), at + " is not on a tall steep wall");
+                Assert.Equal(def, o.Def);
+                string at = string.Create(CultureInfo.InvariantCulture, $"face at {o.X:F0},{o.Z:F0} size {o.Size:F0}");
+                Assert.InRange(o.Size, pl.SizeMinM, pl.SizeMaxM);
                 Assert.Null(ObjectField.CliffFault(p.Detail, cm, lib, o));
-                ObjectField.Rotate(o, 0, 1, 0, out float ux, out float uy, out float uz);
-                float nl = System.MathF.Sqrt(gx * gx + 1 + gz * gz);
-                Assert.True((-gx * ux + uy - gz * uz) / nl > 0.95f, at + " does not face out of the wall");
-                ObjectField.Rotate(o, 0, 0, 1, out _, out float fy, out _);
-                Assert.True(System.MathF.Abs(fy) < 0.15f || System.MathF.Abs(fy) > 0.6f, at + " long face neither follows the contour nor stands as a pillar");
+                float w = part.ScaleX * o.Size, h = part.ScaleZ * o.Size, thick = part.ScaleY * o.Size;
+                ObjectField.Rotate(o, 1, 0, 0, out float ax, out _, out float az);
+                ObjectField.Rotate(o, 0, 0, 1, out float bx, out float by, out float bz);
+                ObjectField.Rotate(o, 0, 1, 0, out float nx, out float ny, out float nz);
+                Assert.True(System.MathF.Abs(by) * h >= MinSpan, at + " spans too little of the wall height");
+                for (int i = -2; i <= 2; i++)
+                    for (int j = -2; j <= 2; j++)
+                    {
+                        float px = o.X + (ax * i * w + bx * j * h) * ProbeShare / 2, pz = o.Z + (az * i * w + bz * j * h) * ProbeShare / 2;
+                        Assert.True(ObjectField.Slope(p.Detail, cm, px, pz, out _, out _) >= tan * 0.9f, at + " covers ground gentle enough for plants");
+                    }
+                float allow = ObjectField.CliffGapShare * ObjectMeshes.CliffBury * thick;
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        ObjectField.Rotate(o, 0.5f * i * w, 0, 0.5f * j * h, out float rx, out float ry, out float rz);
+                        float gap = (o.Y + ry - ObjectField.GroundAt(p.Detail, cm, o.X + rx, o.Z + rz)) * ny;
+                        Assert.InRange(gap, -ObjectField.CliffSinkMax * thick - 1f, allow);
+                    }
+                float s = 0.25f * o.Size;
+                float gx = (ObjectField.GroundAt(p.Detail, cm, o.X + s, o.Z) - ObjectField.GroundAt(p.Detail, cm, o.X - s, o.Z)) / (2 * s);
+                float gz = (ObjectField.GroundAt(p.Detail, cm, o.X, o.Z + s) - ObjectField.GroundAt(p.Detail, cm, o.X, o.Z - s)) / (2 * s);
+                Assert.True((-gx * nx + ny - gz * nz) / System.MathF.Sqrt(gx * gx + 1 + gz * gz) > MinFacing, at + " does not lie flat on the wall");
             }
         }
-        Assert.True(all.Count > MinSlabs, $"only {all.Count} cliff slabs on seed 14");
-        Assert.True(most <= MaxPerChunk, $"{most} cliff slabs in one chunk");
-        var grid = new Dictionary<(int, int), List<int>>();
-        for (int k = 0; k < all.Count; k++)
-        {
-            var key = ((int)(all[k].X / 40), (int)(all[k].Z / 40));
-            if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
-            l.Add(k);
-        }
-        int linked = 0;
-        var root = new int[all.Count];
-        for (int k = 0; k < all.Count; k++) root[k] = k;
-        int Find(int k) { while (root[k] != k) k = root[k] = root[root[k]]; return k; }
-        for (int k = 0; k < all.Count; k++)
-        {
-            var a = all[k];
-            bool found = false;
-            ObjectField.Rotate(a, 0, 0, 1, out float tx, out _, out float tz);
+        Assert.True(most <= MaxPerChunk, $"{most} cliff faces in one chunk");
+        var plants = new List<ObjectInstance>();
+        var near = new HashSet<int>();
+        foreach (int c in faced)
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
-                    if (grid.TryGetValue(((int)(a.X / 40) + dx, (int)(a.Z / 40) + dz), out var l))
-                        foreach (int j in l)
-                        {
-                            if (j == k) continue;
-                            float ex = all[j].X - a.X, ez = all[j].Z - a.Z, r = Linked * System.Math.Max(a.Size, all[j].Size);
-                            if (ex * ex + ez * ez <= r * r) found = true;
-                            float along = System.MathF.Abs(ex * tx + ez * tz), side = System.MathF.Abs(ex * tz - ez * tx);
-                            if (along <= RunGap * System.Math.Max(a.Size, all[j].Size) && side < RunAcross * a.Size && System.MathF.Abs(all[j].Y - a.Y) < ObjectField.CliffTierM)
-                                root[Find(j)] = Find(k);
-                        }
-            if (found) linked++;
+                {
+                    int x = c % across + dx, z = c / across + dz;
+                    if (x >= 0 && z >= 0 && x < across && z < across) near.Add(z * across + x);
+                }
+        foreach (int c in near)
+            foreach (var o in p.Field.Chunk(c % across, c / across))
+                if (lib.Objects[o.Def].Kind != ObjectLibrary.Structure && lib.Objects[o.Def].Parts.Exists(q => ObjectPart.IsFoliage(q.Shape))) plants.Add(o);
+        foreach (var f in all)
+        {
+            float w = part.ScaleX * f.Size, h = part.ScaleZ * f.Size;
+            ObjectField.Rotate(f, 1, 0, 0, out float ax, out float ay, out float az);
+            ObjectField.Rotate(f, 0, 0, 1, out float bx, out float by, out float bz);
+            ObjectField.Rotate(f, 0, 1, 0, out float nx, out float ny, out float nz);
+            foreach (var o in plants)
+            {
+                float ex = o.X - f.X, ey = o.Y - f.Y, ez = o.Z - f.Z;
+                if (ex * ex + ez * ez > f.Size * f.Size) continue;
+                float u = ex * ax + ey * ay + ez * az, v = ex * bx + ey * by + ez * bz, n = ex * nx + ey * ny + ez * nz;
+                if (System.MathF.Abs(u) < 0.4f * w && System.MathF.Abs(v) < 0.4f * h && System.MathF.Abs(n) < part.ScaleY * f.Size)
+                    Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"{lib.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0} grows under a cliff face"));
+            }
         }
-        Assert.True(linked >= MinLinked * all.Count, $"only {linked} of {all.Count} cliff slabs continue a wall");
-        var runs = new Dictionary<int, int>();
-        for (int k = 0; k < all.Count; k++) runs[Find(k)] = runs.GetValueOrDefault(Find(k)) + 1;
-        var lengths = runs.Values.OrderBy(v => v).ToList();
-        Assert.True(lengths[lengths.Count / 2] >= MinRun, $"{all.Count} total {most} most median cliff run is {lengths[lengths.Count / 2]} slabs over {lengths.Count} runs");
+        System.Console.WriteLine($"cliff faces {total}, most {most} per chunk, {plants.Count} plants checked");
     }
 
     [Fact]

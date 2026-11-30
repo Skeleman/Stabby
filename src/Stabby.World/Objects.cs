@@ -162,6 +162,7 @@ namespace Stabby.World
         readonly bool[] rooted;
         readonly int[] chainHead;
         readonly ulong[] key;
+        readonly float growTan;
         readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
         readonly FeatureEdit[] edits;
         readonly FeatureEdit[] solid;
@@ -230,6 +231,7 @@ namespace Stabby.World
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
                 maxR = Math.Max(maxR, footprint[d] * def.Placement.SizeMaxM + def.Placement.ClusterRadiusM);
             }
+            growTan = GrowTan(lib);
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k + 1 < r.X.Count; k++)
@@ -679,10 +681,7 @@ namespace Stabby.World
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);
-            float s = SlopeStepM;
-            float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
-            float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
-            float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
+            float slope = Slope(detail, cm, x, z, out float gxs, out float gzs);
             if (slope < pl.SlopeMin || slope > pl.SlopeMax) return false;
             float hard = strata.Hardness(i, y) / contrast;
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
@@ -992,6 +991,14 @@ namespace Stabby.World
         {
             Rotate(o, (p.OffsetX + c.X * p.ScaleX) * o.Size, (p.OffsetY + c.Bottom * p.ScaleY) * o.Size, (p.OffsetZ + c.Z * p.ScaleZ) * o.Size, out float cx, out float cy, out float cz);
             list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = c.R * rs, Bottom = cy + o.Y, Top = cy + o.Y + (c.Top - c.Bottom) * p.ScaleY * o.Size });
+        }
+
+        public static float Slope(TerrainDetail detail, float cm, float x, float z, out float gx, out float gz)
+        {
+            float s = SlopeStepM;
+            gx = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
+            gz = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
+            return (float)Math.Sqrt(gx * gx + gz * gz);
         }
 
         public static void Rotate(ObjectInstance q, float vx, float vy, float vz, out float rx, out float ry, out float rz)

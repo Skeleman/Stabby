@@ -389,12 +389,12 @@ namespace Stabby.World
         {
             var rng = new Rng(Rng.Mix(key ^ 0x3C6EF372FE94F82BUL));
             var b = Builder.New();
-            bool buttress = rng.NextFloat() < 0.35f, chips = levels >= 2, fine = levels >= 3;
+            bool buttress = rng.NextFloat() < 0.6f, chips = levels >= 2, fine = levels >= 3;
             float top = buttress ? rng.Range(0.8f, 1f) : rng.Range(0.55f, 0.85f), lean = rng.Range(-0.12f, 0.12f);
             var prof = new List<float>(12);
             if (buttress)
             {
-                int cols = rng.Range(2, 4);
+                int cols = rng.Range(3, 7);
                 for (int c = 0; c < cols; c++)
                 {
                     float w = rng.Range(0.8f, 1f) / cols, cx = (c + 0.5f) / cols - 0.5f, h = top * rng.Range(0.75f, 1f);
