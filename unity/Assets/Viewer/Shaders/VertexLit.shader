@@ -43,6 +43,7 @@ Shader "Stabby/VertexLit"
             #include "Assets/Game/Grass/Wind.hlsl"
             #include "Assets/Viewer/Shaders/Clock.hlsl"
             #include "Contact.hlsl"
+            #include "Clouds.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float2 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; };
@@ -328,7 +329,7 @@ Shader "Stabby/VertexLit"
                 float sky = saturate(i.sky.x);
                 float3 c = (LookColor(m.albedo, 1) * (sky * (l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + ambient) + LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap)) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
                 [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
-                return half4(MixFogColor(c, i.fog.rgb * sky, i.fog.w), 1);
+                return half4(StabbyDeckMix(MixFogColor(c, i.fog.rgb * sky, i.fog.w), float3(xv.x, h, xv.y), sky), 1);
             }
             ENDHLSL
         }

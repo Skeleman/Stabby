@@ -146,7 +146,7 @@ namespace Stabby.Content
                 {
                     Kind = o.String("kind", ""), Density = o.Float("density", -1), HeightM = o.Float("heightM", 0), ThicknessM = o.Float("thicknessM", 0),
                     ScaleM = o.Float("scaleM", 0), WindDirDeg = o.Float("windDirDeg", -1), WindSpeedMs = o.Float("windSpeedMs", -1), Churn = o.Float("churn", -1),
-                    CoverClear = o.Float("coverClear", -1), CoverOvercast = o.Float("coverOvercast", -1),
+                    CoverClear = o.Float("coverClear", -1), CoverOvercast = o.Float("coverOvercast", -1), FogBandM = o.Float("fogBandM", 0),
                 });
                 o.End();
             }
