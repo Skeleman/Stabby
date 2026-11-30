@@ -215,9 +215,9 @@ One visual identity (Zach): every shader follows the same look budget, with shar
   that read as raked. Make them much shallower and irregular: varied bed
   thickness, broken and fading runs, no continuous stripes; remove if that
   still reads as stripes.
-- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: in progress (open: clouds smudged, rugged slope streaks, crack groove depth).
+- Playtest 11-29 (Zach, dev build of 5e6168a8). Status: in progress (open: rugged slope streaks, crack groove depth).
   - Camera: drop the low pitch clamp (now -15..70) so he can look up; much shorter boom (now 14 m); try a first-person mode. Done 11-29 (1d6f38b1): pitch -80..80, boom 5.5 m, first person on V or right stick press.
-  - Clouds read smudged; want finer detail (fold into the cloud types entry).
+  - Clouds read smudged; want finer detail (fold into the cloud types entry). Done 11-30 (670f97cc): steeper cumulus edges, two ladder erosion octaves, sun-facing rim, plus a cirrus sheet at 9 km.
   - Rock and cliff scratch marks (TmCrag streaks) read drawn on; subtler, wider, less linear. Done 11-29 (206c4519): warped, broken, wider streaks; swash and shore sand softened too.
   - Joint cracks on cliffs and boulders (Zach, after 206c4519) still look arbitrarily placed, not organic. They should follow bedding and joint sets, cluster, branch and taper, and sit where rock would break (edges, steep faces), not as an even noise net. Round 1 on b/pt-cracks (5431f0bd): regional joint sets, vertical joints organic; bedding partings still straight. Separate: `mn` dash flecks (TerrainMaterials.hlsl ~306) read as streaks. Done 11-29 (e502f860): curved partings, halo; cliff joint relief (TmRockRelief) and dash flecks remain separate items. Done 11-30 (335641d1): `mn` flecks rounded and pitted, TmRockRelief and TmCragPlane joints near-straight with staggered beds and lighter darkening; open: cracks still read as dark lines (TmChip groove depth).
   - Shadows jitter: 2048 map over 1024 m, 4 cascades; the sun already steps every 0.1 s. Try a bigger map or shorter distance and stable cascade snapping before slowing the sun. Done 11-29 (1990ab1b): 4096 shadow map, sun quantised to 0.25 deg.
