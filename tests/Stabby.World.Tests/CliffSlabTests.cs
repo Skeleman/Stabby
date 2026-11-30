@@ -6,7 +6,8 @@ namespace Stabby.World.Tests;
 public class CliffSlabTests
 {
     const int MinSlabs = 200, MaxPerChunk = 16000;
-    const float MinLinked = 0.6f, Linked = 1.4f;
+    const float MinLinked = 0.6f, Linked = 1.4f, RunGap = 1.4f, RunAcross = 0.4f;
+    const int MinRun = 3;
 
     [Fact]
     public void SlabsLineTrueWallsBuriedAndAlongTheContour()
@@ -46,22 +47,33 @@ public class CliffSlabTests
             l.Add(k);
         }
         int linked = 0;
+        var root = new int[all.Count];
+        for (int k = 0; k < all.Count; k++) root[k] = k;
+        int Find(int k) { while (root[k] != k) k = root[k] = root[root[k]]; return k; }
         for (int k = 0; k < all.Count; k++)
         {
             var a = all[k];
             bool found = false;
-            for (int dz = -1; dz <= 1 && !found; dz++)
-                for (int dx = -1; dx <= 1 && !found; dx++)
+            ObjectField.Rotate(a, 0, 0, 1, out float tx, out _, out float tz);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
                     if (grid.TryGetValue(((int)(a.X / 40) + dx, (int)(a.Z / 40) + dz), out var l))
                         foreach (int j in l)
                         {
                             if (j == k) continue;
                             float ex = all[j].X - a.X, ez = all[j].Z - a.Z, r = Linked * System.Math.Max(a.Size, all[j].Size);
-                            if (ex * ex + ez * ez <= r * r) { found = true; break; }
+                            if (ex * ex + ez * ez <= r * r) found = true;
+                            float along = System.MathF.Abs(ex * tx + ez * tz), side = System.MathF.Abs(ex * tz - ez * tx);
+                            if (along <= RunGap * System.Math.Max(a.Size, all[j].Size) && side < RunAcross * a.Size && System.MathF.Abs(all[j].Y - a.Y) < ObjectField.CliffTierM)
+                                root[Find(j)] = Find(k);
                         }
             if (found) linked++;
         }
         Assert.True(linked >= MinLinked * all.Count, $"only {linked} of {all.Count} cliff slabs continue a wall");
+        var runs = new Dictionary<int, int>();
+        for (int k = 0; k < all.Count; k++) runs[Find(k)] = runs.GetValueOrDefault(Find(k)) + 1;
+        var lengths = runs.Values.OrderBy(v => v).ToList();
+        Assert.True(lengths[lengths.Count / 2] >= MinRun, $"{all.Count} total {most} most median cliff run is {lengths[lengths.Count / 2]} slabs over {lengths.Count} runs");
     }
 
     [Fact]

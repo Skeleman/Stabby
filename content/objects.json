@@ -553,7 +553,7 @@
     },
     {
       "id": "cliff-slab", "name": "Cliff slab", "kind": "static", "material": "cliff-face-grey", "variants": 12,
-      "parts": [ { "id": "body", "shape": "cliff-slab", "scale": [0.55, 0.32, 1.2] } ],
+      "parts": [ { "id": "body", "shape": "cliff-slab", "scale": [0.7, 0.38, 1.5] } ],
       "placement": { "perHectare": 0, "perSteepHectare": 100, "slopeMin": 0.6, "sizeMinM": 14, "sizeMaxM": 20, "sink": 0, "alignToSlope": 1 }
     }
   ],

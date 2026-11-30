@@ -7,7 +7,9 @@ namespace Stabby.World
     {
         public const float CliffGradMin = 0.3f, CliffAmpMin = 0.06f, CliffGapShare = 0.8f;
         public const float CliffWallTan = 1.19f, CliffSpanM = 6f, CliffReliefM = 15f, CliffReliefSpanM = 10f, CliffEndTan = 0.9f;
-        public const float CliffPitchM = 18f, CliffJitter = 0.3f, CliffSkip = 0.15f, CliffYaw = 0.12f, CliffSeat = 0.25f, CliffSinkMax = 0.5f, CliffDropMax = 0.4f;
+        public const float CliffSeedM = 40f, CliffTierM = 12f, CliffStep = 0.9f, CliffReach = 1.1f, CliffLift = 0.12f, CliffDepth = 0.25f, CliffSnapM = 8f;
+        public const int CliffRunMin = 6, CliffRunMax = 14, CliffRunKeep = 3;
+        public const float CliffJitter = 0.4f, CliffYaw = 0.12f, CliffSeat = 0.25f, CliffSinkMax = 0.5f, CliffDropMax = 0.4f;
 
         public ObjectInstance[] CliffChunk(int cx, int cz)
         {
@@ -41,33 +43,122 @@ namespace Stabby.World
             var def = lib.Objects[d];
             var pl = def.Placement;
             var p = def.Parts[0];
-            float pitch = CliffPitchM;
-            int ia = (int)Math.Floor(x0 / pitch) - 1, ib = (int)Math.Floor((x0 + sx) / pitch) + 1;
-            int ja = (int)Math.Floor(z0 / pitch) - 1, jb = (int)Math.Floor((z0 + sz) / pitch) + 1;
+            float pitch = CliffSeedM, reach = CliffRunMax * CliffStep * p.ScaleZ * pl.SizeMaxM + pitch;
+            var starts = new Dictionary<(int, int, int), (float x, float z)>();
+            var run = new List<(float x, float z, float ux, float uz, float g, float size)>();
+            int ia = (int)Math.Floor((x0 - reach) / pitch), ib = (int)Math.Floor((x0 + sx + reach) / pitch);
+            int ja = (int)Math.Floor((z0 - reach) / pitch), jb = (int)Math.Floor((z0 + sz + reach) / pitch);
             for (int jz = ja; jz <= jb; jz++)
                 for (int ix = ia; ix <= ib; ix++)
                 {
-                    var rng = new Rng(Rng.Mix(cliffStream ^ key[d] ^ ((ulong)(uint)ix << 32 | (uint)jz) * 0x9E3779B97F4A7C15UL));
-                    float x = (ix + 0.5f + rng.Range(-CliffJitter, CliffJitter)) * pitch, z = (jz + 0.5f + rng.Range(-CliffJitter, CliffJitter)) * pitch;
-                    float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * rng.NextFloat();
-                    int variant = (int)(rng.NextU32() % (uint)def.Variants);
-                    float yaw = rng.Range(-CliffYaw, CliffYaw), thin = rng.NextFloat(), flip = rng.NextFloat() < 0.5f ? -1f : 1f;
-                    if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz) continue;
-                    int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
-                    float hx = detail.Height(gz * n + Math.Min(n - 1, gx + 1)) - detail.Height(gz * n + Math.Max(0, gx - 1));
-                    float hz = detail.Height(Math.Min(n - 1, gz + 1) * n + gx) - detail.Height(Math.Max(0, gz - 1) * n + gx);
-                    if ((float)Math.Sqrt(hx * hx + hz * hz) / (2 * cm) < CliffGradMin && detail.Amplitude(i) / cm < CliffAmpMin) continue;
-                    if (thin >= Density(d, x, z) * (1 - CliffSkip)) continue;
-                    if (!CliffWall(detail, cm, x, z, out float wx, out float wz)) continue;
-                    float g = (float)Math.Sqrt(wx * wx + wz * wz), ux = wx / g, uz = wz / g, half = 0.5f * p.ScaleZ * size;
-                    if (WallTan(detail, cm, x - uz * half, z + ux * half) < CliffEndTan || WallTan(detail, cm, x + uz * half, z - ux * half) < CliffEndTan) continue;
-                    if (!Accept(d, x, z, size, 1, 0, out var o, variant: variant)) continue;
-                    Face(ref o, wx, wz, yaw, flip);
-                    if (!Seat(detail, cm, p, ref o)) continue;
-                    if (CliffFault(detail, cm, lib, o) != null) continue;
-                    o.Id = ObjectIds.Make(chunk, d, ordinal++);
-                    list.Add(o);
+                    if (!Seed(d, ix, jz, out _, out _, out int lvl) || !Start(d, ix, jz, lvl, starts, out float px, out float pz)) continue;
+                    var rng = new Rng(Rng.Mix(cliffStream ^ key[d] ^ ((ulong)(uint)ix << 32 | (uint)jz) * 0x9E3779B97F4A7C15UL ^ 0xD6E8FEB86659FD93UL));
+                    int cap = CliffRunMin + (int)(rng.NextU32() % (uint)(CliffRunMax - CliffRunMin + 1));
+                    float level = lvl * CliffTierM, size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * rng.NextFloat();
+                    bool handed = false;
+                    run.Clear();
+                    while (run.Count < cap)
+                    {
+                        CliffWall(detail, cm, px, pz, out float wx, out float wz);
+                        float g = (float)Math.Sqrt(wx * wx + wz * wz), ux = wx / g, uz = wz / g, tx = -uz, tz = ux, len = p.ScaleZ * size, ahead = CliffStep * len;
+                        run.Add((px, pz, ux, uz, g, size));
+                        if (Handoff(d, ix, jz, (int)Math.Floor(level / CliffTierM + 0.5f), px, pz, tx, tz, ahead, len, pitch, starts)) { handed = true; break; }
+                        bool moved = false;
+                        for (int k = 0; k < 3 && !moved; k++)
+                        {
+                            float qx = px + tx * ahead, qz = pz + tz * ahead, at = level + (k == 0 ? 0 : k == 1 ? 0.5f : -0.5f) * CliffTierM;
+                            if (!Snap(detail, cm, at, ref qx, ref qz) || !CliffWall(detail, cm, qx, qz, out _, out _)) continue;
+                            float mx = qx - px, mz = qz - pz;
+                            if (mx * mx + mz * mz > 2.25f * ahead * ahead || mx * tx + mz * tz < 0.5f * ahead) continue;
+                            px = qx; pz = qz; level = at; moved = true;
+                        }
+                        if (!moved) break;
+                        size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * rng.NextFloat();
+                    }
+                    if (!handed && run.Count < CliffRunKeep) continue;
+                    var look = new Rng(Rng.Mix(cliffStream ^ key[d] ^ ((ulong)(uint)ix << 32 | (uint)jz) * 0x9E3779B97F4A7C15UL ^ 0xA0761D6478BD642FUL));
+                    foreach (var (x, z, ux, uz, g, sz0) in run)
+                    {
+                        int variant = (int)(look.NextU32() % (uint)def.Variants);
+                        float yaw = look.Range(-CliffYaw, CliffYaw), flip = look.NextFloat() < 0.5f ? -1f : 1f;
+                        float lift = look.Range(-CliffLift, CliffLift) * CliffTierM, depth = look.NextFloat() * CliffDepth;
+                        if (x >= x0 && z >= z0 && x < x0 + sx && z < z0 + sz)
+                            Slab(d, chunk, x + ux * lift / g, z + uz * lift / g, sz0, variant, yaw, flip, depth, list, ref ordinal);
+                    }
                 }
+        }
+
+        bool Seed(int d, int ix, int jz, out float x, out float z, out int k0)
+        {
+            var rng = new Rng(Rng.Mix(cliffStream ^ key[d] ^ ((ulong)(uint)ix << 32 | (uint)jz) * 0x9E3779B97F4A7C15UL));
+            x = (ix + 0.5f + rng.Range(-CliffJitter, CliffJitter)) * CliffSeedM;
+            z = (jz + 0.5f + rng.Range(-CliffJitter, CliffJitter)) * CliffSeedM;
+            float thin = rng.NextFloat();
+            k0 = 0;
+            if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
+            if (thin >= Density(d, x, z)) return false;
+            int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
+            float hx = detail.Height(gz * n + Math.Min(n - 1, gx + 1)) - detail.Height(gz * n + Math.Max(0, gx - 1));
+            float hz = detail.Height(Math.Min(n - 1, gz + 1) * n + gx) - detail.Height(Math.Max(0, gz - 1) * n + gx);
+            if ((float)Math.Sqrt(hx * hx + hz * hz) / (2 * cm) < CliffGradMin && detail.Amplitude(i) / cm < CliffAmpMin) return false;
+            if (!CliffWall(detail, cm, x, z, out _, out _)) return false;
+            k0 = (int)Math.Floor(GroundAt(detail, cm, x, z) / CliffTierM + 0.5f);
+            return true;
+        }
+
+        bool Start(int d, int ix, int jz, int lvl, Dictionary<(int, int, int), (float x, float z)> starts, out float x, out float z)
+        {
+            if (starts.TryGetValue((ix, jz, lvl), out var s)) { x = s.x; z = s.z; return !float.IsNaN(x); }
+            bool ok = Seed(d, ix, jz, out x, out z, out int k0) && lvl == k0 && Snap(detail, cm, lvl * CliffTierM, ref x, ref z) && CliffWall(detail, cm, x, z, out _, out _);
+            if (!ok) { x = float.NaN; z = float.NaN; }
+            starts[(ix, jz, lvl)] = (x, z);
+            return ok;
+        }
+
+        bool Handoff(int d, int ix, int jz, int lvl, float px, float pz, float tx, float tz, float ahead, float len, float pitch, Dictionary<(int, int, int), (float x, float z)> starts)
+        {
+            int cx = (int)Math.Floor(px / pitch), cz = (int)Math.Floor(pz / pitch);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int bx = cx + dx, bz = cz + dz;
+                    if ((bx == ix && bz == jz) || !Start(d, bx, bz, lvl, starts, out float sx, out float sz)) continue;
+                    float ex = sx - px, ez = sz - pz, along = ex * tx + ez * tz, across = ex * tz - ez * tx;
+                    if (along > 0 && along <= CliffReach * ahead && Math.Abs(across) < 0.5f * len) return true;
+                }
+            return false;
+        }
+
+        static bool Snap(TerrainDetail detail, float cm, float level, ref float x, ref float z)
+        {
+            float s = CliffSpanM;
+            for (int k = 0; k < 4; k++)
+            {
+                float h = GroundAt(detail, cm, x, z), miss = level - h;
+                if (Math.Abs(miss) < 0.25f) return true;
+                float gx = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
+                float gz = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
+                float g2 = gx * gx + gz * gz;
+                if (g2 < 0.25f) return false;
+                float gl = (float)Math.Sqrt(g2), t = Math.Max(-CliffSnapM, Math.Min(CliffSnapM, miss / gl)) / gl;
+                x += gx * t; z += gz * t;
+            }
+            return Math.Abs(GroundAt(detail, cm, x, z) - level) < 1.5f;
+        }
+
+        void Slab(int d, int chunk, float x, float z, float size, int variant, float yaw, float flip, float depth, List<ObjectInstance> list, ref int ordinal)
+        {
+            var p = lib.Objects[d].Parts[0];
+            if (!CliffWall(detail, cm, x, z, out float wx, out float wz)) return;
+            float g = (float)Math.Sqrt(wx * wx + wz * wz), ux = wx / g, uz = wz / g, half = 0.5f * p.ScaleZ * size;
+            if (WallTan(detail, cm, x - uz * half, z + ux * half) < CliffEndTan || WallTan(detail, cm, x + uz * half, z - ux * half) < CliffEndTan) return;
+            if (!Accept(d, x, z, size, 1, 0, out var o, variant: variant)) return;
+            Face(ref o, wx, wz, yaw, flip);
+            o.Y -= depth * p.ScaleY * size;
+            if (!Seat(detail, cm, p, ref o)) return;
+            if (CliffFault(detail, cm, lib, o) != null) return;
+            o.Id = ObjectIds.Make(chunk, d, ordinal++);
+            list.Add(o);
         }
 
         static void Face(ref ObjectInstance o, float gx, float gz, float yaw, float flip)
