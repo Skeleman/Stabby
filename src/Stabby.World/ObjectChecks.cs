@@ -307,6 +307,8 @@ namespace Stabby.World
             float span = field.ChunkMeters;
             int across = field.ChunksAcross;
             var chunks = new HashSet<int>();
+            string close = ObjectField.CrowdedBridges(segs, ObjectField.BridgeCheckM);
+            if (close != null) { e.Add(close); return; }
             foreach (var s in segs)
             {
                 string at = $"road {s.X0:F0},{s.Z0:F0} to {s.X1:F0},{s.Z1:F0}";

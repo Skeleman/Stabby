@@ -60,6 +60,20 @@ public class RoadTests
     }
 
     [Fact]
+    public void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var segs = field.Roads();
+        Assert.Null(ObjectField.CrowdedBridges(segs, ObjectField.BridgeCheckM));
+        var a = new RoadSegment { X0 = 1000f, Z0 = 1000f, X1 = 1040f, Z1 = 1000f, Kind = RoadSegment.Bridge };
+        var twin = new RoadSegment { X0 = 1040f, Z0 = 1000f, X1 = 1000f, Z1 = 1000f, Kind = RoadSegment.Bridge };
+        var near = new RoadSegment { X0 = 1000f, Z0 = 1080f, X1 = 1040f, Z1 = 1080f, Kind = RoadSegment.Bridge };
+        var far = new RoadSegment { X0 = 1000f, Z0 = 1200f, X1 = 1040f, Z1 = 1200f, Kind = RoadSegment.Bridge };
+        Assert.Null(ObjectField.CrowdedBridges(new[] { a, twin, far }, ObjectField.BridgeCheckM));
+        Assert.NotNull(ObjectField.CrowdedBridges(new[] { a, near }, ObjectField.BridgeCheckM));
+    }
+
+    [Fact]
     public void StairSegmentsNeverExceedTheStairGrade()
     {
         var (_, _, _, field) = TestWorlds.Get(12);
