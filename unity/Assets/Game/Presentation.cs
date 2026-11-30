@@ -47,7 +47,7 @@ namespace Stabby.Game
             var graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
             if (warmed == 0)
             {
-                shader = Shader.Find("Universal Render Pipeline/Lit");
+                shader = Shader.Find("Stabby/Creature");
                 materials = new Material[n];
                 materialIds = new BatchMaterialID[n];
             }
@@ -60,11 +60,20 @@ namespace Stabby.Game
             else
             {
                 int k = (warmed - 2) / 2;
-                if ((warmed & 1) == 0) materials[k] = new Material(shader) { color = Colors[k] };
+                if ((warmed & 1) == 0) materials[k] = PlayerMaterial(Colors[k]);
                 else materialIds[k] = graphics.RegisterMaterial(materials[k]);
             }
             warmed++;
             return false;
+        }
+
+        Material PlayerMaterial(Color c)
+        {
+            var m = new Material(shader) { enableInstancing = true };
+            m.SetColor("_FurBase", c);
+            m.SetColor("_FurAccent", c);
+            m.SetColor("_FurDark", c * 0.5f);
+            return m;
         }
 
         void LoadMesh(EntitiesGraphicsSystem graphics)
@@ -74,6 +83,8 @@ namespace Stabby.Game
             var verts = src.vertices;
             for (int k = 0; k < verts.Length; k++) verts[k] = verts[k] * Scale + Vector3.up * Scale;
             mesh = new Mesh { name = "Player capsule", vertices = verts, normals = src.normals, triangles = src.triangles };
+            mesh.SetUVs(0, new Vector4[verts.Length]);
+            mesh.SetUVs(1, new Vector3[verts.Length]);
             mesh.RecalculateBounds();
             Object.Destroy(prim);
             bounds = new AABB { Center = mesh.bounds.center, Extents = mesh.bounds.extents };
@@ -115,15 +126,30 @@ namespace Stabby.Game
             if (cam == null || GameStatus.HoldCamera || !SystemAPI.TryGetSingleton<NetworkId>(out var me)) return;
             bool hasGround = SystemAPI.TryGetSingleton<Ground>(out var ground);
             var cols = SystemAPI.TryGetSingleton<ObjectColumns>(out var oc) ? oc : default;
-            foreach (var (t, owner) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<GhostOwner>>().WithAll<Player>())
+            var local = Entity.Null;
+            foreach (var (t, owner, e) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<GhostOwner>>().WithAll<Player>().WithEntityAccess())
             {
                 if (owner.ValueRO.NetworkId != me.Value) continue;
-                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.Lift, 0);
+                local = e;
                 var back = PlayerControls.Back;
+                if (PlayerControls.FirstPerson)
+                {
+                    cam.transform.SetPositionAndRotation(t.ValueRO.Position + new float3(0, PlayerControls.EyeHeight, 0), Quaternion.LookRotation(-back));
+                    continue;
+                }
+                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.Lift, 0);
                 float boom = PlayerControls.EaseBoom(hasGround ? PlayerControls.BoomClear(ground, cols, pivot, back) : PlayerControls.Boom, UnityEngine.Time.unscaledDeltaTime);
                 var eye = pivot + back * boom;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-back));
             }
+            if (local != Entity.Null) SetLocalHidden(local, PlayerControls.FirstPerson);
+        }
+
+        void SetLocalHidden(Entity e, bool hidden)
+        {
+            if (EntityManager.HasComponent<DisableRendering>(e) == hidden) return;
+            if (hidden) EntityManager.AddComponent<DisableRendering>(e);
+            else EntityManager.RemoveComponent<DisableRendering>(e);
         }
 
         int frames;
