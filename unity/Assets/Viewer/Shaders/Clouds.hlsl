@@ -239,7 +239,10 @@ float4 StabbySheet(float3 d, float3 horizon, float3 zenith, float3 glow, float t
     float warp = CloudNoise(s + 91.7, 255u) - 0.5;
     float base = CloudBase(s + float2(warp, -warp) * 0.8, 2);
     float fib = CloudNoise(float2(s.x * 2 + _StabbySheetDrift.y, s.y * 10 + warp * 6), 255u);
-    float dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * smoothstep(0.3, 0.85, fib);
+    // A strand wider than a few dozen reference pixels reads as a shaft converging on the wind's horizon point, so wide strands ease to a soft veil.
+    float strandPx = 540 * abs(UNITY_MATRIX_P._m11) / (15 * _StabbySheetShape.y * t);
+    float soft = smoothstep(16, 64, strandPx);
+    float dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * lerp(smoothstep(0.3, 0.85, fib), 0.32 + 0.16 * fib, soft);
     float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
     float alpha = dens * _StabbyCloudCover.z * fade;
     float mu = dot(d, normalize(_StabbyCloudLightDir.xyz));
