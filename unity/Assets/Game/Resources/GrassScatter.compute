@@ -150,6 +150,8 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : 0;
         bool seedHead = Rand(cell, 11) < 0.035 * (0.4 + 1.2 * cr4.z);
         float fp = max(d * _Eye.w, 1e-4);
+        float4 tk = TmTone(xa, fp);
+        color = lerp(color, tk.rgb, tk.a);
         float3 root = color;
         [branch] if (_StabbyDetailOff <= 0)
         {

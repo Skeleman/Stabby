@@ -109,6 +109,21 @@
     "fadePixels": 2.5, "parallaxFootprintM": 0.012, "windDeg": 60,
     "strataWobbleM": 2.5, "strataWobbleWavelengthM": 30,
     "coatPatchAmp": 0.22, "coatPatchWavelengthM": 28,
+    "tones": [
+      { "biome": "tundra",           "tone": "#9aa58c", "mottle": 0.35 },
+      { "biome": "boreal",           "tone": "#6b5a3a", "mottle": 0.45 },
+      { "biome": "steppe",           "tone": "#8f9468", "mottle": 0.4 },
+      { "biome": "temperate-forest", "tone": "#6e6a3c", "mottle": 0.3 },
+      { "biome": "temperate-rain",   "tone": "#4f7a33", "mottle": 0.4 },
+      { "biome": "shrubland",        "tone": "#868a6a", "mottle": 0.4 },
+      { "biome": "desert",           "tone": "#e3cfa6", "mottle": 0.3 },
+      { "biome": "savanna",          "tone": "#9a6a42", "mottle": 0.35 },
+      { "biome": "tropical-forest",  "tone": "#7a5a32", "mottle": 0.3 },
+      { "biome": "cold-desert",      "tone": "#9c968a", "mottle": 0.35 },
+      { "biome": "alpine",           "tone": "#a39a6a", "mottle": 0.3 },
+      { "biome": "wetland",          "tone": "#7a6a3c", "mottle": 0.45 },
+      { "biome": "mangrove",         "tone": "#6a6150", "mottle": 0.5 }
+    ],
     "rock": {
       "grainAmp": 0.18,
       "bumpAmp": 0.45, "bumpWavelengthM": 2.5,

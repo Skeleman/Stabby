@@ -170,6 +170,19 @@
         "strataWobbleWavelengthM": { "$ref": "#/$defs/length" },
         "coatPatchAmp": { "$ref": "#/$defs/amp" },
         "coatPatchWavelengthM": { "$ref": "#/$defs/length" },
+        "tones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["biome", "tone", "mottle"],
+            "additionalProperties": false,
+            "properties": {
+              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "tone": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "mottle": { "$ref": "#/$defs/amp" }
+            }
+          }
+        },
         "rock": {
           "type": "object",
           "required": ["grainAmp", "bumpAmp", "bumpWavelengthM", "bedSpacingM", "bedDepthM", "jointSpacingM", "jointDepthM", "parallax"],

@@ -32,6 +32,13 @@ namespace Stabby.World
         public float Parallax, AlbedoVar, Roughness = float.NaN;
     }
 
+    public sealed class BiomeTone
+    {
+        public string Biome;
+        public uint Tone;
+        public float Mottle;
+    }
+
     public sealed class SinterDef
     {
         public uint White = 0xd6cfbf, Ochre = 0xc99a4a, Orange = 0xc4642a;
@@ -74,6 +81,39 @@ namespace Stabby.World
         public float CoatPatchAmp, CoatPatchWavelengthM;
         public RockSurface Rock = new RockSurface();
         public CoatDef[] Coats = new CoatDef[CoatKinds.Length];
+        public List<BiomeTone> Tones = new List<BiomeTone>();
+
+        public BiomeTone ToneOf(string biomeId)
+        {
+            foreach (var t in Tones)
+                if (t.Biome == biomeId) return t;
+            return null;
+        }
+
+        public byte[] ToneWeights(GeneratedWorld w)
+        {
+            int cells = w.Height.Length, nb = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
+            var pm = new byte[nb * 4];
+            for (int b = 0; b < nb; b++)
+            {
+                var t = ToneOf(w.BiomeIds[b]);
+                if (t == null) continue;
+                float m = Math.Max(0f, Math.Min(1f, t.Mottle));
+                pm[b * 4] = (byte)Math.Round(((t.Tone >> 16) & 255) * m);
+                pm[b * 4 + 1] = (byte)Math.Round(((t.Tone >> 8) & 255) * m);
+                pm[b * 4 + 2] = (byte)Math.Round((t.Tone & 255) * m);
+                pm[b * 4 + 3] = (byte)Math.Round(255 * m);
+            }
+            var px = new byte[cells * 4];
+            if (w.Biome == null) return px;
+            for (int i = 0; i < cells; i++)
+            {
+                int b = w.Biome[i];
+                if (w.Sea[i] || b < 0 || b >= nb) continue;
+                px[i * 4] = pm[b * 4]; px[i * 4 + 1] = pm[b * 4 + 1]; px[i * 4 + 2] = pm[b * 4 + 2]; px[i * 4 + 3] = pm[b * 4 + 3];
+            }
+            return px;
+        }
 
         public int CoatOf(string biomeId)
         {
@@ -504,6 +544,12 @@ namespace Stabby.World
                     Amp(errors, n + ".roughness", c.Roughness);
                     Len(errors, n + ".featureWavelengthM", c.FeatureWavelengthM);
                     if (!(c.Parallax >= 0 && c.Parallax <= 2)) errors.Add($"{n}.parallax {c.Parallax} outside 0..2");
+                }
+                var toned = new HashSet<string>();
+                foreach (var t in d.Tones)
+                {
+                    if (!toned.Add(t.Biome)) errors.Add($"surface.tones: biome '{t.Biome}' listed twice");
+                    Amp(errors, $"surface.tones.{t.Biome}.mottle", t.Mottle);
                 }
             }
             if (lib.Liquids == null || lib.Liquids.Count == 0) errors.Add("liquids: required");

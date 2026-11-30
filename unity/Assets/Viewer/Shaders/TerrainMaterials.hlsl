@@ -13,6 +13,8 @@ TEXTURE2D(_StabbyWaterLevel);
 SAMPLER(sampler_StabbyWaterLevel);
 TEXTURE2D(_StabbyForest);
 SAMPLER(sampler_StabbyForest);
+TEXTURE2D(_StabbyTone);
+SAMPLER(sampler_StabbyTone);
 
 static float tmGrass;
 static float tmRough;
@@ -444,6 +446,15 @@ float4 TmCoatAt(float2 wa, float fp, int octaves)
     return lerp(cw, cs, saturate(4 * (cw.w + cs.w)));
 }
 
+float4 TmTone(float2 wa, float fp)
+{
+    float4 tn = SAMPLE_TEXTURE2D_LOD(_StabbyTone, sampler_StabbyTone, TmCoatUV(wa), 0);
+    [branch] if (tn.a <= 0.004) return 0;
+    float tw = _StabbyStrataWobble.w, ft = OrgFade(tw * 3.1, fp);
+    float tm = 0.65 * OrgNoise2(wa * tw * 1.3 + 71.3).x + 0.35 * ft * OrgNoise2(wa * tw * 3.1 + 17.9).x;
+    return float4(ToLinear(tn.rgb / tn.a), tn.a * smoothstep(-0.3, 0.5, tm));
+}
+
 float TmCoatF() { return OrgF(-2); }
 
 float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); }
@@ -451,9 +462,9 @@ float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); 
 float3 TmGrassGreen(float3 base)
 {
     float lum = dot(base, float3(0.2126, 0.7152, 0.0722));
-    float3 g = lerp(lum.xxx, base, 0.58) * float3(0.97, 0.93, 0.78);
+    float3 g = lerp(lum.xxx, base, 0.72) * float3(0.97, 0.93, 0.8);
     float dry = smoothstep(0.6, 1.0, base.r / max(base.g, 1e-3));
-    return lerp(g, dot(g, float3(0.2126, 0.7152, 0.0722)) * float3(1.08, 0.98, 0.66), 0.75 * dry);
+    return lerp(g, dot(g, float3(0.2126, 0.7152, 0.0722)) * float3(1.08, 0.98, 0.66), 0.4 * dry);
 }
 
 TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
@@ -927,6 +938,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float fj = OrgFade(0.27, fp);
     float3 jn = OrgN2(wa * 0.27 + 41.7, fj);
     float4 cw = TmCoatAt(wa, fp, 3);
+    float4 tk = TmTone(wa, fp);
+    coatColor = lerp(coatColor, tk.rgb, tk.a);
+    grassColor = lerp(grassColor, tk.rgb, tk.a);
     float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
     float hw = wp.y - SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).r;
     float sh = wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x;
