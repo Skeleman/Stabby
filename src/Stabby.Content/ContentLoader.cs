@@ -805,6 +805,7 @@ namespace Stabby.Content
                 WidthM = g.Float("widthM", d.WidthM), Bend = g.Float("bend", d.Bend), TipLight = g.Float("tipLight", d.TipLight),
                 Translucency = g.Float("translucency", d.Translucency), CoatMin = g.Float("coatMin", d.CoatMin),
                 SlopeMax = g.Float("slopeMax", d.SlopeMax), MaxBlades = g.Int("maxBlades", d.MaxBlades),
+                ClumpM = g.Float("clumpM", d.ClumpM), Clump = g.Float("clump", d.Clump), ClumpPixels = g.Float("clumpPixels", d.ClumpPixels),
             };
             g.End();
             return r;
