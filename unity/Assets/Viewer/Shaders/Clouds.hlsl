@@ -268,15 +268,15 @@ float4 StabbyDeck(float3 p)
     float fine = smoothstep(3, 12, band * 0.27 * ppm);
     float rag = CloudNoise(w, 255u) - 0.5 + (CloudNoise(float2(w.x * 2.9 + rel * 1.3, w.y * 2.9) + float2(warp, base) * 4, 255u) - 0.5) * 0.5 * fine;
     float h = rel - side * (base - 0.5) - rag * 0.9;
-    float wisp = lerp(1, CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u), 0.6 * fine * (1 - saturate(h)));
-    float amount = smoothstep(-1.4, 0.6, h) * wisp * saturate(cover * 1.4) * lerp(0.4, 1, saturate(dens * _StabbySheetCover.w)) * (1 - exp(-dist / (band * 2)));
+    float wisp = lerp(1, CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u), 0.6 * fine * (1 - saturate(h * 5)));
+    float amount = smoothstep(-1.4, 0.2, h) * wisp * saturate(cover * 1.4) * lerp(lerp(0.4, 1, saturate(dens * _StabbySheetCover.w)), 1, smoothstep(0, 0.2, h)) * (1 - exp(-dist / (band * 2)));
     if (amount <= 0) return 0;
     float3 d = (p - cam) / max(dist, 1e-3);
     float toward = StabbySkyToward(d);
     float3 horizon = StabbySkyHorizon(d);
     float3 amb = lerp(horizon, _StabbyZenith.rgb, 0.3) * 0.9 + _StabbyGlow.rgb * (0.4 + toward * toward);
     float3 light = amb * (0.95 - 0.45 * smoothstep(0.35, 0.8, n)) + _StabbyCloudLight.rgb * (0.08 + 0.5 * pow(saturate(dot(d, normalize(_StabbyCloudLightDir.xyz))), 6)) * (1 - dens);
-    return float4(lerp(horizon, light, smoothstep(0, 0.3, abs(d.y))), amount);
+    return float4(light, amount);
 }
 
 half3 StabbyDeckMix(half3 c, float3 positionWS, float sky)
