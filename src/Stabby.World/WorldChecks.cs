@@ -98,6 +98,8 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++)
                 if (w.Sea[i] && w.Height[i] >= 0) { e.Add($"sea cell {i} is above sea level"); break; }
 
+            CheckRills(w, e);
+
             int bad = FirstUndrained(w);
             if (bad >= 0) e.Add($"cell {bad} never drains to the sea");
 
@@ -109,6 +111,24 @@ namespace Stabby.World
                 if (hy.DischargeM3s[r] + 1e-6f < hy.DischargeM3s[i] && !w.Sea[r] && !IsDeltaApex(hy, i))
                 { e.Add($"discharge drops from {i} to {r}"); break; }
             }
+        }
+
+        static void CheckRills(GeneratedWorld w, List<string> e)
+        {
+            int n = w.Config.Size, land = 0, rills = 0;
+            float cm = w.Config.CellMeters, limit = Erosion.RillCheckSlope * cm;
+            if (cm > Erosion.RillMaxCellM) return;
+            var h = w.Height;
+            for (int y = 2; y < n - 2; y++)
+                for (int x = 2; x < n - 2; x++)
+                {
+                    int i = y * n + x;
+                    if (w.Sea[i] || w.Sea[i - 2] || w.Sea[i + 2] || w.Sea[i - 2 * n] || w.Sea[i + 2 * n] || Erosion.RillGate(h, i, n, cm) < 1) continue;
+                    land++;
+                    float mx = Erosion.Rill(h, i, 1), my = Erosion.Rill(h, i, n);
+                    if (!(mx > 0 && my > 0 && Erosion.Sink(h, i, n)) && Math.Max(Math.Abs(mx), Math.Abs(my)) > limit) rills++;
+                }
+            if (rills > Erosion.RillCheckShare * land) e.Add($"{rills} of {land} gentle land cells are one-cell rills over {limit:F1} m");
         }
 
         static void CheckHydrology(GeneratedWorld w, List<string> e)
