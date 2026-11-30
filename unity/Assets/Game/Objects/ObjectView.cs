@@ -139,10 +139,10 @@ namespace Stabby.Game
         readonly List<Mesh> pumped = new List<Mesh>();
         readonly List<int> pumpedIds = new List<int>();
         public const int FoliageLayer = 8;
-        Material material, foliageMaterial;
-        BatchMaterialID materialId, foliageMaterialId;
+        Material material, foliageMaterial, structureMaterial;
+        BatchMaterialID materialId, foliageMaterialId, structureMaterialId;
         Entity castPrefab, flatPrefab, castFoliagePrefab, flatFoliagePrefab;
-        bool[] foliageMesh, shadowMesh;
+        bool[] foliageMesh, shadowMesh, structureMesh;
         NativeArray<float4> colorNative, leafNative;
         NativeArray<bool> shadowNative;
         Task<LeafAtlas.Pixels> atlasTask;
@@ -261,6 +261,7 @@ namespace Stabby.Game
             if (loaded.IsCreated) loaded.Dispose();
             if (meshes != null) foreach (var m in meshes) if (m != null) UnityEngine.Object.Destroy(m);
             if (material != null) UnityEngine.Object.Destroy(material);
+            if (structureMaterial != null) UnityEngine.Object.Destroy(structureMaterial);
             if (foliageMaterial != null) UnityEngine.Object.Destroy(foliageMaterial);
             if (atlas != null) UnityEngine.Object.Destroy(atlas);
             if (impA != null) { impA.Release(); UnityEngine.Object.Destroy(impA); }
@@ -360,6 +361,7 @@ namespace Stabby.Game
             doomedKeys = new NativeList<long>(256, Allocator.Persistent);
             wantKeys = new NativeList<long>(256, Allocator.Persistent);
             foliageMesh = new bool[shapes.Count];
+            structureMesh = new bool[shapes.Count];
             shadowMesh = shadows.ToArray();
             colorNative = new NativeArray<float4>(colorBase.ToArray(), Allocator.Persistent);
             leafNative = new NativeArray<float4>(leafBase.ToArray(), Allocator.Persistent);
@@ -367,7 +369,7 @@ namespace Stabby.Game
             defPartTable = defParts.ToArray();
             defPartsNative = new NativeArray<ObjectDefPart>(defPartTable, Allocator.Persistent);
             bool anyFoliage = false;
-            for (int k = 0; k < shapes.Count; k++) anyFoliage |= foliageMesh[k] = ObjectPart.IsFoliage(shapes[k]);
+            for (int k = 0; k < shapes.Count; k++) { anyFoliage |= foliageMesh[k] = ObjectPart.IsFoliage(shapes[k]); structureMesh[k] = ObjectPart.IsStructure(shapes[k]); }
             int spans = shapes.Count * Stride;
             meshSet = new MeshSet { Spans = new MeshSpan[spans], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             meshes = new Mesh[spans];
@@ -978,7 +980,7 @@ namespace Stabby.Game
                 Dependency = new SpawnJob
                 {
                     Writes = writes.AsArray(), Defs = defLods, Ids = meshIdsNative, Bounds = boundsNative, Slots = slotsNative, DefParts = defPartsNative, ColorBase = colorNative, LeafBase = leafNative, Shadows = shadowNative,
-                    Material = materialId, Foliage = foliageMaterialId,
+                    Material = materialId, Foliage = foliageMaterialId, Structure = structureMaterialId,
                     Ltw = GetComponentLookup<LocalToWorld>(), Rb = GetComponentLookup<RenderBounds>(), Mmi = GetComponentLookup<MaterialMeshInfo>(),
                     Color = GetComponentLookup<ObjectColor>(), Fade = GetComponentLookup<ObjectFade>(), Leaf = GetComponentLookup<ObjectLeaf>(), Lod = GetComponentLookup<ObjectLod>(),
                 }.Schedule(writes.Length, 64, Dependency);
@@ -1022,9 +1024,9 @@ namespace Stabby.Game
                     if (Hidden(s.Id)) continue;
                     shown++;
                     int p = (int)(item & 255);
-                    int group = Group(meshBase[s.Def][p] + s.Variant);
+                    int mesh = meshBase[s.Def][p] + s.Variant, group = Group(mesh);
                     var e = made[group][at[group]++];
-                    writes.Add(new SpawnWrite { E = e, S = s, Part = partBase[s.Def] + p, Foliage = group >= 2 });
+                    writes.Add(new SpawnWrite { E = e, S = s, Part = partBase[s.Def] + p, Foliage = group >= 2, Structure = structureMesh[mesh] });
                     tileEntities.Add(key, e);
                     liveByDef[s.Def]++;
                 }
@@ -1088,7 +1090,7 @@ namespace Stabby.Game
             public Entity E;
             public ObjectSpawn S;
             public int Part;
-            public bool Foliage;
+            public bool Foliage, Structure;
         }
 
         [BurstCompile]
@@ -1102,7 +1104,7 @@ namespace Stabby.Game
             [ReadOnly] public NativeArray<ObjectDefPart> DefParts;
             [ReadOnly] public NativeArray<float4> ColorBase, LeafBase;
             [ReadOnly] public NativeArray<bool> Shadows;
-            public BatchMaterialID Material, Foliage;
+            public BatchMaterialID Material, Foliage, Structure;
             [NativeDisableParallelForRestriction] public ComponentLookup<LocalToWorld> Ltw;
             [NativeDisableParallelForRestriction] public ComponentLookup<RenderBounds> Rb;
             [NativeDisableParallelForRestriction] public ComponentLookup<MaterialMeshInfo> Mmi;
@@ -1125,7 +1127,7 @@ namespace Stabby.Game
                 float ground = dp.Ground == GroundDungeon ? s.P.y + Structures.DungeonFloorY : dp.Ground == GroundField ? s.Field : s.Ground;
                 Ltw[w.E] = new LocalToWorld { Value = math.mul(float4x4.TRS(s.P, s.Q, new float3(1)), float4x4.TRS(dp.Offset * s.Size, quaternion.identity, scale)) };
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
-                Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : Material, Ids[m]);
+                Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
                 Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), c.w) };
                 Fade[w.E] = new ObjectFade { Value = new float4(1, shadow ? 1 : 0, ground, s.Contact) };
                 if (w.Foliage)
@@ -1152,11 +1154,16 @@ namespace Stabby.Game
             if (material == null)
             {
                 material = new Material(Shader.Find("Stabby/Object")) { name = "Stabby objects", enableInstancing = true };
+                structureMaterial = new Material(material) { name = "Stabby structures" };
+                structureMaterial.SetFloat("_ShadowCull", (float)CullMode.Off);
+                structureMaterial.SetFloat("_ShadowNormal", 0f);
                 return false;
             }
             if (materialId == BatchMaterialID.Null)
             {
-                materialId = World.GetExistingSystemManaged<EntitiesGraphicsSystem>().RegisterMaterial(material);
+                var graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
+                materialId = graphics.RegisterMaterial(material);
+                structureMaterialId = graphics.RegisterMaterial(structureMaterial);
                 return false;
             }
             return true;
