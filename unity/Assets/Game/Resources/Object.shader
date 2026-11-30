@@ -375,7 +375,7 @@ Shader "Stabby/Object"
                     float seam = smoothstep(0.06, 0.0, min(bf, 1 - bf) + 0.03 * n2.x) * fc;
                     a *= (1 - 0.3 * seam) * (1 - 0.45 * lip) * (1 - 0.2 * smoothstep(hem * 1.6 + 0.01, hem, d) * face);
                     Light ml = GetMainLight();
-                    float4 mn = OrgRP3(q, OrgF(0), 5.7, 0);
+                    float4 mn = OrgRP3(q, OrgF(0), sd + 5.7, 0);
                     float moss = smoothstep(0.1, -0.2, dot(n, ml.direction)) * smoothstep(0.25, 0.75, 0.8 * mn.x + 0.35 * lip + 0.2 * (1 - open)) * fm;
                     a = lerp(a, _StabbyKit[12].rgb * (0.8 + 0.3 * n2.x * fb), 0.6 * moss);
                     float4 st = OrgRP3(q, OrgF(4), sk, 4);
@@ -664,7 +664,7 @@ Shader "Stabby/Object"
                         emberGlow = col * glow * (0.2 + 1.8 * rim + 1.2 * tipT) * inner;
                     }
                 }
-                else if (base.a < 0.5 && i.tone.x > 1.75) albedo = Built(i.tone, gn, qo, n, fp, th, normalize(_WorldSpaceCameraPos - wp), wp, occ);
+                else if (base.a < 0.5 && i.tone.x > 1.75) albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + OrgHash(int3(floor(i.origin * 2))))), normalize(_WorldSpaceCameraPos - wp), wp, occ);
                 else if (base.a < 0.5)
                 {
                     float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).a;

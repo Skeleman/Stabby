@@ -170,7 +170,11 @@ namespace Stabby.World
                 if (dx * dx + dz * dz < g * g) return false;
             }
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false; 
-            o.Variant = (int)(Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4)) % (ulong)lib.Objects[d].Variants);
+            int same = 0;
+            foreach (var m in plan.Members) if (m.Def == d) same++;
+            ulong start = Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4));
+            if (same > 0) start = (ulong)plan.Members.Find(m => m.Def == d).Variant;
+            o.Variant = (int)((start + 5UL * (ulong)same) % (ulong)lib.Objects[d].Variants);
             plan.Members.Add(o);
             return true;
         }

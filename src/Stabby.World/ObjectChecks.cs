@@ -383,6 +383,22 @@ namespace Stabby.World
                     if (!Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
                     if (Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + ra > p.Radius) { e.Add($"{at}: {defs[m.Def].Id} lies outside the town"); return; }
                 }
+                var houses = new List<string>();
+                foreach (var m in p.Members)
+                    if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
+                        houses.Add(m.Variant + "|" + Structures.HouseSignature(Structures.Layout(ObjectPart.House, ObjectMeshes.Key(defs[m.Def].Id, 0, m.Variant))));
+                if (houses.Count >= 2)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var parts = new HashSet<string>();
+                        foreach (var h in houses) parts.Add(h.Split('|')[k]);
+                        if (parts.Count < 2) { e.Add($"{at}: its {houses.Count} houses share one {(k == 0 ? "variant" : k == 1 ? "footprint" : k == 2 ? "roof" : "opening layout")}"); return; }
+                    }
+                if (houses.Count >= 2)
+                {
+                    var seen = new HashSet<string>();
+                    foreach (var h in houses) if (!seen.Add(h)) { e.Add($"{at}: two houses match exactly ({h})"); return; }
+                }
                 float water = field.TownWater(p.X, p.Z, t.WaterM);
                 if (water > t.WaterM) { e.Add($"{at} lies {water:F0} m from water, over {t.WaterM:F0}"); return; }
                 foreach (var f in grid.Edits)

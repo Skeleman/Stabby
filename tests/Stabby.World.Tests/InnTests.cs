@@ -38,6 +38,31 @@ public class InnTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void EveryHouseVariantStaysInBoundsAndDiffers()
+    {
+        var seen = new HashSet<string>();
+        for (int v = 0; v < 16; v++)
+        {
+            ulong k = ObjectMeshes.Key("house", 0, v);
+            int prev = int.MaxValue;
+            for (int lod = 0; lod < Structures.Tiers; lod++)
+            {
+                var m = ObjectMeshes.Build(ObjectPart.House, k, lod);
+                Assert.True(m.TriangleCount > 0 && m.TriangleCount < prev, $"house {v} lod {lod}: {m.TriangleCount} after {prev}");
+                Assert.True(m.VertexCount < 65536, $"house {v} lod {lod}: {m.VertexCount} vertices");
+                for (int p = 0; p < m.Positions.Length; p += 3)
+                {
+                    float x = m.Positions[p], y = m.Positions[p + 1], z = m.Positions[p + 2];
+                    Assert.True(Math.Abs(x) <= 0.56f && Math.Abs(z) <= 0.56f && y <= 1.05f && y >= -0.05f - 0.5f * Structures.SkirtShare, $"house {v} lod {lod}: vertex at {x * 8:F2},{y * 8:F2},{z * 8:F2} m");
+                }
+                prev = m.TriangleCount;
+            }
+            seen.Add(Structures.HouseSignature(Structures.Layout(ObjectPart.House, k)));
+        }
+        Assert.True(seen.Count >= 12, $"{seen.Count} distinct house signatures over 16 variants");
+    }
+
+    [Fact]
     public void InnFarTierIsOneMergedShellAndSeamsDarken()
     {
         var l = Structures.Layout(ObjectPart.Inn, ObjectMeshes.Key("inn", 0, 0));
