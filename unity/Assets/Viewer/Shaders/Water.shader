@@ -670,10 +670,12 @@ Shader "Stabby/Water"
                 }
                 else if (dot(flow, flow) > 0.01)
                 {
-                    float2 drift = flow * (speed * FlowPeriod * wv.x);
-                    float2 a = Waves(q - drift * ph, t, fade);
-                    float2 b = Waves(q - drift * frac(ph + 0.5) + 0.37, t, fade);
-                    g = lerp(a, b, wab);
+                    float2 fn = normalize(flow), sn = float2(fn.y, -fn.x), qf = float2(dot(q, fn), dot(q, sn));
+                    float dm = length(flow) * speed * FlowPeriod * wv.x;
+                    float2 a = Waves(qf - float2(dm * ph, 0), t, fade);
+                    float2 b = Waves(qf - float2(dm * frac(ph + 0.5), 0) + 0.37, t, fade);
+                    float2 gf = lerp(a, b, wab);
+                    g = gf.x * fn + gf.y * sn;
                 }
                 else if (look)
                 {
