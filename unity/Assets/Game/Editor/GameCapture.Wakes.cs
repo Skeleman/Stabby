@@ -80,10 +80,18 @@ namespace Stabby.Game.Editor
             em.SetComponentData(deer, new CreatureState
             {
                 Id = -1 - 900870, Body = body, BodySeed = ((ulong)h << 32) | math.hash(new uint2(h, 5u)), Seed = h, WalkSpeed = 1.6f, Age = CreatureBody.AdultAge,
-                Position = at, Heading = math.atan2(along.x, along.y),
+                Position = at - along * 2.5f, Heading = math.atan2(along.x, along.y),
             });
             for (int f = 0; f < 1800 && CreatureBuildSystem.Count <= baseCount; f++) yield return null;
             for (var w = Settle(150); w.MoveNext();) yield return null;
+            for (float walked = 0f; walked < 5f;)
+            {
+                walked += 1.6f * math.clamp(Time.deltaTime, 0.005f, 0.05f);
+                var st = em.GetComponentData<CreatureState>(deer);
+                st.Position = at + along * (walked - 2.5f);
+                em.SetComponentData(deer, st);
+                yield return null;
+            }
             int creatureWakes = WakeCount(view);
             Shot(cam, null, "warmup");
             Shot(cam, dir, "wakes-creature");

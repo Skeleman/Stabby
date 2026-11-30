@@ -297,7 +297,7 @@ namespace Stabby.Game
                         count++;
                     }
                 }
-                float margin = c.At.w * 3f + 4f + 0.62f * math.min(along - oldest, 10f);
+                float margin = c.At.w * 3f + 4f + 0.4f * (along - oldest);
                 Out.Add(new float4(0.5f * (lo + hi), 0.5f * math.length(hi - lo) + margin, along));
                 Out.Add(new float4(start, count, 0f, 0f));
             }
