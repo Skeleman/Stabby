@@ -62,9 +62,9 @@ static const float2 tmJ1 = float2(0.96, 0.28), tmJ2 = float2(-0.28, 0.96);
 
 float TmChip(float c, float w, float r, out float dp)
 {
-    float t = saturate((c + r) / w);
-    dp = 6 * t * (1 - t) / w;
-    return t * t * (3 - 2 * t) - 1;
+    float iw = 1 / (1.5 * w), u = max(c + r, 0) * iw, t = saturate(u), s = saturate((u - 0.85) * 1.25);
+    dp = (6 * t * (1 - t) + 0.12 * 40 * s * (1 - s) * (1 - 2 * s)) * iw;
+    return t * t * (3 - 2 * t) - 1 + 0.12 * 16 * s * s * (1 - s) * (1 - s);
 }
 
 float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float fp, float layered, float beds, float2 jw, out float3 grad, out float bed, out float bedF)
@@ -118,7 +118,7 @@ float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float f
     float3 jx = OrgNoise2(float2(b * 0.3, ij * 4.7 + 19));
     float run = smoothstep(0, 0.35, jx.x + 0.6 * (hp - 0.5)) * step(0.3, hs) * tj;
     float a1 = jd * jw.x * run * lerp(0.45, 1.35, frac(hp * 7.31)) * saturate(0.6 + 0.7 * rn.x + 0.3 * vw.x);
-    float wj = 0.035 * lerp(0.6, 1.5, saturate(0.5 + 0.7 * w1.x)), dj;
+    float wj = 0.035 * lerp(0.6, 1.5, saturate(0.5 + 0.7 * w1.x)) * lerp(0.45, 1, run), dj;
     float hj = a1 * TmChip(abs(e), wj, wj * (0.45 * rn.x + 0.2 * rn2.x), dj);
     float3 gj = a1 * dj * ((e < 0 ? -1 : 1) * jgv + wj * 0.45 * (2.7 * rn.y * dal + 3.3 * rn.z * dlev));
     float3 pw2 = OrgNoise2(float2(b * 0.17, dot(qa, d1) * (1.0 / 25)) + 63.9);
@@ -133,7 +133,7 @@ float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float f
     float tk = smoothstep(0, 0.15, bedF) * smoothstep(1, 0.8, bedF);
     float m = smoothstep(0.05, 0.4, kx.x + 0.5 * (hq - 0.5)) * lerp(0.4, 1.2, frac(hq * 5.13)) * saturate(0.5 + rn.x) * step(0.35, hv) * tk;
     float3 kgv = rb.z * 0.6 * (1 + 0.0324 * sw2k.y) * float3(d2.x, 0, d2.y) + 0.0204 * pw2.y * lg;
-    float wk = 0.05 * lerp(0.6, 1.4, saturate(0.5 + 0.7 * vw.x));
+    float wk = 0.05 * lerp(0.6, 1.4, saturate(0.5 + 0.7 * vw.x)) * lerp(0.45, 1, tk);
     float hk = jd * jw.y * m * TmChip(abs(ek), wk, wk * 0.45 * rn2.x, d2p);
     float3 gk = jd * jw.y * m * d2p * ((ek < 0 ? -1 : 1) * kgv + wk * 0.45 * (7.9 * rn2.y * dal + 8.3 * rn2.z * dlev));
     float hm = min(hj, hk);
@@ -337,7 +337,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         float4 weather = OrgLN3(q, 0.9, 3.3, fwt);
         float4 gate = OrgLN3(q, 0.22, 7.7, fcr);
         c *= 1 - stone * 0.06 * fs * saturate(OrgLN3((q + float3(0.5 * weather.x, 0, 0.5 * gate.x)) * float3(1, 0.2, 1), OrgF(0), 9.7, fs).x);
-        float wx = saturate(0.5 + 0.8 * weather.x), seam = 0;
+        float wx = saturate(0.5 + 0.8 * weather.x), seam = 0, lip = 0;
         [branch] if (fcr > 0)
         {
             float2 pw = q.xz + orgO.xz;
@@ -361,7 +361,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
             e1 += (hs2 - 0.5) * 0.06;
             float ta = 0.35 * frac(hs2 * 7.1), tb = 1 - 0.35 * frac(hs2 * 13.7);
             float tap = smoothstep(ta, ta + 0.2, ft) * smoothstep(tb, tb - 0.2, ft) * lerp(1, smoothstep(0, 0.3, fv) * smoothstep(1, 0.7, fv), step(0.5, frac(hs * 9.7)));
-            float c1 = dot(n.xz, d1), sn1 = sqrt(saturate(1 - c1 * c1)), ws1 = wj * w0 * lerp(0.6, 1.4, frac(hs * 3.3));
+            float c1 = dot(n.xz, d1), sn1 = sqrt(saturate(1 - c1 * c1)), ws1 = wj * w0 * lerp(0.6, 1.4, frac(hs * 3.3)) * lerp(0.45, 1, tap);
             float a1 = smoothstep(hs - 0.1, hs + 0.1, 0.9 * dens) * tap * smoothstep(0.2, 0.5, sn1) * ws1 / (ws1 + wa);
             float r1 = abs(e1) * 3.4 / (max(sn1, 0.2) * (ws1 + wa)), tc1 = saturate(r1);
             float k1 = a1 * (1 - tc1 * tc1 * (3 - 2 * tc1));
@@ -383,7 +383,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
             float tp = sa * (1.0 / 7) + hr0 * 4.1, jp = floor(tp), fq = tp - jp;
             float hp = OrgHash(int3(ic, (int)jp, 109));
             float tq = smoothstep(0, 0.25, fq) * smoothstep(1, 0.6 + 0.3 * frac(hp * 5.3), fq);
-            float ws3 = 0.9 * wj * w0 * lerp(0.7, 1.3, frac(hp * 7.7));
+            float ws3 = 0.9 * wj * w0 * lerp(0.7, 1.3, frac(hp * 7.7)) * lerp(0.45, 1, tq);
             float a3 = step(0.5, hr0) * smoothstep(hp - 0.1, hp + 0.1, 0.6 * dens) * tq * smoothstep(0.25, 0.55, nl) * ws3 / (ws3 + wa);
             float r3 = abs(eb) / (_StabbyRockB.x * max(nl, 0.2) * (ws3 + wa)), tc3 = saturate(r3);
             float k3 = a3 * (1 - tc3 * tc3 * (3 - 2 * tc3));
@@ -392,11 +392,13 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
             if (k2 > k1) { nj = float3(d2.x, 0, d2.y); sj = e2; tj2 = tc2; aj = a2; sj2 = sn2; rj = r2; }
             if (k3 > max(k1, k2)) { nj = float3(0, 1, 0); sj = eb; tj2 = tc3; aj = a3; sj2 = nl; rj = r3; }
             float hl = saturate(1 - 0.09 * rj);
-            seam = fcr * (0.8 * max(k1, max(k2, k3)) + 0.5 * wx * aj * hl * hl);
-            o.grad += stone * fcr * 0.5 * aj * 6 * tj2 * (1 - tj2) * (sj < 0 ? -1 : 1) * (nj - n * dot(n, nj)) / max(sj2, 0.2);
+            float sl = saturate((rj - 0.85) * 1.25);
+            seam = fcr * (0.25 * max(k1, max(k2, k3)) + 0.5 * wx * aj * hl * hl);
+            lip = fcr * aj * 16 * sl * sl * (1 - sl) * (1 - sl);
+            o.grad += stone * fcr * 0.6 * aj * (6 * tj2 * (1 - tj2) + 0.12 * 40 * sl * (1 - sl) * (1 - 2 * sl)) * (sj < 0 ? -1 : 1) * (nj - n * dot(n, nj)) / max(sj2, 0.2);
         }
         float pit = smoothstep(0.1, 0.6, -bump.x * ra.w - 0.25 * fwt * weather.x);
-        c *= 1 + stone * (0.12 * fwt * weather.x - (0.5 + 0.5 * wx) * seam - 0.12 * pit);
+        c *= 1 + stone * (0.12 * fwt * weather.x - (0.5 + 0.5 * wx) * seam - 0.12 * pit + 0.06 * lip);
         float cs = dot(c, lw);
         c = lerp(c, cs * float3(1.04, 1, 0.93), 0.8 * stone);
         o.grad += stone * 0.06 * fwt * weather.yzw;
