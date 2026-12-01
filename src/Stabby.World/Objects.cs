@@ -149,7 +149,7 @@ namespace Stabby.World
         readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream;
+        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -187,6 +187,7 @@ namespace Stabby.World
             stream = Rng.Stream(w.Config.Seed, "objects").NextU64();
             footStream = Rng.Stream(w.Config.Seed, "objects-foot").NextU64();
             thinStream = Rng.Stream(w.Config.Seed, "objects-thin").NextU64();
+            patchStream = Rng.Stream(w.Config.Seed, "objects-patch").NextU64();
             boulderStream = Rng.Stream(w.Config.Seed, "boulders").NextU64();
             boulderThinStream = Rng.Stream(w.Config.Seed, "boulders-thin").NextU64();
             structureStream = Rng.Stream(w.Config.Seed, "structures").NextU64();
@@ -449,6 +450,7 @@ namespace Stabby.World
                         }
                         if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
                         if (Density(d, px, pz) < 1f && thin.NextFloat() >= Density(d, px, pz)) continue;
+                        if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
                         float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                         if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
                         if (nearRoads && pl.ChainMax <= 1 && !OnRoad(px, pz, footprint[d] * size)) continue;
@@ -595,6 +597,13 @@ namespace Stabby.World
         }
 
         static bool Within(FeatureEdit e, float x0, float z0, float sx, float sz) => e.MinX >= x0 && e.MaxX < x0 + sx && e.MinZ >= z0 && e.MaxZ < z0 + sz;
+
+        float Patch(int d, ObjectPlacement pl, float x, float z)
+        {
+            ulong k = Rng.Mix(patchStream ^ key[d]);
+            float n = Noise.Fbm((uint)(k ^ (k >> 32)), x / pl.PatchM, z / pl.PatchM, 3), edge = (0.5f - pl.PatchCover) * 0.6f;
+            return Grid.Smoothstep(edge - 0.08f, edge + 0.08f, n);
+        }
 
         float Density(int d, float x, float z)
         {

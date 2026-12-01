@@ -5,8 +5,8 @@ namespace Stabby.World
 {
     public static class ObjectFoliage
     {
-        public const int CellsAcross = 2;
-        public const int BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3;
+        public const int CellsAcross = 4;
+        public const int BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5;
         public const float TrunkRadius = 0.022f, TipRadius = 0.07f, TipDroop = 0.05f;
         static readonly float[] SideCos = { -0.5f, 0f, 0.30901699f, 0.5f, 0.6234898f, 0.70710678f };
         static readonly float[] SideSin = { 0.8660254f, 1f, 0.95105652f, 0.8660254f, 0.7818315f, 0.70710678f };
@@ -246,6 +246,89 @@ namespace Stabby.World
                     var mid = foot + new V(0, h * y, 0) + lean * (h * y * y);
                     var n = (face * 0.4f + outward * 0.45f + new V(0, 0.35f + 0.3f * y, 0)).Norm();
                     float v = v0 + span * y, ao = 0.3f + 0.7f * y, bend = y * y, flutter = 0.15f + 0.85f * y;
+                    o.Add(mid - right, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
+                    o.Add(mid + right, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
+                }
+                for (int k = 0; k < r; k++)
+                {
+                    int a = first + 2 * k;
+                    o.Tri(a, a + 1, a + 3);
+                    o.Tri(a, a + 3, a + 2);
+                }
+            }
+            return o.Finish(1f);
+        }
+
+        public static ObjectMesh Fern(ulong key, int lod)
+        {
+            int[] counts = { 11, 7, 4 }, rows = { 6, 3, 2 };
+            lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
+            var rng = new Rng(Rng.Mix(key ^ 0x2545F4914F6CDD1DUL));
+            var o = Out.Shared();
+            float grow = (float)Math.Sqrt(counts[0] / (float)counts[lod]), du = 1f / CellsAcross, e = 0.004f;
+            float u0 = (Fronds % CellsAcross) * du + e, v0 = (Fronds / CellsAcross) * du + e, span = du - 2 * e;
+            int r = rows[lod];
+            float turn = rng.NextFloat();
+            for (int c = 0; c < counts[0]; c++)
+            {
+                var outward = Around(new V(1, 0, 0), turn + (c + rng.Range(-0.3f, 0.3f)) / counts[0]);
+                float len = rng.Range(0.7f, 1f) * (c < 3 ? 0.75f : 1f), rise = rng.Range(1.15f, 1.5f) * (c < 3 ? 1.25f : 1f), droop = rng.Range(0.12f, 0.3f);
+                float width = rng.Range(0.36f, 0.46f) * Math.Min(1.5f, grow), tilt = rng.Range(-0.25f, 0.25f), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
+                bool flip = rng.NextFloat() < 0.5f;
+                if (c >= counts[lod]) continue;
+                var side = new V(-outward.Z, tilt, outward.X).Norm();
+                var foot = outward * 0.04f;
+                float tag = 1f + 0.18f * (2f * phase - 1f);
+                int first = o.Count;
+                for (int k = 0; k <= r; k++)
+                {
+                    float s = k / (float)r;
+                    var mid = foot + outward * (len * (0.15f + 0.85f * s) * s) + new V(0, len * (rise * s - (rise * 0.5f + droop) * s * s), 0);
+                    var tangent = (outward * (len * (0.15f + 1.7f * s)) + new V(0, len * (rise - 2f * (rise * 0.5f + droop) * s), 0)).Norm();
+                    var n = (V.Cross(side, tangent).Norm() * 0.7f + outward * 0.2f + new V(0, 0.3f, 0)).Norm();
+                    if (n.Y < 0) n = -n;
+                    float half = 0.5f * width * len * (0.35f + 0.65f * (float)Math.Sqrt(Math.Max(0f, 1f - (s - 0.35f) * (s - 0.35f) / 0.43f)));
+                    float v = v0 + span * s, ao = 0.25f + 0.75f * s, bend = s * s, flutter = 0.1f + 0.9f * s;
+                    o.Add(mid - side * half, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
+                    o.Add(mid + side * half, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
+                }
+                for (int k = 0; k < r; k++)
+                {
+                    int a = first + 2 * k;
+                    o.Tri(a, a + 1, a + 3);
+                    o.Tri(a, a + 3, a + 2);
+                }
+            }
+            return o.Finish(1f);
+        }
+
+        public static ObjectMesh Wildflowers(ulong key, int lod)
+        {
+            int[] counts = { 9, 5, 3 }, rows = { 3, 2, 1 };
+            lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
+            var rng = new Rng(Rng.Mix(key ^ 0x9FB21C651E98DF25UL));
+            var o = Out.Shared();
+            float grow = (float)Math.Sqrt(counts[0] / (float)counts[lod]), du = 1f / CellsAcross, e = 0.004f;
+            float u0 = (Blooms % CellsAcross) * du + e, v0 = (Blooms / CellsAcross) * du + e, span = du - 2 * e;
+            int r = rows[lod];
+            float turn = rng.NextFloat();
+            for (int c = 0; c < counts[0]; c++)
+            {
+                var face = Around(new V(1, 0, 0), turn + (c + rng.Range(-0.3f, 0.3f)) / counts[0]);
+                var lean = Flat(ref rng) * rng.Range(0.03f, 0.14f);
+                var foot = new V(rng.Range(-0.3f, 0.3f), 0, rng.Range(-0.3f, 0.3f));
+                float h = rng.Range(0.72f, 1f), width = rng.Range(0.75f, 1f) * Math.Min(1.3f, grow), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
+                bool flip = rng.NextFloat() < 0.5f;
+                if (c >= counts[lod]) continue;
+                var right = new V(-face.Z, 0, face.X) * (0.5f * width * h);
+                float tag = 1f + 0.12f * (2f * phase - 1f);
+                int first = o.Count;
+                for (int k = 0; k <= r; k++)
+                {
+                    float y = k / (float)r;
+                    var mid = foot + new V(0, h * y, 0) + lean * (h * y * y);
+                    var n = (face * 0.35f + new V(0, 0.5f + 0.3f * y, 0)).Norm();
+                    float v = v0 + span * y, ao = 0.3f + 0.7f * y, bend = y * y, flutter = 0.2f + 0.8f * y;
                     o.Add(mid - right, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
                     o.Add(mid + right, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
                 }

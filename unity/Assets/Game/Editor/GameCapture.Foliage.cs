@@ -1,0 +1,131 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Stabby.World;
+using UnityEngine;
+
+namespace Stabby.Game.Editor
+{
+    public static partial class GameCapture
+    {
+        static System.Collections.IEnumerator FoliageTour(Camera cam, string dir)
+        {
+            GameStatus.HoldCamera = true;
+            cam.fieldOfView = 60f;
+            for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
+            string tag = string.IsNullOrEmpty(variantOnly) ? "after" : variantOnly;
+            string[] names = { "forest-near", "meadow-near", "forest-mid", "meadow-mid" };
+            string viewsPath = Path.Combine(dir, "foliage-views.txt");
+            var saved = File.Exists(viewsPath) ? File.ReadAllLines(viewsPath) : null;
+            var lines = new List<string>();
+            for (int v = 0; v < names.Length; v++)
+            {
+                bool forest = v % 2 == 0, mid = v >= 2;
+                Vector3 eye, target;
+                if (saved != null && saved.Length > v)
+                {
+                    var f = saved[v].Split(' ').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    eye = new Vector3(f[0], f[1], f[2]);
+                    target = new Vector3(f[3], f[4], f[5]);
+                }
+                else
+                {
+                    bool aimed = forest ? AimBiome(cam, "temperate-forest") : AimBiome(cam, "steppe") || AimBiome(cam, "shrubland");
+                    if (!aimed || !FoliageSubject(cam.transform.position, forest ? new[] { "fern" } : new[] { "wildflowers-yellow", "wildflowers-white", "wildflowers-violet" }, out target))
+                    {
+                        GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: no view";
+                        lines.Add("0 0 0 0 0 1");
+                        continue;
+                    }
+                    eye = target;
+                    for (int a = 0; a < 8; a++)
+                    {
+                        var d = Quaternion.Euler(0, a * 45f, 0) * new Vector3(-0.77f, 0f, -0.64f);
+                        eye = target + d * (mid ? 28f : 6f);
+                        eye.y = Mathf.Max(target.y + (mid ? 9f : 1.3f), GroundHeight(eye.x, eye.z) + (mid ? 6f : 1.2f));
+                        if (FoliageClear(eye, target)) break;
+                    }
+                }
+                lines.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2} {3} {4} {5}", eye.x, eye.y, eye.z, target.x, target.y, target.z));
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+                for (var w = Settle(240); w.MoveNext();) yield return null;
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, $"foliage-{names[v]}-{tag}");
+                GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}; {FoliageAround(target, 15f)}";
+            }
+            if (saved == null) File.WriteAllLines(viewsPath, lines);
+        }
+
+        static bool FoliageClear(Vector3 eye, Vector3 target)
+        {
+            for (int k = 1; k < 16; k++)
+            {
+                var p = Vector3.Lerp(eye, target, k / 16f);
+                if (GroundHeight(p.x, p.z) > p.y - 0.2f) return false;
+            }
+            return eye.y - target.y < 12f;
+        }
+
+        static ObjectField FoliageField(out float span)
+        {
+            span = 0f;
+            foreach (var w in Unity.Entities.World.All)
+            {
+                var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
+                if (field == null) continue;
+                span = field.ChunkMeters;
+                return field;
+            }
+            return null;
+        }
+
+        static bool FoliageSubject(Vector3 home, string[] ids, out Vector3 target)
+        {
+            target = default;
+            var field = FoliageField(out float span);
+            if (field == null) return false;
+            var defs = new HashSet<int>(ids.Select(id => field.Library.Objects.FindIndex(o => o.Id == id)).Where(i => i >= 0));
+            var near = new List<ObjectInstance>();
+            int n = field.ChunksAcross;
+            for (int cz = 0; cz < n; cz++)
+                for (int cx = 0; cx < n; cx++)
+                {
+                    if (Mathf.Abs((cx + 0.5f) * span - home.x) > span * 2.5f || Mathf.Abs((cz + 0.5f) * span - home.z) > span * 2.5f) continue;
+                    foreach (var o in field.Chunk(cx, cz)) if (defs.Contains(o.Def)) near.Add(o);
+                }
+            if (near.Count == 0) return false;
+            var cells = new Dictionary<long, int>();
+            long Cell(float x, float z) => ((long)Mathf.FloorToInt(x / 5f) << 32) ^ (uint)Mathf.FloorToInt(z / 5f);
+            foreach (var o in near) { long c = Cell(o.X, o.Z); cells.TryGetValue(c, out int k); cells[c] = k + 1; }
+            float best = float.MaxValue;
+            foreach (var o in near)
+            {
+                if (Mathf.Abs(GroundHeight(o.X + 3f, o.Z) - GroundHeight(o.X - 3f, o.Z)) + Mathf.Abs(GroundHeight(o.X, o.Z + 3f) - GroundHeight(o.X, o.Z - 3f)) > 1.5f) continue;
+                float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude * 0.02f - Mathf.Min(cells[Cell(o.X, o.Z)], 30);
+                if (score < best) { best = score; target = new Vector3(o.X, o.Y + 0.3f, o.Z); }
+            }
+            return true;
+        }
+
+        static string FoliageAround(Vector3 p, float radius)
+        {
+            var field = FoliageField(out float span);
+            if (field == null) return "no field";
+            var counts = new Dictionary<string, int>();
+            int n = field.ChunksAcross;
+            for (int cz = 0; cz < n; cz++)
+                for (int cx = 0; cx < n; cx++)
+                {
+                    if (Mathf.Abs((cx + 0.5f) * span - p.x) > span || Mathf.Abs((cz + 0.5f) * span - p.z) > span) continue;
+                    foreach (var o in field.Chunk(cx, cz))
+                    {
+                        if (new Vector2(o.X - p.x, o.Z - p.z).magnitude > radius) continue;
+                        string id = field.Library.Objects[o.Def].Id;
+                        counts.TryGetValue(id, out int k);
+                        counts[id] = k + 1;
+                    }
+                }
+            return string.Join(", ", counts.OrderByDescending(kv => kv.Value).Select(kv => kv.Key + " " + kv.Value));
+        }
+    }
+}
