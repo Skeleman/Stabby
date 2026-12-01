@@ -58,17 +58,7 @@ Shader "Stabby/Sky"
                 float star = step(0.9965, r) * saturate(1 - length(f) * 2.4) * (0.3 + 3 * (r - 0.9965) / 0.0035);
                 c += _StabbyStars * star * saturate(d.y * 5 - 0.1) * float3(0.9, 0.95, 1);
 
-                float toward = StabbySkyToward(d);
-                float3 horizon = StabbySkyHorizon(d);
-                float4 st = StabbySheet(1, d, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
-                if (st.a > 0.01)
-                {
-                    float4 sh = StabbySheet(0, d, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
-                    c = c * sh.a + sh.rgb;
-                    float4 cl = StabbyClouds(d, i.positionCS.xy, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
-                    c = c * cl.a + cl.rgb;
-                }
-                c = c * st.a + st.rgb;
+                c = StabbySkyLayers(d, c, i.positionCS.xy);
 
                 return half4(c, 1);
             }

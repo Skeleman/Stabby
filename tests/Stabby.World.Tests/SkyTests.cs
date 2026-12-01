@@ -174,6 +174,8 @@ public class SkyTests
     [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cumulus + ", \"density\": 1}], " + GoodStops)]
     [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + HighStratus + "}], " + GoodStops)]
     [InlineData("\"clouds\": [" + Cirrus + ", \"density\": 1, \"heightM\": 9000}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1, \"fogBandM\": 100}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Stratus + ", \"fogBandM\": 900}], " + GoodStops)]
     [InlineData("\"clouds\": [{\"kind\": \"nimbus\", \"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1, \"coverClear\": 0.2, \"coverOvercast\": 0.9}], " + GoodStops)]
     [InlineData("\"clouds\": {\"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1}, " + GoodStops)]
     [InlineData("\"noClouds\": 0, " + GoodStops)]
@@ -199,6 +201,7 @@ public class SkyTests
     const string Cumulus = "{\"kind\": \"cumulus\", \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1, \"coverClear\": 0.2, \"coverOvercast\": 0.9, \"heightM\": 1800";
     const string Cirrus = "{\"kind\": \"cirrus\", \"thicknessM\": 300, \"scaleM\": 9000, \"windDirDeg\": 270, \"windSpeedMs\": 20, \"churn\": 0.5, \"coverClear\": 0.6, \"coverOvercast\": 0.2";
     const string HighStratus = "{\"kind\": \"stratus\", \"density\": 1, \"heightM\": 3500, \"thicknessM\": 400, \"scaleM\": 5000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 0.4, \"coverClear\": 0, \"coverOvercast\": 0.9";
+    const string Stratus = "{\"kind\": \"stratus\", \"density\": 1, \"heightM\": 1200, \"thicknessM\": 400, \"scaleM\": 5000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 0.4, \"coverClear\": 0, \"coverOvercast\": 0.9";
     const string GoodClouds = "\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cirrus + ", \"density\": 0.5, \"heightM\": 9000}], ";
     const string GoodLooks = "\"rain\": {\"count\": 10, \"fallMs\": 8, \"lengthM\": 0.5, \"widthM\": 0.01, \"swayM\": 0, \"alpha\": 0.3, \"color\": [1,1,1]}, \"snow\": {\"count\": 10, \"fallMs\": 1, \"lengthM\": 0.03, \"widthM\": 0.03, \"swayM\": 0.4, \"alpha\": 0.8, \"color\": [1,1,1]}";
     const string GoodWeather = "\"weather\": {\"spellS\": 900, \"coverMin\": 0.2, \"coverMax\": 0.9, \"wetFrom\": 0.6, \"snowBelowC\": 0.5, \"sleetBandC\": 1.5, \"minPx\": 1.5, \"overcastSun\": 0.3, \"overcastSky\": 0.65, " + GoodLooks + "}, ";
@@ -311,6 +314,7 @@ public class SkyTests
         Assert.Equal(cu.CoverOvercast, cu.Cover(w, w.CoverMax), 5);
         Assert.Equal(cu.CoverClear, cu.Cover(w, 0), 5);
         var st = Sky.Layer(CloudDef.Stratus);
+        Assert.InRange(st.FogBandM, 60, 150);
         Assert.True(st.Cover(w, w.CoverMin) <= 0.05f && st.Cover(w, w.CoverMax) >= 0.5f, "stratus should be absent when clear and a deck when overcast");
         Assert.Equal(ci.CoverClear, ci.Cover(w, w.CoverMin), 5);
         Assert.Equal(ci.CoverOvercast, ci.Cover(w, w.CoverMax), 5);
