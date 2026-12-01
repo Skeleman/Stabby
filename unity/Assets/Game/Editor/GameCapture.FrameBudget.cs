@@ -12,6 +12,7 @@ namespace Stabby.Game.Editor
         const int BudgetW = 3840, BudgetH = 2160, BudgetPairs = 3;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
+        static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
@@ -57,6 +58,7 @@ namespace Stabby.Game.Editor
                 var layers = new List<string>(BudgetLayers);
                 if (v == 5) layers.Add("deckfog");
                 layers.AddRange(BaseLayers);
+                layers.AddRange(FoliageLayers);
                 string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
@@ -199,6 +201,12 @@ namespace Stabby.Game.Editor
                 case "grass": GrassViewSystem.Paused = off; break;
                 case "water": Shader.SetGlobalFloat("_StabbyWaterOff", f); break;
                 case "deckfog": CloudMap.DeckFogOff = off; break;
+                case "wind": Shader.SetGlobalFloat("_StabbyFoliageWindOff", f); break;
+                case "limb": Shader.SetGlobalFloat("_StabbyFoliageLimbOff", f); break;
+                case "foliageshadow": Shader.SetGlobalFloat("_StabbyFoliageShadowOff", f); break;
+                case "shadowclip": Shader.SetGlobalFloat("_StabbyFoliageShadowClipOff", f); break;
+                case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
+                case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
