@@ -47,6 +47,8 @@ namespace Stabby.World
             if (shape == ObjectPart.Broadleaf) return ObjectFoliage.Broadleaf(key, lod, form);
             if (shape == ObjectPart.Conifer) return ObjectFoliage.Conifer(key, lod, form);
             if (shape == ObjectPart.DatePalm) return ObjectFoliage.DatePalm(key, lod);
+            if (shape == ObjectPart.Fern) return ObjectFoliage.Fern(key, lod);
+            if (shape == ObjectPart.Wildflowers) return ObjectFoliage.Wildflowers(key, lod);
             if (shape == ObjectPart.Log) return Log(key, lod, aspect > 0 ? aspect : 0.11f, ends);
             if (shape == ObjectPart.Stump) return Stump(key, lod, aspect > 0 ? aspect : 1.11f, ends);
             if (shape == ObjectPart.BasaltColumns) return Columns(key, lod);

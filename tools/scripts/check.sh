@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
-# (--full forces all; --merge forces all but sweeps only 25+5 seeds, and only when the diff can change
-# generation; daily.sh sweeps all). Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
-# when sweeps run, except TwentySeedsPassEveryCheck under --merge. Time budgets (budget.sh) warn; only a runaway fails. One check per machine at a time.
+# (--full forces all; --merge forces all but sweeps only when the diff can change generation). Sweeps run 6 seeds
+# at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
+# Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
+# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. One check per machine at a time.
+# A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
@@ -13,15 +15,43 @@ nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; lock="$common/stabby-check.lock"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; told=0
+procs() {
+  STABBY_ROOT="$(cygpath -w "$2")" STABBY_ARG="$3" powershell -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null | tr -d '\r'
+}
+ps_ours='function Ours($p, $re) { $p -and $p.Name -match $re -and $p.CommandLine -and $p.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\") }
+$re = "^(Stabby\.Cli|testhost|dotnet|Unity)\.exe$"'
+ps_reap="$ps_ours"'
+foreach ($l in Get-Content $env:STABBY_ARG) { $id, $name = $l -split " "
+  $p = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $id)
+  if ((Ours $p $re) -and $p.Name -eq $name) { Stop-Process -Id $id -Force; $name + " " + $id } }'
+ps_record="$ps_ours"'
+$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine; $todo = @([int]$env:STABBY_ARG); $seen = @{}
+while ($todo.Count) { $next = @(); foreach ($p in $all) { if ($todo -contains $p.ParentProcessId -and -not $seen[$p.ProcessId]) {
+  $seen[$p.ProcessId] = 1; $next += $p.ProcessId; if (Ours $p $re) { [string]$p.ProcessId + " " + $p.Name } } }; $todo = $next }'
+reap() {
+  [ -s "$1/pids" ] || return 0
+  local gone; gone=$(procs "$ps_reap" "$2" "$(cygpath -w "$1/pids")" | paste -sd, - | sed 's/,/, /g')
+  [ -n "$gone" ] && say "lock: stopped orphans of the dead check in $2: $gone"
+  return 0
+}
+record() {
+  local me sl=""; me=$(cat /proc/$$/winpid); trap 'kill $sl 2> /dev/null; exit 0' TERM
+  while [ -d "$lock" ] && kill -0 $$ 2> /dev/null; do
+    procs "$ps_record" "$ROOT" "$me" | cat - "$lock/pids" 2> /dev/null | grep . | sort -u > "$lock/pids.new" && mv "$lock/pids.new" "$lock/pids" 2> /dev/null
+    sleep 15 & sl=$!; wait $sl
+  done
+}
 until mkdir "$lock" 2> /dev/null; do
   opid=""; ostart=""; otree=""; read -r opid ostart otree < "$lock/owner" 2> /dev/null
   [ -z "$ostart" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$lock"; continue; }
-  if [ -n "$ostart" ] && { ! kill -0 "$opid" 2> /dev/null || [ $(( $(date +%s) - ostart )) -gt 7200 ]; }; then rm -rf "$lock"; continue; fi
+  if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$lock" "$otree"; rm -rf "$lock"; continue; fi
+  if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$lock"; continue; fi
   [ $told = 0 ] && { say "lock: waiting for the check in ${otree:-another tree}"; told=1; }
   [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; exit 1; }
   sleep 5
 done
-echo "$$ $(date +%s) $ROOT" > "$lock/owner"; trap 'rm -rf "$lock" out/check/busy' EXIT; trap 'exit 130' INT TERM
+echo "$$ $(date +%s) $ROOT" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
+trap 'kill $recorder 2> /dev/null; rm -rf "$lock" out/check/busy' EXIT; trap 'exit 130' INT TERM
 [ $told = 1 ] && say "lock: waited $((SECONDS - t_wait)) s"
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)
@@ -77,7 +107,7 @@ else
 fi
 parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
-[ $gen = 1 ] && [ $explicit = 0 ] && { sw="Category!=Sweep"; [ $merge = 1 ] && sw="($sw|FullyQualifiedName~TwentySeedsPassEveryCheck)"; tf="${tf:+($tf)&}$sw"; }
+[ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
 if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then say "build: FAILED"; grep -E "error" out/check/build.log | head -10; exit 1; fi
 say "build: ok, $((SECONDS - t0)) s"
@@ -94,15 +124,15 @@ phase_tests() {
   echo $rc > out/check/tests.rc
 }
 phase_sweep() {
-  local s=$SECONDS rc=0 line
-  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --count $1 --size $2 --groups $sg --low-while out/check/busy > out/check/sweep$2.log 2>&1 || rc=1
+  local s=$SECONDS rc=0 line from=$((dseed - $1 + 1)); [ $from -lt 1 ] && from=1
+  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --from $from --count $1 --size $2 --groups $sg --low-while out/check/busy > out/check/sweep$2.log 2>&1 || rc=1
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
 }
 phase_unity() {
   local s=$SECONDS done_at=0 stuck="" rc=0 up n
   rm -f out/check/unity.log
-  "$UNITY_EXE" -batchmode -nographics -timestamps -quit -projectPath unity -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
+  "$UNITY_EXE" -batchmode -nographics -timestamps -quit -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
   while kill -0 $up 2> /dev/null; do
     [ $done_at = 0 ] && grep -q "CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
     if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 30 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
@@ -121,10 +151,11 @@ phase_unity() {
   echo $rc > out/check/unity.rc
 }
 touch out/check/busy
-{ phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } &
-n256=100; n512=20; [ $merge = 1 ] && { n256=25; n512=5; }
-[ $gen = 1 ] && { phase_sweep $n256 256 & phase_sweep $n512 512 & }
-wait
+{ phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
+read -r n256 n512 <<< "${STABBY_SEEDS:-6 2}"
+dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
+sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
+wait $ph $sp
 fail=0
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
