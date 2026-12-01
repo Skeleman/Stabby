@@ -16,6 +16,7 @@ namespace Stabby.World
         public float ShadowCascadePixels = 64.8f;
         public string Light = "point";
         public bool Solid = true;
+        public bool Fine;
 
         public Detail.Rule Rule()
         {
@@ -37,9 +38,9 @@ namespace Stabby.World
 
     public sealed class ObjectPart
     {
-        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Shapes = 65;
-        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone" };
-        public static bool IsFoliage(int shape) => (shape >= Shrub && shape <= Conifer) || shape == Reed || shape == DatePalm;
+        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, Shapes = 67;
+        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers" };
+        public static bool IsFoliage(int shape) => (shape >= Shrub && shape <= Conifer) || shape == Reed || shape == DatePalm || shape == Fern || shape == Wildflowers;
         public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || shape == WallTorch || shape == House || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || IsDungeon(shape) || IsMine(shape);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
         public static bool IsMine(int shape) => shape >= MineTimber && shape <= MineCart;
@@ -82,6 +83,7 @@ namespace Stabby.World
         public float SizeMinM = 1f, SizeMaxM = 1f;
         public int ClusterCount = 1;
         public float ClusterRadiusM;
+        public float PatchM, PatchCover = 0.5f, RainMinMm;
         public float Sink;
         public float AlignToSlope;
         public float FootRiseM, FootReachM = 12f;
@@ -241,7 +243,7 @@ namespace Stabby.World
             }
         }
 
-        public static readonly string[] KindNames = { "static", "interactive", "animated", "structure" };
+        public static readonly string[] KindNames = { "static", "interactive", "animated", "structure", "undergrowth" };
         public static readonly string[] Verbs = { "take", "cut" };
         public const string Interactive = "interactive", Structure = "structure";
         public const int MaxDefs = 256;
@@ -284,6 +286,7 @@ namespace Stabby.World
                 if (k.Wind && !(k.SwayPixels > 0 && k.FlutterPixels > k.SwayPixels)) errors.Add(k.Id + ": flutterPixels must sit above swayPixels above 0");
                 if (!lights.Contains(k.Light ?? "")) errors.Add(k.Id + ": light " + k.Light + " is not defined");
                 if (k.ImpostorPixels != 0 && (k.ImpostorPixels <= k.FadePixels || k.LodPixels == null || k.LodPixels.Length == 0 || 1.5f * k.ImpostorPixels >= k.LodPixels[k.LodPixels.Length - 1])) errors.Add(k.Id + ": impostorPixels must sit above fadePixels and 1.5x below the last lodPixels");
+                if (k.Fine && k.Solid) errors.Add(k.Id + ": fine kinds cannot be solid");
             }
             var styles = new HashSet<string>();
             foreach (var st in lib.Styles)
@@ -329,13 +332,14 @@ namespace Stabby.World
                     if (li.Daylight != (d.Placement.Cave == ObjectField.CaveSkylight)) errors.Add(d.Id + ": daylight lights belong to skylight objects and only to them");
                 }
                 var pl = d.Placement;
-                if (pl.PerHectare < 0 || pl.PerHectare > 400) errors.Add(d.Id + ": perHectare must be 0-400");
+                if (pl.PerHectare < 0 || pl.PerHectare > 8000) errors.Add(d.Id + ": perHectare must be 0-8000");
                 if (pl.SlopeMax <= pl.SlopeMin || pl.SlopeMin < 0) errors.Add(d.Id + ": slopeMax must exceed slopeMin >= 0");
                 if (pl.HardnessMax <= pl.HardnessMin || pl.HardnessMin < 0 || pl.HardnessMax > 1) errors.Add(d.Id + ": hardness range must lie in 0-1 and be increasing");
                 if (pl.SizeMinM <= 0 || pl.SizeMaxM < pl.SizeMinM || pl.SizeMaxM > 40) errors.Add(d.Id + ": sizeMinM/sizeMaxM must be increasing, 0-40 m");
                 if (pl.ClusterCount < 1 || pl.ClusterCount > 32) errors.Add(d.Id + ": clusterCount must be 1-32");
                 if (pl.Oasis != null && ObjectField.OasisKind(pl.Oasis) == 0) errors.Add(d.Id + ": oasis must be palm, reeds, grass or shrub");
                 if (pl.ClusterRadiusM < 0 || pl.ClusterRadiusM > 30) errors.Add(d.Id + ": clusterRadiusM must be 0-30");
+                if (pl.PatchM < 0 || pl.PatchM > 200 || pl.PatchCover <= 0 || pl.PatchCover > 1) errors.Add(d.Id + ": patchM must be 0-200 and patchCover above 0, at most 1");
                 if (pl.Sink < 0 || pl.Sink > 0.9f) errors.Add(d.Id + ": sink must be 0-0.9");
                 if (pl.AlignToSlope < 0 || pl.AlignToSlope > 1) errors.Add(d.Id + ": alignToSlope must be 0-1");
                 if (d.Kind == Structure && (pl.AlignToSlope != 0 || pl.ClusterCount != 1 || pl.FootRiseM > 0 || pl.EditMinSizeM > 0))
