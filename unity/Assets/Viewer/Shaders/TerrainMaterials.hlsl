@@ -265,29 +265,32 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     float sb = n * (t + k * t * (1 - t)), ds = n * (1 + k * (1 - 2 * t)) * (1.0 / 13);
     float ib = floor(sb), tb = sb - ib, set = ip * 16 + ib;
     float dm0, dm1, m = TmRamp(1 - saturate((0.12 + 1.5 * fp) * ds), 1, tb, dm0);
-    float rr = TmRamp(1 - saturate((0.3 + fp) * ds), 1, tb, dm1);
+    float rf = wall * OrgFade(0.5, fp), jf = wall * OrgFade(2.5, fp);
+    float up = step(0.5, tb), bid = set + up, dm = (tb - up) / ds, nv = 0;
+    float hj = OrgHash(int2((int)bid, 157)), pk = step(ib + up, 0.5) + step(n - 0.5, ib + up);
+    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk))), jv = 0;
+    [branch] if (dm > -1.3 - fp && dm < (jm > 0 ? 0.8 + fp : 0)) nv = 10 * (OrgWarp1(dm, float3(qa.x - orgO.x, level, qa.y - orgO.z), 1.0 / 1.6, 0.1, 63.1) - dm);
+    float lv = saturate(0.5 + 0.8 * nv);
+    float rr = TmRamp(1 - saturate((0.25 + 0.95 * lv + fp) * ds), 1, tb, dm1);
     float hb0 = OrgHash(int2((int)set, 139)), hb1 = max(m, rr) > 0 ? OrgHash(int2((int)set + 1, 139)) : hb0;
     float tf = wall * OrgFade(ds, fp);
     tone = float4(hb0, hb1, m, tf);
     rough = lerp(lerp(0.55, 1.6, frac(hb0 * 5.9)), lerp(0.55, 1.6, frac(hb1 * 5.9)), m);
-    float rf = wall * OrgFade(0.5, fp), jf = wall * OrgFade(2.5, fp);
     float e0 = frac(hb0 * 3.7) * 2 - 1, e1 = frac(hb1 * 3.7) * 2 - 1;
     float h = 0.3 * rf * lerp(e0, e1, rr), dh = 0.3 * rf * (e1 - e0) * dm1 * ds;
-    float up = step(0.5, tb), bid = set + up, dm = (tb - up) / ds;
-    float hj = OrgHash(int2((int)bid, 157)), pk = step(ib + up, 0.5) + step(n - 0.5, ib + up);
-    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk)));
-    [branch] if (jm > 0)
+    [branch] if (jm > 0 && dm > -0.45 - fp && dm < 0.8 + fp)
     {
-        float js = smoothstep(-0.2, 0.4, OrgNoise2(float2(a * (1.0 / 7), bid * 1.37) + 41.7).x + 0.6 * (frac(hj * 11.3) - 0.5));
-        float jg = js > 0 ? smoothstep(-0.3, 0.1, OrgNoise2(float2(a * (1.0 / 2.3), bid * 2.11) + 63.1).x + 0.8 * js - 0.45) : 0;
-        jm *= js * jg * lerp(OrgFade(6, fp), 1, js * js);
+        float js = smoothstep(-0.1, 0.5, OrgNoise2(float2(a * (1.0 / 5), bid * 1.37) + 41.7).x + 0.6 * (frac(hj * 11.3) - 0.5));
+        jv = saturate(0.3 + 0.5 * js + 0.6 * nv);
+        jm *= js * smoothstep(-0.2, 0.15, nv + 0.8 * js - 0.5) * lerp(OrgFade(6, fp), 1, js * js) * lerp(0.3, 1, jv);
     }
-    float wu = 0.08 + fp, wd = 0.5 + fp, dr;
+    dm += 0.1 * nv;
+    float wu = lerp(0.12, 0.35, jv) + fp, wd = lerp(0.3, 0.7, jv) + fp, dr;
     float rc = dm < 0 ? TmRamp(-wu, 0, dm, dr) : 1 - TmRamp(0, wd, dm, dr);
     dr = dm < 0 ? dr : -dr;
-    h -= 0.22 * jm * rc;
-    dh -= 0.22 * jm * dr;
-    shade = jm * rc * (dm < 0 ? 0.35 : 1);
+    h -= 0.19 * jm * rc;
+    dh -= 0.19 * jm * dr;
+    shade = jm * rc * (dm < 0 ? 0.08 : 0.25);
     float dg1, dg2;
     float c1 = TmWallCrack(dot(qa, tmJ1) * (1.0 / 6), xm, ip, ib, n, set, 0.2, 171, fp, dg1);
     float c2 = TmWallCrack(dot(qa, tmJ2) * (1.0 / 7), xm, ip, ib, n, set, 0.1, 181, fp, dg2);
