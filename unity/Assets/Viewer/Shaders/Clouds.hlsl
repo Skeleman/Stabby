@@ -199,7 +199,7 @@ float4 CloudMarch(float3 d, float bottom, float thick, float t0, float span, int
     return float4(light, trans);
 }
 
-float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 glow, float toward, int mapSteps = 0)
+float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 glow, float toward)
 {
     if (_StabbyCloudsOff > 0 || d.y < 0.012 || _StabbyCloudCover.x <= 0) return float4(0, 0, 0, 1);
     CloudLit c;
@@ -219,8 +219,7 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     // Low rays cross the field sideways, so four procedural steps draw stacked copies of the outline; there the march reads the prefiltered map in many cheap steps.
     float low = _StabbyCloudMapAt.w > 0 ? saturate((0.3 - d.y) / 0.1) : 0;
     float4 r;
-    if (mapSteps > 0 && _StabbyCloudMapAt.w > 0) r = CloudMarch(d, bottom, thick, t0, span, mapSteps, true, c);
-    else if (low >= 1) r = CloudMarch(d, bottom, thick, t0, span, 32, true, c);
+    if (low >= 1) r = CloudMarch(d, bottom, thick, t0, span, 32, true, c);
     else if (low <= 0) r = CloudMarch(d, bottom, thick, t0, span, 4, false, c);
     else r = lerp(CloudMarch(d, bottom, thick, t0, span, 4, false, c), CloudMarch(d, bottom, thick, t0, span, 32, true, c), low);
     float3 light = r.rgb;
@@ -265,9 +264,9 @@ float3 StratusTops(float2 xz, float n, float warp, float unitPx, float3 horizon,
     float3 l = normalize(_StabbyCloudLightDir.xyz);
     float2 s = SheetPlane(1, xz + normalize(l.xz + 1e-4) * (0.12 / _StabbySheetShape[1].y));
     float lit = saturate(0.5 + (n - StratusNoise(s, warp, CloudBase(s + float2(warp, -warp) * 0.8, 2), unitPx)) * 6);
-    float3 amb = (lerp(horizon, zenith, 0.4) * 0.8 + glow * 0.4) * (0.55 + 0.6 * n);
+    float3 amb = (lerp(horizon, zenith, 0.4) * 0.8 + glow * 0.4) * (0.4 + 0.9 * n);
     float3 c = amb + _StabbyCloudLight.rgb * (0.12 + 0.88 * saturate(l.y * 1.5) * (0.35 + 0.65 * lit));
-    return lerp(horizon, c, smoothstep(0, 0.25, up));
+    return lerp(horizon, c, smoothstep(0, 0.06, up));
 }
 
 float4 StabbyStratusAt(float3 d, float t, float3 horizon, float toward, out float dens, out float base, out float warp, float top = 0)
@@ -328,11 +327,11 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
     return float4(light * alpha, 1 - alpha);
 }
 
-float3 StabbySkyAboveDeck(float3 d, float3 c, float2 px, float3 horizon, float toward, int mapSteps = 0)
+float3 StabbySkyAboveDeck(float3 d, float3 c, float2 px, float3 horizon, float toward)
 {
     float4 sh = StabbySheet(0, d, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
     c = c * sh.a + sh.rgb;
-    float4 cl = StabbyClouds(d, px, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward, mapSteps);
+    float4 cl = StabbyClouds(d, px, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
     return c * cl.a + cl.rgb;
 }
 
@@ -422,7 +421,7 @@ float4 StabbyDeck(float3 p)
     float a = side + fog;
     if (a <= 0) return 0;
     float3 light = st.rgb;
-    [branch] if (side > 0.003 && d.y > 0.01 && st.a < 0.995 && cam.y < shape.x) light = lerp(StabbySkyAboveDeck(d, StabbySkyColor(d), 0, horizon, toward, 8), st.rgb, st.a);
+    [branch] if (side > 0.003 && d.y > 0.01 && st.a < 0.995 && cam.y < shape.x) light = lerp(StabbySkyAboveDeck(d, StabbySkyColor(d), 0, horizon, toward), st.rgb, st.a);
     return float4((light * side + inCloud * fog) / a, a);
 }
 
