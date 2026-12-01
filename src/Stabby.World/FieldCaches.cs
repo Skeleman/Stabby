@@ -44,7 +44,7 @@ namespace Stabby.World
             var sums = new ulong[count];
             Parallel.For(0, count, k =>
             {
-                packs[k] = k % every == 0 ? PlacedPack.Pack(CoarseChunk(k % across, k / across), k, out raw[k], out sums[k]) : Array.Empty<byte>();
+                packs[k] = k % every == 0 ? PlacedPack.Pack(Chunk(k % across, k / across), k, out raw[k], out sums[k]) : Array.Empty<byte>();
             });
             var at = new int[count + 1];
             for (int k = 0; k < count; k++) at[k + 1] = at[k] + packs[k].Length;

@@ -112,7 +112,7 @@ namespace Stabby.Game.Editor
                 for (int cx = 0; cx < n; cx++)
                 {
                     if (Mathf.Abs((cx + 0.5f) * span - home.x) > span * 2.5f || Mathf.Abs((cz + 0.5f) * span - home.z) > span * 2.5f) continue;
-                    foreach (var o in field.Chunk(cx, cz)) { if (defs.Contains(o.Def)) near.Add(o); else if (shaded && trees.Contains(o.Def)) shade.Add(o); }
+                    foreach (var o in field.ChunkWithFine(cx, cz)) { if (defs.Contains(o.Def)) near.Add(o); else if (shaded && trees.Contains(o.Def)) shade.Add(o); }
                 }
             if (near.Count == 0) return false;
             var cells = new Dictionary<long, int>();
@@ -142,7 +142,7 @@ namespace Stabby.Game.Editor
                 for (int cx = 0; cx < n; cx++)
                 {
                     if (Mathf.Abs((cx + 0.5f) * span - p.x) > span || Mathf.Abs((cz + 0.5f) * span - p.z) > span) continue;
-                    foreach (var o in field.Chunk(cx, cz))
+                    foreach (var o in field.ChunkWithFine(cx, cz))
                     {
                         if (new Vector2(o.X - p.x, o.Z - p.z).magnitude > radius) continue;
                         string id = field.Library.Objects[o.Def].Id;

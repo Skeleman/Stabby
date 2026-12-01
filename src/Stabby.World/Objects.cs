@@ -294,7 +294,7 @@ namespace Stabby.World
             return Rng.Mix(h);
         }
 
-        const int AllParts = 0, CoarsePart = 1, FinePart = 2;
+        const int CoarsePart = 0, FinePart = 1;
 
         int Cell(float m) => Math.Min(n - 1, (int)(m / cm + 0.5f));
 
@@ -317,14 +317,15 @@ namespace Stabby.World
 
         public int ChunkComputes => chunkComputes;
 
-        public ObjectInstance[] Chunk(int cx, int cz)
+        public ObjectInstance[] Chunk(int cx, int cz) => Packed(cx, cz).ToArray();
+
+        public ObjectInstance[] ChunkWithFine(int cx, int cz)
         {
             var list = new List<ObjectInstance>();
-            PlaceInto(cx, cz, list);
+            Packed(cx, cz).AddTo(list);
+            PlaceInto(cx, cz, false, list, null, part: FinePart);
             return list.ToArray();
         }
-
-        public ObjectInstance[] CoarseChunk(int cx, int cz) => Packed(cx, cz).ToArray();
 
         public ObjectInstance[] ChunkNearRoads(int cx, int cz)
         {
@@ -351,7 +352,7 @@ namespace Stabby.World
                 else
                 {
                     var list = new List<ObjectInstance>();
-                    PlaceInto(cx, cz, false, list, null, part: CoarsePart);
+                    PlaceInto(cx, cz, false, list, null);
                     s = new PackedObjects(c, list.ToArray());
                     Interlocked.Increment(ref chunkComputes);
                 }
@@ -372,8 +373,7 @@ namespace Stabby.World
         {
             var list = scratch ?? (scratch = new List<ObjectInstance>());
             list.Clear();
-            PlaceInto(cx, cz, solidOnly, list, null, part: CoarsePart);
-            PlaceInto(cx, cz, solidOnly, list, null, part: FinePart);
+            PlaceInto(cx, cz, solidOnly, list, null);
             return list.ToArray();
         }
 
@@ -389,8 +389,6 @@ namespace Stabby.World
         {
             list.Clear();
             Packed(cx, cz).AddTo(list);
-            if (fineReach <= 0) return;
-            for (int s = 0; s < fineSubs * fineSubs; s++) FinePacked(cx, cz, s).AddTo(list);
         }
 
         public void PlaceInto(int cx, int cz, List<ObjectInstance> list, float minReach, float eyeX, float eyeZ, float fineLimit)
@@ -428,11 +426,11 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = AllParts, int sub = -1)
+        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1)
         {
-            if (sub < 0 && part != CoarsePart && fineReach > 0)
+            if (part == FinePart && (fineReach <= 0 || solidOnly || boulders != null || sitesOnly || builtOnly || nearRoads)) return;
+            if (sub < 0 && part == FinePart)
             {
-                if (part == AllParts) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, CoarsePart);
                 for (int s = 0; s < fineSubs * fineSubs; s++) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, FinePart, s);
                 return;
             }
@@ -454,7 +452,7 @@ namespace Stabby.World
             for (int d = 0; d < lib.Objects.Count; d++)
             {
                 if (stageDef >= 0 && d != stageDef) continue;
-                if ((part == CoarsePart && fine[d]) || (part == FinePart && !fine[d])) continue;
+                if (fine[d] != (part == FinePart)) continue;
                 int ordinal = sub >= 0 ? sub << 20 : 0;
                 var pl = lib.Objects[d].Placement;
                 if (sitesOnly && siteBox[d] == null) continue;
