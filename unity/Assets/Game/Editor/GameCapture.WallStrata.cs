@@ -58,7 +58,6 @@ namespace Stabby.Game.Editor
                 ("wallstrata-lit", lit, 60f, 10f),
                 ("wallstrata-shadow", dark, 45f, 6f),
             };
-            double gpu = 0;
             for (int k = 0; k < poses.Length; k++)
             {
                 var (name, s, back, up) = poses[k];
@@ -71,14 +70,14 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, name);
                 info.Add($"{name}: wall {s.P.x:F0},{s.H:F0},{s.P.y:F0} relief {s.Relief:F0} m, out {s.Out.x:F2},{s.Out.y:F2} (sun dot {Vector2.Dot(s.Out, upsun):F2}), eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
-                if (k == 0)
-                {
-                    var ms = new double[3];
-                    for (int r = 0; r < 3; r++) ms[r] = BenchAt(cam, 1920, 1080);
-                    System.Array.Sort(ms);
-                    gpu = ms[1];
-                    info.Add($"wallstrata-wall frame ms at 1920x1080 (median of 3): {gpu:F3} ({ms[0]:F3}..{ms[2]:F3})");
-                }
+                if (k < 2)
+                    foreach (var (bw, bh) in new[] { (1920, 1080), (3840, 2160) })
+                    {
+                        var ms = new double[5];
+                        for (int r = 0; r < 5; r++) ms[r] = BenchAt(cam, bw, bh);
+                        System.Array.Sort(ms);
+                        info.Add($"{name} frame ms at {bw}x{bh} (median of 5): {ms[2]:F3} ({ms[0]:F3}..{ms[4]:F3})");
+                    }
             }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;

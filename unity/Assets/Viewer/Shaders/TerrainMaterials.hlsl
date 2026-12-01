@@ -274,7 +274,10 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     float up = step(0.5, tb), bid = set + up, dm = (tb - up) / ds;
     float hj = OrgHash(int2((int)bid, 157)), pk = step(ib + up, 0.5) + step(n - 0.5, ib + up);
     float3 jn = OrgNoise2(float2(a * (1.0 / 7), bid * 1.37) + 41.7);
-    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk))) * smoothstep(-0.2, 0.4, jn.x + 0.6 * (frac(hj * 11.3) - 0.5));
+    float js = smoothstep(-0.2, 0.4, jn.x + 0.6 * (frac(hj * 11.3) - 0.5));
+    float3 jb = OrgNoise2(float2(a * (1.0 / 2.3), bid * 2.11) + 63.1);
+    float jg = smoothstep(-0.3, 0.1, jb.x + 0.8 * js - 0.45);
+    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk))) * js * jg * lerp(OrgFade(6, fp), 1, js * js);
     float wu = 0.08 + fp, wd = 0.5 + fp, dr;
     float rc = dm < 0 ? TmRamp(-wu, 0, dm, dr) : 1 - TmRamp(0, wd, dm, dr);
     dr = dm < 0 ? dr : -dr;
