@@ -243,6 +243,8 @@ float TmWallCrack(float u, float xm, float ip, float ib, float n, float set, flo
     float ic = floor(u), hc = OrgHash(int3((int)ic, (int)ip, (int)salt));
     float b0 = floor(frac(hc * 17.3) * n), b1 = b0 + floor(frac(hc * 29.1) * 3.5);
     float on = step(hc, rate) * step(b0, ib) * step(ib, b1) * OrgFade(8, fp);
+    dg = 0;
+    [branch] if (on <= 0) return 0;
     float cp = ic + 0.3 + 0.4 * frac(hc * 13.1) + 0.16 * (OrgHash(int3((int)ic, (int)set, (int)salt + 1)) - 0.5) + 0.05 * sin(xm * 1.7 + hc * 40) + 0.025 * sin(xm * 4.3 + hc * 90);
     float e = (u - cp) * 6, w = 0.03 + fp, d;
     float r = TmRamp(0, w, abs(e), d);
@@ -273,11 +275,13 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     float h = 0.3 * rf * lerp(e0, e1, rr), dh = 0.3 * rf * (e1 - e0) * dm1 * ds;
     float up = step(0.5, tb), bid = set + up, dm = (tb - up) / ds;
     float hj = OrgHash(int2((int)bid, 157)), pk = step(ib + up, 0.5) + step(n - 0.5, ib + up);
-    float3 jn = OrgNoise2(float2(a * (1.0 / 7), bid * 1.37) + 41.7);
-    float js = smoothstep(-0.2, 0.4, jn.x + 0.6 * (frac(hj * 11.3) - 0.5));
-    float3 jb = OrgNoise2(float2(a * (1.0 / 2.3), bid * 2.11) + 63.1);
-    float jg = smoothstep(-0.3, 0.1, jb.x + 0.8 * js - 0.45);
-    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk))) * js * jg * lerp(OrgFade(6, fp), 1, js * js);
+    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk)));
+    [branch] if (jm > 0)
+    {
+        float js = smoothstep(-0.2, 0.4, OrgNoise2(float2(a * (1.0 / 7), bid * 1.37) + 41.7).x + 0.6 * (frac(hj * 11.3) - 0.5));
+        float jg = js > 0 ? smoothstep(-0.3, 0.1, OrgNoise2(float2(a * (1.0 / 2.3), bid * 2.11) + 63.1).x + 0.8 * js - 0.45) : 0;
+        jm *= js * jg * lerp(OrgFade(6, fp), 1, js * js);
+    }
     float wu = 0.08 + fp, wd = 0.5 + fp, dr;
     float rc = dm < 0 ? TmRamp(-wu, 0, dm, dr) : 1 - TmRamp(0, wd, dm, dr);
     dr = dm < 0 ? dr : -dr;
@@ -362,7 +366,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float3 pal = lerp(float3(1.02, 1, 0.95), lerp(lerp(float3(1.16, 1.04, 0.8), float3(1.13, 1.05, 0.74), saturate((sc.g - sc.b) / sl * 3 - 0.5)), float3(1.1, 1.01, 0.86), pinkish), warm);
     float sl2 = lerp(dot(sw2, lw), sl, 0.06 + 0.32 * bk + 0.45 * wall);
     sc = lerp(sc, sl2 * pal, 0.8 * layered);
-    [branch] if (wall > 0)
+    [branch] if (wt.w > 0)
     {
         float3 sh = lerp(SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb, SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.y, 0.5), 0).rgb, wt.z);
         float bv = lerp(frac(wt.x * 13.7), frac(wt.y * 13.7), wt.z) * 2 - 1;
