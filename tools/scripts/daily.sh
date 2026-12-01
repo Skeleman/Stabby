@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Daily full check of origin/main in its own worktree (merges sweep fewer seeds). Records the last
-# passing commit; on a failure lists the merges since it, so the culprit is among them. Appends one
+# Daily full check of origin/main in its own worktree, sweeping 25 seeds at 256 and 5 at 512 (lane and
+# merge checks sweep 6 and 2). Records the last passing commit; on a failure lists the merges since it,
+# so the culprit is among them. Appends one
 # timing row to stabby-timings.csv and prints a TREND warning for any value 25% over its 7-run median.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; tree="$common/stabby-daily"; last="$common/stabby-daily-pass"
@@ -9,7 +10,7 @@ git fetch -q origin
 if [ -d "$tree" ]; then git -C "$tree" checkout -q --detach origin/main; else git worktree add -q --detach "$tree" origin/main; fi
 sha=$(git -C "$tree" rev-parse --short HEAD)
 mkdir -p "$tree/out"
-(cd "$tree" && bash tools/scripts/check.sh "" --full --no-unity) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
+(cd "$tree" && STABBY_SEEDS="25 5" bash tools/scripts/check.sh "" --full --no-unity) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
 log="$tree/out/check"
 total=$(sed -n -E 's/^total: ([0-9]+) s$/\1/p' "$tree/out/daily.txt")
 tests=$(head -1 "$log/tests.sum" 2> /dev/null | sed -n -E 's/.*, ([0-9]+) s$/\1/p')
