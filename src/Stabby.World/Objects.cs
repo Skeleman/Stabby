@@ -159,7 +159,8 @@ namespace Stabby.World
         readonly float[] footprint, spawnReach;
         readonly bool[] fine;
         readonly float fineReach;
-        readonly PackedObjects[] fineChunks;
+        readonly int fineSubs;
+        readonly PackedObjects[] fineTiles;
         readonly PartShapes shapes;
         readonly float[][] seats;
         readonly bool[] rooted;
@@ -187,7 +188,6 @@ namespace Stabby.World
             across = WorldChunks.Across(n);
             chunks = new PackedObjects[across * across];
             chunkGates = new object[across * across];
-            fineChunks = new PackedObjects[across * across];
             stream = Rng.Stream(w.Config.Seed, "objects").NextU64();
             footStream = Rng.Stream(w.Config.Seed, "objects-foot").NextU64();
             thinStream = Rng.Stream(w.Config.Seed, "objects-thin").NextU64();
@@ -240,6 +240,8 @@ namespace Stabby.World
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
                 maxR = Math.Max(maxR, footprint[d] * def.Placement.SizeMaxM + def.Placement.ClusterRadiusM);
             }
+            fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
+            fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k + 1 < r.X.Count; k++)
@@ -387,25 +389,33 @@ namespace Stabby.World
         {
             list.Clear();
             Packed(cx, cz).AddTo(list);
-            if (fineReach > 0) FinePacked(cx, cz).AddTo(list);
+            if (fineReach <= 0) return;
+            for (int s = 0; s < fineSubs * fineSubs; s++) FinePacked(cx, cz, s).AddTo(list);
         }
 
-        public void PlaceInto(int cx, int cz, List<ObjectInstance> list, float minReach)
+        public void PlaceInto(int cx, int cz, List<ObjectInstance> list, float minReach, float eyeX, float eyeZ, float fineLimit)
         {
             list.Clear();
             Packed(cx, cz).AddTo(list);
-            if (fineReach > 0 && minReach <= fineReach) FinePacked(cx, cz).AddTo(list);
+            if (fineReach <= 0 || minReach > fineReach) return;
+            float sub = WorldChunks.Size * cm / fineSubs;
+            for (int s = 0; s < fineSubs * fineSubs; s++)
+            {
+                float x0 = cx * WorldChunks.Size * cm + (s % fineSubs) * sub, z0 = cz * WorldChunks.Size * cm + (s / fineSubs) * sub;
+                float dx = Math.Max(0, Math.Max(x0 - eyeX, eyeX - x0 - sub)), dz = Math.Max(0, Math.Max(z0 - eyeZ, eyeZ - z0 - sub));
+                if (dx * dx + dz * dz <= fineLimit * fineLimit) FinePacked(cx, cz, s).AddTo(list);
+            }
         }
 
-        PackedObjects FinePacked(int cx, int cz)
+        PackedObjects FinePacked(int cx, int cz, int sub)
         {
-            int c = cz * across + cx;
-            var s = Volatile.Read(ref fineChunks[c]);
+            int c = cz * across + cx, at = c * fineSubs * fineSubs + sub;
+            var s = Volatile.Read(ref fineTiles[at]);
             if (s != null) return s;
             var list = new List<ObjectInstance>();
-            PlaceInto(cx, cz, false, list, null, part: FinePart);
+            PlaceInto(cx, cz, false, list, null, part: FinePart, sub: sub);
             s = new PackedObjects(c, list.ToArray());
-            return Interlocked.CompareExchange(ref fineChunks[c], s, null) ?? s;
+            return Interlocked.CompareExchange(ref fineTiles[at], s, null) ?? s;
         }
 
         public FeatureEdit[] Boulders()
@@ -418,21 +428,34 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = AllParts)
+        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = AllParts, int sub = -1)
         {
+            if (sub < 0 && part != CoarsePart && fineReach > 0)
+            {
+                if (part == AllParts) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, CoarsePart);
+                for (int s = 0; s < fineSubs * fineSubs; s++) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, FinePart, s);
+                return;
+            }
             float span = WorldChunks.Size * cm;
             float x0 = cx * span, z0 = cz * span;
+            if (sub >= 0)
+            {
+                span /= fineSubs;
+                x0 += (sub % fineSubs) * span;
+                z0 += (sub / fineSubs) * span;
+            }
             float sx = Math.Min(span, worldM - x0), sz = Math.Min(span, worldM - z0);
             if (sx <= 0 || sz <= 0) return;
             int chunk = cz * across + cx;
             ulong chunkKey = Rng.Mix((ulong)chunk + 1);
+            if (sub >= 0) chunkKey = Rng.Mix(chunkKey ^ ((ulong)(sub + 1) << 32));
             var near = sitesOnly || stageDef >= 0 ? null : SitesNear(cx, cz);
             int heads = 0;
             for (int d = 0; d < lib.Objects.Count; d++)
             {
                 if (stageDef >= 0 && d != stageDef) continue;
                 if ((part == CoarsePart && fine[d]) || (part == FinePart && !fine[d])) continue;
-                int ordinal = 0;
+                int ordinal = sub >= 0 ? sub << 20 : 0;
                 var pl = lib.Objects[d].Placement;
                 if (sitesOnly && siteBox[d] == null) continue;
                 if (bankSite[d] >= 0)

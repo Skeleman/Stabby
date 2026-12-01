@@ -711,10 +711,10 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
-        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 at, float q)
+        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
         {
             int cx = c % across, cz = c / across;
-            field.PlaceInto(cx, cz, placed, minBase);
+            field.PlaceInto(cx, cz, placed, minBase, eye.x, eye.z, field.FineReach * q + FineSlack);
             var emitters = lights ? LightsIn(placed) : null;
             int kept = 0;
             for (int i = 0; i < placed.Count; i++)
@@ -724,7 +724,7 @@ namespace Stabby.Game
                 if (field.Fine(o.Def))
                 {
                     float t = tile[o.Def];
-                    if (RectDistance(at, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t) > baseReach[o.Def] * q * UnloadReach + FineSlack) continue;
+                    if (RectDistance(eye, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t) > baseReach[o.Def] * q + FineSlack) continue;
                 }
                 placed[kept++] = o;
             }
@@ -912,9 +912,9 @@ namespace Stabby.Game
 
         const float ShrinkAt = 2f;
 
-        float FineSlack => 0.5f * field.FineReach;
+        float FineSlack => 0.4f * field.FineReach;
 
-        bool FineStale(int c, float3 cam) => heldBase[c] <= field.FineReach && math.distance(cam.xz, fineAt[c].xz) > FineSlack;
+        bool FineStale(int c, float3 cam) => heldBase[c] <= field.FineReach && math.distance(cam.xz, fineAt[c].xz) > 0.5f * FineSlack;
 
         float Need(float dist, float q) => math.max(0f, dist - span) / (q * UnloadReach);
 
