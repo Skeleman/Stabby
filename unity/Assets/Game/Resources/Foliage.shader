@@ -103,6 +103,7 @@ Shader "Stabby/Foliage"
             float n = _ImpGrid.z;
             float3 d = TransformWorldToObject(_WorldSpaceCameraPos) - c;
             d = dot(d, d) > 1e-6 ? normalize(d) : float3(0, 1, 0);
+            float3 dv = d;
             d.y = max(d.y, 0);
             float3 e = d / (abs(d.x) + d.y + abs(d.z) + 1e-6);
             float2 g = clamp((float2(e.x + e.z, e.x - e.z) * 0.5 + 0.5) * (n - 1), 0, n - 1);
@@ -112,8 +113,8 @@ Shader "Stabby/Foliage"
             float3 w = lower ? float3(1 - f.x - f.y, f.x, f.y) : float3(f.x + f.y - 1, 1 - f.y, 1 - f.x);
             float3 vr = normalize(TransformWorldToObjectDir(UNITY_MATRIX_V[0].xyz)), vu = normalize(TransformWorldToObjectDir(UNITY_MATRIX_V[1].xyz));
             float3 p = (vr * i.uv.x + vu * i.uv.y) * 0.5 * s;
-            xy01 = float4(ImpFrame(p, d, g0, s, n), ImpFrame(p, d, g1, s, n));
-            xy2w = float4(ImpFrame(p, d, g2, s, n), w.xy);
+            xy01 = float4(ImpFrame(p, dv, g0, s, n), ImpFrame(p, dv, g1, s, n));
+            xy2w = float4(ImpFrame(p, dv, g2, s, n), w.xy);
             float base = i.uv.z * n * n;
             cells = base + float3(g0.y * n + g0.x, g1.y * n + g1.x, g2.y * n + g2.x);
             return TransformObjectToWorld(c + p);
