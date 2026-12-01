@@ -6,7 +6,7 @@
 
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC, _StabbyCoatUV;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
-float _StabbyDetailOff, _StabbyWallStrataOff;
+float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyProbe;
 TEXTURE2D(_StabbyCoat);
 SAMPLER(sampler_StabbyCoat);
 TEXTURE2D(_StabbyWaterLevel);
@@ -1061,11 +1061,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         o.grad = n;
         return o;
     }
+    int pb = (int)_StabbyProbe;
     o.albedo = 0;
     o.grad = 0;
     tmGrass = 0;
-    if (m > 0.01) TmAdd(o, TmRock(wp, n, v, fp, off, dux, duy, stone), m);
-    [branch] if (stone > 0.01) TmStoneCover(o, wp, n, cw, fp, stone, m);
+    [branch] if (pb & 1) { TmOut rr; rr.albedo = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), dux, duy).rgb; rr.grad = 0; TmAdd(o, rr, m); }
+    else if (m > 0.01) TmAdd(o, TmRock(wp, n, v, fp, off, dux, duy, stone), m);
+    [branch] if (!(pb & 16) && stone > 0.01) TmStoneCover(o, wp, n, cw, fp, stone, m);
     float c = 1 - m;
     float3 mr = 0;
     float lc = 0;
@@ -1074,7 +1076,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TmOut e;
     e.albedo = coatColor;
     e.grad = 0;
-    [branch] if (ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
+    [branch] if (!(pb & 4) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
     float3 bank = lerp(coatColor, e.albedo, ew);
     tmRough = m * tmRough + c * (dot(cw, _StabbyCoatRough) + 0.5 * _StabbyLook.w * br);
     if (c > 0.01)
@@ -1083,6 +1085,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         k.albedo = 0;
         k.grad = 0;
         float3 cb = TmCoatBump(wp.xz, fp);
+        [branch] if (pb & 2) cw = 0;
         if (cw.x > 0.02) TmAdd(k, TmGrass(wp, grassColor, fp, _StabbyCoatA[0], _StabbyCoatB[0], cb), cw.x);
         if (cw.y > 0.02) TmAdd(k, TmSoil(wp, n, v, coatColor, fp, _StabbyCoatA[1], _StabbyCoatB[1], cb), cw.y);
         if (cw.z > 0.02) TmAdd(k, TmSand(wp, n, v, coatColor, fp, shore, hw, _StabbyCoatA[2], _StabbyCoatB[2], cb), cw.z);
@@ -1091,13 +1094,14 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         k.albedo += lerp(coatColor, grassColor, cw.x) * (1 - kept);
         float can = smoothstep(0.08, 0.35, fo.r + fo.g) * cw.x;
         k.albedo = lerp(k.albedo, dot(k.albedo, float3(0.2126, 0.7152, 0.0722)) * float3(1.25, 0.95, 0.68) * 0.67, 0.15 * can);
-        float cov = TmLitter(k, wp, fo, fp, fl2.x);
+        float cov = 0;
+        [branch] if (!(pb & 8)) { cov = TmLitter(k, wp, fo, fp, fl2.x);
+        mr = TmMicro(wp.xz, fp) * dot(cw, float4(1, 1, 0.3, 0.5)); }
         lc = cov * up;
-        mr = TmMicro(wp.xz, fp) * dot(cw, float4(1, 1, 0.3, 0.5));
         k.albedo *= 1 + 0.1 * mr.x;
         k.grad += float3(mr.y, 0, mr.z);
         float bare = saturate(saturate(cw.y + cw.z) * (1 - cw.x) + can) * (1 - cov);
-        [branch] if (can * (1 - cov) > 0.01)
+        [branch] if (!(pb & 8) && can * (1 - cov) > 0.01)
         {
             float4 s1 = TmFleck(wp.xz, float2x2(1, 0.3, -0.3, 1), 9, fp, 43, 0.08, 0.2, 0.15 + 0.35 * can);
             float4 s2 = TmFleck(wp.xz, float2x2(1, -0.8, 0.8, 1), 15, fp, 47, 0.08, 0.18, 0.1 + 0.3 * can);
@@ -1105,7 +1109,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
             k.albedo = lerp(k.albedo, k.albedo * lerp(float3(0.62, 0.52, 0.42), float3(1.25, 1.08, 0.85), saturate(0.5 + 0.8 * (s1.x + s2.x))), 0.6 * sp);
             k.grad += (1 - cov) * 0.04 * float3(s1.y + s2.y, 0, s1.z + s2.z);
         }
-        [branch] if (bare > 0.01)
+        [branch] if (!(pb & 8) && bare > 0.01)
         {
             float4 g1 = TmFleck(wp.xz, float2x2(1, 0, 0, 1), 41, fp, 23, 0.12, 0.32, 1);
             float4 g2 = TmFleck(wp.xz, float2x2(1, 0.5, -0.5, 1), 13, fp, 31, 0.15, 0.38, 0.55);
@@ -1126,7 +1130,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         o.grad += 0.55 * scr * ew * e.grad;
     }
     float wet = 0;
-    [branch] if (hw < 4.8)
+    [branch] if (!(pb & 16) && hw < 4.8)
     {
         float2 wd = TmWet(wp, hw, fp);
         wet = wd.x;
