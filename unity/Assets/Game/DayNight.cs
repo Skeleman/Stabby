@@ -85,6 +85,7 @@ namespace Stabby.Game
                 sheetDrift[k] = new Vector4(along, churn, sheet != null ? sheet.FogBandM : 0, 0);
             }
             Shader.SetGlobalVectorArray(SheetDriftId, sheetDrift);
+            if (SystemAPI.TryGetSingleton<Ground>(out var ground)) CloudMap.SetGround(ground);
             if (light == null)
             {
                 light = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);

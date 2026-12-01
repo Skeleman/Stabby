@@ -11,6 +11,10 @@ float4 _StabbyDetail;
 #endif
 TEXTURE2D(_StabbyCloudMap);
 SAMPLER(sampler_StabbyCloudMap);
+TEXTURE2D(_StabbySkyLayers);
+SAMPLER(sampler_StabbySkyLayers);
+float4x4 _StabbySkyLayersVP;
+float _StabbySkyLayersOn;
 
 float CloudHash(int2 q, uint mask)
 {
@@ -304,15 +308,25 @@ float3 StabbySkyLayers(float3 d, float3 c, float2 px)
     return c * st.a + st.rgb;
 }
 
+float StabbyDeckSide(float side, float3 p, float deckY, float band, float base, float warp, float hole, float fine)
+{
+    float rel = side * (p.y - deckY) / band;
+    float2 w = p.xz / (band * 0.8);
+    float rag = CloudNoise(w, 255u) - 0.5 + (CloudNoise(float2(w.x * 2.9 + rel * 1.3, w.y * 2.9) + float2(warp, base) * 4, 255u) - 0.5) * 0.5 * fine;
+    float h = rel - side * (base - 0.5) - rag * 0.9;
+    float wisp = lerp(1, CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u), 0.6 * fine * (1 - saturate(h * 5)));
+    return smoothstep(-1.4, 0.2, h) * wisp * lerp(hole, 1, smoothstep(0, 0.2, h));
+}
+
 float4 StabbyDeck(float3 p)
 {
     float4 shape = _StabbySheetShape[1];
     float cover = _StabbySheetCover.z, band = _StabbySheetDrift[1].z;
-    if (_StabbyCloudsOff > 0 || cover <= 0 || band <= 0 || shape.x <= 0) return 0;
+    if (_StabbyCloudsOff > 0 || _StabbySkyLayersOn <= 0 || cover <= 0 || band <= 0 || shape.x <= 0) return 0;
     float3 cam = _WorldSpaceCameraPos;
-    float side = cam.y < shape.x ? 1 : -1;
-    float rel = side * (p.y - shape.x) / band;
-    if (rel < -2.5) return 0;
+    float below = smoothstep(-band, band, shape.x - cam.y);
+    float inside = 1 - smoothstep(0.5, 1.5, abs(cam.y - shape.x) / band);
+    if (inside <= 0 && ((below >= 1 && p.y < shape.x - 2.5 * band) || (below <= 0 && p.y > shape.x + 2.5 * band))) return 0;
     float dy = p.y - cam.y;
     float t = abs(dy) > 1e-3 ? saturate((shape.x - cam.y) / dy) : 1;
     float dist = distance(p, cam);
@@ -323,15 +337,19 @@ float4 StabbyDeck(float3 p)
     float base = CloudBase(s + float2(warp, -warp) * 0.8, 2);
     float n = StratusNoise(s, warp, base, px / (shape.y * max(dist * t, 1)));
     float dens = saturate((n - lerp(0.75, 0.3, cover)) * 2.5);
-    float2 w = p.xz / (band * 0.8);
     float fine = smoothstep(3, 12, band * 0.27 * ppm);
-    float rag = CloudNoise(w, 255u) - 0.5 + (CloudNoise(float2(w.x * 2.9 + rel * 1.3, w.y * 2.9) + float2(warp, base) * 4, 255u) - 0.5) * 0.5 * fine;
-    float h = rel - side * (base - 0.5) - rag * 0.9;
-    float wisp = lerp(1, CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u), 0.6 * fine * (1 - saturate(h * 5)));
-    float amount = smoothstep(-1.4, 0.2, h) * wisp * saturate(cover * 1.4) * lerp(lerp(0.4, 1, saturate(dens * _StabbySheetCover.w)), 1, smoothstep(0, 0.2, h)) * (1 - exp(-dist / (band * 2)));
+    float hole = lerp(0.4, 1, saturate(dens * _StabbySheetCover.w));
+    float amount = 1;
+    if (inside < 1)
+    {
+        amount = below > 0 ? StabbyDeckSide(1, p, shape.x, band, base, warp, hole, fine) : 0;
+        if (below < 1) amount = lerp(StabbyDeckSide(-1, p, shape.x, band, base, warp, hole, fine), amount, below);
+        amount = lerp(amount, 1, inside);
+    }
+    amount *= saturate(cover * 1.4) * (1 - exp(-dist / (band * 2)));
     if (amount <= 0) return 0;
-    float3 d = (p - cam) / max(dist, 1e-3);
-    return float4(StabbySkyLayers(d, StabbySkyColor(d), 0), amount);
+    float4 c = mul(_StabbySkyLayersVP, float4(p - cam, 1));
+    return float4(SAMPLE_TEXTURE2D_LOD(_StabbySkyLayers, sampler_StabbySkyLayers, c.xy / c.w * 0.5 + 0.5, 0).rgb, amount);
 }
 
 half3 StabbyDeckMix(half3 c, float3 positionWS, float sky)
