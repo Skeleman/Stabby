@@ -30,8 +30,8 @@ namespace Stabby.Game.Editor
                 }
                 else
                 {
-                    bool aimed = forest ? AimBiome(cam, "temperate-forest") : AimBiome(cam, "steppe") || AimBiome(cam, "shrubland");
-                    if (!aimed || !FoliageSubject(cam.transform.position, forest ? new[] { "fern" } : new[] { "wildflowers-yellow", "wildflowers-white", "wildflowers-violet" }, mid ? 12f : 3f, out target))
+                    bool aimed = forest ? (AimBiome(cam, "temperate-rain") && AimForest(cam, "temperate-rain", 1)) || (AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 1)) : AimBiome(cam, "steppe") || AimBiome(cam, "shrubland");
+                    if (!aimed || !FoliageSubject(cam.transform.position, forest ? new[] { "fern" } : new[] { "wildflowers-yellow", "wildflowers-white", "wildflowers-violet" }, mid ? 12f : 3f, forest, out target))
                     {
                         GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: no view";
                         lines.Add("0 0 0 0 0 1");
@@ -98,32 +98,38 @@ namespace Stabby.Game.Editor
             return null;
         }
 
-        static bool FoliageSubject(Vector3 home, string[] ids, float flatM, out Vector3 target)
+        static bool FoliageSubject(Vector3 home, string[] ids, float flatM, bool shaded, out Vector3 target)
         {
             target = default;
             var field = FoliageField(out float span);
             if (field == null) return false;
             var defs = new HashSet<int>(ids.Select(id => field.Library.Objects.FindIndex(o => o.Id == id)).Where(i => i >= 0));
+            var trees = new HashSet<int>(Enumerable.Range(0, field.Library.Objects.Count).Where(i => field.Library.Objects[i].Parts.Exists(p => p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer)));
             var near = new List<ObjectInstance>();
+            var shade = new List<ObjectInstance>();
             int n = field.ChunksAcross;
             for (int cz = 0; cz < n; cz++)
                 for (int cx = 0; cx < n; cx++)
                 {
                     if (Mathf.Abs((cx + 0.5f) * span - home.x) > span * 2.5f || Mathf.Abs((cz + 0.5f) * span - home.z) > span * 2.5f) continue;
-                    foreach (var o in field.Chunk(cx, cz)) if (defs.Contains(o.Def)) near.Add(o);
+                    foreach (var o in field.Chunk(cx, cz)) { if (defs.Contains(o.Def)) near.Add(o); else if (shaded && trees.Contains(o.Def)) shade.Add(o); }
                 }
             if (near.Count == 0) return false;
             var cells = new Dictionary<long, int>();
             long Cell(float x, float z) => ((long)Mathf.FloorToInt(x / 5f) << 32) ^ (uint)Mathf.FloorToInt(z / 5f);
             foreach (var o in near) { long c = Cell(o.X, o.Z); cells.TryGetValue(c, out int k); cells[c] = k + 1; }
             float best = float.MaxValue;
+            bool found = false;
             foreach (var o in near)
             {
+                int canopy = 0;
+                if (shaded) foreach (var t in shade) if ((t.X - o.X) * (t.X - o.X) + (t.Z - o.Z) * (t.Z - o.Z) < 144f) canopy++;
+                if (shaded && canopy < 3) continue;
                 if (Mathf.Abs(GroundHeight(o.X + flatM, o.Z) - GroundHeight(o.X - flatM, o.Z)) + Mathf.Abs(GroundHeight(o.X, o.Z + flatM) - GroundHeight(o.X, o.Z - flatM)) > 0.5f * flatM) continue;
-                float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude * 0.02f - Mathf.Min(cells[Cell(o.X, o.Z)], 30);
-                if (score < best) { best = score; target = new Vector3(o.X, o.Y + 0.3f, o.Z); }
+                float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude * 0.02f - Mathf.Min(cells[Cell(o.X, o.Z)], 30) - Mathf.Min(canopy, 8);
+                if (score < best) { best = score; found = true; target = new Vector3(o.X, o.Y + 0.3f, o.Z); }
             }
-            return true;
+            return found;
         }
 
         static string FoliageAround(Vector3 p, float radius)

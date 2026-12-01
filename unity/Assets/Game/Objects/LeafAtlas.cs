@@ -309,12 +309,12 @@ namespace Stabby.Game
                 float len = rng.Range(0.22f, 0.45f);
                 cv.Leaf(bx, 0f, lean, 1f, len, rng.Range(0.012f, 0.02f), 0.6f, 0.45f, 0, rng.Range(0.6f, 0.9f), Hue(ref rng), 0.4f);
             }
-            int stems = 7;
+            int stems = 9;
             var hx = new float[stems];
             var hy = new float[stems];
             for (int k = 0; k < stems; k++)
             {
-                float bx = 0.12f + 0.76f * (k + rng.Range(0.1f, 0.9f)) / stems, lean = (bx - 0.5f) * rng.Range(0.1f, 0.35f) + rng.Range(-0.05f, 0.05f), top = rng.Range(0.5f, 0.92f);
+                float bx = 0.12f + 0.76f * (k + rng.Range(0.1f, 0.9f)) / stems, lean = (bx - 0.5f) * rng.Range(0.1f, 0.35f) + rng.Range(-0.05f, 0.05f), top = rng.Range(0.62f, 0.95f);
                 cv.Leaf(bx, 0f, lean, 1f, top, 0.005f, 1f, 0.05f, 0, rng.Range(0.62f, 0.82f), Hue(ref rng), 0);
                 for (int l = 0; l < 2; l++)
                 {
@@ -331,7 +331,7 @@ namespace Stabby.Game
                 if (kind == 0)
                 {
                     int n = rng.Range(11, 15);
-                    float len = rng.Range(0.04f, 0.055f), turn = rng.NextFloat();
+                    float len = rng.Range(0.05f, 0.07f), turn = rng.NextFloat();
                     for (int p = 0; p < n; p++)
                     {
                         float a = 6.2831853f * (p + turn) / n, dx = (float)Math.Cos(a), dy = (float)Math.Sin(a) * 0.42f;
@@ -345,7 +345,7 @@ namespace Stabby.Game
                 {
                     for (int p = 0; p < 9; p++)
                     {
-                        float y = hy[k] - 0.012f * p, w = 0.018f * (1 - p / 12f);
+                        float y = hy[k] - 0.012f * p, w = 0.022f * (1 - p / 12f);
                         cv.Leaf(hx[k], y, -1f, 0.35f, w, w * 0.6f, 1f, 0.8f, 0, rng.Range(0.78f, 1.02f), 0.5f, 0);
                         cv.Leaf(hx[k], y - 0.004f, 1f, 0.35f, w, w * 0.6f, 1f, 0.8f, 0, rng.Range(0.78f, 1.02f), 0.5f, 0);
                     }
@@ -354,7 +354,7 @@ namespace Stabby.Game
                 {
                     for (int p = 0; p < 14; p++)
                     {
-                        float ox = rng.Range(-0.035f, 0.035f), oy = rng.Range(-0.012f, 0.014f) - ox * ox * 6f, r = rng.Range(0.008f, 0.012f);
+                        float ox = rng.Range(-0.042f, 0.042f), oy = rng.Range(-0.014f, 0.016f) - ox * ox * 5f, r = rng.Range(0.01f, 0.015f);
                         cv.Leaf(hx[k] + ox - r, hy[k] + oy, 1f, 0.1f, 2 * r, r * 0.9f, 1f, 0.9f, 0, rng.Range(0.8f, 1.05f) * (oy > 0 ? 1.05f : 0.88f), 0.5f, 0);
                     }
                 }
