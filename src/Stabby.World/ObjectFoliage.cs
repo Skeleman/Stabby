@@ -288,7 +288,7 @@ namespace Stabby.World
                     var tangent = (outward * (len * (0.12f + 1.76f * s)) + new V(0, len * (rise - 2f * (rise * 0.5f + droop) * s), 0)).Norm();
                     var n = (V.Cross(side, tangent).Norm() * 0.7f + outward * 0.2f + new V(0, 0.3f, 0)).Norm();
                     if (n.Y < 0) n = -n;
-                    float taper = (float)Math.Sqrt(Math.Min(1f, s / 0.14f + 0.12f)) * (float)Math.Pow(1f - 0.94f * s, 0.85f);
+                    float taper = (float)Math.Sqrt(Math.Min(1f, s / 0.14f + 0.12f)) * (float)FMath.Pow(1f - 0.94f * s, 0.85f);
                     float half = 0.5f * width * len * taper;
                     float under = tangent.Y < 0 ? 1f + 0.9f * tangent.Y : 1f;
                     float v = v0 + span * s, ao = (0.2f + 0.8f * (float)Math.Sqrt(s)) * under, bend = s * s, flutter = 0.1f + 0.9f * s;

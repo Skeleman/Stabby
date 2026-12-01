@@ -136,19 +136,19 @@
     {
       "id": "wildflowers-yellow", "name": "Yellow wildflowers", "kind": "undergrowth", "material": "petal-yellow", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 700, "slopeMax": 0.8, "sizeMinM": 0.3, "sizeMaxM": 0.65, "clusterCount": 14, "clusterRadiusM": 2.2, "patchM": 14, "patchCover": 0.3, "sink": 0.02, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 700, "slopeMax": 0.8, "sizeMinM": 0.3, "sizeMaxM": 0.65, "clusterCount": 14, "clusterRadiusM": 2.2, "patchM": 14, "patchCover": 0.3, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.2 }, { "biome": "alpine", "scale": 0.7 } ] }
     },
     {
       "id": "wildflowers-white", "name": "White wildflowers", "kind": "undergrowth", "material": "petal-white", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 600, "slopeMax": 0.8, "sizeMinM": 0.3, "sizeMaxM": 0.65, "clusterCount": 14, "clusterRadiusM": 2.2, "patchM": 11, "patchCover": 0.3, "sink": 0.02, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 600, "slopeMax": 0.8, "sizeMinM": 0.3, "sizeMaxM": 0.65, "clusterCount": 14, "clusterRadiusM": 2.2, "patchM": 11, "patchCover": 0.3, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.5 }, { "biome": "alpine", "scale": 0.7 } ] }
     },
     {
       "id": "wildflowers-violet", "name": "Violet wildflowers", "kind": "undergrowth", "material": "petal-violet", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 500, "slopeMax": 0.8, "sizeMinM": 0.3, "sizeMaxM": 0.65, "clusterCount": 14, "clusterRadiusM": 2.2, "patchM": 13, "patchCover": 0.3, "sink": 0.02, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 500, "slopeMax": 0.8, "sizeMinM": 0.3, "sizeMaxM": 0.65, "clusterCount": 14, "clusterRadiusM": 2.2, "patchM": 13, "patchCover": 0.3, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.3 }, { "biome": "alpine", "scale": 0.7 } ] }
     },
     {
