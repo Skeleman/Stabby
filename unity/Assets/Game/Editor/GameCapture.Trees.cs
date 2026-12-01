@@ -73,7 +73,10 @@ namespace Stabby.Game.Editor
                 if (def < 0 || b < 0) return false;
                 float best = float.MinValue;
                 int hx = (int)(home.x / span), hz = (int)(home.z / span);
-                for (int ring = 0; ring < across && best == float.MinValue; ring += 4)
+                int found = int.MaxValue;
+                for (int ring = 0; ring < across && ring <= Mathf.Min(found, across) + 16; ring += 4)
+                {
+                    if (best > float.MinValue && found == int.MaxValue) found = ring - 4;
                     for (int z = Mathf.Max(0, hz - ring - 3); z <= Mathf.Min(across - 1, hz + ring + 3); z++)
                         for (int x = Mathf.Max(0, hx - ring - 3); x <= Mathf.Min(across - 1, hx + ring + 3); x++)
                         {
@@ -84,13 +87,15 @@ namespace Stabby.Game.Editor
                                 if (o.Def != def) continue;
                                 int gx = Mathf.Clamp((int)(o.X / cm), 0, n - 1), gz = Mathf.Clamp((int)(o.Z / cm), 0, n - 1);
                                 if (map.Biome[gz * n + gx] != b) continue;
+                                if (ground.HeightAt(o.X, o.Z) < 12f) continue;
                                 int c = 0;
                                 foreach (var p in here) if (p.Def == def && new Vector2(p.X - o.X, p.Z - o.Z).sqrMagnitude < 1600f) c++;
                                 float hxs = ground.HeightAt(o.X + 8, o.Z) - ground.HeightAt(o.X - 8, o.Z), hzs = ground.HeightAt(o.X, o.Z + 8) - ground.HeightAt(o.X, o.Z - 8);
-                                float s = c - 1.5f * Mathf.Sqrt(hxs * hxs + hzs * hzs) - 0.0005f * new Vector2(o.X - home.x, o.Z - home.z).magnitude;
+                                float s = 2f * c - 1.5f * Mathf.Sqrt(hxs * hxs + hzs * hzs) - 0.0005f * new Vector2(o.X - home.x, o.Z - home.z).magnitude;
                                 if (s > best) { best = s; pick = o; count = c; }
                             }
                         }
+                }
                 return best > float.MinValue;
             }
             cam.fieldOfView = 60f;
@@ -141,7 +146,8 @@ namespace Stabby.Game.Editor
                 poses["trees-beech-floor"] = (fe, look);
                 notes.Add($"beech floor: {why2}");
             }
-            if (Stand(fir, "temperate-rain", out var fs, out int fc))
+            bool haveFir = Stand(fir, "temperate-rain", out var fs, out int fc);
+            if (haveFir)
             {
                 poses["trees-fir-up"] = Frame(fs, 0.85f * Top(fs), 1.7f, 0.5f, out var why);
                 notes.Add($"fir stand {fc} within 40 m (temperate-rain): {why}");
@@ -151,11 +157,11 @@ namespace Stabby.Game.Editor
                 poses["trees-boreal-fir"] = Frame(bf, 1.8f * Top(bf), 4f, 0.4f, out var why);
                 notes.Add($"boreal fir stand {bfc} within 40 m: {why}");
             }
-            if (haveBeech)
+            if (haveFir)
             {
-                var c = new Vector3(bs.X, ground.HeightAt(bs.X, bs.Z), bs.Z);
-                var (e, _) = Frame(bs, 420f, 0f, 0f, out _);
-                e.y = Mathf.Max(ground.HeightAt(e.x, e.z), c.y) + 60f;
+                var c = new Vector3(fs.X, ground.HeightAt(fs.X, fs.Z), fs.Z);
+                var (e, _) = Frame(fs, 420f, 140f, 0f, out _);
+                e.y = Mathf.Max(ground.HeightAt(e.x, e.z), c.y) + 140f;
                 poses["trees-far"] = (e, c + Vector3.up * 10f);
             }
             foreach (var kv in given) poses[kv.Key] = kv.Value;
