@@ -596,7 +596,6 @@ namespace Stabby.Game
             foliageMaterial.SetTexture("_ImpA", impA);
             foliageMaterial.SetTexture("_ImpB", impB);
             foliageMaterial.SetVector("_ImpGrid", new Vector4(cols, fill, ImpGrid, 0));
-            Debug.Log($"Stabby impostors: {meshSet.SlotCount} slots, {size} px atlas, {cell} px cells");
         }
 
         static RenderTexture Target(int size, string name)
