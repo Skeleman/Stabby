@@ -307,6 +307,7 @@ namespace Stabby.World
         public float Footprint(int def) => footprint[def];
         public float SpawnReach(int def) => spawnReach[def];
         public float FineReach => fineReach;
+        public int FineSubs => fineSubs;
         public bool Fine(int def) => fine[def];
         public float ChunkMeters => WorldChunks.Size * cm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
