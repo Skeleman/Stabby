@@ -40,6 +40,7 @@ namespace Stabby.Game.Editor
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog-clear"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog clear"));
+            lines.Add(BenchClouds(cam, "deckfog clear", 3840, 2160));
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
@@ -99,7 +100,7 @@ namespace Stabby.Game.Editor
             float band = Shader.GetGlobalVectorArray("_StabbySheetDrift") is { Length: > 1 } drift && drift[1].z > 0 ? drift[1].z : 120f;
             float eyeY = deck + level * (1.5f * band + 60f);
             float r = level > 0 ? 0f : SlopeAt(level < 0 ? deck - 0.5f * band : deck - 20f);
-            float re = level > 0 ? 110f : Mathf.Max(r + 100f, SlopeAt(eyeY - 10f));
+            float re = level > 0 ? 450f : Mathf.Max(r + 100f, SlopeAt(eyeY - 10f));
             var target = new Vector3(deckPeak.x + deckAway.x * r, level > 0 ? deckPeak.y : level < 0 ? deck : deck - 10f, deckPeak.z + deckAway.z * r);
             var eye = new Vector3(deckPeak.x + deckAway.x * re, eyeY, deckPeak.z + deckAway.z * re);
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
