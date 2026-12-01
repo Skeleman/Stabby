@@ -153,7 +153,7 @@ phase_unity() {
 touch out/check/busy
 { phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 read -r n256 n512 <<< "${STABBY_SEEDS:-6 2}"
-dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*//p' tests/Stabby.World.Tests/TestWorlds.cs)
+dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
 sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
 wait $ph $sp
 fail=0
