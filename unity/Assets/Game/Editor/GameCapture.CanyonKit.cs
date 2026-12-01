@@ -9,7 +9,7 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const int CanyonKitRing = 6;
-        const float CanyonKitHour = 10f, CanyonKitMoon = 0.5f, CanyonKitRunM = 60f;
+        const float CanyonKitHour = 12f, CanyonKitMoon = 0.5f, CanyonKitRunM = 60f;
         static readonly float[] CanyonKitBackM = { 14f, 70f, 640f }, CanyonKitUpM = { 3f, 18f, 120f };
         static readonly float[] CanyonKitYaws = { 0f, -25f, 25f, -50f, 50f };
         static readonly string[] CanyonKitNames = { "canyonkit-wall", "canyonkit-mid", "canyonkit-far" };
@@ -98,6 +98,8 @@ namespace Stabby.Game.Editor
             out2.Normalize();
             var centre = new Vector3(s.X, s.Y, s.Z);
             cam.fieldOfView = 60f;
+            PrecipSystem.PinnedPrecip = 0f;
+            PrecipSystem.PinnedCover = 0f;
             for (var w = ShowHour(CanyonKitHour, CanyonKitMoon); w.MoveNext();) yield return null;
             int near = all.Count(o => new Vector2(o.X - s.X, o.Z - s.Z).sqrMagnitude < CanyonKitBackM[1] * CanyonKitBackM[1]);
             GameStatus.Lines["~canyonkit"] = $"canyonkit: {all.Count} slabs in {2 * CanyonKitRing + 1}^2 chunks, {near} within {CanyonKitBackM[1]:F0} m of shown {s.X:F0},{s.Y:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, GV {WorldConfig.GeneratorVersion}";
@@ -110,6 +112,8 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, CanyonKitNames[k]);
             }
+            PrecipSystem.PinnedPrecip = null;
+            PrecipSystem.PinnedCover = null;
         }
     }
 }

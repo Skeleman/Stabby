@@ -229,7 +229,7 @@ namespace Stabby.World
                     sum += gap;
                 }
             float shift = Math.Max(0, worst - CliffSeat * CliffGapShare * ObjectMeshes.CliffBury * thick);
-            if (sum / 9 - shift < -CliffSinkMax * thick || least - shift < -CliffSinkMax * thick || shift / ny > CliffDropMax * o.Size) return false;
+            if (sum / 9 - shift < -CliffSinkMax * thick || least - shift < -CliffSinkMax * thick || shift / ny > CliffDropMax * o.Size || o.Y - shift / ny < GroundAt(detail, cm, o.X, o.Z) - o.Size) return false;
             o.Y -= shift / ny;
             return true;
         }
