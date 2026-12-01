@@ -18,7 +18,7 @@ t_wait=$SECONDS; told=0
 procs() {
   STABBY_ROOT="$(cygpath -w "$2")" STABBY_ARG="$3" powershell -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null | tr -d '\r'
 }
-ps_ours='function Ours($p, $re) { $p -and $p.Name -match $re -and $p.CommandLine -and $p.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower()) }
+ps_ours='function Ours($p, $re) { $p -and $p.Name -match $re -and $p.CommandLine -and $p.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\") }
 $re = "^(Stabby\.Cli|testhost|dotnet|Unity)\.exe$"'
 ps_reap="$ps_ours"'
 foreach ($l in Get-Content $env:STABBY_ARG) { $id, $name = $l -split " "
@@ -35,10 +35,10 @@ reap() {
   return 0
 }
 record() {
-  local me; me=$(cat /proc/$$/winpid)
+  local me sl=""; me=$(cat /proc/$$/winpid); trap 'kill $sl 2> /dev/null; exit 0' TERM
   while [ -d "$lock" ] && kill -0 $$ 2> /dev/null; do
     procs "$ps_record" "$ROOT" "$me" | cat - "$lock/pids" 2> /dev/null | grep . | sort -u > "$lock/pids.new" && mv "$lock/pids.new" "$lock/pids" 2> /dev/null
-    sleep 15
+    sleep 15 & sl=$!; wait $sl
   done
 }
 until mkdir "$lock" 2> /dev/null; do
@@ -151,11 +151,11 @@ phase_unity() {
   echo $rc > out/check/unity.rc
 }
 touch out/check/busy
-{ phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } &
+{ phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 read -r n256 n512 <<< "${STABBY_SEEDS:-6 2}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*//p' tests/Stabby.World.Tests/TestWorlds.cs)
-[ $gen = 1 ] && { phase_sweep $n256 256 & phase_sweep $n512 512 & }
-wait
+sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
+wait $ph $sp
 fail=0
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
