@@ -261,7 +261,8 @@
                 "shadows": { "enum": ["", "on", "off"] },
                 "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "leafMaterial": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                "ends": { "enum": ["auto", "torn", "sawn", "rooted", "snapped", "worn"] }
+                "ends": { "enum": ["auto", "torn", "sawn", "rooted", "snapped", "worn"] },
+                "form": { "enum": ["auto", "canopy", "tall"] }
               }
             }
           },
@@ -276,8 +277,8 @@
               "slopeMax": { "type": "number", "exclusiveMinimum": 0 },
               "hardnessMin": { "type": "number", "minimum": 0, "maximum": 1 },
               "hardnessMax": { "type": "number", "minimum": 0, "maximum": 1 },
-              "sizeMinM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
-              "sizeMaxM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
+              "sizeMinM": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
+              "sizeMaxM": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
               "clusterCount": { "type": "integer", "minimum": 1, "maximum": 32 },
               "clusterRadiusM": { "type": "number", "minimum": 0, "maximum": 30 },
               "sink": { "type": "number", "minimum": 0, "maximum": 0.9 },

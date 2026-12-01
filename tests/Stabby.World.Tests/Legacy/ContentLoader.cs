@@ -581,6 +581,7 @@ public static class ContentLoader
         public string? Material { get; set; }
         public string? LeafMaterial { get; set; }
         public string Ends { get; set; } = "auto";
+        public string Form { get; set; } = "auto";
     }
 
     sealed class PlacementEntry
@@ -674,6 +675,7 @@ public static class ContentLoader
                     HasLeafColor = p.LeafMaterial != null, LeafColor = p.LeafMaterial != null ? Mat(p.LeafMaterial) : 0, Trim = trim,
                 };
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, p.Ends);
+                part.Form = Array.IndexOf(ObjectPart.FormNames, p.Form);
                 if (part.Ends < 0) errors.Add(o.Id + ": part " + p.Id + " has unknown ends \"" + p.Ends + "\"");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(o.Id + ": part " + p.Id + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (p.Offset is { Length: 3 }) { part.OffsetX = p.Offset[0]; part.OffsetY = p.Offset[1]; part.OffsetZ = p.Offset[2]; }

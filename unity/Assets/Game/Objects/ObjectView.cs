@@ -54,7 +54,7 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class ObjectViewSystem : SystemBase
     {
-        public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, Frames = 8, Cell = 64;
+        public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
         const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
@@ -507,8 +507,8 @@ namespace Stabby.Game
             for (int v = 0; v < l0.VertexCount; v++) { var p = Position(src, l0.Vertex + v * f0); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
             var c = (lo + hi) * 0.5f;
             float r = 0;
-            for (int v = 0; v < l0.VertexCount; v++) { var p = Position(src, l0.Vertex + v * f0); r = Mathf.Max(r, new Vector2(p.x - c.x, p.z - c.z).magnitude); }
-            float s = Mathf.Max(2f * r, hi.y - lo.y) * 1.02f;
+            for (int v = 0; v < l0.VertexCount; v++) r = Mathf.Max(r, (Position(src, l0.Vertex + v * f0) - c).magnitude);
+            float s = 2f * r * 1.02f;
             int slot = set.SlotCount++;
             set.Slots[k] = slot;
             var center = new Vector4(c.x, c.y, c.z, s);
@@ -566,27 +566,25 @@ namespace Stabby.Game
 
         void Bake(CommandBuffer cmd)
         {
-            int size = Cell;
-            while ((size / Cell) * (size / Cell) < meshSet.SlotCount * Frames) size *= 2;
-            int cols = size / Cell;
-            float fill = (Cell - 4f) / Cell;
+            int frames = ImpGrid * ImpGrid, cols = (int)math.ceil(math.sqrt(meshSet.SlotCount * frames));
+            int cell = math.min(ImpCell, ImpAtlas / cols), size = cols * cell;
+            float fill = (cell - 4f) / cell;
             impA = Target(size, "Stabby impostor albedo");
             impB = Target(size, "Stabby impostor normal");
             var depth = new RenderTexture(size, size, 24, RenderTextureFormat.Depth) { name = "Stabby impostor depth" };
             depth.Create();
             cmd.SetRenderTarget(new RenderTargetIdentifier[] { impA, impB }, depth.depthBuffer);
             cmd.ClearRenderTarget(true, true, Color.clear);
-            cmd.SetGlobalVector("_StabbyBakeGrid", new Vector4(cols, fill, 0, 0));
+            cmd.SetGlobalVector("_StabbyBakeGrid", new Vector4(cols, fill, ImpGrid, 0));
             int pass = foliageMaterial.FindPass("Bake");
             for (int k = 0; k < meshSet.Slots.Length; k++)
             {
                 if (meshSet.Slots[k] < 0) continue;
                 cmd.SetGlobalVector("_StabbyBakeCenter", meshSet.Centers[k]);
-                for (int f = 0; f < Frames; f++)
+                for (int f = 0; f < frames; f++)
                 {
-                    float a = f * 2f * Mathf.PI / Frames;
-                    int cell = meshSet.Slots[k] * Frames + f;
-                    cmd.SetGlobalVector("_StabbyBakeFrame", new Vector4(Mathf.Sin(a), Mathf.Cos(a), cell % cols, cell / cols));
+                    int at = meshSet.Slots[k] * frames + f;
+                    cmd.SetGlobalVector("_StabbyBakeFrame", new Vector4(f % ImpGrid, f / ImpGrid, at % cols, at / cols));
                     cmd.DrawMesh(meshes[k * Stride], Matrix4x4.identity, foliageMaterial, 0, pass);
                 }
             }
@@ -597,7 +595,7 @@ namespace Stabby.Game
             UnityEngine.Object.Destroy(depth);
             foliageMaterial.SetTexture("_ImpA", impA);
             foliageMaterial.SetTexture("_ImpB", impB);
-            foliageMaterial.SetVector("_ImpGrid", new Vector4(cols, fill, Frames, 0));
+            foliageMaterial.SetVector("_ImpGrid", new Vector4(cols, fill, ImpGrid, 0));
         }
 
         static RenderTexture Target(int size, string name)
