@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -26,6 +27,17 @@ namespace Stabby.World
             if (pools.Count != b.Length / ObjectField.OasisStride) return $"{pools.Count} oasis pools hold water but {b.Length / ObjectField.OasisStride} oases were placed";
             int across = field.ChunksAcross;
             float span = field.ChunkMeters;
+            var wanted = new SortedSet<int>();
+            for (int k = 0; k < b.Length; k += ObjectField.OasisStride)
+            {
+                float reach = ObjectField.OasisMargin(ObjectField.OasisReach(b[k + 2], b[k + 3], b[k + 5] + ObjectField.OasisHeadM)) + 4f;
+                int x0 = Math.Max(0, (int)((b[k] - reach) / span)), x1 = Math.Min(across - 1, (int)((b[k] + reach) / span));
+                int z0 = Math.Max(0, (int)((b[k + 1] - reach) / span)), z1 = Math.Min(across - 1, (int)((b[k + 1] + reach) / span));
+                for (int cz = z0; cz <= z1; cz++)
+                    for (int cx = x0; cx <= x1; cx++) wanted.Add(cz * across + cx);
+            }
+            var chunks = new List<int>(wanted);
+            Parallel.For(0, chunks.Count, k => field.Chunk(chunks[k] % across, chunks[k] / across));
             for (int k = 0; k < b.Length; k += ObjectField.OasisStride)
             {
                 float x = b[k], z = b[k + 1], r = b[k + 2], level = b[k + 3];

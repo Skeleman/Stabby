@@ -1081,7 +1081,7 @@ namespace Stabby.World
             }
             if (fed && clock.Start("creatures"))
             {
-                var pooled = w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
+                var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
             }
             if (clock.Start("surface"))
