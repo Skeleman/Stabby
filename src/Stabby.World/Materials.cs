@@ -185,14 +185,15 @@ namespace Stabby.World
             if (objects == null || w.Biome == null || biomes == 0) return px;
             var trees = new List<ObjectDef>();
             var leaf = new List<bool>();
+            var crown = new List<float>();
             foreach (var d in objects.Objects)
                 foreach (var p in d.Parts)
-                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); break; }
+                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(ObjectPart.FormSpread[p.Form]); break; }
             var reach = new float[trees.Count * biomes];
             for (int t = 0; t < trees.Count; t++)
             {
                 var pl = trees[t].Placement;
-                float a = pl.SizeMinM, b = pl.SizeMaxM, spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
+                float a = pl.SizeMinM * crown[t], b = pl.SizeMaxM * crown[t], spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
                 for (int k = 0; k < biomes; k++)
                 {
                     if (pl.Biomes.Count > 0 && !pl.Biomes.Contains(w.BiomeIds[k])) continue;

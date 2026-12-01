@@ -118,7 +118,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(xa), 0);
         float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z);
         float2 wd = hw < 4.8 ? TmWet(lp, hw, max(d * _Eye.w, 1e-4)) : 0;
-        float gw = cw.x * (1 - m) * up * (1 - TmFloorCover(xa - orgO.xz, fo, max(d * _Eye.w, 1e-4)).y) * (1 - 0.85 * smoothstep(0.45, 1, wd.x));
+        float gw = cw.x * (1 - m) * up * (1 - TmFloorCover(xa - orgO.xz, fo, max(d * _Eye.w, 1e-4)).y * saturate(0.55 + 0.4 * jn)) * (1 - 0.85 * smoothstep(0.45, 1, wd.x));
         float2 ck = ContactAt(xa);
         float lush = ck.y * saturate(0.75 + 0.5 * jn), bare = smoothstep(0.35, 0.95, ck.x);
         gw = lerp(gw, max(gw, 0.95 * up), lush);

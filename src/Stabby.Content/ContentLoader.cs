@@ -745,6 +745,9 @@ namespace Stabby.Content
                 string ends = p.String("ends", "auto");
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, ends);
                 if (part.Ends < 0) errors.Add(id + ": part " + pid + " has unknown ends \"" + ends + "\"");
+                string form = p.String("form", "auto");
+                part.Form = Array.IndexOf(ObjectPart.FormNames, form);
+                if (part.Form < 0 || part.Form > 0 && part.Shape != ObjectPart.Broadleaf && part.Shape != ObjectPart.Conifer) errors.Add(id + ": part " + pid + " has unknown form \"" + form + "\" for its shape");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(id + ": part " + pid + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (offset != null && offset.Length == 3) { part.OffsetX = offset[0]; part.OffsetY = offset[1]; part.OffsetZ = offset[2]; }
                 if (scale != null && scale.Length == 3) { part.ScaleX = scale[0]; part.ScaleY = scale[1]; part.ScaleZ = scale[2]; }

@@ -10,7 +10,7 @@
   "kinds": [
     { "id": "static", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
-    { "id": "animated", "lods": 3, "lodPixels": [108, 32.4], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 16.2, "animated": true, "solid": false },
+    { "id": "animated", "lods": 3, "lodPixels": [108, 48], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
     { "id": "undergrowth", "lods": 3, "lodPixels": [108, 32.4], "fadePixels": 16.2, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
     { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
   ],
@@ -186,6 +186,12 @@
         "biomeDensity": [ { "biome": "temperate-rain", "scale": 0.15 }, { "biome": "wetland", "scale": 0.25 }, { "biome": "savanna", "scale": 0.08 } ] }
     },
     {
+      "id": "beech", "name": "Beech", "kind": "animated", "material": "beech-bark", "variants": 8,
+      "parts": [ { "id": "body", "shape": "broadleaf", "form": "canopy", "solid": "on", "leafMaterial": "beech-leaf" } ],
+      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 12, "slopeMax": 0.45, "sizeMinM": 20, "sizeMaxM": 32, "clusterCount": 3, "clusterRadiusM": 22, "sink": 0.02,
+        "biomeDensity": [ { "biome": "temperate-rain", "scale": 0.3 } ] }
+    },
+    {
       "id": "rainforest-tree", "name": "Rainforest tree", "kind": "animated", "material": "pale-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "broadleaf", "solid": "on", "scale": [1.15, 1, 1.15], "leafMaterial": "rainforest-leaf" } ],
       "placement": { "biomes": ["tropical-forest", "mangrove"], "perHectare": 70, "slopeMax": 0.7, "sizeMinM": 10, "sizeMaxM": 20, "clusterCount": 3, "clusterRadiusM": 10, "sink": 0.02,
@@ -196,6 +202,12 @@
       "parts": [ { "id": "body", "shape": "conifer", "solid": "on", "leafMaterial": "spruce-needle" } ],
       "placement": { "biomes": ["boreal", "temperate-rain", "temperate-forest", "alpine"], "perHectare": 80, "slopeMax": 0.8, "sizeMinM": 6, "sizeMaxM": 19, "clusterCount": 5, "clusterRadiusM": 8, "sink": 0.02,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.05 }, { "biome": "alpine", "scale": 0.08 } ] }
+    },
+    {
+      "id": "fir", "name": "Douglas fir", "kind": "animated", "material": "fir-bark", "variants": 8,
+      "parts": [ { "id": "body", "shape": "conifer", "form": "tall", "solid": "on", "leafMaterial": "fir-needle" } ],
+      "placement": { "biomes": ["temperate-rain", "boreal"], "perHectare": 14, "slopeMax": 0.6, "sizeMinM": 25, "sizeMaxM": 35, "clusterCount": 4, "clusterRadiusM": 16, "sink": 0.02,
+        "biomeDensity": [ { "biome": "boreal", "scale": 0.5 } ] }
     },
     {
       "id": "dry-stone-wall", "name": "Dry-stone wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
