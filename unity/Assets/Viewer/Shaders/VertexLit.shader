@@ -25,7 +25,7 @@ Shader "Stabby/VertexLit"
 
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
             float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
-            float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff;
+            float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff, _StabbyTerrainOff;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
             TEXTURE2D(_StabbySlope);
@@ -56,7 +56,7 @@ Shader "Stabby/VertexLit"
                 float lift = ((uint)i.stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
                 float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), i.stitch);
                 VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, i.stitch.xyz, t));
-                o.positionCS = p.positionCS;
+                o.positionCS = _StabbyTerrainOff == 1 ? float4(0, 0, -2, 1) : p.positionCS;
                 o.normalWS = TransformObjectToWorldNormal(normalize(lerp(i.normalOS, i.stitchNormal.xyz, t)));
                 o.color = lerp(i.color, i.stitchColor, t);
                 float cv = i.strata.z;
@@ -79,6 +79,7 @@ Shader "Stabby/VertexLit"
 
             half4 frag(Varyings i) : SV_Target
             {
+                [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
                 float3 n = normalize(i.normalWS);
                 float3 color = i.color.rgb;
                 float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = min(i.color.a, 1), fw = fwidth(i.foot.x), foot = 0;
