@@ -103,7 +103,7 @@ Shader "Stabby/Water"
             static const float SsrStart = 0.3, SsrGrow = 1.8, SsrFres = 0.05, ChromaSplit = 0.25, CausticDepth = 2.5;
 
             float4 _StabbySwellSea, _StabbySwellLake;
-            float _StabbyWaterLookOff;
+            float _StabbyWaterLookOff, _StabbyWaterOff;
 
             float SwWave(float phase, float sharp, out float slope)
             {
@@ -558,7 +558,7 @@ Shader "Stabby/Water"
                 UNITY_BRANCH if (_StabbyWakeCount > 0 && i.color.a > 0.25 && i.fall.z > 0 && i.fall.w < 0.5)
                     wp.y += WakeAt(wp.xz, wp.y, StabbyTime, 1, i.fall.z, 0);
                 float4 cs = TransformWorldToHClip(wp);
-                o.positionCS = cs;
+                o.positionCS = _StabbyWaterOff > 0 ? float4(0, 0, -2, 1) : cs;
                 o.positionWS = wp;
                 o.color = i.color;
                 o.fog = ComputeFogFactor(cs.z);

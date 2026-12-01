@@ -41,7 +41,7 @@ Shader "Stabby/Foliage"
         #define _Imp UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Imp)
         #endif
 
-        float _StabbyFoliageOff;
+        float _StabbyFoliageOff, _StabbyImpostorOff;
         TEXTURE2D(_LeafAtlas);
         SAMPLER(sampler_LeafAtlas);
         TEXTURE2D(_ImpA);
@@ -222,7 +222,7 @@ Shader "Stabby/Foliage"
                 [branch] if (i.uv.w > 1.5) wp = ImpostorVertex(i, o.imp0, o.imp1, n);
                 else wp = FoliageWind(i, n);
                 o.positionWS = wp;
-                o.positionCS = _StabbyFoliageOff > 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
+                o.positionCS = _StabbyFoliageOff > 0 || (_StabbyImpostorOff > 0 && i.uv.w > 1.5) ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
                 o.normalWS = n;
                 o.origin = UNITY_MATRIX_M._m03_m13_m23;
                 o.fog = ComputeFogFactor(o.positionCS.z);
