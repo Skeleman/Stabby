@@ -74,21 +74,56 @@ Shader "Stabby/Foliage"
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
-        float3 ImpostorVertex(FoliageIn i, out float2 uv)
+        float3 ImpDir(float2 g, float n)
+        {
+            float2 o = g / (n - 1) * 2 - 1;
+            float2 h = float2(o.x + o.y, o.x - o.y) * 0.5;
+            return normalize(float3(h.x, 1 - abs(h.x) - abs(h.y), h.y));
+        }
+
+        void ImpBasis(float3 d, out float3 r, out float3 u)
+        {
+            r = cross(d, float3(0, 1, 0));
+            r = dot(r, r) > 1e-6 ? normalize(r) : float3(-1, 0, 0);
+            u = cross(r, d);
+        }
+
+        float2 ImpFrame(float3 p, float3 d, float2 g, float s, float n)
+        {
+            float3 dk = ImpDir(g, n), rk, uk;
+            ImpBasis(dk, rk, uk);
+            float3 q = p - d * dot(p, dk) / max(dot(d, dk), 0.05);
+            return float2(dot(q, rk), dot(q, uk)) * 2 / s;
+        }
+
+        float3 ImpostorVertex(FoliageIn i, out float4 xy01, out float4 xy2w, out float3 cells)
         {
             float3 c = i.wind.xyz;
             float s = i.wind.w;
-            float3 cam = TransformWorldToObject(_WorldSpaceCameraPos);
-            float2 dv = cam.xz - c.xz;
-            dv = dot(dv, dv) > 1e-6 ? normalize(dv) : float2(0, 1);
-            float frames = _ImpGrid.z;
-            float f = fmod(round(atan2(dv.x, dv.y) * frames / 6.2831853) + frames, frames);
-            float cell = i.uv.z * frames + f;
+            float n = _ImpGrid.z;
+            float3 d = TransformWorldToObject(_WorldSpaceCameraPos) - c;
+            d = dot(d, d) > 1e-6 ? normalize(d) : float3(0, 1, 0);
+            d.y = max(d.y, 0);
+            float3 e = d / (abs(d.x) + d.y + abs(d.z) + 1e-6);
+            float2 g = clamp((float2(e.x + e.z, e.x - e.z) * 0.5 + 0.5) * (n - 1), 0, n - 1);
+            float2 b = min(floor(g), n - 2), f = g - b;
+            bool lower = f.x + f.y < 1;
+            float2 g0 = lower ? b : b + 1, g1 = b + float2(1, 0), g2 = b + float2(0, 1);
+            float3 w = lower ? float3(1 - f.x - f.y, f.x, f.y) : float3(f.x + f.y - 1, 1 - f.y, 1 - f.x);
+            float3 vr = normalize(TransformWorldToObjectDir(UNITY_MATRIX_V[0].xyz)), vu = normalize(TransformWorldToObjectDir(UNITY_MATRIX_V[1].xyz));
+            float3 p = (vr * i.uv.x + vu * i.uv.y) * 0.5 * s;
+            xy01 = float4(ImpFrame(p, d, g0, s, n), ImpFrame(p, d, g1, s, n));
+            xy2w = float4(ImpFrame(p, d, g2, s, n), w.xy);
+            float base = i.uv.z * n * n;
+            cells = base + float3(g0.y * n + g0.x, g1.y * n + g1.x, g2.y * n + g2.x);
+            return TransformObjectToWorld(c + p);
+        }
+
+        float4 ImpUv(float cell, float2 xy)
+        {
             float cols = _ImpGrid.x;
             float2 at = float2(fmod(cell, cols), floor(cell / cols));
-            uv = (at + 0.5 + 0.5 * _ImpGrid.y * i.uv.xy) / cols;
-            float3 right = float3(-dv.y, 0, dv.x);
-            return TransformObjectToWorld(c + (right * i.uv.x + float3(0, i.uv.y, 0)) * 0.5 * s);
+            return float4((at + 0.5 + 0.5 * _ImpGrid.y * clamp(xy, -1, 1)) / cols, all(abs(xy) <= 1), 0);
         }
 
         float3 FoliageWind(FoliageIn i, out float3 normalWS)
@@ -168,6 +203,8 @@ Shader "Stabby/Foliage"
                 float4 uv : TEXCOORD2;
                 float fog : TEXCOORD3;
                 float3 origin : TEXCOORD4;
+                float4 imp0 : TEXCOORD5;
+                float4 imp1 : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -179,12 +216,9 @@ Shader "Stabby/Foliage"
                 float3 n = 0;
                 float3 wp;
                 o.uv = i.uv;
-                [branch] if (i.uv.w > 1.5)
-                {
-                    float2 uv;
-                    wp = ImpostorVertex(i, uv);
-                    o.uv.xy = uv;
-                }
+                o.imp0 = 0;
+                o.imp1 = 0;
+                [branch] if (i.uv.w > 1.5) wp = ImpostorVertex(i, o.imp0, o.imp1, n);
                 else wp = FoliageWind(i, n);
                 o.positionWS = wp;
                 o.positionCS = _StabbyFoliageOff > 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
@@ -218,9 +252,13 @@ Shader "Stabby/Foliage"
                 float above = max(wp.y - fade.z, 0);
                 [branch] if (imp)
                 {
-                    float4 a = SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, i.uv.xy);
+                    float3 cells = round(i.normalWS);
+                    float3 w = float3(i.imp1.zw, 1 - i.imp1.z - i.imp1.w);
+                    float4 u0 = ImpUv(cells.x, i.imp0.xy), u1 = ImpUv(cells.y, i.imp0.zw), u2 = ImpUv(cells.z, i.imp1.xy);
+                    w *= float3(u0.z, u1.z, u2.z);
+                    float4 a = w.x * SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, u0.xy) + w.y * SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, u1.xy) + w.z * SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, u2.xy);
                     clip(a.a - 0.4);
-                    float4 b = SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, i.uv.xy) / a.a;
+                    float4 b = (w.x * SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, u0.xy) + w.y * SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, u1.xy) + w.z * SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, u2.xy)) / a.a;
                     a.rgb /= a.a;
                     n = normalize(TransformObjectToWorldNormal(b.rgb * 2 - 1));
                     float shade = a.r * 1.5;
@@ -381,9 +419,9 @@ Shader "Stabby/Foliage"
                 Varyings o;
                 float s = _StabbyBakeCenter.w;
                 float3 q = i.positionOS.xyz - _StabbyBakeCenter.xyz;
-                float3 d = float3(_StabbyBakeFrame.x, 0, _StabbyBakeFrame.y);
-                float3 r = float3(-_StabbyBakeFrame.y, 0, _StabbyBakeFrame.x);
-                float2 xy = float2(dot(q, r), q.y) * 2 / s;
+                float3 d = ImpDir(_StabbyBakeFrame.xy, _StabbyBakeGrid.z), r, u;
+                ImpBasis(d, r, u);
+                float2 xy = float2(dot(q, r), dot(q, u)) * 2 / s;
                 float t = dot(q, d) / s;
                 float2 uv = (_StabbyBakeFrame.zw + 0.5 + 0.5 * _StabbyBakeGrid.y * clamp(xy, -1, 1)) / _StabbyBakeGrid.x;
                 float2 cs = uv * 2 - 1;
