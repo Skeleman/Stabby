@@ -33,13 +33,15 @@ namespace Stabby.Game.Editor
             lines.Add(BenchClouds(cam, "overcast"));
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
-            var deckEye = cam.transform.position;
-            for (var w = CrossView(cam, dir, lines, deckEye, -30f, "clouds-cross-below"); w.MoveNext();) yield return null;
-            for (var w = CrossView(cam, dir, lines, deckEye, 0f, "clouds-cross-mid"); w.MoveNext();) yield return null;
-            for (var w = CrossView(cam, dir, lines, deckEye, 30f, "clouds-cross-above"); w.MoveNext();) yield return null;
+            lines.Add(BenchClouds(cam, "deckfog overcast", 3840, 2160));
+            lines.Add(BenchDeckFog(cam, "deckfog overcast"));
+            for (var w = CrossView(cam, dir, lines, -1, "clouds-cross-below"); w.MoveNext();) yield return null;
+            for (var w = CrossView(cam, dir, lines, 0, "clouds-cross-mid"); w.MoveNext();) yield return null;
+            for (var w = CrossView(cam, dir, lines, 1, "clouds-cross-above"); w.MoveNext();) yield return null;
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog-clear"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog clear"));
+            lines.Add(BenchClouds(cam, "deckfog clear", 3840, 2160));
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
@@ -75,37 +77,80 @@ namespace Stabby.Game.Editor
             var eye = flank + away * 1500f;
             eye.y = Mathf.Max(GroundHeight(eye.x, eye.z) + 40f, deck - 300f);
             deckFlank = new Vector3(flank.x, deck, flank.z);
+            deckPeak = peak;
+            deckAway = away;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(new Vector3(flank.x, deck + 60f, flank.z) - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
             lines.Add($"{name}: peak {peak.x:F0},{peak.y:F0},{peak.z:F0}, flank {flank.x:F0},{flank.y:F0},{flank.z:F0}, eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
+            CloudMap.DeckFogOff = true;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, name + "-nofog");
+            CloudMap.DeckFogOff = false;
         }
 
-        static Vector3 deckFlank;
+        static Vector3 deckFlank, deckPeak, deckAway;
 
-        static System.Collections.IEnumerator CrossView(Camera cam, string dir, List<string> lines, Vector3 from, float offset, string name)
+        static float SlopeAt(float y)
         {
-            var away = new Vector3(from.x - deckFlank.x, 0, from.z - deckFlank.z).normalized;
-            var eye = deckFlank + away * 400f;
-            eye.y = deckFlank.y + offset;
-            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(deckFlank - eye));
+            for (float r = 0f; r <= 3000f; r += 5f)
+                if (GroundHeight(deckPeak.x + deckAway.x * r, deckPeak.z + deckAway.z * r) <= y) return r;
+            return 3000f;
+        }
+
+        static System.Collections.IEnumerator CrossView(Camera cam, string dir, List<string> lines, int level, string name)
+        {
+            float deck = deckFlank.y;
+            float band = Shader.GetGlobalVectorArray("_StabbySheetDrift") is { Length: > 1 } drift && drift[1].z > 0 ? drift[1].z : 120f;
+            float eyeY = deck + level * (1.5f * band + 60f);
+            float r = level > 0 ? 0f : SlopeAt(level < 0 ? deck - 0.5f * band : deck - 20f);
+            float re = level > 0 ? 450f : Mathf.Max(r + 100f, SlopeAt(eyeY - 10f));
+            var target = new Vector3(deckPeak.x + deckAway.x * r, level > 0 ? deckPeak.y : level < 0 ? deck : deck - 10f, deckPeak.z + deckAway.z * r);
+            var eye = new Vector3(deckPeak.x + deckAway.x * re, eyeY, deckPeak.z + deckAway.z * re);
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
             for (var w = Settle(60); w.MoveNext();) yield return null;
-            lines.Add($"{name}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}, ground {GroundHeight(eye.x, eye.z):F0}");
+            lines.Add($"{name}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}, ground {GroundHeight(eye.x, eye.z):F0}, target {target.x:F0},{target.y:F0},{target.z:F0}, slope {r:F0} m from peak, eye {re - r:F0} m out");
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
+            CloudMap.DeckFogOff = true;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, name + "-nofog");
+            CloudMap.DeckFogOff = false;
         }
 
-        static string BenchClouds(Camera cam, string label)
+        static string BenchDeckFog(Camera cam, string label)
+        {
+            const int pairs = 8;
+            var d = new double[pairs];
+            double on = 0, off = 0;
+            for (int k = 0; k < pairs; k++)
+            {
+                bool first = (k & 1) == 0;
+                CloudMap.DeckFogOff = !first;
+                double a = BenchAt(cam, 3840, 2160);
+                CloudMap.DeckFogOff = first;
+                double b = BenchAt(cam, 3840, 2160);
+                double fogOn = first ? a : b, fogOff = first ? b : a;
+                on += fogOn / pairs;
+                off += fogOff / pairs;
+                d[k] = fogOn - fogOff;
+            }
+            CloudMap.DeckFogOff = false;
+            System.Array.Sort(d);
+            return $"bench {label} deck fog 2160p (ms, off/on, {pairs} interleaved pairs): {off:F2}/{on:F2}, cost mean {on - off:F2}, median {(d[pairs / 2 - 1] + d[pairs / 2]) / 2:F2}, range {d[0]:F2}..{d[pairs - 1]:F2}";
+        }
+
+        static string BenchClouds(Camera cam, string label, int w = 1920, int h = 1080)
         {
             var ms = new double[2];
             for (int k = 0; k < 6; k++)
             {
                 Shader.SetGlobalFloat(CloudsOffId, (k & 1) == 0 ? 1 : 0);
-                ms[k & 1] += BenchAt(cam, 1920, 1080) / 3;
+                ms[k & 1] += BenchAt(cam, w, h) / 3;
             }
             Shader.SetGlobalFloat(CloudsOffId, 0);
-            return $"bench {label} clouds 1080p (ms, off/on): {ms[0]:F2}/{ms[1]:F2}, cost {ms[1] - ms[0]:F2}";
+            return $"bench {label} clouds {h}p (ms, off/on): {ms[0]:F2}/{ms[1]:F2}, cost {ms[1] - ms[0]:F2}";
         }
     }
 }
