@@ -33,6 +33,7 @@ namespace Stabby.Game.Editor
             lines.Add(BenchClouds(cam, "overcast"));
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
+            lines.Add(BenchClouds(cam, "deckfog overcast", 3840, 2160));
             var deckEye = cam.transform.position;
             for (var w = CrossView(cam, dir, lines, deckEye, -30f, "clouds-cross-below"); w.MoveNext();) yield return null;
             for (var w = CrossView(cam, dir, lines, deckEye, 0f, "clouds-cross-mid"); w.MoveNext();) yield return null;
@@ -96,16 +97,16 @@ namespace Stabby.Game.Editor
             Shot(cam, dir, name);
         }
 
-        static string BenchClouds(Camera cam, string label)
+        static string BenchClouds(Camera cam, string label, int w = 1920, int h = 1080)
         {
             var ms = new double[2];
             for (int k = 0; k < 6; k++)
             {
                 Shader.SetGlobalFloat(CloudsOffId, (k & 1) == 0 ? 1 : 0);
-                ms[k & 1] += BenchAt(cam, 1920, 1080) / 3;
+                ms[k & 1] += BenchAt(cam, w, h) / 3;
             }
             Shader.SetGlobalFloat(CloudsOffId, 0);
-            return $"bench {label} clouds 1080p (ms, off/on): {ms[0]:F2}/{ms[1]:F2}, cost {ms[1] - ms[0]:F2}";
+            return $"bench {label} clouds {h}p (ms, off/on): {ms[0]:F2}/{ms[1]:F2}, cost {ms[1] - ms[0]:F2}";
         }
     }
 }
