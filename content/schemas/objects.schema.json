@@ -125,7 +125,7 @@
         "required": ["id", "lods", "lodPixels", "fadePixels", "shadows", "shadowPixels", "shadowCascadePixels", "light", "wind", "animated", "solid"],
         "additionalProperties": false,
         "properties": {
-          "id": { "enum": ["static", "interactive", "animated", "structure"] },
+          "id": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "lods": { "type": "integer", "minimum": 1, "maximum": 4 },
           "lodPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
           "fadePixels": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1080 },
@@ -138,7 +138,8 @@
           "impostorPixels": { "type": "number", "minimum": 0, "maximum": 1080 },
           "flutterPixels": { "type": "number", "minimum": 0, "maximum": 1080 },
           "animated": { "type": "boolean" },
-          "solid": { "type": "boolean" }
+          "solid": { "type": "boolean" },
+          "fine": { "type": "boolean" }
         }
       }
     },
@@ -214,7 +215,7 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "name": { "type": "string" },
-          "kind": { "enum": ["static", "interactive", "animated", "structure"] },
+          "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "style": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "variants": { "type": "integer", "minimum": 1, "maximum": 16 },
@@ -282,6 +283,7 @@
               "clusterRadiusM": { "type": "number", "minimum": 0, "maximum": 30 },
               "patchM": { "type": "number", "minimum": 0, "maximum": 200 },
               "patchCover": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "rainMinMm": { "type": "number", "minimum": 0, "maximum": 4000 },
               "sink": { "type": "number", "minimum": 0, "maximum": 0.9 },
               "alignToSlope": { "type": "number", "minimum": 0, "maximum": 1 },
               "footRiseM": { "type": "number", "minimum": 0, "maximum": 100 },

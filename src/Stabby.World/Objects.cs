@@ -156,7 +156,10 @@ namespace Stabby.World
         readonly Dictionary<int, List<int>> caveLitCells;
         readonly float caveLitReach;
         readonly float[][] density;
-        readonly float[] footprint;
+        readonly float[] footprint, spawnReach;
+        readonly bool[] fine;
+        readonly float fineReach;
+        readonly PackedObjects[] fineChunks;
         readonly PartShapes shapes;
         readonly float[][] seats;
         readonly bool[] rooted;
@@ -184,6 +187,7 @@ namespace Stabby.World
             across = WorldChunks.Across(n);
             chunks = new PackedObjects[across * across];
             chunkGates = new object[across * across];
+            fineChunks = new PackedObjects[across * across];
             stream = Rng.Stream(w.Config.Seed, "objects").NextU64();
             footStream = Rng.Stream(w.Config.Seed, "objects-foot").NextU64();
             thinStream = Rng.Stream(w.Config.Seed, "objects-thin").NextU64();
@@ -209,6 +213,8 @@ namespace Stabby.World
             rooted = new bool[defs];
             density = new float[defs][];
             footprint = new float[defs];
+            spawnReach = new float[defs];
+            fine = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
             float maxR = 0;
@@ -224,6 +230,10 @@ namespace Stabby.World
                     density[d][b] = ok ? scale : 0f;
                 }
                 footprint[d] = def.FootprintRadius();
+                var kind = lib.KindOf(def);
+                spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
+                fine[d] = kind != null && kind.Fine;
+                if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 seats[d] = Seats(def);
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
@@ -282,6 +292,8 @@ namespace Stabby.World
             return Rng.Mix(h);
         }
 
+        const int AllParts = 0, CoarsePart = 1, FinePart = 2;
+
         int Cell(float m) => Math.Min(n - 1, (int)(m / cm + 0.5f));
 
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
@@ -291,6 +303,8 @@ namespace Stabby.World
         public ObjectLibrary Library => lib;
         public PartShapes Shapes => shapes;
         public float Footprint(int def) => footprint[def];
+        public float SpawnReach(int def) => spawnReach[def];
+        public float FineReach => fineReach;
         public float ChunkMeters => WorldChunks.Size * cm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
@@ -300,7 +314,14 @@ namespace Stabby.World
 
         public int ChunkComputes => chunkComputes;
 
-        public ObjectInstance[] Chunk(int cx, int cz) => Packed(cx, cz).ToArray();
+        public ObjectInstance[] Chunk(int cx, int cz)
+        {
+            var list = new List<ObjectInstance>();
+            PlaceInto(cx, cz, list);
+            return list.ToArray();
+        }
+
+        public ObjectInstance[] CoarseChunk(int cx, int cz) => Packed(cx, cz).ToArray();
 
         public ObjectInstance[] ChunkNearRoads(int cx, int cz)
         {
@@ -326,7 +347,9 @@ namespace Stabby.World
                 if (baked != null) s = new PackedObjects(c, baked);
                 else
                 {
-                    s = new PackedObjects(c, Place(cx, cz));
+                    var list = new List<ObjectInstance>();
+                    PlaceInto(cx, cz, false, list, null, part: CoarsePart);
+                    s = new PackedObjects(c, list.ToArray());
                     Interlocked.Increment(ref chunkComputes);
                 }
                 Volatile.Write(ref chunks[c], s);
@@ -346,7 +369,8 @@ namespace Stabby.World
         {
             var list = scratch ?? (scratch = new List<ObjectInstance>());
             list.Clear();
-            PlaceInto(cx, cz, solidOnly, list, null);
+            PlaceInto(cx, cz, solidOnly, list, null, part: CoarsePart);
+            PlaceInto(cx, cz, solidOnly, list, null, part: FinePart);
             return list.ToArray();
         }
 
@@ -362,6 +386,25 @@ namespace Stabby.World
         {
             list.Clear();
             Packed(cx, cz).AddTo(list);
+            if (fineReach > 0) FinePacked(cx, cz).AddTo(list);
+        }
+
+        public void PlaceInto(int cx, int cz, List<ObjectInstance> list, float minReach)
+        {
+            list.Clear();
+            Packed(cx, cz).AddTo(list);
+            if (fineReach > 0 && minReach <= fineReach) FinePacked(cx, cz).AddTo(list);
+        }
+
+        PackedObjects FinePacked(int cx, int cz)
+        {
+            int c = cz * across + cx;
+            var s = Volatile.Read(ref fineChunks[c]);
+            if (s != null) return s;
+            var list = new List<ObjectInstance>();
+            PlaceInto(cx, cz, false, list, null, part: FinePart);
+            s = new PackedObjects(c, list.ToArray());
+            return Interlocked.CompareExchange(ref fineChunks[c], s, null) ?? s;
         }
 
         public FeatureEdit[] Boulders()
@@ -374,7 +417,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false)
+        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = AllParts)
         {
             float span = WorldChunks.Size * cm;
             float x0 = cx * span, z0 = cz * span;
@@ -387,6 +430,7 @@ namespace Stabby.World
             for (int d = 0; d < lib.Objects.Count; d++)
             {
                 if (stageDef >= 0 && d != stageDef) continue;
+                if ((part == CoarsePart && fine[d]) || (part == FinePart && !fine[d])) continue;
                 int ordinal = 0;
                 var pl = lib.Objects[d].Placement;
                 if (sitesOnly && siteBox[d] == null) continue;
@@ -451,6 +495,7 @@ namespace Stabby.World
                         if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
                         if (Density(d, px, pz) < 1f && thin.NextFloat() >= Density(d, px, pz)) continue;
                         if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
+                        if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
                         float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                         if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
                         if (nearRoads && pl.ChainMax <= 1 && !OnRoad(px, pz, footprint[d] * size)) continue;

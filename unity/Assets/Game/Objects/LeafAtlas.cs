@@ -280,7 +280,7 @@ namespace Stabby.Game
 
         static void Frond(Canvas cv, ref Rng rng)
         {
-            int pairs = 17;
+            int pairs = 22;
             float bow = rng.Range(-0.03f, 0.03f);
             for (int k = 0; k < 12; k++)
             {
@@ -291,12 +291,12 @@ namespace Stabby.Game
             {
                 float s = 0.05f + 0.9f * p / (pairs - 1f);
                 float len = 0.44f * (float)Math.Pow(Math.Sin(Math.PI * Math.Pow(s, 0.75f)), 0.7f) * rng.Range(0.92f, 1.04f) + 0.02f;
-                float ang = 1.08f - 0.35f * s;
+                float ang = 1.22f - 0.4f * s;
                 float hue = 0.47f + 0.08f * s + rng.Range(-0.03f, 0.03f);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float y = s * 0.97f + (side > 0 ? 0.012f : 0f), x = 0.5f + bow * 4f * s * (1 - s);
-                    cv.Leaf(x, y, side * (float)Math.Sin(ang), (float)Math.Cos(ang), len, len * rng.Range(0.16f, 0.2f), 1.1f, 0.55f, 0, rng.Range(0.82f, 1.02f), hue, 0.35f, rng.Range(7f, 10f), 0.5f);
+                    cv.Leaf(x, y, side * (float)Math.Sin(ang), (float)Math.Cos(ang), len, len * rng.Range(0.13f, 0.17f), 1.1f, 0.55f, 0, rng.Range(0.82f, 1.02f) - 0.12f * s, hue, 0.35f, rng.Range(7f, 10f), 0.5f);
                 }
             }
         }

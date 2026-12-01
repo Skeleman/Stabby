@@ -261,7 +261,7 @@ namespace Stabby.World
 
         public static ObjectMesh Fern(ulong key, int lod)
         {
-            int[] counts = { 11, 7, 4 }, rows = { 6, 3, 2 };
+            int[] counts = { 16, 10, 5 }, rows = { 8, 4, 2 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
             var rng = new Rng(Rng.Mix(key ^ 0x2545F4914F6CDD1DUL));
             var o = Out.Shared();
@@ -271,24 +271,27 @@ namespace Stabby.World
             float turn = rng.NextFloat();
             for (int c = 0; c < counts[0]; c++)
             {
-                var outward = Around(new V(1, 0, 0), turn + (c + rng.Range(-0.3f, 0.3f)) / counts[0]);
-                float len = rng.Range(0.7f, 1f) * (c < 3 ? 0.75f : 1f), rise = rng.Range(1.15f, 1.5f) * (c < 3 ? 1.25f : 1f), droop = rng.Range(0.12f, 0.3f);
-                float width = rng.Range(0.36f, 0.46f) * Math.Min(1.5f, grow), tilt = rng.Range(-0.25f, 0.25f), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
+                var outward = Around(new V(1, 0, 0), turn + (c + rng.Range(-0.35f, 0.35f)) / counts[0]);
+                bool inner = c % 3 == 0;
+                float len = rng.Range(0.72f, 1f) * (inner ? 0.7f : 1f), rise = rng.Range(1.3f, 1.75f) * (inner ? 1.35f : 1f), droop = rng.Range(0.2f, 0.42f) * (inner ? 0.5f : 1f);
+                float width = rng.Range(0.2f, 0.26f) * Math.Min(1.6f, grow), tilt = rng.Range(-0.3f, 0.3f), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
                 var side = new V(-outward.Z, tilt, outward.X).Norm();
-                var foot = outward * 0.04f;
+                var foot = outward * 0.03f;
                 float tag = 1f + 0.18f * (2f * phase - 1f);
                 int first = o.Count;
                 for (int k = 0; k <= r; k++)
                 {
                     float s = k / (float)r;
-                    var mid = foot + outward * (len * (0.15f + 0.85f * s) * s) + new V(0, len * (rise * s - (rise * 0.5f + droop) * s * s), 0);
-                    var tangent = (outward * (len * (0.15f + 1.7f * s)) + new V(0, len * (rise - 2f * (rise * 0.5f + droop) * s), 0)).Norm();
+                    var mid = foot + outward * (len * (0.12f + 0.88f * s) * s) + new V(0, len * (rise * s - (rise * 0.5f + droop) * s * s), 0);
+                    var tangent = (outward * (len * (0.12f + 1.76f * s)) + new V(0, len * (rise - 2f * (rise * 0.5f + droop) * s), 0)).Norm();
                     var n = (V.Cross(side, tangent).Norm() * 0.7f + outward * 0.2f + new V(0, 0.3f, 0)).Norm();
                     if (n.Y < 0) n = -n;
-                    float half = 0.5f * width * len * (0.35f + 0.65f * (float)Math.Sqrt(Math.Max(0f, 1f - (s - 0.35f) * (s - 0.35f) / 0.43f)));
-                    float v = v0 + span * s, ao = 0.25f + 0.75f * s, bend = s * s, flutter = 0.1f + 0.9f * s;
+                    float taper = (float)Math.Sqrt(Math.Min(1f, s / 0.14f + 0.12f)) * (float)Math.Pow(1f - 0.94f * s, 0.85f);
+                    float half = 0.5f * width * len * taper;
+                    float under = tangent.Y < 0 ? 1f + 0.9f * tangent.Y : 1f;
+                    float v = v0 + span * s, ao = (0.2f + 0.8f * (float)Math.Sqrt(s)) * under, bend = s * s, flutter = 0.1f + 0.9f * s;
                     o.Add(mid - side * half, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
                     o.Add(mid + side * half, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
                 }

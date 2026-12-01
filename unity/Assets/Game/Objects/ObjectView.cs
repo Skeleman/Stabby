@@ -350,7 +350,7 @@ namespace Stabby.Game
                 }
                 kinds[d] = kind;
                 rules[d] = kind.Rule();
-                baseReach[d] = Detail.SimulationReach(2f * field.Footprint(d) * def.Placement.SizeMaxM, kind.FadePixels);
+                baseReach[d] = field.SpawnReach(d);
                 reach[d] = baseReach[d] * GameSettings.GraphicsScale;
                 float t = span;
                 while (t > reach[d] / 3f && t * 0.5f >= minTile) t *= 0.5f;
@@ -710,7 +710,7 @@ namespace Stabby.Game
         ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights)
         {
             int cx = c % across, cz = c / across;
-            field.PlaceInto(cx, cz, placed);
+            field.PlaceInto(cx, cz, placed, minBase);
             var emitters = lights ? LightsIn(placed) : null;
             int kept = 0;
             for (int i = 0; i < placed.Count; i++) if (baseReach[placed[i].Def] >= minBase) placed[kept++] = placed[i];

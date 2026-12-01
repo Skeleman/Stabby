@@ -525,6 +525,7 @@ public static class ContentLoader
         public float ImpostorPixels { get; set; }
         public bool Animated { get; set; }
         public bool Solid { get; set; }
+        public bool Fine { get; set; }
     }
 
     sealed class StyleEntry
@@ -597,6 +598,7 @@ public static class ContentLoader
         public float ClusterRadiusM { get; set; }
         public float PatchM { get; set; }
         public float PatchCover { get; set; } = 0.5f;
+        public float RainMinMm { get; set; }
         public float Sink { get; set; }
         public float AlignToSlope { get; set; }
         public float FootRiseM { get; set; }
@@ -653,7 +655,7 @@ public static class ContentLoader
             lib.Kinds.Add(new ObjectKind
             {
                 Id = k.Id, Lods = k.Lods, LodPixels = k.LodPixels, FadePixels = k.FadePixels,
-                Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid,
+                Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
             });
         foreach (var st in file.Styles)
             lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone) });
@@ -687,7 +689,7 @@ public static class ContentLoader
             {
                 Biomes = pl.Biomes, PerHectare = pl.PerHectare, SlopeMin = pl.SlopeMin, SlopeMax = pl.SlopeMax,
                 HardnessMin = pl.HardnessMin, HardnessMax = pl.HardnessMax, SizeMinM = pl.SizeMinM, SizeMaxM = pl.SizeMaxM,
-                ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
+                ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
                 FootRiseM = pl.FootRiseM, FootReachM = pl.FootReachM, StampFoot = pl.StampFoot, FanM = pl.FanM, EditMinSizeM = pl.EditMinSizeM,
                 ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM,
                 Discovery = Array.IndexOf(ObjectField.DiscoveryNames, pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,

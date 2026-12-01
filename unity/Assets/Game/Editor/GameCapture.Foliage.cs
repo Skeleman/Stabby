@@ -31,19 +31,23 @@ namespace Stabby.Game.Editor
                 else
                 {
                     bool aimed = forest ? AimBiome(cam, "temperate-forest") : AimBiome(cam, "steppe") || AimBiome(cam, "shrubland");
-                    if (!aimed || !FoliageSubject(cam.transform.position, forest ? new[] { "fern" } : new[] { "wildflowers-yellow", "wildflowers-white", "wildflowers-violet" }, out target))
+                    if (!aimed || !FoliageSubject(cam.transform.position, forest ? new[] { "fern" } : new[] { "wildflowers-yellow", "wildflowers-white", "wildflowers-violet" }, mid ? 12f : 3f, out target))
                     {
                         GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: no view";
                         lines.Add("0 0 0 0 0 1");
                         continue;
                     }
-                    eye = target;
-                    for (int a = 0; a < 8; a++)
+                    eye = target + new Vector3(-0.77f, mid ? 0.25f : 0.2f, -0.64f) * (mid ? 28f : 6f);
+                    float open = float.MinValue;
+                    for (int a = 0; a < 16; a++)
                     {
-                        var d = Quaternion.Euler(0, a * 45f, 0) * new Vector3(-0.77f, 0f, -0.64f);
-                        eye = target + d * (mid ? 28f : 6f);
-                        eye.y = Mathf.Max(target.y + (mid ? 9f : 1.3f), GroundHeight(eye.x, eye.z) + (mid ? 6f : 1.2f));
-                        if (FoliageClear(eye, target)) break;
+                        var d = Quaternion.Euler(0, a * 22.5f, 0) * new Vector3(-0.77f, 0f, -0.64f);
+                        var e = target + d * (mid ? 28f : 6f);
+                        e.y = Mathf.Max(target.y + (mid ? 7f : 1.3f), GroundHeight(e.x, e.z) + (mid ? 5f : 1.2f));
+                        if (!FoliageClear(e, target)) continue;
+                        float score = mid ? FoliageOpen(e, target) : 0f;
+                        if (score > open) { open = score; eye = e; }
+                        if (!mid) break;
                     }
                 }
                 lines.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2} {3} {4} {5}", eye.x, eye.y, eye.z, target.x, target.y, target.z));
@@ -51,7 +55,10 @@ namespace Stabby.Game.Editor
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"foliage-{names[v]}-{tag}");
-                GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}; {FoliageAround(target, 15f)}";
+                var gpu = new List<double>();
+                for (int k = 0; k < 3; k++) gpu.Add(BenchAt(cam, 3840, 2160));
+                gpu.Sort();
+                GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}; 4k render {gpu[1]:F2} ms (min {gpu[0]:F2}); {FoliageAround(target, 15f)}";
             }
             if (saved == null) File.WriteAllLines(viewsPath, lines);
         }
@@ -64,6 +71,18 @@ namespace Stabby.Game.Editor
                 if (GroundHeight(p.x, p.z) > p.y - 0.2f) return false;
             }
             return eye.y - target.y < 12f;
+        }
+
+        static float FoliageOpen(Vector3 eye, Vector3 target)
+        {
+            var dir = target - eye;
+            float worst = float.MaxValue;
+            for (int k = 2; k <= 8; k++)
+            {
+                var p = eye + dir * k;
+                worst = Mathf.Min(worst, p.y - GroundHeight(p.x, p.z));
+            }
+            return worst;
         }
 
         static ObjectField FoliageField(out float span)
@@ -79,7 +98,7 @@ namespace Stabby.Game.Editor
             return null;
         }
 
-        static bool FoliageSubject(Vector3 home, string[] ids, out Vector3 target)
+        static bool FoliageSubject(Vector3 home, string[] ids, float flatM, out Vector3 target)
         {
             target = default;
             var field = FoliageField(out float span);
@@ -100,7 +119,7 @@ namespace Stabby.Game.Editor
             float best = float.MaxValue;
             foreach (var o in near)
             {
-                if (Mathf.Abs(GroundHeight(o.X + 3f, o.Z) - GroundHeight(o.X - 3f, o.Z)) + Mathf.Abs(GroundHeight(o.X, o.Z + 3f) - GroundHeight(o.X, o.Z - 3f)) > 1.5f) continue;
+                if (Mathf.Abs(GroundHeight(o.X + flatM, o.Z) - GroundHeight(o.X - flatM, o.Z)) + Mathf.Abs(GroundHeight(o.X, o.Z + flatM) - GroundHeight(o.X, o.Z - flatM)) > 0.5f * flatM) continue;
                 float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude * 0.02f - Mathf.Min(cells[Cell(o.X, o.Z)], 30);
                 if (score < best) { best = score; target = new Vector3(o.X, o.Y + 0.3f, o.Z); }
             }

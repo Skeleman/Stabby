@@ -16,6 +16,7 @@ namespace Stabby.World
         public float ShadowCascadePixels = 64.8f;
         public string Light = "point";
         public bool Solid = true;
+        public bool Fine;
 
         public Detail.Rule Rule()
         {
@@ -78,7 +79,7 @@ namespace Stabby.World
         public float SizeMinM = 1f, SizeMaxM = 1f;
         public int ClusterCount = 1;
         public float ClusterRadiusM;
-        public float PatchM, PatchCover = 0.5f;
+        public float PatchM, PatchCover = 0.5f, RainMinMm;
         public float Sink;
         public float AlignToSlope;
         public float FootRiseM, FootReachM = 12f;
@@ -238,7 +239,7 @@ namespace Stabby.World
             }
         }
 
-        public static readonly string[] KindNames = { "static", "interactive", "animated", "structure" };
+        public static readonly string[] KindNames = { "static", "interactive", "animated", "structure", "undergrowth" };
         public static readonly string[] Verbs = { "take", "cut" };
         public const string Interactive = "interactive", Structure = "structure";
         public const int MaxDefs = 256;
@@ -281,6 +282,7 @@ namespace Stabby.World
                 if (k.Wind && !(k.SwayPixels > 0 && k.FlutterPixels > k.SwayPixels)) errors.Add(k.Id + ": flutterPixels must sit above swayPixels above 0");
                 if (!lights.Contains(k.Light ?? "")) errors.Add(k.Id + ": light " + k.Light + " is not defined");
                 if (k.ImpostorPixels != 0 && (k.ImpostorPixels <= k.FadePixels || k.LodPixels == null || k.LodPixels.Length == 0 || 1.5f * k.ImpostorPixels >= k.LodPixels[k.LodPixels.Length - 1])) errors.Add(k.Id + ": impostorPixels must sit above fadePixels and 1.5x below the last lodPixels");
+                if (k.Fine && k.Solid) errors.Add(k.Id + ": fine kinds cannot be solid");
             }
             var styles = new HashSet<string>();
             foreach (var st in lib.Styles)
