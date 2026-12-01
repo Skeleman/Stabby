@@ -288,8 +288,8 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     float wu = lerp(0.12, 0.35, jv) + fp, wd = lerp(0.3, 0.7, jv) + fp, dr;
     float rc = dm < 0 ? TmRamp(-wu, 0, dm, dr) : 1 - TmRamp(0, wd, dm, dr);
     dr = dm < 0 ? dr : -dr;
-    h -= 0.16 * jm * rc;
-    dh -= 0.16 * jm * dr;
+    h -= 0.19 * jm * rc;
+    dh -= 0.19 * jm * dr;
     shade = jm * rc * (dm < 0 ? 0.08 : 0.25);
     float dg1, dg2;
     float c1 = TmWallCrack(dot(qa, tmJ1) * (1.0 / 6), xm, ip, ib, n, set, 0.2, 171, fp, dg1);
