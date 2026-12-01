@@ -14,6 +14,7 @@ SAMPLER(sampler_StabbyCloudMap);
 TEXTURE2D(_StabbySkyLayers);
 SAMPLER(sampler_StabbySkyLayers);
 float4x4 _StabbySkyLayersVP;
+float _StabbySkyLayersOn;
 
 float CloudHash(int2 q, uint mask)
 {
@@ -321,10 +322,11 @@ float4 StabbyDeck(float3 p)
 {
     float4 shape = _StabbySheetShape[1];
     float cover = _StabbySheetCover.z, band = _StabbySheetDrift[1].z;
-    if (_StabbyCloudsOff > 0 || cover <= 0 || band <= 0 || shape.x <= 0) return 0;
+    if (_StabbyCloudsOff > 0 || _StabbySkyLayersOn <= 0 || cover <= 0 || band <= 0 || shape.x <= 0) return 0;
     float3 cam = _WorldSpaceCameraPos;
     float below = smoothstep(-band, band, shape.x - cam.y);
-    if ((below >= 1 && p.y < shape.x - 2.5 * band) || (below <= 0 && p.y > shape.x + 2.5 * band)) return 0;
+    float inside = 1 - smoothstep(0.5, 1.5, abs(cam.y - shape.x) / band);
+    if (inside <= 0 && ((below >= 1 && p.y < shape.x - 2.5 * band) || (below <= 0 && p.y > shape.x + 2.5 * band))) return 0;
     float dy = p.y - cam.y;
     float t = abs(dy) > 1e-3 ? saturate((shape.x - cam.y) / dy) : 1;
     float dist = distance(p, cam);
@@ -337,8 +339,13 @@ float4 StabbyDeck(float3 p)
     float dens = saturate((n - lerp(0.75, 0.3, cover)) * 2.5);
     float fine = smoothstep(3, 12, band * 0.27 * ppm);
     float hole = lerp(0.4, 1, saturate(dens * _StabbySheetCover.w));
-    float amount = below > 0 ? StabbyDeckSide(1, p, shape.x, band, base, warp, hole, fine) : 0;
-    if (below < 1) amount = lerp(StabbyDeckSide(-1, p, shape.x, band, base, warp, hole, fine), amount, below);
+    float amount = 1;
+    if (inside < 1)
+    {
+        amount = below > 0 ? StabbyDeckSide(1, p, shape.x, band, base, warp, hole, fine) : 0;
+        if (below < 1) amount = lerp(StabbyDeckSide(-1, p, shape.x, band, base, warp, hole, fine), amount, below);
+        amount = lerp(amount, 1, inside);
+    }
     amount *= saturate(cover * 1.4) * (1 - exp(-dist / (band * 2)));
     if (amount <= 0) return 0;
     float4 c = mul(_StabbySkyLayersVP, float4(p - cam, 1));

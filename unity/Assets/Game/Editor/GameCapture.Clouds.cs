@@ -33,8 +33,10 @@ namespace Stabby.Game.Editor
             lines.Add(BenchClouds(cam, "overcast"));
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
-            for (var w = CrossView(cam, dir, lines, -6f, "clouds-cross-below"); w.MoveNext();) yield return null;
-            for (var w = CrossView(cam, dir, lines, 6f, "clouds-cross-above"); w.MoveNext();) yield return null;
+            var deckEye = cam.transform.position;
+            for (var w = CrossView(cam, dir, lines, deckEye, -30f, "clouds-cross-below"); w.MoveNext();) yield return null;
+            for (var w = CrossView(cam, dir, lines, deckEye, 0f, "clouds-cross-mid"); w.MoveNext();) yield return null;
+            for (var w = CrossView(cam, dir, lines, deckEye, 30f, "clouds-cross-above"); w.MoveNext();) yield return null;
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog-clear"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog clear"));
@@ -82,13 +84,14 @@ namespace Stabby.Game.Editor
 
         static Vector3 deckFlank;
 
-        static System.Collections.IEnumerator CrossView(Camera cam, string dir, List<string> lines, float offset, string name)
+        static System.Collections.IEnumerator CrossView(Camera cam, string dir, List<string> lines, Vector3 from, float offset, string name)
         {
-            var eye = cam.transform.position;
+            var away = new Vector3(from.x - deckFlank.x, 0, from.z - deckFlank.z).normalized;
+            var eye = deckFlank + away * 400f;
             eye.y = deckFlank.y + offset;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(deckFlank - eye));
             for (var w = Settle(60); w.MoveNext();) yield return null;
-            lines.Add($"{name}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
+            lines.Add($"{name}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}, ground {GroundHeight(eye.x, eye.z):F0}");
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
         }
