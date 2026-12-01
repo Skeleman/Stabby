@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -811,7 +812,6 @@ namespace Stabby.World
         static void CheckChunkBounds(GeneratedWorld w, EditGrid grid, List<string> e)
         {
             var placed = grid.Edits;
-            var ids = new List<int>();
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var detail = new TerrainDetail(w);
@@ -829,8 +829,12 @@ namespace Stabby.World
                 spots.Add((placed[brook].Ax, placed[brook].Az));
                 if (!FineSeamsMatch(detail, grid, placed[brook], out string at)) { e.Add(at); return; }
             }
-            foreach (var (sx, sz) in spots)
-                for (int level = 0; level < NearField.NodeLevels; level++)
+            var faults = new string[spots.Count * NearField.NodeLevels];
+            Parallel.For(0, faults.Length, k => faults[k] = BoundsFault(spots[k / NearField.NodeLevels].Item1, spots[k / NearField.NodeLevels].Item2, k % NearField.NodeLevels));
+            foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
+            string BoundsFault(float sx, float sz, int level)
+            {
+                var ids = new List<int>();
                 {
                     float sm = NearField.NodeStep(level), size = NearField.NodeSize(level);
                     float x0 = (float)Math.Floor(sx / size) * size, z0 = (float)Math.Floor(sz / size) * size, x1 = x0 + size, z1 = z0 + size;
@@ -846,14 +850,16 @@ namespace Stabby.World
                     if (meshed.Count > 0) SurfaceNets.Edited(mc, list, c, ref f);
                     else SurfaceNets.Heightfield(cols, c, ref f);
                     if (meshed.Count > 0 && !StitchTargetsMatch(mc, list, c, f))
-                    { e.Add($"node {x0:F0},{z0:F0} at level {level} has border vertices a finer neighbour cannot stitch to"); return; }
+                        return $"node {x0:F0},{z0:F0} at level {level} has border vertices a finer neighbour cannot stitch to";
                     foreach (int t in f.Tris)
                     {
                         int v = t * 6 + 1;
                         if (f.Verts[v] < lo || f.Verts[v] > hi)
-                        { e.Add($"bounds {lo:F0}..{hi:F0} miss vertex {f.Verts[v - 1]:F0},{f.Verts[v]:F0},{f.Verts[v + 1]:F0} of node {x0:F0},{z0:F0} at level {level}"); return; }
+                            return $"bounds {lo:F0}..{hi:F0} miss vertex {f.Verts[v - 1]:F0},{f.Verts[v]:F0},{f.Verts[v + 1]:F0} of node {x0:F0},{z0:F0} at level {level}";
                     }
                 }
+                return null;
+            }
         }
 
         public const float StitchReachSteps = 3f;
@@ -874,17 +880,20 @@ namespace Stabby.World
                     if (x >= placed[b].MinX - r && x <= placed[b].MaxX + r && z >= placed[b].MinZ - r && z <= placed[b].MaxZ + r) return true;
                 return false;
             }
-            var ids = new List<int>();
             int m = NearField.NodeQuads, w = m + 1;
-            for (int level = 0; level < NearField.NodeLevels - 1; level++)
+            var faults = new string[NearField.NodeLevels - 1];
+            Parallel.For(0, faults.Length, level => faults[level] = ArchStitchLevel(level));
+            foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
+            string ArchStitchLevel(int level)
             {
+                var ids = new List<int>();
                 float s = NearField.NodeStep(level), size = NearField.NodeSize(level), reach = StitchReachSteps * 2 * s;
                 var cols = new DetailColumns { Detail = detail, StepM = s };
                 var coarse = new DetailColumns { Detail = detail, StepM = 2 * s };
                 int nx = (int)Math.Floor(ax / size), nz = (int)Math.Floor(az / size);
                 float x0 = nx * size, z0 = nz * size, x1 = x0 + size, z1 = z0 + size;
                 var list = MeshedAt(grid, s, x0, z0, x1, z1, ids);
-                if (list.Count == 0) continue;
+                if (list.Count == 0) return null;
                 var near = MeshedAt(grid, 2 * s, x0 - m * s, z0 - m * s, x1 + m * s, z1 + m * s, ids);
                 var c = new NetsChunk { X0 = nx * m, Z0 = nz * m, Cells = m, StepM = s };
                 var f = new NetsBuffers();
@@ -905,9 +914,10 @@ namespace Stabby.World
                             if ((i == 0 || k == 0 || i == m || k == m) && LodStitch.Open(list, px, pz)) py = detail.Sample(px, pz);
                             if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, m, i, j, k, py, out var p)) continue;
                             float dx = p.X - px, dy = p.Y - py, dz = p.Z - pz, d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                            if (d > reach) { e.Add($"arch node {x0:F0},{z0:F0} at level {level} stitches vertex {px:F0},{py:F0},{pz:F0} {d:F0} m away to {p.X:F0},{p.Y:F0},{p.Z:F0}"); return; }
+                            if (d > reach) return $"arch node {x0:F0},{z0:F0} at level {level} stitches vertex {px:F0},{py:F0},{pz:F0} {d:F0} m away to {p.X:F0},{p.Y:F0},{p.Z:F0}";
                         }
                     }
+                return null;
             }
         }
 
@@ -1032,6 +1042,13 @@ namespace Stabby.World
             }
         }
 
+        static void Together(List<string> e, params Action<List<string>>[] checks)
+        {
+            var found = new List<string>[checks.Length];
+            Parallel.For(0, checks.Length, k => checks[k](found[k] = new List<string>()));
+            foreach (var f in found) e.AddRange(f);
+        }
+
         static int Node(int n, float x, float z)
         {
             int ix = (int)Math.Round(x), iz = (int)Math.Round(z);
@@ -1051,7 +1068,7 @@ namespace Stabby.World
             if (clock.Start("sites"))
             {
                 if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-                if (field != null) { CheckSites(w, detail, grid, field, e); CheckStructures(w, detail, grid, field, e); CheckDiscoveries(w, field, e); CheckTowns(w, grid, field, e); CheckDuneSites(detail, field, e); }
+                if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
             }
             if (clock.Start("roads"))
             {
@@ -1059,25 +1076,27 @@ namespace Stabby.World
             }
             if (clock.Start("objects"))
             {
-                if (field != null) CheckObjects(w, detail, grid, field, e);
-                CheckLandforms(w, detail, edits, e);
-                CheckCenotes(w, detail, edits, field, e);
-                CheckSlotCanyons(w, detail, edits, field, e);
-                CheckArches(w, detail, edits, e);
-                CheckSeaStacks(w, detail, edits, field, e);
-                if (w.Objects != null && w.Biome != null) CheckBoulders(w, detail, grid, e);
-                if (field != null) CheckGlacialGround(w, detail, grid, field, e);
+                Together(e,
+                    f => { if (field != null) CheckObjects(w, detail, grid, field, f); },
+                    f => CheckLandforms(w, detail, edits, f),
+                    f => CheckCenotes(w, detail, edits, field, f),
+                    f => CheckSlotCanyons(w, detail, edits, field, f),
+                    f => CheckArches(w, detail, edits, f),
+                    f => CheckSeaStacks(w, detail, edits, field, f),
+                    f => { if (w.Objects != null && w.Biome != null) CheckBoulders(w, detail, grid, f); },
+                    f => { if (field != null) CheckGlacialGround(w, detail, grid, field, f); });
             }
             if (clock.Start("caves"))
             {
-                CheckCavePaths(w, detail, edits, e);
-                CheckCaves(w, detail, edits, caves, e);
-                CheckMines(w, detail, edits, caves, e);
-                CheckDungeonLinks(w, detail, edits, caves, sites, e);
-                CheckRoadTunnels(w, detail, edits, caves, roads, e);
-                CheckCaveIce(w, edits, caves, e);
-                CheckCaveObsidian(w, edits, caves, e);
-                CheckCaveNormals(w, detail, grid, caves, e);
+                Together(e,
+                    f => CheckCavePaths(w, detail, edits, f),
+                    f => CheckCaves(w, detail, edits, caves, f),
+                    f => CheckMines(w, detail, edits, caves, f),
+                    f => CheckDungeonLinks(w, detail, edits, caves, sites, f),
+                    f => CheckRoadTunnels(w, detail, edits, caves, roads, f),
+                    f => CheckCaveIce(w, edits, caves, f),
+                    f => CheckCaveObsidian(w, edits, caves, f),
+                    f => CheckCaveNormals(w, detail, grid, caves, f));
             }
             if (fed && clock.Start("creatures"))
             {
@@ -1086,10 +1105,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                CheckChunkBounds(w, grid, e);
-                CheckArchStitch(detail, grid, e);
-                CheckCliffFoot(w, detail, edits, e);
-                CheckReliefContrast(w, detail, e);
+                Together(e, f => CheckChunkBounds(w, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
