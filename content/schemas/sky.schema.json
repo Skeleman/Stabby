@@ -64,7 +64,8 @@
           "windSpeedMs": { "type": "number", "minimum": 0, "maximum": 60 },
           "churn": { "type": "number", "minimum": 0, "maximum": 4 },
           "coverClear": { "type": "number", "minimum": 0, "maximum": 1 },
-          "coverOvercast": { "type": "number", "minimum": 0, "maximum": 1 }
+          "coverOvercast": { "type": "number", "minimum": 0, "maximum": 1 },
+          "fogBandM": { "type": "number", "minimum": 0, "maximum": 500 }
         }
       }
     },

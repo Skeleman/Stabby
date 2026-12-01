@@ -82,7 +82,7 @@ namespace Stabby.Game
                 var sheet = sky.Layer(CloudDef.Sheets[k]);
                 float along = 0, churn = 0;
                 if (sheet != null) sheet.Stream(at, out along, out churn);
-                sheetDrift[k] = new Vector4(along, churn, 0, 0);
+                sheetDrift[k] = new Vector4(along, churn, sheet != null ? sheet.FogBandM : 0, 0);
             }
             Shader.SetGlobalVectorArray(SheetDriftId, sheetDrift);
             if (light == null)
