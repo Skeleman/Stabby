@@ -41,7 +41,7 @@ Shader "Stabby/Foliage"
         #define _Imp UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Imp)
         #endif
 
-        float _StabbyFoliageOff, _StabbyImpostorOff;
+        float _StabbyFoliageOff, _StabbyImpostorOff, _StabbyFoliageWindOff, _StabbyFoliageLimbOff, _StabbyFoliageShadowOff, _StabbyFoliageShadowClipOff;
         TEXTURE2D(_LeafAtlas);
         SAMPLER(sampler_LeafAtlas);
         TEXTURE2D(_ImpA);
@@ -133,7 +133,7 @@ Shader "Stabby/Foliage"
             normalWS = TransformObjectToWorldNormal(i.normalOS);
             float w = _Leaf.w;
             float sway = saturate(w), flutter = saturate(w - 1);
-            [branch] if (sway <= 0) return wp;
+            [branch] if (sway <= 0 || _StabbyFoliageWindOff > 0) return wp;
             float3 root = UNITY_MATRIX_M._m03_m13_m23;
             float size = max(_Fade.w, 0.1);
             float seed = frac(dot(root.xz, float2(0.1373, 0.2719)));
@@ -143,20 +143,24 @@ Shader "Stabby/Foliage"
             float slow = sin(6.2831853 * (hz * t + seed));
             float h = saturate(i.positionOS.y);
             float2 trunk = push * (0.75 + 0.25 * slow) * (h * h) * size * 0.05;
-            float gust = WindGust(root.xz, t);
-            float2 dir = _StabbyWind.xy;
-            float2 side = float2(-dir.y, dir.x);
-            float bend = i.wind.x;
-            float bph = 6.2831853 * (hz * 2.3 * t + i.wind.z);
-            float amp = size * (0.012 + 0.03 * (_StabbyWind.z + _StabbyGust.z * gust));
-            float2 limb = (dir * (0.6 + 0.4 * sin(bph)) + side * 0.5 * sin(bph * 0.73 + 1.7)) * bend * amp;
-            float bob = sin(bph * 1.1 + 0.6) * bend * amp * 0.35;
-            float3 off = float3(trunk.x + limb.x, bob - 0.5 * dot(trunk, trunk) / max(size, 0.1), trunk.y + limb.y) * sway;
-            [branch] if (flutter > 0 && i.uv.w > 0.5 && i.uv.w < 1.5)
+            float3 off = float3(trunk.x, -0.5 * dot(trunk, trunk) / max(size, 0.1), trunk.y) * sway;
+            [branch] if (_StabbyFoliageLimbOff <= 0)
             {
-                float fph = 6.2831853 * (t * (3.1 + 1.7 * i.wind.w) + i.wind.w * 11.0);
-                float fl = i.wind.y * flutter * size * (0.004 + 0.012 * gust) * (sin(fph) + 0.5 * sin(fph * 2.37 + 1.3));
-                off += normalWS * fl;
+                float gust = WindGust(root.xz, t);
+                float2 dir = _StabbyWind.xy;
+                float2 side = float2(-dir.y, dir.x);
+                float bend = i.wind.x;
+                float bph = 6.2831853 * (hz * 2.3 * t + i.wind.z);
+                float amp = size * (0.012 + 0.03 * (_StabbyWind.z + _StabbyGust.z * gust));
+                float2 limb = (dir * (0.6 + 0.4 * sin(bph)) + side * 0.5 * sin(bph * 0.73 + 1.7)) * bend * amp;
+                float bob = sin(bph * 1.1 + 0.6) * bend * amp * 0.35;
+                off += float3(limb.x, bob, limb.y) * sway;
+                [branch] if (flutter > 0 && i.uv.w > 0.5 && i.uv.w < 1.5)
+                {
+                    float fph = 6.2831853 * (t * (3.1 + 1.7 * i.wind.w) + i.wind.w * 11.0);
+                    float fl = i.wind.y * flutter * size * (0.004 + 0.012 * gust) * (sin(fph) + 0.5 * sin(fph * 2.37 + 1.3));
+                    off += normalWS * fl;
+                }
             }
             return wp + off;
         }
@@ -373,7 +377,7 @@ Shader "Stabby/Foliage"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                o.positionCS = _StabbyFoliageOff > 0 || i.uv.w > 1.5 || _Fade.y < 0.5 ? float4(0, 0, -2, 1) : cs;
+                o.positionCS = _StabbyFoliageOff > 0 || _StabbyFoliageShadowOff > 0 || i.uv.w > 1.5 || _Fade.y < 0.5 ? float4(0, 0, -2, 1) : cs;
                 o.uv = i.uv;
                 return o;
             }
@@ -383,7 +387,7 @@ Shader "Stabby/Foliage"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
                 clip(min(fade.y - 0.5, fade.x - Bayer(i.positionCS.xy)));
-                [branch] if (i.uv.w > 0.5 && i.uv.w < 1.5) clip(SAMPLE_TEXTURE2D(_LeafAtlas, sampler_LeafAtlas, i.uv.xy).a - LeafCut(i.uv.z, (i.uv.w - 1) * 3.333));
+                [branch] if (i.uv.w > 0.5 && i.uv.w < 1.5 && (_StabbyFoliageShadowClipOff <= 0 || fade.y > 0.875)) clip(SAMPLE_TEXTURE2D(_LeafAtlas, sampler_LeafAtlas, i.uv.xy).a - LeafCut(i.uv.z, (i.uv.w - 1) * 3.333));
                 return 0;
             }
             ENDHLSL

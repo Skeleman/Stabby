@@ -1313,7 +1313,7 @@ namespace Stabby.Game
                 }
                 if (m.MeshID.value != id.value) { m.MeshID = id; Mmi[e] = m; }
                 var old = Fade[e].Value;
-                float shadow = d.Shadow == Detail.ShadowCascade ? 1f : d.Shadow == Detail.ShadowLow ? 0.75f : 0f;
+                float shadow = lod.Radius < View.SmallShadow ? 0f : d.Shadow == Detail.ShadowCascade ? 1f : d.Shadow == Detail.ShadowLow ? 0.75f : 0f;
                 var f = new float4(math.round(Detail.Crossfade(px, t.Far, 1.5f * t.Far) * 16f) / 16f, shadow, old.z, old.w);
                 if (math.any(old != f)) Fade[e] = new ObjectFade { Value = f };
                 if (!Leaf.HasComponent(e)) return;

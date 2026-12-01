@@ -9,6 +9,7 @@ namespace Stabby.Game.Editor
         const int BudgetW = 3840, BudgetH = 2160, BudgetPairs = 3;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
+        static readonly string budgetOnly = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
         {
@@ -49,7 +50,7 @@ namespace Stabby.Game.Editor
                 var baseMs = new List<double>();
                 var parts = new List<string>();
                 double sum = 0;
-                var layers = new List<string>(BudgetLayers);
+                var layers = new List<string>(string.IsNullOrEmpty(budgetOnly) ? BudgetLayers : budgetOnly.Split(','));
                 if (v == 5) layers.Add("deckfog");
                 foreach (var layer in layers)
                 {
@@ -59,8 +60,12 @@ namespace Stabby.Game.Editor
                     {
                         bool offFirst = (k & 1) == 1;
                         BudgetLayer(cam, layer, offFirst);
+                        yield return null;
+                        yield return null;
                         double a = BenchAt(cam, BudgetW, BudgetH);
                         BudgetLayer(cam, layer, !offFirst);
+                        yield return null;
+                        yield return null;
                         double b = BenchAt(cam, BudgetW, BudgetH);
                         BudgetLayer(cam, layer, false);
                         on[k] = offFirst ? b : a;
@@ -71,7 +76,7 @@ namespace Stabby.Game.Editor
                     System.Array.Sort(on);
                     System.Array.Sort(off);
                     double d = on[BudgetPairs / 2] - off[BudgetPairs / 2];
-                    if (layer != "impostors" && layer != "deckfog") sum += d;
+                    if (System.Array.IndexOf(BudgetLayers, layer) >= 0 && layer != "impostors") sum += d;
                     parts.Add($"{layer} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2})");
                 }
                 baseMs.Sort();
@@ -99,6 +104,12 @@ namespace Stabby.Game.Editor
                 case "grass": GrassViewSystem.Paused = off; break;
                 case "water": Shader.SetGlobalFloat("_StabbyWaterOff", f); break;
                 case "deckfog": CloudMap.DeckFogOff = off; break;
+                case "wind": Shader.SetGlobalFloat("_StabbyFoliageWindOff", f); break;
+                case "limb": Shader.SetGlobalFloat("_StabbyFoliageLimbOff", f); break;
+                case "foliageshadow": Shader.SetGlobalFloat("_StabbyFoliageShadowOff", f); break;
+                case "shadowclip": Shader.SetGlobalFloat("_StabbyFoliageShadowClipOff", f); break;
+                case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
+                case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
                 case "foliage":
                     if (off && budgetMask == null) { budgetMask = cam.cullingMask; cam.cullingMask = cam.cullingMask & ~(1 << ObjectViewSystem.FoliageLayer); }
                     if (!off && budgetMask != null) { cam.cullingMask = budgetMask.Value; budgetMask = null; }
