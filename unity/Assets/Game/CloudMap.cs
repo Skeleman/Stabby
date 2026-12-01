@@ -17,6 +17,7 @@ namespace Stabby.Game
             LayersSizeId = Shader.PropertyToID("_StabbySkyLayersSize"), LayersOnId = Shader.PropertyToID("_StabbySkyLayersOn"), CameraPosId = Shader.PropertyToID("_WorldSpaceCameraPos");
         static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
         static readonly Dictionary<Camera, RenderTexture> layers = new();
+        static readonly List<Camera> gone = new();
         static readonly List<Vector4> sheetRead = new();
         static readonly Plane[] planes = new Plane[6];
         static readonly float[] tileTop = new float[Tiles * Tiles];
@@ -25,6 +26,7 @@ namespace Stabby.Game
         static RenderTexture map;
         static Material material;
         static CommandBuffer cmd;
+        static int prunedFrame = -1;
 
         public static void Enable()
         {
@@ -66,6 +68,18 @@ namespace Stabby.Game
                 }
         }
 
+        static void Prune()
+        {
+            foreach (var kv in layers) if (kv.Key == null) gone.Add(kv.Key);
+            for (int i = 0; i < gone.Count; i++)
+            {
+                var rt = layers[gone[i]];
+                layers.Remove(gone[i]);
+                if (rt != null) { rt.Release(); Object.DestroyImmediate(rt); }
+            }
+            gone.Clear();
+        }
+
         static bool DeckShows(Camera cam, Vector3 p)
         {
             if (Shader.GetGlobalVector(SheetCoverId).z <= 0) return false;
@@ -90,6 +104,7 @@ namespace Stabby.Game
         static void Draw(ScriptableRenderContext context, Camera cam)
         {
             Shader.SetGlobalFloat(LayersOnId, 0);
+            if (Time.frameCount != prunedFrame) { prunedFrame = Time.frameCount; Prune(); }
             if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
             if (Shader.GetGlobalFloat(OffId) > 0) return;
             var p = cam.transform.position;
@@ -113,6 +128,7 @@ namespace Stabby.Game
             int w = Mathf.Max(1, cam.pixelWidth / LayersDivisor), h = Mathf.Max(1, cam.pixelHeight / LayersDivisor);
             if (!layers.TryGetValue(cam, out var rt) || rt == null || rt.width != w || rt.height != h)
             {
+                if (rt == null) Prune();
                 if (rt != null) { rt.Release(); Object.DestroyImmediate(rt); }
                 rt = new RenderTexture(w, h, 0, RenderTextureFormat.RGB111110Float, 0) { name = "SkyLayers", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, hideFlags = HideFlags.DontSave };
                 rt.Create();
