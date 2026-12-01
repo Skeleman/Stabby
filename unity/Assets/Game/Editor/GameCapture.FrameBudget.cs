@@ -35,13 +35,14 @@ namespace Stabby.Game.Editor
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = true;
                 if (v == 0) aimed = AimMeadow(cam);
-                else if (v == 1) aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 1);
+                else if (v == 1) { aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 2); cam.transform.rotation = Quaternion.Euler(4f, cam.transform.eulerAngles.y, 0f); }
                 else if (v == 2) aimed = AimSpikeCanyon(cam, ground, map, new List<Vector4>());
                 else if (v == 3) aimed = AimLake(cam);
                 else if (v == 4) { for (var w = SkyView(cam, null, lines, peak, PinnedMidday, SkyDef.FullMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
                 else { PrecipSystem.PinnedCover = 0.9f; for (var w = DeckView(cam, null, lines, name); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"budget {name}: no view"); continue; }
                 if (v < 4) for (var w = Settle(240); w.MoveNext();) yield return null;
+                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
                 var p = cam.transform.position;
@@ -75,7 +76,7 @@ namespace Stabby.Game.Editor
                 }
                 baseMs.Sort();
                 double med = baseMs[baseMs.Count / 2];
-                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / med:F0}% of base), eye {p.x:F0},{p.y:F0},{p.z:F0}, {GrassViewSystem.Counts()}");
+                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / med:F0}% of base), eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}");
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
                 if (v == 5) PrecipSystem.PinnedCover = 0.45f;
             }
@@ -85,7 +86,7 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~budget"] = string.Join("\n", lines);
         }
 
-        static int budgetMask = -1;
+        static int? budgetMask;
 
         static void BudgetLayer(Camera cam, string layer, bool off)
         {
@@ -99,8 +100,8 @@ namespace Stabby.Game.Editor
                 case "water": Shader.SetGlobalFloat("_StabbyWaterOff", f); break;
                 case "deckfog": CloudMap.DeckFogOff = off; break;
                 case "foliage":
-                    if (off && budgetMask == -1) { budgetMask = cam.cullingMask; cam.cullingMask = budgetMask & ~(1 << ObjectViewSystem.FoliageLayer); }
-                    if (!off && budgetMask != -1) { cam.cullingMask = budgetMask; budgetMask = -1; }
+                    if (off && budgetMask == null) { budgetMask = cam.cullingMask; cam.cullingMask = cam.cullingMask & ~(1 << ObjectViewSystem.FoliageLayer); }
+                    if (!off && budgetMask != null) { cam.cullingMask = budgetMask.Value; budgetMask = null; }
                     Shader.SetGlobalFloat("_StabbyFoliageOff", f);
                     break;
             }
