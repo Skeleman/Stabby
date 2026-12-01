@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using Stabby.World;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Unity.Profiling;
 
 namespace Stabby.Game.Editor
 {
@@ -9,6 +12,8 @@ namespace Stabby.Game.Editor
         const int BudgetW = 3840, BudgetH = 2160, BudgetPairs = 3;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
+        static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
+        static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
         {
@@ -51,6 +56,9 @@ namespace Stabby.Game.Editor
                 double sum = 0;
                 var layers = new List<string>(BudgetLayers);
                 if (v == 5) layers.Add("deckfog");
+                layers.AddRange(BaseLayers);
+                string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
+                if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
                 {
                     var on = new double[BudgetPairs];
@@ -59,9 +67,9 @@ namespace Stabby.Game.Editor
                     {
                         bool offFirst = (k & 1) == 1;
                         BudgetLayer(cam, layer, offFirst);
-                        double a = BenchAt(cam, BudgetW, BudgetH);
+                        double a = BudgetBench(cam, layer, offFirst);
                         BudgetLayer(cam, layer, !offFirst);
-                        double b = BenchAt(cam, BudgetW, BudgetH);
+                        double b = BudgetBench(cam, layer, !offFirst);
                         BudgetLayer(cam, layer, false);
                         on[k] = offFirst ? b : a;
                         off[k] = offFirst ? a : b;
@@ -71,12 +79,15 @@ namespace Stabby.Game.Editor
                     System.Array.Sort(on);
                     System.Array.Sort(off);
                     double d = on[BudgetPairs / 2] - off[BudgetPairs / 2];
-                    if (layer != "impostors" && layer != "deckfog") sum += d;
+                    if (System.Array.IndexOf(BudgetLayers, layer) >= 0 && layer != "impostors") sum += d;
                     parts.Add($"{layer} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2})");
                 }
+                var split = new string[1];
+                for (var w = BudgetExtras(cam, split); w.MoveNext();) yield return w.Current;
+                if (baseMs.Count == 0) baseMs.Add(0);
                 baseMs.Sort();
                 double med = baseMs[baseMs.Count / 2];
-                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / med:F0}% of base), eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}");
+                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base), {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}");
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
                 if (v == 5) PrecipSystem.PinnedCover = 0.45f;
             }
@@ -87,6 +98,95 @@ namespace Stabby.Game.Editor
         }
 
         static int? budgetMask;
+        static LightShadows? budgetShadows;
+        static int? budgetCascades, budgetShadowRes;
+        static CameraClearFlags? budgetClear;
+        static bool? budgetPost, budgetHdr;
+        static (CameraOverrideOption, CameraOverrideOption)? budgetCopies;
+
+        static Light BudgetSun() => RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+
+        static double BudgetBench(Camera cam, string layer, bool off) => layer == "scale75" && off ? BenchAt(cam, BudgetW * 3 / 4, BudgetH * 3 / 4) : BenchAt(cam, BudgetW, BudgetH);
+
+        static (double total, double render, double read) BenchSplit(Camera cam, int w, int h)
+        {
+            RequirePinnedTime("bench");
+            GameStatus.ToolFrame = Time.frameCount;
+            var rt = new RenderTexture(w, h, 24);
+            var px = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            cam.targetTexture = rt;
+            RenderTexture.active = rt;
+            for (int k = 0; k < 5; k++) cam.Render();
+            px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+            const int frames = 60;
+            var render = new System.Diagnostics.Stopwatch();
+            var read = new System.Diagnostics.Stopwatch();
+            var all = System.Diagnostics.Stopwatch.StartNew();
+            for (int k = 0; k < frames; k++)
+            {
+                render.Start(); cam.Render(); render.Stop();
+                read.Start(); px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); read.Stop();
+            }
+            var r = (all.Elapsed.TotalMilliseconds / frames, render.Elapsed.TotalMilliseconds / frames, read.Elapsed.TotalMilliseconds / frames);
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(px);
+            return r;
+        }
+
+        static System.Collections.IEnumerator BudgetExtras(Camera cam, string[] into)
+        {
+            var asset = UniversalRenderPipeline.asset;
+            var data = cam.GetUniversalAdditionalCameraData();
+            var sun = BudgetSun();
+            var full = new List<(double, double, double)>();
+            var empty = new List<(double, double, double)>();
+            int mask = cam.cullingMask;
+            var clear = cam.clearFlags;
+            bool post = data.renderPostProcessing;
+            for (int k = 0; k < BudgetPairs; k++)
+            {
+                full.Add(BenchSplit(cam, BudgetW, BudgetH));
+                cam.cullingMask = 0;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                data.renderPostProcessing = false;
+                empty.Add(BenchSplit(cam, BudgetW, BudgetH));
+                cam.cullingMask = mask;
+                cam.clearFlags = clear;
+                data.renderPostProcessing = post;
+                yield return null;
+            }
+            full.Sort();
+            empty.Sort();
+            var f = full[BudgetPairs / 2];
+            var e = empty[BudgetPairs / 2];
+            var recs = new List<ProfilerRecorder>();
+            foreach (var n in StatNames) recs.Add(ProfilerRecorder.StartNew(ProfilerCategory.Render, n));
+            bool prof = UnityEngine.Profiling.Profiler.enabled;
+            UnityEngine.Profiling.Profiler.enabled = true;
+            var rt = new RenderTexture(BudgetW, BudgetH, 24);
+            var stats = new long[StatNames.Length, 2];
+            var ed = new int[5];
+            for (int k = 0; k < 8; k++)
+            {
+                bool none = (k & 1) == 1;
+                if (none) cam.cullingMask = 0;
+                cam.targetTexture = rt;
+                cam.Render();
+                cam.targetTexture = null;
+                cam.cullingMask = mask;
+                if (!none) ed = new[] { UnityEditor.UnityStats.drawCalls, 0, UnityEditor.UnityStats.setPassCalls, UnityEditor.UnityStats.triangles, UnityEditor.UnityStats.shadowCasters };
+                yield return null;
+                if (k >= 4) for (int i = 0; i < StatNames.Length; i++) stats[i, none ? 1 : 0] = recs[i].LastValue;
+            }
+            UnityEngine.Profiling.Profiler.enabled = prof;
+            Object.DestroyImmediate(rt);
+            foreach (var r in recs) r.Dispose();
+            var st = new List<string>();
+            for (int i = 0; i < StatNames.Length; i++) st.Add($"{StatNames[i].Replace(" Count", "").ToLowerInvariant()} {stats[i, 0]} (no view {stats[i, 1]})");
+            into[0] = $"split total {f.Item1:F2} = render call {f.Item2:F2} + readback wait {f.Item3:F2}; empty frame {e.Item1:F2} (render {e.Item2:F2}, readback {e.Item3:F2}); recorder {string.Join(", ", st)}; UnityStats draws {ed[0]}, setpass {ed[2]}, tris {ed[3]}, shadow casters {ed[4]}; shadows {(sun != null ? sun.shadows.ToString() : "no sun")} dist {asset.shadowDistance:F0} m cascades {asset.shadowCascadeCount} res {asset.mainLightShadowmapResolution} soft {asset.supportsSoftShadows}, msaa {asset.msaaSampleCount}, scale {asset.renderScale:F2}, hdr {cam.allowHDR && asset.supportsHDR}, post {data.renderPostProcessing}, depth tex {data.requiresDepthTexture}, opaque tex {data.requiresColorTexture}";
+        }
 
         static void BudgetLayer(Camera cam, string layer, bool off)
         {
@@ -99,6 +199,53 @@ namespace Stabby.Game.Editor
                 case "grass": GrassViewSystem.Paused = off; break;
                 case "water": Shader.SetGlobalFloat("_StabbyWaterOff", f); break;
                 case "deckfog": CloudMap.DeckFogOff = off; break;
+                case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
+                case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
+                case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
+                case "shadows":
+                    {
+                        var sun = BudgetSun();
+                        if (sun == null) break;
+                        if (off && budgetShadows == null) { budgetShadows = sun.shadows; sun.shadows = LightShadows.None; }
+                        if (!off && budgetShadows != null) { sun.shadows = budgetShadows.Value; budgetShadows = null; }
+                        break;
+                    }
+                case "cascades":
+                    {
+                        var asset = UniversalRenderPipeline.asset;
+                        if (off && budgetCascades == null) { budgetCascades = asset.shadowCascadeCount; asset.shadowCascadeCount = 1; }
+                        if (!off && budgetCascades != null) { asset.shadowCascadeCount = budgetCascades.Value; budgetCascades = null; }
+                        break;
+                    }
+                case "shadowres":
+                    {
+                        var asset = UniversalRenderPipeline.asset;
+                        if (off && budgetShadowRes == null) { budgetShadowRes = asset.mainLightShadowmapResolution; asset.mainLightShadowmapResolution = budgetShadowRes.Value / 2; }
+                        if (!off && budgetShadowRes != null) { asset.mainLightShadowmapResolution = budgetShadowRes.Value; budgetShadowRes = null; }
+                        break;
+                    }
+                case "sky":
+                    if (off && budgetClear == null) { budgetClear = cam.clearFlags; cam.clearFlags = CameraClearFlags.SolidColor; }
+                    if (!off && budgetClear != null) { cam.clearFlags = budgetClear.Value; budgetClear = null; }
+                    break;
+                case "post":
+                    {
+                        var data = cam.GetUniversalAdditionalCameraData();
+                        if (off && budgetPost == null) { budgetPost = data.renderPostProcessing; data.renderPostProcessing = false; }
+                        if (!off && budgetPost != null) { data.renderPostProcessing = budgetPost.Value; budgetPost = null; }
+                        break;
+                    }
+                case "hdr":
+                    if (off && budgetHdr == null) { budgetHdr = cam.allowHDR; cam.allowHDR = false; }
+                    if (!off && budgetHdr != null) { cam.allowHDR = budgetHdr.Value; budgetHdr = null; }
+                    break;
+                case "copies":
+                    {
+                        var data = cam.GetUniversalAdditionalCameraData();
+                        if (off && budgetCopies == null) { budgetCopies = (data.requiresDepthOption, data.requiresColorOption); data.requiresDepthOption = CameraOverrideOption.Off; data.requiresColorOption = CameraOverrideOption.Off; }
+                        if (!off && budgetCopies != null) { (data.requiresDepthOption, data.requiresColorOption) = budgetCopies.Value; budgetCopies = null; }
+                        break;
+                    }
                 case "foliage":
                     if (off && budgetMask == null) { budgetMask = cam.cullingMask; cam.cullingMask = cam.cullingMask & ~(1 << ObjectViewSystem.FoliageLayer); }
                     if (!off && budgetMask != null) { cam.cullingMask = budgetMask.Value; budgetMask = null; }
