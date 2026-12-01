@@ -33,6 +33,8 @@ namespace Stabby.Game.Editor
             lines.Add(BenchClouds(cam, "overcast"));
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
+            for (var w = CrossView(cam, dir, lines, -6f, "clouds-cross-below"); w.MoveNext();) yield return null;
+            for (var w = CrossView(cam, dir, lines, 6f, "clouds-cross-above"); w.MoveNext();) yield return null;
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog-clear"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog clear"));
@@ -70,9 +72,23 @@ namespace Stabby.Game.Editor
             }
             var eye = flank + away * 1500f;
             eye.y = Mathf.Max(GroundHeight(eye.x, eye.z) + 40f, deck - 300f);
+            deckFlank = new Vector3(flank.x, deck, flank.z);
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(new Vector3(flank.x, deck + 60f, flank.z) - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
             lines.Add($"{name}: peak {peak.x:F0},{peak.y:F0},{peak.z:F0}, flank {flank.x:F0},{flank.y:F0},{flank.z:F0}, eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, name);
+        }
+
+        static Vector3 deckFlank;
+
+        static System.Collections.IEnumerator CrossView(Camera cam, string dir, List<string> lines, float offset, string name)
+        {
+            var eye = cam.transform.position;
+            eye.y = deckFlank.y + offset;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(deckFlank - eye));
+            for (var w = Settle(60); w.MoveNext();) yield return null;
+            lines.Add($"{name}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
         }
