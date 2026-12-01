@@ -69,7 +69,7 @@ float TmChip(float c, float w, float r, out float dp)
     return t * t * (3 - 2 * t) - 1 + 0.12 * 16 * s * s * (1 - s) * (1 - s);
 }
 
-float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float fp, float layered, float beds, float2 jw, out float3 grad, out float bed, out float bedF)
+float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float fp, float layered, float beds, float wall, float2 jw, out float3 grad, out float bed, out float bedF)
 {
     float4 rb = _StabbyRockB;
     float3 dal = float3(0.8, 0, 0.6), dlev = float3(levelGrad.x, 1, levelGrad.y);
@@ -90,8 +90,8 @@ float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float f
     float3 vd = OrgNoise2(float2(al * (1.0 / 17), kb * 2.3 + 120));
     float hk0 = OrgHash(int2(ik, 7));
     float3 vb = OrgNoise2(float2(al * (1.0 / 6.5), kb * 4.1 + 160));
-    float pres = smoothstep(0.05, 0.55, vd.x + 0.45 * vb.x + 0.5 * (hk0 - 0.5));
-    float depth = beds * layered * rb.y * lerp(1.6, 0.5, hard) * lerp(0.3, 1.4, hk0) * pres * OrgFade(rb.x * 8, fp);
+    float pres = lerp(smoothstep(0.05, 0.55, vd.x + 0.45 * vb.x + 0.5 * (hk0 - 0.5)), 1, 0.5 * wall);
+    float depth = beds * layered * rb.y * lerp(1.6, 0.5, hard) * lerp(0.3, 1.4, hk0) * pres * (1 + 0.5 * wall) * OrgFade(rb.x * 8, fp);
     float ws = 0.13 * lerp(0.45, 1.6, saturate(0.5 + 0.6 * vw.x)) * (x < 0 ? 1.5 : 0.8);
     float fr = OrgRungW(1, fp);
     float3 rn = OrgNoise2(float2(al * 2.7, level * 3.3) + 9.1);
@@ -231,6 +231,71 @@ void TmCrag(float2 wa, float y, float3 n, float hard, float mass, float fp, out 
     }
 }
 
+float TmRamp(float a, float b, float x, out float d)
+{
+    float iw = 1 / (b - a), t = saturate((x - a) * iw);
+    d = 6 * t * (1 - t) * iw;
+    return t * t * (3 - 2 * t);
+}
+
+float TmWallCrack(float u, float xm, float ip, float ib, float n, float set, float rate, float salt, float fp, out float dg)
+{
+    float ic = floor(u), hc = OrgHash(int3((int)ic, (int)ip, (int)salt));
+    float b0 = floor(frac(hc * 17.3) * n), b1 = b0 + floor(frac(hc * 29.1) * 3.5);
+    float on = step(hc, rate) * step(b0, ib) * step(ib, b1) * OrgFade(8, fp);
+    dg = 0;
+    [branch] if (on <= 0) return 0;
+    float cp = ic + 0.3 + 0.4 * frac(hc * 13.1) + 0.16 * (OrgHash(int3((int)ic, (int)set, (int)salt + 1)) - 0.5) + 0.05 * sin(xm * 1.7 + hc * 40) + 0.025 * sin(xm * 4.3 + hc * 90);
+    float e = (u - cp) * 6, w = 0.03 + fp, d;
+    float r = TmRamp(0, w, abs(e), d);
+    dg = on * d * (e < 0 ? -1 : 1);
+    return on * (1 - r);
+}
+
+float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp, float2 jw, out float3 grad, out float4 tone, out float shade, out float crack, out float rough)
+{
+    float a = dot(qa, float2(0.8, 0.6));
+    float3 dlev = float3(levelGrad.x, 1, levelGrad.y);
+    float3 tw = OrgNoise2(float2(level * 0.09, a * (1.0 / 70)) + 13.9);
+    float3 tt = OrgNoise2(float2(level * 0.031, a * (1.0 / 260)) + 77.1);
+    float xm = level + 1.1 * tw.x + 2.6 * tt.x;
+    float3 xg = (1 + 0.099 * tw.y + 0.0806 * tt.y) * dlev + (0.0157 * tw.z + 0.01 * tt.z) * float3(0.8, 0, 0.6);
+    float pu = xm * (1.0 / 13), ip = floor(pu), t = pu - ip, hp = OrgHash(int2((int)ip, 151));
+    float n = 3 + floor(10 * hp * hp), k = 1.1 * (frac(hp * 7.31) - 0.5);
+    float sb = n * (t + k * t * (1 - t)), ds = n * (1 + k * (1 - 2 * t)) * (1.0 / 13);
+    float ib = floor(sb), tb = sb - ib, set = ip * 16 + ib;
+    float dm0, dm1, m = TmRamp(1 - saturate((0.12 + 1.5 * fp) * ds), 1, tb, dm0);
+    float rr = TmRamp(1 - saturate((0.3 + fp) * ds), 1, tb, dm1);
+    float hb0 = OrgHash(int2((int)set, 139)), hb1 = max(m, rr) > 0 ? OrgHash(int2((int)set + 1, 139)) : hb0;
+    float tf = wall * OrgFade(ds, fp);
+    tone = float4(hb0, hb1, m, tf);
+    rough = lerp(lerp(0.55, 1.6, frac(hb0 * 5.9)), lerp(0.55, 1.6, frac(hb1 * 5.9)), m);
+    float rf = wall * OrgFade(0.5, fp), jf = wall * OrgFade(2.5, fp);
+    float e0 = frac(hb0 * 3.7) * 2 - 1, e1 = frac(hb1 * 3.7) * 2 - 1;
+    float h = 0.3 * rf * lerp(e0, e1, rr), dh = 0.3 * rf * (e1 - e0) * dm1 * ds;
+    float up = step(0.5, tb), bid = set + up, dm = (tb - up) / ds;
+    float hj = OrgHash(int2((int)bid, 157)), pk = step(ib + up, 0.5) + step(n - 0.5, ib + up);
+    float jm = jf * step(hj, lerp(0.3, 0.85, saturate(pk)));
+    [branch] if (jm > 0)
+    {
+        float js = smoothstep(-0.2, 0.4, OrgNoise2(float2(a * (1.0 / 7), bid * 1.37) + 41.7).x + 0.6 * (frac(hj * 11.3) - 0.5));
+        float jg = js > 0 ? smoothstep(-0.3, 0.1, OrgNoise2(float2(a * (1.0 / 2.3), bid * 2.11) + 63.1).x + 0.8 * js - 0.45) : 0;
+        jm *= js * jg * lerp(OrgFade(6, fp), 1, js * js);
+    }
+    float wu = 0.08 + fp, wd = 0.5 + fp, dr;
+    float rc = dm < 0 ? TmRamp(-wu, 0, dm, dr) : 1 - TmRamp(0, wd, dm, dr);
+    dr = dm < 0 ? dr : -dr;
+    h -= 0.22 * jm * rc;
+    dh -= 0.22 * jm * dr;
+    shade = jm * rc * (dm < 0 ? 0.35 : 1);
+    float dg1, dg2;
+    float c1 = TmWallCrack(dot(qa, tmJ1) * (1.0 / 6), xm, ip, ib, n, set, 0.2, 171, fp, dg1);
+    float c2 = TmWallCrack(dot(qa, tmJ2) * (1.0 / 7), xm, ip, ib, n, set, 0.1, 181, fp, dg2);
+    crack = wall * (jw.x * c1 + jw.y * c2);
+    grad = dh * xg + 0.04 * wall * (jw.x * dg1 * float3(tmJ1.x, 0, tmJ1.y) + jw.y * dg2 * float3(tmJ2.x, 0, tmJ2.y));
+    return h - 0.04 * crack;
+}
+
 float TmStrataWarp(float2 xz, float h)
 {
     float dip = 7 * OrgNoise2(xz * (1.0 / 420) + 3.1).x;
@@ -261,22 +326,28 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float2 ja = float2(dot(n.xz, tmJ1), dot(n.xz, tmJ2));
     float2 jc = abs(n.y * ja) / (max(nl, 1e-3) * sqrt(max(1 - ja * ja, 1e-4)));
     float2 jw = lerp(1, smoothstep(0.85, 0.6, jc), smoothstep(0.1, 0.3, nl)) * smoothstep(0.35, 0.7, nl);
+    float wall = layered * smoothstep(0.64, 0.5, n.y);
+    bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
     float pk = _StabbyRockC.x * saturate(2 - fp * _StabbySurface.y);
     if (pk > 0)
     {
         float nv = max(dot(v, n), 0.55);
         for (int k = 0; k < 3; k++)
         {
-            float hq = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, jw, g, bed, bedF);
+            float hq = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
             q = wp + v * (0.7 * hq * pk / nv);
         }
     }
-    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, jw, g, bed, bedF);
+    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
     float ck = smoothstep(0.78, 0.95, nl) * (layered + 0.7 * stone) * _StabbyRockC.z * (1 - smoothstep(0.15, 0.6, tmRoof));
     float3 crg = 0;
     float cav = 0, ctone = 0, streak = 0;
     [branch] if (ck > 0) TmCrag(q.xz + orgO.xz, q.y, n, hard, mass, fp, crg, cav, ctone, streak);
-    float crs = ck * lerp(0.8, 1.3, mass);
+    float3 wg = 0;
+    float4 wt = 0;
+    float wsh = 0, wcr = 0, wro = 1;
+    [branch] if (wall > 0) TmWallBeds(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, wall, fp, jw, wg, wt, wsh, wcr, wro);
+    float crs = ck * lerp(0.8, 1.3, mass) * (1 - 0.55 * wall);
     float vg = smoothstep(0.4226, 0.2588, n.y);
     float4 bump = OrgFbm3(q, ra.w, ra.z, 3, fp);
     float gw = OrgRungW(0, fp), fw2 = OrgRungW(1, fp);
@@ -285,16 +356,23 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float fw3 = OrgRungW(2, fp);
     float4 micro = OrgRLN3(q, 2, 53.3, fw3);
     TmOut o;
-    o.grad = g + crs * crg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * (gw * grain.yzw + 0.5 * fw2 * fine.yzw + 0.3 * fw3 * micro.yzw);
+    o.grad = g + wg + crs * crg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * (gw * grain.yzw + 0.5 * fw2 * fine.yzw + 0.3 * fw3 * micro.yzw);
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;
     float3 lw = float3(0.2126, 0.7152, 0.0722);
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
     float3 sw2 = lerp(sm, dot(sm, lw) * float3(1.05, 1, 0.9), 0.4);
-    float3 sc = lerp(st.rgb, sw2, (1 - (1 - 0.62 * smoothstep(0.12, 1.6, fp)) * (0.12 + 0.38 * bk / max(layered, 1e-3))) * layered);
+    float3 sc = lerp(st.rgb, sw2, (1 - (1 - 0.62 * smoothstep(0.12, 1.6, fp)) * (0.12 + 0.38 * bk / max(layered, 1e-3))) * layered * (1 - 0.6 * wall));
     float sl = max(dot(sc, lw), 1e-3), warm = saturate((sc.r - sc.b) / sl * 4 + 0.35), pinkish = saturate((sc.r - sc.g) / sl * 4);
     float3 pal = lerp(float3(1.02, 1, 0.95), lerp(lerp(float3(1.16, 1.04, 0.8), float3(1.13, 1.05, 0.74), saturate((sc.g - sc.b) / sl * 3 - 0.5)), float3(1.1, 1.01, 0.86), pinkish), warm);
-    float sl2 = lerp(dot(sw2, lw), sl, 0.06 + 0.32 * bk);
+    float sl2 = lerp(dot(sw2, lw), sl, 0.06 + 0.32 * bk + 0.45 * wall);
     sc = lerp(sc, sl2 * pal, 0.8 * layered);
+    [branch] if (wt.w > 0)
+    {
+        float3 sh = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb;
+        [branch] if (wt.z > 0) sh = lerp(sh, SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.y, 0.5), 0).rgb, wt.z);
+        float bv = lerp(frac(wt.x * 13.7), frac(wt.y * 13.7), wt.z) * 2 - 1;
+        sc *= lerp(1, sh / max(sm, 1e-3), 0.45 * wt.w) * (1 + 0.22 * wt.w * bv);
+    }
     sc = lerp(sc, dot(sc, lw) * float3(1.02, 1, 0.97), 0.85 * stone);
     float3 c = sc * (1 + ra.x * gw * grain.x) * (1 + ra.x * 0.9 * fw2 * speck) * (1 + 0.06 * bk * OrgFade(_StabbyRockB.x, fp) * (lerp(OrgHash(int2((int)bed, 11)), OrgHash(int2((int)bed + 1, 11)), smoothstep(0.7, 1, bedF)) * 2 - 1)) * (1 + crs * ctone);
     float fh = OrgFade(0.12, fp);
@@ -316,7 +394,12 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float lgt = dm * (1 + gs) * smoothstep(0.45, 0.8, mn.x), dk = smoothstep(0.4, 0.8, -mn.x), drk = dm * (1 - gs) * dk;
     c = lerp(c, dot(c, lw) * 1.5, 0.15 * lgt) * (1 - 0.1 * drk);
     o.grad += 0.004 * dm * 7.5 * dk * (1 - dk) * mn.yzw;
-    c *= (1 - 0.1 * saturate(-hr / (_StabbyRockB.y * 1.2 + 1e-4))) * (1 - 0.35 * crs * cav) * (1 - 0.18 * crs * vg * streak * float3(1, 0.99, 0.97));
+#if defined(UNIVERSAL_INPUT_INCLUDED)
+    float litw = lerp(0.35, 1, saturate(3 * dot(n, _MainLightPosition.xyz)));
+#else
+    float litw = 1;
+#endif
+    c *= (1 - 0.22 * litw * wsh) * (1 - 0.4 * litw * saturate(wcr)) * (1 - (0.1 + 0.05 * wall) * saturate(-hr / (_StabbyRockB.y * 1.2 + 1e-4))) * (1 - 0.35 * crs * cav) * (1 - 0.18 * crs * vg * streak * float3(1, 0.99, 0.97));
     c *= 1 + 0.3 * (1 - 0.5 * stone) * bump.x * ra.w;
     float up = saturate(n.y), dn = saturate((0.05 - n.y) * 2.5);
     float cl = dot(c, lw);
