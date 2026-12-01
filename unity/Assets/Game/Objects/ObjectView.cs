@@ -105,6 +105,7 @@ namespace Stabby.Game
         {
             public int Chunk;
             public float Base, Ms;
+            public float3 At;
             public NativeArray<long> Keys;
             public NativeArray<int3> Ranges;
             public NativeArray<ObjectSpawn> Objects;
@@ -151,6 +152,7 @@ namespace Stabby.Game
         readonly List<Task<ChunkParts>> chunkTasks = new List<Task<ChunkParts>>();
         bool[] collectingChunk;
         float[] heldBase, blockedSince;
+        float3[] fineAt;
         int[] blockedFrame;
         float3 lastPos;
         bool settled;
@@ -304,6 +306,7 @@ namespace Stabby.Game
             chunkLights = new List<Entity>[across * across];
             collectingChunk = new bool[across * across];
             heldBase = new float[across * across];
+            fineAt = new float3[across * across];
             blockedSince = new float[across * across];
             blockedFrame = new int[across * across];
             for (int i = 0; i < blockedSince.Length; i++) blockedSince[i] = -1f;
@@ -694,26 +697,37 @@ namespace Stabby.Game
 
         [System.ThreadStatic] static List<StructureLight> anchorScratch;
 
-        ChunkParts Collect(int c, float minBase, bool lights)
+        ChunkParts Collect(int c, float minBase, bool lights, float3 at, float q)
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var placed = ListPool.Rent<ObjectInstance>();
             try
             {
-                var r = Collect(c, placed, minBase, lights);
+                var r = Collect(c, placed, minBase, lights, at, q);
                 r.Ms = Since(t0);
+                r.At = at;
                 return r;
             }
             finally { ListPool.Return(placed); }
         }
 
-        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights)
+        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 at, float q)
         {
             int cx = c % across, cz = c / across;
             field.PlaceInto(cx, cz, placed, minBase);
             var emitters = lights ? LightsIn(placed) : null;
             int kept = 0;
-            for (int i = 0; i < placed.Count; i++) if (baseReach[placed[i].Def] >= minBase) placed[kept++] = placed[i];
+            for (int i = 0; i < placed.Count; i++)
+            {
+                var o = placed[i];
+                if (baseReach[o.Def] < minBase) continue;
+                if (field.Fine(o.Def))
+                {
+                    float t = tile[o.Def];
+                    if (RectDistance(at, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t) > baseReach[o.Def] * q * UnloadReach + FineSlack) continue;
+                }
+                placed[kept++] = o;
+            }
             placed.RemoveRange(kept, placed.Count - kept);
             int n = 0;
             for (int i = 0; i < placed.Count; i++) n += lib.Objects[placed[i].Def].Parts.Count;
@@ -828,6 +842,7 @@ namespace Stabby.Game
                 chunkObjects[r.Chunk] = r.Objects;
                 chunkKeys[r.Chunk] = r.Keys;
                 heldBase[r.Chunk] = r.Base;
+                fineAt[r.Chunk] = r.At;
                 partsHeld += r.Parts.Length;
                 objectsHeld += r.Objects.Length;
                 peakParts = math.max(peakParts, partsHeld);
@@ -878,7 +893,7 @@ namespace Stabby.Game
                     float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
                     if (loaded[c])
                     {
-                        if (Grows(d, q, heldBase[c])) { if (d < bestD) { bestD = d; best = c; } }
+                        if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < bestD) { bestD = d; best = c; } }
                         else if (Need(d, q) > heldBase[c] * ShrinkAt && d < bestShrink) { bestShrink = d; shrink = c; }
                         continue;
                     }
@@ -889,13 +904,17 @@ namespace Stabby.Game
                 if (chunkTasks.Count >= Collectors) { unserved = best >= 0; break; }
                 collectingChunk[pick] = true;
                 float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
-                chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick]));
+                chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
             }
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
             Pending = why != 0 ? 1 : 0;
         }
 
         const float ShrinkAt = 2f;
+
+        float FineSlack => 0.5f * field.FineReach;
+
+        bool FineStale(int c, float3 cam) => heldBase[c] <= field.FineReach && math.distance(cam.xz, fineAt[c].xz) > FineSlack;
 
         float Need(float dist, float q) => math.max(0f, dist - span) / (q * UnloadReach);
 
@@ -918,7 +937,7 @@ namespace Stabby.Game
             chunkKeys[c].Dispose();
         }
 
-        Task<ChunkParts> StartCollect(int c, float minBase, bool lights) => Task.Run(() => Collect(c, minBase, lights));
+        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => Task.Run(() => Collect(c, minBase, lights, at, q));
 
         public const float StreamMs = 2.5f;
 
