@@ -34,6 +34,7 @@ namespace Stabby.Game.Editor
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
             lines.Add(BenchClouds(cam, "deckfog overcast", 3840, 2160));
+            lines.Add(BenchDeckFog(cam, "deckfog overcast"));
             for (var w = CrossView(cam, dir, lines, -1, "clouds-cross-below"); w.MoveNext();) yield return null;
             for (var w = CrossView(cam, dir, lines, 0, "clouds-cross-mid"); w.MoveNext();) yield return null;
             for (var w = CrossView(cam, dir, lines, 1, "clouds-cross-above"); w.MoveNext();) yield return null;
@@ -83,6 +84,10 @@ namespace Stabby.Game.Editor
             lines.Add($"{name}: peak {peak.x:F0},{peak.y:F0},{peak.z:F0}, flank {flank.x:F0},{flank.y:F0},{flank.z:F0}, eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
+            CloudMap.DeckFogOff = true;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, name + "-nofog");
+            CloudMap.DeckFogOff = false;
         }
 
         static Vector3 deckFlank, deckPeak, deckAway;
@@ -108,6 +113,32 @@ namespace Stabby.Game.Editor
             lines.Add($"{name}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}, ground {GroundHeight(eye.x, eye.z):F0}, target {target.x:F0},{target.y:F0},{target.z:F0}, slope {r:F0} m from peak, eye {re - r:F0} m out");
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
+            CloudMap.DeckFogOff = true;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, name + "-nofog");
+            CloudMap.DeckFogOff = false;
+        }
+
+        static string BenchDeckFog(Camera cam, string label)
+        {
+            const int pairs = 8;
+            var d = new double[pairs];
+            double on = 0, off = 0;
+            for (int k = 0; k < pairs; k++)
+            {
+                bool first = (k & 1) == 0;
+                CloudMap.DeckFogOff = !first;
+                double a = BenchAt(cam, 3840, 2160);
+                CloudMap.DeckFogOff = first;
+                double b = BenchAt(cam, 3840, 2160);
+                double fogOn = first ? a : b, fogOff = first ? b : a;
+                on += fogOn / pairs;
+                off += fogOff / pairs;
+                d[k] = fogOn - fogOff;
+            }
+            CloudMap.DeckFogOff = false;
+            System.Array.Sort(d);
+            return $"bench {label} deck fog 2160p (ms, off/on, {pairs} interleaved pairs): {off:F2}/{on:F2}, cost mean {on - off:F2}, median {(d[pairs / 2 - 1] + d[pairs / 2]) / 2:F2}, range {d[0]:F2}..{d[pairs - 1]:F2}";
         }
 
         static string BenchClouds(Camera cam, string label, int w = 1920, int h = 1080)

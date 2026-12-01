@@ -14,6 +14,7 @@ namespace Stabby.Game
         static readonly int MapId = Shader.PropertyToID("_StabbyCloudMap"), AtId = Shader.PropertyToID("_StabbyCloudMapAt"), SizeId = Shader.PropertyToID("_StabbyCloudMapSize");
         static readonly int OffId = Shader.PropertyToID("_StabbyCloudsOff"), CoverId = Shader.PropertyToID("_StabbyCloudCover"), SheetCoverId = Shader.PropertyToID("_StabbySheetCover");
         static readonly int DeckOnId = Shader.PropertyToID("_StabbyDeckOn");
+        public static bool DeckFogOff;
         static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
         static readonly List<Vector4> sheetRead = new();
         static readonly Plane[] planes = new Plane[6];
@@ -89,7 +90,7 @@ namespace Stabby.Game
             if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
             if (Shader.GetGlobalFloat(OffId) > 0) return;
             var p = cam.transform.position;
-            if (DeckShows(cam, p)) Shader.SetGlobalFloat(DeckOnId, 1);
+            if (!DeckFogOff && DeckShows(cam, p)) Shader.SetGlobalFloat(DeckOnId, 1);
             if (Shader.GetGlobalVector(CoverId).x <= 0) return;
             cmd.Clear();
             cmd.SetGlobalVector(AtId, new Vector4(p.x, p.z, NearM, 1));
