@@ -36,6 +36,8 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmSwash swash ripples are wind
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWet waterline step is a height threshold softened by noise
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmMicro micro streaks are stretched along the slope direction
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmBorderValue value-noise lattice floor mirrors BiomeBorder.Warp in C#; its output is the warp itself
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows the bed thickness of the wall strata, keyed by bed index
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallBeds bed, ledge and joint fades follow per-band bed thickness in strata-aligned coordinates
 unity/Assets/Game/Resources/Object.shader:Wood rings, rays and fibres run in stretched trunk and grain coordinates
 unity/Assets/Game/Resources/Object.shader:CourseH course jitter runs in course-local coordinates keyed by row
 unity/Assets/Game/Resources/Object.shader:Built thatch and shingle strands are stretched along the strand direction

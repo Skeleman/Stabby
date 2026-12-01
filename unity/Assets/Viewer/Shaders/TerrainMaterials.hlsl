@@ -264,14 +264,14 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     float n = 3 + floor(10 * hp * hp), k = 1.1 * (frac(hp * 7.31) - 0.5);
     float sb = n * (t + k * t * (1 - t)), ds = n * (1 + k * (1 - 2 * t)) * (1.0 / 13);
     float ib = floor(sb), tb = sb - ib, set = ip * 16 + ib;
-    float hb0 = OrgHash(int2((int)set, 139)), hb1 = OrgHash(int2((int)set + 1, 139));
     float dm0, dm1, m = TmRamp(1 - saturate((0.12 + 1.5 * fp) * ds), 1, tb, dm0);
+    float rr = TmRamp(1 - saturate((0.3 + fp) * ds), 1, tb, dm1);
+    float hb0 = OrgHash(int2((int)set, 139)), hb1 = max(m, rr) > 0 ? OrgHash(int2((int)set + 1, 139)) : hb0;
     float tf = wall * OrgFade(ds, fp);
     tone = float4(hb0, hb1, m, tf);
     rough = lerp(lerp(0.55, 1.6, frac(hb0 * 5.9)), lerp(0.55, 1.6, frac(hb1 * 5.9)), m);
     float rf = wall * OrgFade(0.5, fp), jf = wall * OrgFade(2.5, fp);
     float e0 = frac(hb0 * 3.7) * 2 - 1, e1 = frac(hb1 * 3.7) * 2 - 1;
-    float rr = TmRamp(1 - saturate((0.3 + fp) * ds), 1, tb, dm1);
     float h = 0.3 * rf * lerp(e0, e1, rr), dh = 0.3 * rf * (e1 - e0) * dm1 * ds;
     float up = step(0.5, tb), bid = set + up, dm = (tb - up) / ds;
     float hj = OrgHash(int2((int)bid, 157)), pk = step(ib + up, 0.5) + step(n - 0.5, ib + up);
@@ -368,7 +368,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     sc = lerp(sc, sl2 * pal, 0.8 * layered);
     [branch] if (wt.w > 0)
     {
-        float3 sh = lerp(SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb, SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.y, 0.5), 0).rgb, wt.z);
+        float3 sh = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb;
+        [branch] if (wt.z > 0) sh = lerp(sh, SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.y, 0.5), 0).rgb, wt.z);
         float bv = lerp(frac(wt.x * 13.7), frac(wt.y * 13.7), wt.z) * 2 - 1;
         sc *= lerp(1, sh / max(sm, 1e-3), 0.45 * wt.w) * (1 + 0.22 * wt.w * bv);
     }
