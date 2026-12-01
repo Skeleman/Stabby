@@ -273,7 +273,7 @@
             "additionalProperties": false,
             "properties": {
               "biomes": { "type": "array", "items": { "type": "string" } },
-              "perHectare": { "type": "number", "minimum": 0, "maximum": 2000 },
+              "perHectare": { "type": "number", "minimum": 0, "maximum": 8000 },
               "slopeMin": { "type": "number", "minimum": 0 },
               "slopeMax": { "type": "number", "exclusiveMinimum": 0 },
               "hardnessMin": { "type": "number", "minimum": 0, "maximum": 1 },

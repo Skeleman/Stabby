@@ -11,7 +11,7 @@
     { "id": "static", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "animated", "lods": 3, "lodPixels": [108, 48], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
-    { "id": "undergrowth", "lods": 3, "lodPixels": [108, 32.4], "fadePixels": 16.2, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
+    { "id": "undergrowth", "lods": 3, "lodPixels": [140, 48], "fadePixels": 16.2, "shadows": true, "shadowPixels": 86.4, "shadowCascadePixels": 172.8, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
     { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
   ],
   "styles": [
@@ -130,25 +130,25 @@
     {
       "id": "fern", "name": "Fern", "kind": "undergrowth", "material": "twig-brown", "variants": 8,
       "parts": [ { "id": "body", "shape": "fern", "leafMaterial": "fern-leaf" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest", "wetland"], "perHectare": 850, "slopeMax": 0.6, "sizeMinM": 0.8, "sizeMaxM": 1.4, "clusterCount": 12, "clusterRadiusM": 2.4, "patchM": 22, "patchCover": 0.4, "rainMinMm": 900, "sink": 0.03, "alignToSlope": 0.35,
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest", "wetland"], "perHectare": 4500, "slopeMax": 0.6, "sizeMinM": 0.8, "sizeMaxM": 1.4, "clusterCount": 12, "clusterRadiusM": 2.4, "patchM": 22, "patchCover": 0.4, "rainMinMm": 900, "sink": 0.03, "alignToSlope": 0.35,
         "biomeDensity": [ { "biome": "boreal", "scale": 0.6 }, { "biome": "wetland", "scale": 0.5 } ] }
     },
     {
       "id": "wildflowers-yellow", "name": "Yellow wildflowers", "kind": "undergrowth", "material": "petal-yellow", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 1100, "slopeMax": 0.8, "sizeMinM": 0.45, "sizeMaxM": 0.75, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 14, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 5500, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 14, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.2 }, { "biome": "alpine", "scale": 0.7 } ] }
     },
     {
       "id": "wildflowers-white", "name": "White wildflowers", "kind": "undergrowth", "material": "petal-white", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 950, "slopeMax": 0.8, "sizeMinM": 0.45, "sizeMaxM": 0.75, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 11, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 3500, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 11, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.5 }, { "biome": "alpine", "scale": 0.7 } ] }
     },
     {
       "id": "wildflowers-violet", "name": "Violet wildflowers", "kind": "undergrowth", "material": "petal-violet", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 850, "slopeMax": 0.8, "sizeMinM": 0.45, "sizeMaxM": 0.75, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 13, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 3000, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 13, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.3 }, { "biome": "alpine", "scale": 0.7 } ] }
     },
     {

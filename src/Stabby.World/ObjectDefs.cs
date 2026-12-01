@@ -332,7 +332,7 @@ namespace Stabby.World
                     if (li.Daylight != (d.Placement.Cave == ObjectField.CaveSkylight)) errors.Add(d.Id + ": daylight lights belong to skylight objects and only to them");
                 }
                 var pl = d.Placement;
-                if (pl.PerHectare < 0 || pl.PerHectare > 2000) errors.Add(d.Id + ": perHectare must be 0-2000");
+                if (pl.PerHectare < 0 || pl.PerHectare > 8000) errors.Add(d.Id + ": perHectare must be 0-8000");
                 if (pl.SlopeMax <= pl.SlopeMin || pl.SlopeMin < 0) errors.Add(d.Id + ": slopeMax must exceed slopeMin >= 0");
                 if (pl.HardnessMax <= pl.HardnessMin || pl.HardnessMin < 0 || pl.HardnessMax > 1) errors.Add(d.Id + ": hardness range must lie in 0-1 and be increasing");
                 if (pl.SizeMinM <= 0 || pl.SizeMaxM < pl.SizeMinM || pl.SizeMaxM > 40) errors.Add(d.Id + ": sizeMinM/sizeMaxM must be increasing, 0-40 m");
