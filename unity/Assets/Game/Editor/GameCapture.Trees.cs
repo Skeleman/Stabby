@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const float TreesHour = 15f, TreesMoon = 0.5f;
-        static readonly string[] TreesShots = { "trees-beech-up", "trees-beech-floor", "trees-fir-up", "trees-boreal-fir", "trees-far" };
+        static readonly string[] TreesShots = { "trees-beech-up", "trees-beech-floor", "trees-fir-up", "trees-boreal-fir", "trees-far", "trees-flyout-near", "trees-flyout-far", "trees-summit" };
 
         static System.Collections.IEnumerator TreesTour(Camera cam, string dir)
         {
@@ -163,6 +163,12 @@ namespace Stabby.Game.Editor
                 var (e, _) = Frame(fs, 420f, 140f, 0f, out _);
                 e.y = Mathf.Max(ground.HeightAt(e.x, e.z), c.y) + 140f;
                 poses["trees-far"] = (e, c + Vector3.up * 10f);
+                foreach (var (name, dist, up) in new[] { ("trees-flyout-near", 260f, 50f), ("trees-flyout-far", 520f, 100f), ("trees-summit", 300f, 360f) })
+                {
+                    var (fe, _) = Frame(fs, dist, up, 0f, out _);
+                    fe.y = Mathf.Max(ground.HeightAt(fe.x, fe.z) + 2f, c.y + up);
+                    poses[name] = (fe, c + Vector3.up * 10f);
+                }
             }
             foreach (var kv in given) poses[kv.Key] = kv.Value;
             var at = new List<string>();
