@@ -21,6 +21,7 @@ Shader "Stabby/GrassBlade"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             struct Blade { float4 p0; uint4 q; };
             StructuredBuffer<Blade> _Blades;
@@ -85,7 +86,7 @@ Shader "Stabby/GrassBlade"
                 float back = _GrassLook.z * saturate(dot(-l.direction, v)) * i.look.x * i.look.z;
                 float occ = 1 - i.color.a * (1 - smoothstep(0, 0.5, i.look.x));
                 float3 c = (LookColor(lerp(i.color.rgb, i.tint.rgb * (1 + 0.08 * l.shadowAttenuation), saturate(i.tint.a * lerp(0.3, 1.2, l.shadowAttenuation))), 1) * (l.color * (saturate(dot(n, l.direction)) + back) + ambient + LocalLights(i.positionWS, n, i.positionCS)) * occ + LookSheen(n, v, l.direction, l.color, LookRough())) * i.look.y;
-                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.look.w), 1);
+                return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.look.w), i.positionWS, sky), 1);
             }
             ENDHLSL
         }

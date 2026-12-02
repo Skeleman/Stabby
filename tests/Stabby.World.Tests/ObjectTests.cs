@@ -142,7 +142,7 @@ public class ObjectTests
     [Fact]
     public void ObjectContentLoadsWithKindPolicyAndPartOverrides()
     {
-        Assert.Equal(4, Objects.Kinds.Count);
+        Assert.Equal(5, Objects.Kinds.Count);
         var cluster = Objects.Objects.First(o => o.Id == "boulder-cluster");
         Assert.Equal("static", cluster.Kind);
         Assert.True(Objects.PartSolid(cluster, cluster.Parts[0]) && Objects.PartShadows(cluster, cluster.Parts[0]));
@@ -281,7 +281,7 @@ public class ObjectTests
                 foreach (var o in p) kinds.Add(o.Def);
             }
         var present = new HashSet<string>(w.Biome.Where(bb => bb >= 0).Select(bb => w.BiomeIds[bb]));
-        var missing = Objects.Objects.Where((d, i) => !kinds.Contains(i) && d.Placement.PerHectare > 0 && !(d.Placement.EditMinSizeM > 0 && d.Placement.SizeMinM >= d.Placement.EditMinSizeM) && (d.Placement.Biomes.Count == 0 || d.Placement.Biomes.Any(present.Contains))).Select(d => d.Id).ToList();
+        var missing = Objects.Objects.Where((d, i) => !kinds.Contains(i) && !a.Fine(i) && d.Placement.PerHectare > 0 && !(d.Placement.EditMinSizeM > 0 && d.Placement.SizeMinM >= d.Placement.EditMinSizeM) && (d.Placement.Biomes.Count == 0 || d.Placement.Biomes.Any(present.Contains))).Select(d => d.Id).ToList();
         Assert.True(missing.Count == 0, "missing: " + string.Join(", ", missing));
         Assert.True(total > 10000, $"{total} objects");
     }
@@ -490,6 +490,35 @@ public class ObjectTests
     }
 
     [Fact]
+    public void FullyThinnedLeafCardsLandOnTheNextLodCards()
+    {
+        for (int shape = ObjectPart.Shrub; shape <= ObjectPart.Conifer; shape++)
+            for (int lod = 0; lod < 2; lod++)
+            {
+                var key = ObjectMeshes.Key("tree", 0, 5);
+                var m = ObjectMeshes.Build(shape, key, lod);
+                var n = ObjectMeshes.Build(shape, key, lod + 1);
+                var next = new List<int>();
+                for (int v = 0; v < n.VertexCount; v++) if (n.Uvs[4 * v + 3] > 0.5f) next.Add(v);
+                int kept = 0, dropped = 0;
+                for (int v = 0; v < m.VertexCount; v++)
+                {
+                    float s = m.Pivots[4 * v + 3];
+                    if (m.Uvs[4 * v + 3] < 0.5f) { Assert.Equal(1f, s); continue; }
+                    if (s < 1) { Assert.InRange(s, 0f, 1f); dropped++; continue; }
+                    int w = next[kept++];
+                    for (int c = 0; c < 3; c++)
+                    {
+                        float at = m.Pivots[4 * v + c];
+                        Assert.Equal(n.Positions[3 * w + c], at + s * (m.Positions[3 * v + c] - at), 3);
+                    }
+                }
+                Assert.Equal(next.Count, kept);
+                Assert.True(dropped > kept);
+            }
+    }
+
+    [Fact]
     public void InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns()
     {
         var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
@@ -588,6 +617,28 @@ public class ObjectTests
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
         }
         Assert.True(tors > 0 && hoodoos > 0, $"{tors} tor edits, {hoodoos} hoodoo edits");
+    }
+
+    [Fact]
+    public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
+    {
+        var p = TestWorlds.Default;
+        float cm = p.W.Config.CellMeters;
+        var e = new List<string>();
+        WorldChecks.CheckLandforms(p.W, p.Detail, p.Edits, e);
+        Assert.True(e.Count == 0, string.Join("; ", e));
+        int n = p.W.Config.Size, steep = -1;
+        float most = 0f;
+        for (int y = 2; y < n - 2; y++)
+            for (int x = 2; x < n - 2; x++)
+            {
+                float d = Math.Abs(p.Detail.HeightAt(x + 1, y) - p.Detail.HeightAt(x - 1, y));
+                if (d > most) { most = d; steep = y * n + x; }
+            }
+        float cx = steep % n, cz = steep / n, ground = p.Detail.HeightAt(cx, cz), half = 0.5f * cm;
+        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2f, W = 6f, H = 2f, Ax = (cx - 0.5f) * cm, Az = cz * cm, Bx = (cx + 0.5f) * cm, Bz = cz * cm, Ay = ground + 3.9f, By = ground + 3.9f };
+        Assert.True(WorldChecks.TorOverhangs(p.Detail, slab, cm, out var why), $"a slab across a {most:F0} m step over {2 * cm:F0} m stays legal");
+        Assert.False(string.IsNullOrEmpty(why));
     }
 
     [Fact]

@@ -307,6 +307,8 @@ namespace Stabby.World
             float span = field.ChunkMeters;
             int across = field.ChunksAcross;
             var chunks = new HashSet<int>();
+            string close = ObjectField.CrowdedBridges(segs, ObjectField.BridgeCheckM);
+            if (close != null) { e.Add(close); return; }
             foreach (var s in segs)
             {
                 string at = $"road {s.X0:F0},{s.Z0:F0} to {s.X1:F0},{s.Z1:F0}";
@@ -367,9 +369,21 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
+                string lanes = LaneFault(p);
+                if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
+                    if (m.X != p.X || m.Z != p.Z)
+                    {
+                        float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
+                        if (gap < 0.5f * p.LaneWidthM + ObjectField.TownSetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
+                        if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
+                        {
+                            float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
+                            if ((fx * (lx - m.X) + fz * (lz - m.Z)) < 0.9f * gap) { e.Add($"{at}: house at {m.X:F0},{m.Z:F0} turns from its lane"); return; }
+                        }
+                    }
                     float ra = defs[m.Def].FootprintRadius() * m.Size;
                     for (int b = a + 1; b < p.Members.Count; b++)
                     {
@@ -380,6 +394,22 @@ namespace Stabby.World
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
                     if (Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + ra > p.Radius) { e.Add($"{at}: {defs[m.Def].Id} lies outside the town"); return; }
+                }
+                var houses = new List<string>();
+                foreach (var m in p.Members)
+                    if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
+                        houses.Add(m.Variant + "|" + Structures.HouseSignature(Structures.Layout(ObjectPart.House, ObjectMeshes.Key(defs[m.Def].Id, 0, m.Variant))));
+                if (houses.Count >= 2)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var parts = new HashSet<string>();
+                        foreach (var h in houses) parts.Add(h.Split('|')[k]);
+                        if (parts.Count < 2) { e.Add($"{at}: its {houses.Count} houses share one {(k == 0 ? "variant" : k == 1 ? "footprint" : k == 2 ? "roof" : "opening layout")}"); return; }
+                    }
+                if (houses.Count >= 2)
+                {
+                    var seen = new HashSet<string>();
+                    foreach (var h in houses) if (!seen.Add(h)) { e.Add($"{at}: two houses match exactly ({h})"); return; }
                 }
                 float water = field.TownWater(p.X, p.Z, t.WaterM);
                 if (water > t.WaterM) { e.Add($"{at} lies {water:F0} m from water, over {t.WaterM:F0}"); return; }
@@ -404,6 +434,32 @@ namespace Stabby.World
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                         }
             }
+            if (plans.Length >= 2 && Array.TrueForAll(plans, p => p.StraightLanes())) e.Add($"all {plans.Length} towns lay out along one straight lane");
+        }
+
+        static string LaneFault(TownPlan p)
+        {
+            var l = p.Lanes;
+            if (l.Length == 0 || l.Length % 4 != 0) return "has no lanes";
+            bool Joined(float x, float z, int upto)
+            {
+                if (x == p.X && z == p.Z) return true;
+                for (int k = 0; k < upto; k += 4)
+                    if ((l[k] == x && l[k + 1] == z) || (l[k + 2] == x && l[k + 3] == z)) return true;
+                return false;
+            }
+            for (int k = 0; k < l.Length; k += 4)
+            {
+                if (!Joined(l[k], l[k + 1], k)) return $"has a lane at {l[k]:F0},{l[k + 1]:F0} that joins no other lane";
+                for (int e = 0; e < 4; e += 2)
+                {
+                    float dx = l[k + e] - p.X, dz = l[k + e + 1] - p.Z;
+                    if (dx * dx + dz * dz > p.Radius * p.Radius) return $"has a lane reaching past its edge at {l[k + e]:F0},{l[k + e + 1]:F0}";
+                }
+            }
+            for (int s = -1; s <= 1; s += 2)
+                if (p.LaneGap(p.X + s * p.Ux * p.LaneM, p.Z + s * p.Uz * p.LaneM, out _, out _) > 0.01f) return "has a road end off its lanes";
+            return null;
         }
 
         static string RegionFault(ObjectField full, ObjectField fresh, ObjectInstance[] placed, int c)

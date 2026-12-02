@@ -16,11 +16,12 @@ namespace Stabby.World
         public int[] Start, Items;
         public ushort[] Dunes;
         public DuneSpec[] DuneSpecs;
+        public uint[] Relief;
     }
 
     public sealed class GroundBake
     {
-        public const int Format = 6, Sections = 6, Stored = 3;
+        public const int Format = 8, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -64,7 +65,7 @@ namespace Stabby.World
                 {
                     case 0: o.Raw(Detail.Amp); break;
                     case 1: o.Raw(Detail.Offsets); break;
-                    case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Bands); o.Float(Detail.Period); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); break;
+                    case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Bands); o.Float(Detail.Period); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); break;
                     default: Rest(o); break;
@@ -133,7 +134,7 @@ namespace Stabby.World
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
                         case 1: d.Offsets = i.Raw<float>(); break;
-                        case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Bands = i.Raw<float>(); d.Period = i.Float(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); break;
+                        case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Bands = i.Raw<float>(); d.Period = i.Float(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); break;
                         default: bake.Rest(i); break;
                     }
@@ -150,7 +151,7 @@ namespace Stabby.World
                 || placedAt != null && (bake.Field == null || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
                 throw new FormatException("ground bake placed objects do not fit their chunk table");
             if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; }
-            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Bands == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null)
+            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Bands == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null)
                 throw new FormatException("ground bake is missing a section");
             return bake;
         }
@@ -190,9 +191,9 @@ namespace Stabby.World
             o.Int(f.Plans.Length);
             foreach (var p in f.Plans)
             {
-                o.Int(p.Town); o.Int(p.Landmark);
+                o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
                 o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM);
-                o.Raw(p.Members.ToArray());
+                o.Raw(p.Lanes); o.Raw(p.Members.ToArray());
             }
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
@@ -230,14 +231,15 @@ namespace Stabby.World
                 };
             if (!i.Bool()) return;
             var f = Field = new FieldCaches { BogPools = i.Raw<float>(), QuicksandPools = i.Raw<float>(), Roads = i.Raw<RoadSegment>(), Sites = i.Raw<ObjectInstance>(), SiteChunks = i.Raw<int>() };
-            f.Plans = new TownPlan[i.Count(44)];
+            f.Plans = new TownPlan[i.Count(52)];
             for (int k = 0; k < f.Plans.Length; k++)
             {
                 var p = new TownPlan
                 {
-                    Town = i.Int(), Landmark = i.Int(),
+                    Town = i.Int(), Landmark = i.Int(), Layout = i.Int(),
                     X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(),
                 };
+                p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));
                 f.Plans[k] = p;
             }

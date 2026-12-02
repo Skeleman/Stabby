@@ -1,4 +1,4 @@
-float BarkFade(float freq, float fp) { return saturate(2 - 4 * freq * fp); }
+float BarkFade(float freq, float fp) { fp *= OrgRefPx(); return saturate(2 - 4 * freq * fp); }
 
 float2 SmoothD(float e0, float e1, float x)
 {

@@ -157,81 +157,97 @@ namespace Stabby.World
 
         void PlaceFields(List<ObjectInstance> list)
         {
+            var hot = Hotspots;
+            var start = list.ToArray();
+            var fields = new List<ObjectInstance>[hot.Count];
+            Parallel.For(0, hot.Count, h => fields[h] = Field(h, start));
+            for (int h = 0; h < hot.Count; h++)
+            {
+                var f = fields[h];
+                if (f != null && !f.TrueForAll(o => ApartFromKin(o.Def, o.X, o.Z, VentGapM, list) && ApartFromOthers(o.Def, o.X, o.Z, list))) f = Field(h, list.ToArray());
+                if (f != null) list.AddRange(f);
+            }
+        }
+
+        List<ObjectInstance> Field(int h, ObjectInstance[] placed)
+        {
             var vents = VentDefs;
             var hot = Hotspots;
             var present = new List<int>();
-            var best = new List<ObjectInstance>();
             var sites = new List<VentSite>();
             var usable = new List<VentSite>();
-            var near = new List<VentSite>();
             var dense = new List<VentSite>();
             var counts = new int[vents.Length];
             var cluster = new int[vents.Length];
             int gk = Array.FindIndex(vents, d => lib.Objects[d].Placement.Discovery == Geyser);
-            ulong root = Rng.Stream(w.Config.Seed, "geothermal-fields").NextU64(), siteRoot = Rng.Stream(w.Config.Seed, "geothermal-field-sites").NextU64();
-            for (int h = 0; h < hot.Count; h++)
+            ulong root = Rng.Stream(w.Config.Seed, "geothermal-fields").NextU64(), siteRoot = Rng.Stream(w.Config.Seed, "geothermal-field-sites").NextU64(), hk = (ulong)(h + 1) * 0x9E3779B97F4A7C15UL;
+            var rng = new Rng(Rng.Mix(root ^ hk));
+            VentSites(hot.X[h], hot.Z[h], hot.R[h], sites, int.MaxValue, cluster);
+            foreach (var s in sites) for (int k = 0; k < vents.Length; k++) if ((s.Mask & (1 << k)) != 0) counts[k]++;
+            int mask = 0, most = -1;
+            for (int k = 0; k < vents.Length; k++)
             {
-                var rng = new Rng(Rng.Mix(root ^ ((ulong)(h + 1) * 0x9E3779B97F4A7C15UL)));
-                var pick = new Rng(Rng.Mix(siteRoot ^ ((ulong)(h + 1) * 0x9E3779B97F4A7C15UL)));
-                sites.Clear();
-                VentSites(hot.X[h], hot.Z[h], hot.R[h], sites, int.MaxValue, cluster);
-                Array.Clear(counts, 0, counts.Length);
-                foreach (var s in sites) for (int k = 0; k < vents.Length; k++) if ((s.Mask & (1 << k)) != 0) counts[k]++;
-                int mask = 0, most = -1;
-                for (int k = 0; k < vents.Length; k++)
+                if (rng.NextFloat() < lib.Objects[vents[k]].Placement.Chance && counts[k] >= VentsMin) mask |= 1 << k;
+                if (cluster[k] >= VentSitesMin && (most < 0 || cluster[k] > cluster[most])) most = k;
+            }
+            int target = VentsMin + (int)(rng.NextU32() % (uint)(VentsMax - VentsMin + 1)), first = (int)(rng.NextU32() % 64);
+            if (most < 0) return null;
+            bool want = gk >= 0 && cluster[gk] >= VentSitesMin;
+            if (want) mask |= 1 << gk;
+            if (mask == 0) mask = 1 << most;
+            List<ObjectInstance> best = null;
+            int bestScore = 0;
+            for (int pass = 0; pass < 2 && (best == null || best.Count < VentsMin); pass++)
+            {
+                if (pass == 1) { if (mask == 1 << most) break; mask = 1 << most; want = false; }
+                present.Clear();
+                usable.Clear();
+                for (int k = 0; k < vents.Length; k++) if ((mask & (1 << k)) != 0) present.Add(vents[k]);
+                dense.Clear();
+                foreach (var s in sites) if ((s.Mask & mask) != 0) usable.Add(s);
+                foreach (var s in usable)
                 {
-                    if (rng.NextFloat() < lib.Objects[vents[k]].Placement.Chance && counts[k] >= VentsMin) mask |= 1 << k;
-                    if (cluster[k] >= VentSitesMin && (most < 0 || cluster[k] > cluster[most])) most = k;
-                }
-                int target = VentsMin + (int)(rng.NextU32() % (uint)(VentsMax - VentsMin + 1)), first = (int)(rng.NextU32() % 64);
-                if (most < 0) continue;
-                bool want = gk >= 0 && cluster[gk] >= VentSitesMin;
-                if (want) mask |= 1 << gk;
-                if (mask == 0) mask = 1 << most;
-                best.Clear();
-                int bestScore = 0;
-                for (int pass = 0; pass < 2 && best.Count < VentsMin; pass++)
-                {
-                    if (pass == 1) { if (mask == 1 << most) break; mask = 1 << most; want = false; }
-                    present.Clear();
-                    usable.Clear();
-                    for (int k = 0; k < vents.Length; k++) if ((mask & (1 << k)) != 0) present.Add(vents[k]);
-                    dense.Clear();
-                    foreach (var s in sites) if ((s.Mask & mask) != 0) usable.Add(s);
-                    foreach (var s in usable)
+                    int c = 0;
+                    foreach (var o in usable)
                     {
-                        int c = 0;
-                        foreach (var o in usable)
-                        {
-                            float dx = o.X - s.X, dz = o.Z - s.Z;
-                            if (dx * dx + dz * dz <= VentFieldRadiusM * VentFieldRadiusM) c++;
-                        }
-                        if (c >= VentSitesMin) dense.Add(s);
+                        float dx = o.X - s.X, dz = o.Z - s.Z;
+                        if (dx * dx + dz * dz <= VentFieldRadiusM * VentFieldRadiusM) c++;
                     }
-                    var centres = dense.Count > 0 ? dense : usable;
-                    if (want && centres.Exists(s => (s.Mask & (1 << gk)) != 0)) centres = centres.FindAll(s => (s.Mask & (1 << gk)) != 0);
-                    int full = target + (want ? VentsMax + 1 : 0), lead = want ? present.IndexOf(vents[gk]) : 0;
-                    for (int c = 0; c < FieldTries && bestScore < full; c++)
+                    if (c >= VentSitesMin) dense.Add(s);
+                }
+                var centres = dense.Count > 0 ? dense : usable;
+                if (want && centres.Exists(s => (s.Mask & (1 << gk)) != 0)) centres = centres.FindAll(s => (s.Mask & (1 << gk)) != 0);
+                int full = target + (want ? VentsMax + 1 : 0), lead = want ? present.IndexOf(vents[gk]) : 0;
+                var got = new List<ObjectInstance>[FieldTries];
+                var scores = new int[FieldTries];
+                bool geysers = want;
+                int p = pass;
+                for (int at = 0; at < FieldTries && bestScore < full; at += FitBatch)
+                {
+                    Parallel.For(at, Math.Min(FieldTries, at + FitBatch), c =>
                     {
-                        var site = centres[(int)(pick.NextU32() % (uint)centres.Count)];
-                        near.Clear();
+                        var trial = new Rng(Rng.Mix(siteRoot ^ hk ^ ((ulong)(p * FieldTries + c + 1) * 0xD1B54A32D192ED03UL)));
+                        var site = centres[(int)(trial.NextU32() % (uint)centres.Count)];
+                        var near = new List<VentSite>();
                         foreach (var s in usable)
                         {
                             float dx = s.X - site.X, dz = s.Z - site.Z;
                             if (dx * dx + dz * dz <= VentFieldRadiusM * VentFieldRadiusM) near.Add(s);
                         }
-                        int start = list.Count;
+                        var local = new List<ObjectInstance>(placed);
                         for (int v = 0; v < target; v++)
                             for (int k = 0; k < present.Count; k++)
-                                if (PlaceVent(present[want ? VentOrder(v, k, first, lead, present.Count) : (first + v + k) % present.Count], site, near, ref rng, list)) break;
-                        int got = list.Count - start, score = got;
-                        if (want && got >= VentsMin) for (int i = start; i < list.Count; i++) if (list[i].Def == vents[gk]) { score += VentsMax + 1; break; }
-                        if (score > bestScore) { bestScore = score; best.Clear(); for (int i = start; i < list.Count; i++) best.Add(list[i]); }
-                        list.RemoveRange(start, list.Count - start);
-                    }
+                                if (PlaceVent(present[geysers ? VentOrder(v, k, first, lead, present.Count) : (first + v + k) % present.Count], site, near, ref trial, local)) break;
+                        local.RemoveRange(0, placed.Length);
+                        int score = local.Count;
+                        if (geysers && local.Count >= VentsMin && local.Exists(o => o.Def == vents[gk])) score += VentsMax + 1;
+                        got[c] = local; scores[c] = score;
+                    });
+                for (int c = at; c < Math.Min(FieldTries, at + FitBatch) && bestScore < full; c++)
+                    if (scores[c] > bestScore) { bestScore = scores[c]; best = got[c]; }
                 }
-                if (best.Count >= VentsMin) list.AddRange(best);
             }
+            return best != null && best.Count >= VentsMin ? best : null;
         }
 
         static int VentOrder(int v, int k, int first, int lead, int count)
@@ -756,6 +772,11 @@ namespace Stabby.World
             VentEdits(o, pools, own, carves);
             own.AddRange(carves);
             var shape = own.ToArray();
+            foreach (var f in shape)
+            {
+                float hx = 0.5f * (f.MaxX - f.MinX), hz = 0.5f * (f.MaxZ - f.MinZ);
+                if (InTownGround(f.MinX + hx, f.MinZ + hz, (float)Math.Sqrt(hx * hx + hz * hz), true)) return "vent reaches town ground";
+            }
             for (int k = 0; k < pools.Count; k += SpringStride)
             {
                 var basin = Pool(kind, liquid, pools[k], pools[k + 1], pools[k + 3], pools[k + 4], pools[k + 7], pools[k + 8], shape);

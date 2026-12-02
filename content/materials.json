@@ -15,7 +15,9 @@
   "peat": { "wet": "#6e5b43", "dark": "#54432f", "fibre": "#8c7754", "roughness": 0.22 },
   "wakes": {
     "fadePixels": 4, "fullPixels": 12, "ringAmplitude": 1.2, "vAmplitude": 1, "normalStrength": 2,
-    "refSpeedMps": 1.6, "refSizeM": 1.2, "speedExponent": 0.5, "sizeExponent": 0.5, "maxGain": 3, "speedSmoothS": 0.25
+    "refSpeedMps": 1.6, "refSizeM": 1.2, "speedExponent": 0.5, "sizeExponent": 0.5, "maxGain": 3, "speedSmoothS": 0.25,
+    "trailLifeS": 2.5, "trailSpacingM": 0.25, "trailPoints": 24, "trailLengthM": 8, "creatureMinGain": 2,
+    "idleAmplitudeM": 0.03, "idleWidthM": 0.45, "idleWavelengthM": 1.4, "idleReachM": 4, "idlePeriodS": 2.6
   },
   "liquids": [
     {
@@ -107,6 +109,21 @@
     "fadePixels": 2.5, "parallaxFootprintM": 0.012, "windDeg": 60,
     "strataWobbleM": 2.5, "strataWobbleWavelengthM": 30,
     "coatPatchAmp": 0.22, "coatPatchWavelengthM": 28,
+    "tones": [
+      { "biome": "tundra",           "tone": "#9aa58c", "mottle": 0.35 },
+      { "biome": "boreal",           "tone": "#6b5a3a", "mottle": 0.45 },
+      { "biome": "steppe",           "tone": "#8f9468", "mottle": 0.4 },
+      { "biome": "temperate-forest", "tone": "#6e6a3c", "mottle": 0.3 },
+      { "biome": "temperate-rain",   "tone": "#4f7a33", "mottle": 0.4 },
+      { "biome": "shrubland",        "tone": "#868a6a", "mottle": 0.4 },
+      { "biome": "desert",           "tone": "#e3cfa6", "mottle": 0.3 },
+      { "biome": "savanna",          "tone": "#9a6a42", "mottle": 0.35 },
+      { "biome": "tropical-forest",  "tone": "#7a5a32", "mottle": 0.3 },
+      { "biome": "cold-desert",      "tone": "#9c968a", "mottle": 0.35 },
+      { "biome": "alpine",           "tone": "#a39a6a", "mottle": 0.3 },
+      { "biome": "wetland",          "tone": "#7a6a3c", "mottle": 0.45 },
+      { "biome": "mangrove",         "tone": "#6a6150", "mottle": 0.5 }
+    ],
     "rock": {
       "grainAmp": 0.18,
       "bumpAmp": 0.45, "bumpWavelengthM": 2.5,
@@ -168,6 +185,8 @@
     { "id": "oak-bark",         "name": "Oak bark",         "color": "#5f5446" },
     { "id": "pale-bark",        "name": "Pale bark",        "color": "#6d6352" },
     { "id": "spruce-bark",      "name": "Spruce bark",      "color": "#4b3d33" },
+    { "id": "beech-bark",       "name": "Beech bark",       "color": "#77746a" },
+    { "id": "fir-bark",         "name": "Fir bark",         "color": "#57402f" },
     { "id": "twig-brown",       "name": "Twig brown",       "color": "#4c3f33" },
     { "id": "sage-wood",        "name": "Sage wood",        "color": "#6b5e50" },
     { "id": "willow-wood",      "name": "Willow wood",      "color": "#5a4a3c" },
@@ -183,10 +202,17 @@
     { "id": "oak-leaf",         "name": "Oak leaf",         "color": "#5d7242" },
     { "id": "rainforest-leaf",  "name": "Rainforest leaf",  "color": "#486434" },
     { "id": "spruce-needle",    "name": "Spruce needle",    "color": "#33503f" },
+    { "id": "beech-leaf",       "name": "Beech leaf",       "color": "#5a7438" },
+    { "id": "fir-needle",       "name": "Fir needle",       "color": "#2e4936" },
     { "id": "reed-leaf",        "name": "Reed leaf",        "color": "#5d6847" },
     { "id": "palm-bark",        "name": "Palm bark",        "color": "#6e5c47" },
     { "id": "palm-frond",       "name": "Palm frond",       "color": "#5b7038" },
     { "id": "oasis-grass",      "name": "Oasis grass",      "color": "#6c8440" },
+    { "id": "fern-leaf",        "name": "Fern leaf",        "color": "#4d6340" },
+    { "id": "meadow-leaf",      "name": "Meadow leaf",      "color": "#5f7440" },
+    { "id": "petal-white",      "name": "White petal",      "color": "#b7b3a4" },
+    { "id": "petal-yellow",     "name": "Yellow petal",     "color": "#b08f2c" },
+    { "id": "petal-violet",     "name": "Violet petal",     "color": "#6a5a86" },
     { "id": "oasis-damp",       "name": "Oasis damp",       "color": "#4e4a35" },
     { "id": "mushroom-cap",     "name": "Mushroom cap",     "color": "#b8a58a", "keepHue": true },
     { "id": "columnar-basalt",  "name": "Columnar basalt",  "color": "#5f5d5a" },

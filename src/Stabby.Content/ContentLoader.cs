@@ -12,7 +12,7 @@ namespace Stabby.Content
         public const int MaterialSchemaVersion = 6;
         public const int ObjectSchemaVersion = 6;
         public const int CreatureSchemaVersion = 2;
-        public const int SkySchemaVersion = 1;
+        public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
 
         public static string FindContentRoot(string start)
@@ -121,7 +121,7 @@ namespace Stabby.Content
                 MoonCycleDays = root.Float("moonCycleDays", 0), MoonStartPhase = root.Float("moonStartPhase", 0),
                 NewMoonLight = root.Float("newMoonLight", 0), NewMoonAmbient = root.Float("newMoonAmbient", 0),
                 MoonGlow = root.Float("moonGlow", 0), StarBrightness = root.Float("starBrightness", 0),
-                Clouds = Clouds(root.Object("clouds")), Weather = Weather(root.Object("weather"), source),
+                Clouds = Clouds(root.Objects("clouds", true)), Weather = Weather(root.Object("weather"), source),
             };
             foreach (var s in root.Objects("stops", true))
             {
@@ -137,16 +137,21 @@ namespace Stabby.Content
             return d;
         }
 
-        static CloudDef Clouds(Json o)
+        static List<CloudDef> Clouds(List<Json> layers)
         {
-            if (o == null) return null;
-            var c = new CloudDef
+            var list = new List<CloudDef>();
+            foreach (var o in layers)
             {
-                Density = o.Float("density", -1), HeightM = o.Float("heightM", 0), ThicknessM = o.Float("thicknessM", 0),
-                ScaleM = o.Float("scaleM", 0), WindDirDeg = o.Float("windDirDeg", -1), WindSpeedMs = o.Float("windSpeedMs", -1), Churn = o.Float("churn", -1),
-            };
-            o.End();
-            return c;
+                list.Add(new CloudDef
+                {
+                    Kind = o.String("kind", ""), Density = o.Float("density", -1), HeightM = o.Float("heightM", 0), ThicknessM = o.Float("thicknessM", 0),
+                    ScaleM = o.Float("scaleM", 0), WindDirDeg = o.Float("windDirDeg", -1), WindSpeedMs = o.Float("windSpeedMs", -1), Churn = o.Float("churn", -1),
+                    CoverClear = o.Float("coverClear", -1), CoverOvercast = o.Float("coverOvercast", -1), FogBandM = o.Float("fogBandM", 0),
+                    VeilScaleM = o.Float("veilScaleM", 0), VeilFloor = o.Float("veilFloor", 0),
+                });
+                o.End();
+            }
+            return list;
         }
 
         static WeatherDef Weather(Json o, string source)
@@ -291,6 +296,10 @@ namespace Stabby.Content
                     RefSpeedMps = wakes.Float("refSpeedMps", w0.RefSpeedMps), RefSizeM = wakes.Float("refSizeM", w0.RefSizeM),
                     SpeedExponent = wakes.Float("speedExponent", w0.SpeedExponent), SizeExponent = wakes.Float("sizeExponent", w0.SizeExponent),
                     MaxGain = wakes.Float("maxGain", w0.MaxGain), SpeedSmoothS = wakes.Float("speedSmoothS", w0.SpeedSmoothS),
+                    TrailLifeS = wakes.Float("trailLifeS", w0.TrailLifeS), TrailSpacingM = wakes.Float("trailSpacingM", w0.TrailSpacingM), TrailPoints = wakes.Int("trailPoints", w0.TrailPoints),
+                    TrailLengthM = wakes.Float("trailLengthM", w0.TrailLengthM), CreatureMinGain = wakes.Float("creatureMinGain", w0.CreatureMinGain),
+                    IdleAmplitudeM = wakes.Float("idleAmplitudeM", w0.IdleAmplitudeM), IdleWidthM = wakes.Float("idleWidthM", w0.IdleWidthM), IdleWavelengthM = wakes.Float("idleWavelengthM", w0.IdleWavelengthM),
+                    IdleReachM = wakes.Float("idleReachM", w0.IdleReachM), IdlePeriodS = wakes.Float("idlePeriodS", w0.IdlePeriodS),
                 };
                 wakes.End();
             }
@@ -396,6 +405,12 @@ namespace Stabby.Content
                 c.End();
             }
             coats?.End();
+            foreach (var t in e.Objects("tones"))
+            {
+                string b = t.String("biome", "");
+                d.Tones.Add(new BiomeTone { Biome = b, Tone = Hex(t.String("tone", ""), "materials.json", "surface.tones." + b + ".tone"), Mottle = t.Float("mottle", 0) });
+                t.End();
+            }
             e.End();
             return d;
         }
@@ -424,11 +439,11 @@ namespace Stabby.Content
             {
                 lib.Kinds.Add(new ObjectKind
                 {
-                    Id = k.String("id", ""), Lods = k.Int("lods", 0), LodPixels = k.Floats("lodPixels", Array.Empty<float>()),
+                    Id = k.String("id", ""), Lods = k.Int("lods", 0), LodPixels = k.Floats("lodPixels", Array.Empty<float>()), ThinPixels = k.Floats("thinPixels", Array.Empty<float>()),
                     FadePixels = k.Float("fadePixels", 0), Shadows = k.Bool("shadows", false), ShadowPixels = k.Float("shadowPixels", 0),
                     ShadowCascadePixels = k.Float("shadowCascadePixels", 0), Light = k.String("light", ""),
                     Wind = k.Bool("wind", false), SwayPixels = k.Float("swayPixels", 16.2f), FlutterPixels = k.Float("flutterPixels", 54f),
-                    ImpostorPixels = k.Float("impostorPixels", 0), Animated = k.Bool("animated", false), Solid = k.Bool("solid", false),
+                    ImpostorPixels = k.Float("impostorPixels", 0), Animated = k.Bool("animated", false), Solid = k.Bool("solid", false), Fine = k.Bool("fine", false),
                 });
                 k.End();
             }
@@ -731,6 +746,9 @@ namespace Stabby.Content
                 string ends = p.String("ends", "auto");
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, ends);
                 if (part.Ends < 0) errors.Add(id + ": part " + pid + " has unknown ends \"" + ends + "\"");
+                string form = p.String("form", "auto");
+                part.Form = Array.IndexOf(ObjectPart.FormNames, form);
+                if (part.Form < 0 || part.Form > 0 && part.Shape != ObjectPart.Broadleaf && part.Shape != ObjectPart.Conifer) errors.Add(id + ": part " + pid + " has unknown form \"" + form + "\" for its shape");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(id + ": part " + pid + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (offset != null && offset.Length == 3) { part.OffsetX = offset[0]; part.OffsetY = offset[1]; part.OffsetZ = offset[2]; }
                 if (scale != null && scale.Length == 3) { part.ScaleX = scale[0]; part.ScaleY = scale[1]; part.ScaleZ = scale[2]; }
@@ -746,7 +764,7 @@ namespace Stabby.Content
                     SlopeMin = pl.Float("slopeMin", 0), SlopeMax = pl.Float("slopeMax", 10f),
                     HardnessMin = pl.Float("hardnessMin", 0), HardnessMax = pl.Float("hardnessMax", 1f),
                     SizeMinM = pl.Float("sizeMinM", 1f), SizeMaxM = pl.Float("sizeMaxM", 1f),
-                    ClusterCount = pl.Int("clusterCount", 1), ClusterRadiusM = pl.Float("clusterRadiusM", 0),
+                    ClusterCount = pl.Int("clusterCount", 1), ClusterRadiusM = pl.Float("clusterRadiusM", 0), PatchM = pl.Float("patchM", 0), PatchCover = pl.Float("patchCover", 0.5f), RainMinMm = pl.Float("rainMinMm", 0),
                     Sink = pl.Float("sink", 0), AlignToSlope = pl.Float("alignToSlope", 0),
                     FootRiseM = pl.Float("footRiseM", 0), FootReachM = pl.Float("footReachM", 12f), StampFoot = pl.Float("stampFoot", -1f), FanM = pl.Float("fanM", 0), EditMinSizeM = pl.Float("editMinSizeM", 0),
                     ChainMin = pl.Int("chainMin", 1), ChainMax = pl.Int("chainMax", 1),
@@ -791,6 +809,7 @@ namespace Stabby.Content
                 WidthM = g.Float("widthM", d.WidthM), Bend = g.Float("bend", d.Bend), TipLight = g.Float("tipLight", d.TipLight),
                 Translucency = g.Float("translucency", d.Translucency), CoatMin = g.Float("coatMin", d.CoatMin),
                 SlopeMax = g.Float("slopeMax", d.SlopeMax), MaxBlades = g.Int("maxBlades", d.MaxBlades),
+                ClumpM = g.Float("clumpM", d.ClumpM), Clump = g.Float("clump", d.Clump), ClumpPixels = g.Float("clumpPixels", d.ClumpPixels),
             };
             g.End();
             return r;

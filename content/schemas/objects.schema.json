@@ -93,6 +93,9 @@
             "translucency": { "type": "number", "minimum": 0, "maximum": 1 },
             "coatMin": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
             "slopeMax": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+            "clump": { "type": "number", "minimum": 0, "maximum": 1 },
+            "clumpM": { "type": "number", "minimum": 0.1, "maximum": 5 },
+            "clumpPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
             "maxBlades": { "type": "integer", "minimum": 1024, "maximum": 4194304 }
           }
         }
@@ -122,9 +125,10 @@
         "required": ["id", "lods", "lodPixels", "fadePixels", "shadows", "shadowPixels", "shadowCascadePixels", "light", "wind", "animated", "solid"],
         "additionalProperties": false,
         "properties": {
-          "id": { "enum": ["static", "interactive", "animated", "structure"] },
+          "id": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "lods": { "type": "integer", "minimum": 1, "maximum": 4 },
           "lodPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
+          "thinPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
           "fadePixels": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1080 },
           "shadows": { "type": "boolean" },
           "shadowPixels": { "type": "number", "minimum": 0 },
@@ -135,7 +139,8 @@
           "impostorPixels": { "type": "number", "minimum": 0, "maximum": 1080 },
           "flutterPixels": { "type": "number", "minimum": 0, "maximum": 1080 },
           "animated": { "type": "boolean" },
-          "solid": { "type": "boolean" }
+          "solid": { "type": "boolean" },
+          "fine": { "type": "boolean" }
         }
       }
     },
@@ -211,7 +216,7 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "name": { "type": "string" },
-          "kind": { "enum": ["static", "interactive", "animated", "structure"] },
+          "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "style": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "variants": { "type": "integer", "minimum": 1, "maximum": 16 },
@@ -251,14 +256,15 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
-                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "burnt-camp"] },
+                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "burnt-camp"] },
                 "offset": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "scale": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 3, "maxItems": 3 },
                 "solid": { "enum": ["", "on", "off"] },
                 "shadows": { "enum": ["", "on", "off"] },
                 "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "leafMaterial": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                "ends": { "enum": ["auto", "torn", "sawn", "rooted", "snapped", "worn"] }
+                "ends": { "enum": ["auto", "torn", "sawn", "rooted", "snapped", "worn"] },
+                "form": { "enum": ["auto", "canopy", "tall"] }
               }
             }
           },
@@ -268,15 +274,18 @@
             "additionalProperties": false,
             "properties": {
               "biomes": { "type": "array", "items": { "type": "string" } },
-              "perHectare": { "type": "number", "minimum": 0, "maximum": 400 },
+              "perHectare": { "type": "number", "minimum": 0, "maximum": 8000 },
               "slopeMin": { "type": "number", "minimum": 0 },
               "slopeMax": { "type": "number", "exclusiveMinimum": 0 },
               "hardnessMin": { "type": "number", "minimum": 0, "maximum": 1 },
               "hardnessMax": { "type": "number", "minimum": 0, "maximum": 1 },
-              "sizeMinM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
-              "sizeMaxM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
+              "sizeMinM": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
+              "sizeMaxM": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
               "clusterCount": { "type": "integer", "minimum": 1, "maximum": 32 },
               "clusterRadiusM": { "type": "number", "minimum": 0, "maximum": 30 },
+              "patchM": { "type": "number", "minimum": 0, "maximum": 200 },
+              "patchCover": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "rainMinMm": { "type": "number", "minimum": 0, "maximum": 4000 },
               "sink": { "type": "number", "minimum": 0, "maximum": 0.9 },
               "alignToSlope": { "type": "number", "minimum": 0, "maximum": 1 },
               "footRiseM": { "type": "number", "minimum": 0, "maximum": 100 },

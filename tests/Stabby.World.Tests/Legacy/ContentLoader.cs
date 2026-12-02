@@ -74,6 +74,16 @@ public static class ContentLoader
         public float SizeExponent { get; set; } = 0.5f;
         public float MaxGain { get; set; } = 3f;
         public float SpeedSmoothS { get; set; } = 0.25f;
+        public float TrailLifeS { get; set; } = 2.5f;
+        public float TrailSpacingM { get; set; } = 0.25f;
+        public int TrailPoints { get; set; } = 24;
+        public float TrailLengthM { get; set; } = 8f;
+        public float CreatureMinGain { get; set; } = 2f;
+        public float IdleAmplitudeM { get; set; } = 0.03f;
+        public float IdleWidthM { get; set; } = 0.3f;
+        public float IdleWavelengthM { get; set; } = 0.9f;
+        public float IdleReachM { get; set; } = 4f;
+        public float IdlePeriodS { get; set; } = 2.6f;
     }
 
     sealed class PeatEntry
@@ -145,6 +155,7 @@ public static class ContentLoader
         public float CoatPatchWavelengthM { get; set; }
         public RockEntry? Rock { get; set; }
         public CoatsEntry? Coats { get; set; }
+        public List<ToneEntry> Tones { get; set; } = new();
     }
 
     sealed class RockEntry
@@ -165,6 +176,13 @@ public static class ContentLoader
         public CoatEntry? Soil { get; set; }
         public CoatEntry? Sand { get; set; }
         public CoatEntry? Snow { get; set; }
+    }
+
+    sealed class ToneEntry
+    {
+        public string Biome { get; set; } = "";
+        public string Tone { get; set; } = "";
+        public float Mottle { get; set; }
     }
 
     sealed class CoatEntry
@@ -277,6 +295,9 @@ public static class ContentLoader
                 FadePixels = file.Wakes.FadePixels, FullPixels = file.Wakes.FullPixels, RingAmplitude = file.Wakes.RingAmplitude, VAmplitude = file.Wakes.VAmplitude, NormalStrength = file.Wakes.NormalStrength,
                 RefSpeedMps = file.Wakes.RefSpeedMps, RefSizeM = file.Wakes.RefSizeM, SpeedExponent = file.Wakes.SpeedExponent, SizeExponent = file.Wakes.SizeExponent,
                 MaxGain = file.Wakes.MaxGain, SpeedSmoothS = file.Wakes.SpeedSmoothS,
+                TrailLifeS = file.Wakes.TrailLifeS, TrailSpacingM = file.Wakes.TrailSpacingM, TrailPoints = file.Wakes.TrailPoints,
+                TrailLengthM = file.Wakes.TrailLengthM, CreatureMinGain = file.Wakes.CreatureMinGain,
+                IdleAmplitudeM = file.Wakes.IdleAmplitudeM, IdleWidthM = file.Wakes.IdleWidthM, IdleWavelengthM = file.Wakes.IdleWavelengthM, IdleReachM = file.Wakes.IdleReachM, IdlePeriodS = file.Wakes.IdlePeriodS,
             },
             Look = file.Look == null ? null! : new LookDef
             {
@@ -349,6 +370,8 @@ public static class ContentLoader
                 Parallax = c.Parallax, AlbedoVar = c.AlbedoVar ?? float.NaN, Roughness = c.Roughness ?? float.NaN,
             };
         }
+        foreach (var t in e.Tones)
+            d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle });
         return d;
     }
 
@@ -465,6 +488,9 @@ public static class ContentLoader
         public float CoatMin { get; set; } = D.CoatMin;
         public float SlopeMax { get; set; } = D.SlopeMax;
         public int MaxBlades { get; set; } = D.MaxBlades;
+        public float ClumpM { get; set; } = D.ClumpM;
+        public float Clump { get; set; } = D.Clump;
+        public float ClumpPixels { get; set; } = D.ClumpPixels;
     }
 
     sealed class LightEntry
@@ -488,6 +514,7 @@ public static class ContentLoader
         public string Id { get; set; } = "";
         public int Lods { get; set; }
         public float[] LodPixels { get; set; } = Array.Empty<float>();
+        public float[]? ThinPixels { get; set; }
         public float FadePixels { get; set; }
         public bool Shadows { get; set; }
         public float ShadowPixels { get; set; }
@@ -499,6 +526,7 @@ public static class ContentLoader
         public float ImpostorPixels { get; set; }
         public bool Animated { get; set; }
         public bool Solid { get; set; }
+        public bool Fine { get; set; }
     }
 
     sealed class StyleEntry
@@ -555,6 +583,7 @@ public static class ContentLoader
         public string? Material { get; set; }
         public string? LeafMaterial { get; set; }
         public string Ends { get; set; } = "auto";
+        public string Form { get; set; } = "auto";
     }
 
     sealed class PlacementEntry
@@ -569,6 +598,9 @@ public static class ContentLoader
         public float SizeMaxM { get; set; } = 1f;
         public int ClusterCount { get; set; } = 1;
         public float ClusterRadiusM { get; set; }
+        public float PatchM { get; set; }
+        public float PatchCover { get; set; } = 0.5f;
+        public float RainMinMm { get; set; }
         public float Sink { get; set; }
         public float AlignToSlope { get; set; }
         public float FootRiseM { get; set; }
@@ -624,8 +656,8 @@ public static class ContentLoader
         foreach (var k in file.Kinds)
             lib.Kinds.Add(new ObjectKind
             {
-                Id = k.Id, Lods = k.Lods, LodPixels = k.LodPixels, FadePixels = k.FadePixels,
-                Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid,
+                Id = k.Id, Lods = k.Lods, LodPixels = k.LodPixels, ThinPixels = k.ThinPixels ?? Array.Empty<float>(), FadePixels = k.FadePixels,
+                Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
             });
         foreach (var st in file.Styles)
             lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone) });
@@ -648,6 +680,7 @@ public static class ContentLoader
                     HasLeafColor = p.LeafMaterial != null, LeafColor = p.LeafMaterial != null ? Mat(p.LeafMaterial) : 0, Trim = trim,
                 };
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, p.Ends);
+                part.Form = Array.IndexOf(ObjectPart.FormNames, p.Form);
                 if (part.Ends < 0) errors.Add(o.Id + ": part " + p.Id + " has unknown ends \"" + p.Ends + "\"");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(o.Id + ": part " + p.Id + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (p.Offset is { Length: 3 }) { part.OffsetX = p.Offset[0]; part.OffsetY = p.Offset[1]; part.OffsetZ = p.Offset[2]; }
@@ -659,7 +692,7 @@ public static class ContentLoader
             {
                 Biomes = pl.Biomes, PerHectare = pl.PerHectare, SlopeMin = pl.SlopeMin, SlopeMax = pl.SlopeMax,
                 HardnessMin = pl.HardnessMin, HardnessMax = pl.HardnessMax, SizeMinM = pl.SizeMinM, SizeMaxM = pl.SizeMaxM,
-                ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
+                ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
                 FootRiseM = pl.FootRiseM, FootReachM = pl.FootReachM, StampFoot = pl.StampFoot, FanM = pl.FanM, EditMinSizeM = pl.EditMinSizeM,
                 ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM,
                 Discovery = Array.IndexOf(ObjectField.DiscoveryNames, pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
@@ -697,6 +730,7 @@ public static class ContentLoader
                     Lod1Pixels = g.Lod1Pixels, Lod2Pixels = g.Lod2Pixels, HeightMinM = g.HeightMinM, HeightMaxM = g.HeightMaxM,
                     WidthM = g.WidthM, Bend = g.Bend, TipLight = g.TipLight, Translucency = g.Translucency,
                     CoatMin = g.CoatMin, SlopeMax = g.SlopeMax, MaxBlades = g.MaxBlades,
+                    ClumpM = g.ClumpM, Clump = g.Clump, ClumpPixels = g.ClumpPixels,
                 },
             };
         }

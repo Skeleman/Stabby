@@ -361,6 +361,26 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void BurntCampsSitDryOpenWoodsAwayFromRivers()
+    {
+        int bc = Objects.Objects.FindIndex(o => o.Id == "burnt-camp");
+        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var all = field.Discoveries();
+        var found = all.Where(o => o.Def == bc).ToArray();
+        output.WriteLine($"{found.Length} burnt camps " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:woods {field.Woods(c.X, c.Z):F2}")));
+        Assert.NotEmpty(found);
+        foreach (var c in found)
+        {
+            Assert.Null(field.BurntCampFault(c));
+            var l = Structures.Layout(ObjectPart.BurntCamp, ObjectMeshes.Key("burnt-camp", 0, c.Variant));
+            Assert.NotEmpty(l.Contacts);
+            Assert.Empty(l.Lights);
+            foreach (var o in all.Where(o => o.Def != bc))
+                Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+        }
+    }
+
+    [Fact]
     public void VolcanoHoldsACraterPoolBelowItsRim()
     {
         var p = TestWorlds.Place(VolcanoSeed);
@@ -460,7 +480,15 @@ public class DiscoveryTests
                 if (!l.Pieces.Any(p => p.Lo == 0 && y >= p.Y && y <= p.Y + p.Sy && Math.Abs((px - p.X) * p.C + (pz - p.Z) * p.S) <= 0.5f * p.Sx && Math.Abs(-(px - p.X) * p.S + (pz - p.Z) * p.C) <= 0.5f * p.Sz)) open.Add(k);
             }
             ObjectField.Rotate(c, 0, 0, 1, out float fx, out _, out float fz);
-            float g = ObjectField.WatchRiseProbeM, gx = field.GroundAt(c.X + g, c.Z) - field.GroundAt(c.X - g, c.Z), gz = field.GroundAt(c.X, c.Z + g) - field.GroundAt(c.X, c.Z - g);
+            float g = ObjectField.WatchRiseProbeM, h = field.GroundAt(c.X, c.Z), gx = 0, gz = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                float ux = k == 0 ? 1 : k == 4 ? -1 : k == 2 || k == 6 ? 0 : k < 2 || k > 6 ? 0.70710678f : -0.70710678f;
+                float uz = k == 2 ? 1 : k == 6 ? -1 : k == 0 || k == 4 ? 0 : k < 4 ? 0.70710678f : -0.70710678f;
+                float rise = field.GroundAt(c.X + ux * g, c.Z + uz * g) - h;
+                gx += ux * rise;
+                gz += uz * rise;
+            }
             output.WriteLine($"{c.X:F0},{c.Z:F0} v{c.Variant} open bins {string.Join(",", open)} front {fx:F2},{fz:F2} downhill {-gx:F2},{-gz:F2}");
             Assert.Equal("4", string.Join(",", open));
             Assert.True(-(fx * gx + fz * gz) > 0.7f * MathF.Sqrt(gx * gx + gz * gz), "door faces uphill");

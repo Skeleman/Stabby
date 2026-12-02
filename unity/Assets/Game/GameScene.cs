@@ -4,12 +4,28 @@ namespace Stabby.Game
 {
     public sealed class GameScene : MonoBehaviour
     {
+        const float ReadyWithin = 2f, ReadyTimeoutSeconds = 20f;
         public Material TerrainMaterial, WaterMaterial, MistMaterial;
         GUIStyle style;
+        float builtAt = -1f;
+
+        void Update()
+        {
+            if (GameStatus.WorldReady || !GameStatus.TerrainBuilt) return;
+            float now = Time.realtimeSinceStartup;
+            if (builtAt < 0f) builtAt = now;
+            var cam = Camera.main;
+            bool columns = false;
+            foreach (var w in Unity.Entities.World.All)
+                if (w.Name == GameSettings.ViewClient) columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
+            bool ready = cam != null && GameStatus.TerrainBehind == 0 && columns && ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+            bool timedOut = now - builtAt > ReadyTimeoutSeconds;
+            if (ready || timedOut) GameStatus.WorldReady = true;
+        }
 
         void OnGUI()
         {
-            if (GameStatus.TerrainBuilt) return;
+            if (GameStatus.WorldReady) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 40) };
             string text = GameStatus.Failure != null ? "World failed to load; see Player.log"
                 : $"Loading world... {Time.realtimeSinceStartup:F0} s{(string.IsNullOrEmpty(GameStatus.TerrainStage) ? "" : $" ({GameStatus.TerrainStage})")}";

@@ -11,6 +11,7 @@ namespace Stabby.Game
     public partial class PrecipSystem : SystemBase
     {
         public const float GroundWind = 0.25f;
+        static readonly int CoverId = Shader.PropertyToID("_StabbyCloudCover"), SheetCoverId = Shader.PropertyToID("_StabbySheetCover");
         static readonly int WeatherId = Shader.PropertyToID("_StabbyWeather"), RainId = Shader.PropertyToID("_StabbyRain"), SnowId = Shader.PropertyToID("_StabbySnow");
         static readonly int RainLookId = Shader.PropertyToID("_StabbyRainLook"), SnowLookId = Shader.PropertyToID("_StabbySnowLook"), RainShiftId = Shader.PropertyToID("_StabbyRainShift");
         static readonly int SnowShiftId = Shader.PropertyToID("_StabbySnowShift"), BoxId = Shader.PropertyToID("_StabbyPrecipBox");
@@ -31,6 +32,8 @@ namespace Stabby.Game
         {
             if (material != null) Object.Destroy(material);
             Shader.SetGlobalVector(WeatherId, Vector4.zero);
+            Shader.SetGlobalVector(CoverId, Vector4.zero);
+            Shader.SetGlobalVector(SheetCoverId, Vector4.zero);
         }
 
         protected override void OnUpdate()
@@ -48,6 +51,10 @@ namespace Stabby.Game
             TemperatureC = ClimateField.TemperatureAt(config, eye.y);
             Snow = PinnedSnow ?? w.SnowFraction(TemperatureC);
             Shader.SetGlobalVector(WeatherId, new Vector4(Cover, Precip, Snow, TemperatureC));
+            var ci = sky.Layer(CloudDef.Cirrus);
+            var st = sky.Layer(CloudDef.Stratus);
+            Shader.SetGlobalVector(CoverId, new Vector4(sky.Cumulus.Cover(w, Cover), 0, 0, 0));
+            Shader.SetGlobalVector(SheetCoverId, new Vector4(ci != null ? ci.Cover(w, Cover) : 0, ci != null ? ci.Density : 0, st != null ? st.Cover(w, Cover) : 0, st != null ? st.Density : 0));
             int count = (int)(math.lerp(w.Rain.Count, w.Snow.Count, Snow) * Precip);
             if (count <= 0) return;
             if (material == null)
@@ -59,7 +66,7 @@ namespace Stabby.Game
             float ppm = Detail.PixelsPerMetreAt(cam.fieldOfView);
             float rainBox = 2 * Detail.Reach(math.sqrt(w.Rain.LengthM * w.Rain.WidthM), w.MinPx, ppm);
             float snowBox = 2 * Detail.Reach(math.sqrt(w.Snow.LengthM * w.Snow.WidthM), w.MinPx, ppm);
-            float a = sky.Clouds.WindDirDeg * Mathf.Deg2Rad, wind = sky.Clouds.WindSpeedMs * GroundWind;
+            float a = sky.Cumulus.WindDirDeg * Mathf.Deg2Rad, wind = sky.Cumulus.WindSpeedMs * GroundWind;
             var gust = new Vector3(math.sin(a) * wind, 0, math.cos(a) * wind);
             var rainVel = gust + Vector3.down * w.Rain.FallMs;
             var snowVel = gust * 0.5f + Vector3.down * w.Snow.FallMs;

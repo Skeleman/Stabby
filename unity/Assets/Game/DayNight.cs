@@ -23,6 +23,7 @@ namespace Stabby.Game
         public static double Clock;
         public static float? PinnedHour, PinnedPhase;
         public static Quaternion? LightOverride;
+        public static float SunQuantDeg = 0.25f;
         public static float ShownHour = float.NaN;
         public static bool ShownPinned;
         public static SkyState Shown;
@@ -34,6 +35,9 @@ namespace Stabby.Game
         static readonly int MoonDirId = Shader.PropertyToID("_StabbyMoonDir"), MoonTintId = Shader.PropertyToID("_StabbyMoonTint"), StarsId = Shader.PropertyToID("_StabbyStars");
         static readonly int CloudShapeId = Shader.PropertyToID("_StabbyCloudShape"), CloudDriftId = Shader.PropertyToID("_StabbyCloudDrift"), TimePinId = Shader.PropertyToID("_StabbyTimePin");
         static readonly int CloudLightId = Shader.PropertyToID("_StabbyCloudLight"), CloudLightDirId = Shader.PropertyToID("_StabbyCloudLightDir");
+        static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
+        static readonly int CirrusVeilId = Shader.PropertyToID("_StabbyCirrusVeil");
+        static readonly Vector4[] sheetShape = new Vector4[2], sheetDrift = new Vector4[2];
 
         Task<SkyDef> load;
         SkyDef sky;
@@ -58,6 +62,7 @@ namespace Stabby.Game
         protected override void OnUpdate()
         {
             Clock = SharedClock();
+            SurfaceBake.Tick();
             Shader.SetGlobalFloat(ClockId, (float)(Clock % 3600.0));
             if (sky == null)
             {
@@ -71,8 +76,18 @@ namespace Stabby.Game
             }
             Scrub();
             var pin = Shader.GetGlobalVector(TimePinId);
-            sky.Clouds.Drift(pin.x > 0 ? pin.y : Clock, out float cx, out float cz, out float chx, out float chz);
+            double at = pin.x > 0 ? pin.y : Clock;
+            sky.Cumulus.Drift(at, out float cx, out float cz, out float chx, out float chz);
             Shader.SetGlobalVector(CloudDriftId, new Vector4(cx, cz, chx, chz));
+            for (int k = 0; k < sheetDrift.Length; k++)
+            {
+                var sheet = sky.Layer(CloudDef.Sheets[k]);
+                float along = 0, churn = 0;
+                if (sheet != null) sheet.Stream(at, out along, out churn);
+                sheetDrift[k] = new Vector4(along, churn, sheet != null ? sheet.FogBandM : 0, 0);
+            }
+            Shader.SetGlobalVectorArray(SheetDriftId, sheetDrift);
+            if (SystemAPI.TryGetSingleton<Ground>(out var ground)) CloudMap.SetGround(ground);
             if (light == null)
             {
                 light = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
@@ -97,7 +112,7 @@ namespace Stabby.Game
         void Apply(SkyState s)
         {
             var rotation = LightOverride ?? Quaternion.LookRotation(new Vector3(s.DirX, s.DirY, s.DirZ));
-            if (!light.transform.rotation.Equals(rotation)) light.transform.rotation = rotation;
+            if (LightOverride.HasValue ? !light.transform.rotation.Equals(rotation) : Quaternion.Angle(light.transform.rotation, rotation) >= SunQuantDeg) light.transform.rotation = rotation;
             light.color = new Color(s.Light.R, s.Light.G, s.Light.B);
             var w = sky.Weather;
             float o = w.Overcast(PrecipSystem.Cover, PrecipSystem.Precip);
@@ -122,10 +137,19 @@ namespace Stabby.Game
             Shader.SetGlobalFloat(StarsId, s.Stars);
             Shader.SetGlobalColor(SkyId, Grey(s.AmbientSky, o, skyScale).linear);
             Shader.SetGlobalColor(GroundId, (new Color(s.AmbientGround.R, s.AmbientGround.G, s.AmbientGround.B) * skyScale).linear);
-            var c = sky.Clouds;
+            var c = sky.Cumulus;
             var lit = new Color(s.Light.R, s.Light.G, s.Light.B).linear * s.Intensity * sunScale;
             Shader.SetGlobalVector(CloudShapeId, new Vector4(c.HeightM, c.ThicknessM, 1f / c.ScaleM, 0));
             Shader.SetGlobalVector(CloudLightId, new Vector4(lit.r, lit.g, lit.b, c.Density));
+            for (int k = 0; k < sheetShape.Length; k++)
+            {
+                var sh = sky.Layer(CloudDef.Sheets[k]);
+                float wind = sh != null ? sh.WindDirDeg * Mathf.Deg2Rad : 0;
+                sheetShape[k] = sh != null ? new Vector4(sh.HeightM, 1f / sh.ScaleM, math.sin(wind), math.cos(wind)) : Vector4.zero;
+            }
+            Shader.SetGlobalVectorArray(SheetShapeId, sheetShape);
+            var ci = sky.Layer(CloudDef.Cirrus);
+            Shader.SetGlobalVector(CirrusVeilId, ci != null && ci.VeilScaleM > 0 ? new Vector4(ci.ScaleM / ci.VeilScaleM, ci.VeilFloor, 0, 0) : new Vector4(1, 0, 0, 0));
             Shader.SetGlobalVector(CloudLightDirId, s.Moon ? new Vector4(s.MoonX, s.MoonY, s.MoonZ, 0) : new Vector4(s.SunX, s.SunY, s.SunZ, 0));
             Shown = s;
             ShownHour = s.Hour;
@@ -144,6 +168,7 @@ namespace Stabby.Game
             if (sky != null && GameStatus.Live.Remove("sky")) GameStatus.Lines["sky"] = Status();
             if (Loaded == sky) Loaded = null;
             CloudMap.Disable();
+            SurfaceBake.Teardown();
         }
 
         void Scrub()

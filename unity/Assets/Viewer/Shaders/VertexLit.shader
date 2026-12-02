@@ -25,7 +25,7 @@ Shader "Stabby/VertexLit"
 
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
             float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
-            float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff;
+            float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff, _StabbyTerrainOff;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
             TEXTURE2D(_StabbySlope);
@@ -43,8 +43,9 @@ Shader "Stabby/VertexLit"
             #include "Assets/Game/Grass/Wind.hlsl"
             #include "Assets/Viewer/Shaders/Clock.hlsl"
             #include "Contact.hlsl"
+            #include "Clouds.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float2 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float2 cover : TEXCOORD2; float4 offset : TEXCOORD3; float4 stitchColor : TEXCOORD4; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; };
 
             Varyings vert(Attributes i)
@@ -52,22 +53,24 @@ Shader "Stabby/VertexLit"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 sm = _StitchMask;
-                float lift = ((uint)i.stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
-                float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), i.stitch);
-                VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, i.stitch.xyz, t));
-                o.positionCS = p.positionCS;
-                o.normalWS = TransformObjectToWorldNormal(normalize(lerp(i.normalOS, i.stitchNormal.xyz, t)));
-                o.color = lerp(i.color, i.stitchColor, t);
-                float cv = i.strata.z;
-                o.strata = float4(i.strata.x, lerp(i.strata.y, i.stitchNormal.w, t), p.positionWS.y + lift, FieldShare(cv));
-                o.foot = float2(-cv, ((uint)i.stitch.w & 16384u) != 0 ? 1 : 0);
+                float4 stitch = float4(i.positionOS.xyz + i.offset.xyz, i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
+                float4 strata = float4(i.strata.x, i.mix.x, i.cover), color = float4(i.color.rgb * i.color.rgb, (round(i.color.a * 255) - 127) / 127.0 + 1), stitchColor = float4(i.stitchColor.rgb * i.stitchColor.rgb, (round(i.stitchColor.a * 255) - 127) / 127.0 + 1);
+                float lift = ((uint)stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
+                float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), stitch);
+                VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, stitch.xyz, t));
+                o.positionCS = _StabbyTerrainOff == 1 ? float4(0, 0, -2, 1) : p.positionCS;
+                o.normalWS = TransformObjectToWorldNormal(normalize(lerp(StitchOct(i.normals.xy), stitchNormal.xyz, t)));
+                o.color = lerp(color, stitchColor, t);
+                float cv = strata.z;
+                o.strata = float4(strata.x, lerp(strata.y, stitchNormal.w, t), p.positionWS.y + lift, FieldShare(cv));
+                o.foot = float2(-cv, ((uint)stitch.w & 16384u) != 0 ? 1 : 0);
                 o.xz = p.positionWS.xz - OrgOrigin(_WorldSpaceCameraPos);
                 o.field = sm.w > 0 ? lerp(saturate(sm.w / _StabbyCellMeters - 1), saturate(2 * sm.w / _StabbyCellMeters - 1), t) : 1;
-                float sw = i.strata.w;
+                float sw = strata.w;
                 o.sinter = sw < -1 ? 0 : sw;
-                float pf = frac(i.stitch.w) * 2;
-                o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)i.stitch.w & 8192u) != 0 ? 1 : 0);
-                float dk = lerp(i.dark.x, i.dark.y, t);
+                float pf = frac(stitch.w) * 2;
+                o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)stitch.w & 8192u) != 0 ? 1 : 0);
+                float dk = lerp(i.mix.z, i.mix.w, t);
                 o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, sw < -3 ? saturate(-sw - 3) : sw < -1 ? saturate(-sw - 1) : 0, sw < -3 ? 1 : 0);
                 o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
                 return o;
@@ -78,6 +81,7 @@ Shader "Stabby/VertexLit"
 
             half4 frag(Varyings i) : SV_Target
             {
+                [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
                 float3 n = normalize(i.normalWS);
                 float3 color = i.color.rgb;
                 float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = min(i.color.a, 1), fw = fwidth(i.foot.x), foot = 0;
@@ -328,7 +332,7 @@ Shader "Stabby/VertexLit"
                 float sky = saturate(i.sky.x);
                 float3 c = (LookColor(m.albedo, 1) * (sky * (l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + ambient) + LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap)) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
                 [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
-                return half4(MixFogColor(c, i.fog.rgb * sky, i.fog.w), 1);
+                return half4(StabbyDeckMix(MixFogColor(c, i.fog.rgb * sky, i.fog.w), float3(xv.x, h, xv.y), sky), 1);
             }
             ENDHLSL
         }
@@ -346,27 +350,29 @@ Shader "Stabby/VertexLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "TerrainStitch.hlsl"
+            #include "CastProbe.hlsl"
 
             float3 _LightDirection;
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 offset : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
             float4 vert(Attributes i) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(i);
-                float lift = ((uint)i.stitch.w & 4096u) != 0 ? _StitchMask.w * 0.5 + 20 : 0;
+                float4 stitch = float4(i.positionOS.xyz + i.offset.xyz, i.strata.y);
+                float lift = ((uint)stitch.w & 4096u) != 0 ? _StitchMask.w * 0.5 + 20 : 0;
                 i.positionOS.y += lift;
-                i.stitch.y += lift;
-                float t = StitchT(i.positionOS.xyz, i.stitch);
-                float3 wp = TransformObjectToWorld(lerp(i.positionOS.xyz, i.stitch.xyz, t));
-                float3 wn = TransformObjectToWorldNormal(normalize(lerp(i.normalOS, i.stitchNormal.xyz, t)));
+                stitch.y += lift;
+                float t = StitchT(i.positionOS.xyz, stitch);
+                float3 wp = TransformObjectToWorld(lerp(i.positionOS.xyz, stitch.xyz, t));
+                float3 wn = TransformObjectToWorldNormal(normalize(lerp(StitchOct(i.normals.xy), StitchOct(i.normals.zw), t)));
                 float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                return cs;
+                return CastProbeOff(0u) ? float4(0, 0, -2, 1) : cs;
             }
 
             half4 frag() : SV_Target { return 0; }

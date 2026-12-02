@@ -6,13 +6,13 @@ namespace Stabby.World.Tests;
 static class TestWorlds
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
+    public static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
     public static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
     static readonly CaveLibrary Caves = ContentLoader.LoadCaves(Root);
     static readonly ConcurrentDictionary<(ulong, int), Lazy<GeneratedWorld>> Worlds = new();
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
-    public const ulong DefaultSeed = 6;
+    public const ulong DefaultSeed = 14;
     public const int DefaultSize = 256;
 
     public sealed class Placed
