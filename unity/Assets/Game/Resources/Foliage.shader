@@ -7,6 +7,7 @@ Shader "Stabby/Foliage"
         _Fade ("Fade", Vector) = (1, 1, 0, 1)
         _LeafAtlas ("Leaf atlas", 2D) = "white" {}
         _Imp ("Impostor blend", Float) = 0
+        _Thin ("Thin", Float) = 0
         _A2M ("Alpha to mask", Float) = 1
         _ImpGrid ("Impostor grid", Vector) = (1, 1, 8, 0)
         _ImpA ("Impostor albedo", 2D) = "black" {}
@@ -27,6 +28,7 @@ Shader "Stabby/Foliage"
         float4 _Fade;
         float4 _ImpGrid;
         float _Imp;
+        float _Thin;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -35,11 +37,13 @@ Shader "Stabby/Foliage"
             UNITY_DOTS_INSTANCED_PROP(float4, _Leaf)
             UNITY_DOTS_INSTANCED_PROP(float4, _Fade)
             UNITY_DOTS_INSTANCED_PROP(float, _Imp)
+            UNITY_DOTS_INSTANCED_PROP(float, _Thin)
         UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
         #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
         #define _Leaf UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Leaf)
         #define _Fade UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Fade)
         #define _Imp UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Imp)
+        #define _Thin UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Thin)
         #endif
 
         float _StabbyFoliageOff, _StabbyImpostorOff, _StabbyFoliageWindOff, _StabbyFoliageLimbOff, _StabbyFoliageShadowOff, _StabbyFoliageShadowClipOff, _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff, _StabbyFoliageLeafDetailOff, _StabbyFoliageLeafOff;
@@ -72,6 +76,7 @@ Shader "Stabby/Foliage"
             float3 normalOS : NORMAL;
             float4 uv : TEXCOORD0;
             float4 wind : TEXCOORD1;
+            float4 pivot : TEXCOORD2;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -128,8 +133,18 @@ Shader "Stabby/Foliage"
             return float4((at + 0.5 + 0.5 * _ImpGrid.y * clamp(xy, -1, 1)) / cols, all(abs(xy) <= 1), 0);
         }
 
+        float3 FoliageThin(FoliageIn i)
+        {
+            float th = _Thin;
+            [branch] if (th <= 0) return i.positionOS.xyz;
+            float s = i.pivot.w;
+            float k = s >= 1 ? lerp(1, s, th) : saturate((s * 0.8 + 0.2 - th) * 5);
+            return i.pivot.xyz + k * (i.positionOS.xyz - i.pivot.xyz);
+        }
+
         float3 FoliageWind(FoliageIn i, out float3 normalWS)
         {
+            i.positionOS.xyz = FoliageThin(i);
             float3 wp = TransformObjectToWorld(i.positionOS.xyz);
             normalWS = TransformObjectToWorldNormal(i.normalOS);
             float w = _Leaf.w;
@@ -140,14 +155,14 @@ Shader "Stabby/Foliage"
             float seed = frac(dot(root.xz, float2(0.1373, 0.2719)));
             float t = StabbyTime;
             float hz = _StabbyWind.w * rsqrt(max(size, 0.5)) * 1.6;
-            float2 push = WindPush(root.xz, t, seed);
+            float gust = WindGust(root.xz, t);
+            float2 push = _StabbyWind.xy * (_StabbyWind.z * (1 + 0.25 * sin(6.2831853 * (_StabbyWind.w * t + seed))) + _StabbyGust.z * gust);
             float slow = sin(6.2831853 * (hz * t + seed));
             float h = saturate(i.positionOS.y);
             float2 trunk = push * (0.75 + 0.25 * slow) * (h * h) * size * 0.05;
             float3 off = float3(trunk.x, -0.5 * dot(trunk, trunk) / max(size, 0.1), trunk.y) * sway;
             [branch] if (_StabbyFoliageLimbOff <= 0)
             {
-                float gust = WindGust(root.xz, t);
                 float2 dir = _StabbyWind.xy;
                 float2 side = float2(-dir.y, dir.x);
                 float bend = i.wind.x;
@@ -208,9 +223,8 @@ Shader "Stabby/Foliage"
                 float3 positionWS : TEXCOORD1;
                 float4 uv : TEXCOORD2;
                 float fog : TEXCOORD3;
-                float3 origin : TEXCOORD4;
-                float4 imp0 : TEXCOORD5;
-                float4 imp1 : TEXCOORD6;
+                float4 imp0 : TEXCOORD4;
+                float4 imp1 : TEXCOORD5;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -229,7 +243,6 @@ Shader "Stabby/Foliage"
                 o.positionWS = wp;
                 o.positionCS = _StabbyFoliageOff > 0 || (_StabbyImpostorOff > 0 && i.uv.w > 1.5) || (_StabbyFoliageLeafOff > 0 && i.uv.w > 0.5 && i.uv.w < 1.5) ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
                 o.normalWS = n;
-                o.origin = UNITY_MATRIX_M._m03_m13_m23;
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
@@ -318,7 +331,7 @@ Shader "Stabby/Foliage"
                         float lic = smoothstep(0.42, 0.62, lc.x) * (spruce ? 0.35 : 0.55) * (1 - moss) * BarkFade(4.7, fp);
                         albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * lic);
                     }
-                    [branch] if (_StabbyFieldUV.x > 0 && above < 1) albedo = ContactObject(albedo, wp, fade.z + ContactBed(wp.xz) - ContactBed(i.origin.xz), size);
+                    [branch] if (_StabbyFieldUV.x > 0 && above < 1) albedo = ContactObject(albedo, wp, fade.z + ContactBed(wp.xz) - ContactBed(UNITY_MATRIX_M._m03_m13_m23.xz), size);
                     float3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
                     float3 T = dp2perp * dm1.x + dp1perp * dm2.x, B = dp2perp * dm1.y + dp1perp * dm2.y;
                     float inv = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
@@ -378,7 +391,7 @@ Shader "Stabby/Foliage"
                 [branch] if (_Fade.y > 0.875) wp = FoliageWind(i, wn);
                 else
                 {
-                    wp = TransformObjectToWorld(i.positionOS.xyz);
+                    wp = TransformObjectToWorld(FoliageThin(i));
                     wn = TransformObjectToWorldNormal(i.normalOS);
                 }
                 float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
