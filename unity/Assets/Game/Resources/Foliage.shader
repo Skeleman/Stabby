@@ -244,9 +244,16 @@ Shader "Stabby/Foliage"
                 float3 wp = i.positionWS;
                 bool imp = i.uv.w > 1.5;
                 clip(imp ? _Imp - dither : dither - _Imp);
+                bool leaf = i.uv.w > 0.5;
+                float4 la = 0;
+                float j = (i.uv.w - 1) * 3.333;
+                [branch] if (leaf && !imp)
+                {
+                    la = SAMPLE_TEXTURE2D(_LeafAtlas, sampler_LeafAtlas, i.uv.xy);
+                    clip(la.a - LeafCut(i.uv.z, j));
+                }
                 float3 n = imp ? 0 : normalize(i.normalWS);
                 float3 v = normalize(_WorldSpaceCameraPos - wp);
-                bool leaf = i.uv.w > 0.5;
                 float3 albedo;
                 float trans = 0, ao = 1;
                 float alpha = 1;
@@ -275,11 +282,8 @@ Shader "Stabby/Foliage"
                 }
                 else if (leaf)
                 {
-                    float4 a = SAMPLE_TEXTURE2D(_LeafAtlas, sampler_LeafAtlas, i.uv.xy);
-                    float j = (i.uv.w - 1) * 3.333;
-                    float cut = LeafCut(i.uv.z, j);
+                    float4 a = la;
                     alpha = a.a;
-                    clip(a.a - cut);
                     float shade = a.r * 1.5 * (1 + 0.16 * j);
                     float3 leafColor = LeafTint(a.g - 0.5 + 0.3 * j);
                     albedo = lerp(leafColor * shade, _BaseColor.rgb * shade * 1.3, a.b);
