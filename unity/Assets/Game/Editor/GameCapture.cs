@@ -145,7 +145,7 @@ namespace Stabby.Game.Editor
 
         static void PollBody()
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() > (only == "creaturefar" || only == "detail" || only == "detailspike" || only == "framebudget" ? 2 * TimeoutSeconds : TimeoutSeconds))
+            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() > (only == "creaturefar" || only == "detail" || only == "detailspike" || only == "framebudget" || only == "clouds" ? 2 * TimeoutSeconds : TimeoutSeconds))
             {
                 Debug.LogError("GameCapture: timed out\n" + Status());
                 Finish(2);

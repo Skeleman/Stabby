@@ -35,13 +35,17 @@ namespace Stabby.Game.Editor
             PrecipSystem.PinnedCover = 0.9f;
             for (var w = SkyView(cam, dir, lines, eye, PinnedMidday, Stabby.World.SkyDef.FullMoon, "clouds-overcast", false, 90f, -0.3f); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "overcast"));
+            lines.Add(BenchDeckFog(cam, "overcast"));
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
             lines.Add(BenchClouds(cam, "deckfog overcast", 3840, 2160));
             lines.Add(BenchDeckFog(cam, "deckfog overcast"));
             for (var w = CrossView(cam, dir, lines, -1, "clouds-cross-below"); w.MoveNext();) yield return null;
+            lines.Add(BenchDeckFog(cam, "cross-below"));
             for (var w = CrossView(cam, dir, lines, 0, "clouds-cross-mid"); w.MoveNext();) yield return null;
+            lines.Add(BenchDeckFog(cam, "cross-mid"));
             for (var w = CrossView(cam, dir, lines, 1, "clouds-cross-above"); w.MoveNext();) yield return null;
+            lines.Add(BenchDeckFog(cam, "cross-above"));
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog-clear"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog clear"));
@@ -126,6 +130,7 @@ namespace Stabby.Game.Editor
         static string BenchDeckFog(Camera cam, string label)
         {
             const int pairs = 8;
+            BenchAt(cam, 3840, 2160);
             var d = new double[pairs];
             double on = 0, off = 0;
             for (int k = 0; k < pairs; k++)

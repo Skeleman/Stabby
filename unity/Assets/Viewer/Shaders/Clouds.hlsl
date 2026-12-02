@@ -382,10 +382,19 @@ float3 StabbySkyLayers(float3 d, float3 c, float2 px)
 float StabbyDeckSide(float side, float3 p, float2 w, float deckY, float band, float base, float warp, float hole, float fine)
 {
     float rel = side * (p.y - deckY) / band;
-    float rag = CloudNoise(w, 255u) - 0.5 + (CloudNoise(float2(w.x * 2.9 + rel * 1.3, w.y * 2.9) + float2(warp, base) * 4, 255u) - 0.5) * 0.5 * fine;
-    float h = rel - side * (base - 0.5) - rag * (side > 0 ? 0.9 : 0.5);
-    float wisp = lerp(1, CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u), 0.6 * fine * (1 - saturate(h * 5)));
-    return smoothstep(side > 0 ? -1.4 : -0.3, 0.2, h) * wisp * lerp(hole, 1, smoothstep(0, 0.2, h));
+    float h0 = rel - side * (base - 0.5);
+    float k = side > 0 ? 0.9 : 0.5;
+    float r = (0.5 + 0.25 * fine) * k;
+    float lo = side > 0 ? -1.4 : -0.3;
+    float rag = 0, wn = 1;
+    [branch] if (h0 + r > lo - 1e-3 && h0 - r < 0.2 + 1e-3)
+    {
+        rag = CloudNoise(w, 255u) - 0.5 + (CloudNoise(float2(w.x * 2.9 + rel * 1.3, w.y * 2.9) + float2(warp, base) * 4, 255u) - 0.5) * 0.5 * fine;
+        wn = CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u);
+    }
+    float h = h0 - rag * k;
+    float wisp = lerp(1, wn, 0.6 * fine * (1 - saturate(h * 5)));
+    return smoothstep(lo, 0.2, h) * wisp * lerp(hole, 1, smoothstep(0, 0.2, h));
 }
 
 float StabbyDeckInside()
@@ -456,7 +465,7 @@ float4 StabbyDeck(float3 p)
     float a = side + fog;
     if (a <= 0) return 0;
     float3 light = st.rgb;
-    [branch] if (side > 0.003 && d.y > 0.01 && st.a < 0.995 && cam.y < shape.x) light = lerp(StabbySkyAboveDeck(d, StabbySkyColor(d), 0, horizon, toward), st.rgb, st.a);
+    [branch] if (side * (1 - st.a) > 0 && side > 0.003 && d.y > 0.01 && st.a < 0.995 && cam.y < shape.x) light = lerp(StabbySkyAboveDeck(d, StabbySkyColor(d), 0, horizon, toward), st.rgb, st.a);
     return float4((light * side + inCloud * fog) / a, a);
 }
 
