@@ -73,24 +73,8 @@ namespace Stabby.Game.Editor
                 layers.AddRange(ShadowLayers);
                 string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
-                var bandEnv = System.Environment.GetEnvironmentVariable("STABBY_TM_BANDS");
-                var bands = new List<(string, Vector4)> { ("", Vector4.zero) };
-                if (!string.IsNullOrEmpty(bandEnv))
+                foreach (var layer in layers)
                 {
-                    var bs = bandEnv.Split(',');
-                    float lo = float.Parse(bs[0], System.Globalization.CultureInfo.InvariantCulture), hi = float.Parse(bs[1], System.Globalization.CultureInfo.InvariantCulture);
-                    Shader.SetGlobalVector("_StabbyTmBand", new Vector4(lo, hi, 1, 0));
-                    Shot(cam, dir, $"bands-{name}", 1280, 720);
-                    bands = new List<(string, Vector4)> { ("@near", new Vector4(0, lo, 0, 0)), ("@mid", new Vector4(lo, hi, 0, 0)), ("@far", new Vector4(hi, 1e9f, 0, 0)) };
-                }
-                var runs = new List<(string, Vector4)>();
-                foreach (var l in layers) foreach (var b in bands) runs.Add((l, b.Item2));
-                var runNames = new List<string>();
-                foreach (var l in layers) foreach (var b in bands) runNames.Add(l + b.Item1);
-                for (int ri = 0; ri < runs.Count; ri++)
-                {
-                    var layer = runs[ri].Item1;
-                    Shader.SetGlobalVector("_StabbyTmBand", runs[ri].Item2);
                     var on = new double[BudgetPairs];
                     var off = new double[BudgetPairs];
                     for (int k = 0; k < BudgetPairs; k++)
@@ -114,9 +98,8 @@ namespace Stabby.Game.Editor
                     System.Array.Sort(off);
                     double d = on[BudgetPairs / 2] - off[BudgetPairs / 2];
                     if (System.Array.IndexOf(BudgetLayers, layer) >= 0 && layer != "impostors") sum += d;
-                    parts.Add($"{runNames[ri]} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2})");
+                    parts.Add($"{layer} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2})");
                 }
-                Shader.SetGlobalVector("_StabbyTmBand", Vector4.zero);
                 var split = new string[1];
                 for (var w = BudgetExtras(cam, split); w.MoveNext();) yield return w.Current;
                 if (baseMs.Count == 0) baseMs.Add(0);
