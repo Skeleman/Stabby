@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
-# (--full forces all; --merge forces all but sweeps only when the diff can change generation). Sweeps run 6 seeds
+# (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. One check per machine at a time.
@@ -97,7 +97,7 @@ impact() {
   echo "$out"
 }
 explicit=0
-if [ $full = 1 ] || [ $merge = 1 ]; then tf=""
+if [ $full = 1 ]; then tf=""
 elif [ -n "$1" ] && [[ "$1" != --* ]]; then tf="$1"; explicit=1
 elif has '^(src/|tests/|content/|Directory\.Build\.[a-z]+|[^/]+\.sln[x]?|global\.json|NuGet\.config|\.editorconfig|tools/scripts/(check|env)\.sh$)'; then tf=""
 else
@@ -105,6 +105,7 @@ else
   { [ $game = 1 ] || [ $unity = 1 ]; } && terms="$terms|ChunkZip|RuntimeParity|PoolSize"
   tf=$(tr '|' '\n' <<< "$terms" | grep -v '^$' | sort -u | sed 's/^/FullyQualifiedName~/' | paste -sd'|' -)
 fi
+alltests=0; [ -z "$tf" ] && alltests=1
 parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
@@ -183,7 +184,7 @@ nc=$(git diff "$base" -- '*.cs' '*.shader' '*.hlsl' '*.compute' | grep -c -E "^\
 say "new comment lines: $nc (reason lines only, rule 7)"
 say "total: $((SECONDS - t0)) s"
 [ $merge = 1 ] && [ $((SECONDS - t0)) -gt 720 ] && say "BUDGET merge check: $((SECONDS - t0)) s, budget 720 s"
-if [ $fail = 0 ] && { [ $full = 1 ] || [ $merge = 1 ]; } && [ $nounity = 0 ]; then
+if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
   dirty=$(git status --porcelain --untracked-files=no | cut -c4- | grep -v -E '^unity/(Assets/Scenes/|ProjectSettings/|Assets/[^/]+\.asset$)')
   if [ -z "$dirty" ]; then
     mkdir -p "$passes"; find "$passes" -type f -mtime +7 -delete 2> /dev/null
