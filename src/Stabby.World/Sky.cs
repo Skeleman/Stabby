@@ -32,7 +32,7 @@ namespace Stabby.World
         public static readonly string[] Sheets = { Cirrus, Stratus };
         public string Kind = Cumulus;
         public float Density = 1.2f, HeightM = 1800, ThicknessM = 700, ScaleM = 3200, WindDirDeg = 250, WindSpeedMs = 9, Churn = 1.6f;
-        public float CoverClear = 0.25f, CoverOvercast = 0.9f, FogBandM;
+        public float CoverClear = 0.25f, CoverOvercast = 0.9f, FogBandM, VeilScaleM, VeilFloor;
 
         public float Cover(WeatherDef w, float cover)
         {
@@ -86,6 +86,9 @@ namespace Stabby.World
                 if (!(c.CoverOvercast >= 0 && c.CoverOvercast <= 1)) e.Add($"{at}.coverOvercast {c.CoverOvercast} outside 0..1");
                 if (!(c.FogBandM >= 0 && c.FogBandM <= 500)) e.Add($"{at}.fogBandM {c.FogBandM} outside 0..500");
                 if (c.FogBandM > 0 && c.Kind != Stratus) e.Add($"{at}.fogBandM only applies to stratus");
+                if (!(c.VeilScaleM == 0 || (c.VeilScaleM >= 1000 && c.VeilScaleM <= 200000))) e.Add($"{at}.veilScaleM {c.VeilScaleM} outside 1000..200000");
+                if (!(c.VeilFloor >= 0 && c.VeilFloor <= 1)) e.Add($"{at}.veilFloor {c.VeilFloor} outside 0..1");
+                if ((c.VeilScaleM > 0 || c.VeilFloor > 0) && c.Kind != Cirrus) e.Add($"{at}.veil only applies to cirrus");
             }
             if (!seen.Contains(Cumulus)) e.Add("sky.clouds: needs a cumulus layer");
         }
