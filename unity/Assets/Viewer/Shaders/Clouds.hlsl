@@ -5,7 +5,7 @@
 
 float4 _StabbyCloudShape, _StabbyWeather, _StabbyCloudDrift, _StabbyCloudLight, _StabbyCloudLightDir, _StabbyCloudMapAt;
 float4 _StabbyCloudCover, _StabbySheetCover, _StabbySheetShape[2], _StabbySheetDrift[2], _StabbyCirrusVeil;
-float _StabbyCloudsOff;
+float _StabbyCloudDebug, _StabbyCloudsOff;
 #ifndef STABBY_ORGANIC
 float4 _StabbyDetail;
 #endif
@@ -208,6 +208,7 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     float bottom = max(_StabbyCloudShape.x - _WorldSpaceCameraPos.y, 100);
     float t0 = bottom / d.y;
     float span = min(thick / d.y, thick * 5);
+    int ms = _StabbyCloudDebug == 1 ? 32 : (int)clamp(span / thick * 13, 32, 64);
     c.l = normalize(_StabbyCloudLightDir.xyz);
     float mu = dot(d, c.l);
     c.phase = 0.55 + 0.9 * pow(saturate(mu), 6) + 0.25 * saturate(mu);
@@ -219,9 +220,9 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     // Low rays cross the field sideways, so four procedural steps draw stacked copies of the outline; there the march reads the prefiltered map in many cheap steps.
     float low = _StabbyCloudMapAt.w > 0 ? saturate((0.3 - d.y) / 0.1) : 0;
     float4 r;
-    if (low >= 1) r = CloudMarch(d, bottom, thick, t0, span, 32, true, c);
+    if (low >= 1) r = CloudMarch(d, bottom, thick, t0, span, ms, true, c);
     else if (low <= 0) r = CloudMarch(d, bottom, thick, t0, span, 4, false, c);
-    else r = lerp(CloudMarch(d, bottom, thick, t0, span, 4, false, c), CloudMarch(d, bottom, thick, t0, span, 32, true, c), low);
+    else r = lerp(CloudMarch(d, bottom, thick, t0, span, 4, false, c), CloudMarch(d, bottom, thick, t0, span, ms, true, c), low);
     float3 light = r.rgb;
     float trans = r.a;
     float fade = saturate(1.15 - t0 / 45000);
