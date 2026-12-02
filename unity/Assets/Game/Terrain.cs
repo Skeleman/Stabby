@@ -1005,8 +1005,9 @@ namespace Stabby.Game
         public float2 Upsun;
         public float Reach, TanE, Allowed, Quality;
         public bool HideSunk;
+        public int CastMask;
         public const float MorphStart = 0.6f;
-        public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 7, StatCount = Levels + TerrainTree.Levels;
+        public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 7, CastLevels = Levels + TerrainTree.Levels, StatCount = CastLevels + TerrainTree.Levels;
 
         public void Execute()
         {
@@ -1061,7 +1062,8 @@ namespace Stabby.Game
                     Show(nd.Entity, nd.Drawn);
                 }
                 MinMaxAABB nb = Tree.Box(key);
-                int cast = show && CastsNear(nb, floor) && Resolved(nb, nd.Cast != 0) ? 1 : 0;
+                int level = Tree.Level(key);
+                int cast = show && (CastMask >> level & 1) != 0 && CastsNear(nb, floor) && Resolved(nb, nd.Cast != 0) ? 1 : 0;
                 if (cast != nd.Cast)
                 {
                     Show(nd.Caster, cast);
@@ -1070,9 +1072,10 @@ namespace Stabby.Game
                 nd.Cast = cast;
                 Stats[Casting] += cast;
                 Stats[CastVertices] += cast * nd.Vertices;
+                Stats[CastLevels + level] += cast;
                 if (show)
                 {
-                    int l = Tree.Level(key);
+                    int l = level;
                     Stats[Levels + l]++;
                     Stats[Vertices] += nd.Vertices;
                     bool thin = l == 0 && Fine.Contains(key);
@@ -1182,6 +1185,7 @@ namespace Stabby.Game
         public float ApplyMs = 4f;
         public bool SmoothOnly;
         public static bool Casting = true, HideSunk = true, SprayShadows = true;
+        public static int CastMask = -1;
         public static long ChunkBytes, NativeBytes;
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
         float viewPpm = 1000, viewQuality = 1;
@@ -1297,7 +1301,7 @@ namespace Stabby.Game
         readonly List<Pending> pending = new List<Pending>(), buffers = new List<Pending>();
         readonly List<Mesh> statics = new List<Mesh>();
         int shownDrawn, shownSunk, shownWanted, shownBehind, shownVertices, shownCasting, shownCast;
-        readonly int[] shownLevels = new int[TerrainTree.Levels];
+        readonly int[] shownLevels = new int[TerrainTree.Levels], castLevels = new int[TerrainTree.Levels];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
         BatchMaterialID material, waterMaterial, mistMaterial;
@@ -1377,7 +1381,7 @@ namespace Stabby.Game
             if (ms > worstMs) { worstMs = ms; GameStatus.Lines["terrain~"] = $"terrain worst update {worstMs:F1} ms ({stage}: {Parts()})"; }
         }
 
-        string Status() => $"terrain nodes {shownDrawn} drawn, {shownSunk} sunk hidden, {shownWanted} wanted, {shownBehind} behind, {built} built, {built - evicted} live, {shownVertices} drawn vertices, {shownCasting} casting ({shownCast} vertices), by level {string.Join("/", shownLevels)}";
+        string Status() => $"terrain nodes {shownDrawn} drawn, {shownSunk} sunk hidden, {shownWanted} wanted, {shownBehind} behind, {built} built, {built - evicted} live, {shownVertices} drawn vertices, {shownCasting} casting ({shownCast} vertices), by level {string.Join("/", shownLevels)}, casting by level {string.Join("/", castLevels)}";
 
         string Parts() => loadPart ?? $"upload {partUpload:F1}, collect {partCollect:F1}, roots {partRoots:F1}, statics {partStatics:F1}, steam {partSteam:F1}, clock {partClock:F1}, lods {partLods:F1} ms ({LodParts()}), {frameVertices} vertices";
 
@@ -2097,7 +2101,7 @@ namespace Stabby.Game
             var job = new TerrainNodesJob
             {
                 Tree = tree, Nodes = nodes, Drawn = drawNext, Split = split, Fine = fine, Seen = drawnSeen, Writes = nodeWrites, Evicts = nodeEvicts, Stats = nodeStats,
-                Map = ShadowViewSystem.Map, Eye = eye, Upsun = upsun, Reach = reach, TanE = tanE, Allowed = allowed, Quality = viewQuality, HideSunk = HideSunk,
+                Map = ShadowViewSystem.Map, Eye = eye, Upsun = upsun, Reach = reach, TanE = tanE, Allowed = allowed, Quality = viewQuality, HideSunk = HideSunk, CastMask = CastMask,
             };
             Expect(job);
             nodesHandle = job.Schedule(walked);
@@ -2147,7 +2151,7 @@ namespace Stabby.Game
             int sunk = nodeStats[TerrainNodesJob.Sunk];
             (lodEvicts, lodDeferred, lodShadows) = (evicts, nodeEvicts.Length - evicts, nodeStats[TerrainNodesJob.Shadows]);
             (shownDrawn, shownSunk, shownVertices, shownCasting, shownCast) = (drawn.Count - sunk, sunk, nodeStats[TerrainNodesJob.Vertices], nodeStats[TerrainNodesJob.Casting], nodeStats[TerrainNodesJob.CastVertices]);
-            for (int l = 0; l < shownLevels.Length; l++) shownLevels[l] = nodeStats[TerrainNodesJob.Levels + l];
+            for (int l = 0; l < shownLevels.Length; l++) (shownLevels[l], castLevels[l]) = (nodeStats[TerrainNodesJob.Levels + l], nodeStats[TerrainNodesJob.CastLevels + l]);
             double t1 = frame.Elapsed.TotalMilliseconds;
             (lodEvictMs, lodApply) = (t1 - te, t1 - t0);
         }

@@ -17,8 +17,8 @@ namespace Stabby.Game.Editor
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2" };
         static int budgetTmProbe;
-        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow" };
-        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall" };
+        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
+        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
         static int budgetCastProbe;
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
@@ -93,6 +93,16 @@ namespace Stabby.Game.Editor
                         off[k] = offFirst ? a : b;
                         yield return null;
                     }
+                    string shots = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_SHOTS");
+                    if (!string.IsNullOrEmpty(shots) && System.Array.IndexOf(shots.Split(','), layer) >= 0)
+                    {
+                        Shot(cam, dir, $"budget-{name}-{layer}-on", BudgetW, BudgetH);
+                        BudgetLayer(cam, layer, true);
+                        for (int f = 0; f < 8; f++) yield return null;
+                        Shot(cam, dir, $"budget-{name}-{layer}-off", BudgetW, BudgetH);
+                        BudgetLayer(cam, layer, false);
+                        for (int f = 0; f < 8; f++) yield return null;
+                    }
                     baseMs.AddRange(on);
                     System.Array.Sort(on);
                     System.Array.Sort(off);
@@ -105,7 +115,7 @@ namespace Stabby.Game.Editor
                 if (baseMs.Count == 0) baseMs.Add(0);
                 baseMs.Sort();
                 double med = baseMs[baseMs.Count / 2];
-                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base), {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}");
+                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base), {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
                 if (v == 5) PrecipSystem.PinnedCover = 0.45f;
             }
@@ -236,6 +246,12 @@ namespace Stabby.Game.Editor
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
                 case "terraincast": TerrainViewSystem.Casting = !off; break;
+                case "castlevel0": case "castlevel1": case "castlevel2": case "castlevel3": case "castlevel4": case "castlevel5": case "castlevel6": case "castlevel7": case "castlevel8":
+                    {
+                        int bit = 1 << (layer[9] - '0');
+                        TerrainViewSystem.CastMask = off ? TerrainViewSystem.CastMask & ~bit : TerrainViewSystem.CastMask | bit;
+                        break;
+                    }
                 case "castall":
                     TerrainViewSystem.Casting = !off;
                     Shader.SetGlobalFloat("_StabbyCastProbe", off ? 15 : budgetCastProbe);
