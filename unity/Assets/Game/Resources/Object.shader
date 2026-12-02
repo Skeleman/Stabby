@@ -57,6 +57,7 @@ Shader "Stabby/Object"
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyIce;
             float4 _StabbyKit[42], _StabbyKitSrgb[42];
             float _StabbyClock;
+            float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
             static float iceWrap;
             float _StabbyStrataPeriod;
@@ -148,7 +149,7 @@ Shader "Stabby/Object"
                 float4 mn = OrgRP3(wp, OrgF(0), 0, 0), mf = OrgRP3(wp, OrgF(1), 17.3, 1);
                 float mossAmt = code <= 2 ? tone.y : 0;
                 float patch = smoothstep(0.5, 0.8, 0.5 + 0.5 * mn.x + 0.2 * mossAmt * age - 0.15 + 0.25 * mf.x);
-                float moss = 0.9 * saturate(mossAmt * smoothstep(0.35, 0.85, n.y + 0.3 * mn.y) * patch * 1.3);
+                float moss = _StabbyFoliageMossOff > 0 ? 0 : 0.9 * saturate(mossAmt * smoothstep(0.35, 0.85, n.y + 0.3 * mn.y) * patch * 1.3);
                 float3 mossC = lerp(float3(0.07, 0.09, 0.03), float3(0.16, 0.18, 0.07), 0.5 + 0.5 * mf.y);
                 float decay = lerp(1, 0.62, age * age);
                 [branch] if (code == 3 || code == 5)
@@ -210,8 +211,9 @@ Shader "Stabby/Object"
                 bool spruce = code == 1;
                 float2 st = isLog ? float2(1, 1) : float2(1.8, 0.5);
                 float2 mm = float2(atan2(rc.y, rc.x) * radius, along) * st;
-                float tn, fresh = 0;
-                float3 bk = spruce ? SpruceBark(mm, fp, tn, fresh) : OakBark(mm, fp, tn);
+                float tn = 0.5, fresh = 0;
+                float3 bk = 0;
+                [branch] if (_StabbyFoliageBarkOff <= 0) bk = spruce ? SpruceBark(mm, fp, tn, fresh) : OakBark(mm, fp, tn);
                 tn = isLog ? tn : saturate(0.35 + 0.6 * tn + 0.12 * mf.x);
                 albedo = baseColor * (spruce ? 0.62 + 0.5 * tn : 0.5 + 0.6 * tn);
                 albedo = spruce ? lerp(albedo, albedo * float3(1.35, 0.95, 0.75), fresh * (1 - age)) : lerp(albedo, dot(albedo, lw) * float3(1.04, 1, 0.94), 0.4 * saturate(tn));
@@ -222,9 +224,12 @@ Shader "Stabby/Object"
                 float3 bare = weathered * decay * (0.75 + 0.3 * (1 - abs(fibre.x)));
                 albedo = lerp(albedo, bare, loss);
                 albedo = lerp(albedo, mossC, moss);
-                float4 lc = OrgRP3(wp, OrgF(1), 31.1, 1);
-                float lic = smoothstep(0.5, 0.68, lc.x) * (spruce ? 0.25 : 0.4) * (0.6 + 0.6 * age) * (1 - moss) * BarkFade(4.7, fp);
-                albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * saturate(lic));
+                [branch] if (_StabbyFoliageLichenOff <= 0)
+                {
+                    float4 lc = OrgRP3(wp, OrgF(1), 31.1, 1);
+                    float lic = smoothstep(0.5, 0.68, lc.x) * (spruce ? 0.25 : 0.4) * (0.6 + 0.6 * age) * (1 - moss) * BarkFade(4.7, fp);
+                    albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * saturate(lic));
+                }
                 float2 g = lerp(bk.yz * st, 0.08 * fibre.yz * float2(30, 3) * BarkFade(30, fp), loss);
                 float depth = (spruce ? 0.012 : 0.01) * (1 - 0.6 * moss) * (isLog ? 1 : 0.55);
                 nOut = Bumped(n, axis, sgn, g, depth);

@@ -13,6 +13,7 @@ namespace Stabby.Game.Editor
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
+        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
@@ -59,6 +60,7 @@ namespace Stabby.Game.Editor
                 if (v == 5) layers.Add("deckfog");
                 layers.AddRange(BaseLayers);
                 layers.AddRange(FoliageLayers);
+                layers.AddRange(FoliagePixelLayers);
                 string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
@@ -205,6 +207,15 @@ namespace Stabby.Game.Editor
                 case "limb": Shader.SetGlobalFloat("_StabbyFoliageLimbOff", f); break;
                 case "foliageshadow": Shader.SetGlobalFloat("_StabbyFoliageShadowOff", f); break;
                 case "shadowclip": Shader.SetGlobalFloat("_StabbyFoliageShadowClipOff", f); break;
+                case "bark": Shader.SetGlobalFloat("_StabbyFoliageBarkOff", f); break;
+                case "moss": Shader.SetGlobalFloat("_StabbyFoliageMossOff", f); break;
+                case "lichen": Shader.SetGlobalFloat("_StabbyFoliageLichenOff", f); break;
+                case "leafdetail": Shader.SetGlobalFloat("_StabbyFoliageLeafDetailOff", f); break;
+                case "leafcards": Shader.SetGlobalFloat("_StabbyFoliageLeafOff", f); break;
+                case "a2m":
+                    foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                        if (m.shader != null && m.shader.name == "Stabby/Foliage") m.SetFloat("_A2M", off ? 0 : 1);
+                    break;
                 case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
                 case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
