@@ -10,6 +10,7 @@ test CaveTests.SeedsGrowEveryClassAndPass 45 grows every cave class over several
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 27 places objects for a world twice and compares
 test CaveTests.TunnelsAreNarrowFineAndVaried 24 carves and meshes cave tunnels on full worlds
 test ObjectTests.ObjectsStayInTheirBiomes 21 checks every placed object against its biome
+test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 15 builds and places TestWorlds.Default once; later feature tests reuse the cached world
 test CaveTests.HallsBuildAtFullSize 21 builds and meshes full-size cave halls
 test CaveTests.HallWallNormalsFollowTheField 15 meshes cave halls and compares wall normals with the field
@@ -62,7 +63,7 @@ sweep 512 checks 265000 360000 WorldChecks per seed at 512 while tests and the o
 sweep 256 features 14138 37540 shared feature, edit grid and object field setup per seed
 sweep 256 core 100 1780 border, sea level, drainage and receivers per seed
 sweep 256 hydrology 8142 17122 river beds, lakes, mouths, outlets, falls and river shape per seed
-sweep 256 biomes 100 707 coverage, tint and lake cover per seed
+sweep 256 biomes 100 707 coverage, tint, lake cover and coat contrast per seed
 sweep 256 sketch 100 1229 sketch, shores and mesas per seed
 sweep 256 surface 11039 73197 detail, near field, geometry, chunk bounds, cliff foot per seed
 sweep 256 meshing 1400 5000 mesher comparison per edit shape and cave roofs per seed
@@ -74,7 +75,7 @@ sweep 256 creatures 1650 4500 creature checks per seed
 sweep 512 features 28500 43000 shared feature, edit grid and object field setup per seed
 sweep 512 core 100 150 border, sea level, drainage and receivers per seed
 sweep 512 hydrology 3291 5693 river beds, lakes, mouths, outlets, falls and river shape per seed
-sweep 512 biomes 100 100 coverage, tint and lake cover per seed
+sweep 512 biomes 100 100 coverage, tint, lake cover and coat contrast per seed
 sweep 512 sketch 279 992 sketch, shores and mesas per seed
 sweep 512 surface 27017 61597 detail, near field, geometry, chunk bounds, cliff foot per seed
 sweep 512 meshing 2800 6000 mesher comparison per edit shape and cave roofs per seed

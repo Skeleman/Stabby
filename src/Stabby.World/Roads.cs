@@ -185,6 +185,7 @@ namespace Stabby.World
                 {
                     var (qx, qz) = runs[r - 1];
                     int kind = joins[r - 1];
+                    if (kind == RoadSegment.Bridge) laidBridges?.Add((qx[qx.Count - 1], qz[qz.Count - 1], px[0], pz[0]));
                     list.Add(new RoadSegment { X0 = qx[qx.Count - 1], Z0 = qz[qz.Count - 1], X1 = px[0], Z1 = pz[0], HalfWidth = kind == RoadSegment.Tunnel ? TunnelHalfM : RoadHalfM, Kind = kind });
                 }
                 for (int k = 0; k + 1 < px.Count; k++)
@@ -207,11 +208,13 @@ namespace Stabby.World
                 if (roads != null) return roads;
                 if (roadDraft != null) return roadDraft;
                 var list = new List<RoadSegment>();
+                laidBridges = new List<(float ax, float az, float bx, float bz)>();
                 var plans = TownPlans();
                 TunnelStart();
                 stepBlocks = null;
                 foreach (var p in plans)
-                    list.Add(new RoadSegment { X0 = p.X - p.Ux * p.LaneM, Z0 = p.Z - p.Uz * p.LaneM, X1 = p.X + p.Ux * p.LaneM, Z1 = p.Z + p.Uz * p.LaneM, HalfWidth = Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), Kind = RoadSegment.Lane });
+                    for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
+                        list.Add(new RoadSegment { X0 = p.Lanes[k], Z0 = p.Lanes[k + 1], X1 = p.Lanes[k + 2], Z1 = p.Lanes[k + 3], HalfWidth = Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), Kind = RoadSegment.Lane });
                 var linked = new HashSet<int>();
                 var order = new List<int>();
                 for (int a = 0; a < plans.Length; a++)
@@ -357,6 +360,7 @@ namespace Stabby.World
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return;
             AddRun(sx, sz, fx[0], fz[0], list);
             EmitRuns(runs, joins, list, true);
+            if (town && CutsCanyon(lx[end], lz[end], ex, ez)) return;
             if (town) list.Add(new RoadSegment { X0 = lx[end], Z0 = lz[end], X1 = ex, Z1 = ez, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
             else AddRun(lx[end], lz[end], tx, tz, list);
             Commit(bored);
@@ -518,7 +522,7 @@ namespace Stabby.World
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
-            if (town && !SitesClear(lx[end], lz[end], ex, ez)) return false;
+            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || CutsCanyon(lx[end], lz[end], ex, ez))) return false;
             for (int r = 1; r < runs.Count; r++)
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
@@ -527,6 +531,22 @@ namespace Stabby.World
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
             Commit(bored);
             return true;
+        }
+
+        bool CutsCanyon(float x0, float z0, float x1, float z1)
+        {
+            float g = RoadHalfM + RoadClearM;
+            foreach (var f in edits)
+            {
+                if (f.Shape != FeatureEdit.SlotCanyon || Math.Max(x0, x1) + g < f.MinX || Math.Min(x0, x1) - g > f.MaxX || Math.Max(z0, z1) + g < f.MinZ || Math.Min(z0, z1) - g > f.MaxZ) continue;
+                int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 2f));
+                for (int k = 0; k <= steps; k++)
+                {
+                    float x = x0 + (x1 - x0) * k / steps, z = z0 + (z1 - z0) * k / steps;
+                    if (x + g >= f.MinX && x - g <= f.MaxX && z + g >= f.MinZ && z - g <= f.MaxZ) return true;
+                }
+            }
+            return false;
         }
 
         bool SitesClear(float x0, float z0, float x1, float z1)
@@ -719,6 +739,13 @@ namespace Stabby.World
             if (w.Sketch != null)
                 foreach (var v in w.Sketch.Volcanoes)
                     if (Volcanoes.SegmentGap(v.X, v.Z, x0, z0, x1, z1) < v.Rc + RoadHalfM) return "enters a volcano crater";
+            if (w.Sketch != null)
+                foreach (var m in w.Sketch.Moraines)
+                    for (int k = 0; k < m.Kettles.Count; k += 4)
+                    {
+                        float g = Glacial.WaterShare * m.Kettles[k + 2] + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM;
+                        if (PointSegment2(m.Kettles[k], m.Kettles[k + 1], x0, z0, x1, z1) < g * g) return "floods in a kettle";
+                    }
             if (siteCells != null)
             {
                 last = -1;
@@ -773,6 +800,7 @@ namespace Stabby.World
                 var runs = Runs(path, jumps, out var joins);
                 var (fx, fz) = runs[0];
                 var (lx, lz) = runs[runs.Count - 1];
+                if (CutsCanyon(ax, az, fx[0], fz[0]) || CutsCanyon(lx[lx.Count - 1], lz[lz.Count - 1], bx, bz)) continue;
                 list.Add(new RoadSegment { X0 = ax, Z0 = az, X1 = fx[0], Z1 = fz[0], HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
                 EmitRuns(runs, joins, list, false);
                 list.Add(new RoadSegment { X0 = lx[lx.Count - 1], Z0 = lz[lz.Count - 1], X1 = bx, Z1 = bz, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
@@ -899,6 +927,7 @@ namespace Stabby.World
                     int j = (nz - z0) * bw + (nx - x0);
                     if (k < 2 || done[j]) continue;
                     if (!BridgeOk(cz * n + cx, nz * n + nx)) { if (++tries >= BridgeTries) return; continue; }
+                    if (Crowded(ax, az, nx * cm, nz * cm) || CrowdedOnPath(cur, ax, az, nx * cm, nz * cm)) return;
                     float c = cost[cur] + k * step * BridgeCost;
                     if (c < cost[j])
                     {
@@ -907,6 +936,16 @@ namespace Stabby.World
                     }
                     return;
                 }
+            }
+            bool CrowdedOnPath(int cur, float ax, float az, float bx, float bz)
+            {
+                for (int k = cur; k >= 0 && from[k] >= 0; k = from[k])
+                {
+                    if (tun[k] != 2) continue;
+                    int f = from[k];
+                    if (ObjectField.BridgesCrowd(ax, az, bx, bz, (f % bw + x0) * cm, (f / bw + z0) * cm, (k % bw + x0) * cm, (k / bw + z0) * cm, BridgeSpacingM)) return true;
+                }
+                return false;
             }
             int start = (sz - z0) * bw + (sx - x0), end = -1;
             cost[start] = 0;

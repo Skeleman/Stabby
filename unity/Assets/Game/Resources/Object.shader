@@ -4,6 +4,8 @@ Shader "Stabby/Object"
     {
         _BaseColor ("Color", Color) = (1, 1, 1, 0)
         _Fade ("Fade", Vector) = (1, 1, 0, 0)
+        [Enum(UnityEngine.Rendering.CullMode)] _ShadowCull ("Shadow cull", Float) = 2
+        _ShadowNormal ("Shadow normal bias", Float) = 1
     }
     SubShader
     {
@@ -15,6 +17,8 @@ Shader "Stabby/Object"
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
         float4 _Fade;
+        float _ShadowCull;
+        float _ShadowNormal;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -53,6 +57,7 @@ Shader "Stabby/Object"
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyIce;
             float4 _StabbyKit[42], _StabbyKitSrgb[42];
             float _StabbyClock;
+            float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
             static float iceWrap;
             float _StabbyStrataPeriod;
@@ -73,6 +78,7 @@ Shader "Stabby/Object"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
+            #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -143,7 +149,7 @@ Shader "Stabby/Object"
                 float4 mn = OrgRP3(wp, OrgF(0), 0, 0), mf = OrgRP3(wp, OrgF(1), 17.3, 1);
                 float mossAmt = code <= 2 ? tone.y : 0;
                 float patch = smoothstep(0.5, 0.8, 0.5 + 0.5 * mn.x + 0.2 * mossAmt * age - 0.15 + 0.25 * mf.x);
-                float moss = 0.9 * saturate(mossAmt * smoothstep(0.35, 0.85, n.y + 0.3 * mn.y) * patch * 1.3);
+                float moss = _StabbyFoliageMossOff > 0 ? 0 : 0.9 * saturate(mossAmt * smoothstep(0.35, 0.85, n.y + 0.3 * mn.y) * patch * 1.3);
                 float3 mossC = lerp(float3(0.07, 0.09, 0.03), float3(0.16, 0.18, 0.07), 0.5 + 0.5 * mf.y);
                 float decay = lerp(1, 0.62, age * age);
                 [branch] if (code == 3 || code == 5)
@@ -205,8 +211,9 @@ Shader "Stabby/Object"
                 bool spruce = code == 1;
                 float2 st = isLog ? float2(1, 1) : float2(1.8, 0.5);
                 float2 mm = float2(atan2(rc.y, rc.x) * radius, along) * st;
-                float tn, fresh = 0;
-                float3 bk = spruce ? SpruceBark(mm, fp, tn, fresh) : OakBark(mm, fp, tn);
+                float tn = 0.5, fresh = 0;
+                float3 bk = 0;
+                [branch] if (_StabbyFoliageBarkOff <= 0) bk = spruce ? SpruceBark(mm, fp, tn, fresh) : OakBark(mm, fp, tn);
                 tn = isLog ? tn : saturate(0.35 + 0.6 * tn + 0.12 * mf.x);
                 albedo = baseColor * (spruce ? 0.62 + 0.5 * tn : 0.5 + 0.6 * tn);
                 albedo = spruce ? lerp(albedo, albedo * float3(1.35, 0.95, 0.75), fresh * (1 - age)) : lerp(albedo, dot(albedo, lw) * float3(1.04, 1, 0.94), 0.4 * saturate(tn));
@@ -217,9 +224,12 @@ Shader "Stabby/Object"
                 float3 bare = weathered * decay * (0.75 + 0.3 * (1 - abs(fibre.x)));
                 albedo = lerp(albedo, bare, loss);
                 albedo = lerp(albedo, mossC, moss);
-                float4 lc = OrgRP3(wp, OrgF(1), 31.1, 1);
-                float lic = smoothstep(0.5, 0.68, lc.x) * (spruce ? 0.25 : 0.4) * (0.6 + 0.6 * age) * (1 - moss) * BarkFade(4.7, fp);
-                albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * saturate(lic));
+                [branch] if (_StabbyFoliageLichenOff <= 0)
+                {
+                    float4 lc = OrgRP3(wp, OrgF(1), 31.1, 1);
+                    float lic = smoothstep(0.5, 0.68, lc.x) * (spruce ? 0.25 : 0.4) * (0.6 + 0.6 * age) * (1 - moss) * BarkFade(4.7, fp);
+                    albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * saturate(lic));
+                }
                 float2 g = lerp(bk.yz * st, 0.08 * fibre.yz * float2(30, 3) * BarkFade(30, fp), loss);
                 float depth = (spruce ? 0.012 : 0.01) * (1 - 0.6 * moss) * (isLog ? 1 : 0.55);
                 nOut = Bumped(n, axis, sgn, g, depth);
@@ -371,7 +381,7 @@ Shader "Stabby/Object"
                     float seam = smoothstep(0.06, 0.0, min(bf, 1 - bf) + 0.03 * n2.x) * fc;
                     a *= (1 - 0.3 * seam) * (1 - 0.45 * lip) * (1 - 0.2 * smoothstep(hem * 1.6 + 0.01, hem, d) * face);
                     Light ml = GetMainLight();
-                    float4 mn = OrgRP3(q, OrgF(0), 5.7, 0);
+                    float4 mn = OrgRP3(q, OrgF(0), sd + 5.7, 0);
                     float moss = smoothstep(0.1, -0.2, dot(n, ml.direction)) * smoothstep(0.25, 0.75, 0.8 * mn.x + 0.35 * lip + 0.2 * (1 - open)) * fm;
                     a = lerp(a, _StabbyKit[12].rgb * (0.8 + 0.3 * n2.x * fb), 0.6 * moss);
                     float4 st = OrgRP3(q, OrgF(4), sk, 4);
@@ -660,7 +670,7 @@ Shader "Stabby/Object"
                         emberGlow = col * glow * (0.2 + 1.8 * rim + 1.2 * tipT) * inner;
                     }
                 }
-                else if (base.a < 0.5 && i.tone.x > 1.75) albedo = Built(i.tone, gn, qo, n, fp, th, normalize(_WorldSpaceCameraPos - wp), wp, occ);
+                else if (base.a < 0.5 && i.tone.x > 1.75) albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + OrgHash(int3(floor(i.origin * 2))))), normalize(_WorldSpaceCameraPos - wp), wp, occ);
                 else if (base.a < 0.5)
                 {
                     float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).a;
@@ -787,7 +797,7 @@ Shader "Stabby/Object"
                 [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, float3(0.2126, 0.7152, 0.0722));
                 float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(bounce, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;
                 float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * ao + emberGlow;
-                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.pof.w), 1);
+                return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.pof.w), i.positionWS, sky), 1);
             }
             ENDHLSL
         }
@@ -799,13 +809,14 @@ Shader "Stabby/Object"
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            Cull Back
+            Cull [_ShadowCull]
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastProbe.hlsl"
 
             float3 _LightDirection;
 
@@ -819,13 +830,13 @@ Shader "Stabby/Object"
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
                 float3 wp = TransformObjectToWorld(i.positionOS.xyz);
                 float3 wn = TransformObjectToWorldNormal(i.normalOS);
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
+                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn * _ShadowNormal, _LightDirection));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                o.positionCS = _Fade.y < 0.5 ? float4(0, 0, -2, 1) : cs;
+                o.positionCS = _Fade.y < 0.5 || CastProbeOff(1u) ? float4(0, 0, -2, 1) : cs;
                 return o;
             }
 

@@ -9,7 +9,8 @@ namespace Stabby.Game
     {
         public float3 Camera;
         public float PixelsPerMetre, Quality, Impostor;
-        public static float ImpostorScale = 1f;
+        public static float ImpostorScale = 1f, SmallShadowRadius;
+        public float SmallShadow;
         public int Frame;
         public Detail.ShadowMap Shadows;
 
@@ -30,6 +31,7 @@ namespace Stabby.Game
                     PixelsPerMetre = Detail.PixelsPerMetreAt(cam.fieldOfView),
                     Quality = math.max(GameSettings.GraphicsQuality, 0.1f),
                     Impostor = ImpostorScale,
+                    SmallShadow = SmallShadowRadius,
                     Frame = frame,
                     Shadows = ShadowViewSystem.Map,
                 };

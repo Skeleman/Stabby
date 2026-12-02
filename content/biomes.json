@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "biomes": [
     { "id": "tundra",           "name": "Tundra",               "tempMinC": -25, "tempMaxC": 2,  "precipMinMm": 0,    "precipMaxMm": 2500, "color": "#b9c4c2" },
-    { "id": "boreal",           "name": "Boreal forest",        "tempMinC": 2,   "tempMaxC": 6,  "precipMinMm": 300,  "precipMaxMm": 2500, "color": "#3f6b4a" },
-    { "id": "steppe",           "name": "Steppe",               "tempMinC": 0,   "tempMaxC": 22, "precipMinMm": 250,  "precipMaxMm": 650,  "color": "#b5b28a" },
-    { "id": "temperate-forest", "name": "Temperate forest",     "tempMinC": 6,   "tempMaxC": 20, "precipMinMm": 650,  "precipMaxMm": 2000, "color": "#4f8a3c" },
-    { "id": "temperate-rain",   "name": "Temperate rainforest", "tempMinC": 6,   "tempMaxC": 18, "precipMinMm": 2000, "precipMaxMm": 5000, "color": "#2b6b45" },
-    { "id": "shrubland",        "name": "Shrubland",            "tempMinC": 12,  "tempMaxC": 30, "precipMinMm": 300,  "precipMaxMm": 900,  "color": "#a3936f" },
-    { "id": "desert",           "name": "Desert",               "tempMinC": 10,  "tempMaxC": 38, "precipMinMm": 0,    "precipMaxMm": 300,  "color": "#ccb795" },
-    { "id": "savanna",          "name": "Savanna",              "tempMinC": 20,  "tempMaxC": 35, "precipMinMm": 700,  "precipMaxMm": 1500, "color": "#a3ac7b" },
-    { "id": "tropical-forest",  "name": "Tropical forest",      "tempMinC": 20,  "tempMaxC": 35, "precipMinMm": 1500, "precipMaxMm": 5000, "color": "#2f7d32" },
-    { "id": "cold-desert",      "name": "Cold desert",          "tempMinC": -10, "tempMaxC": 10, "precipMinMm": 0,    "precipMaxMm": 250,  "color": "#c8bfa4" },
-    { "id": "alpine",           "name": "Alpine",               "tempMinC": -30, "tempMaxC": 6,  "precipMinMm": 0,    "precipMaxMm": 5000, "color": "#a7a99c", "heightMinM": 600 },
-    { "id": "wetland",          "name": "Wetland",              "tempMinC": 2,   "tempMaxC": 26, "precipMinMm": 600,  "precipMaxMm": 5000, "color": "#5d7a4e", "heightMaxM": 250, "waterWithinM": 90, "waterRiseM": 30 },
-    { "id": "mangrove",         "name": "Mangrove",             "tempMinC": 20,  "tempMaxC": 38, "precipMinMm": 1000, "precipMaxMm": 5000, "color": "#3d6b3a", "heightMaxM": 8, "coastWithinM": 135 }
+    { "id": "boreal",           "name": "Boreal forest",        "tempMinC": 2,   "tempMaxC": 6,  "precipMinMm": 300,  "precipMaxMm": 2500, "color": "#343a2a" },
+    { "id": "steppe",           "name": "Steppe",               "tempMinC": 0,   "tempMaxC": 22, "precipMinMm": 250,  "precipMaxMm": 650,  "color": "#9c9f72" },
+    { "id": "temperate-forest", "name": "Temperate forest",     "tempMinC": 6,   "tempMaxC": 20, "precipMinMm": 650,  "precipMaxMm": 2000, "color": "#5a8a46" },
+    { "id": "temperate-rain",   "name": "Temperate rainforest", "tempMinC": 6,   "tempMaxC": 18, "precipMinMm": 2000, "precipMaxMm": 5000, "color": "#2a6a38" },
+    { "id": "shrubland",        "name": "Shrubland",            "tempMinC": 12,  "tempMaxC": 30, "precipMinMm": 300,  "precipMaxMm": 900,  "color": "#9a7a58" },
+    { "id": "desert",           "name": "Desert",               "tempMinC": 10,  "tempMaxC": 38, "precipMinMm": 0,    "precipMaxMm": 300,  "color": "#e2c592" },
+    { "id": "savanna",          "name": "Savanna",              "tempMinC": 20,  "tempMaxC": 35, "precipMinMm": 700,  "precipMaxMm": 1500, "color": "#c49a4e" },
+    { "id": "tropical-forest",  "name": "Tropical forest",      "tempMinC": 20,  "tempMaxC": 35, "precipMinMm": 1500, "precipMaxMm": 5000, "color": "#6f8f28" },
+    { "id": "cold-desert",      "name": "Cold desert",          "tempMinC": -10, "tempMaxC": 10, "precipMinMm": 0,    "precipMaxMm": 250,  "color": "#b9b19c" },
+    { "id": "alpine",           "name": "Alpine",               "tempMinC": -30, "tempMaxC": 6,  "precipMinMm": 0,    "precipMaxMm": 5000, "color": "#8c9180", "heightMinM": 600 },
+    { "id": "wetland",          "name": "Wetland",              "tempMinC": 2,   "tempMaxC": 26, "precipMinMm": 600,  "precipMaxMm": 5000, "color": "#6f7444", "heightMaxM": 250, "waterWithinM": 90, "waterRiseM": 30 },
+    { "id": "mangrove",         "name": "Mangrove",             "tempMinC": 20,  "tempMaxC": 38, "precipMinMm": 1000, "precipMaxMm": 5000, "color": "#5e5538", "heightMaxM": 8, "coastWithinM": 135 }
   ]
 }

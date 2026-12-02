@@ -9,7 +9,7 @@ namespace Stabby.Game.Editor
     {
         const float BoulderHour = 15.5f, BoulderMoon = 0.5f;
 
-        static System.Collections.IEnumerator BoulderTour(Camera cam, string dir)
+        static System.Collections.IEnumerator BoulderTour(Camera cam, string dir, bool close = false)
         {
             GameStatus.HoldCamera = true;
             Ground ground = default;
@@ -41,6 +41,15 @@ namespace Stabby.Game.Editor
             var sky = DayNightSystem.Shown;
             GameStatus.Lines["~boulder"] = $"boulder: edit {at} R {b.R:F2} at {mid.x:F0},{mid.y:F0},{mid.z:F0}, GV {WorldConfig.GeneratorVersion}, pinned hour {sky.Hour:F2} moon {sky.Phase:F2}";
             Shot(cam, dir, "boulder-near");
+            if (close)
+            {
+                var eyeC = mid + side * 1.5f * b.R;
+                eyeC.y = Mathf.Max(mid.y + 0.3f * b.R, ground.HeightAt(eyeC.x, eyeC.z) + 1.7f);
+                cam.transform.SetPositionAndRotation(eyeC, Quaternion.LookRotation(mid - eyeC));
+                for (var w = Settle(120); w.MoveNext();) yield return null;
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, "boulder-close");
+            }
             if (!SoilRockSlope(ground, mid, out var hill, out var up)) { GameStatus.Lines["~hillside"] = "hillside: no slope found"; yield break; }
             var eye2 = hill - up * 40f;
             eye2.y = Mathf.Max(ground.HeightAt(eye2.x, eye2.z) + 1.7f, hill.y + 6f);

@@ -15,7 +15,7 @@ namespace Stabby.Viewer
         public float3[] Bands;
         public float[] Hardness;
         public float PeriodM;
-        public byte[] Coat, Forest;
+        public byte[] Coat, Forest, Tone;
         public float[] WaterLevel;
         public int N;
         public float CellM;
@@ -51,7 +51,7 @@ namespace Stabby.Viewer
 
         public const int FieldTexelsPerCell = 4, FieldMax = 2048;
 
-        static Texture2D strataTexture, coatTexture, forestTexture, levelTexture;
+        static Texture2D strataTexture, coatTexture, forestTexture, levelTexture, toneTexture;
 
         public static float3 Sand => new float3(0.78f, 0.72f, 0.60f);
 
@@ -97,9 +97,15 @@ namespace Stabby.Viewer
             forestTexture.SetPixelData(s.Forest, 0);
             forestTexture.Apply(false, true);
             yield return "strata forest";
+            if (toneTexture != null) UnityEngine.Object.Destroy(toneTexture);
+            toneTexture = new Texture2D(s.N, s.N, TextureFormat.RGBA32, false, true) { name = "Tones", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            toneTexture.SetPixelData(s.Tone, 0);
+            toneTexture.Apply(false, true);
+            yield return "strata tones";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
             Shader.SetGlobalTexture("_StabbyCoat", coatTexture);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
+            Shader.SetGlobalTexture("_StabbyTone", toneTexture);
             if (levelTexture != null) UnityEngine.Object.Destroy(levelTexture);
             levelTexture = new Texture2D(s.N, s.N, TextureFormat.RFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             levelTexture.SetPixelData(s.WaterLevel, 0);
@@ -379,22 +385,23 @@ namespace Stabby.Viewer
                 coatR[k] = c.Roughness;
             }
             float[] off = offsets, water = null;
-            byte[] coat = null, forest = null;
+            byte[] coat = null, forest = null, tone = null;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => coat = d.CoatWeights(w, edits),
+                () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterLevel(w));
             return new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Coat = coat, Forest = forest, WaterLevel = water, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
                 RockA = new Vector4(r.GrainAmp, 0, r.BumpAmp, 1f / r.BumpWavelengthM),
                 RockB = new Vector4(1f / r.BedSpacingM, r.BedDepthM, 1f / r.JointSpacingM, r.JointDepthM),
-                RockC = new Vector4(r.Parallax, 1f / MaterialLibrary.RockTypePeriodM, 1, 0),
+                RockC = new Vector4(r.Parallax, 1f / MaterialLibrary.RockTypePeriodM, 0, 0),
                 Look = new Vector4(lib.Look.Saturation, lib.Look.Roughness, lib.Look.Specular, lib.Look.RoughnessVar),
                 CoatRough = coatR,
                 CoatA = coatA, CoatB = coatB,

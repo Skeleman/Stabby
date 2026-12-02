@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float TownShotHour = 16f, TownEyeBack = 22f, TownEyeUp = 14f;
+        const float TownShotHour = 16f, TownEyeBack = 22f, TownEyeUp = 14f, TownAboveBack = 0.35f, TownAboveUp = 1.6f;
 
         static System.Collections.IEnumerator TownsTour(Camera cam, string dir)
         {
@@ -43,6 +43,13 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~towns"] = $"towns: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\ntown at {town.X:F0},{centre.y:F0},{town.Z:F0}, {town.Members.Count} sites, {houses} houses, radius {town.Radius:F0} m, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}, pinned hour {sky.Hour:F2}";
             Shot(cam, null, "warmup");
             Shot(cam, dir, "towns-lane");
+            var laid = plans.Result.Where(p => !p.StraightLanes()).OrderBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault() ?? town;
+            var mid = new Vector3(laid.X, ground.HeightAt(laid.X, laid.Z), laid.Z);
+            var above = mid - new Vector3(laid.Ux, 0, laid.Uz).normalized * (laid.Radius * TownAboveBack) + Vector3.up * (laid.Radius * TownAboveUp);
+            cam.transform.SetPositionAndRotation(above, Quaternion.LookRotation(mid - above));
+            for (var w = Settle(180); w.MoveNext();) yield return null;
+            GameStatus.Lines["~towns above"] = $"above: layout {laid.Layout} town at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites";
+            Shot(cam, dir, "towns-above");
         }
     }
 }

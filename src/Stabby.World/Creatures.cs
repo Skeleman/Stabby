@@ -112,6 +112,7 @@ namespace Stabby.World
             if (lib.Bodies.Count > CreaturePlan.MaxBodies) errors.Add("more than " + CreaturePlan.MaxBodies + " creature bodies");
             foreach (var b in lib.Bodies)
             {
+                int bodyErrors = errors.Count;
                 if (string.IsNullOrEmpty(b.Id) || !bodyIds.Add(b.Id)) errors.Add("body id \"" + b.Id + "\" is empty or repeated");
                 foreach (var biome in b.Biomes)
                     if (biomeIds != null && !Contains(biomeIds, biome)) errors.Add(b.Id + ": unknown biome \"" + biome + "\"");
@@ -157,6 +158,12 @@ namespace Stabby.World
                     if (part != null && part.Role == CreaturePartDef.Leg && s.Parent != null) errors.Add(b.Id + ": leg " + s.Part + " must hang from the body");
                     seen.Add(s.Part);
                 }
+                if (errors.Count == bodyErrors)
+                {
+                    var rig = CreatureBody.Assemble(b, lib, 1);
+                    if (rig.Segments.Count > CreatureBody.SegmentCap || rig.Parts.Count > CreatureBody.PartCap)
+                        errors.Add(b.Id + ": rig has " + rig.Segments.Count + " segments and " + rig.Parts.Count + " parts, above the animation caps " + CreatureBody.SegmentCap + "/" + CreatureBody.PartCap);
+                }
             }
             return errors;
         }
@@ -187,6 +194,7 @@ namespace Stabby.World
     public sealed class CreatureBody
     {
         public const float Radians = 0.017453292f;
+        public const int SegmentCap = 64, PartCap = 32;
 
         public float Size, Length, RearRadius, FrontRadius, Flatten, WalkSpeed;
         public float[] Base = new float[3], Accent = new float[3], Dark = new float[3];
@@ -658,7 +666,7 @@ namespace Stabby.World
                 {
                     int e = (d + turn) % 8 * 2;
                     float ux = Eight[e], uz = Eight[e + 1], tx = pools[k] + ux * r, tz = pools[k + 1] + uz * r;
-                    if (!PoolStand(w, cells, pools, k, tx, tz)) continue;
+                    if (!PoolStand(w, cells, pools, k, tx, tz) || Bank(w, tx, tz, -ux, -uz)) continue;
                     float slope = Footing.SlopeSq(cells, tx, tz);
                     if (slope < steep) { steep = slope; qx = tx; qz = tz; wx = -ux; wz = -uz; }
                 }

@@ -55,6 +55,7 @@ namespace Stabby.World
         RiverPiece Piece(int p);
         int Dune(int i);
         DuneSpec DuneRegion(int r);
+        uint Relief(int i);
     }
 
     public static class NearField
@@ -72,6 +73,8 @@ namespace Stabby.World
 
         public static float NodeStep(int level) => 1 << level;
         public static float NodeSize(int level) => NodeQuads * NodeStep(level);
+        public const int FineTiles = 4;
+        public static float FineTileSize => NodeSize(0) / FineTiles;
 
         public static float PoolDrop(float drop, float depth) => Math.Min(drop, PoolDropPerDepth * depth);
 
@@ -442,7 +445,7 @@ namespace Stabby.World
 
         static float PoolDist(RiverPiece q, float along, float side) => (float)Math.Sqrt((along - q.Fc) * (along - q.Fc) + side * side);
 
-        public const float DetailReach = 1.35f + CragFrac;
+        public const float DetailReach = 1.35f + CragFrac + Relief.ReachFrac;
         const float Deepest = (1 + BarSkew) * (1 + BedNoise);
 
         public static void Range<T>(T c, float x0, float z0, float x1, float z1, out float lo, out float hi) where T : struct, INearCells
@@ -535,7 +538,8 @@ namespace Stabby.World
             if (a > 0 && fade > 0)
             {
                 float m = Noise.Fbm(c.Seed, x / MacroM, z / MacroM, MacroOctaves);
-                h += fade * (a * Math.Max(-1f, Math.Min(1f, m)) + Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz));
+                float macro = a * Math.Max(-1f, Math.Min(1f, m));
+                h += fade * (macro + Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, b + macro, a, i00, i10, i01, i11, tx, tz));
             }
             h += Dunes.At(c, x, z);
             if (!near) return isles ? Isles(c, s0, s1, x, z, h) : h;
@@ -681,7 +685,7 @@ namespace Stabby.World
             return n;
         }
 
-        static float Hold(Span<float> hs, Span<float> ha, Span<float> hm, Span<float> hp, int n, float h, float s, float top)
+        static float Hold(ReadOnlySpan<float> hs, ReadOnlySpan<float> ha, ReadOnlySpan<float> hm, ReadOnlySpan<float> hp, int n, float h, float s, float top)
         {
             int lo = 0, hi = n;
             while (lo < hi)

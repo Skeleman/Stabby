@@ -226,6 +226,7 @@ int Sweep()
             w = WorldFile.Read(WorldFile.Write(w), materials);
             w.Objects = objects;
             w.Caves = caves;
+            w.Biomes = biomes;
             w.SketchInBackground();
             genMs = sw.ElapsedMilliseconds;
         }

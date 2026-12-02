@@ -40,6 +40,51 @@ namespace Stabby.Game
         public half2 Dark;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct TerrainPacked
+    {
+        public float3 Pos;
+        public uint Color;
+        public float2 Strata;
+        public uint Normal, StitchNormal;
+        public half2 Cover;
+        public half4 Offset;
+        public uint StitchColor, Mix;
+
+        public static TerrainPacked Of(in TerrainVertex v, bool stitch)
+        {
+            float4 sn = new float4(v.StitchNormal), sc = new float4(v.StitchColor);
+            return new TerrainPacked
+            {
+                Pos = v.Pos,
+                Color = Unorm8(new float4(math.sqrt(math.saturate(v.Color.xyz)), v.Color.w * (127f / 255f))),
+                Strata = new float2(v.Strata.x, v.Stitch.w),
+                Normal = Oct(v.Normal),
+                StitchNormal = Oct(sn.xyz),
+                Cover = new half2(v.Strata.zw),
+                Offset = new half4(new float4(stitch ? v.Stitch.xyz - v.Pos : 0, 0)),
+                StitchColor = Unorm8(new float4(math.sqrt(math.saturate(sc.xyz)), sc.w * (127f / 255f))),
+                Mix = Unorm8(new float4(v.Strata.y, sn.w, new float2(v.Dark))),
+            };
+        }
+
+        public static uint Oct(float3 n)
+        {
+            float s = math.csum(math.abs(n));
+            if (s <= 0) return 0;
+            float2 p = n.xy / s;
+            if (n.z < 0) p = (1 - math.abs(p.yx)) * math.select(new float2(-1), new float2(1), p >= 0);
+            int2 q = (int2)math.round(math.clamp(p, -1, 1) * 32767);
+            return (uint)(q.x & 0xffff) | ((uint)(q.y & 0xffff) << 16);
+        }
+
+        public static uint Unorm8(float4 c)
+        {
+            var q = (uint4)math.round(math.saturate(c) * 255);
+            return q.x | q.y << 8 | q.z << 16 | q.w << 24;
+        }
+    }
+
     [MaterialProperty("_StitchMask")]
     public struct TerrainStitch : IComponentData
     {
@@ -341,9 +386,9 @@ namespace Stabby.Game
     {
         public Ground Ground;
         public int Ix, Iz, Level;
-        public bool Smooth, Fine;
+        public bool Smooth, Fine, Tile;
 
-        public int Cells => Fine ? 2 * TerrainTree.Quads : TerrainTree.Quads;
+        public int Cells => (Fine ? 2 : 1) * (Tile ? TerrainTree.Quads / NearField.FineTiles : TerrainTree.Quads);
         public float StepM => Fine ? TerrainTree.FineStep : TerrainTree.Step(Level);
         public NetsChunk Nets => new NetsChunk { X0 = Ix * Cells, Z0 = Iz * Cells, Cells = Cells, StepM = StepM };
         public int Window => Cells + 6;
@@ -359,6 +404,9 @@ namespace Stabby.Game
         public NativeArray<int> Ints;
         public NativeList<int> Slabs;
         public NativeArray<UnsafeList<int>> Rows;
+        public NativeList<TerrainVertex> TileVerts;
+        public NativeList<int> TileTris;
+        public NativeArray<float3> TileBounds;
 
         public static int MaxCells => 2 * TerrainTree.Quads;
 
@@ -375,6 +423,9 @@ namespace Stabby.Game
                 Ints = new NativeArray<int>(SurfaceNets.LayoutInts(nets), Allocator.Persistent),
                 Slabs = new NativeList<int>(w, Allocator.Persistent),
                 Rows = new NativeArray<UnsafeList<int>>(w, Allocator.Persistent),
+                TileVerts = new NativeList<TerrainVertex>(256, Allocator.Persistent),
+                TileTris = new NativeList<int>(1024, Allocator.Persistent),
+                TileBounds = new NativeArray<float3>(2, Allocator.Persistent),
             };
             for (int p = 0; p < w; p++) b.Rows[p] = new UnsafeList<int>(TerrainTree.Indices / w, Allocator.Persistent);
             return b;
@@ -402,9 +453,10 @@ namespace Stabby.Game
         }
 
         public long Bytes => Cells.Length * 4L + Floats.Length * 4L + Ints.Length * 4L + Slabs.Capacity * 4L + Rows.Length * (long)UnsafeUtility.SizeOf<UnsafeList<int>>()
-            + RowCapacity * 4L + Edits.Capacity * (long)UnsafeUtility.SizeOf<FeatureEdit>() + Light.Capacity * 8L;
+            + RowCapacity * 4L + Edits.Capacity * (long)UnsafeUtility.SizeOf<FeatureEdit>() + Light.Capacity * 8L
+            + TileVerts.Capacity * (long)UnsafeUtility.SizeOf<TerrainVertex>() + TileTris.Capacity * 4L + 24;
 
-        public int Allocs => 7 + Rows.Length;
+        public int Allocs => 10 + Rows.Length;
 
         public void Dispose()
         {
@@ -416,6 +468,39 @@ namespace Stabby.Game
             Floats.Dispose();
             Ints.Dispose();
             Slabs.Dispose();
+            TileVerts.Dispose();
+            TileTris.Dispose();
+            TileBounds.Dispose();
+        }
+    }
+
+    [BurstCompile]
+    struct TerrainAppendJob : IJob
+    {
+        public bool First;
+        [ReadOnly] public NativeList<TerrainVertex> From;
+        [ReadOnly] public NativeList<int> FromTris;
+        [ReadOnly] public NativeArray<float3> FromBounds;
+        public NativeList<TerrainVertex> Verts;
+        public NativeList<int> Tris;
+        public NativeArray<float3> Bounds;
+
+        public void Execute()
+        {
+            if (First)
+            {
+                Verts.Clear();
+                Tris.Clear();
+                Bounds[0] = float.MaxValue;
+                Bounds[1] = float.MinValue;
+            }
+            int c = Verts.Length, n = From.Length, size = UnsafeUtility.SizeOf<TerrainPacked>();
+            Verts.ResizeUninitialized(c + n);
+            int vs = UnsafeUtility.SizeOf<TerrainVertex>();
+            NativeArray<byte>.Copy(From.AsArray().Reinterpret<byte>(vs), 0, Verts.AsArray().Reinterpret<byte>(vs), c * size, n * size);
+            for (int t = 0; t < FromTris.Length; t++) Tris.Add(FromTris[t] + c);
+            Bounds[0] = math.min(Bounds[0], FromBounds[0]);
+            Bounds[1] = math.max(Bounds[1], FromBounds[1]);
         }
     }
 
@@ -608,6 +693,19 @@ namespace Stabby.Game
             return inside * math.smoothstep(0.5f, 3f, cover) * (1 - 0.85f * math.smoothstep(0.25f, 0.85f, lit + 0.25f * warm));
         }
 
+        static bool TilesFine(NativeList<FeatureEdit> fines, float ts, float x, float z)
+        {
+            int xa = (int)math.floor(x / ts - 1e-3f), xb = (int)math.floor(x / ts + 1e-3f), za = (int)math.floor(z / ts - 1e-3f), zb = (int)math.floor(z / ts + 1e-3f);
+            for (int tz = za; tz <= zb; tz++)
+                for (int tx = xa; tx <= xb; tx++)
+                {
+                    bool any = false;
+                    for (int q = 0; q < fines.Length && !any; q++) any = fines[q].FineIn(tx * ts, tz * ts, tx * ts + ts, tz * ts + ts);
+                    if (!any) return false;
+                }
+            return true;
+        }
+
         public void Execute()
         {
             ref var g = ref Chunk.Ground.Blob.Value;
@@ -649,7 +747,13 @@ namespace Stabby.Game
                 if (math.max(r.X0, r.X1) + pad > x0m && math.min(r.X0, r.X1) - pad < x1m && math.max(r.Z0, r.Z1) + pad > z0m && math.min(r.Z0, r.Z1) - pad < z1m) roads.Add(r);
             }
 
-            bool stitch = Chunk.Level < TerrainTree.Root;
+            bool stitch = Chunk.Tile ? Chunk.Fine : Chunk.Level < TerrainTree.Root;
+            int per = Chunk.Tile ? NearField.FineTiles : 1;
+            bool nx0 = Chunk.Ix % per == 0, nx1 = (Chunk.Ix + 1) % per == 0, nz0 = Chunk.Iz % per == 0, nz1 = (Chunk.Iz + 1) % per == 0;
+            float ts = NearField.FineTileSize;
+            var fines = new NativeList<FeatureEdit>(Allocator.Temp);
+            for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
+                if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
             var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
             var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             var nearLight = new NativeList<float2>(Allocator.Temp);
@@ -714,8 +818,8 @@ namespace Stabby.Game
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
                 bool edge = i == 0 || k == 0 || i == m || k == m;
                 if (!edge && !stitch) continue;
-                bool xe = i == 0 || i == m, ze = k == 0 || k == m;
-                int bits = !edge ? 0 : xe && ze ? 16 << ((i == m ? 1 : 0) + (k == m ? 2 : 0)) : i == 0 ? 1 : i == m ? 2 : k == 0 ? 4 : 8;
+                int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
+                int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
                 if (i == 0) p.Pos.x = x0m; else if (i == m) p.Pos.x = x1m;
                 if (k == 0) p.Pos.z = z0m; else if (k == m) p.Pos.z = z1m;
@@ -726,6 +830,7 @@ namespace Stabby.Game
                     float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                     p.StitchNormal = new half4(new float4(tn, 0));
                     p.Stitch = new float4(tp, bits);
+                    if (edge && Chunk.Fine && !TilesFine(fines, ts, p.Pos.x, p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
                 }
                 Verts[v] = p;
             }
@@ -784,6 +889,9 @@ namespace Stabby.Game
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
+            var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
+            int size = UnsafeUtility.SizeOf<TerrainPacked>();
+            for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
         }
     }
 
@@ -957,8 +1065,9 @@ namespace Stabby.Game
         public float2 Upsun;
         public float Reach, TanE, Allowed, Quality;
         public bool HideSunk;
+        public int CastMask;
         public const float MorphStart = 0.6f;
-        public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 7, StatCount = Levels + TerrainTree.Levels;
+        public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 7, CastLevels = Levels + TerrainTree.Levels, StatCount = CastLevels + TerrainTree.Levels;
 
         public void Execute()
         {
@@ -1013,7 +1122,8 @@ namespace Stabby.Game
                     Show(nd.Entity, nd.Drawn);
                 }
                 MinMaxAABB nb = Tree.Box(key);
-                int cast = show && CastsNear(nb, floor) && Resolved(nb, nd.Cast != 0) ? 1 : 0;
+                int level = Tree.Level(key);
+                int cast = show && (CastMask >> level & 1) != 0 && CastsNear(nb, floor) && Resolved(nb, nd.Cast != 0) ? 1 : 0;
                 if (cast != nd.Cast)
                 {
                     Show(nd.Caster, cast);
@@ -1022,9 +1132,10 @@ namespace Stabby.Game
                 nd.Cast = cast;
                 Stats[Casting] += cast;
                 Stats[CastVertices] += cast * nd.Vertices;
+                Stats[CastLevels + level] += cast;
                 if (show)
                 {
-                    int l = Tree.Level(key);
+                    int l = level;
                     Stats[Levels + l]++;
                     Stats[Vertices] += nd.Vertices;
                     bool thin = l == 0 && Fine.Contains(key);
@@ -1134,6 +1245,7 @@ namespace Stabby.Game
         public float ApplyMs = 4f;
         public bool SmoothOnly;
         public static bool Casting = true, HideSunk = true, SprayShadows = true;
+        public static int CastMask = -1;
         public static long ChunkBytes, NativeBytes;
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
         float viewPpm = 1000, viewQuality = 1;
@@ -1218,6 +1330,7 @@ namespace Stabby.Game
         TerrainTree tree;
         NativeHashMap<int, TerrainNode> nodes;
         NativeHashSet<int> split, drawn, drawNext, fine;
+        NativeHashSet<int2> fineTiles;
         NativeList<TerrainLeaf> leaves;
         NativeList<int> roots;
         NativeList<Entity> spare;
@@ -1249,7 +1362,7 @@ namespace Stabby.Game
         readonly List<Pending> pending = new List<Pending>(), buffers = new List<Pending>();
         readonly List<Mesh> statics = new List<Mesh>();
         int shownDrawn, shownSunk, shownWanted, shownBehind, shownVertices, shownCasting, shownCast;
-        readonly int[] shownLevels = new int[TerrainTree.Levels];
+        readonly int[] shownLevels = new int[TerrainTree.Levels], castLevels = new int[TerrainTree.Levels];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
         BatchMaterialID material, waterMaterial, mistMaterial;
@@ -1329,7 +1442,7 @@ namespace Stabby.Game
             if (ms > worstMs) { worstMs = ms; GameStatus.Lines["terrain~"] = $"terrain worst update {worstMs:F1} ms ({stage}: {Parts()})"; }
         }
 
-        string Status() => $"terrain nodes {shownDrawn} drawn, {shownSunk} sunk hidden, {shownWanted} wanted, {shownBehind} behind, {built} built, {built - evicted} live, {shownVertices} drawn vertices, {shownCasting} casting ({shownCast} vertices), by level {string.Join("/", shownLevels)}";
+        string Status() => $"terrain nodes {shownDrawn} drawn, {shownSunk} sunk hidden, {shownWanted} wanted, {shownBehind} behind, {built} built, {built - evicted} live, {shownVertices} drawn vertices, {shownCasting} casting ({shownCast} vertices), by level {string.Join("/", shownLevels)}, casting by level {string.Join("/", castLevels)}";
 
         string Parts() => loadPart ?? $"upload {partUpload:F1}, collect {partCollect:F1}, roots {partRoots:F1}, statics {partStatics:F1}, steam {partSteam:F1}, clock {partClock:F1}, lods {partLods:F1} ms ({LodParts()}), {frameVertices} vertices";
 
@@ -1546,6 +1659,7 @@ namespace Stabby.Game
             drawn = new NativeHashSet<int>(1024, Allocator.Persistent);
             drawNext = new NativeHashSet<int>(1024, Allocator.Persistent);
             fine = new NativeHashSet<int>(64, Allocator.Persistent);
+            fineTiles = new NativeHashSet<int2>(256, Allocator.Persistent);
             drawnSeen = new NativeHashSet<int>(1024, Allocator.Persistent);
             nodeWrites = new NativeList<TerrainWrite>(256, Allocator.Persistent);
             nodeEvicts = new NativeList<int>(64, Allocator.Persistent);
@@ -1582,19 +1696,31 @@ namespace Stabby.Game
         void FineNodes()
         {
             fine.Clear();
+            fineTiles.Clear();
             ref var edits = ref ground.Blob.Value.Edits;
-            float s0 = TerrainTree.Size(0);
+            float ts = NearField.FineTileSize, pad = 2 * NearField.NodeStep(0);
             for (int f = 0; f < edits.Length; f++)
             {
                 var e = edits[f];
                 if (!e.Fine) continue;
-                for (int iz = (int)math.floor(e.MinZ / s0); iz <= (int)math.floor(e.MaxZ / s0); iz++)
-                    for (int ix = (int)math.floor(e.MinX / s0); ix <= (int)math.floor(e.MaxX / s0); ix++)
+                for (int iz = (int)math.floor((e.MinZ - pad) / ts); iz <= (int)math.floor((e.MaxZ + pad) / ts); iz++)
+                    for (int ix = (int)math.floor((e.MinX - pad) / ts); ix <= (int)math.floor((e.MaxX + pad) / ts); ix++)
                     {
-                        int k = tree.At((ix + 0.5f) * s0, (iz + 0.5f) * s0, 0);
-                        if (k >= 0) fine.Add(k);
+                        if (!e.FineIn(ix * ts, iz * ts, ix * ts + ts, iz * ts + ts)) continue;
+                        int k = tree.At((ix + 0.5f) * ts, (iz + 0.5f) * ts, 0);
+                        if (k < 0) continue;
+                        fine.Add(k);
+                        fineTiles.Add(new int2(ix, iz));
                     }
             }
+        }
+
+        bool AllTilesFine(int2 c)
+        {
+            int t = NearField.FineTiles;
+            for (int q = 0; q < t * t; q++)
+                if (!fineTiles.Contains(new int2(c.x * t + q % t, c.y * t + q / t))) return false;
+            return true;
         }
 
         bool Fine(int key, int l) => l == 0 && fine.Contains(key);
@@ -1641,7 +1767,23 @@ namespace Stabby.Game
             b.TriCap = b.Tris.Capacity;
             b.BuildBytes = b.Build.Bytes;
             var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = Fine(key, l), Smooth = builtSmooth };
-            b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            if (chunk.Fine && !AllTilesFine(c))
+            {
+                int t = NearField.FineTiles;
+                JobHandle h = default;
+                for (int q = 0; q < t * t; q++)
+                {
+                    var tile = chunk;
+                    tile.Tile = true;
+                    tile.Ix = c.x * t + q % t;
+                    tile.Iz = c.y * t + q / t;
+                    tile.Fine = fineTiles.Contains(new int2(tile.Ix, tile.Iz));
+                    h = TerrainBuild.Schedule(tile, look, SlabRows, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
+                    h = new TerrainAppendJob { First = q == 0, From = b.Build.TileVerts, FromTris = b.Build.TileTris, FromBounds = b.Build.TileBounds, Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(h);
+                }
+                b.Handle = h;
+            }
+            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -1727,7 +1869,7 @@ namespace Stabby.Game
                 PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
-            mesh.SetVertexBufferData(p.Verts.AsArray(), 0, 0, nv, 0, Quiet);
+            mesh.SetVertexBufferData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()), 0, 0, nv * UnsafeUtility.SizeOf<TerrainPacked>(), 0, Quiet);
             mesh.SetIndexBufferData(p.Tris.AsArray(), 0, 0, ni, Quiet);
             if (capacity > ni) mesh.SetIndexBufferData(zeros, 0, ni, capacity - ni, Quiet);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
@@ -1810,13 +1952,13 @@ namespace Stabby.Game
         static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4),
         };
 
         Entity Spawn(BatchMeshID mesh, AABB box, BatchMaterialID mat, ShadowCastingMode shadows = ShadowCastingMode.Off)
@@ -2049,7 +2191,7 @@ namespace Stabby.Game
             var job = new TerrainNodesJob
             {
                 Tree = tree, Nodes = nodes, Drawn = drawNext, Split = split, Fine = fine, Seen = drawnSeen, Writes = nodeWrites, Evicts = nodeEvicts, Stats = nodeStats,
-                Map = ShadowViewSystem.Map, Eye = eye, Upsun = upsun, Reach = reach, TanE = tanE, Allowed = allowed, Quality = viewQuality, HideSunk = HideSunk,
+                Map = ShadowViewSystem.Map, Eye = eye, Upsun = upsun, Reach = reach, TanE = tanE, Allowed = allowed, Quality = viewQuality, HideSunk = HideSunk, CastMask = CastMask,
             };
             Expect(job);
             nodesHandle = job.Schedule(walked);
@@ -2099,7 +2241,7 @@ namespace Stabby.Game
             int sunk = nodeStats[TerrainNodesJob.Sunk];
             (lodEvicts, lodDeferred, lodShadows) = (evicts, nodeEvicts.Length - evicts, nodeStats[TerrainNodesJob.Shadows]);
             (shownDrawn, shownSunk, shownVertices, shownCasting, shownCast) = (drawn.Count - sunk, sunk, nodeStats[TerrainNodesJob.Vertices], nodeStats[TerrainNodesJob.Casting], nodeStats[TerrainNodesJob.CastVertices]);
-            for (int l = 0; l < shownLevels.Length; l++) shownLevels[l] = nodeStats[TerrainNodesJob.Levels + l];
+            for (int l = 0; l < shownLevels.Length; l++) (shownLevels[l], castLevels[l]) = (nodeStats[TerrainNodesJob.Levels + l], nodeStats[TerrainNodesJob.CastLevels + l]);
             double t1 = frame.Elapsed.TotalMilliseconds;
             (lodEvictMs, lodApply) = (t1 - te, t1 - t0);
         }
@@ -2273,6 +2415,7 @@ namespace Stabby.Game
             if (drawn.IsCreated) drawn.Dispose();
             if (drawNext.IsCreated) drawNext.Dispose();
             if (fine.IsCreated) fine.Dispose();
+            if (fineTiles.IsCreated) fineTiles.Dispose();
             if (drawnSeen.IsCreated) drawnSeen.Dispose();
             if (nodeWrites.IsCreated) nodeWrites.Dispose();
             if (nodeEvicts.IsCreated) nodeEvicts.Dispose();

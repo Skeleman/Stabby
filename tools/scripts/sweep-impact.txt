@@ -25,6 +25,7 @@ tools/Stabby.Cli/* all
 src/Stabby.World/Detail.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/Features.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/Dunes.cs surface,meshing,caves,sites,objects,roads
+src/Stabby.World/Relief.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/DuneChecks.cs surface,sites,roads
 src/Stabby.World/EditGrid.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/LodStitch.cs surface,meshing,caves,sites,objects,roads

@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float BurrowU = 1 / 45f;
+        public const float BurrowU = 1 / 39f;
 
         static void BurrowColony(StructureLayout l, ulong key, in Frame root)
         {
@@ -12,7 +12,7 @@ namespace Stabby.World
             int d0 = rng.Range(0, 16);
             var f = root.Child(0, 0, 0, Cos16(d0), Sin16(d0));
 
-            float rx = rng.Range(14f, 18f), rz = rng.Range(9f, 14f);
+            float rx = rng.Range(12f, 15f), rz = rng.Range(8f, 12f);
             int want = rng.Range(15, 31), placed = 0;
             var px = new float[want];
             var pz = new float[want];

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -29,37 +30,46 @@ namespace Stabby.World
 
         LiquidPool[] BuildLiquidPools()
         {
-            var list = new List<LiquidPool>();
-            var pools = new List<float>();
+            var jobs = new List<Func<LiquidPool>>();
             foreach (var o in Discoveries())
             {
                 if (!IsVent(o)) continue;
+                var pools = new List<float>();
                 SpringPoolsAt(o, pools);
                 int kind = VentKind(o), liquid = LiquidOf(o);
                 for (int k = 0; k < pools.Count; k += SpringStride)
-                    list.Add(Pool(kind, liquid, pools[k], pools[k + 1], pools[k + 3], pools[k + 4], pools[k + 7], pools[k + 8]));
+                {
+                    int at = k;
+                    jobs.Add(() => Pool(kind, liquid, pools[at], pools[at + 1], pools[at + 3], pools[at + 4], pools[at + 7], pools[at + 8]));
+                }
             }
             var b = BogPools();
             int peat = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("peat"));
             for (int k = 0; k < b.Length; k += BogStride)
             {
+                int at = k;
                 float top = b[k + 5] + BogHeadM;
-                list.Add(Pool(BogPool, peat, b[k], b[k + 1], BogReach(b[k + 2], b[k + 3], top), b[k + 3], b[k + 4] - BogHeadM, top));
+                jobs.Add(() => Pool(BogPool, peat, b[at], b[at + 1], BogReach(b[at + 2], b[at + 3], top), b[at + 3], b[at + 4] - BogHeadM, top));
             }
             var q = QuicksandPools();
             int sand = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("quicksand"));
             for (int k = 0; k < q.Length; k += BogStride)
             {
+                int at = k;
                 float top = q[k + 5] + BogHeadM;
-                list.Add(Pool(QuicksandPool, sand, q[k], q[k + 1], BogReach(q[k + 2], q[k + 3], top), q[k + 3], q[k + 4] - BogHeadM, top));
+                jobs.Add(() => Pool(QuicksandPool, sand, q[at], q[at + 1], BogReach(q[at + 2], q[at + 3], top), q[at + 3], q[at + 4] - BogHeadM, top));
             }
             var oa = OasisPools();
             int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water"));
             for (int k = 0; k < oa.Length; k += OasisStride)
             {
+                int at = k;
                 float top = oa[k + 5] + OasisHeadM;
-                list.Add(Pool(OasisPool, water, oa[k], oa[k + 1], OasisReach(oa[k + 2], oa[k + 3], top), oa[k + 3], oa[k + 4] - OasisHeadM, top));
+                jobs.Add(() => Pool(OasisPool, water, oa[at], oa[at + 1], OasisReach(oa[at + 2], oa[at + 3], top), oa[at + 3], oa[at + 4] - OasisHeadM, top));
             }
+            var built = new LiquidPool[jobs.Count];
+            Parallel.For(0, jobs.Count, k => built[k] = jobs[k]());
+            var list = new List<LiquidPool>(built);
             list.AddRange(CavePools());
             list.AddRange(CenotePools());
             list.AddRange(VolcanoPools());
