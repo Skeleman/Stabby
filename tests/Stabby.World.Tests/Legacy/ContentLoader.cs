@@ -514,6 +514,7 @@ public static class ContentLoader
         public string Id { get; set; } = "";
         public int Lods { get; set; }
         public float[] LodPixels { get; set; } = Array.Empty<float>();
+        public float[]? ThinPixels { get; set; }
         public float FadePixels { get; set; }
         public bool Shadows { get; set; }
         public float ShadowPixels { get; set; }
@@ -655,7 +656,7 @@ public static class ContentLoader
         foreach (var k in file.Kinds)
             lib.Kinds.Add(new ObjectKind
             {
-                Id = k.Id, Lods = k.Lods, LodPixels = k.LodPixels, FadePixels = k.FadePixels,
+                Id = k.Id, Lods = k.Lods, LodPixels = k.LodPixels, ThinPixels = k.ThinPixels ?? Array.Empty<float>(), FadePixels = k.FadePixels,
                 Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
             });
         foreach (var st in file.Styles)
