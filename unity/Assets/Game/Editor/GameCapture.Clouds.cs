@@ -31,13 +31,23 @@ namespace Stabby.Game.Editor
             PrecipSystem.PinnedCover = 0.9f;
             for (var w = SkyView(cam, dir, lines, eye, PinnedMidday, Stabby.World.SkyDef.FullMoon, "clouds-overcast", false, 90f, -0.3f); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "overcast"));
+            lines.Add(BenchDeckFog(cam, "overcast"));
+            dbgDir = dir;
+            DbgBench(cam, lines, "overcast");
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog overcast"));
             lines.Add(BenchClouds(cam, "deckfog overcast", 3840, 2160));
             lines.Add(BenchDeckFog(cam, "deckfog overcast"));
+            DbgBench(cam, lines, "deckfog overcast");
             for (var w = CrossView(cam, dir, lines, -1, "clouds-cross-below"); w.MoveNext();) yield return null;
+            lines.Add(BenchDeckFog(cam, "cross-below"));
+            DbgBench(cam, lines, "cross-below");
             for (var w = CrossView(cam, dir, lines, 0, "clouds-cross-mid"); w.MoveNext();) yield return null;
+            lines.Add(BenchDeckFog(cam, "cross-mid"));
+            DbgBench(cam, lines, "cross-mid");
             for (var w = CrossView(cam, dir, lines, 1, "clouds-cross-above"); w.MoveNext();) yield return null;
+            lines.Add(BenchDeckFog(cam, "cross-above"));
+            DbgBench(cam, lines, "cross-above");
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = DeckView(cam, dir, lines, "clouds-deckfog-clear"); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "deckfog clear"));
@@ -122,6 +132,7 @@ namespace Stabby.Game.Editor
         static string BenchDeckFog(Camera cam, string label)
         {
             const int pairs = 8;
+            BenchAt(cam, 3840, 2160);
             var d = new double[pairs];
             double on = 0, off = 0;
             for (int k = 0; k < pairs; k++)
@@ -139,6 +150,21 @@ namespace Stabby.Game.Editor
             CloudMap.DeckFogOff = false;
             System.Array.Sort(d);
             return $"bench {label} deck fog 2160p (ms, off/on, {pairs} interleaved pairs): {off:F2}/{on:F2}, cost mean {on - off:F2}, median {(d[pairs / 2 - 1] + d[pairs / 2]) / 2:F2}, range {d[0]:F2}..{d[pairs - 1]:F2}";
+        }
+
+        static string dbgDir;
+
+        static void DbgBench(Camera cam, List<string> lines, string label)
+        {
+            if (System.Environment.GetEnvironmentVariable("STABBY_DECKDBG") == null) return;
+            for (int v = 0; v <= 1; v++)
+            {
+                Shader.SetGlobalFloat("_StabbyDeckDbg", v);
+                lines.Add(BenchDeckFog(cam, label + " dbg" + v));
+                Shot(cam, null, "warmup");
+                Shot(cam, dbgDir, "dbg-" + label.Replace(' ', '-') + "-" + v);
+            }
+            Shader.SetGlobalFloat("_StabbyDeckDbg", 0);
         }
 
         static string BenchClouds(Camera cam, string label, int w = 1920, int h = 1080)
