@@ -14,8 +14,8 @@ namespace Stabby.Game
     {
         sealed class MeshBuffers
         {
-            public GraphicsBuffer Verts, Indices;
-            public int Tris, Seen;
+            public GraphicsBuffer Verts, Attrs, Indices;
+            public int Tris, Seen, AttrStride;
         }
 
         sealed class GrassPass : ScriptableRenderPass
@@ -57,7 +57,7 @@ namespace Stabby.Game
             }
         }
 
-        static readonly int VertsId = Shader.PropertyToID("_Verts"), IndicesId = Shader.PropertyToID("_Indices"), ArgsId = Shader.PropertyToID("_Args"),
+        static readonly int VertsId = Shader.PropertyToID("_Verts"), AttrsId = Shader.PropertyToID("_Attrs"), AttrStrideId = Shader.PropertyToID("_AttrStride"), IndicesId = Shader.PropertyToID("_Indices"), ArgsId = Shader.PropertyToID("_Args"),
             BladesId = Shader.PropertyToID("_Blades"), PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_Eye"),
             GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), LayoutId = Shader.PropertyToID("_Layout");
 
@@ -206,6 +206,8 @@ namespace Stabby.Game
                 if (mb == null) continue;
                 mb.Seen = stamp;
                 cmd.SetComputeBufferParam(scatter, kernel, VertsId, mb.Verts);
+                cmd.SetComputeBufferParam(scatter, kernel, AttrsId, mb.Attrs);
+                cmd.SetComputeIntParam(scatter, AttrStrideId, mb.AttrStride);
                 cmd.SetComputeBufferParam(scatter, kernel, IndicesId, mb.Indices);
                 layout[0] = mesh.GetVertexBufferStride(0);
                 layout[1] = mesh.GetVertexAttributeOffset(VertexAttribute.Color);
@@ -242,7 +244,9 @@ namespace Stabby.Game
             if (mesh.indexFormat != IndexFormat.UInt32 || !mesh.isReadable) return null;
             if ((mesh.vertexBufferTarget & GraphicsBuffer.Target.Raw) == 0) mesh.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
             if ((mesh.indexBufferTarget & GraphicsBuffer.Target.Raw) == 0) mesh.indexBufferTarget |= GraphicsBuffer.Target.Raw;
-            mb = new MeshBuffers { Verts = mesh.GetVertexBuffer(0), Indices = mesh.GetIndexBuffer(), Tris = (int)(mesh.GetIndexCount(0) / 3) };
+            int stream = mesh.GetVertexAttributeStream(VertexAttribute.Color);
+            if (stream != mesh.GetVertexAttributeStream(VertexAttribute.TexCoord0)) return null;
+            mb = new MeshBuffers { Verts = mesh.GetVertexBuffer(0), Attrs = mesh.GetVertexBuffer(stream), AttrStride = mesh.GetVertexBufferStride(stream), Indices = mesh.GetIndexBuffer(), Tris = (int)(mesh.GetIndexCount(0) / 3) };
             cache[mesh] = mb;
             return mb;
         }
@@ -256,6 +260,7 @@ namespace Stabby.Game
             {
                 var mb = cache[m];
                 mb.Verts?.Dispose();
+                mb.Attrs?.Dispose();
                 mb.Indices?.Dispose();
                 cache.Remove(m);
             }
@@ -268,6 +273,7 @@ namespace Stabby.Game
             foreach (var mb in cache.Values)
             {
                 mb.Verts?.Dispose();
+                mb.Attrs?.Dispose();
                 mb.Indices?.Dispose();
             }
             cache.Clear();

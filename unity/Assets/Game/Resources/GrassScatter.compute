@@ -24,6 +24,8 @@ SAMPLER(sampler_StabbyBed);
 struct Blade { float4 p0; uint4 q; };
 
 ByteAddressBuffer _Verts;
+ByteAddressBuffer _Attrs;
+uint _AttrStride;
 ByteAddressBuffer _Indices;
 RWByteAddressBuffer _Args;
 RWStructuredBuffer<Blade> _Blades;
@@ -46,7 +48,7 @@ bool Outside(float3 p, float r)
 }
 
 float3 Pos(uint i) { return asfloat(_Verts.Load3(i * _Layout.x)); }
-float4 Attr(uint i, uint off) { return asfloat(_Verts.Load4(i * _Layout.x + off)); }
+float4 Attr(uint i, uint off) { return asfloat(_Attrs.Load4(i * _AttrStride + off)); }
 
 [numthreads(64, 1, 1)]
 void Scatter(uint3 id : SV_DispatchThreadID)

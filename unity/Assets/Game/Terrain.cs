@@ -40,6 +40,40 @@ namespace Stabby.Game
         public half2 Dark;
     }
 
+    struct TerrainCastVertex
+    {
+        public float3 Pos, Normal;
+        public float4 Stitch;
+        public half4 StitchNormal;
+    }
+
+    struct TerrainLookVertex
+    {
+        public float4 Color, Strata;
+        public half4 StitchColor;
+        public half2 Dark;
+    }
+
+    [BurstCompile]
+    struct TerrainStreamSplit : IJob
+    {
+        [ReadOnly] public NativeList<TerrainVertex> Verts;
+        public NativeList<TerrainCastVertex> Cast;
+        public NativeList<TerrainLookVertex> Look;
+
+        public void Execute()
+        {
+            Cast.ResizeUninitialized(Verts.Length);
+            Look.ResizeUninitialized(Verts.Length);
+            for (int i = 0; i < Verts.Length; i++)
+            {
+                var v = Verts[i];
+                Cast[i] = new TerrainCastVertex { Pos = v.Pos, Normal = v.Normal, Stitch = v.Stitch, StitchNormal = v.StitchNormal };
+                Look[i] = new TerrainLookVertex { Color = v.Color, Strata = v.Strata, StitchColor = v.StitchColor, Dark = v.Dark };
+            }
+        }
+    }
+
     [MaterialProperty("_StitchMask")]
     public struct TerrainStitch : IComponentData
     {
@@ -1154,6 +1188,8 @@ namespace Stabby.Game
             public int Key, Generation;
             public JobHandle Handle;
             public NativeList<TerrainVertex> Verts;
+            public NativeList<TerrainCastVertex> Cast;
+            public NativeList<TerrainLookVertex> Look;
             public NativeList<int> Tris;
             public NativeArray<float3> Bounds;
             public TerrainBuild Build;
@@ -1163,6 +1199,8 @@ namespace Stabby.Game
             public void Dispose()
             {
                 Verts.Dispose();
+                Cast.Dispose();
+                Look.Dispose();
                 Tris.Dispose();
                 Bounds.Dispose();
                 Build.Dispose();
@@ -1641,7 +1679,7 @@ namespace Stabby.Game
             b.TriCap = b.Tris.Capacity;
             b.BuildBytes = b.Build.Bytes;
             var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = Fine(key, l), Smooth = builtSmooth };
-            b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            b.Handle = new TerrainStreamSplit { Verts = b.Verts, Cast = b.Cast, Look = b.Look }.Schedule(TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds));
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -1659,10 +1697,12 @@ namespace Stabby.Game
             }
             var build = TerrainBuild.Make();
             NativeAllocs += 3 + build.Allocs;
-            NativeBytes += (long)TerrainTree.Vertices * UnsafeUtility.SizeOf<TerrainVertex>() + TerrainTree.Indices * 4L + 24 + build.Bytes;
+            NativeBytes += (long)TerrainTree.Vertices * (UnsafeUtility.SizeOf<TerrainVertex>() + UnsafeUtility.SizeOf<TerrainCastVertex>() + UnsafeUtility.SizeOf<TerrainLookVertex>()) + TerrainTree.Indices * 4L + 24 + build.Bytes;
             return new Pending
             {
                 Verts = new NativeList<TerrainVertex>(TerrainTree.Vertices, Allocator.Persistent),
+                Cast = new NativeList<TerrainCastVertex>(TerrainTree.Vertices, Allocator.Persistent),
+                Look = new NativeList<TerrainLookVertex>(TerrainTree.Vertices, Allocator.Persistent),
                 Tris = new NativeList<int>(TerrainTree.Indices, Allocator.Persistent),
                 Bounds = new NativeArray<float3>(2, Allocator.Persistent),
                 Build = build,
@@ -1727,7 +1767,8 @@ namespace Stabby.Game
                 PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
-            mesh.SetVertexBufferData(p.Verts.AsArray(), 0, 0, nv, 0, Quiet);
+            mesh.SetVertexBufferData(p.Cast.AsArray(), 0, 0, nv, 0, Quiet);
+            mesh.SetVertexBufferData(p.Look.AsArray(), 0, 0, nv, 1, Quiet);
             mesh.SetIndexBufferData(p.Tris.AsArray(), 0, 0, ni, Quiet);
             if (capacity > ni) mesh.SetIndexBufferData(zeros, 0, ni, capacity - ni, Quiet);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
@@ -1811,12 +1852,12 @@ namespace Stabby.Game
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4, 1),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4, 1),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4, 1),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2, 1),
         };
 
         Entity Spawn(BatchMeshID mesh, AABB box, BatchMaterialID mat, ShadowCastingMode shadows = ShadowCastingMode.Off)
