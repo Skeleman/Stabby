@@ -15,6 +15,8 @@ namespace Stabby.Game.Editor
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
         static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
+        static readonly string[] TerrainLayers = { "crag", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "cragtex", "coatbump", "parallax2" };
+        static int budgetTmProbe;
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
@@ -33,6 +35,8 @@ namespace Stabby.Game.Editor
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.45f;
+            int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_TM_PROBE"), out budgetTmProbe);
+            Shader.SetGlobalFloat("_StabbyTmProbe", budgetTmProbe);
             var lines = new List<string>();
             var peak = PeakEye();
             string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast" };
@@ -61,6 +65,7 @@ namespace Stabby.Game.Editor
                 layers.AddRange(BaseLayers);
                 layers.AddRange(FoliageLayers);
                 layers.AddRange(FoliagePixelLayers);
+                layers.AddRange(TerrainLayers);
                 string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
@@ -221,6 +226,14 @@ namespace Stabby.Game.Editor
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
+                default:
+                    {
+                        int i = System.Array.IndexOf(TerrainLayers, layer);
+                        if (i < 0) break;
+                        budgetTmProbe = off ? budgetTmProbe | (1 << i) : budgetTmProbe & ~(1 << i);
+                        Shader.SetGlobalFloat("_StabbyTmProbe", budgetTmProbe);
+                        break;
+                    }
                 case "shadows":
                     {
                         var sun = BudgetSun();
