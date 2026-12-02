@@ -98,15 +98,19 @@ namespace Stabby.World
 
         sealed class Out
         {
-            public readonly List<float> P = new List<float>(), N = new List<float>(), U = new List<float>(), W = new List<float>();
+            public readonly List<float> P = new List<float>(), N = new List<float>(), U = new List<float>(), W = new List<float>(), X = new List<float>();
             public readonly List<int> I = new List<int>();
             public int Count => P.Count / 3;
+            public bool Pin;
+            public V At;
+            public float Thin = 1;
             [ThreadStatic] static Out shared;
 
             public static Out Shared()
             {
                 var o = shared ??= new Out();
-                o.P.Clear(); o.N.Clear(); o.U.Clear(); o.W.Clear(); o.I.Clear();
+                o.P.Clear(); o.N.Clear(); o.U.Clear(); o.W.Clear(); o.X.Clear(); o.I.Clear();
+                o.Pin = false;
                 return o;
             }
 
@@ -116,6 +120,8 @@ namespace Stabby.World
                 N.Add(n.X); N.Add(n.Y); N.Add(n.Z);
                 U.Add(u); U.Add(v); U.Add(ao); U.Add(leaf);
                 W.Add(bend); W.Add(flutter); W.Add(phase); W.Add(flutterPhase);
+                var q = Pin ? At : p;
+                X.Add(q.X); X.Add(q.Y); X.Add(q.Z); X.Add(Pin ? Thin : 1f);
             }
 
             public void Tri(int a, int b, int c) { I.Add(a); I.Add(b); I.Add(c); }
@@ -126,7 +132,9 @@ namespace Stabby.World
                 for (int i = 0; i < pos.Length; i++) pos[i] *= scale;
                 var uv = U.ToArray();
                 for (int i = 0; i < uv.Length; i += 4) if (uv[i + 3] < 0.5f) { uv[i] *= scale; uv[i + 1] *= scale; }
-                return new ObjectMesh { Positions = pos, Normals = N.ToArray(), Indices = I.ToArray(), Uvs = uv, Winds = W.ToArray() };
+                var pivots = X.ToArray();
+                for (int i = 0; i < pivots.Length; i += 4) { pivots[i] *= scale; pivots[i + 1] *= scale; pivots[i + 2] *= scale; }
+                return new ObjectMesh { Positions = pos, Normals = N.ToArray(), Indices = I.ToArray(), Uvs = uv, Winds = W.ToArray(), Pivots = pivots };
             }
         }
 
@@ -801,6 +809,9 @@ namespace Stabby.World
             var clump = new V[limbs.Count];
             for (int i = 0; i < limbs.Count; i++) clump[i] = Unit(ref nrm) * 0.3f;
             float grow = (float)Math.Sqrt(st.Counts[0] / (float)st.Counts[lod]);
+            int here = st.Counts[lod], next = lod + 1 < st.Counts.Length ? st.Counts[lod + 1] : here;
+            float keep = (float)Math.Sqrt(here / (float)next);
+            o.Pin = true;
             for (int c = 0; c < st.Counts[0]; c++)
             {
                 float pick = rng.NextFloat() * total;
@@ -815,9 +826,12 @@ namespace Stabby.World
                 float size = st.Card * rng.Range(0.8f, 1.2f) * grow, width = st.Width * rng.Range(0.85f, 1.1f);
                 bool flip = rng.NextFloat() < 0.5f;
                 float phase = rng.NextFloat();
-                if (c >= st.Counts[lod]) continue;
+                if (c >= here) continue;
+                o.At = at;
+                o.Thin = c < next ? keep : (c - next) / (float)(here - next);
                 Card(o, at, up, face, size, width, st.Cell, flip, center, crownH, crownV, l.Bend(t), l.Phase, phase, st.AoLow, clump[li] + Unit(ref nrm) * 0.18f);
             }
+            o.Pin = false;
             float scale = Math.Min(1f / (maxY + 1.2f * st.Card), 0.5f / (maxR + 1.2f * st.Card));
             return o.Finish(scale);
         }

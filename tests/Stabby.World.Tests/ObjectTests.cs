@@ -490,6 +490,35 @@ public class ObjectTests
     }
 
     [Fact]
+    public void FullyThinnedLeafCardsLandOnTheNextLodCards()
+    {
+        for (int shape = ObjectPart.Shrub; shape <= ObjectPart.Conifer; shape++)
+            for (int lod = 0; lod < 2; lod++)
+            {
+                var key = ObjectMeshes.Key("tree", 0, 5);
+                var m = ObjectMeshes.Build(shape, key, lod);
+                var n = ObjectMeshes.Build(shape, key, lod + 1);
+                var next = new List<int>();
+                for (int v = 0; v < n.VertexCount; v++) if (n.Uvs[4 * v + 3] > 0.5f) next.Add(v);
+                int kept = 0, dropped = 0;
+                for (int v = 0; v < m.VertexCount; v++)
+                {
+                    float s = m.Pivots[4 * v + 3];
+                    if (m.Uvs[4 * v + 3] < 0.5f) { Assert.Equal(1f, s); continue; }
+                    if (s < 1) { Assert.InRange(s, 0f, 1f); dropped++; continue; }
+                    int w = next[kept++];
+                    for (int c = 0; c < 3; c++)
+                    {
+                        float at = m.Pivots[4 * v + c];
+                        Assert.Equal(n.Positions[3 * w + c], at + s * (m.Positions[3 * v + c] - at), 3);
+                    }
+                }
+                Assert.Equal(next.Count, kept);
+                Assert.True(dropped > kept);
+            }
+    }
+
+    [Fact]
     public void InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns()
     {
         var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);

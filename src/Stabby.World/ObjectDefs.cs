@@ -8,6 +8,7 @@ namespace Stabby.World
         public string Id;
         public int Lods = 3;
         public float[] LodPixels = { 86.4f, 27f };
+        public float[] ThinPixels = Array.Empty<float>();
         public float FadePixels = 6.48f;
         public bool Shadows = true;
         public float ShadowPixels = 32.4f;
@@ -287,6 +288,12 @@ namespace Stabby.World
                 if (!lights.Contains(k.Light ?? "")) errors.Add(k.Id + ": light " + k.Light + " is not defined");
                 if (k.ImpostorPixels != 0 && (k.ImpostorPixels <= k.FadePixels || k.LodPixels == null || k.LodPixels.Length == 0 || 1.5f * k.ImpostorPixels >= k.LodPixels[k.LodPixels.Length - 1])) errors.Add(k.Id + ": impostorPixels must sit above fadePixels and 1.5x below the last lodPixels");
                 if (k.Fine && k.Solid) errors.Add(k.Id + ": fine kinds cannot be solid");
+                if (k.ThinPixels != null && k.ThinPixels.Length > 0)
+                {
+                    if (k.LodPixels == null || k.ThinPixels.Length != k.LodPixels.Length) errors.Add(k.Id + ": thinPixels needs one entry per lodPixels");
+                    else for (int i = 0; i < k.ThinPixels.Length; i++)
+                        if (k.ThinPixels[i] <= k.LodPixels[i] || (i > 0 && k.ThinPixels[i] > (1f - Detail.Hysteresis) * k.LodPixels[i - 1])) errors.Add(k.Id + ": thinPixels must sit above their lodPixels and below the coarser hold of the tier above");
+                }
             }
             var styles = new HashSet<string>();
             foreach (var st in lib.Styles)

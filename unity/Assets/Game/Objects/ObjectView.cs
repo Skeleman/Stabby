@@ -27,9 +27,13 @@ namespace Stabby.Game
     [MaterialProperty("_Imp")]
     public struct ObjectImp : IComponentData { public float Value; }
 
+    [MaterialProperty("_Thin")]
+    public struct ObjectThin : IComponentData { public float Value; }
+
     public struct ObjectLod : IComponentData
     {
         public BatchMeshID L0, L1, L2, Imp, Blend;
+        public float2 Thin;
         public Detail.Rule Rule;
         public Detail.Decision Decision;
         public float Radius, Impostor;
@@ -390,12 +394,14 @@ namespace Stabby.Game
             new[]
             {
                 new VertexAttributeDescriptor(VertexAttribute.Position), new VertexAttributeDescriptor(VertexAttribute.Normal), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
             },
         };
         static readonly int[] Quad = { 0, 1, 2, 0, 2, 3 };
 
-        static int Floats(int uvs) => 6 + 4 * uvs;
+        static int Floats(int uvs) => uvs == 2 ? 16 : 6 + 4 * uvs;
+
+        static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
         static Task<ObjectMesh[]> BuildBatch(List<ObjectPart> parts, List<ulong> keys, int b0, int bn) => Task.Run(() =>
         {
@@ -453,6 +459,9 @@ namespace Stabby.Game
                                 if (uvs == 2)
                                 {
                                     for (int c = 0; c < 4; c++) { dst[o + 6 + c] = m.Uvs[4 * v + c]; dst[o + 10 + c] = m.Winds[4 * v + c]; }
+                                    var pv = m.Pivots;
+                                    dst[o + 14] = pv != null ? Halves(pv[4 * v], pv[4 * v + 1]) : Halves(p[3 * v], p[3 * v + 1]);
+                                    dst[o + 15] = pv != null ? Halves(pv[4 * v + 2], pv[4 * v + 3]) : Halves(p[3 * v + 2], 1);
                                 }
                                 else if (uvs == 1)
                                 {
@@ -532,6 +541,7 @@ namespace Stabby.Game
                 dst[o + 3] = 0; dst[o + 4] = 0; dst[o + 5] = 1;
                 dst[o + 6] = x; dst[o + 7] = y; dst[o + 8] = slot; dst[o + 9] = 2;
                 for (int e = 0; e < 4; e++) dst[o + 10 + e] = center[e];
+                dst[o + 14] = Halves(qp.x, qp.y); dst[o + 15] = Halves(qp.z, 1);
             }
             Begin(set, at, quad, 4, 2);
             foreach (var i in Quad) Push(set, at, i);
@@ -658,7 +668,7 @@ namespace Stabby.Game
             for (int d = 0; d < kinds.Length; d++)
             {
                 var kind = kinds[d];
-                defLods[d] = new DefLod { Lods = math.clamp(kind.Lods, 1, Lods), Rule = rules[d], Impostor = kind.ImpostorPixels };
+                defLods[d] = new DefLod { Lods = math.clamp(kind.Lods, 1, Lods), Rule = rules[d], Impostor = kind.ImpostorPixels, Thin = kind.ThinPixels != null && kind.ThinPixels.Length >= 2 ? new float2(kind.ThinPixels[0], kind.ThinPixels[1]) : 0 };
             }
             castPrefab = Prefab(ShadowCastingMode.On, materialId, false);
             flatPrefab = Prefab(ShadowCastingMode.Off, materialId, false);
@@ -684,6 +694,7 @@ namespace Stabby.Game
             RenderMeshUtility.AddComponents(e, EntityManager, new RenderMeshDescription(shadows, true, MotionVectorGenerationMode.ForceNoMotion, foliage ? FoliageLayer : 0), new MaterialMeshInfo(mat, meshIds[0]));
             if (foliage) EntityManager.AddComponentData(e, new ObjectLeaf { Value = new float4(0.2f, 0.3f, 0.1f, 2) });
             if (foliage) EntityManager.AddComponentData(e, new ObjectImp());
+            if (foliage) EntityManager.AddComponentData(e, new ObjectThin());
             EntityManager.AddComponentData(e, new ObjectColor { Value = new float4(1, 1, 1, 0) });
             EntityManager.AddComponentData(e, new ObjectFade { Value = new float4(1, 1, 0, 0) });
             EntityManager.AddComponentData(e, new ObjectLod());
@@ -1100,6 +1111,7 @@ namespace Stabby.Game
             public int Lods;
             public Detail.Rule Rule;
             public float Impostor;
+            public float2 Thin;
         }
 
         struct SpawnWrite
@@ -1159,7 +1171,7 @@ namespace Stabby.Game
                 Lod[w.E] = new ObjectLod
                 {
                     L0 = Ids[m], L1 = Ids[m + math.min(1, k.Lods - 1)], L2 = Ids[m + math.min(2, k.Lods - 1)], Rule = rule, Radius = 0.5f * math.cmax(scale),
-                    Imp = imp ? Ids[m + Lods] : default, Blend = imp ? Ids[m + Lods + 1] : default, Impostor = imp ? k.Impostor : 0,
+                    Imp = imp ? Ids[m + Lods] : default, Blend = imp ? Ids[m + Lods + 1] : default, Impostor = imp ? k.Impostor : 0, Thin = w.Foliage ? k.Thin : 0,
                 };
             }
         }
@@ -1256,6 +1268,7 @@ namespace Stabby.Game
         ComponentLookup<ObjectFade> fade;
         ComponentLookup<ObjectLeaf> leaf;
         ComponentLookup<ObjectImp> imp;
+        ComponentLookup<ObjectThin> thin;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -1265,6 +1278,7 @@ namespace Stabby.Game
             fade = state.GetComponentLookup<ObjectFade>();
             leaf = state.GetComponentLookup<ObjectLeaf>();
             imp = state.GetComponentLookup<ObjectImp>();
+            thin = state.GetComponentLookup<ObjectThin>();
         }
 
         [BurstCompile]
@@ -1276,7 +1290,8 @@ namespace Stabby.Game
             fade.Update(ref state);
             leaf.Update(ref state);
             imp.Update(ref state);
-            state.Dependency = new LodJob { View = view, Mmi = mmi, Fade = fade, Leaf = leaf, Imp = imp }.ScheduleParallel(state.Dependency);
+            thin.Update(ref state);
+            state.Dependency = new LodJob { View = view, Mmi = mmi, Fade = fade, Leaf = leaf, Imp = imp, Thin = thin }.ScheduleParallel(state.Dependency);
         }
 
         [BurstCompile]
@@ -1289,6 +1304,7 @@ namespace Stabby.Game
             [NativeDisableParallelForRestriction] public ComponentLookup<ObjectFade> Fade;
             [NativeDisableParallelForRestriction] public ComponentLookup<ObjectLeaf> Leaf;
             [NativeDisableParallelForRestriction] public ComponentLookup<ObjectImp> Imp;
+            [NativeDisableParallelForRestriction] public ComponentLookup<ObjectThin> Thin;
 
             void Execute(Entity e, in LocalToWorld ltw, ref ObjectLod lod)
             {
@@ -1310,6 +1326,12 @@ namespace Stabby.Game
                     if (b >= 1) id = lod.Imp;
                     else if (b > 0) id = lod.Blend;
                     if (Imp[e].Value != b) Imp[e] = new ObjectImp { Value = b };
+                }
+                if (lod.Thin.x > 0 && Thin.HasComponent(e))
+                {
+                    float top = (tier == 0 ? lod.Thin.x : lod.Thin.y) / math.max(View.Quality, 0.1f);
+                    float th = tier < 2 ? math.round((1f - Detail.Crossfade(px, tier == 0 ? t.Near : t.Mid, top)) * 16f) / 16f : 0;
+                    if (Thin[e].Value != th) Thin[e] = new ObjectThin { Value = th };
                 }
                 if (m.MeshID.value != id.value) { m.MeshID = id; Mmi[e] = m; }
                 var old = Fade[e].Value;
