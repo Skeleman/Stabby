@@ -82,7 +82,7 @@ float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float f
     float3 lg = dlev * rb.x * (1 + 0.222 * tw.y + 0.11 * tv.y) + (0.015 * tw.z + 0.0111 * tv.z) * dal;
     bed = ib;
     bedF = b - ib;
-    [branch] if ((OrgFade(rb.x * 8, fp) <= 0 && OrgFade(rb.z * 20, fp) <= 0) || TmP(4)) { grad = 0; return 0; }
+    [branch] if (layered <= 0 || (OrgFade(rb.x * 8, fp) <= 0 && OrgFade(rb.z * 20, fp) <= 0) || TmP(4)) { grad = 0; return 0; }
     float kb = floor(b + 0.5);
     int ik = (int)kb;
     float3 w1 = OrgNoise2(float2(al * (1.0 / 5.5), kb * 7.13));
@@ -105,7 +105,7 @@ float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float f
     grad = depth * dp * ((x < 0 ? -1 : 1) * xg + rg);
     float hb = depth * gb;
     float jd = layered * rb.w * (0.25 + 0.75 * beds) * smoothstep(0.35, 0.85, hard) * OrgFade(rb.z * 20, fp) * (1 + 0.5 * gb);
-    if (jd <= 0) return hb;
+    if (jd <= 0 || all(jw <= 0)) return hb;
     float2 d1 = tmJ1, d2 = tmJ2;
     float3 pw = OrgNoise2(float2(b * 0.21, al * (1.0 / 30)) + 41.3);
     float3 pv = OrgNoise2(float2(level * (1.0 / 1.1), al * (1.0 / 7)) + 55.1);
