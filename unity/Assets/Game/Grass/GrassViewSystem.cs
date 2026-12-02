@@ -66,7 +66,7 @@ namespace Stabby.Game
         static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV");
         static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar");
 
-        public static bool Paused, Rescatter, Flush;
+        public static bool Paused, Rescatter;
         static GrassViewSystem live;
         static readonly int[] LodTris = { 7, 3, 1 };
 
@@ -142,13 +142,6 @@ namespace Stabby.Game
         void OnCamera(ScriptableRenderContext ctx, Camera cam)
         {
             if (Paused || cam.cameraType != CameraType.Game) return;
-            if (Flush)
-            {
-                Flush = false;
-                foreach (var f in cache.Values) { f.Verts?.Dispose(); f.Indices?.Dispose(); }
-                cache.Clear();
-                scattered = false;
-            }
             var data = cam.GetUniversalAdditionalCameraData();
             if (data == null || data.scriptableRenderer == null) return;
             for (int i = 0; i < TextureIds.Length; i++) if (Shader.GetGlobalTexture(TextureIds[i]) == null) return;
@@ -216,7 +209,7 @@ namespace Stabby.Game
                 cmd.SetComputeBufferParam(scatter, kernel, IndicesId, mb.Indices);
                 layout[0] = mesh.GetVertexBufferStride(0);
                 layout[1] = mesh.GetVertexAttributeOffset(VertexAttribute.Color);
-                layout[2] = layout[0] == 92 ? mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0) : mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord2) | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord5) << 16;
+                layout[2] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord2) | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord5) << 16;
                 layout[3] = mb.Tris;
                 cmd.SetComputeIntParams(scatter, LayoutId, layout);
                 cmd.DispatchCompute(scatter, kernel, (mb.Tris + 63) / 64, 1, 1);

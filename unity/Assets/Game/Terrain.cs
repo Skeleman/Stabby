@@ -41,33 +41,6 @@ namespace Stabby.Game
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct TerrainPlain
-    {
-        public float3 Pos;
-        public uint Color;
-        public float2 Strata;
-        public uint NormalXY, NormalZ;
-        public half2 Cover;
-        public half4 Offset;
-        public uint StitchColor, Mix;
-        public uint StitchXY, StitchZ;
-
-        static uint S16(float a, float b) => (uint)((int)math.round(math.clamp(a, -1, 1) * 32767) & 0xffff) | ((uint)((int)math.round(math.clamp(b, -1, 1) * 32767) & 0xffff) << 16);
-
-        public static TerrainPlain Of(in TerrainVertex v, bool stitch)
-        {
-            var k = TerrainPacked.Of(v, stitch);
-            float3 sn = new float4(v.StitchNormal).xyz;
-            return new TerrainPlain
-            {
-                Pos = k.Pos, Color = k.Color, Strata = k.Strata, Cover = k.Cover, Offset = k.Offset, StitchColor = k.StitchColor, Mix = k.Mix,
-                NormalXY = S16(v.Normal.x, v.Normal.y), NormalZ = S16(v.Normal.z, 0),
-                StitchXY = S16(sn.x, sn.y), StitchZ = S16(sn.z, 0),
-            };
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     struct TerrainPacked
     {
         public float3 Pos;
@@ -92,46 +65,6 @@ namespace Stabby.Game
                 Offset = new half4(new float4(stitch ? v.Stitch.xyz - v.Pos : 0, 0)),
                 StitchColor = Unorm8(new float4(math.sqrt(math.saturate(sc.xyz)), sc.w * (127f / 255f))),
                 Mix = Unorm8(new float4(v.Strata.y, sn.w, new float2(v.Dark))),
-            };
-        }
-
-        public static int Stride(int mode) => mode == 1 || (mode & 255) == 4 ? 92 : mode == 2 ? 64 : mode == 3 ? 60 : 52;
-
-        static float4 U8(uint c) => new float4(c & 255, (c >> 8) & 255, (c >> 16) & 255, c >> 24) / 255f;
-
-        static float3 Dec(uint q)
-        {
-            var e = math.max(new float2((short)(q & 0xffff), (short)(q >> 16)) / 32767f, -1);
-            var n = new float3(e, 1 - math.abs(e.x) - math.abs(e.y));
-            float k = math.saturate(-n.z);
-            n.xy += math.select(new float2(k), new float2(-k), n.xy >= 0);
-            return math.normalize(n);
-        }
-
-        public static TerrainVertex Mixed(TerrainVertex a, in TerrainVertex q, int f)
-        {
-            if ((f & 1) != 0) a.Color = q.Color;
-            if ((f & 2) != 0) a.StitchColor = q.StitchColor;
-            if ((f & 4) != 0) { a.Strata.y = q.Strata.y; a.StitchNormal.w = q.StitchNormal.w; a.Dark = q.Dark; }
-            if ((f & 8) != 0) a.Strata.zw = q.Strata.zw;
-            if ((f & 16) != 0) a.Stitch = q.Stitch;
-            if ((f & 32) != 0) { a.Normal = q.Normal; a.StitchNormal.x = q.StitchNormal.x; a.StitchNormal.y = q.StitchNormal.y; a.StitchNormal.z = q.StitchNormal.z; }
-            return a;
-        }
-
-        public static TerrainVertex Back(in TerrainPacked k)
-        {
-            float4 c = U8(k.Color), sc = U8(k.StitchColor), m = U8(k.Mix);
-            return new TerrainVertex
-            {
-                Pos = k.Pos,
-                Normal = Dec(k.Normal),
-                Color = new float4(c.xyz * c.xyz, (math.round(c.w * 255) - 127) / 127f + 1),
-                Strata = new float4(k.Strata.x, m.x, new float2(k.Cover)),
-                Stitch = new float4(k.Pos + new float4(k.Offset).xyz, k.Strata.y),
-                StitchNormal = new half4(new float4(Dec(k.StitchNormal), m.y)),
-                StitchColor = new half4(new float4(sc.xyz * sc.xyz, (math.round(sc.w * 255) - 127) / 127f + 1)),
-                Dark = new half2(m.zw),
             };
         }
 
@@ -452,7 +385,7 @@ namespace Stabby.Game
     struct TerrainChunk
     {
         public Ground Ground;
-        public int Ix, Iz, Level, Pack;
+        public int Ix, Iz, Level;
         public bool Smooth, Fine;
 
         public int Cells => Fine ? 2 * TerrainTree.Quads : TerrainTree.Quads;
@@ -896,12 +829,9 @@ namespace Stabby.Game
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
-            if (Chunk.Pack == 1) return;
-            if ((Chunk.Pack & 255) == 4) { int f = Chunk.Pack >> 8; if (f == 0) f = 255; for (int v = 0; v < Verts.Length; v++) Verts[v] = TerrainPacked.Mixed(Verts[v], TerrainPacked.Back(TerrainPacked.Of(Verts[v], stitch)), f); return; }
             var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
-            int size = TerrainPacked.Stride(Chunk.Pack);
-            if (Chunk.Pack == 3) for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPlain.Of(Verts[v], stitch));
-            else for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
+            int size = UnsafeUtility.SizeOf<TerrainPacked>();
+            for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
         }
     }
 
@@ -1251,7 +1181,6 @@ namespace Stabby.Game
         public int ApplyVertices = 300000;
         public float ApplyMs = 4f;
         public bool SmoothOnly;
-        public static int PackMode;
         public static bool Casting = true, HideSunk = true, SprayShadows = true;
         public static long ChunkBytes, NativeBytes;
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
@@ -1375,7 +1304,6 @@ namespace Stabby.Game
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
         bool ready, rootsReady, rootsMarked, builtSmooth;
-        int builtPack = -1;
         float worstMs, worstLoadMs, worstLodsMs, worstCollectMs;
         string loadPart = "";
         LoadTimes readyTimes;
@@ -1405,7 +1333,7 @@ namespace Stabby.Game
                 lodApply = lodEvictMs = 0;
                 lodEvicts = lodDeferred = lodShadows = 0;
                 if (nodesScheduled) ApplyNodes();
-                if (SmoothOnly != builtSmooth || PackMode != builtPack) Reset();
+                if (SmoothOnly != builtSmooth) Reset();
                 if (upload != null && upload.Step()) upload = null;
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
@@ -1742,18 +1670,6 @@ namespace Stabby.Game
             builtKeys.Clear();
             builtKeys.AddRange(meshes.Keys);
             foreach (int key in builtKeys) Evict(key);
-            if (PackMode != builtPack)
-            {
-                builtPack = PackMode;
-                UnityEngine.Shader.SetKeyword(GlobalKeyword.Create("STABBY_PACK"), builtPack == 0 || builtPack == 2);
-                UnityEngine.Shader.SetKeyword(GlobalKeyword.Create("STABBY_PACK_PLAIN"), builtPack == 3);
-                for (int k = 0; k < pool.Length; k++)
-                {
-                    TerrainTree.Capacity(k, out int v, out _);
-                    foreach (var m in pool[k]) { m.SetVertexBufferParams(v, Layouts[(builtPack & 255) == 4 ? 1 : builtPack]); m.UploadMeshData(false); }
-                }
-                GrassViewSystem.Flush = true;
-            }
             nodes.Clear();
             drawn.Clear();
             drawNext.Clear();
@@ -1772,7 +1688,7 @@ namespace Stabby.Game
             b.VertCap = b.Verts.Capacity;
             b.TriCap = b.Tris.Capacity;
             b.BuildBytes = b.Build.Bytes;
-            var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = Fine(key, l), Smooth = builtSmooth, Pack = builtPack };
+            var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = Fine(key, l), Smooth = builtSmooth };
             b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
@@ -1854,12 +1770,12 @@ namespace Stabby.Game
             }
             else
             {
-                mesh = NewMesh(nv, ni, builtPack);
+                mesh = NewMesh(nv, ni);
                 oddBuilt++;
                 PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
-            mesh.SetVertexBufferData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()), 0, 0, nv * TerrainPacked.Stride(builtPack), 0, Quiet);
+            mesh.SetVertexBufferData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()), 0, 0, nv * UnsafeUtility.SizeOf<TerrainPacked>(), 0, Quiet);
             mesh.SetIndexBufferData(p.Tris.AsArray(), 0, 0, ni, Quiet);
             if (capacity > ni) mesh.SetIndexBufferData(zeros, 0, ni, capacity - ni, Quiet);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
@@ -1880,13 +1796,13 @@ namespace Stabby.Game
             nodes[p.Key] = nd;
         }
 
-        static Mesh NewMesh(int vertices, int indices, int pack)
+        static Mesh NewMesh(int vertices, int indices)
         {
             var mesh = new Mesh { name = "Terrain" };
             MeshesMade++;
             mesh.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
             mesh.indexBufferTarget |= GraphicsBuffer.Target.Raw;
-            mesh.SetVertexBufferParams(vertices, Layouts[(pack & 255) == 4 ? 1 : pack]);
+            mesh.SetVertexBufferParams(vertices, Layout);
             mesh.SetIndexBufferParams(indices, IndexFormat.UInt32);
             mesh.subMeshCount = 1;
             mesh.UploadMeshData(false);
@@ -1896,7 +1812,7 @@ namespace Stabby.Game
         void Pool(int tier)
         {
             TerrainTree.Capacity(tier, out int v, out int i);
-            var mesh = NewMesh(v, i, math.max(builtPack, 0));
+            var mesh = NewMesh(v, i);
             pool[tier].Add(mesh);
             poolIds[tier].Add(graphics.RegisterMesh(mesh));
             created[tier]++;
@@ -1939,12 +1855,16 @@ namespace Stabby.Game
             return lists;
         }
 
-        static readonly VertexAttributeDescriptor[][] Layouts =
+        static readonly VertexAttributeDescriptor[] Layout =
         {
-            new[] { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4) },
-            new[] { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2) },
-            new[] { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord6, VertexAttributeFormat.Float32, 3) },
-            new[] { new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2), new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord6, VertexAttributeFormat.SNorm16, 4) },
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4),
         };
 
         Entity Spawn(BatchMeshID mesh, AABB box, BatchMaterialID mat, ShadowCastingMode shadows = ShadowCastingMode.Off)
