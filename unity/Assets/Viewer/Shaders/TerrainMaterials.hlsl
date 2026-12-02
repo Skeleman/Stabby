@@ -454,10 +454,14 @@ float4 TmCoatAt(float2 wa, float fp, int octaves)
 float4 TmTone(float2 wa, float fp)
 {
     float4 tn = SAMPLE_TEXTURE2D_LOD(_StabbyTone, sampler_StabbyTone, TmCoatUV(wa), 0);
-    [branch] if (tn.a <= 0.004) return 0;
-    float tw = _StabbyStrataWobble.w, ft = OrgFade(tw * 3.1, fp);
-    float tm = 0.65 * OrgNoise2(wa * tw * 1.3 + 71.3).x + 0.35 * ft * OrgNoise2(wa * tw * 3.1 + 17.9).x;
-    return float4(ToLinear(tn.rgb / tn.a), tn.a * smoothstep(-0.3, 0.5, tm));
+    float4 r = 0;
+    [branch] if (tn.a > 0.004)
+    {
+        float tw = _StabbyStrataWobble.w, ft = OrgFade(tw * 3.1, fp);
+        float tm = 0.65 * OrgNoise2(wa * tw * 1.3 + 71.3).x + 0.35 * ft * OrgNoise2(wa * tw * 3.1 + 17.9).x;
+        r = float4(ToLinear(tn.rgb / tn.a), tn.a * smoothstep(-0.3, 0.5, tm));
+    }
+    return r;
 }
 
 float TmCoatF() { return OrgF(-2); }
