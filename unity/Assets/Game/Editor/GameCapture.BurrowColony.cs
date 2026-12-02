@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float BurrowColonyHour = 10f, BurrowColonyMoon = 0.5f, BurrowColonyEyeUp = 0.7f, BurrowColonyNearM = 9f, BurrowColonyAimUp = 0f, BurrowColonySide = 0.35f;
+        const float BurrowColonyHour = 10f, BurrowColonyMoon = 0.5f, BurrowColonyEyeUp = 2.2f, BurrowColonyNearM = 9f, BurrowColonyAimUp = -0.5f, BurrowColonySide = 0.35f, BurrowColonyMidM = 22f, BurrowColonyMidUp = 7f;
 
         static System.Collections.IEnumerator BurrowColonyTour(Camera cam, string dir)
         {
@@ -48,6 +48,11 @@ namespace Stabby.Game.Editor
             sky = DayNightSystem.Shown;
             GameStatus.Lines["~burrowcolony"] = $"burrowcolony: {all.Length} placed, shown {s.X:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, ground {baseY:F2} fit {field.BurrowColonyFit(s.X, s.Z):F2}, GV {WorldConfig.GeneratorVersion}, pinned hour {sky.Hour:F2}";
             Shot(cam, dir, "burrowcolony");
+            eye = centre + (sun - side * BurrowColonySide).normalized * BurrowColonyMidM;
+            eye.y = ground.HeightAt(eye.x, eye.z) + BurrowColonyMidUp;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre - eye));
+            for (var w = Settle(120); w.MoveNext();) yield return null;
+            Shot(cam, dir, "burrowcolony-mid");
         }
     }
 }

@@ -37,7 +37,15 @@ namespace Stabby.World
                 Round(l, rng.NextU64(), f, x, -0.03f, z, ring, 0.07f, ring * rng.Range(0.8f, 1f), Soil, GV, RoundDome, 0, 1, Cos16(q), Sin16(q));
                 Round(l, rng.NextU64(), f, x, -0.2f * h, z, w, 1.25f * h, w * rng.Range(0.8f, 1f), Soil, GV, RoundDome, 0, 2, Cos16(q + 3), Sin16(q + 3));
                 float off = rng.Range(0.05f, 0.22f) * w, hx = x + Cos16(hd) * off, hz = z + Sin16(hd) * off, hr = rng.Range(0.3f, 0.45f);
-                Round(l, rng.NextU64(), f, hx, 0.8f * h, hz, hr, 0.03f, hr * rng.Range(0.8f, 1f), Ash, GV, RoundDisc, 0, 1, Cos16(q), Sin16(q));
+                float hy = 1.05f * h - 0.6f * h * off * off / (w * w);
+                Round(l, rng.NextU64(), f, hx, hy - 0.03f, hz, hr, 0.06f, hr * rng.Range(0.8f, 1f), Ash, GV, RoundDome, 0, 1, Cos16(q), Sin16(q));
+                int clods = rng.Range(6, 10);
+                for (int k = 0; k < clods; k++)
+                {
+                    int cd = (k * 16 + rng.Range(0, 8)) / clods;
+                    float cr = hr + rng.Range(0.1f, 0.2f), cs = rng.Range(0.22f, 0.36f);
+                    Round(l, rng.NextU64(), f, hx + Cos16(cd) * cr, hy - 0.04f, hz + Sin16(cd) * cr, cs, rng.Range(0.07f, 0.11f), cs * rng.Range(0.6f, 0.9f), Soil, GV, RoundDome, 0, 0, Cos16(cd), Sin16(cd));
+                }
                 Box(l, rng.NextU64(), f, x, -0.5f * h, z, 0.8f * w, 0.4f * h, 0.8f * w, Soil, GV, 0, 2, Cos16(q), Sin16(q));
                 Touch(l, f, x, 0, z, 0.5f * ring);
                 if (rng.NextFloat() < 0.4f)
