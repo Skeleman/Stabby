@@ -3244,11 +3244,11 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        static void Shot(Camera cam, string dir, string name)
+        static void Shot(Camera cam, string dir, string name, int w = 1600, int h = 900)
         {
             RequirePinnedTime("capture " + name);
             GameStatus.ToolFrame = Time.frameCount;
-            var rt = new RenderTexture(1600, 900, 24);
+            var rt = new RenderTexture(w, h, 24);
             cam.targetTexture = rt;
             cam.Render();
             RenderTexture.active = rt;

@@ -267,6 +267,7 @@ Shader "Stabby/Creature"
             #pragma target 4.5 STABBY_CREATURE_BUFFER
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastProbe.hlsl"
 
             float3 _LightDirection;
 
@@ -294,7 +295,7 @@ Shader "Stabby/Creature"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                o.positionCS = cs;
+                o.positionCS = CastProbeOff(2u) ? float4(0, 0, -2, 1) : cs;
                 return o;
             }
 

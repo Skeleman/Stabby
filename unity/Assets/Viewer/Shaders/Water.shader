@@ -942,6 +942,7 @@ Shader "Stabby/Water"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Assets/Viewer/Shaders/ShadowTexel.hlsl"
+            #include "Assets/Viewer/Shaders/CastProbe.hlsl"
 
             float3 _LightDirection;
 
@@ -968,7 +969,7 @@ Shader "Stabby/Water"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                bool off = i.curt.z <= 0 || focal <= 0 || _StabbyShadowPx.w <= 0;
+                bool off = i.curt.z <= 0 || focal <= 0 || _StabbyShadowPx.w <= 0 || CastProbeOff(3u);
                 o.positionCS = off ? float4(0, 0, -2, 1) : cs;
                 o.sheet = float4(i.chan.x * i.chan.y, saturate(i.curt.y) * i.curt.z, i.curt.x, Liquid(i.reach.w, 7).x);
                 o.shade = float2(saturate(flowQ * 1.4 - 0.25) * fade * _StabbyShadowPx.w, i.chan.x);
