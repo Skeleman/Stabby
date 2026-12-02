@@ -253,7 +253,9 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         for (int k = 0; k < (TmP(32768) ? 2 : 3); k++)
         {
             float hq = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
-            q = wp + v * (0.7 * hq * pk / nv);
+            float3 qn = wp + v * (0.7 * hq * pk / nv);
+            [branch] if (all(qn == q)) break;
+            q = qn;
         }
     }
     float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
