@@ -9,16 +9,17 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const int BudgetW = 3840, BudgetH = 2160, BudgetPairs = 3;
+        const int BudgetW = 3840, BudgetH = 2160;
+        static readonly int BudgetPairs = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_BUDGET_PAIRS"), out var n) && n > 0 ? n : 3;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
         static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
-        static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
+        static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "farmat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2" };
         static int budgetTmProbe;
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow" };
-        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall" };
+        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "farmat" };
         static int budgetCastProbe;
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
@@ -60,6 +61,16 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
                 Shot(cam, dir, $"budget-{name}-1080", 1920, 1080);
+                if (System.Environment.GetEnvironmentVariable("STABBY_FAR_DIFF") == "1")
+                {
+                    Shot(cam, dir, $"far-{name}-on", BudgetW, BudgetH);
+                    TerrainViewSystem.FarOff = true;
+                    for (int f = 0; f < 8; f++) yield return null;
+                    Shot(cam, dir, $"far-{name}-off", BudgetW, BudgetH);
+                    TerrainViewSystem.FarOff = false;
+                    for (int f = 0; f < 8; f++) yield return null;
+                    Shot(cam, dir, $"far-{name}-on2", BudgetW, BudgetH);
+                }
                 var p = cam.transform.position;
                 var baseMs = new List<double>();
                 var parts = new List<string>();
@@ -236,6 +247,7 @@ namespace Stabby.Game.Editor
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
                 case "terraincast": TerrainViewSystem.Casting = !off; break;
+                case "farmat": TerrainViewSystem.FarOff = off; break;
                 case "castall":
                     TerrainViewSystem.Casting = !off;
                     Shader.SetGlobalFloat("_StabbyCastProbe", off ? 15 : budgetCastProbe);
