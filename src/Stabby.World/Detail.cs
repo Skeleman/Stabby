@@ -398,15 +398,7 @@ namespace Stabby.World
         public static Cascades CascadeSplits(float nearM, float rangeM)
         {
             float ratio = Math.Max(rangeM / Math.Max(nearM, 1e-3f), 4f);
-            int count = Math.Min(Math.Max((int)Math.Ceiling(FMath.Log(ratio) / FMath.Log(4.0)), 2), 4);
-            double a = FMath.Pow(1.0 / ratio, 1.0 / count);
-            return new Cascades
-            {
-                Count = count,
-                Split1 = (float)FMath.Pow(a, count - 1),
-                Split2 = count > 2 ? (float)FMath.Pow(a, count - 2) : 0,
-                Split3 = count > 3 ? (float)a : 0,
-            };
+            return new Cascades { Count = 2, Split1 = (float)FMath.Pow(1.0 / ratio, 0.5) };
         }
 
         public static bool Holds(float value, float boundary, bool was) =>
