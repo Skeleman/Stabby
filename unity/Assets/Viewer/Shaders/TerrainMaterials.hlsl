@@ -7,6 +7,7 @@
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC, _StabbyCoatUV;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
+float4 _StabbyTmBand;
 TEXTURE2D(_StabbyCoat);
 SAMPLER(sampler_StabbyCoat);
 TEXTURE2D(_StabbyWaterLevel);
@@ -18,7 +19,8 @@ SAMPLER(sampler_StabbyTone);
 
 static float tmGrass;
 
-bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0; }
+static bool tmBand = true;
+bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0 && tmBand; }
 static float tmRough;
 static float tmCurv;
 static float tmRoof;
@@ -954,6 +956,15 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float3 dx = ddx(wp), dy = ddy(wp);
     float la = length(dx), lb = length(dy);
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
+    float bu = fp * OrgRefPx() * _StabbySurface.x;
+    tmBand = _StabbyTmBand.y <= 0 || (bu >= _StabbyTmBand.x && bu < _StabbyTmBand.y);
+    [branch] if (_StabbyTmBand.z > 0)
+    {
+        TmOut q;
+        q.albedo = bu < _StabbyTmBand.x ? float3(1, 0, 0) : bu < _StabbyTmBand.y ? float3(0, 1, 0) : float3(1, 1, 0);
+        q.grad = n;
+        return q;
+    }
     float period = max(_StabbyStrataPeriod, 1);
     float u0 = (wp.y + off) / period;
     float2 dux = float2(ddx(u0), 0), duy = float2(ddy(u0), 0);
@@ -993,7 +1004,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
     TmOut o;
     tmRough = LookRough();
-    [branch] if (_StabbyDetailOff > 0)
+    [branch] if (_StabbyDetailOff > 0 && tmBand)
     {
         float3 st = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), dux, duy).rgb;
         o.albedo = lerp(coatColor, st, m);
