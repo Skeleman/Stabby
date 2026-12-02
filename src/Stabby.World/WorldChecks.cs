@@ -829,6 +829,8 @@ namespace Stabby.World
                 spots.Add((placed[brook].Ax, placed[brook].Az));
                 if (!FineSeamsMatch(detail, grid, placed[brook], out string at)) { e.Add(at); return; }
             }
+            int open = Array.FindIndex(placed, x => x.Fine && !x.CaveCarve);
+            if (open >= 0 && !FineSeamsMatch(detail, grid, placed[open], out string seam)) { e.Add(seam); return; }
             var faults = new string[spots.Count * NearField.NodeLevels];
             Parallel.For(0, faults.Length, k => faults[k] = BoundsFault(spots[k / NearField.NodeLevels].Item1, spots[k / NearField.NodeLevels].Item2, k % NearField.NodeLevels));
             foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
@@ -924,43 +926,42 @@ namespace Stabby.World
         static bool FineSeamsMatch(TerrainDetail detail, EditGrid grid, FeatureEdit b, out string at)
         {
             at = null;
-            float s = NearField.NodeStep(0), size = NearField.NodeSize(0);
-            int n0x = (int)Math.Floor(b.MinX / size), n1x = (int)Math.Floor(b.MaxX / size), n0z = (int)Math.Floor(b.MinZ / size), n1z = (int)Math.Floor(b.MaxZ / size);
+            float s = NearField.NodeStep(0), size = NearField.NodeSize(0), tile = NearField.FineTileSize;
+            int per = NearField.FineTiles, tq = NearField.NodeQuads / per;
+            int t0x = (int)Math.Floor((b.MinX - s) / tile), t1x = (int)Math.Floor((b.MaxX + s) / tile), t0z = (int)Math.Floor((b.MinZ - s) / tile), t1z = (int)Math.Floor((b.MaxZ + s) / tile);
             var ids = new List<int>();
-            var fine = new HashSet<(int, int)>();
-            grid.Near((n0x - 1) * size, (n0z - 1) * size, (n1x + 2) * size, (n1z + 2) * size, ids);
-            foreach (int q in ids)
-            {
-                var c = grid.Edits[q];
-                if (!c.Fine) continue;
-                for (int iz = (int)Math.Floor(c.MinZ / size); iz <= (int)Math.Floor(c.MaxZ / size); iz++)
-                    for (int ix = (int)Math.Floor(c.MinX / size); ix <= (int)Math.Floor(c.MaxX / size); ix++)
-                        fine.Add((ix, iz));
-            }
+            var fine = new List<FeatureEdit>();
+            grid.Near(t0x * tile - 2 * size, t0z * tile - 2 * size, (t1x + 1) * tile + 2 * size, (t1z + 1) * tile + 2 * size, ids);
+            foreach (int q in ids) if (grid.Edits[q].Fine) fine.Add(grid.Edits[q]);
+            bool FineIn(float x0, float z0, float span) => fine.Exists(e => e.FineIn(x0, z0, x0 + span, z0 + span));
             var cols = new DetailColumns { Detail = detail, StepM = s };
-            var meshed = new Dictionary<(int, int), (NetsChunk, NetsBuffers, ColumnCache)>();
-            for (int fz = n0z; fz <= n1z; fz++)
-                for (int fx = n0x; fx <= n1x; fx++)
+            var meshed = new Dictionary<(int, int, bool), (NetsChunk, NetsBuffers, ColumnCache)>();
+            for (int tz = t0z; tz <= t1z; tz++)
+                for (int tx = t0x; tx <= t1x; tx++)
                 {
-                    var near = MeshedAt(grid, s, (fx - 1) * size, (fz - 1) * size, (fx + 2) * size, (fz + 2) * size, ids);
+                    if (!FineIn(tx * tile, tz * tile, tile)) continue;
+                    var near = MeshedAt(grid, s, tx * tile - size, tz * tile - size, (tx + 1) * tile + size, (tz + 1) * tile + size, ids);
                     for (int d = 0; d < 9; d++)
                     {
-                        int nx = fx + d % 3 - 1, nz = fz + d / 3 - 1;
-                        if (fine.Contains((nx, nz))) continue;
-                        if (!meshed.TryGetValue((nx, nz), out var m))
+                        int ntx = tx + d % 3 - 1, ntz = tz + d / 3 - 1, nx = (int)Math.Floor(ntx / (float)per), nz = (int)Math.Floor(ntz / (float)per);
+                        bool inFine = FineIn(nx * size, nz * size, size);
+                        if (inFine && FineIn(ntx * tile, ntz * tile, tile)) continue;
+                        var key = inFine ? (ntx, ntz, true) : (nx, nz, false);
+                        if (!meshed.TryGetValue(key, out var m))
                         {
-                            var list = MeshedAt(grid, s, nx * size, nz * size, (nx + 1) * size, (nz + 1) * size, ids);
-                            var c = new NetsChunk { X0 = nx * NearField.NodeQuads, Z0 = nz * NearField.NodeQuads, Cells = NearField.NodeQuads, StepM = s };
+                            int cells = inFine ? tq : NearField.NodeQuads;
+                            var c = new NetsChunk { X0 = key.Item1 * cells, Z0 = key.Item2 * cells, Cells = cells, StepM = s };
+                            var list = MeshedAt(grid, s, c.X0 * s, c.Z0 * s, (c.X0 + cells) * s, (c.Z0 + cells) * s, ids);
                             var f = new NetsBuffers();
                             var cc = ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7);
                             if (list.Count > 0) SurfaceNets.Edited(cc, list, c, ref f);
                             else SurfaceNets.Heightfield(cols, c, ref f);
                             m = (c, f, cc);
-                            meshed[(nx, nz)] = m;
+                            meshed[key] = m;
                         }
                         if (!StitchTargetsMatch(m.Item3, near, m.Item1, m.Item2))
                         {
-                            at = $"fine brook node {fx * size:F0},{fz * size:F0} cannot stitch to its level 0 neighbour {nx * size:F0},{nz * size:F0}";
+                            at = $"fine brook tile {tx * tile:F0},{tz * tile:F0} cannot stitch to its 1 m neighbour {(inFine ? "tile" : "node")} {m.Item1.X0 * s:F0},{m.Item1.Z0 * s:F0}";
                             return false;
                         }
                     }

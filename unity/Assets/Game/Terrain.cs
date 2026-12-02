@@ -386,9 +386,9 @@ namespace Stabby.Game
     {
         public Ground Ground;
         public int Ix, Iz, Level;
-        public bool Smooth, Fine;
+        public bool Smooth, Fine, Tile;
 
-        public int Cells => Fine ? 2 * TerrainTree.Quads : TerrainTree.Quads;
+        public int Cells => (Fine ? 2 : 1) * (Tile ? TerrainTree.Quads / NearField.FineTiles : TerrainTree.Quads);
         public float StepM => Fine ? TerrainTree.FineStep : TerrainTree.Step(Level);
         public NetsChunk Nets => new NetsChunk { X0 = Ix * Cells, Z0 = Iz * Cells, Cells = Cells, StepM = StepM };
         public int Window => Cells + 6;
@@ -404,6 +404,9 @@ namespace Stabby.Game
         public NativeArray<int> Ints;
         public NativeList<int> Slabs;
         public NativeArray<UnsafeList<int>> Rows;
+        public NativeList<TerrainVertex> TileVerts;
+        public NativeList<int> TileTris;
+        public NativeArray<float3> TileBounds;
 
         public static int MaxCells => 2 * TerrainTree.Quads;
 
@@ -420,6 +423,9 @@ namespace Stabby.Game
                 Ints = new NativeArray<int>(SurfaceNets.LayoutInts(nets), Allocator.Persistent),
                 Slabs = new NativeList<int>(w, Allocator.Persistent),
                 Rows = new NativeArray<UnsafeList<int>>(w, Allocator.Persistent),
+                TileVerts = new NativeList<TerrainVertex>(256, Allocator.Persistent),
+                TileTris = new NativeList<int>(1024, Allocator.Persistent),
+                TileBounds = new NativeArray<float3>(2, Allocator.Persistent),
             };
             for (int p = 0; p < w; p++) b.Rows[p] = new UnsafeList<int>(TerrainTree.Indices / w, Allocator.Persistent);
             return b;
@@ -447,9 +453,10 @@ namespace Stabby.Game
         }
 
         public long Bytes => Cells.Length * 4L + Floats.Length * 4L + Ints.Length * 4L + Slabs.Capacity * 4L + Rows.Length * (long)UnsafeUtility.SizeOf<UnsafeList<int>>()
-            + RowCapacity * 4L + Edits.Capacity * (long)UnsafeUtility.SizeOf<FeatureEdit>() + Light.Capacity * 8L;
+            + RowCapacity * 4L + Edits.Capacity * (long)UnsafeUtility.SizeOf<FeatureEdit>() + Light.Capacity * 8L
+            + TileVerts.Capacity * (long)UnsafeUtility.SizeOf<TerrainVertex>() + TileTris.Capacity * 4L + 24;
 
-        public int Allocs => 7 + Rows.Length;
+        public int Allocs => 10 + Rows.Length;
 
         public void Dispose()
         {
@@ -461,6 +468,39 @@ namespace Stabby.Game
             Floats.Dispose();
             Ints.Dispose();
             Slabs.Dispose();
+            TileVerts.Dispose();
+            TileTris.Dispose();
+            TileBounds.Dispose();
+        }
+    }
+
+    [BurstCompile]
+    struct TerrainAppendJob : IJob
+    {
+        public bool First;
+        [ReadOnly] public NativeList<TerrainVertex> From;
+        [ReadOnly] public NativeList<int> FromTris;
+        [ReadOnly] public NativeArray<float3> FromBounds;
+        public NativeList<TerrainVertex> Verts;
+        public NativeList<int> Tris;
+        public NativeArray<float3> Bounds;
+
+        public void Execute()
+        {
+            if (First)
+            {
+                Verts.Clear();
+                Tris.Clear();
+                Bounds[0] = float.MaxValue;
+                Bounds[1] = float.MinValue;
+            }
+            int c = Verts.Length, n = From.Length, size = UnsafeUtility.SizeOf<TerrainPacked>();
+            Verts.ResizeUninitialized(c + n);
+            int vs = UnsafeUtility.SizeOf<TerrainVertex>();
+            NativeArray<byte>.Copy(From.AsArray().Reinterpret<byte>(vs), 0, Verts.AsArray().Reinterpret<byte>(vs), c * size, n * size);
+            for (int t = 0; t < FromTris.Length; t++) Tris.Add(FromTris[t] + c);
+            Bounds[0] = math.min(Bounds[0], FromBounds[0]);
+            Bounds[1] = math.max(Bounds[1], FromBounds[1]);
         }
     }
 
@@ -653,6 +693,19 @@ namespace Stabby.Game
             return inside * math.smoothstep(0.5f, 3f, cover) * (1 - 0.85f * math.smoothstep(0.25f, 0.85f, lit + 0.25f * warm));
         }
 
+        static bool TilesFine(NativeList<FeatureEdit> fines, float ts, float x, float z)
+        {
+            int xa = (int)math.floor(x / ts - 1e-3f), xb = (int)math.floor(x / ts + 1e-3f), za = (int)math.floor(z / ts - 1e-3f), zb = (int)math.floor(z / ts + 1e-3f);
+            for (int tz = za; tz <= zb; tz++)
+                for (int tx = xa; tx <= xb; tx++)
+                {
+                    bool any = false;
+                    for (int q = 0; q < fines.Length && !any; q++) any = fines[q].FineIn(tx * ts, tz * ts, tx * ts + ts, tz * ts + ts);
+                    if (!any) return false;
+                }
+            return true;
+        }
+
         public void Execute()
         {
             ref var g = ref Chunk.Ground.Blob.Value;
@@ -694,7 +747,13 @@ namespace Stabby.Game
                 if (math.max(r.X0, r.X1) + pad > x0m && math.min(r.X0, r.X1) - pad < x1m && math.max(r.Z0, r.Z1) + pad > z0m && math.min(r.Z0, r.Z1) - pad < z1m) roads.Add(r);
             }
 
-            bool stitch = Chunk.Level < TerrainTree.Root;
+            bool stitch = Chunk.Tile ? Chunk.Fine : Chunk.Level < TerrainTree.Root;
+            int per = Chunk.Tile ? NearField.FineTiles : 1;
+            bool nx0 = Chunk.Ix % per == 0, nx1 = (Chunk.Ix + 1) % per == 0, nz0 = Chunk.Iz % per == 0, nz1 = (Chunk.Iz + 1) % per == 0;
+            float ts = NearField.FineTileSize;
+            var fines = new NativeList<FeatureEdit>(Allocator.Temp);
+            for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
+                if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
             var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
             var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             var nearLight = new NativeList<float2>(Allocator.Temp);
@@ -759,8 +818,8 @@ namespace Stabby.Game
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
                 bool edge = i == 0 || k == 0 || i == m || k == m;
                 if (!edge && !stitch) continue;
-                bool xe = i == 0 || i == m, ze = k == 0 || k == m;
-                int bits = !edge ? 0 : xe && ze ? 16 << ((i == m ? 1 : 0) + (k == m ? 2 : 0)) : i == 0 ? 1 : i == m ? 2 : k == 0 ? 4 : 8;
+                int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
+                int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
                 if (i == 0) p.Pos.x = x0m; else if (i == m) p.Pos.x = x1m;
                 if (k == 0) p.Pos.z = z0m; else if (k == m) p.Pos.z = z1m;
@@ -771,6 +830,7 @@ namespace Stabby.Game
                     float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                     p.StitchNormal = new half4(new float4(tn, 0));
                     p.Stitch = new float4(tp, bits);
+                    if (edge && Chunk.Fine && !TilesFine(fines, ts, p.Pos.x, p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
                 }
                 Verts[v] = p;
             }
@@ -1270,6 +1330,7 @@ namespace Stabby.Game
         TerrainTree tree;
         NativeHashMap<int, TerrainNode> nodes;
         NativeHashSet<int> split, drawn, drawNext, fine;
+        NativeHashSet<int2> fineTiles;
         NativeList<TerrainLeaf> leaves;
         NativeList<int> roots;
         NativeList<Entity> spare;
@@ -1598,6 +1659,7 @@ namespace Stabby.Game
             drawn = new NativeHashSet<int>(1024, Allocator.Persistent);
             drawNext = new NativeHashSet<int>(1024, Allocator.Persistent);
             fine = new NativeHashSet<int>(64, Allocator.Persistent);
+            fineTiles = new NativeHashSet<int2>(256, Allocator.Persistent);
             drawnSeen = new NativeHashSet<int>(1024, Allocator.Persistent);
             nodeWrites = new NativeList<TerrainWrite>(256, Allocator.Persistent);
             nodeEvicts = new NativeList<int>(64, Allocator.Persistent);
@@ -1634,19 +1696,31 @@ namespace Stabby.Game
         void FineNodes()
         {
             fine.Clear();
+            fineTiles.Clear();
             ref var edits = ref ground.Blob.Value.Edits;
-            float s0 = TerrainTree.Size(0);
+            float ts = NearField.FineTileSize, pad = 2 * NearField.NodeStep(0);
             for (int f = 0; f < edits.Length; f++)
             {
                 var e = edits[f];
                 if (!e.Fine) continue;
-                for (int iz = (int)math.floor(e.MinZ / s0); iz <= (int)math.floor(e.MaxZ / s0); iz++)
-                    for (int ix = (int)math.floor(e.MinX / s0); ix <= (int)math.floor(e.MaxX / s0); ix++)
+                for (int iz = (int)math.floor((e.MinZ - pad) / ts); iz <= (int)math.floor((e.MaxZ + pad) / ts); iz++)
+                    for (int ix = (int)math.floor((e.MinX - pad) / ts); ix <= (int)math.floor((e.MaxX + pad) / ts); ix++)
                     {
-                        int k = tree.At((ix + 0.5f) * s0, (iz + 0.5f) * s0, 0);
-                        if (k >= 0) fine.Add(k);
+                        if (!e.FineIn(ix * ts, iz * ts, ix * ts + ts, iz * ts + ts)) continue;
+                        int k = tree.At((ix + 0.5f) * ts, (iz + 0.5f) * ts, 0);
+                        if (k < 0) continue;
+                        fine.Add(k);
+                        fineTiles.Add(new int2(ix, iz));
                     }
             }
+        }
+
+        bool AllTilesFine(int2 c)
+        {
+            int t = NearField.FineTiles;
+            for (int q = 0; q < t * t; q++)
+                if (!fineTiles.Contains(new int2(c.x * t + q % t, c.y * t + q / t))) return false;
+            return true;
         }
 
         bool Fine(int key, int l) => l == 0 && fine.Contains(key);
@@ -1693,7 +1767,23 @@ namespace Stabby.Game
             b.TriCap = b.Tris.Capacity;
             b.BuildBytes = b.Build.Bytes;
             var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = Fine(key, l), Smooth = builtSmooth };
-            b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            if (chunk.Fine && !AllTilesFine(c))
+            {
+                int t = NearField.FineTiles;
+                JobHandle h = default;
+                for (int q = 0; q < t * t; q++)
+                {
+                    var tile = chunk;
+                    tile.Tile = true;
+                    tile.Ix = c.x * t + q % t;
+                    tile.Iz = c.y * t + q / t;
+                    tile.Fine = fineTiles.Contains(new int2(tile.Ix, tile.Iz));
+                    h = TerrainBuild.Schedule(tile, look, SlabRows, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
+                    h = new TerrainAppendJob { First = q == 0, From = b.Build.TileVerts, FromTris = b.Build.TileTris, FromBounds = b.Build.TileBounds, Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(h);
+                }
+                b.Handle = h;
+            }
+            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -2325,6 +2415,7 @@ namespace Stabby.Game
             if (drawn.IsCreated) drawn.Dispose();
             if (drawNext.IsCreated) drawNext.Dispose();
             if (fine.IsCreated) fine.Dispose();
+            if (fineTiles.IsCreated) fineTiles.Dispose();
             if (drawnSeen.IsCreated) drawnSeen.Dispose();
             if (nodeWrites.IsCreated) nodeWrites.Dispose();
             if (nodeEvicts.IsCreated) nodeEvicts.Dispose();

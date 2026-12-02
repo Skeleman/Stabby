@@ -73,6 +73,8 @@ namespace Stabby.World
 
         public static float NodeStep(int level) => 1 << level;
         public static float NodeSize(int level) => NodeQuads * NodeStep(level);
+        public const int FineTiles = 4;
+        public static float FineTileSize => NodeSize(0) / FineTiles;
 
         public static float PoolDrop(float drop, float depth) => Math.Min(drop, PoolDropPerDepth * depth);
 

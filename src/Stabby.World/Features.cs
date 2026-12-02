@@ -24,6 +24,14 @@ namespace Stabby.World
             return e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM;
         }
 
+        public bool FineIn(float x0, float z0, float x1, float z1)
+        {
+            if (!Fine) return false;
+            float s = NearField.NodeStep(0);
+            var e = AtStep(s);
+            return e.MaxX + s >= x0 && e.MinX - s <= x1 && e.MaxZ + s >= z0 && e.MinZ - s <= z1;
+        }
+
         public FeatureEdit AtStep(float stepM)
         {
             if (CaveCarve)
