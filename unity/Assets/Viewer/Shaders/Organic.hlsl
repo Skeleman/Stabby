@@ -7,30 +7,30 @@ static float3 orgO;
 
 float2 OrgOrigin(float3 cam) { return floor(cam.xz * (1.0 / 1024)) * 1024; }
 
-uint OrgHashU(uint3 p)
+uint OrgMixU(uint h)
 {
-    uint h = p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ p.z * 0xcb1ab31fu;
     h ^= h >> 15; h *= 0x2c1b3c6du;
     h ^= h >> 12; h *= 0x297a2d39u;
     h ^= h >> 15;
     return h;
 }
 
+uint OrgHashU(uint3 p) { return OrgMixU(p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ p.z * 0xcb1ab31fu); }
+
 float OrgHash(int3 p) { return OrgHashU((uint3)p) * (1.0 / 4294967296.0); }
 float OrgHash(int2 p) { return OrgHash(int3(p, 0)); }
 
-float2 OrgGrad(int2 p)
-{
-    uint h = OrgHashU(uint3((uint2)p, 0));
-    return float2(h & 0xffffu, h >> 16) * (2.0 / 65535) - 1;
-}
+float2 OrgGradH(uint h) { h = OrgMixU(h); return float2(h & 0xffffu, h >> 16) * (2.0 / 65535) - 1; }
+
+float2 OrgGrad(int2 p) { return OrgGradH((uint)p.x * 0x8da6b343u ^ (uint)p.y * 0xd8163841u); }
 
 float3 OrgNoise2(float2 p, int2 s)
 {
     float2 fl = floor(p), f = p - fl;
     int2 i = (int2)fl + s;
     float2 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
-    float2 ga = OrgGrad(i), gb = OrgGrad(i + int2(1, 0)), gc = OrgGrad(i + int2(0, 1)), gd = OrgGrad(i + int2(1, 1));
+    uint hx = (uint)i.x * 0x8da6b343u, hy = (uint)i.y * 0xd8163841u, hx1 = hx + 0x8da6b343u, hy1 = hy + 0xd8163841u;
+    float2 ga = OrgGradH(hx ^ hy), gb = OrgGradH(hx1 ^ hy), gc = OrgGradH(hx ^ hy1), gd = OrgGradH(hx1 ^ hy1);
     float a = dot(ga, f), b = dot(gb, f - float2(1, 0)), c = dot(gc, f - float2(0, 1)), d = dot(gd, f - 1);
     float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
     float2 g = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * float2(k1 + k4 * u.y, k2 + k4 * u.x);
@@ -44,8 +44,11 @@ float4 OrgNoise3(float3 p, int3 s)
     float3 fl = floor(p), f = p - fl;
     int3 i = (int3)fl + s;
     float3 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
-    float a = OrgHash(i), b = OrgHash(i + int3(1, 0, 0)), c = OrgHash(i + int3(0, 1, 0)), d = OrgHash(i + int3(1, 1, 0));
-    float e = OrgHash(i + int3(0, 0, 1)), g = OrgHash(i + int3(1, 0, 1)), h = OrgHash(i + int3(0, 1, 1)), k = OrgHash(i + int3(1, 1, 1));
+    uint hx = (uint)i.x * 0x8da6b343u, hy = (uint)i.y * 0xd8163841u, hz = (uint)i.z * 0xcb1ab31fu;
+    uint hx1 = hx + 0x8da6b343u, hy1 = hy + 0xd8163841u, hz1 = hz + 0xcb1ab31fu, h00 = hx ^ hy, h10 = hx1 ^ hy, h01 = hx ^ hy1, h11 = hx1 ^ hy1;
+    const float sc = 1.0 / 4294967296.0;
+    float a = OrgMixU(h00 ^ hz) * sc, b = OrgMixU(h10 ^ hz) * sc, c = OrgMixU(h01 ^ hz) * sc, d = OrgMixU(h11 ^ hz) * sc;
+    float e = OrgMixU(h00 ^ hz1) * sc, g = OrgMixU(h10 ^ hz1) * sc, h = OrgMixU(h01 ^ hz1) * sc, k = OrgMixU(h11 ^ hz1) * sc;
     float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
     float v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
     float3 gr = du * float3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
