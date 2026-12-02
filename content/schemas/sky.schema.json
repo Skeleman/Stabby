@@ -65,7 +65,9 @@
           "churn": { "type": "number", "minimum": 0, "maximum": 4 },
           "coverClear": { "type": "number", "minimum": 0, "maximum": 1 },
           "coverOvercast": { "type": "number", "minimum": 0, "maximum": 1 },
-          "fogBandM": { "type": "number", "minimum": 0, "maximum": 500 }
+          "fogBandM": { "type": "number", "minimum": 0, "maximum": 500 },
+          "veilScaleM": { "type": "number", "minimum": 0, "maximum": 200000 },
+          "veilFloor": { "type": "number", "minimum": 0, "maximum": 1 }
         }
       }
     },

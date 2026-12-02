@@ -36,6 +36,7 @@ namespace Stabby.Game
         static readonly int CloudShapeId = Shader.PropertyToID("_StabbyCloudShape"), CloudDriftId = Shader.PropertyToID("_StabbyCloudDrift"), TimePinId = Shader.PropertyToID("_StabbyTimePin");
         static readonly int CloudLightId = Shader.PropertyToID("_StabbyCloudLight"), CloudLightDirId = Shader.PropertyToID("_StabbyCloudLightDir");
         static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
+        static readonly int CirrusVeilId = Shader.PropertyToID("_StabbyCirrusVeil");
         static readonly Vector4[] sheetShape = new Vector4[2], sheetDrift = new Vector4[2];
 
         Task<SkyDef> load;
@@ -147,6 +148,8 @@ namespace Stabby.Game
                 sheetShape[k] = sh != null ? new Vector4(sh.HeightM, 1f / sh.ScaleM, math.sin(wind), math.cos(wind)) : Vector4.zero;
             }
             Shader.SetGlobalVectorArray(SheetShapeId, sheetShape);
+            var ci = sky.Layer(CloudDef.Cirrus);
+            Shader.SetGlobalVector(CirrusVeilId, ci != null && ci.VeilScaleM > 0 ? new Vector4(ci.ScaleM / ci.VeilScaleM, ci.VeilFloor, 0, 0) : new Vector4(1, 0, 0, 0));
             Shader.SetGlobalVector(CloudLightDirId, s.Moon ? new Vector4(s.MoonX, s.MoonY, s.MoonZ, 0) : new Vector4(s.SunX, s.SunY, s.SunZ, 0));
             Shown = s;
             ShownHour = s.Hour;

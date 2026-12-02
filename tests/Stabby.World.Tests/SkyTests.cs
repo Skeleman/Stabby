@@ -176,6 +176,8 @@ public class SkyTests
     [InlineData("\"clouds\": [" + Cirrus + ", \"density\": 1, \"heightM\": 9000}], " + GoodStops)]
     [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1, \"fogBandM\": 100}], " + GoodStops)]
     [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Stratus + ", \"fogBandM\": 900}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1, \"veilScaleM\": 40000}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cirrus + ", \"density\": 0.5, \"heightM\": 9000, \"veilScaleM\": 500}], " + GoodStops)]
     [InlineData("\"clouds\": [{\"kind\": \"nimbus\", \"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1, \"coverClear\": 0.2, \"coverOvercast\": 0.9}], " + GoodStops)]
     [InlineData("\"clouds\": {\"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1}, " + GoodStops)]
     [InlineData("\"noClouds\": 0, " + GoodStops)]
@@ -315,6 +317,7 @@ public class SkyTests
         Assert.Equal(cu.CoverClear, cu.Cover(w, 0), 5);
         var st = Sky.Layer(CloudDef.Stratus);
         Assert.InRange(st.FogBandM, 60, 150);
+        Assert.True(ci.VeilScaleM > ci.ScaleM && ci.VeilFloor > 0, "cirrus should cover the sky in broad veils wider than its strands");
         Assert.True(st.Cover(w, w.CoverMin) <= 0.05f && st.Cover(w, w.CoverMax) >= 0.5f, "stratus should be absent when clear and a deck when overcast");
         Assert.Equal(ci.CoverClear, ci.Cover(w, w.CoverMin), 5);
         Assert.Equal(ci.CoverOvercast, ci.Cover(w, w.CoverMax), 5);

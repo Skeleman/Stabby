@@ -4,7 +4,7 @@
 #include "Assets/Viewer/Shaders/Sky.hlsl"
 
 float4 _StabbyCloudShape, _StabbyWeather, _StabbyCloudDrift, _StabbyCloudLight, _StabbyCloudLightDir, _StabbyCloudMapAt;
-float4 _StabbyCloudCover, _StabbySheetCover, _StabbySheetShape[2], _StabbySheetDrift[2];
+float4 _StabbyCloudCover, _StabbySheetCover, _StabbySheetShape[2], _StabbySheetDrift[2], _StabbyCirrusVeil;
 float _StabbyCloudsOff;
 #ifndef STABBY_ORGANIC
 float4 _StabbyDetail;
@@ -345,7 +345,10 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
             float fine = lerp(0.36 + 0.5 * (fibF - 0.5), 0.36, CirrusSoft(unitPx / (15 * CirrusFine)));
             strands = lerp(strands, fine * (0.7 + 0.6 * fib), soft);
         }
-        dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * strands;
+        float mask = CloudBase(s * _StabbyCirrusVeil.x + float2(warp, -warp) * 0.3, 2);
+        float edge = lerp(0.68, 0.3, cover);
+        float thick = lerp(_StabbyCirrusVeil.y, 1, saturate((mask - edge) * 2.5)) * (0.75 + 0.5 * base);
+        dens = smoothstep(edge - 0.12, edge + 0.12, mask) * saturate(thick) * strands;
         float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
         alpha = dens * cd.y * fade;
         float phase = 0.45 + 1.2 * pow(saturate(mu), 8) + 0.3 * saturate(mu);
@@ -358,9 +361,12 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
 
 float3 StabbySkyAboveDeck(float3 d, float3 c, float2 px, float3 horizon, float toward)
 {
-    float4 sh = StabbySheet(0, d, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
-    c = c * sh.a + sh.rgb;
     float4 cl = StabbyClouds(d, px, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
+    [branch] if (cl.a > 0.02)
+    {
+        float4 sh = StabbySheet(0, d, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
+        c = lerp(c, c * sh.a + sh.rgb, cl.a);
+    }
     return c * cl.a + cl.rgb;
 }
 
