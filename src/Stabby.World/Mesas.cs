@@ -16,10 +16,10 @@ namespace Stabby.World
         public static readonly string[] Biomes = { "desert", "cold-desert", "steppe", "shrubland" };
         public const float SpacingM = 640f, GroupGapM = 1500f, AridRainMm = 700f, AridMinTempC = 0f, TrySpread = 0.5f, SmallScale = 0.6f;
         public const int MaxGroups = 6, AnchorSteps = 4, Tries = 6, Lobes = 3, MaxButtes = 3;
-        public const float MinHalfM = 95f, MaxHalfM = 190f, MinAcrossM = 150f, MaxAcrossM = 600f, MinRiseM = 75f, MaxRiseM = 130f, ReliefShare = 1.2f, HeadroomShare = 0.5f;
+        public const float MinHalfM = 95f, MaxHalfM = 190f, MinAcrossM = 150f, MaxAcrossM = 600f, MinRiseM = 75f, MaxRiseM = 130f, ReliefShare = 1.2f, BlockReliefShare = 2f, HeadroomShare = 0.5f;
         public const float CapShare = 0.45f, CliffGrade = 4.5f, TalusSpread = 2.3f, OutlineNoise = 0.18f, NotchM = 7f, TopNoiseM = 1.2f, MaxTilt = 0.008f;
         public const float ButteMinHalfM = 26f, ButteMaxHalfM = 42f, ButteCapShare = 0.6f, ButteTalusSpread = 1.6f, ButteMinGapM = 50f, ButteMaxGapM = 200f, ButteSlack = 5f;
-        public const float CoastPadM = 100f, FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, GullyShare = 0.12f, SampleM = 20f, PedimentShare = 0.6f, PedimentFlat = 0.8f;
+        public const float CoastPadM = 100f, FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, GullyShare = 0.12f, SampleM = 20f, ReliefM = 45f, PedimentShare = 0.6f, PedimentFlat = 0.8f;
         public const float LipChance = 0.8f, LipMinR = 16f, LipMaxR = 22f, LipMinLength = 30f, LipMaxLength = 60f, LipMinT = 4f, LipMaxT = 8f, LipMinDrop = 25f, LipFlatM = 4f, LipRimM = 2f, LipStepM = 2f;
 
         public static void Lip(GeneratedWorld w, TerrainDetail detail, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
@@ -255,7 +255,8 @@ namespace Stabby.World
                     if (dx * dx + dy * dy <= coast * coast && sea[(cy + dy) * n + cx + dx]) return false;
             int rr = (int)Math.Ceiling(reach / cm), inner = (int)Math.Ceiling(1.2f * b.Half / cm);
             step = Math.Max(1, (int)Math.Round(SampleM / cm));
-            float lo = float.MaxValue, hi = float.MinValue;
+            int blk = Math.Max(1, (int)Math.Round(ReliefM / cm)), off = blk / 2 * (n + 1);
+            float lo = float.MaxValue, hi = float.MinValue, peak = float.MinValue;
             double sum = 0;
             int count = 0;
             for (int dy = -rr; dy <= rr; dy += step)
@@ -267,12 +268,16 @@ namespace Stabby.World
                     if (s.Beach[i] > 0f && s.Coast[i] * cm < c.BeachMeters) return false;
                     if (s.Landmark[i] || s.Plateau[i] > 0f || s.Cliff[i] > 0f || s.Valley[i] > ValleyMax) return false;
                     if (d2 > inner * inner) continue;
-                    lo = Math.Min(lo, h[i]); hi = Math.Max(hi, h[i]);
+                    float mean = 0f;
+                    for (int by = 0; by < blk; by++)
+                        for (int bx = 0; bx < blk; bx++) mean += h[i - off + by * n + bx];
+                    mean /= blk * blk;
+                    lo = Math.Min(lo, mean); hi = Math.Max(hi, mean); peak = Math.Max(peak, h[i]);
                     sum += h[i]; count++;
                 }
-            if (count == 0 || hi - lo > ReliefShare * rise) return false;
+            if (count == 0 || hi - lo > (blk > 1 ? BlockReliefShare : ReliefShare) * rise) return false;
             b.Base = (float)(sum / count);
-            b.Hi = hi;
+            b.Hi = peak;
             return true;
         }
 

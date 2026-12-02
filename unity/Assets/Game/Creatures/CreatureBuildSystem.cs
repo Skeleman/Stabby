@@ -32,6 +32,7 @@ namespace Stabby.Game
             public int[] First;
             public MeshPack Pack;
             public BlobAssetReference<CreatureRig>[] Rigs;
+            public int Segments, Parts;
 
             public void Dispose()
             {
@@ -638,6 +639,12 @@ namespace Stabby.Game
             var k = new Kit { Lib = ContentFiles.Creatures(defs) };
             k.First = new int[k.Lib.Bodies.Count];
             k.Rigs = new BlobAssetReference<CreatureRig>[k.Lib.Bodies.Count];
+            for (int b = 0; b < k.Lib.Bodies.Count; b++)
+            {
+                var body = CreatureBody.Assemble(k.Lib.Bodies[b], k.Lib, 0);
+                k.Segments = Math.Max(k.Segments, body.Segments.Count);
+                k.Parts = Math.Max(k.Parts, body.Parts.Count);
+            }
             var verts = new List<float>();
             var index = new List<ushort>();
             for (int b = 0; b < k.Lib.Bodies.Count; b++)
@@ -814,7 +821,7 @@ namespace Stabby.Game
         {
             int n = meshIds.Length;
             prefabs = new Entity[n];
-            EntityManager.SetComponentData(tally, new CreatureTally { Instanced = instanced, Groups = 2 * n });
+            EntityManager.SetComponentData(tally, new CreatureTally { Instanced = instanced, Groups = 2 * n, Segments = kit.Segments, Parts = kit.Parts });
             if (instanced) return;
             var template = EntityManager.CreateEntity();
             RenderMeshUtility.AddComponents(template, EntityManager, new RenderMeshDescription(ShadowCastingMode.On, true, MotionVectorGenerationMode.ForceNoMotion, 0), new MaterialMeshInfo(materialId, meshIds[0]));

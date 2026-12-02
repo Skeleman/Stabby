@@ -45,6 +45,21 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void RigsFitAnimationScratchCaps()
+    {
+        foreach (var def in Lib.Bodies)
+        {
+            var body = CreatureBody.Assemble(def, Lib, 1);
+            Assert.True(body.Segments.Count <= CreatureBody.SegmentCap && body.Parts.Count <= CreatureBody.PartCap, $"{def.Id}: {body.Segments.Count} segments, {body.Parts.Count} parts");
+        }
+        var big = ContentLoader.LoadCreatures(Root, BiomeIds);
+        var deer = big.Body("deer")!;
+        var roots = deer.Slots.Where(s => s.Parent == null).ToList();
+        while (CreatureBody.Assemble(deer, big, 1).Parts.Count <= CreatureBody.PartCap) deer.Slots.AddRange(roots);
+        Assert.Contains(CreatureLibrary.Validate(big, BiomeIds), e => e.StartsWith("deer: rig has", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void DeerLoadsFromSharedParts()
     {
         var deer = Lib.Body("deer");

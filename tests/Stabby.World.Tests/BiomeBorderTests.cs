@@ -77,7 +77,7 @@ public class BiomeBorderTests
     [Fact]
     public void ColourCoatAndPlacementAgree()
     {
-        var w = TestWorlds.Default.W;
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
         var surface = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)).Surface;
         var coat = surface.CoatWeights(w);
         int n = w.Config.Size, kinds = w.BiomeIds.Length, checkedQuads = 0;

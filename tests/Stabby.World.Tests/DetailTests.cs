@@ -184,7 +184,7 @@ public class DetailTests
     [Fact]
     public void ShadowMapTexelGrowsPerCascadeAndShrinksWithResolution()
     {
-        var c = Detail.CascadeSplits(10f, 400f);
+        var c = new Detail.Cascades { Count = 3, Split1 = 0.0855f, Split2 = 0.2924f };
         var m = Detail.ShadowMap.Build(c, 400f, 1024, Detail.ReferencePixelsPerMetre, 16f / 9f, 1f);
         Assert.Equal(c.Count, m.Count);
         Assert.True(m.Texel0 > 0 && m.Texel0 < m.Texel1 && m.Texel1 < m.Texel2);
@@ -257,22 +257,17 @@ public class DetailTests
     }
 
     [Theory]
-    [InlineData(40f, 120f, 2)]
-    [InlineData(10f, 400f, 3)]
-    [InlineData(2f, 1000f, 4)]
-    [InlineData(500f, 400f, 2)]
-    public void CascadeSplitsAreGeometricFromNearToRange(float near, float range, int count)
+    [InlineData(40f, 120f)]
+    [InlineData(10f, 400f)]
+    [InlineData(2f, 1000f)]
+    [InlineData(500f, 400f)]
+    public void CascadeSplitsAreTwoWithGeometricMidSplit(float near, float range)
     {
         var c = Detail.CascadeSplits(near, range);
-        Assert.Equal(count, c.Count);
-        float[] s = { c.Split1, c.Split2, c.Split3 };
-        for (int i = 0; i < count - 1; i++)
-        {
-            Assert.True(s[i] > 0f && s[i] < 1f);
-            if (i > 0) Assert.True(s[i] > s[i - 1]);
-        }
-        for (int i = count - 1; i < 3; i++) Assert.Equal(0f, s[i]);
-        if (count > 2) Assert.Equal(c.Split2 / c.Split1, c.Split3 > 0 ? c.Split3 / c.Split2 : 1f / c.Split2, 3);
+        Assert.Equal(2, c.Count);
+        Assert.Equal(1f / System.Math.Sqrt(System.Math.Max(range / near, 4f)), c.Split1, 5);
+        Assert.Equal(0f, c.Split2);
+        Assert.Equal(0f, c.Split3);
     }
 
     [Fact]
@@ -332,6 +327,6 @@ public class DetailTests
         creatures.AddShadows(ref wide, 2f * ppm, 1f);
         Assert.Equal(2f * span.Range, wide.Range, 1);
         var c = Detail.CascadeSplits(span.Near, Detail.SnapRange(span.Range, 0));
-        Assert.InRange(c.Count, 2, 4);
+        Assert.Equal(2, c.Count);
     }
 }

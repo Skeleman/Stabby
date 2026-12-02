@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Unity.Entities;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -7,8 +9,18 @@ namespace Stabby.Game
     {
         const int Size = 1024;
         const float NearM = 4000f;
+        const int Tiles = 32;
+        const float ClutterM = 60f;
         static readonly int MapId = Shader.PropertyToID("_StabbyCloudMap"), AtId = Shader.PropertyToID("_StabbyCloudMapAt"), SizeId = Shader.PropertyToID("_StabbyCloudMapSize");
-        static readonly int OffId = Shader.PropertyToID("_StabbyCloudsOff"), WeatherId = Shader.PropertyToID("_StabbyWeather");
+        static readonly int OffId = Shader.PropertyToID("_StabbyCloudsOff"), CoverId = Shader.PropertyToID("_StabbyCloudCover"), SheetCoverId = Shader.PropertyToID("_StabbySheetCover");
+        static readonly int DeckOnId = Shader.PropertyToID("_StabbyDeckOn");
+        public static bool DeckFogOff;
+        static readonly int SheetShapeId = Shader.PropertyToID("_StabbySheetShape"), SheetDriftId = Shader.PropertyToID("_StabbySheetDrift");
+        static readonly List<Vector4> sheetRead = new();
+        static readonly Plane[] planes = new Plane[6];
+        static readonly float[] tileTop = new float[Tiles * Tiles];
+        static BlobAssetReference<GroundData> groundBlob;
+        static float tileM;
         static RenderTexture map;
         static Material material;
         static CommandBuffer cmd;
@@ -29,6 +41,7 @@ namespace Stabby.Game
         {
             RenderPipelineManager.beginCameraRendering -= Draw;
             Shader.SetGlobalVector(AtId, Vector4.zero);
+            Shader.SetGlobalFloat(DeckOnId, 0);
             cmd?.Release();
             cmd = null;
             if (map != null) { map.Release(); Object.DestroyImmediate(map); }
@@ -37,11 +50,48 @@ namespace Stabby.Game
             material = null;
         }
 
+        public static void SetGround(Ground g)
+        {
+            if (groundBlob == g.Blob || !g.Blob.IsCreated) return;
+            groundBlob = g.Blob;
+            tileM = g.Top / Tiles;
+            for (int k = 0; k < Tiles; k++)
+                for (int i = 0; i < Tiles; i++)
+                {
+                    g.Range(i * tileM, k * tileM, (i + 1) * tileM, (k + 1) * tileM, out _, out float hi);
+                    tileTop[k * Tiles + i] = hi + ClutterM;
+                }
+        }
+
+        static bool DeckShows(Camera cam, Vector3 p)
+        {
+            if (Shader.GetGlobalVector(SheetCoverId).z <= 0) return false;
+            Shader.GetGlobalVectorArray(SheetShapeId, sheetRead);
+            float deckY = sheetRead.Count > 1 ? sheetRead[1].x : 0;
+            Shader.GetGlobalVectorArray(SheetDriftId, sheetRead);
+            float band = sheetRead.Count > 1 ? sheetRead[1].z : 0;
+            if (deckY <= 0 || band <= 0) return false;
+            if (p.y > deckY - 1.5f * band || tileM <= 0) return true;
+            float floor = deckY - 2.5f * band;
+            GeometryUtility.CalculateFrustumPlanes(cam, planes);
+            for (int t = 0; t < tileTop.Length; t++)
+            {
+                if (tileTop[t] <= floor) continue;
+                var b = new Bounds();
+                b.SetMinMax(new Vector3(t % Tiles * tileM, floor, t / Tiles * tileM), new Vector3((t % Tiles + 1) * tileM, tileTop[t], (t / Tiles + 1) * tileM));
+                if (GeometryUtility.TestPlanesAABB(planes, b)) return true;
+            }
+            return false;
+        }
+
         static void Draw(ScriptableRenderContext context, Camera cam)
         {
+            Shader.SetGlobalFloat(DeckOnId, 0);
             if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
-            if (Shader.GetGlobalFloat(OffId) > 0 || Shader.GetGlobalVector(WeatherId).x <= 0) return;
+            if (Shader.GetGlobalFloat(OffId) > 0) return;
             var p = cam.transform.position;
+            if (!DeckFogOff && DeckShows(cam, p)) Shader.SetGlobalFloat(DeckOnId, 1);
+            if (Shader.GetGlobalVector(CoverId).x <= 0) return;
             cmd.Clear();
             cmd.SetGlobalVector(AtId, new Vector4(p.x, p.z, NearM, 1));
             cmd.SetGlobalVector(SizeId, new Vector4(Size, Size, 1f / Size, 1f / Size));

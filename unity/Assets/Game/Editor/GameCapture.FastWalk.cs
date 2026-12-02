@@ -31,6 +31,9 @@ namespace Stabby.Game.Editor
             row[at] = ObjectViewSystem.LastMs;
             row[at + 1] = Mathf.Max(0, ObjectViewSystem.LiveEntities - lastLive);
             row[at + 2] = Mathf.Max(0, ObjectViewSystem.PartsHeld - lastParts);
+            row[at + 3] = ObjectViewSystem.LastDespawnMs;
+            row[at + 4] = ObjectViewSystem.LastSpawnMs;
+            row[at + 5] = ObjectViewSystem.LastDespawned;
             lastLive = ObjectViewSystem.LiveEntities;
             lastParts = ObjectViewSystem.PartsHeld;
         }
@@ -111,7 +114,7 @@ namespace Stabby.Game.Editor
                         if (profile && frames.Count % 1000 == 0) WalkProfile(frames.Count / 1000);
                         if (!first)
                         {
-                            var row = new float[WalkParts.Length + 9];
+                            var row = new float[WalkParts.Length + 12];
                             int runs = System.GC.CollectionCount(0);
                             row[WalkParts.Length + 3] = runs - gcRuns;
                             row[WalkParts.Length + 4] = allocRec.LastValue / 1024f;
@@ -161,7 +164,7 @@ namespace Stabby.Game.Editor
                 while (settled < 3 && Time.realtimeSinceStartup - t0 < 120f)
                 {
                     yield return null;
-                    var row = new float[WalkParts.Length + 9];
+                    var row = new float[WalkParts.Length + 12];
                     int runs = System.GC.CollectionCount(0);
                     row[WalkParts.Length + 3] = runs - fillRuns;
                     row[WalkParts.Length + 4] = allocRec.LastValue / 1024f;
@@ -188,7 +191,7 @@ namespace Stabby.Game.Editor
                 for (int k = 0; k < 600; k++)
                 {
                     yield return null;
-                    var row = new float[WalkParts.Length + 9];
+                    var row = new float[WalkParts.Length + 12];
                     int runs = System.GC.CollectionCount(0);
                     row[WalkParts.Length + 3] = runs - stillRuns;
                     row[WalkParts.Length + 4] = allocRec.LastValue / 1024f;
@@ -209,6 +212,30 @@ namespace Stabby.Game.Editor
                 var mem = new MemoryCounters { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryCounters>() };
                 GetProcessMemoryInfo(GetCurrentProcess(), ref mem, mem.Size);
                 lines.Add($"memory: process peak working set {(ulong)mem.PeakWorkingSetSize / 1e9:F2} GB, now {(ulong)mem.WorkingSetSize / 1e9:F2} GB, peak commit {(ulong)mem.PeakPagefileUsage / 1e9:F2} GB; Unity reserved {UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1e9:F2} GB, allocated {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1e9:F2} GB, {GfxMemory.Report(gfx.Snap())}");
+                int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_WALK_SOAK"), out int soakS);
+                if (soakS > 0)
+                {
+                    float soakL = NormalWalkM + FastWalkM, soakAlong = 0, soakT0 = Time.realtimeSinceStartup, nextSample = 0;
+                    int leg = 0;
+                    while (Time.realtimeSinceStartup - soakT0 < soakS)
+                    {
+                        float t = Time.realtimeSinceStartup - soakT0;
+                        if (t >= nextSample) { lines.Add(SoakSample(server, view, t, gfx)); nextSample += 30f; }
+                        soakAlong += FastWalkMps * Mathf.Min(Time.deltaTime, 0.1f);
+                        if (soakAlong >= soakL) { soakAlong = 0; leg++; }
+                        var sd = leg % 2 == 0 ? d : -d;
+                        var at = (leg % 2 == 0 ? start : end) + sd * soakAlong;
+                        PlaceServerPlayers(server, at);
+                        var foot = new Vector3(at.x, GroundHeight(at.x, at.y), at.y);
+                        var fwd = new Vector3(sd.x, 0, sd.y);
+                        var eye = foot - fwd * 6f + Vector3.up * 3f;
+                        eye.y = Mathf.Max(eye.y, GroundHeight(eye.x, eye.z) + 1.5f);
+                        cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(foot + fwd * 20f + Vector3.up * 1.2f - eye));
+                        yield return null;
+                    }
+                    for (var s = Settle(240); s.MoveNext();) yield return null;
+                    lines.Add(SoakSample(server, view, Time.realtimeSinceStartup - soakT0, gfx) + " (settled)");
+                }
             }
             finally
             {
@@ -221,6 +248,15 @@ namespace Stabby.Game.Editor
                 gfx.Dispose();
             }
             GameStatus.Lines["~walk"] = string.Join("\n", lines);
+        }
+
+        static string SoakSample(Unity.Entities.World server, Unity.Entities.World view, float t, GfxMemory gfx)
+        {
+            var mem = new MemoryCounters { Size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryCounters>() };
+            GetProcessMemoryInfo(GetCurrentProcess(), ref mem, mem.Size);
+            using var vq = view.EntityManager.CreateEntityQuery(typeof(CreatureRoot));
+            using var sq = server.EntityManager.CreateEntityQuery(typeof(CreatureRoot));
+            return $"soak {t:F0} s: working set {(ulong)mem.WorkingSetSize / 1e9:F2} GB, Unity allocated {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1e9:F3} GB, reserved {UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1e9:F3} GB, mono {System.GC.GetTotalMemory(false) / 1e6:F0} MB, {GfxMemory.Report(gfx.Snap())}; {ObjectViewSystem.LiveEntities} object entities, {ObjectViewSystem.ChunksHeld} object chunks, {view.EntityManager.UniversalQuery.CalculateEntityCount()} view-world entities, {vq.CalculateEntityCount()} view creatures, {sq.CalculateEntityCount()} server creatures, {server.EntityManager.UniversalQuery.CalculateEntityCount()} server entities";
         }
 
         static (long bytes, long native, int chunks, int allocs, int made, int destroyed) Churn() =>
@@ -369,7 +405,7 @@ namespace Stabby.Game.Editor
             var viewShare = frames.Sum(f => f[oc]) / System.Math.Max(0.001f, frames.Sum(f => f[1]));
             var worstView = frames.Select((f, i) => (f, i)).OrderByDescending(x => x.f[1]).Take(8).Count(x => x.f[4] >= 0.5f);
             return $"walk {label} {speed:F0} m/s over {length:F0} m, {frames.Count} frames: {over} of {frames.Count} main-thread frames over 33 ms ({(frames.Count > 0 ? over * 100f / frames.Count : 0):F2}%; {overDt} by dt, {(frames.Count > 0 ? overDt * 100f / frames.Count : 0):F2}%), {streaming} with streaming systems over 33 ms; {collections} GC frames ({slowCollections} over 15 ms, {slowOthers} non-GC over 15 ms), {GcStats(frames.Select(f => f[gcAt + 1]), frames.Select(f => f[gcAt + 2]))}\n  " +
-                   string.Join("\n  ", parts) + $"\n  object view update: {Col(oc, "ms")}, {Col(oc + 1, "entities added")}, {Col(oc + 2, "parts added")}, {withObjects} frames adding, {viewShare * 100:F1}% of main thread, in {worstView} of the 8 worst frames" + "\n  worst: " + string.Join("; ", worst);
+                   string.Join("\n  ", parts) + $"\n  object view update: {Col(oc, "ms")}, {Col(oc + 1, "entities added")}, {Col(oc + 2, "parts added")}, {withObjects} frames adding, {viewShare * 100:F1}% of main thread, in {worstView} of the 8 worst frames; {Col(oc + 3, "despawn ms")}, {Col(oc + 4, "spawn ms")}, {Col(oc + 5, "entities removed")}" + "\n  worst: " + string.Join("; ", worst);
         }
     }
 }

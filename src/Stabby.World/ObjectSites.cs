@@ -160,6 +160,37 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
+        ObjectInstance[][] discoveryBins;
+
+        bool OnDiscovery(ObjectInstance o)
+        {
+            if (siteBox[o.Def] == null) return false;
+            float span = WorldChunks.Size * cm;
+            var bins = Volatile.Read(ref discoveryBins);
+            if (bins == null)
+            {
+                var lists = new List<ObjectInstance>[across * across];
+                foreach (var s in Discoveries())
+                {
+                    int c = Math.Min(across - 1, (int)(s.Z / span)) * across + Math.Min(across - 1, (int)(s.X / span));
+                    (lists[c] = lists[c] ?? new List<ObjectInstance>()).Add(s);
+                }
+                bins = new ObjectInstance[across * across][];
+                for (int c = 0; c < bins.Length; c++) bins[c] = lists[c]?.ToArray();
+                Volatile.Write(ref discoveryBins, bins);
+            }
+            int reach = (int)Math.Ceiling(2 * siteReach / span), cx = (int)(o.X / span), cz = (int)(o.Z / span);
+            for (int z = Math.Max(0, cz - reach); z <= Math.Min(across - 1, cz + reach); z++)
+                for (int x = Math.Max(0, cx - reach); x <= Math.Min(across - 1, cx + reach); x++)
+                {
+                    var bin = bins[z * across + x];
+                    if (bin == null) continue;
+                    foreach (var s in bin)
+                        if (Math.Min(SiteGap(o, s.X, s.Z), SiteGap(s, o.X, o.Z)) < SiteRadius(s)) return true;
+                }
+            return false;
+        }
+
         readonly object footLock = new object();
         float[][] siteFeet;
 

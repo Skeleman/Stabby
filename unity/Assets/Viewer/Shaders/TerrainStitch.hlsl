@@ -12,6 +12,14 @@ UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 #define _StitchMask UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _StitchMask)
 #endif
 
+float3 StitchOct(float2 e)
+{
+    float3 n = float3(e, 1 - abs(e.x) - abs(e.y));
+    float k = saturate(-n.z);
+    n.xy += n.xy >= 0 ? -k : k;
+    return normalize(n);
+}
+
 float StitchT(float3 positionOS, float4 stitch)
 {
     float4 sm = _StitchMask;

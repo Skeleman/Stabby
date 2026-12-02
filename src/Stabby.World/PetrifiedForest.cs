@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float PetrifiedU = 1 / 20f;
 
-        static readonly float[] PetrifiedSeats = { 0, 0, 0.2f, 0, -0.2f, 0, 0, 0.2f, 0, -0.2f, 0.14f, 0.14f, -0.14f, 0.14f, 0.14f, -0.14f, -0.14f, -0.14f, 0.36f, 0, -0.36f, 0, 0, 0.36f, 0, -0.36f };
+        static readonly float[] PetrifiedSeats = { 0, 0, 0.2f, 0, -0.2f, 0, 0, 0.2f, 0, -0.2f, 0.14f, 0.14f, -0.14f, 0.14f, 0.14f, -0.14f, -0.14f, -0.14f };
 
         static void PetrifiedForest(StructureLayout l, ulong key, in Frame root)
         {

@@ -140,6 +140,8 @@ namespace Stabby.World
                 end = k;
             }
             if (at[end] < MinLen || deepest < MinDepth) return false;
+            float mx = xs[0] - xs[1], mz = zs[0] - zs[1], ml = (float)Math.Sqrt(mx * mx + mz * mz);
+            if (!(ml > 1e-4f) || !Open(detail, xs[0], zs[0], mx / ml, mz / ml, cm)) return false;
             int dry = (int)Math.Ceiling(DryM / cm), n = w.Config.Size;
             for (int k = 0; k <= end; k++)
             {

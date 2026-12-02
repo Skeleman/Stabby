@@ -28,7 +28,12 @@ public class SkyTests
         Same(orbit, data.RootElement.GetProperty("moon"));
         var stop = top.GetProperty("properties").GetProperty("stops").GetProperty("items");
         foreach (var s in data.RootElement.GetProperty("stops").EnumerateArray()) Same(stop, s);
-        Same(top.GetProperty("properties").GetProperty("clouds"), data.RootElement.GetProperty("clouds"));
+        var layer = top.GetProperty("properties").GetProperty("clouds").GetProperty("items");
+        foreach (var c in data.RootElement.GetProperty("clouds").EnumerateArray()) Same(layer, c);
+        Assert.Equal(data.RootElement.GetProperty("clouds").GetArrayLength(), Sky.Clouds.Count);
+        Assert.NotNull(Sky.Cumulus);
+        Assert.NotNull(Sky.Layer(CloudDef.Cirrus));
+        Assert.NotNull(Sky.Layer(CloudDef.Stratus));
         var weather = data.RootElement.GetProperty("weather");
         Assert.Equal(weather.GetProperty("overcastSun").GetSingle(), Sky.Weather.OvercastSun);
         Same(top.GetProperty("properties").GetProperty("weather"), weather);
@@ -164,8 +169,17 @@ public class SkyTests
     [InlineData("\"stops\": [{\"sunHeight\": 0.5, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 1}, {\"sunHeight\": 0.6, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 0}]")]
     [InlineData("\"stops\": [{\"sunHeight\": 0.5, \"sky\": [1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 1}, {\"sunHeight\": -0.6, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 0}]")]
     [InlineData("\"stops\": [{\"sunHeight\": 0.5, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 1}, {\"sunHeight\": -0.6, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 1}]")]
-    [InlineData("\"clouds\": {\"density\": 9, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1}, " + GoodStops)]
-    [InlineData("\"clouds\": {\"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5}, " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 9}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cirrus + ", \"density\": 1, \"heightM\": 2000}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cumulus + ", \"density\": 1}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + HighStratus + "}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cirrus + ", \"density\": 1, \"heightM\": 9000}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1, \"fogBandM\": 100}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Stratus + ", \"fogBandM\": 900}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1, \"veilScaleM\": 40000}], " + GoodStops)]
+    [InlineData("\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cirrus + ", \"density\": 0.5, \"heightM\": 9000, \"veilScaleM\": 500}], " + GoodStops)]
+    [InlineData("\"clouds\": [{\"kind\": \"nimbus\", \"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1, \"coverClear\": 0.2, \"coverOvercast\": 0.9}], " + GoodStops)]
+    [InlineData("\"clouds\": {\"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1}, " + GoodStops)]
     [InlineData("\"noClouds\": 0, " + GoodStops)]
     [InlineData("\"weather\": {\"spellS\": 900, \"coverMin\": 0.9, \"coverMax\": 0.2, \"wetFrom\": 0.6, \"snowBelowC\": 0.5, \"sleetBandC\": 1.5, \"minPx\": 1.5, \"overcastSun\": 0.3, \"overcastSky\": 0.65, " + GoodLooks + "}, " + GoodStops)]
     [InlineData("\"weather\": {\"spellS\": 900, \"coverMin\": 0.2, \"coverMax\": 0.9, \"wetFrom\": 0.6, \"snowBelowC\": 0.5, \"sleetBandC\": 1.5, " + GoodLooks + "}, " + GoodStops)]
@@ -177,7 +191,7 @@ public class SkyTests
         stops = stops.Replace("\"noWeather\": 0, ", "");
         if (!stops.Contains("\"clouds\"") && !stops.Contains("\"noClouds\"")) stops = GoodClouds + stops;
         stops = stops.Replace("\"noClouds\": 0, ", "");
-        var json = "{\"schemaVersion\": 1, \"dayLengthS\": 600, \"startHour\": 9, " +
+        var json = "{\"schemaVersion\": 2, \"dayLengthS\": 600, \"startHour\": 9, " +
             "\"sun\": {\"noonElevationDeg\": 38, \"noonAzimuthDeg\": 320, \"hourOffset\": 0}, " +
             "\"moon\": {\"noonElevationDeg\": 50, \"noonAzimuthDeg\": 20, \"hourOffset\": 12}, " +
             "\"moonColor\": [0.6, 0.7, 1], \"moonIntensity\": 0.2, \"moonSwitchHeight\": -0.06, \"moonFadeHeight\": 0.1, " +
@@ -186,7 +200,11 @@ public class SkyTests
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseSky(json, "sky.json"));
     }
 
-    const string GoodClouds = "\"clouds\": {\"density\": 1, \"heightM\": 1800, \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1}, ";
+    const string Cumulus = "{\"kind\": \"cumulus\", \"thicknessM\": 700, \"scaleM\": 3000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 1, \"coverClear\": 0.2, \"coverOvercast\": 0.9, \"heightM\": 1800";
+    const string Cirrus = "{\"kind\": \"cirrus\", \"thicknessM\": 300, \"scaleM\": 9000, \"windDirDeg\": 270, \"windSpeedMs\": 20, \"churn\": 0.5, \"coverClear\": 0.6, \"coverOvercast\": 0.2";
+    const string HighStratus = "{\"kind\": \"stratus\", \"density\": 1, \"heightM\": 3500, \"thicknessM\": 400, \"scaleM\": 5000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 0.4, \"coverClear\": 0, \"coverOvercast\": 0.9";
+    const string Stratus = "{\"kind\": \"stratus\", \"density\": 1, \"heightM\": 1200, \"thicknessM\": 400, \"scaleM\": 5000, \"windDirDeg\": 0, \"windSpeedMs\": 5, \"churn\": 0.4, \"coverClear\": 0, \"coverOvercast\": 0.9";
+    const string GoodClouds = "\"clouds\": [" + Cumulus + ", \"density\": 1}, " + Cirrus + ", \"density\": 0.5, \"heightM\": 9000}], ";
     const string GoodLooks = "\"rain\": {\"count\": 10, \"fallMs\": 8, \"lengthM\": 0.5, \"widthM\": 0.01, \"swayM\": 0, \"alpha\": 0.3, \"color\": [1,1,1]}, \"snow\": {\"count\": 10, \"fallMs\": 1, \"lengthM\": 0.03, \"widthM\": 0.03, \"swayM\": 0.4, \"alpha\": 0.8, \"color\": [1,1,1]}";
     const string GoodWeather = "\"weather\": {\"spellS\": 900, \"coverMin\": 0.2, \"coverMax\": 0.9, \"wetFrom\": 0.6, \"snowBelowC\": 0.5, \"sleetBandC\": 1.5, \"minPx\": 1.5, \"overcastSun\": 0.3, \"overcastSky\": 0.65, " + GoodLooks + "}, ";
     const string GoodStops = "\"stops\": [{\"sunHeight\": 0.5, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 1}, {\"sunHeight\": -0.06, \"sky\": [1,1,1], \"ambientSky\": [1,1,1], \"ambientGround\": [1,1,1], \"sun\": [1,1,1], \"sunIntensity\": 0}]";
@@ -194,13 +212,16 @@ public class SkyTests
     [Fact]
     public void GoodSkyWithCloudsLoads()
     {
-        var json = "{\"schemaVersion\": 1, \"dayLengthS\": 600, \"startHour\": 9, " +
+        var json = "{\"schemaVersion\": 2, \"dayLengthS\": 600, \"startHour\": 9, " +
             "\"sun\": {\"noonElevationDeg\": 38, \"noonAzimuthDeg\": 320, \"hourOffset\": 0}, " +
             "\"moon\": {\"noonElevationDeg\": 50, \"noonAzimuthDeg\": 20, \"hourOffset\": 12}, " +
             "\"moonColor\": [0.6, 0.7, 1], \"moonIntensity\": 0.2, \"moonSwitchHeight\": -0.06, \"moonFadeHeight\": 0.1, " +
             "\"moonCycleDays\": 8, \"moonStartPhase\": 0.5, \"newMoonLight\": 0.03, \"newMoonAmbient\": 0.2, \"moonGlow\": 0.02, \"starBrightness\": 0.01, " +
             GoodClouds + GoodWeather + GoodStops.Replace("\"ambientSky\"", "\"zenith\": [0.3,0.4,0.6], \"glow\": [0,0,0], \"ambientSky\"") + "}";
-        Assert.Equal(0.65f, ContentLoader.ParseSky(json, "sky.json").Weather.OvercastSky);
+        var sky = ContentLoader.ParseSky(json, "sky.json");
+        Assert.Equal(0.65f, sky.Weather.OvercastSky);
+        Assert.Equal(9000f, sky.Layer(CloudDef.Cirrus).HeightM);
+        Assert.Equal(1800f, sky.Cumulus.HeightM);
     }
 
     [Fact]
@@ -257,7 +278,7 @@ public class SkyTests
     [Fact]
     public void CloudsDriftDownwindAndWrapSmoothly()
     {
-        var c = Sky.Clouds;
+        var c = Sky.Cumulus;
         c.Drift(0, out float x0, out float z0, out _, out _);
         Assert.Equal(0f, x0);
         Assert.Equal(0f, z0);
@@ -277,5 +298,34 @@ public class SkyTests
             Assert.True(Math.Min(sx, P - sx) < 0.01f && Math.Min(sz, P - sz) < 0.01f, $"jump at {t}");
             (px, pz) = (nx, nz);
         }
+        var ci = Sky.Layer(CloudDef.Cirrus);
+        ci.Stream(100, out float along, out float churn);
+        Assert.Equal(100.0 * ci.WindSpeedMs / ci.ScaleM, along, 4);
+        Assert.Equal(100.0 * ci.WindSpeedMs / ci.ScaleM * ci.Churn, churn, 3);
+        ci.Stream(1e9, out along, out _);
+        Assert.InRange(along, 0, P);
+    }
+
+    [Fact]
+    public void WeatherPicksEachLayersCover()
+    {
+        var w = Sky.Weather;
+        var cu = Sky.Cumulus;
+        var ci = Sky.Layer(CloudDef.Cirrus);
+        Assert.Equal(cu.CoverClear, cu.Cover(w, w.CoverMin), 5);
+        Assert.Equal(cu.CoverOvercast, cu.Cover(w, w.CoverMax), 5);
+        Assert.Equal(cu.CoverClear, cu.Cover(w, 0), 5);
+        var st = Sky.Layer(CloudDef.Stratus);
+        Assert.InRange(st.FogBandM, 60, 150);
+        Assert.True(ci.VeilScaleM > ci.ScaleM && ci.VeilFloor > 0, "cirrus should cover the sky in broad veils wider than its strands");
+        Assert.True(st.Cover(w, w.CoverMin) <= 0.05f && st.Cover(w, w.CoverMax) >= 0.5f, "stratus should be absent when clear and a deck when overcast");
+        Assert.Equal(ci.CoverClear, ci.Cover(w, w.CoverMin), 5);
+        Assert.Equal(ci.CoverOvercast, ci.Cover(w, w.CoverMax), 5);
+        for (float c = w.CoverMin; c < w.CoverMax; c += 0.01f)
+        {
+            Assert.True(cu.Cover(w, c + 0.01f) >= cu.Cover(w, c));
+            Assert.True(ci.Cover(w, c + 0.01f) <= ci.Cover(w, c));
+        }
+        Assert.Equal(0.45f, cu.Cover(w, 0.45f), 4);
     }
 }

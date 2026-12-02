@@ -27,10 +27,9 @@ Shader "Hidden/Stabby/CloudMap"
                 float r = length(xz - _StabbyCloudMapAt.xy) + _StabbyCloudMapAt.z;
                 // Far texels span hundreds of metres radially, so the 200 m detail fades out there instead of aliasing into a dot grid.
                 float footprint = r * r * 2 * _StabbyCloudMapSize.z / _StabbyCloudMapAt.z;
-                float raw, shadeRaw;
-                float body = CloudBody(xz, _StabbyCloudDrift.zw, 4, saturate(2 - footprint / 100), raw);
-                float shade = CloudBody(xz, _StabbyCloudDrift.zw, 3, 0, shadeRaw);
-                return float4(body, raw, shade, 0);
+                float raw, fill;
+                float body = CloudBody(xz, _StabbyCloudDrift.zw, 4, saturate(2 - footprint / 100), raw, fill);
+                return float4(body, raw, fill, 0);
             }
             ENDHLSL
         }

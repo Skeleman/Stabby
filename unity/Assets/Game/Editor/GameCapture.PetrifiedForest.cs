@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float PetrifiedHour = 10f, PetrifiedMoon = 0.5f, PetrifiedEyeUp = 1.7f, PetrifiedNearM = 15f, PetrifiedAimUp = 0.4f, PetrifiedSide = 0.3f;
+        const float PetrifiedHour = 10f, PetrifiedMoon = 0.5f, PetrifiedEyeUp = 1.7f, PetrifiedNearM = 15f, PetrifiedAimUp = 0.4f, PetrifiedSide = 0.3f, PetrifiedMidM = 34f, PetrifiedMidUp = 6f, PetrifiedMidSide = -0.5f;
 
         static System.Collections.IEnumerator PetrifiedForestTour(Camera cam, string dir)
         {
@@ -47,7 +47,12 @@ namespace Stabby.Game.Editor
             Shot(cam, null, "warmup");
             sky = DayNightSystem.Shown;
             GameStatus.Lines["~petrifiedforest"] = $"petrifiedforest: {all.Length} placed, shown {s.X:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, ground {baseY:F2}, GV {WorldConfig.GeneratorVersion}, pinned hour {sky.Hour:F2}";
-            Shot(cam, dir, "petrified-forest");
+            Shot(cam, dir, "petrified-forest-close");
+            var mid = centre + (sun + side * PetrifiedMidSide).normalized * PetrifiedMidM;
+            mid.y = ground.HeightAt(mid.x, mid.z) + PetrifiedMidUp;
+            cam.transform.SetPositionAndRotation(mid, Quaternion.LookRotation(centre - mid));
+            for (var w = Settle(120); w.MoveNext();) yield return null;
+            Shot(cam, dir, "petrified-forest-mid");
         }
     }
 }

@@ -123,6 +123,11 @@ namespace Stabby.World
                 float dx = t.X * cm - x, dz = t.Y * cm - z;
                 if (dx * dx + dz * dz < OasisTownM * OasisTownM) return false;
             }
+            foreach (var t in TownPlans())
+            {
+                float dx = t.X - x, dz = t.Z - z, gap = t.Radius + clear;
+                if (dx * dx + dz * dz < gap * gap) return false;
+            }
             if (RoadSide(x, z, out _, out _) < clear + OasisRoadM || UnderMesa(x, z, clear)) return false;
             var basin = Pool(OasisPool, 0, x, z, rout, level, level - depth - OasisHeadM, top + OasisHeadM, new[] { OasisEdit(x, z, r, level, level - depth, top + OasisHeadM) });
             if (basin.Leaks || basin.WetCount == 0 || !(basin.Level - basin.Floor >= OasisMinDepthM * 0.5f)) return false;

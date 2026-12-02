@@ -5,7 +5,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        static System.Collections.IEnumerator CliffStripesTour(Camera cam, string dir)
+        static System.Collections.IEnumerator CliffStripesTour(Camera cam, string dir, float back = 22f, string prefix = "cliffstripes-")
         {
             ClientMapSystem sys = null;
             Ground ground = default;
@@ -66,12 +66,12 @@ namespace Stabby.Game.Editor
                 target.y = ground.HeightAt(target.x, target.z);
                 var dn = new Vector3(downs[k].x, 0, downs[k].y);
                 GameStatus.Lines["~cliffstripes " + kinds[k]] = $"cliffstripes {kinds[k]} at {target.x:F0},{target.y:F0},{target.z:F0}, {angle[k]:F0} deg, {Mathf.Sqrt(dist[k]):F0} m from the player";
-                var eye = target + dn * 22f + Vector3.up * 10f;
+                var eye = target + dn * back + Vector3.up * (back * 10f / 22f);
                 eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 1.7f);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target + Vector3.up * 2f - eye));
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
-                Shot(cam, dir, "cliffstripes-" + kinds[k]);
+                Shot(cam, dir, prefix + kinds[k]);
             }
         }
     }

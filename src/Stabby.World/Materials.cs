@@ -32,6 +32,13 @@ namespace Stabby.World
         public float Parallax, AlbedoVar, Roughness = float.NaN;
     }
 
+    public sealed class BiomeTone
+    {
+        public string Biome;
+        public uint Tone;
+        public float Mottle;
+    }
+
     public sealed class SinterDef
     {
         public uint White = 0xd6cfbf, Ochre = 0xc99a4a, Orange = 0xc4642a;
@@ -74,6 +81,39 @@ namespace Stabby.World
         public float CoatPatchAmp, CoatPatchWavelengthM;
         public RockSurface Rock = new RockSurface();
         public CoatDef[] Coats = new CoatDef[CoatKinds.Length];
+        public List<BiomeTone> Tones = new List<BiomeTone>();
+
+        public BiomeTone ToneOf(string biomeId)
+        {
+            foreach (var t in Tones)
+                if (t.Biome == biomeId) return t;
+            return null;
+        }
+
+        public byte[] ToneWeights(GeneratedWorld w)
+        {
+            int cells = w.Height.Length, nb = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
+            var pm = new byte[nb * 4];
+            for (int b = 0; b < nb; b++)
+            {
+                var t = ToneOf(w.BiomeIds[b]);
+                if (t == null) continue;
+                float m = Math.Max(0f, Math.Min(1f, t.Mottle));
+                pm[b * 4] = (byte)Math.Round(((t.Tone >> 16) & 255) * m);
+                pm[b * 4 + 1] = (byte)Math.Round(((t.Tone >> 8) & 255) * m);
+                pm[b * 4 + 2] = (byte)Math.Round((t.Tone & 255) * m);
+                pm[b * 4 + 3] = (byte)Math.Round(255 * m);
+            }
+            var px = new byte[cells * 4];
+            if (w.Biome == null) return px;
+            for (int i = 0; i < cells; i++)
+            {
+                int b = w.Biome[i];
+                if (w.Sea[i] || b < 0 || b >= nb) continue;
+                px[i * 4] = pm[b * 4]; px[i * 4 + 1] = pm[b * 4 + 1]; px[i * 4 + 2] = pm[b * 4 + 2]; px[i * 4 + 3] = pm[b * 4 + 3];
+            }
+            return px;
+        }
 
         public int CoatOf(string biomeId)
         {
@@ -145,14 +185,15 @@ namespace Stabby.World
             if (objects == null || w.Biome == null || biomes == 0) return px;
             var trees = new List<ObjectDef>();
             var leaf = new List<bool>();
+            var crown = new List<float>();
             foreach (var d in objects.Objects)
                 foreach (var p in d.Parts)
-                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); break; }
+                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(ObjectPart.FormSpread[p.Form]); break; }
             var reach = new float[trees.Count * biomes];
             for (int t = 0; t < trees.Count; t++)
             {
                 var pl = trees[t].Placement;
-                float a = pl.SizeMinM, b = pl.SizeMaxM, spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
+                float a = pl.SizeMinM * crown[t], b = pl.SizeMaxM * crown[t], spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
                 for (int k = 0; k < biomes; k++)
                 {
                     if (pl.Biomes.Count > 0 && !pl.Biomes.Contains(w.BiomeIds[k])) continue;
@@ -248,6 +289,9 @@ namespace Stabby.World
         public float RingAmplitude = 1f, VAmplitude = 1f, NormalStrength = 1.5f;
         public float RefSpeedMps = 1.6f, RefSizeM = 1.2f, SpeedExponent = 0.5f, SizeExponent = 0.5f, MaxGain = 3f;
         public float SpeedSmoothS = 0.25f;
+        public float TrailLifeS = 2.5f, TrailSpacingM = 0.25f, TrailLengthM = 8f, CreatureMinGain = 2f;
+        public int TrailPoints = 24;
+        public float IdleAmplitudeM = 0.03f, IdleWidthM = 0.3f, IdleWavelengthM = 0.9f, IdleReachM = 4f, IdlePeriodS = 2.6f;
 
         public void Window(float quality, out float fadePixels, out float fullPixels)
         {
@@ -268,6 +312,16 @@ namespace Stabby.World
             if (!(SizeExponent >= 0 && SizeExponent <= 2)) errors.Add($"wakes.sizeExponent {SizeExponent} outside 0..2");
             if (!(MaxGain >= 1 && MaxGain <= 10)) errors.Add($"wakes.maxGain {MaxGain} outside 1..10");
             if (!(SpeedSmoothS >= 0 && SpeedSmoothS <= 2)) errors.Add($"wakes.speedSmoothS {SpeedSmoothS} outside 0..2");
+            if (!(TrailLifeS >= 0.2f && TrailLifeS <= 10)) errors.Add($"wakes.trailLifeS {TrailLifeS} outside 0.2..10");
+            if (!(TrailLengthM >= 0 && TrailLengthM <= 40)) errors.Add($"wakes.trailLengthM {TrailLengthM} outside 0..40");
+            if (!(CreatureMinGain >= 1 && CreatureMinGain <= MaxGain)) errors.Add($"wakes.creatureMinGain {CreatureMinGain} outside 1..maxGain");
+            if (!(TrailSpacingM >= 0.05f && TrailSpacingM <= 4)) errors.Add($"wakes.trailSpacingM {TrailSpacingM} outside 0.05..4");
+            if (!(TrailPoints >= 2 && TrailPoints <= 40)) errors.Add($"wakes.trailPoints {TrailPoints} outside 2..40");
+            if (!(IdleAmplitudeM >= 0 && IdleAmplitudeM <= 0.5f)) errors.Add($"wakes.idleAmplitudeM {IdleAmplitudeM} outside 0..0.5");
+            if (!(IdleWidthM >= 0.02f && IdleWidthM <= 4)) errors.Add($"wakes.idleWidthM {IdleWidthM} outside 0.02..4");
+            if (!(IdleWavelengthM >= 0.05f && IdleWavelengthM <= 8)) errors.Add($"wakes.idleWavelengthM {IdleWavelengthM} outside 0.05..8");
+            if (!(IdleReachM >= 0.2f && IdleReachM <= 20)) errors.Add($"wakes.idleReachM {IdleReachM} outside 0.2..20");
+            if (!(IdlePeriodS >= 0.2f && IdlePeriodS <= 20)) errors.Add($"wakes.idlePeriodS {IdlePeriodS} outside 0.2..20");
         }
     }
 
@@ -491,6 +545,12 @@ namespace Stabby.World
                     Amp(errors, n + ".roughness", c.Roughness);
                     Len(errors, n + ".featureWavelengthM", c.FeatureWavelengthM);
                     if (!(c.Parallax >= 0 && c.Parallax <= 2)) errors.Add($"{n}.parallax {c.Parallax} outside 0..2");
+                }
+                var toned = new HashSet<string>();
+                foreach (var t in d.Tones)
+                {
+                    if (!toned.Add(t.Biome)) errors.Add($"surface.tones: biome '{t.Biome}' listed twice");
+                    Amp(errors, $"surface.tones.{t.Biome}.mottle", t.Mottle);
                 }
             }
             if (lib.Liquids == null || lib.Liquids.Count == 0) errors.Add("liquids: required");

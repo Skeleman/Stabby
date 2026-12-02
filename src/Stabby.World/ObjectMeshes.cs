@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public float[] Positions, Normals;
         public int[] Indices;
-        public float[] Uvs, Winds, Tones;
+        public float[] Uvs, Winds, Tones, Pivots;
         public int VertexCount => Positions.Length / 3;
         public int TriangleCount => Indices.Length / 3;
     }
@@ -35,18 +35,20 @@ namespace Stabby.World
             if (p.Shape == ObjectPart.Log && p.ScaleX > 0) aspect = 0.5f * (p.ScaleY + p.ScaleZ) / p.ScaleX;
             if (p.Shape == ObjectPart.Stump && p.ScaleY > 0) aspect = 0.5f * (p.ScaleX + p.ScaleZ) / p.ScaleY;
             if (p.Shape == ObjectPart.Dripstone && p.ScaleY > 0) aspect = 0.5f * (p.ScaleX + p.ScaleZ) / p.ScaleY;
-            return Build(p.Shape, key, lod, aspect, p.Ends, p.Trim);
+            return Build(p.Shape, key, lod, aspect, p.Ends, p.Trim, p.Form);
         }
 
-        public static ObjectMesh Build(int shape, ulong key, int lod, float aspect = 0, int ends = 0, int trim = 0)
+        public static ObjectMesh Build(int shape, ulong key, int lod, float aspect = 0, int ends = 0, int trim = 0, int form = 0)
         {
             lod = Math.Max(0, Math.Min(MaxLods - 1, lod));
             if (ObjectPart.IsStructure(shape)) return Structures.Build(shape, key, lod, trim);
             if (shape == ObjectPart.Shrub) return ObjectFoliage.Shrub(key, lod);
             if (shape == ObjectPart.Reed) return ObjectFoliage.Reed(key, lod);
-            if (shape == ObjectPart.Broadleaf) return ObjectFoliage.Broadleaf(key, lod);
-            if (shape == ObjectPart.Conifer) return ObjectFoliage.Conifer(key, lod);
+            if (shape == ObjectPart.Broadleaf) return ObjectFoliage.Broadleaf(key, lod, form);
+            if (shape == ObjectPart.Conifer) return ObjectFoliage.Conifer(key, lod, form);
             if (shape == ObjectPart.DatePalm) return ObjectFoliage.DatePalm(key, lod);
+            if (shape == ObjectPart.Fern) return ObjectFoliage.Fern(key, lod);
+            if (shape == ObjectPart.Wildflowers) return ObjectFoliage.Wildflowers(key, lod);
             if (shape == ObjectPart.Log) return Log(key, lod, aspect > 0 ? aspect : 0.11f, ends);
             if (shape == ObjectPart.Stump) return Stump(key, lod, aspect > 0 ? aspect : 1.11f, ends);
             if (shape == ObjectPart.BasaltColumns) return Columns(key, lod);
