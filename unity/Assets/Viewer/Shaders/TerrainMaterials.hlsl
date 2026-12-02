@@ -374,7 +374,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float2 jw = lerp(1, smoothstep(0.85, 0.6, jc), smoothstep(0.1, 0.3, nl)) * smoothstep(0.35, 0.7, nl);
     float wall = layered * smoothstep(0.64, 0.5, n.y) * (1 - _StabbyWallStrataOff);
     bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
-    float pk = _StabbyRockC.x * saturate(2 - fp * _StabbySurface.y) * (TmP(2) ? 0 : 1);
+    float pk = _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
     if (pk > 0)
     {
         float nv = max(dot(v, n), 0.55);
@@ -716,7 +716,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float fpk = OrgFade(B.y, fp);
     float2 gp, gq;
     float ring, tint, ring2, tint2;
-    float pk = B.z * fpk * saturate(2 - fp * _StabbySurface.y);
+    float pk = B.z * fpk * saturate(2 - fp * OrgRefPx() * _StabbySurface.y);
     if (pk > 0)
     {
         float nv = max(dot(v, n), 0.3), top = B.x * 0.35 / B.y;
