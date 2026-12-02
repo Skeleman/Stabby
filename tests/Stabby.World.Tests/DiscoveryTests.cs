@@ -704,6 +704,31 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void VentOutletsSitOnPoolRims()
+    {
+        var field = TestWorlds.Default.Field;
+        var outlets = field.VentOutlets();
+        int crusting = 0, matched = 0;
+        foreach (var p in field.VentPools())
+        {
+            if (p.Kind == ObjectField.MudPot) continue;
+            crusting++;
+            Assert.InRange(p.Outlet, 0, p.Nx * p.Nz - 1);
+            Assert.Equal(p.Rim, p.Ground[p.Outlet]);
+            float dx = p.NodeX(p.Outlet % p.Nx) - p.X, dz = p.NodeZ(p.Outlet / p.Nx) - p.Z;
+            Assert.True(dx * dx + dz * dz > ObjectField.PoolStepM * ObjectField.PoolStepM, $"outlet of the pool at {p.X:F0},{p.Z:F0} sits on its centre");
+        }
+        foreach (var e in TestWorlds.Default.Edits)
+        {
+            if (!e.Crusts) continue;
+            for (int k = 0; k < outlets.Length; k += 4) if (outlets[k] == e.Ax && outlets[k + 1] == e.Az) { matched++; break; }
+        }
+        output.WriteLine($"{crusting} crusting vent pools, {matched} crust edits with an outlet");
+        Assert.Equal(4 * crusting, outlets.Length);
+        Assert.True(matched > 0, "no crust edit finds its pool outlet");
+    }
+
+    [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
         var placed = TestWorlds.Default;

@@ -45,8 +45,8 @@ Shader "Stabby/VertexLit"
             #include "Contact.hlsl"
             #include "Clouds.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float2 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float4 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float3 foot : TEXCOORD8; };
 
             Varyings vert(Attributes i)
             {
@@ -61,7 +61,7 @@ Shader "Stabby/VertexLit"
                 o.color = lerp(i.color, i.stitchColor, t);
                 float cv = i.strata.z;
                 o.strata = float4(i.strata.x, lerp(i.strata.y, i.stitchNormal.w, t), p.positionWS.y + lift, FieldShare(cv));
-                o.foot = float2(-cv, ((uint)i.stitch.w & 16384u) != 0 ? 1 : 0);
+                o.foot = float3(-cv, ((uint)i.stitch.w & 16384u) != 0 ? 1 : 0, i.dark.z);
                 o.xz = p.positionWS.xz - OrgOrigin(_WorldSpaceCameraPos);
                 o.field = sm.w > 0 ? lerp(saturate(sm.w / _StabbyCellMeters - 1), saturate(2 * sm.w / _StabbyCellMeters - 1), t) : 1;
                 float sw = i.strata.w;
@@ -169,7 +169,7 @@ Shader "Stabby/VertexLit"
                     float cj = 0.2 * gw * grain.x + 0.1 * fw2 * fine.x;
                     float chd = min(abs(chA.x + cj) / max(1 - afr, 1e-3), abs(chB.x + cj) / max(afr, 1e-3));
                     float chv = min(abs(chan.x + cj) / max(1 - sw, 1e-3), chd / max(sw, 1e-3));
-                    float runoff = smoothstep(cwid, 0.35 * cwid, chv) * near * smoothstep(-0.15, 0.25, sect.x) * smoothstep(-0.4, 0.0, spot.x) * crust;
+                    float runoff = smoothstep(cwid, 0.35 * cwid, chv) * smoothstep(0.15, 0.6, i.foot.z + 0.25 * sect.x) * smoothstep(-0.6, 0.0, spot.x) * crust;
                     float core = smoothstep(0.6 * cwid, 0, chv), outlet = runoff * vent;
                     float tf = rb.x * 2, ftf = OrgFade(tf, fp), tr = smoothstep(0.15, 0.55, 1 - ng.y);
                     float w1 = (h + 0.06 * ma.x + 0.03 * wa.x + 0.01 * gw * grain.x) * tf;

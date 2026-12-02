@@ -13,7 +13,7 @@ namespace Stabby.World
         public int[] SiteChunks;
         public TownPlan[] Plans;
         public LandmarkSketch[] Towns;
-        public float[] HotX, HotZ, HotR;
+        public float[] HotX, HotZ, HotR, VentOutlets;
         public byte[] PlacedPack;
         public int[] PlacedAt, PlacedRaw;
         public ulong[] PlacedSum;
@@ -37,6 +37,7 @@ namespace Stabby.World
                 HotX = hot.X.ToArray(),
                 HotZ = hot.Z.ToArray(),
                 HotR = hot.R.ToArray(),
+                VentOutlets = VentOutlets(),
             };
             int count = across * across;
             var packs = new byte[count][];

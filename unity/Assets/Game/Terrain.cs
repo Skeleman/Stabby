@@ -37,7 +37,7 @@ namespace Stabby.Game
         public float4 Strata;
         public float4 Stitch;
         public half4 StitchNormal, StitchColor;
-        public half2 Dark;
+        public half4 Dark;
     }
 
     [MaterialProperty("_StitchMask")]
@@ -529,6 +529,26 @@ namespace Stabby.Game
 
         const float SinterFadeM = 0.9f;
 
+        static float Fan(NativeEdits crusts, NativeList<float2> outlets, float3 p)
+        {
+            float w = 0;
+            for (int q = 0; q < crusts.Count; q++)
+            {
+                float2 o = outlets[q];
+                if (math.isnan(o.x)) continue;
+                var e = crusts.Items[q];
+                float2 a0 = new float2(e.Ax, e.Az), od = o - a0;
+                float r0 = math.length(od);
+                if (r0 < 1e-3f) continue;
+                float2 d = od / r0, rel = p.xz - o;
+                float a = math.dot(rel, d), l = math.length(rel - a * d), len = math.max(e.CrustExtent - r0, 1f);
+                float along = math.smoothstep(-0.25f * r0, 0.1f * r0, a) * (1 - math.smoothstep(0.55f * len, len, a));
+                float width = 0.25f * r0 + 0.6f * math.max(a, 0);
+                w = math.max(w, along * (1 - math.smoothstep(0.5f * width, width, l)));
+            }
+            return w;
+        }
+
         static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p)
         {
             float w = 0, clay = 0;
@@ -625,12 +645,17 @@ namespace Stabby.Game
                 for (int t = 0; t < row.Length; t++) Tris.Add(row[t]);
             }
             var crusts = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
+            var crustOut = new NativeList<float2>(Allocator.Temp);
             for (int f = 0; f < g.Edits.Length; f++)
             {
                 var e = g.Edits[f];
                 if (!e.Crusts) continue;
                 float ext = e.CrustExtent;
-                if (e.Ax + ext > x0m && e.Ax - ext < x1m && e.Az + ext > z0m && e.Az - ext < z1m) crusts.Items.Add(e);
+                if (e.Ax + ext > x0m && e.Ax - ext < x1m && e.Az + ext > z0m && e.Az - ext < z1m)
+                {
+                    crusts.Items.Add(e);
+                    crustOut.Add(g.Outlet[f]);
+                }
             }
             var fertile = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             for (int f = 0; f < g.Edits.Length; f++)
@@ -747,7 +772,7 @@ namespace Stabby.Game
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
                 float dark = Dark(edits, light, p.Pos, cover);
-                p.Dark = new half2(new float2(dark, dark));
+                p.Dark = new half4(new float4(dark, dark, Fan(crusts, crustOut, p.Pos), 0));
                 if (stitch)
                 {
                     float3 sn = new float4(p.StitchNormal).xyz;
@@ -1816,7 +1841,7 @@ namespace Stabby.Game
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 4),
         };
 
         Entity Spawn(BatchMeshID mesh, AABB box, BatchMaterialID mat, ShadowCastingMode shadows = ShadowCastingMode.Off)

@@ -62,7 +62,7 @@ namespace Stabby.Game
         public BlobArray<uint> Relief;
         public BlobArray<FeatureEdit> Edits;
         public BlobArray<int> EditStart, EditItems;
-        public BlobArray<float2> CaveLight;
+        public BlobArray<float2> CaveLight, Outlet;
         public BlobArray<RoadSegment> Roads;
     }
 
@@ -169,6 +169,15 @@ namespace Stabby.Game
             var dark = CaveLight.Distances(edits, g.Caves);
             var cl = b.Allocate(ref root.CaveLight, edits.Length);
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
+            var vo = g.Field?.VentOutlets ?? live?.VentOutlets() ?? new float[0];
+            var ol = b.Allocate(ref root.Outlet, edits.Length);
+            for (int i = 0; i < edits.Length; i++)
+            {
+                ol[i] = new float2(float.NaN);
+                if (!edits[i].Crusts) continue;
+                for (int k = 0; k < vo.Length; k += 4)
+                    if (vo[k] == edits[i].Ax && vo[k + 1] == edits[i].Az) { ol[i] = new float2(vo[k + 2], vo[k + 3]); break; }
+            }
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
             return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b };
