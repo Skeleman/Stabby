@@ -80,6 +80,8 @@ namespace Stabby.Viewer
 
         void Start()
         {
+            Shader.DisableKeyword("STABBY_PACK");
+            Shader.DisableKeyword("STABBY_PACK_PLAIN");
             if (preparing == null && prepared == null && !Ready) Build();
         }
 

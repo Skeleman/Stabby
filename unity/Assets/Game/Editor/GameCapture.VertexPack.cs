@@ -8,7 +8,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const int PackRounds = 5;
+        const int PackRounds = 3;
 
         static System.Collections.IEnumerator VertexPackTour(Camera cam, string dir)
         {
@@ -32,6 +32,7 @@ namespace Stabby.Game.Editor
             while (!plans.IsCompleted) yield return null;
             var lines = new List<string>();
             string[] views = { "forest", "slope", "town", "nearcliff", "farlod" };
+            int[] modes = (System.Environment.GetEnvironmentVariable("STABBY_PACK_MODES") ?? "1,0").Split(',').Select(int.Parse).ToArray();
             Vector3 slopeEye = default, slopeFwd = Vector3.forward;
             for (int v = 0; v < views.Length; v++)
             {
@@ -65,15 +66,36 @@ namespace Stabby.Game.Editor
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
-                Shot(cam, dir, $"pack-{name}", 1280, 720);
-                var ms = new double[PackRounds];
-                for (int k = 0; k < PackRounds; k++) { ms[k] = BenchAt(cam, 3840, 2160); yield return null; }
-                var sorted = (double[])ms.Clone();
-                System.Array.Sort(sorted);
                 var p = cam.transform.position;
-                lines.Add($"pack {name} 2160p: median {sorted[PackRounds / 2]:F2} ms, rounds {string.Join(" ", ms.Select(m => m.ToString("F2")))}, {PackMemory()}, eye {p.x:F0},{p.y:F0},{p.z:F0}");
+                var per = new Dictionary<int, List<double>>();
+                for (int r = 0; r < PackRounds; r++)
+                {
+                    for (int mi = 0; mi < modes.Length; mi++)
+                    {
+                        int mode = modes[r % 2 == 0 ? mi : modes.Length - 1 - mi];
+                        TerrainViewSystem.PackMode = mode;
+                        for (int k = 0; k < 4; k++) yield return null;
+                        for (var w = Settle(90); w.MoveNext();) yield return null;
+                        for (int k = 0; k < 1800 && (GameStatus.TerrainBehind > 0 || ObjectViewSystem.Pending > 0); k++) yield return null;
+                        for (var w = Settle(30); w.MoveNext();) yield return null;
+                        Shot(cam, dir, $"pack-{name}-m{mode}-r{r}", 1280, 720);
+                        var ms = new double[3];
+                        for (int k = 0; k < ms.Length; k++) { ms[k] = BenchAt(cam, 3840, 2160); yield return null; }
+                        System.Array.Sort(ms);
+                        if (!per.TryGetValue(mode, out var list)) per[mode] = list = new List<double>();
+                        list.Add(ms[1]);
+                        lines.Add($"pack {name} m{mode} r{r}: {ms[1]:F2} ms ({ms[0]:F2}..{ms[2]:F2}), {PackMemory()}");
+                        GameStatus.Lines["~pack"] = string.Join("\n", lines);
+                    }
+                }
+                foreach (int mode in modes)
+                {
+                    var sorted = per[mode].OrderBy(m => m).ToArray();
+                    lines.Add($"pack {name} m{mode} 2160p: median {sorted[sorted.Length / 2]:F2} ms, rounds {string.Join(" ", per[mode].Select(m => m.ToString("F2")))}, eye {p.x:F0},{p.y:F0},{p.z:F0}");
+                }
                 GameStatus.Lines["~pack"] = string.Join("\n", lines);
             }
+            TerrainViewSystem.PackMode = 0;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
             GameStatus.Lines["~pack"] = string.Join("\n", lines);
@@ -85,10 +107,10 @@ namespace Stabby.Game.Editor
             int meshes = 0, stride = 0;
             foreach (var m in Resources.FindObjectsOfTypeAll<Mesh>())
             {
-                if (m.vertexAttributeCount != 8 || !m.HasVertexAttribute(VertexAttribute.TexCoord4) || m.subMeshCount != 1) continue;
+                if (m.vertexAttributeCount < 8 || !m.HasVertexAttribute(VertexAttribute.TexCoord4) || m.subMeshCount != 1 || m.name != "Terrain") continue;
                 if (m.GetVertexAttributeFormat(VertexAttribute.Position) != VertexAttributeFormat.Float32) continue;
                 stride = m.GetVertexBufferStride(0);
-                if (stride != 52 && stride != 92) continue;
+                if (stride != 52 && stride != 92 && stride != 64 && stride != 60) continue;
                 meshes++;
                 vb += (long)stride * m.vertexCount;
                 ib += (long)m.GetIndexCount(0) * (m.indexFormat == IndexFormat.UInt32 ? 4 : 2);

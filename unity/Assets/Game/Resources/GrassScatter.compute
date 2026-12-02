@@ -47,8 +47,9 @@ bool Outside(float3 p, float r)
 
 float3 Pos(uint i) { return asfloat(_Verts.Load3(i * _Layout.x)); }
 float4 Unorm8(uint u) { return float4(u & 255u, (u >> 8) & 255u, (u >> 16) & 255u, u >> 24) / 255.0; }
-float4 Col(uint i) { float4 c = Unorm8(_Verts.Load(i * _Layout.x + _Layout.y)); return float4(c.rgb * c.rgb, c.a * 2); }
-float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), f16tof32(cv >> 16)); }
+float4 Attr(uint i, uint off) { return asfloat(_Verts.Load4(i * _Layout.x + off)); }
+float4 Col(uint i) { if (_Layout.x == 92) return Attr(i, _Layout.y); float4 c = Unorm8(_Verts.Load(i * _Layout.x + _Layout.y)); return float4(c.rgb * c.rgb, (round(c.a * 255) - 127) / 127.0 + 1); }
+float4 Strata(uint i) { if (_Layout.x == 92) return Attr(i, _Layout.z); uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), f16tof32(cv >> 16)); }
 
 [numthreads(64, 1, 1)]
 void Scatter(uint3 id : SV_DispatchThreadID)
