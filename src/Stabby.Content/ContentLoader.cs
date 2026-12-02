@@ -320,6 +320,11 @@ namespace Stabby.Content
                 lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), Translucency = m.Float("translucency", 0), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false) });
                 m.End();
             }
+            foreach (var t in root.Objects("stains"))
+            {
+                lib.Stains.Add(new StainDef { Id = t.String("id", ""), Shape = Array.IndexOf(StainDef.Shapes, t.String("shape", "")), RadiusM = t.Float("radiusM", 0), Strength = t.Float("strength", 0), Falloff = t.Float("falloff", 0), Noise = t.Float("noise", 0), Material = t.String("material", "") });
+                t.End();
+            }
             var kit = root.Object("kit");
             if (kit != null)
             {
@@ -523,6 +528,9 @@ namespace Stabby.Content
             }
             root.End();
             errors.AddRange(ObjectLibrary.Validate(lib, biomeIds));
+            foreach (var d in lib.Objects)
+                foreach (var id in d.Placement?.Stains ?? new List<string>())
+                    if (materials != null && materials.Stain(id) < 0) errors.Add(d.Id + ": unknown stain " + id);
             Check(errors, source);
             return lib;
         }
@@ -770,7 +778,7 @@ namespace Stabby.Content
                     ChainMin = pl.Int("chainMin", 1), ChainMax = pl.Int("chainMax", 1),
                     ChainCorner = pl.Float("chainCorner", 0), ChainGate = pl.Float("chainGate", 0), ChainHead = pl.String("chainHead", null),
                     Bank = pl.String("bank", null), Oasis = pl.String("oasis", null), PerCenote = pl.Int("perCenote", 0), PerHundredM = pl.Float("perHundredM", 0),
-                    Discovery = Array.IndexOf(ObjectField.DiscoveryNames, pl.String("discovery", "")), Cave = Array.IndexOf(ObjectField.CaveNames, pl.String("cave", "")), CaveIce = pl.Bool("caveIce", false), Liquid = pl.String("liquid", null), SpacingM = pl.Float("spacingM", 0), Chance = pl.Float("chance", 1f),
+                    Discovery = Array.IndexOf(ObjectField.DiscoveryNames, pl.String("discovery", "")), Cave = Array.IndexOf(ObjectField.CaveNames, pl.String("cave", "")), CaveIce = pl.Bool("caveIce", false), Liquid = pl.String("liquid", null), Stains = pl.Strings("stains", new List<string>()), SpacingM = pl.Float("spacingM", 0), Chance = pl.Float("chance", 1f),
                 };
                 foreach (var b in pl.Objects("biomeDensity"))
                 {

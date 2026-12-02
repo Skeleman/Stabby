@@ -64,6 +64,7 @@ namespace Stabby.Game
         public BlobArray<int> EditStart, EditItems;
         public BlobArray<float2> CaveLight;
         public BlobArray<RoadSegment> Roads;
+        public BlobArray<float4> Stains;
     }
 
     public struct Ground : IComponentData, IGroundHeight
@@ -171,7 +172,10 @@ namespace Stabby.Game
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
-            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b };
+            var stains = g.Field?.Stains ?? live?.Stains() ?? new float[0];
+            var st = b.Allocate(ref root.Stains, stains.Length / 4);
+            for (int i = 0; i < st.Length; i++) st[i] = new float4(stains[4 * i], stains[4 * i + 1], stains[4 * i + 2], stains[4 * i + 3]);
+            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Stains = stains, Blob = b };
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)
@@ -237,6 +241,7 @@ namespace Stabby.Game
         public CaveGraph[] Caves;
         public FieldCaches Field;
         public ObjectField Live;
+        public float[] Stains;
 
         public ObjectField Objects(GeneratedWorld w, ObjectLibrary lib) => Live != null ? Live.Fresh(Edits, Discoveries) : new ObjectField(w, Detail, Edits, lib, Discoveries).Adopt(Field);
         public BlobBuilder Blob;

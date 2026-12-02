@@ -306,6 +306,7 @@
               "cave": { "enum": ["stalactite", "stalagmite", "rubble", "column", "crystal", "fungus", "crystal-light", "skylight", "mine-timber", "mine-rail", "mine-cart", "lava-glow"] },
               "caveIce": { "type": "boolean" },
               "liquid": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "stains": { "type": "array", "maxItems": 4, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z-]*$" } },
               "spacingM": { "type": "number", "minimum": 200, "maximum": 5000 },
               "chance": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
               "biomeDensity": {

@@ -229,6 +229,24 @@
         }
       }
     },
+    "stains": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["id", "shape", "radiusM", "strength", "falloff", "noise", "material"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "shape": { "enum": ["radial", "fan", "ring", "streak"] },
+          "radiusM": { "type": "number", "minimum": 0.5, "maximum": 200 },
+          "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+          "falloff": { "type": "number", "minimum": 0, "maximum": 1 },
+          "noise": { "type": "number", "minimum": 0, "maximum": 1 },
+          "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" }
+        }
+      }
+    },
     "kit": {
       "type": "object",
       "required": ["timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil"],

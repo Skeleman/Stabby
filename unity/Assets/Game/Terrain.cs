@@ -91,6 +91,34 @@ namespace Stabby.Game
         public float4 Value;
     }
 
+    [MaterialProperty("_StabbyChunkStains")]
+    public struct TerrainStains : IComponentData
+    {
+        public float4 Value;
+    }
+
+    [BurstCompile]
+    struct TerrainStainJob : IJob
+    {
+        [ReadOnly] public BlobAssetReference<GroundData> Ground;
+        public float4 Rect;
+        public NativeArray<float4> Out;
+
+        public void Execute()
+        {
+            ref var s = ref Ground.Value.Stains;
+            float4 o = 0;
+            for (int i = 0, k = 0; i + 2 < s.Length && k < 4; i += 3)
+            {
+                float4 a = s[i], b = s[i + 1];
+                float r = b.y + 1.6f * b.x;
+                float2 q = math.clamp(a.xy, Rect.xy, Rect.zw) - a.xy;
+                if (math.dot(q, q) <= r * r) o[k++] = i / 3 + 1;
+            }
+            Out[0] = o;
+        }
+    }
+
     struct TerrainWrite
     {
         public Entity Entity;
@@ -107,6 +135,7 @@ namespace Stabby.Game
         public ComponentLookup<MaterialMeshInfo> Meshes;
         public ComponentLookup<RenderBounds> Bounds;
         public ComponentLookup<TerrainStitch> Stitch;
+        public ComponentLookup<TerrainStains> Stains;
 
         public void Execute()
         {
@@ -115,6 +144,7 @@ namespace Stabby.Game
                 var w = Writes[i];
                 if (w.Kind == 0) Meshes.SetComponentEnabled(w.Entity, w.Value.x != 0);
                 else if (w.Kind == 1) Stitch[w.Entity] = new TerrainStitch { Value = w.Value };
+                else if (w.Kind == 3) Stains[w.Entity] = new TerrainStains { Value = w.Value };
                 else
                 {
                     Meshes[w.Entity] = w.Mesh;
@@ -1259,6 +1289,7 @@ namespace Stabby.Game
             public float2[] Range;
             public float Deep;
             public LoadTimes Times;
+            public Vector4[] Stains, StainLook, StainColor;
         }
 
         struct Pending
@@ -1268,6 +1299,7 @@ namespace Stabby.Game
             public NativeList<TerrainVertex> Verts;
             public NativeList<int> Tris;
             public NativeArray<float3> Bounds;
+            public NativeArray<float4> Stains;
             public TerrainBuild Build;
             public int VertCap, TriCap;
             public long BuildBytes;
@@ -1277,6 +1309,7 @@ namespace Stabby.Game
                 Verts.Dispose();
                 Tris.Dispose();
                 Bounds.Dispose();
+                Stains.Dispose();
                 Build.Dispose();
             }
         }
@@ -1379,12 +1412,15 @@ namespace Stabby.Game
         ComponentLookup<MaterialMeshInfo> meshLookup;
         ComponentLookup<RenderBounds> boundsLookup;
         ComponentLookup<TerrainStitch> stitchLookup;
+        ComponentLookup<TerrainStains> stainsLookup;
+        GraphicsBuffer stainBuffer;
 
         protected override void OnCreate()
         {
             meshLookup = GetComponentLookup<MaterialMeshInfo>();
             boundsLookup = GetComponentLookup<RenderBounds>();
             stitchLookup = GetComponentLookup<TerrainStitch>();
+            stainsLookup = GetComponentLookup<TerrainStains>();
             if (World.Name != GameSettings.ViewClient) Enabled = false;
         }
 
@@ -1495,7 +1531,7 @@ namespace Stabby.Game
             BatchMaterialID wm = waterMaterial, mm = mistMaterial;
             bool lean = wm != material, mist = hasMist;
             since.Restart();
-            preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
+            preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits, parts.Stains));
             packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist));
         }
 
@@ -1535,7 +1571,7 @@ namespace Stabby.Game
             return pack;
         }
 
-        static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits)
+        static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits, float[] stains)
         {
             int n = world.Config.Size;
             var t = new LoadTimes();
@@ -1550,6 +1586,7 @@ namespace Stabby.Game
             t.Mark("color blob");
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
+            Stains(stains ?? new float[0], lib, p);
             p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits);
             t.Mark("strata");
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
@@ -1562,6 +1599,23 @@ namespace Stabby.Game
             p.Field = TerrainLook.Field(detail, world, defs, p.Strata.Offsets);
             t.Mark("field");
             return p;
+        }
+
+        static void Stains(float[] stains, MaterialLibrary lib, Prepared p)
+        {
+            int n = stains.Length / 4;
+            p.Stains = new Vector4[math.max(n, 1)];
+            for (int i = 0; i < n; i++) p.Stains[i] = new Vector4(stains[4 * i], stains[4 * i + 1], stains[4 * i + 2], stains[4 * i + 3]);
+            p.StainLook = new Vector4[MaterialLibrary.MaxStains];
+            p.StainColor = new Vector4[MaterialLibrary.MaxStains];
+            for (int i = 0; i < lib.Stains.Count && i < MaterialLibrary.MaxStains; i++)
+            {
+                var d = lib.Stains[i];
+                var m = lib.Find(d.Material);
+                float3 c = m != null ? TerrainLook.Unpack(m.Color) : new float3(0.5f);
+                p.StainLook[i] = new Vector4(d.Shape, d.Falloff, d.Noise, d.Strength);
+                p.StainColor[i] = new Vector4(c.x, c.y, c.z, 1);
+            }
         }
 
         static bool SameOffsets(MaterialLibrary a, MaterialLibrary b) =>
@@ -1643,6 +1697,12 @@ namespace Stabby.Game
             lookBake = BlobBake<TerrainLookData>.Start(prepared.Look);
             yield return "blob";
             foreach (string step in TerrainLook.StrataSteps(prepared.Strata)) yield return step;
+            stainBuffer?.Dispose();
+            stainBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, prepared.Stains.Length, 16);
+            stainBuffer.SetData(prepared.Stains);
+            Shader.SetGlobalBuffer("_StabbyStains", stainBuffer);
+            Shader.SetGlobalVectorArray("_StabbyStainLook", prepared.StainLook);
+            Shader.SetGlobalVectorArray("_StabbyStainColor", prepared.StainColor);
             while (!lookBake.IsCompleted) yield return "blob wait";
             lookReady = lookBake.Take();
             Shader.SetGlobalFloat("_StabbyCellMeters", ground.Blob.Value.CellMeters);
@@ -1784,6 +1844,8 @@ namespace Stabby.Game
                 b.Handle = h;
             }
             else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            MinMaxAABB r = tree.Box(key);
+            b.Handle = JobHandle.CombineDependencies(b.Handle, new TerrainStainJob { Ground = ground.Blob, Rect = new float4(r.Min.x, r.Min.z, r.Max.x, r.Max.z), Out = b.Stains }.Schedule());
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -1800,13 +1862,14 @@ namespace Stabby.Game
                 return b;
             }
             var build = TerrainBuild.Make();
-            NativeAllocs += 3 + build.Allocs;
-            NativeBytes += (long)TerrainTree.Vertices * UnsafeUtility.SizeOf<TerrainVertex>() + TerrainTree.Indices * 4L + 24 + build.Bytes;
+            NativeAllocs += 4 + build.Allocs;
+            NativeBytes += (long)TerrainTree.Vertices * UnsafeUtility.SizeOf<TerrainVertex>() + TerrainTree.Indices * 4L + 40 + build.Bytes;
             return new Pending
             {
                 Verts = new NativeList<TerrainVertex>(TerrainTree.Vertices, Allocator.Persistent),
                 Tris = new NativeList<int>(TerrainTree.Indices, Allocator.Persistent),
                 Bounds = new NativeArray<float3>(2, Allocator.Persistent),
+                Stains = new NativeArray<float4>(1, Allocator.Persistent),
                 Build = build,
             };
         }
@@ -1884,7 +1947,7 @@ namespace Stabby.Game
             nd.Built = 1;
             MinMaxAABB box = tree.Box(p.Key);
             if (math.any(lo < box.Min - 0.01f) || math.any(hi > box.Max + 0.01f)) UnityEngine.Debug.LogWarning($"terrain node L{l} {c} mesh {lo}..{hi} outside bounds {box.Min}..{box.Max}");
-            nd.Entity = Take(nd.Mesh, box, out nd.Caster);
+            nd.Entity = Take(nd.Mesh, box, p.Stains[0], out nd.Caster);
             nd.Drawn = 0;
             nd.Stitch = -1;
             nodes[p.Key] = nd;
@@ -1971,7 +2034,7 @@ namespace Stabby.Game
             return e;
         }
 
-        Entity Take(BatchMeshID mesh, AABB box, out Entity caster)
+        Entity Take(BatchMeshID mesh, AABB box, float4 stains, out Entity caster)
         {
             if (spare.Length == 0) Spare();
             int n = spare.Length;
@@ -1981,6 +2044,7 @@ namespace Stabby.Game
             var info = new MaterialMeshInfo(material, mesh);
             Queue(new TerrainWrite { Entity = e, Kind = 2, Mesh = info, Box = box });
             Queue(new TerrainWrite { Entity = caster, Kind = 2, Mesh = info, Box = box });
+            Queue(new TerrainWrite { Entity = e, Kind = 3, Value = stains });
             return e;
         }
 
@@ -2006,6 +2070,7 @@ namespace Stabby.Game
             var em = EntityManager;
             var e = Spawn(poolIds[0].Count > 0 ? poolIds[0][0] : default, default, material, shadows);
             em.AddComponentData(e, new TerrainStitch());
+            em.AddComponentData(e, new TerrainStains());
             em.AddComponent<Prefab>(e);
             em.SetComponentEnabled<MaterialMeshInfo>(e, false);
             return e;
@@ -2349,7 +2414,8 @@ namespace Stabby.Game
             meshLookup.Update(this);
             boundsLookup.Update(this);
             stitchLookup.Update(this);
-            Dependency = new TerrainWriteJob { Writes = writes, Meshes = meshLookup, Bounds = boundsLookup, Stitch = stitchLookup }.Schedule(Dependency);
+            stainsLookup.Update(this);
+            Dependency = new TerrainWriteJob { Writes = writes, Meshes = meshLookup, Bounds = boundsLookup, Stitch = stitchLookup, Stains = stainsLookup }.Schedule(Dependency);
             writes.Dispose(Dependency);
             writes = default;
         }
@@ -2398,6 +2464,7 @@ namespace Stabby.Game
             Owned.Release(preparing, p => { p.Look.Dispose(); p.Field?.Dispose(); });
             prepared?.Field?.Dispose();
             upload?.Dispose();
+            stainBuffer?.Dispose();
             lookBake.Release();
             foreach (var mesh in meshes.Values) UnityEngine.Object.Destroy(mesh);
             if (zeros.IsCreated) zeros.Dispose();

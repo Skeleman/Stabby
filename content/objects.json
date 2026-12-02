@@ -353,7 +353,7 @@
     {
       "id": "hot-spring", "name": "Hot spring", "kind": "structure", "material": "sinter-crust", "variants": 8,
       "parts": [ { "id": "site", "shape": "hot-spring" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "alpine"], "perHectare": 0, "discovery": "spring", "liquid": "spring", "spacingM": 3000, "chance": 0.7, "slopeMin": 0.04, "slopeMax": 0.25, "sizeMinM": 16, "sizeMaxM": 20, "sink": 0.15 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "alpine"], "perHectare": 0, "discovery": "spring", "liquid": "spring", "stains": ["runoff"], "spacingM": 3000, "chance": 0.7, "slopeMin": 0.04, "slopeMax": 0.25, "sizeMinM": 16, "sizeMaxM": 20, "sink": 0.15 }
     },
     {
       "id": "mushroom", "name": "Mushroom", "kind": "structure", "material": "mushroom-cap", "variants": 6,
@@ -368,7 +368,7 @@
     {
       "id": "geyser", "name": "Geyser", "kind": "structure", "material": "sinter-crust", "variants": 8,
       "parts": [ { "id": "site", "shape": "geyser" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "boreal", "tundra", "alpine", "cold-desert"], "perHectare": 0, "discovery": "geyser", "liquid": "spring", "spacingM": 3500, "chance": 0.6, "slopeMax": 0.12, "sizeMinM": 16, "sizeMaxM": 20, "sink": 0.02 }
+      "placement": { "biomes": ["steppe", "shrubland", "boreal", "tundra", "alpine", "cold-desert"], "perHectare": 0, "discovery": "geyser", "liquid": "spring", "stains": ["runoff"], "spacingM": 3500, "chance": 0.6, "slopeMax": 0.12, "sizeMinM": 16, "sizeMaxM": 20, "sink": 0.02 }
     },
     {
       "id": "mud-pot", "name": "Mud pot", "kind": "structure", "material": "vent-mud", "variants": 8,

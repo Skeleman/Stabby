@@ -704,6 +704,36 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void RunoffStainsLeaveVentOutlets()
+    {
+        var field = TestWorlds.Default.Field;
+        var stains = field.Stains();
+        int runoff = field.Materials.Stain("runoff"), crusting = 0, found = 0;
+        Assert.True(runoff >= 0, "no runoff stain in the material library");
+        Assert.Equal(0, stains.Length % ObjectField.StainStride);
+        foreach (var p in field.VentPools())
+        {
+            if (p.Kind == ObjectField.MudPot) continue;
+            crusting++;
+            Assert.InRange(p.Outlet, 0, p.Nx * p.Nz - 1);
+            Assert.Equal(p.Rim, p.Ground[p.Outlet]);
+            float ox = p.NodeX(p.Outlet % p.Nx), oz = p.NodeZ(p.Outlet / p.Nx);
+            for (int k = 0; k < stains.Length; k += ObjectField.StainStride)
+                if (stains[k] == ox && stains[k + 1] == oz && (int)stains[k + 7] == runoff)
+                {
+                    found++;
+                    Assert.InRange(stains[k + 2] * stains[k + 2] + stains[k + 3] * stains[k + 3], 0.999f, 1.001f);
+                    Assert.InRange(stains[k + 4], 1f, 40f);
+                    Assert.True(stains[k + 8] > 0, $"runoff at {ox:F0},{oz:F0} has no dry pool hole");
+                    break;
+                }
+        }
+        output.WriteLine($"{crusting} crusting vent pools, {found} runoff stains, {stains.Length / ObjectField.StainStride} stains");
+        Assert.True(crusting > 0, "no crusting vent pool in the default world");
+        Assert.Equal(crusting, found);
+    }
+
+    [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
         var placed = TestWorlds.Default;
