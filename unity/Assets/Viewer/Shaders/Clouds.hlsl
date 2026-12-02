@@ -12,7 +12,6 @@ float4 _StabbyDetail;
 TEXTURE2D(_StabbyCloudMap);
 SAMPLER(sampler_StabbyCloudMap);
 float _StabbyDeckOn;
-float _StabbyDeckDbg;
 
 float CloudHash(int2 q, uint mask)
 {
@@ -353,7 +352,7 @@ float StabbyDeckSide(float side, float3 p, float2 w, float deckY, float band, fl
     float r = (0.5 + 0.25 * fine) * k;
     float lo = side > 0 ? -1.4 : -0.3;
     float rag = 0, wn = 1;
-    [branch] if (_StabbyDeckDbg != 1 || (h0 + r > lo - 1e-3 && h0 - r < 0.2 + 1e-3))
+    [branch] if (h0 + r > lo - 1e-3 && h0 - r < 0.2 + 1e-3)
     {
         rag = CloudNoise(w, 255u) - 0.5 + (CloudNoise(float2(w.x * 2.9 + rel * 1.3, w.y * 2.9) + float2(warp, base) * 4, 255u) - 0.5) * 0.5 * fine;
         wn = CloudNoise(w * 1.7 + float2(rel * 0.9, 33.1), 255u);
