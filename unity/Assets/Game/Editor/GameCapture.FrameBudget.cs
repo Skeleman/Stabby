@@ -17,6 +17,9 @@ namespace Stabby.Game.Editor
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2" };
         static int budgetTmProbe;
+        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow" };
+        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall" };
+        static int budgetCastProbe;
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
@@ -56,6 +59,7 @@ namespace Stabby.Game.Editor
                 for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
+                Shot(cam, dir, $"budget-{name}-1080", 1920, 1080);
                 var p = cam.transform.position;
                 var baseMs = new List<double>();
                 var parts = new List<string>();
@@ -66,6 +70,7 @@ namespace Stabby.Game.Editor
                 layers.AddRange(FoliageLayers);
                 layers.AddRange(FoliagePixelLayers);
                 layers.AddRange(System.Array.FindAll(TerrainLayers, l => l.Length > 0));
+                layers.AddRange(ShadowLayers);
                 string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
@@ -75,11 +80,15 @@ namespace Stabby.Game.Editor
                     for (int k = 0; k < BudgetPairs; k++)
                     {
                         bool offFirst = (k & 1) == 1;
+                        bool frames = System.Array.IndexOf(FrameLayers, layer) >= 0;
                         BudgetLayer(cam, layer, offFirst);
+                        if (frames) for (int f = 0; f < 8; f++) yield return null;
                         double a = BudgetBench(cam, layer, offFirst);
                         BudgetLayer(cam, layer, !offFirst);
+                        if (frames) for (int f = 0; f < 8; f++) yield return null;
                         double b = BudgetBench(cam, layer, !offFirst);
                         BudgetLayer(cam, layer, false);
+                        if (frames) for (int f = 0; f < 8; f++) yield return null;
                         on[k] = offFirst ? b : a;
                         off[k] = offFirst ? a : b;
                         yield return null;
@@ -226,6 +235,28 @@ namespace Stabby.Game.Editor
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
+                case "terraincast": TerrainViewSystem.Casting = !off; break;
+                case "castall":
+                    TerrainViewSystem.Casting = !off;
+                    Shader.SetGlobalFloat("_StabbyCastProbe", off ? 15 : budgetCastProbe);
+                    Shader.SetGlobalFloat("_StabbyFoliageShadowOff", f);
+                    break;
+                case "softshadow":
+                    {
+                        var sun = BudgetSun();
+                        if (sun == null) break;
+                        if (off && budgetShadows == null) { budgetShadows = sun.shadows; sun.shadows = LightShadows.Hard; }
+                        if (!off && budgetShadows != null) { sun.shadows = budgetShadows.Value; budgetShadows = null; }
+                        break;
+                    }
+                case "castterrain": case "castobjects": case "castcreatures": case "castwater":
+                case "cascade0": case "cascade1": case "cascade2": case "cascade3":
+                    {
+                        int bit = 1 << System.Array.IndexOf(ShadowLayers, layer);
+                        budgetCastProbe = off ? budgetCastProbe | bit : budgetCastProbe & ~bit;
+                        Shader.SetGlobalFloat("_StabbyCastProbe", budgetCastProbe);
+                        break;
+                    }
                 default:
                     {
                         int i = System.Array.IndexOf(TerrainLayers, layer);

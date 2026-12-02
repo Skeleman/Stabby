@@ -348,6 +348,7 @@ Shader "Stabby/VertexLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "TerrainStitch.hlsl"
+            #include "CastProbe.hlsl"
 
             float3 _LightDirection;
 
@@ -368,7 +369,7 @@ Shader "Stabby/VertexLit"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                return cs;
+                return CastProbeOff(0u) ? float4(0, 0, -2, 1) : cs;
             }
 
             half4 frag() : SV_Target { return 0; }
