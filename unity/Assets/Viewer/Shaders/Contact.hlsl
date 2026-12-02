@@ -79,7 +79,7 @@ float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice)
     float cave = _StabbyFieldUV.x > 0 ? smoothstep(2, 6, ContactBed(xz) - h) : 0;
     float2 kg = float2(lerp(ka.x, lerp(ka.w, ka.z, smoothstep(-0.3, 0.3, ny)), cave), ka.y * (1 - cave));
     [branch] if (max(kg.x, kg.y) < 0.004) return albedo;
-    float n = OrgNoise2(xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(xz * 6.3 - 11.2).x;
+    float n = OrgNoise2H(xz * 1.9 + 3.7, 0).x + 0.5 * OrgNoise2H(xz * 6.3 - 11.2, 0).x;
     float g = saturate(kg.y * (0.8 + 0.5 * n));
     albedo = lerp(albedo, LushTint(albedo), 0.8 * g * g * (3 - 2 * g));
     float k = saturate(kg.x * (1.05 + 0.8 * n));
@@ -100,7 +100,7 @@ float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float t
 {
     float above = dir * (wp.y - ground);
     [branch] if (above > 0.8) return albedo;
-    float n = OrgNoise2(wp.xz * 2.3 + wp.y * 1.7).x + 0.5 * OrgNoise2(float2(wp.x - wp.z, wp.y) * 7.1 + 5.3).x;
+    float n = OrgNoise2H(wp.xz * 2.3 + wp.y * 1.7, 0).x + 0.5 * OrgNoise2H(float2(wp.x - wp.z, wp.y) * 7.1 + 5.3, 0).x;
     float band = ContactBand(size, thick) * (1 + 0.4 * n);
     float k = 1 - smoothstep(-0.04, band, above);
     float3 c = ContactColor(wp.xz, ground, ice), lw = float3(0.2126, 0.7152, 0.0722);

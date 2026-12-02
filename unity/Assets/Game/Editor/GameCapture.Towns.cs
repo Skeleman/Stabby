@@ -12,6 +12,38 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator TownsTour(Camera cam, string dir)
         {
             GameStatus.HoldCamera = true;
+            var found = new TownAim[1];
+            for (var w = AimTownLane(cam, found); w.MoveNext();) yield return null;
+            if (found[0] == null) { GameStatus.Lines["~towns"] = GameStatus.Failure = "towns: " + townMiss; yield break; }
+            var (field, ground, plans, town, centre, eye) = (found[0].Field, found[0].Ground, found[0].Plans, found[0].Town, found[0].Centre, found[0].Eye);
+            int houses = town.Members.Count(m => field.Library.Objects[m.Def].Id == "house");
+            for (var w = Settle(180); w.MoveNext();) yield return null;
+            var sky = DayNightSystem.Shown;
+            GameStatus.Lines["~towns"] = $"towns: {plans.Length} towns, GV {WorldConfig.GeneratorVersion}\ntown at {town.X:F0},{centre.y:F0},{town.Z:F0}, {town.Members.Count} sites, {houses} houses, radius {town.Radius:F0} m, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}, pinned hour {sky.Hour:F2}";
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "towns-lane");
+            var laid = plans.Where(p => !p.StraightLanes()).OrderBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault() ?? town;
+            var mid = new Vector3(laid.X, ground.HeightAt(laid.X, laid.Z), laid.Z);
+            var above = mid - new Vector3(laid.Ux, 0, laid.Uz).normalized * (laid.Radius * TownAboveBack) + Vector3.up * (laid.Radius * TownAboveUp);
+            cam.transform.SetPositionAndRotation(above, Quaternion.LookRotation(mid - above));
+            for (var w = Settle(180); w.MoveNext();) yield return null;
+            GameStatus.Lines["~towns above"] = $"above: layout {laid.Layout} town at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites";
+            Shot(cam, dir, "towns-above");
+        }
+
+        sealed class TownAim
+        {
+            public ObjectField Field;
+            public Ground Ground;
+            public TownPlan[] Plans;
+            public TownPlan Town;
+            public Vector3 Centre, Eye;
+        }
+
+        static string townMiss;
+
+        static System.Collections.IEnumerator AimTownLane(Camera cam, TownAim[] into)
+        {
             ObjectField field = null;
             Ground ground = default;
             foreach (var w in Unity.Entities.World.All)
@@ -23,13 +55,12 @@ namespace Stabby.Game.Editor
                 ground = q.GetSingleton<Ground>();
                 break;
             }
-            if (field == null) { GameStatus.Lines["~towns"] = GameStatus.Failure = "towns: no object field"; yield break; }
+            if (field == null) { townMiss = "no object field"; yield break; }
             var plans = System.Threading.Tasks.Task.Run(() => field.TownPlans());
             while (!plans.IsCompleted) yield return null;
-            if (plans.IsFaulted) { GameStatus.Lines["~towns"] = GameStatus.Failure = "towns: " + plans.Exception; yield break; }
+            if (plans.IsFaulted) { townMiss = plans.Exception.ToString(); yield break; }
             var town = plans.Result.OrderBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault();
-            if (town == null) { GameStatus.Lines["~towns"] = GameStatus.Failure = "towns: no town in this world"; yield break; }
-            int houses = town.Members.Count(m => field.Library.Objects[m.Def].Id == "house");
+            if (town == null) { townMiss = "no town in this world"; yield break; }
             cam.fieldOfView = 60f;
             for (var w = ShowHour(TownShotHour); w.MoveNext();) yield return null;
             var u = new Vector3(town.Ux, 0, town.Uz).normalized;
@@ -38,18 +69,7 @@ namespace Stabby.Game.Editor
             var eye = centre - u * (town.LaneM + TownEyeBack) + side * 6f;
             eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), centre.y) + TownEyeUp;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2f - eye));
-            for (var w = Settle(180); w.MoveNext();) yield return null;
-            var sky = DayNightSystem.Shown;
-            GameStatus.Lines["~towns"] = $"towns: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\ntown at {town.X:F0},{centre.y:F0},{town.Z:F0}, {town.Members.Count} sites, {houses} houses, radius {town.Radius:F0} m, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}, pinned hour {sky.Hour:F2}";
-            Shot(cam, null, "warmup");
-            Shot(cam, dir, "towns-lane");
-            var laid = plans.Result.Where(p => !p.StraightLanes()).OrderBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault() ?? town;
-            var mid = new Vector3(laid.X, ground.HeightAt(laid.X, laid.Z), laid.Z);
-            var above = mid - new Vector3(laid.Ux, 0, laid.Uz).normalized * (laid.Radius * TownAboveBack) + Vector3.up * (laid.Radius * TownAboveUp);
-            cam.transform.SetPositionAndRotation(above, Quaternion.LookRotation(mid - above));
-            for (var w = Settle(180); w.MoveNext();) yield return null;
-            GameStatus.Lines["~towns above"] = $"above: layout {laid.Layout} town at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites";
-            Shot(cam, dir, "towns-above");
+            into[0] = new TownAim { Field = field, Ground = ground, Plans = plans.Result, Town = town, Centre = centre, Eye = eye };
         }
     }
 }

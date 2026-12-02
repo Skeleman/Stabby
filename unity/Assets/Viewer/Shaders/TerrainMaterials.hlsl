@@ -442,6 +442,8 @@ float4 TmCoatAt(float2 wa, float fp, int octaves)
     float near = cw.w + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + cd, 0).w + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq - cd, 0).w
         + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + float2(cd.x, -cd.y), 0).w + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + float2(-cd.x, cd.y), 0).w;
     float4 cs = cw;
+    bool bake = orgBake;
+    orgBake = false;
     [branch] if (near > 0)
     {
         float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
@@ -450,6 +452,7 @@ float4 TmCoatAt(float2 wa, float fp, int octaves)
         if (octaves > 2) sw += 0.3 / f4 * OrgFade(f4, fp) * OrgLN2(wa, f4, 67.1, 1).yz;
         cs = SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + sw * _StabbyCoatUV.x, 0);
     }
+    orgBake = bake;
     return lerp(cw, cs, saturate(4 * (cw.w + cs.w)));
 }
 

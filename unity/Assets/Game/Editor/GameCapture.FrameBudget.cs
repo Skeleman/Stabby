@@ -13,7 +13,7 @@ namespace Stabby.Game.Editor
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
-        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
+        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards", "surfacebake" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2" };
         static int budgetTmProbe;
@@ -42,10 +42,13 @@ namespace Stabby.Game.Editor
             Shader.SetGlobalFloat("_StabbyTmProbe", budgetTmProbe);
             var lines = new List<string>();
             var peak = PeakEye();
-            string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast" };
+            string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast", "town" };
+            string viewsOnly = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_VIEWS");
+            bool offShots = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_OFFSHOTS") == "1";
             for (int v = 0; v < views.Length; v++)
             {
                 string name = views[v];
+                if (!string.IsNullOrEmpty(viewsOnly) && System.Array.IndexOf(viewsOnly.Split(','), name) < 0) continue;
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = true;
                 if (v == 0) aimed = AimMeadow(cam);
@@ -53,9 +56,10 @@ namespace Stabby.Game.Editor
                 else if (v == 2) aimed = AimSpikeCanyon(cam, ground, map, new List<Vector4>());
                 else if (v == 3) aimed = AimLake(cam);
                 else if (v == 4) { for (var w = SkyView(cam, null, lines, peak, PinnedMidday, SkyDef.FullMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
+                else if (v == 6) { var town = new TownAim[1]; for (var w = AimTownLane(cam, town); w.MoveNext();) yield return null; aimed = town[0] != null; }
                 else { PrecipSystem.PinnedCover = 0.9f; for (var w = DeckView(cam, null, lines, name); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"budget {name}: no view"); continue; }
-                if (v < 4) for (var w = Settle(240); w.MoveNext();) yield return null;
+                if (v < 4 || v == 6) for (var w = Settle(240); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
@@ -75,6 +79,12 @@ namespace Stabby.Game.Editor
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
                 {
+                    if (offShots)
+                    {
+                        BudgetLayer(cam, layer, true);
+                        Shot(cam, dir, $"budget-{name}-no-{layer}");
+                        BudgetLayer(cam, layer, false);
+                    }
                     var on = new double[BudgetPairs];
                     var off = new double[BudgetPairs];
                     for (int k = 0; k < BudgetPairs; k++)
@@ -235,6 +245,7 @@ namespace Stabby.Game.Editor
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
+                case "surfacebake": if (off) Shader.DisableKeyword("STABBY_SURFACE_BAKE"); else Shader.EnableKeyword("STABBY_SURFACE_BAKE"); break;
                 case "terraincast": TerrainViewSystem.Casting = !off; break;
                 case "castall":
                     TerrainViewSystem.Casting = !off;

@@ -196,6 +196,7 @@ Shader "Stabby/Foliage"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ STABBY_SURFACE_BAKE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             float4 _StabbySky, _StabbyGround, _StabbySand, _StabbyFieldUV, _StabbyIce;
@@ -249,6 +250,7 @@ Shader "Stabby/Foliage"
 
             half4 frag(Varyings i) : SV_Target
             {
+                orgBake = true;
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
                 float dither = Bayer(i.positionCS.xy);

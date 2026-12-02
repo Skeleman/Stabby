@@ -4,6 +4,12 @@
 float4 _StabbySurface, _StabbyDetail;
 
 static float3 orgO;
+static bool orgBake = false;
+
+#if defined(STABBY_SURFACE_BAKE)
+TEXTURE2D(_StabbyHash);
+SAMPLER(sampler_StabbyHash);
+#endif
 
 float2 OrgOrigin(float3 cam) { return floor(cam.xz * (1.0 / 1024)) * 1024; }
 
@@ -25,7 +31,7 @@ float2 OrgGrad(int2 p)
     return float2(h & 0xffffu, h >> 16) * (2.0 / 65535) - 1;
 }
 
-float3 OrgNoise2(float2 p, int2 s)
+float3 OrgNoise2H(float2 p, int2 s)
 {
     float2 fl = floor(p), f = p - fl;
     int2 i = (int2)fl + s;
@@ -37,9 +43,33 @@ float3 OrgNoise2(float2 p, int2 s)
     return 2 * float3(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y, g);
 }
 
+float3 OrgNoise2Lerp(float2 f, float2 ga, float2 gb, float2 gc, float2 gd)
+{
+    float2 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
+    float a = dot(ga, f), b = dot(gb, f - float2(1, 0)), c = dot(gc, f - float2(0, 1)), d = dot(gd, f - 1);
+    float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
+    float2 g = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * float2(k1 + k4 * u.y, k2 + k4 * u.x);
+    return 2 * float3(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y, g);
+}
+
+float3 OrgNoise2(float2 p, int2 s)
+{
+#if defined(STABBY_SURFACE_BAKE)
+    if (orgBake)
+    {
+        float2 fl = floor(p);
+        float2 uv = (float2(((int2)fl + s) & 255) + 1) * (1.0 / 256);
+        float4 gx = GATHER_BLUE_TEXTURE2D(_StabbyHash, sampler_StabbyHash, uv) * 2 - 1;
+        float4 gy = GATHER_ALPHA_TEXTURE2D(_StabbyHash, sampler_StabbyHash, uv) * 2 - 1;
+        return OrgNoise2Lerp(p - fl, float2(gx.w, gy.w), float2(gx.z, gy.z), float2(gx.x, gy.x), float2(gx.y, gy.y));
+    }
+#endif
+    return OrgNoise2H(p, s);
+}
+
 float3 OrgNoise2(float2 p) { return OrgNoise2(p, int2(0, 0)); }
 
-float4 OrgNoise3(float3 p, int3 s)
+float4 OrgNoise3H(float3 p, int3 s)
 {
     float3 fl = floor(p), f = p - fl;
     int3 i = (int3)fl + s;
@@ -50,6 +80,26 @@ float4 OrgNoise3(float3 p, int3 s)
     float v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
     float3 gr = du * float3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
     return float4(2 * v - 1, 2 * gr);
+}
+
+float4 OrgNoise3(float3 p, int3 s)
+{
+#if defined(STABBY_SURFACE_BAKE)
+    if (orgBake)
+    {
+        float3 fl = floor(p), f = p - fl;
+        int3 i = (int3)fl + s;
+        float2 uv = (float2((i.xy + i.z * int2(37, 17)) & 255) + 1) * (1.0 / 256);
+        float4 lo = GATHER_RED_TEXTURE2D(_StabbyHash, sampler_StabbyHash, uv), hi = GATHER_GREEN_TEXTURE2D(_StabbyHash, sampler_StabbyHash, uv);
+        float a = lo.w, b = lo.z, c = lo.x, d = lo.y, e = hi.w, g = hi.z, h = hi.x, k = hi.y;
+        float3 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
+        float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
+        float v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
+        float3 gr = du * float3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
+        return float4(2 * v - 1, 2 * gr);
+    }
+#endif
+    return OrgNoise3H(p, s);
 }
 
 float4 OrgNoise3(float3 p) { return OrgNoise3(p, int3(0, 0, 0)); }
