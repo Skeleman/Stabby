@@ -37,7 +37,7 @@ namespace Stabby.Game
         public float4 Strata;
         public float4 Stitch;
         public half4 StitchNormal, StitchColor;
-        public half4 Dark;
+        public half2 Dark;
     }
 
     [MaterialProperty("_StitchMask")]
@@ -549,6 +549,9 @@ namespace Stabby.Game
             return w > 0 ? w * Dry(edits, p) : 0;
         }
 
+        static float Runoff(float sinter, NativeEdits edits, NativeEdits crusts, NativeList<float2> outlets, float3 p) =>
+            sinter > 0 ? sinter + 2 * math.round(255 * Fan(edits, crusts, outlets, p)) : sinter;
+
         static float Dry(NativeEdits edits, float3 p)
         {
             float dry = 1;
@@ -780,12 +783,12 @@ namespace Stabby.Game
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
                 bool stairs = false;
                 float road = cover > 0.5f ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), math.max(col.w, math.max(lift, stone)), cover, road > 0.01f ? (stairs ? -3 : -1) - road : Sinter(edits, crusts, p.Pos));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), math.max(col.w, math.max(lift, stone)), cover, road > 0.01f ? (stairs ? -3 : -1) - road : Runoff(Sinter(edits, crusts, p.Pos), edits, crusts, crustOut, p.Pos));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
                 float dark = Dark(edits, light, p.Pos, cover);
-                p.Dark = new half4(new float4(dark, dark, Fan(edits, crusts, crustOut, p.Pos), 0));
+                p.Dark = new half2(new float2(dark, dark));
                 if (stitch)
                 {
                     float3 sn = new float4(p.StitchNormal).xyz;
@@ -1854,7 +1857,7 @@ namespace Stabby.Game
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2),
         };
 
         Entity Spawn(BatchMeshID mesh, AABB box, BatchMaterialID mat, ShadowCastingMode shadows = ShadowCastingMode.Off)

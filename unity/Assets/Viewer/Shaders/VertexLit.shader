@@ -45,7 +45,7 @@ Shader "Stabby/VertexLit"
             #include "Contact.hlsl"
             #include "Clouds.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float4 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float4 strata : TEXCOORD0; float4 stitch : TEXCOORD1; float4 stitchNormal : TEXCOORD2; float4 stitchColor : TEXCOORD3; float2 dark : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float3 foot : TEXCOORD8; };
 
             Varyings vert(Attributes i)
@@ -61,10 +61,11 @@ Shader "Stabby/VertexLit"
                 o.color = lerp(i.color, i.stitchColor, t);
                 float cv = i.strata.z;
                 o.strata = float4(i.strata.x, lerp(i.strata.y, i.stitchNormal.w, t), p.positionWS.y + lift, FieldShare(cv));
-                o.foot = float3(-cv, ((uint)i.stitch.w & 16384u) != 0 ? 1 : 0, i.dark.z);
+                float sw = i.strata.w, fk = sw > 1.5 ? floor(sw * 0.5) : 0;
+                sw -= 2 * fk;
+                o.foot = float3(-cv, ((uint)i.stitch.w & 16384u) != 0 ? 1 : 0, fk / 255);
                 o.xz = p.positionWS.xz - OrgOrigin(_WorldSpaceCameraPos);
                 o.field = sm.w > 0 ? lerp(saturate(sm.w / _StabbyCellMeters - 1), saturate(2 * sm.w / _StabbyCellMeters - 1), t) : 1;
-                float sw = i.strata.w;
                 o.sinter = sw < -1 ? 0 : sw;
                 float pf = frac(i.stitch.w) * 2;
                 o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)i.stitch.w & 8192u) != 0 ? 1 : 0);
