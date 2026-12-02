@@ -7,6 +7,7 @@ Shader "Stabby/Foliage"
         _Fade ("Fade", Vector) = (1, 1, 0, 1)
         _LeafAtlas ("Leaf atlas", 2D) = "white" {}
         _Imp ("Impostor blend", Float) = 0
+        _A2M ("Alpha to mask", Float) = 1
         _ImpGrid ("Impostor grid", Vector) = (1, 1, 8, 0)
         _ImpA ("Impostor albedo", 2D) = "black" {}
         _ImpB ("Impostor normal", 2D) = "black" {}
@@ -41,7 +42,7 @@ Shader "Stabby/Foliage"
         #define _Imp UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Imp)
         #endif
 
-        float _StabbyFoliageOff, _StabbyImpostorOff, _StabbyFoliageWindOff, _StabbyFoliageLimbOff, _StabbyFoliageShadowOff, _StabbyFoliageShadowClipOff;
+        float _StabbyFoliageOff, _StabbyImpostorOff, _StabbyFoliageWindOff, _StabbyFoliageLimbOff, _StabbyFoliageShadowOff, _StabbyFoliageShadowClipOff, _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff, _StabbyFoliageLeafDetailOff, _StabbyFoliageLeafOff;
         TEXTURE2D(_LeafAtlas);
         SAMPLER(sampler_LeafAtlas);
         TEXTURE2D(_ImpA);
@@ -170,7 +171,7 @@ Shader "Stabby/Foliage"
         {
             Tags { "LightMode" = "UniversalForward" }
             Cull Off
-            AlphaToMask On
+            AlphaToMask [_A2M]
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -226,7 +227,7 @@ Shader "Stabby/Foliage"
                 [branch] if (i.uv.w > 1.5) wp = ImpostorVertex(i, o.imp0, o.imp1, n);
                 else wp = FoliageWind(i, n);
                 o.positionWS = wp;
-                o.positionCS = _StabbyFoliageOff > 0 || (_StabbyImpostorOff > 0 && i.uv.w > 1.5) ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
+                o.positionCS = _StabbyFoliageOff > 0 || (_StabbyImpostorOff > 0 && i.uv.w > 1.5) || (_StabbyFoliageLeafOff > 0 && i.uv.w > 0.5 && i.uv.w < 1.5) ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
                 o.normalWS = n;
                 o.origin = UNITY_MATRIX_M._m03_m13_m23;
                 o.fog = ComputeFogFactor(o.positionCS.z);
@@ -283,19 +284,21 @@ Shader "Stabby/Foliage"
                     float3 leafColor = LeafTint(a.g - 0.5 + 0.3 * j);
                     albedo = lerp(leafColor * shade, _BaseColor.rgb * shade * 1.3, a.b);
                     trans = 1 - a.b;
+                    [branch] if (_StabbyFoliageLeafDetailOff > 0) { albedo = _Leaf.rgb; trans = 1; }
                     ao = i.uv.z;
                 }
                 else
                 {
                     float fp = max(length(dm1), length(dm2));
                     bool spruce = i.uv.w > 0.125;
-                    float tone, fresh = 0;
-                    float3 b = spruce ? SpruceBark(m, fp, tone, fresh) : OakBark(m, fp, tone);
+                    float tone = 0.5, fresh = 0;
+                    float3 b = 0;
+                    [branch] if (_StabbyFoliageBarkOff <= 0) b = spruce ? SpruceBark(m, fp, tone, fresh) : OakBark(m, fp, tone);
                     float3 lw = float3(0.2126, 0.7152, 0.0722);
                     albedo = _BaseColor.rgb * (spruce ? 0.62 + 0.5 * tone : 0.5 + 0.6 * tone);
                     albedo = spruce ? lerp(albedo, albedo * float3(1.35, 0.95, 0.75), fresh) : lerp(albedo, dot(albedo, lw) * float3(1.04, 1, 0.94), 0.4 * saturate(tone));
                     float moss = 0;
-                    [branch] if (above < 2.6)
+                    [branch] if (above < 2.6 && _StabbyFoliageMossOff <= 0)
                     {
                         float3 sideN = normalize(float3(n.x, 0, n.z) + 1e-4), ld = normalize(float3(l.direction.x, 0, l.direction.z) + 1e-4);
                         float shadeSide = 0.5 - 0.5 * dot(sideN, ld);
@@ -305,9 +308,12 @@ Shader "Stabby/Foliage"
                         moss = saturate(moss);
                         albedo = lerp(albedo, float3(0.15, 0.19, 0.065) * (0.85 + 0.3 * mf.x), moss);
                     }
-                    float4 lc = OrgRP3(wp, OrgF(1), 31.1, 1);
-                    float lic = smoothstep(0.42, 0.62, lc.x) * (spruce ? 0.35 : 0.55) * (1 - moss) * BarkFade(4.7, fp);
-                    albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * lic);
+                    [branch] if (_StabbyFoliageLichenOff <= 0)
+                    {
+                        float4 lc = OrgRP3(wp, OrgF(1), 31.1, 1);
+                        float lic = smoothstep(0.42, 0.62, lc.x) * (spruce ? 0.35 : 0.55) * (1 - moss) * BarkFade(4.7, fp);
+                        albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * lic);
+                    }
                     [branch] if (_StabbyFieldUV.x > 0 && above < 1) albedo = ContactObject(albedo, wp, fade.z + ContactBed(wp.xz) - ContactBed(i.origin.xz), size);
                     float3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
                     float3 T = dp2perp * dm1.x + dp1perp * dm2.x, B = dp2perp * dm1.y + dp1perp * dm2.y;
