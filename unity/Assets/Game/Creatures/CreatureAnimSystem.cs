@@ -123,17 +123,11 @@ namespace Stabby.Game
         float carry, slack;
         int skipped, capacity, partCapacity;
         public int Trims;
-        const int SegCap = CreatureBody.SegmentCap, PartCap = CreatureBody.PartCap, OutCap = 4 * SegCap;
+        int segCap, partCap, outCap;
 
         public void OnCreate(ref SystemState state)
         {
-            int threads = JobsUtility.ThreadIndexCount;
-            scratchPos = new NativeArray<float3>(threads * SegCap, Allocator.Persistent);
-            scratchRot = new NativeArray<quaternion>(threads * SegCap, Allocator.Persistent);
-            scratchFloor = new NativeArray<float>(threads * SegCap, Allocator.Persistent);
-            scratchEnd = new NativeArray<float3>(threads * PartCap, Allocator.Persistent);
-            scratchEndRot = new NativeArray<quaternion>(threads * PartCap, Allocator.Persistent);
-            scratchOut = new NativeArray<CreatureGpu>(threads * OutCap, Allocator.Persistent);
+            AllocScratch(1, 1);
             state.RequireForUpdate<CreatureRoot>();
             state.RequireForUpdate<Ground>();
             world = state.GetComponentLookup<LocalToWorld>();
@@ -154,12 +148,7 @@ namespace Stabby.Game
 
         public void OnDestroy(ref SystemState state)
         {
-            scratchPos.Dispose(state.Dependency);
-            scratchRot.Dispose(state.Dependency);
-            scratchFloor.Dispose(state.Dependency);
-            scratchEnd.Dispose(state.Dependency);
-            scratchEndRot.Dispose(state.Dependency);
-            scratchOut.Dispose(state.Dependency);
+            DisposeScratch(state.Dependency);
             var dep = JobHandle.CombineDependencies(state.Dependency, Gpu);
             Instances.Dispose(dep);
             Bones.Dispose(dep);
@@ -171,18 +160,42 @@ namespace Stabby.Game
             Wants.Dispose(dep);
         }
 
+        void AllocScratch(int segs, int parts)
+        {
+            int threads = JobsUtility.ThreadIndexCount;
+            segCap = segs;
+            partCap = parts;
+            outCap = 3 * (segs + 1);
+            scratchPos = new NativeArray<float3>(threads * segCap, Allocator.Persistent);
+            scratchRot = new NativeArray<quaternion>(threads * segCap, Allocator.Persistent);
+            scratchFloor = new NativeArray<float>(threads * segCap, Allocator.Persistent);
+            scratchEnd = new NativeArray<float3>(threads * partCap, Allocator.Persistent);
+            scratchEndRot = new NativeArray<quaternion>(threads * partCap, Allocator.Persistent);
+            scratchOut = new NativeArray<CreatureGpu>(threads * outCap, Allocator.Persistent);
+        }
+
+        void DisposeScratch(JobHandle after)
+        {
+            scratchPos.Dispose(after);
+            scratchRot.Dispose(after);
+            scratchFloor.Dispose(after);
+            scratchEnd.Dispose(after);
+            scratchEndRot.Dispose(after);
+            scratchOut.Dispose(after);
+        }
+
         static void Fit<T>(ref NativeArray<T> a, int n, JobHandle after) where T : struct
         {
             if (a.Length >= n) return;
             int size = math.max(n, a.Length + a.Length / 2);
             a.Dispose(after);
-            a = new NativeArray<T>(size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            a = new NativeArray<T>(size, Allocator.Persistent);
         }
 
         static void Shrink<T>(ref NativeArray<T> a, int n, JobHandle after) where T : struct
         {
             a.Dispose(after);
-            a = new NativeArray<T>(math.max(n, 1), Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            a = new NativeArray<T>(math.max(n, 1), Allocator.Persistent);
         }
 
         public long HeldBytes => (long)math.max(capacity, Room) * (UnsafeUtility.SizeOf<CreatureGpu>() + UnsafeUtility.SizeOf<float3x4>())
@@ -201,7 +214,13 @@ namespace Stabby.Game
             furs.Update(ref state);
             var hold = CreatureView.Current;
             bool present = !SystemAPI.TryGetSingleton<CreaturePresenter>(out var presenter) || presenter.Index == hold.Show;
-            bool gpu = SystemAPI.TryGetSingleton<CreatureTally>(out var tally) && tally.Instanced;
+            bool hasTally = SystemAPI.TryGetSingleton<CreatureTally>(out var tally);
+            bool gpu = hasTally && tally.Instanced;
+            if (hasTally && (tally.Segments > segCap || tally.Parts > partCap))
+            {
+                DisposeScratch(JobHandle.CombineDependencies(state.Dependency, Gpu));
+                AllocScratch(math.max(tally.Segments, segCap), math.max(tally.Parts, partCap));
+            }
             if (gpu)
             {
                 if (Pending) { Reused++; carry += SystemAPI.Time.DeltaTime; skipped++; return; }
@@ -230,7 +249,7 @@ namespace Stabby.Game
             {
                 Ground = SystemAPI.GetSingleton<Ground>(), View = view, Hold = hold, Present = present, Dt = math.min(SystemAPI.Time.DeltaTime + carry, 0.1f * (1 + skipped)),
                 World = world, Fade = fade, Mmi = mmi, States = states,
-                Pos = scratchPos, Rot = scratchRot, Floor = scratchFloor, End = scratchEnd, EndRot = scratchEndRot, Records = scratchOut,
+                Pos = scratchPos, Rot = scratchRot, Floor = scratchFloor, End = scratchEnd, EndRot = scratchEndRot, Records = scratchOut, SegCap = segCap, PartCap = partCap, OutCap = outCap,
                 Gpu = gpu, Furs = furs, Out = Instances.AsParallelWriter(), Wants = Wants.AsParallelWriter(), FurOut = Fur, Frustum = Frustum,
             }.ScheduleParallel(JobHandle.CombineDependencies(state.Dependency, Gpu));
             carry = 0;
@@ -303,6 +322,7 @@ namespace Stabby.Game
             public CreatureView Hold;
             public float Dt;
             public bool Present, Gpu;
+            public int SegCap, PartCap, OutCap;
             public CreatureFrustum Frustum;
             [ReadOnly] public ComponentLookup<CreatureState> States;
             [ReadOnly] public ComponentLookup<CreatureFur> Furs;
@@ -317,8 +337,7 @@ namespace Stabby.Game
             [NativeDisableParallelForRestriction, NativeDisableContainerSafetyRestriction] public NativeArray<float> Floor;
             [NativeDisableParallelForRestriction, NativeDisableContainerSafetyRestriction] public NativeArray<CreatureGpu> Records;
 
-            NativeArray<T> Scratch<T>(NativeArray<T> pool, int cap, int n, bool fits) where T : struct =>
-                fits ? pool.GetSubArray(JobsUtility.ThreadIndex * cap, n) : new NativeArray<T>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            static NativeArray<T> Scratch<T>(NativeArray<T> pool, int cap, int n) where T : struct => pool.GetSubArray(JobsUtility.ThreadIndex * cap, n);
 
             void Follow(ref CreatureRoot c, ref CreatureRig rig, in CreatureState s)
             {
@@ -420,11 +439,15 @@ namespace Stabby.Game
                 float3 rootPos = new float3(c.Position.x, gy + sc.Stand - c.Sink + bob, c.Position.z);
                 quaternion rootRot = math.mul(quaternion.RotateY(c.Heading), quaternion.RotateX(-c.Pitch + rock));
 
-                int n = rig.Segments.Length, parts = rig.Parts.Length;
-                bool fits = n <= SegCap && parts <= PartCap;
-                var pos = Scratch(Pos, SegCap, n, fits);
-                var rot = Scratch(Rot, SegCap, n, fits);
-                var floor = Scratch(Floor, SegCap, n, fits);
+                int n = rig.Segments.Length, parts = rig.Parts.Length, room = math.max(links.Length, 3 * half);
+                if (n > SegCap || parts > PartCap || (Gpu && room > OutCap))
+                {
+                    UnityEngine.Debug.LogError("Creature rig is larger than the anim scratch caps from the loaded content; creature skipped");
+                    return;
+                }
+                var pos = Scratch(Pos, SegCap, n);
+                var rot = Scratch(Rot, SegCap, n);
+                var floor = Scratch(Floor, SegCap, n);
                 float sink = 0;
                 if (anim <= 0 && ik <= 0)
                 {
@@ -437,8 +460,8 @@ namespace Stabby.Game
                 }
                 else
                 {
-                    var end = Scratch(End, PartCap, parts, fits);
-                    var endRot = Scratch(EndRot, PartCap, parts, fits);
+                    var end = Scratch(End, PartCap, parts);
+                    var endRot = Scratch(EndRot, PartCap, parts);
                     CreaturePose.Solve(ref rig, ref fit, rootPos, rootRot, c.Phase, move, run, c.Alert * anim, c.Down * anim, c.Clock, anim, pos, rot, end, endRot);
                     sink = Legs(ref rig, ref fit, sc.Stand, rootPos, rootRot, gy, c.Sink, ik, pos, rot, end, floor);
                 }
@@ -457,8 +480,7 @@ namespace Stabby.Game
                     Wants.Enqueue(extra);
                     if (!granted) bend = 0;
                 }
-                int room = math.max(links.Length, 3 * half);
-                var records = Gpu ? Scratch(Records, OutCap, room, room <= OutCap) : default;
+                var records = Gpu ? Scratch(Records, OutCap, room) : default;
                 int k = 0;
                 for (int tier = 0; tier < 2; tier++)
                 {
