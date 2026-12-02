@@ -529,7 +529,7 @@ namespace Stabby.Game
 
         const float SinterFadeM = 0.9f;
 
-        static float Fan(NativeEdits crusts, NativeList<float2> outlets, float3 p)
+        static float Fan(NativeEdits edits, NativeEdits crusts, NativeList<float2> outlets, float3 p)
         {
             float w = 0;
             for (int q = 0; q < crusts.Count; q++)
@@ -546,7 +546,20 @@ namespace Stabby.Game
                 float width = 0.25f * r0 + 0.6f * math.max(a, 0);
                 w = math.max(w, along * (1 - math.smoothstep(0.5f * width, width, l)));
             }
-            return w;
+            return w > 0 ? w * Dry(edits, p) : 0;
+        }
+
+        static float Dry(NativeEdits edits, float3 p)
+        {
+            float dry = 1;
+            for (int q = 0; q < edits.Count; q++)
+            {
+                var e = edits.Items[q];
+                if (e.Shape != FeatureEdit.Spring || e.Kind != FeatureEdit.Carve || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
+                float d = math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.W - e.R;
+                dry = math.min(dry, math.smoothstep(-0.2f * e.R, 0.4f * e.R, d));
+            }
+            return dry;
         }
 
         static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p)
@@ -772,7 +785,7 @@ namespace Stabby.Game
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
                 float dark = Dark(edits, light, p.Pos, cover);
-                p.Dark = new half4(new float4(dark, dark, Fan(crusts, crustOut, p.Pos), 0));
+                p.Dark = new half4(new float4(dark, dark, Fan(edits, crusts, crustOut, p.Pos), 0));
                 if (stitch)
                 {
                     float3 sn = new float4(p.StitchNormal).xyz;
