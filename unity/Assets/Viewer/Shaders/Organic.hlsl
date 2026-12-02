@@ -127,7 +127,16 @@ float4 OrgRP3(float3 p, float f, float3 c, int k)
     return float4(v.x, mul(v.yzw, r));
 }
 
-float OrgFade(float freq, float fp) { return saturate(2.5 - 2.5 * freq * fp * _StabbySurface.x); }
+float OrgRefPx()
+{
+#if defined(UNIVERSAL_INPUT_INCLUDED)
+    return max(_ScreenParams.y, 1) * (1.0 / 1080);
+#else
+    return 1;
+#endif
+}
+
+float OrgFade(float freq, float fp) { return saturate(2.5 - 2.5 * freq * fp * _StabbySurface.x * OrgRefPx()); }
 
 float3 OrgN2(float2 p, float w)
 {

@@ -12,7 +12,7 @@ namespace Stabby.Game.Editor
         const int BudgetW = 3840, BudgetH = 2160, BudgetPairs = 3;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
-        static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75", "p1", "p2", "p4", "p8", "p16" };
+        static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
@@ -202,7 +202,6 @@ namespace Stabby.Game.Editor
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
                 case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
-                case "p1": case "p2": case "p4": case "p8": case "p16": Shader.SetGlobalFloat("_StabbyProbe", off ? int.Parse(layer.Substring(1)) : 0); break;
                 case "shadows":
                     {
                         var sun = BudgetSun();
