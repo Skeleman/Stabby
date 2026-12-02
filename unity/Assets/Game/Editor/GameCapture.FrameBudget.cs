@@ -15,7 +15,7 @@ namespace Stabby.Game.Editor
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
         static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
-        static readonly string[] TerrainLayers = { "crag", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "cragtex", "coatbump", "parallax2" };
+        static readonly string[] TerrainLayers = { "", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2" };
         static int budgetTmProbe;
         static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
@@ -65,7 +65,7 @@ namespace Stabby.Game.Editor
                 layers.AddRange(BaseLayers);
                 layers.AddRange(FoliageLayers);
                 layers.AddRange(FoliagePixelLayers);
-                layers.AddRange(TerrainLayers);
+                layers.AddRange(System.Array.FindAll(TerrainLayers, l => l.Length > 0));
                 string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
                 if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
                 foreach (var layer in layers)
