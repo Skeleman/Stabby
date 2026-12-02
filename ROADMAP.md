@@ -108,7 +108,7 @@ their geometry is built.
 
 | Item | Status |
 |---|---|
-| Per-cell refinement: subdivide only lattice cells that touch a feature edit, stitched to the coarse neighbours, instead of whole chunks at a finer step | idea |
+| Per-cell refinement: subdivide only lattice cells that touch a feature edit, stitched to the coarse neighbours, instead of whole chunks at a finer step. Measured 12-02 (b/pt-cellrefine, CPU, seeds 14 and 3): today a whole 64 m node meshes at 0.5 m when any Fine edit touches it; spring nodes need only 0.5-4% of cells refined (per node 18.8k to ~6.3k vertices, 26.5 to ~7.7 ms). Over 30 fine nodes per seed, 16 m sub-tiles save 18-27% vertices, 52-57% triangles, ~40% mesh time; caves gain less. Carded 12-02: split fine nodes into 4x4 16 m children, reusing the thin stitch between them and extending FineSeamsMatch to child seams | in progress |
 
 ## Next: generator features
 
