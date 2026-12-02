@@ -61,6 +61,7 @@ namespace Stabby.Game
         protected override void OnUpdate()
         {
             Clock = SharedClock();
+            SurfaceBake.Tick();
             Shader.SetGlobalFloat(ClockId, (float)(Clock % 3600.0));
             if (sky == null)
             {
@@ -164,6 +165,7 @@ namespace Stabby.Game
             if (sky != null && GameStatus.Live.Remove("sky")) GameStatus.Lines["sky"] = Status();
             if (Loaded == sky) Loaded = null;
             CloudMap.Disable();
+            SurfaceBake.Teardown();
         }
 
         void Scrub()
