@@ -28,6 +28,8 @@ namespace Stabby.Game.Editor
             PrecipSystem.PinnedCover = 0.25f;
             for (var w = SkyView(cam, dir, lines, eye, PinnedMidday, Stabby.World.SkyDef.FullMoon, "clouds-clear", false, 90f, -0.3f); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "clear"));
+            for (var w = SkyView(cam, dir, lines, eye, PinnedMidday, Stabby.World.SkyDef.FullMoon, "clouds-up", false, 90f, -3f); w.MoveNext();) yield return null;
+            lines.Add(BenchClouds(cam, "up"));
             PrecipSystem.PinnedCover = 0.9f;
             for (var w = SkyView(cam, dir, lines, eye, PinnedMidday, Stabby.World.SkyDef.FullMoon, "clouds-overcast", false, 90f, -0.3f); w.MoveNext();) yield return null;
             lines.Add(BenchClouds(cam, "overcast"));

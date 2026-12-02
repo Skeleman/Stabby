@@ -287,6 +287,24 @@ float StabbyDeckDepth(float y)
     return rel > 0 ? rel * 2.5 : -rel;
 }
 
+static const float CirrusFine = 4;
+
+float CirrusSoft(float strandPx)
+{
+    return smoothstep(8, 32, strandPx);
+}
+
+float CirrusStrands(float fib, float soft)
+{
+    return lerp(smoothstep(0.3, 0.85, fib), 0.36 + 0.08 * fib, soft);
+}
+
+float CirrusFibre(float2 p, float bend, float drift)
+{
+    p *= CirrusFine;
+    return CloudNoise(float2(p.x * 2 + drift * CirrusFine, p.y * 10 + bend) + 117.3, 255u);
+}
+
 float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, float toward)
 {
     float2 cd = i == 0 ? _StabbySheetCover.xy : _StabbySheetCover.zw;
@@ -313,10 +331,21 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
         // Strands sharing one direction converge on a single horizon point and read as rays, so patches turn about 35 degrees either way.
         float2 r = float2(s.x * 0.42 - sign(warp) * s.y * 0.91, s.y * 0.42 + sign(warp) * s.x * 0.91);
         float fibB = CloudNoise(float2(r.x * 4 + drift.y, r.y * 10 + warp * 6) + 53.1, 255u);
-        fib = lerp(fib, fibB, smoothstep(0.06, 0.2, abs(warp)));
+        float turn = smoothstep(0.06, 0.2, abs(warp));
+        fib = lerp(fib, fibB, turn);
         // A strand wider than a few dozen reference pixels reads as a shaft converging on the wind's horizon point, so wide strands ease to a soft veil.
-        float soft = smoothstep(8, 32, unitPx / 15);
-        dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * lerp(smoothstep(0.3, 0.85, fib), 0.36 + 0.08 * fib, soft);
+        float soft = CirrusSoft(unitPx / 15);
+        float strands = CirrusStrands(fib, soft);
+        [branch] if (soft > 0)
+        {
+            float bend = fib * 3 + warp * 6;
+            float fibF = 0;
+            [branch] if (turn < 1) fibF = CirrusFibre(s, bend, drift.y) * (1 - turn);
+            [branch] if (turn > 0) fibF += CirrusFibre(r, bend, drift.y) * turn;
+            float fine = lerp(0.36 + 0.5 * (fibF - 0.5), 0.36, CirrusSoft(unitPx / (15 * CirrusFine)));
+            strands = lerp(strands, fine * (0.7 + 0.6 * fib), soft);
+        }
+        dens = saturate((base - lerp(0.62, 0.44, cover)) * 4) * strands;
         float fade = saturate(1.2 - t / 90000) * saturate(d.y * 12);
         alpha = dens * cd.y * fade;
         float phase = 0.45 + 1.2 * pow(saturate(mu), 8) + 0.3 * saturate(mu);
