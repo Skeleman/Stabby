@@ -40,6 +40,51 @@ namespace Stabby.Game
         public half2 Dark;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct TerrainPacked
+    {
+        public float3 Pos;
+        public uint Color;
+        public float2 Strata;
+        public uint Normal, StitchNormal;
+        public half2 Cover;
+        public half4 Offset;
+        public uint StitchColor, Mix;
+
+        public static TerrainPacked Of(in TerrainVertex v, bool stitch)
+        {
+            float4 sn = new float4(v.StitchNormal), sc = new float4(v.StitchColor);
+            return new TerrainPacked
+            {
+                Pos = v.Pos,
+                Color = Unorm8(new float4(math.sqrt(math.saturate(v.Color.xyz)), v.Color.w * (127f / 255f))),
+                Strata = new float2(v.Strata.x, v.Stitch.w),
+                Normal = Oct(v.Normal),
+                StitchNormal = Oct(sn.xyz),
+                Cover = new half2(v.Strata.zw),
+                Offset = new half4(new float4(stitch ? v.Stitch.xyz - v.Pos : 0, 0)),
+                StitchColor = Unorm8(new float4(math.sqrt(math.saturate(sc.xyz)), sc.w * (127f / 255f))),
+                Mix = Unorm8(new float4(v.Strata.y, sn.w, new float2(v.Dark))),
+            };
+        }
+
+        public static uint Oct(float3 n)
+        {
+            float s = math.csum(math.abs(n));
+            if (s <= 0) return 0;
+            float2 p = n.xy / s;
+            if (n.z < 0) p = (1 - math.abs(p.yx)) * math.select(new float2(-1), new float2(1), p >= 0);
+            int2 q = (int2)math.round(math.clamp(p, -1, 1) * 32767);
+            return (uint)(q.x & 0xffff) | ((uint)(q.y & 0xffff) << 16);
+        }
+
+        public static uint Unorm8(float4 c)
+        {
+            var q = (uint4)math.round(math.saturate(c) * 255);
+            return q.x | q.y << 8 | q.z << 16 | q.w << 24;
+        }
+    }
+
     [MaterialProperty("_StitchMask")]
     public struct TerrainStitch : IComponentData
     {
@@ -784,6 +829,9 @@ namespace Stabby.Game
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
+            var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
+            int size = UnsafeUtility.SizeOf<TerrainPacked>();
+            for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
         }
     }
 
@@ -1727,7 +1775,7 @@ namespace Stabby.Game
                 PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
-            mesh.SetVertexBufferData(p.Verts.AsArray(), 0, 0, nv, 0, Quiet);
+            mesh.SetVertexBufferData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()), 0, 0, nv * UnsafeUtility.SizeOf<TerrainPacked>(), 0, Quiet);
             mesh.SetIndexBufferData(p.Tris.AsArray(), 0, 0, ni, Quiet);
             if (capacity > ni) mesh.SetIndexBufferData(zeros, 0, ni, capacity - ni, Quiet);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
@@ -1810,13 +1858,13 @@ namespace Stabby.Game
         static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4),
         };
 
         Entity Spawn(BatchMeshID mesh, AABB box, BatchMaterialID mat, ShadowCastingMode shadows = ShadowCastingMode.Off)

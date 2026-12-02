@@ -209,7 +209,7 @@ namespace Stabby.Game
                 cmd.SetComputeBufferParam(scatter, kernel, IndicesId, mb.Indices);
                 layout[0] = mesh.GetVertexBufferStride(0);
                 layout[1] = mesh.GetVertexAttributeOffset(VertexAttribute.Color);
-                layout[2] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0);
+                layout[2] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord2) | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord5) << 16;
                 layout[3] = mb.Tris;
                 cmd.SetComputeIntParams(scatter, LayoutId, layout);
                 cmd.DispatchCompute(scatter, kernel, (mb.Tris + 63) / 64, 1, 1);
