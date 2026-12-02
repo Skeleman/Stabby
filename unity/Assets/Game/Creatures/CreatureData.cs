@@ -194,7 +194,7 @@ namespace Stabby.Game
 
     public struct CreatureTally : IComponentData
     {
-        public int Links, Groups;
+        public int Links, Groups, Segments, Parts;
         public bool Instanced;
     }
 
