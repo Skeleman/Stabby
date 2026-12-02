@@ -5,7 +5,7 @@
 
 float4 _StabbyCloudShape, _StabbyWeather, _StabbyCloudDrift, _StabbyCloudLight, _StabbyCloudLightDir, _StabbyCloudMapAt;
 float4 _StabbyCloudCover, _StabbySheetCover, _StabbySheetShape[2], _StabbySheetDrift[2], _StabbyCirrusVeil;
-float _StabbyCloudDebug, _StabbyCloudsOff;
+float _StabbyCloudsOff;
 #ifndef STABBY_ORGANIC
 float4 _StabbyDetail;
 #endif
@@ -208,7 +208,7 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     float bottom = max(_StabbyCloudShape.x - _WorldSpaceCameraPos.y, 100);
     float t0 = bottom / d.y;
     float span = min(thick / d.y, thick * 5);
-    int ms = _StabbyCloudDebug == 1 ? 32 : (int)clamp(span / thick * 13, 32, 64);
+    int ms = (int)clamp(span / thick * 13, 32, 64);
     c.l = normalize(_StabbyCloudLightDir.xyz);
     float mu = dot(d, c.l);
     c.phase = 0.55 + 0.9 * pow(saturate(mu), 6) + 0.25 * saturate(mu);
