@@ -16,7 +16,7 @@ namespace Stabby.World
         public static readonly string[] Biomes = { "desert", "cold-desert", "steppe", "shrubland" };
         public const float SpacingM = 640f, GroupGapM = 1500f, AridRainMm = 700f, AridMinTempC = 0f, TrySpread = 0.5f, SmallScale = 0.6f;
         public const int MaxGroups = 6, AnchorSteps = 4, Tries = 6, Lobes = 3, MaxButtes = 3;
-        public const float MinHalfM = 95f, MaxHalfM = 190f, MinAcrossM = 150f, MaxAcrossM = 600f, MinRiseM = 75f, MaxRiseM = 130f, ReliefShare = 2f, HeadroomShare = 0.5f;
+        public const float MinHalfM = 95f, MaxHalfM = 190f, MinAcrossM = 150f, MaxAcrossM = 600f, MinRiseM = 75f, MaxRiseM = 130f, ReliefShare = 1.2f, BlockReliefShare = 2f, HeadroomShare = 0.5f;
         public const float CapShare = 0.45f, CliffGrade = 4.5f, TalusSpread = 2.3f, OutlineNoise = 0.18f, NotchM = 7f, TopNoiseM = 1.2f, MaxTilt = 0.008f;
         public const float ButteMinHalfM = 26f, ButteMaxHalfM = 42f, ButteCapShare = 0.6f, ButteTalusSpread = 1.6f, ButteMinGapM = 50f, ButteMaxGapM = 200f, ButteSlack = 5f;
         public const float CoastPadM = 100f, FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, GullyShare = 0.12f, SampleM = 20f, ReliefM = 45f, PedimentShare = 0.6f, PedimentFlat = 0.8f;
@@ -275,7 +275,7 @@ namespace Stabby.World
                     lo = Math.Min(lo, mean); hi = Math.Max(hi, mean); peak = Math.Max(peak, h[i]);
                     sum += h[i]; count++;
                 }
-            if (count == 0 || hi - lo > ReliefShare * rise) return false;
+            if (count == 0 || hi - lo > (blk > 1 ? BlockReliefShare : ReliefShare) * rise) return false;
             b.Base = (float)(sum / count);
             b.Hi = peak;
             return true;
