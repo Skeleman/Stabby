@@ -136,11 +136,7 @@ float OrgRefPx()
 #endif
 }
 
-#if defined(STABBY_FAR)
-float OrgFade(float freq, float fp) { return freq >= 2.85 ? 0 : saturate(2.5 - 2.5 * freq * fp * _StabbySurface.x * OrgRefPx()); }
-#else
 float OrgFade(float freq, float fp) { return saturate(2.5 - 2.5 * freq * fp * _StabbySurface.x * OrgRefPx()); }
-#endif
 
 float3 OrgN2(float2 p, float w)
 {
@@ -174,11 +170,7 @@ int OrgOctaves() { return _StabbyDetail.z > 0 ? (int)_StabbyDetail.z : 5; }
 
 float OrgGain() { return _StabbyDetail.w > 0 ? _StabbyDetail.w : 0.55; }
 
-#if defined(STABBY_FAR)
-float OrgRungW(int k, float fp) { return 0; }
-#else
 float OrgRungW(int k, float fp) { return k < OrgOctaves() ? OrgFade(OrgF(k), fp) : 0; }
-#endif
 
 float4 OrgRLN3(float3 l, int k, float3 c, float w)
 {

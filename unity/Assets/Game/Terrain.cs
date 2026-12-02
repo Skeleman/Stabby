@@ -115,7 +115,6 @@ namespace Stabby.Game
                 var w = Writes[i];
                 if (w.Kind == 0) Meshes.SetComponentEnabled(w.Entity, w.Value.x != 0);
                 else if (w.Kind == 1) Stitch[w.Entity] = new TerrainStitch { Value = w.Value };
-                else if (w.Kind == 3) Meshes[w.Entity] = w.Mesh;
                 else
                 {
                     Meshes[w.Entity] = w.Mesh;
@@ -127,7 +126,7 @@ namespace Stabby.Game
 
     struct TerrainNode
     {
-        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Far;
+        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier;
         public float MorphEnd;
         public Entity Entity, Caster;
         public BatchMeshID Mesh;
@@ -1004,8 +1003,7 @@ namespace Stabby.Game
         public Detail.ShadowMap Map;
         public float3 Eye;
         public float2 Upsun;
-        public float Reach, TanE, Allowed, Quality, FarDistance;
-        public BatchMaterialID Near, FarMaterial;
+        public float Reach, TanE, Allowed, Quality;
         public bool HideSunk;
         public const float MorphStart = 0.6f;
         public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 7, StatCount = Levels + TerrainTree.Levels;
@@ -1078,12 +1076,6 @@ namespace Stabby.Game
                     Stats[Levels + l]++;
                     Stats[Vertices] += nd.Vertices;
                     bool thin = l == 0 && Fine.Contains(key);
-                    int far = !thin && Tree.Distance(key, Eye) >= FarDistance ? 1 : 0;
-                    if (far != nd.Far)
-                    {
-                        Writes.Add(new TerrainWrite { Entity = nd.Entity, Kind = 3, Mesh = new MaterialMeshInfo(far != 0 ? FarMaterial : Near, nd.Mesh) });
-                        nd.Far = far;
-                    }
                     int mask = nd.Stitch;
                     if (mask < 0 || nd.StitchSeen != version)
                     {
@@ -1189,7 +1181,7 @@ namespace Stabby.Game
         public int ApplyVertices = 300000;
         public float ApplyMs = 4f;
         public bool SmoothOnly;
-        public static bool Casting = true, HideSunk = true, SprayShadows = true, FarOff;
+        public static bool Casting = true, HideSunk = true, SprayShadows = true;
         public static long ChunkBytes, NativeBytes;
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
         float viewPpm = 1000, viewQuality = 1;
@@ -1308,8 +1300,7 @@ namespace Stabby.Game
         readonly int[] shownLevels = new int[TerrainTree.Levels];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
-        BatchMaterialID material, waterMaterial, mistMaterial, farMaterial;
-        Material farSource;
+        BatchMaterialID material, waterMaterial, mistMaterial;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
         bool ready, rootsReady, rootsMarked, builtSmooth;
@@ -1393,8 +1384,6 @@ namespace Stabby.Game
         string LodParts() => $"requests {lodRequests:F1}, draw {lodDraw:F1}, nodes {lodNodes:F1}, apply {lodApply:F1} [evict {lodEvicts} {lodEvictMs:F1} ms, {lodDeferred} deferred, shadow {lodShadows}]";
 
         static readonly int MistPxId = Shader.PropertyToID("_StabbyMistPx"), ColumnPxId = Shader.PropertyToID("_StabbyColumnPx"), ClockId = Shader.PropertyToID("_StabbyClock");
-        static readonly int SurfaceId = Shader.PropertyToID("_StabbySurface"), DetailId = Shader.PropertyToID("_StabbyDetail");
-        const float FarFreq = 2.85f, FarMargin = 1.1f;
         static readonly int ShadowPxId = Shader.PropertyToID("_StabbyShadowPx"), ShadowEyeId = Shader.PropertyToID("_StabbyShadowEye");
         const double ClockWrap = 86400;
         public static double? ClockOverride;
@@ -1402,14 +1391,6 @@ namespace Stabby.Game
         void Clock()
         {
             Shader.SetGlobalFloat(ClockId, (float)((ClockOverride ?? DayNightSystem.Clock) % ClockWrap));
-        }
-
-        float FarDistance(Camera cam)
-        {
-            Vector4 s = Shader.GetGlobalVector(SurfaceId), d = Shader.GetGlobalVector(DetailId);
-            float f0 = d.x > 0 ? d.x : 2.857f, lacunarity = d.y > 0 ? d.y : 2.7f, tv = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), th = tv * cam.aspect;
-            if (FarOff || farMaterial == material || f0 < FarFreq || lacunarity < 1 || s.x <= 0 || tv <= 0) return float.MaxValue;
-            return FarMargin * Detail.PixelsPerMetreAt(cam.fieldOfView) * (1 + tv * tv + th * th) / (s.x * FarFreq);
         }
 
         float Allowed(Camera cam)
@@ -1443,13 +1424,6 @@ namespace Stabby.Game
             graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
             var scene = UnityEngine.Object.FindFirstObjectByType<GameScene>();
             material = graphics.RegisterMaterial(scene != null ? scene.TerrainMaterial : null);
-            farMaterial = material;
-            if (scene != null && scene.TerrainMaterial != null)
-            {
-                farSource = new Material(scene.TerrainMaterial) { name = scene.TerrainMaterial.name + " far" };
-                farSource.EnableKeyword("STABBY_FAR");
-                farMaterial = graphics.RegisterMaterial(farSource);
-            }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             hasMist = scene != null && scene.MistMaterial != null;
             if (hasMist) mistMaterial = graphics.RegisterMaterial(scene.MistMaterial);
@@ -1819,7 +1793,6 @@ namespace Stabby.Game
             nd.Entity = Take(nd.Mesh, box, out nd.Caster);
             nd.Drawn = 0;
             nd.Stitch = -1;
-            nd.Far = 0;
             nodes[p.Key] = nd;
         }
 
@@ -2125,7 +2098,6 @@ namespace Stabby.Game
             {
                 Tree = tree, Nodes = nodes, Drawn = drawNext, Split = split, Fine = fine, Seen = drawnSeen, Writes = nodeWrites, Evicts = nodeEvicts, Stats = nodeStats,
                 Map = ShadowViewSystem.Map, Eye = eye, Upsun = upsun, Reach = reach, TanE = tanE, Allowed = allowed, Quality = viewQuality, HideSunk = HideSunk,
-                FarDistance = FarDistance(cam), Near = material, FarMaterial = farMaterial,
             };
             Expect(job);
             nodesHandle = job.Schedule(walked);
@@ -2321,7 +2293,6 @@ namespace Stabby.Game
             if (lodScheduled) JobPoll.Teardown(lodHandle);
             if (nodesScheduled) JobPoll.Teardown(nodesHandle);
             if (writes.IsCreated) writes.Dispose();
-            if (farSource != null) UnityEngine.Object.Destroy(farSource);
             foreach (var p in pending)
             {
                 JobPoll.Teardown(p.Handle);
