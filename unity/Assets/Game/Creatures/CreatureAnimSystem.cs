@@ -189,13 +189,13 @@ namespace Stabby.Game
             if (a.Length >= n) return;
             int size = math.max(n, a.Length + a.Length / 2);
             a.Dispose(after);
-            a = new NativeArray<T>(size, Allocator.Persistent);
+            a = new NativeArray<T>(size, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
         }
 
         static void Shrink<T>(ref NativeArray<T> a, int n, JobHandle after) where T : struct
         {
             a.Dispose(after);
-            a = new NativeArray<T>(math.max(n, 1), Allocator.Persistent);
+            a = new NativeArray<T>(math.max(n, 1), Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
         }
 
         public long HeldBytes => (long)math.max(capacity, Room) * (UnsafeUtility.SizeOf<CreatureGpu>() + UnsafeUtility.SizeOf<float3x4>())
