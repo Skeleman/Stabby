@@ -47,7 +47,7 @@ bool Outside(float3 p, float r)
 
 float3 Pos(uint i) { return asfloat(_Verts.Load3(i * _Layout.x)); }
 float4 Unorm8(uint u) { return float4(u & 255u, (u >> 8) & 255u, (u >> 16) & 255u, u >> 24) / 255.0; }
-float4 Col(uint i) { float3 p = Pos(i); return float4(TmBiomeShade(TmBiomeRgb(_StabbyBiome, p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w, _StabbyFieldUV), p.y), ((_Verts.Load(i * _Layout.x + _Layout.y) >> 16) & 255u) / 127.0); }
+float4 Col(uint i) { float3 p = Pos(i); return float4(TmBiomeShade(TmBiomeRgb(p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), p.y), ((_Verts.Load(i * _Layout.x + _Layout.y) >> 16) & 255u) / 127.0); }
 float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), f16tof32(cv >> 16)); }
 
 [numthreads(64, 1, 1)]
@@ -104,7 +104,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
             float2 sl = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).rg;
             float3 gn = normalize(float3(-sl.x, 1, -sl.y));
             float slope = sqrt(max(0, 1 - gn.y * gn.y)) / max(gn.y, 0.05), shoreF = saturate(1 - p.y / 6);
-            color = lerp(color, ToLinear(TmBiomeRgb(_StabbyBiome, TmBiomeUV(xa, _StabbyFieldUV), _StabbyFieldUV)), f);
+            color = lerp(color, ToLinear(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV))), f);
             mix = lerp(mix, saturate((slope - 0.25) / 0.35) * (1 - shoreF), f);
             n = normalize(lerp(n, gn, f));
         }

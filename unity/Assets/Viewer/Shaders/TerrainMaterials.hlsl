@@ -54,17 +54,10 @@ float2 TmBorderUV(float2 xz, float scale, float offset)
 float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
 
 float4 _StabbyBiomeColors[32];
+TEXTURE2D(_StabbyBiomeTint);
+SAMPLER(sampler_StabbyBiomeTint);
 
-float3 TmBiomeRgb(Texture2D field, float2 uv, float4 fieldUV)
-{
-    float n = 0.5 / fieldUV.w;
-    int top = (int)(n + 0.5) - 1;
-    float2 t = uv * n - 0.5, a = floor(t), f = t - a;
-    int2 i0 = clamp((int2)a, 0, top), i1 = clamp((int2)a + 1, 0, top);
-    float3 c00 = _StabbyBiomeColors[(uint)field.Load(int3(i0.x, i0.y, 0)).r].rgb, c10 = _StabbyBiomeColors[(uint)field.Load(int3(i1.x, i0.y, 0)).r].rgb;
-    float3 c01 = _StabbyBiomeColors[(uint)field.Load(int3(i0.x, i1.y, 0)).r].rgb, c11 = _StabbyBiomeColors[(uint)field.Load(int3(i1.x, i1.y, 0)).r].rgb;
-    return lerp(lerp(c00, c10, f.x), lerp(c01, c11, f.x), f.y);
-}
+float3 TmBiomeRgb(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyBiomeTint, sampler_StabbyBiomeTint, uv, 0).rgb; }
 
 float3 TmBiomeShade(float3 biome, float h)
 {

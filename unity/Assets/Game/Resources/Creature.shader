@@ -234,7 +234,7 @@ Shader "Stabby/Creature"
                 float3 bounce = _StabbyGround.rgb;
                 [branch] if (_StabbyFieldUV.z > 0)
                 {
-                    float3 gc = ToLinear(TmBiomeRgb(_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), _StabbyFieldUV));
+                    float3 gc = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
                     gc = lerp(gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, fade.z));
                     [branch] if (_StabbyFieldUV.x > 0) gc = BounceGround(gc, wp.xz, fade.z);
                     float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);

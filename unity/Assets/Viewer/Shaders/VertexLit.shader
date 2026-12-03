@@ -55,8 +55,8 @@ Shader "Stabby/VertexLit"
                 float4 sm = _StitchMask;
                 float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
                 float4 strata = float4(i.strata.x, i.mix.x, i.cover);
-                float4 color = float4(TmBiomeShade(TmBiomeRgb(_StabbyBiome, i.positionOS.xz * _StabbyFieldUV.z + _StabbyFieldUV.w, _StabbyFieldUV), i.positionOS.y), (i.offset.w & 255u) / 127.0);
-                float4 stitchColor = float4(TmBiomeShade(TmBiomeRgb(_StabbyBiome, stitch.xz * _StabbyFieldUV.z + _StabbyFieldUV.w, _StabbyFieldUV), stitch.y), (i.offset.w >> 8) / 127.0);
+                float4 color = float4(TmBiomeShade(TmBiomeRgb(i.positionOS.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), i.positionOS.y), (i.offset.w & 255u) / 127.0);
+                float4 stitchColor = float4(TmBiomeShade(TmBiomeRgb(stitch.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), stitch.y), (i.offset.w >> 8) / 127.0);
                 float lift = ((uint)stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
                 float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), stitch);
                 VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, stitch.xyz, t));
@@ -110,7 +110,7 @@ Shader "Stabby/VertexLit"
                     else
                     {
                         float slope = sqrt(max(0, 1 - fn.y * fn.y)) / max(fn.y, 0.05), shore = saturate(1 - h / 6);
-                        fc = ToLinear(TmBiomeRgb(_StabbyBiome, TmBiomeUV(xa, _StabbyFieldUV), _StabbyFieldUV));
+                        fc = ToLinear(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV)));
                         fr = saturate((slope - 0.25) / 0.35) * (1 - shore);
                     }
                     n = normalize(lerp(n, fn, f * i.field * (1 - foot)));

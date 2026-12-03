@@ -34,6 +34,7 @@ namespace Stabby.Viewer
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
         public NativeArray<ushort> Biome;
+        public NativeArray<uint> Tint;
         public Vector4[] Palette;
 
         public void Dispose()
@@ -41,6 +42,7 @@ namespace Stabby.Viewer
             if (Slopes != null) foreach (var m in Slopes) if (m.IsCreated) m.Dispose();
             if (Bed != null) foreach (var m in Bed) if (m.IsCreated) m.Dispose();
             if (Biome.IsCreated) Biome.Dispose();
+            if (Tint.IsCreated) Tint.Dispose();
             Slopes = null;
             Bed = null;
         }
@@ -196,6 +198,7 @@ namespace Stabby.Viewer
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
             var biome = default(NativeArray<ushort>);
+            var tint = default(NativeArray<uint>);
             try
             {
                 var h = Native<float>(res * res);
@@ -250,23 +253,30 @@ namespace Stabby.Viewer
                 level.Dispose();
                 var palette = Palette(lib, defs);
                 biome = Native<ushort>(n * n * 2);
+                tint = Native<uint>(n * n);
                 var bo = biome;
+                var to = tint;
+                var rgba = new uint[PaletteMax];
+                for (int k = 0; k < PaletteMax; k++) rgba[k] = (uint)math.round(math.saturate(palette[k].x) * 255) | (uint)math.round(math.saturate(palette[k].y) * 255) << 8 | (uint)math.round(math.saturate(palette[k].z) * 255) << 16 | 255u << 24;
                 Parallel.For(0, n, y =>
                 {
                     var bs = bo.AsSpan();
+                    var ts = to.AsSpan();
                     for (int q = y * n, end = q + n; q < end; q++)
                     {
-                        bs[2 * q] = (ushort)math.f32tof16(PaletteSlot(w, q));
+                        int slot = PaletteSlot(w, q);
+                        ts[q] = rgba[slot];
+                        bs[2 * q] = (ushort)math.f32tof16(slot);
                         bs[2 * q + 1] = (ushort)math.f32tof16(offsets[q]);
                     }
                 });
                 Mips(bed, res);
-                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette };
+                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Tint = tint, Palette = palette };
             }
             catch
             {
                 if (level.IsCreated) level.Dispose();
-                new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome }.Dispose();
+                new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Tint = tint }.Dispose();
                 throw;
             }
         }
@@ -299,12 +309,15 @@ namespace Stabby.Viewer
             if (slopeField != null) UnityEngine.Object.Destroy(slopeField);
             if (bedField != null) UnityEngine.Object.Destroy(bedField);
             if (biomeField != null) UnityEngine.Object.Destroy(biomeField);
+            if (tintField != null) UnityEngine.Object.Destroy(tintField);
             slopeField = Field("Slopes", f.Res, GraphicsFormat.R16G16_SFloat, f.Slopes.Length, FilterMode.Trilinear, 4);
             bedField = Field("Bed", f.Res, GraphicsFormat.R32_SFloat, f.Bed.Length, FilterMode.Trilinear, 1);
             biomeField = Field("Biomes", f.N, GraphicsFormat.R16G16_SFloat, 1, FilterMode.Bilinear, 1);
+            tintField = Field("BiomeTint", f.N, GraphicsFormat.R8G8B8A8_UNorm, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbySlope", slopeField);
             Shader.SetGlobalTexture("_StabbyBed", bedField);
             Shader.SetGlobalTexture("_StabbyBiome", biomeField);
+            Shader.SetGlobalTexture("_StabbyBiomeTint", tintField);
         }
 
         public static void FieldGlobals(FieldLook f)
@@ -337,10 +350,11 @@ namespace Stabby.Viewer
                 }
                 if (part == 1 && mip == 0 && row == 0) FieldGlobals(f);
                 int spent = 0;
-                while (part <= 3)
+                while (part <= 4)
                 {
                     int bytes = part == 1 ? Slice(f.Biome, 2, biomeField, 1)
-                        : part == 2 ? Slice(f.Slopes[mip], 2, slopeField, f.Slopes.Length)
+                        : part == 2 ? Slice(f.Tint, 1, tintField, 1)
+                        : part == 3 ? Slice(f.Slopes[mip], 2, slopeField, f.Slopes.Length)
                         : Slice(f.Bed[mip], 1, bedField, f.Bed.Length);
                     if ((spent += bytes) >= budget) return false;
                 }
@@ -375,7 +389,7 @@ namespace Stabby.Viewer
             }
         }
 
-        static RenderTexture slopeField, bedField, biomeField;
+        static RenderTexture slopeField, bedField, biomeField, tintField;
 
         static RenderTexture Field(string name, int res, GraphicsFormat format, int mips, FilterMode filter, int aniso)
         {
