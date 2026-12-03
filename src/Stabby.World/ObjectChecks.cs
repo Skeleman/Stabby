@@ -371,6 +371,14 @@ namespace Stabby.World
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
                 string lanes = LaneFault(p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
+                if (p.WallM > 0)
+                {
+                    float far = p.SquareM;
+                    foreach (var m in p.Members)
+                        if (!field.IsTownWall(m.Def))
+                            far = Math.Max(far, (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + defs[m.Def].FootprintRadius() * m.Size);
+                    if (far < 0.7f * p.WallM) { e.Add($"{at}: wall at {p.WallM:F1} m encloses sites only to {far:F1} m"); return; }
+                }
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
