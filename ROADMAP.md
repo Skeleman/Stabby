@@ -8,6 +8,17 @@ Status words: done, now, next, later, idea. Finished rows move to ROADMAP-DONE.m
 |---|---|
 | Runtime check: the 4 Persistent allocations leaked at exit come from the Netcode package (GhostEntityMapping created by Netcode.Initialize via PrefabRegistryInitSystem), not Stabby; recheck on package updates | upstream |
 
+## Focus (Zach 12-02)
+
+Priorities: biome diversity, town and city diversity, building diversity within towns, and a world that can keep adding detail cheaply. The three discovery lanes in flight finish; no new discovery cards.
+
+| Item | Status |
+|---|---|
+| Biome variety (b/biome-variety): content-defined sub-biome variants per biome (plant, object, coat and relief mix) picked by the biome stage from a low-frequency field plus local moisture, slope and height | now |
+| Settlement tiers (b/town-tiers): hamlet, village, town and city by site quality (river, coast, crossroads), squares and markets, palisades or walls for larger tiers, size spread checked | now |
+| Building styles (b/building-styles): regional styles per biome (stone, adobe flat roof, stilts, timber) and building roles (inn, smithy, granary, shrine, workshop) from the shared kit | now |
+| Detail headroom: per-instance and per-chunk data instead of per-vertex fields (b/pt-vertexsplit, b/pt-stains, material index) | now |
+
 ## Now: ECS and unmanaged data
 
 Gameplay scales on Burst and worker threads, so runtime data is unmanaged.
