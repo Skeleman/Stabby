@@ -466,7 +466,13 @@ namespace Stabby.Content
                 {
                     Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0),
                     WaterM = t.Float("waterM", 0), PlazaM = t.Float("plazaM", 0), LaneM = t.Float("laneM", 0), LaneWidthM = t.Float("laneWidthM", 0),
+                    Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1), Wall = t.String("wall", ""),
+                    GateM = t.Float("gateM", 0), SideLanes = t.Int("sideLanes", 0), SquareM = t.Float("squareM", 0),
                 };
+                foreach (var l in t.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+                var fields = t.Floats("fields", null);
+                if (fields != null && fields.Length == 2) { town.FieldsMin = (int)fields[0]; town.FieldsMax = (int)fields[1]; }
+                else if (fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
                 foreach (var s in t.Objects("sites"))
                 {
                     var count = s.Floats("count", null);

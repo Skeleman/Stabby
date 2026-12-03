@@ -19,9 +19,24 @@
   ],
   "towns": [
     {
-      "id": "village", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "plazaM": 6, "laneM": 24, "laneWidthM": 4, "layouts": ["bend"], "wall": "town-wall", "fields": [1, 2],
+      "sites": [ { "object": "house", "place": "lane", "count": [2, 4] } ]
+    },
+    {
+      "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
       "plazaM": 13, "laneM": 40, "laneWidthM": 5,
       "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [5, 9] } ]
+    },
+    {
+      "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "plazaM": 17, "laneM": 55, "laneWidthM": 6, "sideLanes": 2, "squareM": 9, "wall": "town-wall", "gateM": 4.5,
+      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [10, 16] } ]
+    },
+    {
+      "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
+      "plazaM": 21, "laneM": 72, "laneWidthM": 6, "sideLanes": 4, "squareM": 12, "wall": "town-wall", "gateM": 5,
+      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] }, { "object": "house", "place": "lane", "count": [16, 26] } ]
     }
   ],
   "roads": {
@@ -587,6 +602,11 @@
       "id": "lodestone", "name": "Lodestone outcrop", "kind": "structure", "material": "lodestone", "variants": 6,
       "parts": [ { "id": "site", "shape": "lodestone", "material": "lodestone" } ],
       "placement": { "biomes": ["boreal", "tundra", "alpine", "steppe", "shrubland", "cold-desert", "temperate-forest"], "perHectare": 0, "discovery": "lodestone", "spacingM": 1500, "chance": 0.7, "slopeMax": 0.25, "sizeMinM": 13, "sizeMaxM": 15, "sink": 0.01, "stampFoot": 0 }
+    },
+    {
+      "id": "town-wall", "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "parts": [ { "id": "wall", "shape": "dry-stone-wall", "scale": [1, 1.5, 1.2] } ],
+      "placement": { "perHectare": 0, "slopeMax": 0.4, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "shadowTexels": 1 },
