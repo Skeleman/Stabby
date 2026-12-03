@@ -954,18 +954,45 @@ namespace Stabby.World
             return sides;
         }
 
-        public string ContactFault(ObjectInstance o, List<ObjectColumn> scratch)
+        public string ContactFault(ObjectInstance o, List<ObjectColumn> scratch) => ContactFault(lib, shapes, o, scratch);
+
+        public static string ContactFault(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, List<ObjectColumn> scratch)
         {
             var def = lib.Objects[o.Def];
             int needs = StampNeeds(lib, o);
             for (int pi = 0; pi < def.Parts.Count; pi++)
             {
                 scratch.Clear();
-                PartContactsOf(o, pi, scratch);
+                AddPart(lib, shapes, o, pi, scratch, true);
                 int sides = 0;
                 foreach (var c in scratch) sides |= StampSides(lib, o, c);
                 if ((needs & ~sides & StampFloor) != 0) return $" part {def.Parts[pi].Id} leaves no contact stamp";
+                string bare = GroundFault(lib, shapes, o, pi, scratch);
+                if (bare != null) return bare;
                 if ((needs & ~sides & StampCeiling) != 0) return $" part {def.Parts[pi].Id} leaves no ceiling contact stamp";
+            }
+            return null;
+        }
+
+        static string GroundFault(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, int pi, List<ObjectColumn> scratch)
+        {
+            var grounds = shapes.Grounds[o.Def][pi];
+            if (grounds == null || (StampNeeds(lib, o) & StampFloor) == 0) return null;
+            var p = lib.Objects[o.Def].Parts[pi];
+            float foot = StampFoot(lib, o);
+            foreach (var g in grounds[o.Variant])
+            {
+                Rotate(o, (p.OffsetX + g.X * p.ScaleX) * o.Size, 0, (p.OffsetZ + g.Z * p.ScaleZ) * o.Size, out float gx, out _, out float gz);
+                gx += o.X;
+                gz += o.Z;
+                bool hit = false;
+                foreach (var c in scratch)
+                {
+                    if ((StampSides(lib, o, c) & StampFloor) == 0) continue;
+                    float dx = c.X - gx, dz = c.Z - gz, reach = Math.Max(c.R, foot) + 0.01f;
+                    if (dx * dx + dz * dz <= reach * reach) { hit = true; break; }
+                }
+                if (!hit) return $" part {p.Id} ground piece at {gx:F1},{gz:F1} has no contact stamp";
             }
             return null;
         }
@@ -1077,13 +1104,13 @@ namespace Stabby.World
     public sealed class PartShapes
     {
         public float[][][] Heights;
-        public ObjectColumn[][][][] Columns, Contacts, Lush;
+        public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
 
         public static PartShapes Of(ObjectLibrary lib)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
+            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
@@ -1091,6 +1118,7 @@ namespace Stabby.World
                 s.Columns[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Contacts[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lush[d] = new ObjectColumn[def.Parts.Count][][];
+                s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
                 for (int p = 0; p < def.Parts.Count; p++)
                 {
@@ -1101,6 +1129,7 @@ namespace Stabby.World
                     {
                         s.Columns[d][p] = new ObjectColumn[def.Variants][];
                         s.Contacts[d][p] = new ObjectColumn[def.Variants][];
+                        s.Grounds[d][p] = new ObjectColumn[def.Variants][];
                     }
                     for (int v = 0; v < def.Variants; v++)
                     {
@@ -1110,6 +1139,9 @@ namespace Stabby.World
                         var l = Structures.Layout(shape, k);
                         s.Columns[d][p][v] = l.Columns.ToArray();
                         s.Contacts[d][p][v] = l.Contacts.ToArray();
+                        var grounds = new List<ObjectColumn>();
+                        Structures.GroundPoints(shape, l, grounds);
+                        s.Grounds[d][p][v] = grounds.ToArray();
                         if (l.Lights.Count > 0)
                         {
                             if (s.Lights[d][p] == null) s.Lights[d][p] = new StructureLight[def.Variants][];
