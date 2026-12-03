@@ -36,7 +36,7 @@ public class ObjectTests
         Assert.Equal("fire", pit.Light.Category);
         Assert.NotNull(Objects.LightNamed("fire"));
         Assert.True(pit.Light.Intensity > 0 && pit.Light.RangeM > 0 && pit.Light.Flicker is > 0 and <= 1 && pit.Light.FlickerHz > 0);
-        Assert.Equal(0xff9a4cu, pit.Light.Color);
+        Assert.Equal(Materials.Find("ember-core")!.Color, pit.Light.Color);
         Assert.Same(pit, Objects.EmitterFor(ObjectPart.FirePit));
         Assert.Null(Objects.EmitterFor(ObjectPart.Rock));
         foreach (int shape in new[] { ObjectPart.FirePit, ObjectPart.Campsite })

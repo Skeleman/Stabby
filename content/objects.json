@@ -320,19 +320,19 @@
     },
     {
       "id": "fire-pit", "name": "Fire pit", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
-      "light": { "category": "fire", "material": "firelight", "intensity": 6, "radiusM": 7, "importance": 1.6, "flicker": 0.22, "flickerHz": 2.4 },
+      "light": { "category": "fire", "material": "ember-core", "intensity": 6, "radiusM": 7, "importance": 1.6, "flicker": 0.22, "flickerHz": 2.4 },
       "parts": [ { "id": "pit", "shape": "fire-pit" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.8, "sizeMaxM": 1.8 }
     },
     {
       "id": "wall-torch", "name": "Wall torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
-      "light": { "category": "fire", "material": "firelight", "intensity": 3.5, "radiusM": 6, "importance": 1.2, "flicker": 0.3, "flickerHz": 3.1 },
+      "light": { "category": "fire", "material": "ember-core", "intensity": 3.5, "radiusM": 6, "importance": 1.2, "flicker": 0.3, "flickerHz": 3.1 },
       "parts": [ { "id": "torch", "shape": "wall-torch" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.7, "sizeMaxM": 0.7 }
     },
     {
       "id": "hanging-lantern", "name": "Hanging lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0.5, 0],
-      "light": { "category": "fire", "material": "firelight", "intensity": 2.8, "radiusM": 5.5, "importance": 1.0, "flicker": 0.12, "flickerHz": 1.7 },
+      "light": { "category": "fire", "material": "ember-core", "intensity": 2.8, "radiusM": 5.5, "importance": 1.0, "flicker": 0.12, "flickerHz": 1.7 },
       "parts": [ { "id": "lantern", "shape": "hanging-lantern" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.5, "sizeMaxM": 0.5 }
     },
@@ -343,7 +343,7 @@
     },
     {
       "id": "hand-torch", "name": "Hand torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0, 0],
-      "light": { "category": "fire", "material": "firelight", "intensity": 2.6, "radiusM": 5, "importance": 1.0, "flicker": 0.35, "flickerHz": 3.4 },
+      "light": { "category": "fire", "material": "ember-core", "intensity": 2.6, "radiusM": 5, "importance": 1.0, "flicker": 0.35, "flickerHz": 3.4 },
       "parts": [ { "id": "torch", "shape": "hand-torch" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 0.6 }
     },
