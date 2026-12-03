@@ -201,6 +201,7 @@ namespace Stabby.Game
         NativeArray<uint>[] chunkParts;
         NativeArray<long>[] chunkKeys;
         List<Entity>[] chunkLights;
+        EntityArchetype lightType;
         NativeParallelHashMap<long, int3> ranges;
         NativeParallelHashSet<long> spawned;
         NativeParallelMultiHashMap<long, Entity> tileEntities;
@@ -255,6 +256,7 @@ namespace Stabby.Game
             ranges = new NativeParallelHashMap<long, int3>(1024, Allocator.Persistent);
             spawned = new NativeParallelHashSet<long>(1024, Allocator.Persistent);
             tileEntities = new NativeParallelMultiHashMap<long, Entity>(4096, Allocator.Persistent);
+            lightType = EntityManager.CreateArchetype(ComponentType.ReadWrite<LightEmitter>());
         }
 
         protected override void OnDestroy()
@@ -829,8 +831,11 @@ namespace Stabby.Game
 
         void DestroyLights(List<Entity> lights)
         {
-            if (lights == null) return;
-            foreach (var e in lights) if (EntityManager.Exists(e)) EntityManager.DestroyEntity(e);
+            if (lights == null || lights.Count == 0) return;
+            var doomed = new NativeList<Entity>(lights.Count, Allocator.Temp);
+            foreach (var e in lights) if (EntityManager.Exists(e)) doomed.Add(e);
+            if (doomed.Length > 0) EntityManager.DestroyEntity(doomed.AsArray());
+            doomed.Dispose();
         }
 
         struct SortKey : IComparable<SortKey>
@@ -885,13 +890,14 @@ namespace Stabby.Game
                 loaded[r.Chunk] = true;
                 if (r.Lights != null)
                 {
-                    var made = new List<Entity>(r.Lights.Count);
-                    foreach (var light in r.Lights)
+                    var ids = EntityManager.CreateEntity(lightType, r.Lights.Count, Allocator.Temp);
+                    var made = new List<Entity>(ids.Length);
+                    for (int i = 0; i < ids.Length; i++)
                     {
-                        var e = EntityManager.CreateEntity();
-                        EntityManager.AddComponentData(e, light);
-                        made.Add(e);
+                        EntityManager.SetComponentData(ids[i], r.Lights[i]);
+                        made.Add(ids[i]);
                     }
+                    ids.Dispose();
                     chunkLights[r.Chunk] = made;
                 }
                 chunksLoaded++;

@@ -243,12 +243,20 @@ namespace Stabby.World
             return null;
         }
 
+        Dictionary<int, ObjectDef> emitters;
+
         public ObjectDef EmitterFor(int shape)
         {
-            foreach (var d in Objects)
-                if (d.Light != null && d.Kind == Structure)
-                    foreach (var p in d.Parts) if (p.Shape == shape) return d;
-            return null;
+            var map = emitters;
+            if (map == null)
+            {
+                map = new Dictionary<int, ObjectDef>();
+                foreach (var d in Objects)
+                    if (d.Light != null && d.Kind == Structure)
+                        foreach (var p in d.Parts) if (!map.ContainsKey(p.Shape)) map[p.Shape] = d;
+                emitters = map;
+            }
+            return map.TryGetValue(shape, out var found) ? found : null;
         }
 
         public bool PartSolid(ObjectDef d, ObjectPart p) => p.Solid >= 0 ? p.Solid == 1 : KindOf(d).Solid;
