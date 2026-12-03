@@ -40,6 +40,7 @@ namespace Stabby.World
         ulong tunnelSeed;
         List<FeatureEdit> trailEdits;
         List<ObjectInstance> trailSites;
+        float[] trailGaps;
         Dictionary<int, List<int>> trailCells;
 
         public static bool IsTunnel(CaveGraph g) => g.Class == TunnelClass;
@@ -425,7 +426,7 @@ namespace Stabby.World
                 float ux = (tx - o.X) / dist, uz = (tz - o.Z) / dist, r = TrailHeadM(o);
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * cm), o.Z + uz * (r + 2 * cm), TrailReachM, plans, net, list);
             }
-            trailEdits = null; trailSites = null; trailCells = null; grade = RoadGrade; stair = 0;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; stair = 0;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -554,9 +555,10 @@ namespace Stabby.World
 
         bool SitesClear(float x0, float z0, float x1, float z1)
         {
-            foreach (var o in trailSites)
+            for (int k = 0; k < trailSites.Count; k++)
             {
-                float d = TrailClearM(o);
+                var o = trailSites[k];
+                float d = trailGaps[k];
                 if (PointSegment2(o.X, o.Z, x0, z0, x1, z1) < d * d) return false;
             }
             return true;
@@ -585,12 +587,14 @@ namespace Stabby.World
                 foreach (var f in group)
                     if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && !f.Link) trailEdits.Add(f);
             trailSites = new List<ObjectInstance>(found);
+            trailGaps = new float[found.Count];
+            for (int k = 0; k < found.Count; k++) trailGaps[k] = TrailGapM(found[k]);
             trailCells = new Dictionary<int, List<int>>();
             for (int k = 0; k < trailEdits.Count + trailSites.Count; k++)
             {
                 float x0, z0, x1, z1;
                 if (k < trailEdits.Count) { var f = trailEdits[k]; x0 = f.MinX; z0 = f.MinZ; x1 = f.MaxX; z1 = f.MaxZ; }
-                else { var o = trailSites[k - trailEdits.Count]; float g = TrailClearM(o); x0 = o.X - g; z0 = o.Z - g; x1 = o.X + g; z1 = o.Z + g; }
+                else { var o = trailSites[k - trailEdits.Count]; float g = trailGaps[k - trailEdits.Count]; x0 = o.X - g; z0 = o.Z - g; x1 = o.X + g; z1 = o.Z + g; }
                 float m = RoadHalfM + cm;
                 int a = Math.Max(0, (int)Math.Floor((x0 - m) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x1 + m) / cm));
                 int c0 = Math.Max(0, (int)Math.Floor((z0 - m) / cm)), c1 = Math.Min(n - 1, (int)Math.Ceiling((z1 + m) / cm));
@@ -611,6 +615,15 @@ namespace Stabby.World
             if (kind == LoneInn) g = Math.Max(g, LoneInnRoadMinM + RoadClearM);
             if (kind == Monument) g = Math.Max(g, MonumentRoadMinM + RoadClearM);
             return g;
+        }
+
+        float TrailGapM(ObjectInstance o)
+        {
+            float g = TrailClearM(o);
+            int kind = lib.Objects[o.Def].Placement.Discovery;
+            if (kind != Shrine && kind != LoneInn) return g;
+            float d = RoadSide(o.X, o.Z, out _, out _);
+            return d == float.MaxValue ? g : Math.Max(g, d + RoadClearM);
         }
 
         public float RoadSide(float x, float z, out float rx, out float rz)
@@ -782,7 +795,7 @@ namespace Stabby.World
                         continue;
                     }
                     var s = trailSites[k - trailEdits.Count];
-                    float d = TrailClearM(s);
+                    float d = trailGaps[k - trailEdits.Count];
                     if (PointSegment2(s.X, s.Z, x0, z0, x1, z1) < d * d) return "crosses a discovery";
                 }
             }
