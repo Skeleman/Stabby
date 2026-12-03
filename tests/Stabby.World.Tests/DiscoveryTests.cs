@@ -361,6 +361,26 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void BurntCampsSitDryOpenWoodsAwayFromRivers()
+    {
+        int bc = Objects.Objects.FindIndex(o => o.Id == "burnt-camp");
+        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var all = field.Discoveries();
+        var found = all.Where(o => o.Def == bc).ToArray();
+        output.WriteLine($"{found.Length} burnt camps " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:woods {field.Woods(c.X, c.Z):F2}")));
+        Assert.NotEmpty(found);
+        foreach (var c in found)
+        {
+            Assert.Null(field.BurntCampFault(c));
+            var l = Structures.Layout(ObjectPart.BurntCamp, ObjectMeshes.Key("burnt-camp", 0, c.Variant));
+            Assert.NotEmpty(l.Contacts);
+            Assert.Empty(l.Lights);
+            foreach (var o in all.Where(o => o.Def != bc))
+                Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+        }
+    }
+
+    [Fact]
     public void PetrifiedForestsLieOnDryOpenGround()
     {
         int pf = Objects.Objects.FindIndex(o => o.Id == "petrified-forest");

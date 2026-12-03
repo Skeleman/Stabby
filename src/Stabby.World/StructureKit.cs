@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12;
         const int GX = 0, GV = 1, GZ = 2;
-        const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7;
+        const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8;
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
         static readonly float[] DomeLowR = { 1f, 0.8f }, DomeLowY = { -0.8f, 0.3f };
 
@@ -61,14 +61,15 @@ namespace Stabby.World
         {
             var rng = Rng.Stream(key, "round");
             if (shape == RoundTube) return TubeMesh(ref rng, tier, out idx, out lift);
-            int sides = shape == RoundDisc ? 32 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
+            int sides = shape == RoundDisc ? 32 : shape == RoundScorch ? 72 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
             var dc = new float[sides];
             var ds = new float[sides];
             for (int i = 0; i < sides; i++) RoundDir(i, sides, out dc[i], out ds[i]);
             if (shape == RoundDome) return DomeMesh(ref rng, sides, tier, dc, ds, out idx, out lift);
-            if (shape == RoundDisc)
+            if (shape == RoundDisc || shape == RoundScorch)
             {
-                var r = RoundNoise(ref rng, sides, 0.66f, 1f);
+                var r = RoundNoise(ref rng, sides, shape == RoundScorch ? 0.72f : 0.66f, 1f);
+                if (shape == RoundScorch) for (int i = 0; i < sides; i++) r[i] *= rng.Range(0.93f, 1.04f);
                 var u = new float[3 * (sides + 1)];
                 lift = new float[sides + 1];
                 idx = new int[3 * sides];
