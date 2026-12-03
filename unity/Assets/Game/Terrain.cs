@@ -44,26 +44,25 @@ namespace Stabby.Game
     struct TerrainPacked
     {
         public float3 Pos;
-        public uint Color;
         public float2 Strata;
         public uint Normal, StitchNormal;
         public half2 Cover;
-        public half4 Offset;
-        public uint StitchColor, Mix;
+        public uint2 Offset;
+        public uint Mix;
 
         public static TerrainPacked Of(in TerrainVertex v, bool stitch)
         {
-            float4 sn = new float4(v.StitchNormal), sc = new float4(v.StitchColor);
+            float4 sn = new float4(v.StitchNormal);
+            uint3 o = math.f32tof16(stitch ? v.Stitch.xyz - v.Pos : 0);
+            uint w = (uint)math.clamp(math.round(v.Color.w * 127f), 0, 255) | (uint)math.clamp(math.round((float)v.StitchColor.w * 127f), 0, 255) << 8;
             return new TerrainPacked
             {
                 Pos = v.Pos,
-                Color = Unorm8(new float4(math.sqrt(math.saturate(v.Color.xyz)), v.Color.w * (127f / 255f))),
                 Strata = new float2(v.Strata.x, v.Stitch.w),
                 Normal = Oct(v.Normal),
                 StitchNormal = Oct(sn.xyz),
                 Cover = new half2(v.Strata.zw),
-                Offset = new half4(new float4(stitch ? v.Stitch.xyz - v.Pos : 0, 0)),
-                StitchColor = Unorm8(new float4(math.sqrt(math.saturate(sc.xyz)), sc.w * (127f / 255f))),
+                Offset = new uint2(o.x | o.y << 16, o.z | w << 16),
                 Mix = Unorm8(new float4(v.Strata.y, sn.w, new float2(v.Dark))),
             };
         }
@@ -1596,7 +1595,7 @@ namespace Stabby.Game
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++) lake[y * n + x] = WaterGeometry.LakeHeight(world, x, y);
             t.Mark("lake heights");
-            p.Field = TerrainLook.Field(detail, world, defs, p.Strata.Offsets);
+            p.Field = TerrainLook.Field(detail, world, defs, lib, p.Strata.Offsets);
             t.Mark("field");
             return p;
         }
@@ -1932,9 +1931,10 @@ namespace Stabby.Game
                 PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
-            mesh.SetVertexBufferData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()), 0, 0, nv * UnsafeUtility.SizeOf<TerrainPacked>(), 0, Quiet);
-            mesh.SetIndexBufferData(p.Tris.AsArray(), 0, 0, ni, Quiet);
-            if (capacity > ni) mesh.SetIndexBufferData(zeros, 0, ni, capacity - ni, Quiet);
+            var gb = Buffers(mesh);
+            gb.Verts.SetData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()).GetSubArray(0, nv * UnsafeUtility.SizeOf<TerrainPacked>()).Reinterpret<TerrainPacked>(1), 0, 0, nv);
+            gb.Indices.SetData(p.Tris.AsArray(), 0, 0, ni);
+            if (capacity > ni) gb.Indices.SetData(zeros, 0, ni, capacity - ni);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
             mesh.bounds = b;
             nd.Vertices = nv;
@@ -1962,8 +1962,26 @@ namespace Stabby.Game
             mesh.SetVertexBufferParams(vertices, Layout);
             mesh.SetIndexBufferParams(indices, IndexFormat.UInt32);
             mesh.subMeshCount = 1;
-            mesh.UploadMeshData(false);
+            mesh.UploadMeshData(true);
             return mesh;
+        }
+
+        struct MeshGpu { public GraphicsBuffer Verts, Indices; }
+
+        readonly Dictionary<Mesh, MeshGpu> gpu = new Dictionary<Mesh, MeshGpu>();
+
+        MeshGpu Buffers(Mesh mesh)
+        {
+            if (gpu.TryGetValue(mesh, out var g)) return g;
+            g = new MeshGpu { Verts = mesh.GetVertexBuffer(0), Indices = mesh.GetIndexBuffer() };
+            gpu[mesh] = g;
+            return g;
+        }
+
+        void Release(Mesh mesh)
+        {
+            if (gpu.TryGetValue(mesh, out var g)) { g.Verts.Dispose(); g.Indices.Dispose(); gpu.Remove(mesh); }
+            UnityEngine.Object.Destroy(mesh);
         }
 
         void Pool(int tier)
@@ -2015,12 +2033,10 @@ namespace Stabby.Game
         static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.UInt16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4),
         };
 
@@ -2078,7 +2094,7 @@ namespace Stabby.Game
 
         void Statics()
         {
-            if (ready || !rootsReady) return;
+            if (ready || !rootsReady || upload != null) return;
             if (water == null)
             {
                 if (!rootsMarked) { rootsMarked = true; readyTimes.Mark("roots"); }
@@ -2433,7 +2449,7 @@ namespace Stabby.Game
             if (nd.Tier < 0)
             {
                 graphics.UnregisterMesh(nd.Mesh);
-                UnityEngine.Object.Destroy(meshes[key]);
+                Release(meshes[key]);
                 MeshesDestroyed++;
             }
             else
@@ -2466,10 +2482,10 @@ namespace Stabby.Game
             upload?.Dispose();
             stainBuffer?.Dispose();
             lookBake.Release();
-            foreach (var mesh in meshes.Values) UnityEngine.Object.Destroy(mesh);
+            foreach (var mesh in meshes.Values) Release(mesh);
             if (zeros.IsCreated) zeros.Dispose();
             foreach (var free in pool)
-                foreach (var mesh in free) UnityEngine.Object.Destroy(mesh);
+                foreach (var mesh in free) Release(mesh);
             Owned.Release(packing, sp => sp.Dispose());
             Owned.Release(steaming, sp => sp.Dispose());
             water?.Dispose();

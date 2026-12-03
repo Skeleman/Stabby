@@ -413,7 +413,7 @@ namespace Stabby.Content
             foreach (var t in e.Objects("tones"))
             {
                 string b = t.String("biome", "");
-                d.Tones.Add(new BiomeTone { Biome = b, Tone = Hex(t.String("tone", ""), "materials.json", "surface.tones." + b + ".tone"), Mottle = t.Float("mottle", 0) });
+                d.Tones.Add(new BiomeTone { Biome = b, Tone = Hex(t.String("tone", ""), "materials.json", "surface.tones." + b + ".tone"), Mottle = t.Float("mottle", 0), Coat = t.String("coat", "") });
                 t.End();
             }
             e.End();
