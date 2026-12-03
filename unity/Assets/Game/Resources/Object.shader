@@ -55,7 +55,7 @@ Shader "Stabby/Object"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyIce;
-            float4 _StabbyKit[42], _StabbyKitSrgb[42];
+            float4 _StabbyKit[45], _StabbyKitSrgb[45];
             float _StabbyClock;
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
@@ -401,6 +401,16 @@ Shader "Stabby/Object"
                     a = lerp(a, _StabbyKit[8].rgb, saturate(stain));
                     a = lerp(a, _StabbyKit[9].rgb, smoothstep(0.35, 0.0, abs(q.y + 0.1 * big.x)) * 0.3);
                     grad = 0.09 * mid.yzw * fm + 0.09 * fib.yzw * ff;
+                }
+                else if (mat == 12)
+                {
+                    float4 lp = OrgRP3(q, OrgF(1), sd + 2.3, 1);
+                    a = lerp(_StabbyKit[42].rgb, _StabbyKit[44].rgb, 0.3 + 0.25 * big.x) * (0.9 + 0.08 * mid.x * fm + 0.06 * fib.x * ff);
+                    float stain = smoothstep(0.25, 0.85, big.x + 0.4 * mid.x) * 0.35 + (1 - open) * 0.35 + smoothstep(0.35, 0.0, q.y) * 0.25;
+                    a = lerp(a, _StabbyKit[43].rgb, saturate(stain));
+                    float straw = smoothstep(0.6, 0.9, lp.x + 0.3 * fib.x * ff) * fs;
+                    a = lerp(a, _StabbyKit[44].rgb * 1.1, 0.45 * straw);
+                    grad = 0.14 * mid.yzw * fm + 0.1 * lp.yzw * fs + 0.07 * fib.yzw * ff;
                 }
                 else if (mat == 5)
                 {
