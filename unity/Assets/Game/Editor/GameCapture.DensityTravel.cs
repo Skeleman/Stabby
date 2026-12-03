@@ -77,6 +77,10 @@ namespace Stabby.Game.Editor
             bool legDone = false;
             float along = 0;
             var samples = new List<string>();
+            float worstAt = 0;
+            double worst = 0;
+            double worstLoad = 0;
+            int gc0 = System.GC.CollectionCount(2);
             int nextSample = 0;
             while (along < length)
             {
@@ -87,6 +91,7 @@ namespace Stabby.Game.Editor
                 double load = 0;
                 foreach (var r in loadRecs) load += r.LastValue / 1e6;
                 loads.Add(load);
+                if (frames[frames.Count - 1] > worst) { worst = frames[frames.Count - 1]; worstAt = along; worstLoad = load; }
                 if (frames.Count >= nextSample)
                 {
                     nextSample += 600;
@@ -119,7 +124,7 @@ namespace Stabby.Game.Editor
             row["travel_cache_rise_mb"] = (cacheEnd - cacheLeg).ToString("F1", inv);
             row["object_recollects"] = (ObjectViewSystem.Recollects - recollects0).ToString();
             row["native_mb"] = nativeEnd.ToString("F0", inv);
-            lines.Add($"density travel {length:F0} m at {TravelMps:F0} m/s, {frames.Count} frames: frame p50 {row["travel_frame_p50_ms"]} p99 {row["travel_frame_p99_ms"]} max {row["travel_frame_max_ms"]} ms, {hitches} over {TravelHitchMs:F0} ms, load p99 {row["travel_load_p99_ms"]} max {row["travel_load_max_ms"]} ms, recollects {row["object_recollects"]}, native {native0:F0} -> {nativeLeg:F0} (leg 1) -> {nativeEnd:F0} MB, resident caches {cache0:F1} -> {cacheLeg:F1} -> {cacheEnd:F1} MB (max {cacheMax:F1}); {detail}");
+            lines.Add($"density travel {length:F0} m at {TravelMps:F0} m/s, {frames.Count} frames: frame p50 {row["travel_frame_p50_ms"]} p99 {row["travel_frame_p99_ms"]} max {row["travel_frame_max_ms"]} ms, {hitches} over {TravelHitchMs:F0} ms, worst at {worstAt:F0} m (load {worstLoad:F3} ms), gen2 collections {System.GC.CollectionCount(2) - gc0}, load p99 {row["travel_load_p99_ms"]} max {row["travel_load_max_ms"]} ms, recollects {row["object_recollects"]}, native {native0:F0} -> {nativeLeg:F0} (leg 1) -> {nativeEnd:F0} MB, resident caches {cache0:F1} -> {cacheLeg:F1} -> {cacheEnd:F1} MB (max {cacheMax:F1}); {detail}");
             lines.Add("density travel samples: " + string.Join("; ", samples));
         }
     }
