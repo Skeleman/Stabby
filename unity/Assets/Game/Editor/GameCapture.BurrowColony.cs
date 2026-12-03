@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float BurrowColonyHour = 10f, BurrowColonyMoon = 0.5f, BurrowColonyEyeUp = 2.2f, BurrowColonyNearM = 9f, BurrowColonyAimUp = -0.5f, BurrowColonySide = 0.35f, BurrowColonyMidM = 22f, BurrowColonyMidUp = 7f;
+        const float BurrowColonyHour = 10f, BurrowColonyMoon = 0.5f, BurrowColonyEyeUp = 2.2f, BurrowColonyNearM = 9f, BurrowColonyAimUp = -0.5f, BurrowColonySide = 0.35f, BurrowColonyMidM = 22f, BurrowColonyMidUp = 7f, BurrowColonySlopeM = 12f;
 
         static System.Collections.IEnumerator BurrowColonyTour(Camera cam, string dir)
         {
@@ -53,6 +53,14 @@ namespace Stabby.Game.Editor
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre - eye));
             for (var w = Settle(120); w.MoveNext();) yield return null;
             Shot(cam, dir, "burrowcolony-mid");
+            var t = all.OrderByDescending(o => o.Qx * o.Qx + o.Qz * o.Qz).First();
+            centre = new Vector3(t.X, ground.HeightAt(t.X, t.Z), t.Z);
+            eye = centre + (sun + side * BurrowColonySide).normalized * BurrowColonySlopeM;
+            eye.y = ground.HeightAt(eye.x, eye.z) + BurrowColonyEyeUp;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * BurrowColonyAimUp - eye));
+            for (var w = Settle(180); w.MoveNext();) yield return null;
+            GameStatus.Lines["~burrowslope"] = $"burrowslope: shown {t.X:F0},{t.Z:F0} tilt {2 * Mathf.Asin(Mathf.Sqrt(t.Qx * t.Qx + t.Qz * t.Qz)) * Mathf.Rad2Deg:F1} deg";
+            Shot(cam, dir, "burrowcolony-slope");
         }
     }
 }
