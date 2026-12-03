@@ -409,5 +409,73 @@ namespace Stabby.World
             float t = Math.Min(Math.Max((value - from) / (to - from), 0f), 1f);
             return t * t * (3f - 2f * t);
         }
+
+        public const float SlackRelative = 1e-5f, SlackAbsolute = 1e-4f, SlackRound = 1e-3f;
+
+        public static float TierSlack(float px, in Thresholds t)
+        {
+            float k = 1f - Hysteresis;
+            float a = Math.Min(Math.Abs(px - t.Near), Math.Abs(px - t.Near * k));
+            float b = Math.Min(Math.Abs(px - t.Mid), Math.Abs(px - t.Mid * k));
+            float c = Math.Min(Math.Abs(px - t.Far), Math.Abs(px - t.Far * k));
+            return Math.Min(a, Math.Min(b, c));
+        }
+
+        public static float PixelSlack(in Rule rule, float px, float quality)
+        {
+            float s = Math.Min(TierSlack(px, rule.Geometry.Scaled(quality)), Math.Min(TierSlack(px, rule.Animation.Scaled(quality)), TierSlack(px, rule.Light.Scaled(quality))));
+            if (rule.ShadowPixels >= Never) return s;
+            float q = Math.Max(quality, 0.1f), k = 1f - Hysteresis;
+            float a = rule.ShadowPixels / q;
+            s = Math.Min(s, Math.Min(Math.Abs(px - a), Math.Abs(px - a * k)));
+            if (rule.ShadowCascadePixels >= Never) return s;
+            float b = rule.ShadowCascadePixels / q;
+            return Math.Min(s, Math.Min(Math.Abs(px - b), Math.Abs(px - b * k)));
+        }
+
+        public static float MapSlack(in Rule rule, float sizeM, float distanceM, float quality, in ShadowMap map)
+        {
+            if (rule.ShadowPixels >= Never || map.Count <= 0 || map.Texels <= 0) return Never;
+            float b = map.TexelAt(distanceM) * map.Texels / Math.Max(quality, 0.1f), k = 1f - Hysteresis;
+            if (Math.Abs(sizeM - b) <= 1e-4f * b || Math.Abs(sizeM - b * k) <= 1e-4f * b) return 0;
+            float d = distanceM;
+            return Math.Min(Math.Min(Math.Abs(d - map.Far0), Math.Abs(d - map.Far1)), Math.Min(Math.Abs(d - map.Far2), Math.Abs(d - map.Range)));
+        }
+
+        public static float Metres(float pixelSlack, float px, float distanceM)
+        {
+            if (distanceM < 1f) return 0;
+            return pixelSlack >= 1e30f ? distanceM : distanceM * pixelSlack / (px + pixelSlack);
+        }
+
+        public static float Margin(float metres, float distanceM) =>
+            distanceM < 1f ? 0 : Math.Max(metres - SlackRelative * distanceM - SlackAbsolute, 0f);
+
+        public static float DecideSlack(in Rule rule, float sizeM, float distanceM, float pixelsPerMetre, float quality, in ShadowMap map)
+        {
+            float px = ScreenSize(sizeM, distanceM, pixelsPerMetre);
+            return Margin(Math.Min(Metres(PixelSlack(rule, px, quality), px, distanceM), MapSlack(rule, sizeM, distanceM, quality, map)), distanceM);
+        }
+
+        public struct FadeSlack
+        {
+            public float Edge, Slope;
+
+            public static FadeSlack Start => new FadeSlack { Edge = Never };
+
+            public void Add(float px, float from, float to)
+            {
+                float lo = Math.Min(from, to), hi = Math.Max(from, to);
+                if (px <= lo || px >= hi) Edge = Math.Min(Edge, Math.Min(Math.Abs(px - lo), Math.Abs(px - hi)));
+                else Slope += 24f / (hi - lo);
+            }
+
+            public float Pixels(float sixteenths)
+            {
+                if (Slope <= 0) return Edge;
+                float f = sixteenths - (float)Math.Floor(sixteenths);
+                return Math.Min(Edge, Math.Max((Math.Abs(f - 0.5f) - SlackRound) / Slope, 0f));
+            }
+        }
     }
 }
