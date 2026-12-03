@@ -53,6 +53,18 @@ float2 TmBorderUV(float2 xz, float scale, float offset)
 
 float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
 
+float4 _StabbyBiomeColors[32];
+TEXTURE2D(_StabbyBiomeTint);
+SAMPLER(sampler_StabbyBiomeTint);
+
+float3 TmBiomeRgb(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyBiomeTint, sampler_StabbyBiomeTint, uv, 0).rgb; }
+
+float3 TmBiomeShade(float3 biome, float h)
+{
+    float3 sand = _StabbyBiomeColors[0].rgb;
+    return ToLinear(h <= 0 ? lerp(sand, sand * 0.6, saturate(-h / 30)) : lerp(biome, sand, smoothstep(2.8, 1.2, h)));
+}
+
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
 
 float TmGroove(float x, float width, out float slope)

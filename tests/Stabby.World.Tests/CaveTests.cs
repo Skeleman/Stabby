@@ -337,6 +337,15 @@ public class CaveTests
     }
 
     [Fact]
+    public void SpringsWalledInOutsideTheirMouthAreDropped()
+    {
+        var s = TestWorlds.Place(94, 2048);
+        var e = new List<string>();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs), null, e, s.Detail);
+        Assert.True(e.Count == 0, string.Join("; ", e));
+    }
+
+    [Fact]
     public void SinkWithoutItsHoleFails()
     {
         for (ulong seed = 1; seed <= 8; seed++)

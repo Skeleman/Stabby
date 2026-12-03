@@ -183,6 +183,7 @@ public static class ContentLoader
         public string Biome { get; set; } = "";
         public string Tone { get; set; } = "";
         public float Mottle { get; set; }
+        public string Coat { get; set; } = "";
     }
 
     sealed class CoatEntry
@@ -383,7 +384,7 @@ public static class ContentLoader
             };
         }
         foreach (var t in e.Tones)
-            d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle });
+            d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle, Coat = t.Coat });
         return d;
     }
 

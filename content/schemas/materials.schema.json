@@ -174,12 +174,13 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["biome", "tone", "mottle"],
+            "required": ["biome", "tone", "mottle", "coat"],
             "additionalProperties": false,
             "properties": {
               "biome": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" },
               "tone": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-              "mottle": { "$ref": "#/$defs/amp" }
+              "mottle": { "$ref": "#/$defs/amp" },
+              "coat": { "type": "string", "pattern": "^[a-z][a-z-]*$" }
             }
           }
         },

@@ -17,6 +17,7 @@ test CaveTests.HallWallNormalsFollowTheField 15 meshes cave halls and compares w
 test CaveTests.CaveLightsAreSporadicAndPass 30 places and checks cave lights on four worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 10 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
 test CaveTests.LavaPoolOnAPassageFails 10 reuses the pinned seed-13 world and moves its lava pool onto a passage
+test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 30 builds seed 94 at 2048, whose valley-floor mouth walled in a spring runout; 256 worlds do not set mouths back that far
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 20 carves mines on full worlds, walks each from its entrance and places its timber
 test MineTests.FloatingTimberIsCaught 2 checks a lifted timber fails on the cached default world, built by the class fixture
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on the cached default world, built by the class fixture

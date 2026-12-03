@@ -61,7 +61,50 @@ namespace Stabby.World
             else if (ObjectPart.IsDungeon(shape)) Dungeon(shape, key, l, trim > 0 ? trim : Iron);
             else if (ObjectPart.IsMine(shape)) Mine(shape, key, l);
             else Built(shape, key, l);
+            GroundContacts(shape, l);
             return l;
+        }
+
+        public const int GroundStampMax = 8;
+
+        public static bool Grounded(in StructurePiece p) => p.Lo == 0 && p.Y - p.Base <= GroundY && p.Y + p.Sy > 0;
+
+        public static void GroundPoints(int shape, StructureLayout l, List<ObjectColumn> list)
+        {
+            if (ObjectPart.IsDungeon(shape) || ObjectPart.IsMine(shape) || shape == ObjectPart.WallTorch) return;
+            foreach (var p in l.Pieces)
+            {
+                if (!Grounded(p)) continue;
+                bool alongX = p.Sx >= p.Sz;
+                float lng = alongX ? p.Sx : p.Sz, ux = alongX ? p.C : -p.S, uz = alongX ? p.S : p.C;
+                float r = Math.Max(0.5f * Math.Min(p.Sx, p.Sz), lng / (2 * GroundStampMax));
+                int n = Math.Max(1, Math.Min(GroundStampMax, (int)Math.Ceiling(lng / (2 * r) - 1e-3f)));
+                for (int k = 0; k < n; k++)
+                {
+                    float t = ((k + 0.5f) / n - 0.5f) * lng;
+                    list.Add(new ObjectColumn { X = p.X + ux * t, Z = p.Z + uz * t, R = r, Bottom = p.Y - p.Base, Top = p.Y - p.Base });
+                }
+            }
+        }
+
+        static void GroundContacts(int shape, StructureLayout l)
+        {
+            var points = new List<ObjectColumn>();
+            GroundPoints(shape, l, points);
+            int keep = l.Contacts.Count;
+            foreach (var g in points)
+                if (!GroundCovered(l.Columns, l.Columns.Count, g) && !GroundCovered(l.Contacts, keep, g)) l.Contacts.Add(g);
+        }
+
+        static bool GroundCovered(List<ObjectColumn> cols, int count, ObjectColumn g)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var c = cols[i];
+                float dx = c.X - g.X, dz = c.Z - g.Z, reach = c.R - 0.5f * g.R;
+                if (c.Bottom <= GroundY && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
+            }
+            return false;
         }
 
         [ThreadStatic] static List<float> buildP, buildTones, blockPos;
