@@ -15,7 +15,7 @@ namespace Stabby.World
         static readonly float[] HouseSeat = { 0, 0, 0.4f, 0.3f, -0.4f, 0.3f, 0.4f, -0.3f, -0.4f, -0.3f };
         static readonly float[] KitSeats = { 0, 0, 0.3f, 0.2f, -0.3f, 0.2f, 0.3f, -0.2f, -0.3f, -0.2f };
 
-        static float[] KitSeat(int shape) => shape == ObjectPart.Inn ? InnSeat : shape == ObjectPart.FumaroleField ? VentSeats : shape == ObjectPart.SunkenTemple ? TempleSeats : shape == ObjectPart.GreatMushroom ? GreatMushroomSeats : shape == ObjectPart.Lodestone ? LodestoneSeats : shape == ObjectPart.PetrifiedForest ? PetrifiedSeats : shape == ObjectPart.FallenTree ? TreeSeats : shape == ObjectPart.AncientTree ? AncientSeats : shape == ObjectPart.House ? HouseSeat : shape == ObjectPart.InnYard ? YardSeat : shape == ObjectPart.StoneRing ? RingSeat : shape == ObjectPart.Campsite || shape == ObjectPart.Hermitage || shape == ObjectPart.Ruin || shape == ObjectPart.FairyRing || shape == ObjectPart.WolfDen || shape == ObjectPart.Overlook || shape == ObjectPart.SaltTower || shape == ObjectPart.Monument || shape == ObjectPart.Shipwreck ? YardSeat : shape == ObjectPart.Watchtower ? WatchSeat : shape == ObjectPart.Bones ? BonesSeat : shape == ObjectPart.Wayside ? WaysideSeats : shape == ObjectPart.HotSpring ? SpringSeats : shape == ObjectPart.Dungeon ? DungeonSeats : shape == ObjectPart.Geyser || shape == ObjectPart.MudPot ? VentSeats : shape == ObjectPart.InnRoadside ? RoadsideSeats : KitSeats;
+        static float[] KitSeat(int shape) => shape == ObjectPart.Inn ? InnSeat : shape == ObjectPart.FumaroleField ? VentSeats : shape == ObjectPart.SunkenTemple ? TempleSeats : shape == ObjectPart.GreatMushroom ? GreatMushroomSeats : shape == ObjectPart.Lodestone ? LodestoneSeats : shape == ObjectPart.PetrifiedForest ? PetrifiedSeats : shape == ObjectPart.FallenTree ? TreeSeats : shape == ObjectPart.AncientTree ? AncientSeats : shape == ObjectPart.House || shape == ObjectPart.TownBuilding ? HouseSeat : shape == ObjectPart.InnYard ? YardSeat : shape == ObjectPart.StoneRing ? RingSeat : shape == ObjectPart.Campsite || shape == ObjectPart.Hermitage || shape == ObjectPart.Ruin || shape == ObjectPart.FairyRing || shape == ObjectPart.WolfDen || shape == ObjectPart.Overlook || shape == ObjectPart.SaltTower || shape == ObjectPart.Monument || shape == ObjectPart.Shipwreck ? YardSeat : shape == ObjectPart.Watchtower ? WatchSeat : shape == ObjectPart.Bones ? BonesSeat : shape == ObjectPart.Wayside ? WaysideSeats : shape == ObjectPart.HotSpring ? SpringSeats : shape == ObjectPart.Dungeon ? DungeonSeats : shape == ObjectPart.Geyser || shape == ObjectPart.MudPot ? VentSeats : shape == ObjectPart.InnRoadside ? RoadsideSeats : KitSeats;
 
         static void Built(int shape, ulong key, StructureLayout l)
         {
@@ -23,6 +23,7 @@ namespace Stabby.World
             {
                 case ObjectPart.Inn: Inn(l, key, Frame.Root(InnU)); break;
                 case ObjectPart.House: House(l, key, Frame.Root(HouseU)); break;
+                case ObjectPart.TownBuilding: TownBuilding(l, key, Frame.Root(HouseU)); break;
                 case ObjectPart.Bones: Bones(l, key, Frame.Root(BonesU)); break;
                 case ObjectPart.InnYard: Yard(l, key, Frame.Root(YardU)); break;
                 case ObjectPart.Table: Table(l, key, Frame.Root(1 / 1.6f)); break;
@@ -144,13 +145,6 @@ namespace Stabby.World
             Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
         }
 
-        static int HouseDeck(ulong key)
-        {
-            for (int v = 0; v < 16; v++)
-                if (ObjectMeshes.Key("house", 0, v) == key) return v;
-            return (int)(Rng.Mix(key) & 15);
-        }
-
         public static string HouseSignature(StructureLayout l)
         {
             float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
@@ -174,94 +168,6 @@ namespace Stabby.World
             }
             int roof = thatch >= plank && thatch >= stone ? Thatch : plank >= stone ? Plank : Stone;
             return $"{Math.Round((x1 - x0) * 80)}x{Math.Round((z1 - z0) * 80)}|{roof}{(gable ? "g" : "h")}|{irons}@{Math.Round(l.DoorX * 80)}";
-        }
-
-        static void House(StructureLayout l, ulong key, in Frame f)
-        {
-            var rng = Rng.Stream(key, "house");
-            int deck = HouseDeck(key), plan = deck & 3, style = deck >> 2;
-            float hx, hz, rr;
-            if (plan == 1) { hx = rng.Range(2.95f, 3.15f); hz = rng.Range(1.75f, 1.95f); rr = rng.Range(0.8f, 0.95f); }
-            else if (plan == 2) { hx = rng.Range(2.25f, 2.5f); hz = rng.Range(1.8f, 1.95f); rr = rng.Range(0.85f, 1.0f); }
-            else if (plan == 3) { hx = rng.Range(2.2f, 2.45f); hz = rng.Range(1.8f, 1.9f); rr = rng.Range(1.0f, 1.2f); }
-            else { hx = rng.Range(2.65f, 3.05f); hz = rng.Range(2.0f, 2.3f); rr = rng.Range(1.0f, 1.25f); }
-            float verge = rng.Range(0.45f, 0.55f), sc = rng.NextFloat() < 0.5f ? -1 : 1;
-            float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0, hr = plan == 2 ? hz + 0.15f : hz;
-            float y0 = Plate - 0.7f * rr, y1 = Plate + hr * rr, ytop = y1 + dy + (plan == 2 ? 0.6f : 0.8f);
-            int nf = Math.Max(2, (int)(2 * hx / rng.Range(1.7f, 2.4f))), ns = 2;
-            float pf = rng.Range(0.35f, 0.95f), pb = rng.Range(0, 0.6f), ps = rng.Range(0.2f, 0.8f);
-            int door = rng.Range(0, nf), bdoor = rng.NextFloat() < 0.3f ? (sc > 0 ? 0 : nf - 1) : -1;
-            float dx = -hx + 2 * hx * (door + 0.5f) / nf;
-            l.DoorX = f.U * dx;
-            l.DoorZ = f.U * hz;
-
-            var front = f.Child(0, 0, hz, 1, 0);
-            var back = f.Child(0, 0, -hz, -1, 0);
-            var east = f.Child(hx, 0, 0, 0, -1);
-            var west = f.Child(-hx, 0, 0, 0, 1);
-            var kf = new int[nf];
-            var kb = new int[nf];
-            var ke = new int[ns];
-            var kw = new int[ns];
-            for (int i = 0; i < nf; i++)
-            {
-                kf[i] = i == door ? 1 : rng.NextFloat() < pf ? 2 : 0;
-                kb[i] = i == bdoor ? 1 : rng.NextFloat() < pb ? 2 : 0;
-            }
-            for (int i = 0; i < ns; i++)
-            {
-                ke[i] = sc < 0 && rng.NextFloat() < ps ? 2 : 0;
-                kw[i] = sc > 0 && rng.NextFloat() < ps ? 2 : 0;
-            }
-            if (plan == 3)
-            {
-                var ka = sc > 0 ? kw : ke;
-                ka[0] = 0;
-                ka[1] = 0;
-                ka[sc > 0 ? 1 : 0] = 1;
-            }
-
-            InnWall(l, key, ref rng, front, 2 * hx, kf);
-            InnWall(l, key, ref rng, back, 2 * hx, kb);
-            InnWall(l, key, ref rng, east, 2 * hz, ke);
-            InnWall(l, key, ref rng, west, 2 * hz, kw);
-            Plinth(l, key, ref rng, front, 2 * hx);
-            Plinth(l, key, ref rng, back, 2 * hx);
-            Plinth(l, key, ref rng, east, 2 * hz);
-            Plinth(l, key, ref rng, west, 2 * hz);
-            Box(l, key, f, 0, -0.35f, 0, 2 * hx + 0.35f, 0.7f, 2 * hz + 0.35f, Stone, GX, 1, 2);
-            Box(l, key, f, 0, 0.35f, 0, 2 * hx + 0.2f, Plate + dy - 0.35f, 2 * hr + 0.2f, Plaster, GX, 2, 2);
-            for (int i = 0; i < 4; i++)
-            {
-                float px = (i & 1) == 0 ? -hx : hx, pz = (i & 2) == 0 ? -hz : hz;
-                Box(l, key, f, px, 0.35f, pz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
-            }
-            Box(l, key, f, 0, 0.5f, 0, 2 * hx - 0.3f, 0.05f, 2 * hz - 0.3f, Plank, GX, 0, 0);
-
-            var fr = f.Child(0, dy, 0);
-            if (plan == 2) Upper(l, key, ref rng, f, hx, hz, dy);
-            bool hip = style >= 2;
-            if (style == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
-            else Pitched(l, key, fr, hx, hr, rr, y0, y1, verge, nf, style == 1 ? Plank : style == 2 ? Stone : Thatch, hip);
-            if (!hip) Gables(l, key, fr, hx, hr, rr, sc);
-            Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1 + dy, ytop);
-            Hearth(l, key, ref rng, f, sc, hx);
-            var r = f.Child(0, 0, 0, 1, 0, 0, 0);
-            Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
-            Crate(l, rng.NextU64(), r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f));
-            Steps(l, key, front, dx);
-            if (bdoor >= 0) Steps(l, key, back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
-            if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
-
-            float wt = Plate + dy;
-            WallCols(l, front, 2 * hx, kf, wt);
-            WallCols(l, back, 2 * hx, kb, wt);
-            WallCols(l, east, 2 * hz, ke, wt);
-            WallCols(l, west, 2 * hz, kw, wt);
-            for (float x = -hx + 0.4f; x < hx; x += 0.8f)
-                for (float z = -hz + 0.4f; z < hz; z += 0.8f)
-                    Col(l, f, x, z, 0.5f, -0.35f, Fy);
-            Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
         }
 
         static void Steps(StructureLayout l, ulong key, in Frame w, float dx)

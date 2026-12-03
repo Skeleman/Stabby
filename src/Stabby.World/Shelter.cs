@@ -79,7 +79,8 @@ namespace Stabby.World
                 case ObjectPart.Broadleaf: return new RoofTemplate { Hx = 0.36f, Hz = 0.36f, Y = 0.45f, Round = true, Valid = true };
                 case ObjectPart.Conifer: return new RoofTemplate { Hx = 0.2f, Hz = 0.2f, Y = 0.3f, Round = true, Valid = true };
                 case ObjectPart.DatePalm: return new RoofTemplate { Hx = 0.28f, Hz = 0.28f, Y = 0.85f, Round = true, Valid = true };
-                case ObjectPart.House: return new RoofTemplate { Hx = 0.42f, Hz = 0.31f, Y = 2.5f * Structures.HouseU, Valid = true };
+                case ObjectPart.House:
+                case ObjectPart.TownBuilding: return new RoofTemplate { Hx = 0.42f, Hz = 0.31f, Y = 2.5f * Structures.HouseU, Valid = true };
                 case ObjectPart.Inn: return new RoofTemplate { Hx = 0.41f, Hz = 0.27f, Y = 2.5f * Structures.InnU, Valid = true };
                 case ObjectPart.HermitHut: return new RoofTemplate { Hx = 0.3f, Hz = 0.23f, Y = 2.5f * Structures.HutU, Valid = true };
                 case ObjectPart.Stall: return new RoofTemplate { Hx = 0.5f, Hz = 0.33f, Y = 0.8f, Valid = true };

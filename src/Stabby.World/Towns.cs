@@ -127,7 +127,42 @@ namespace Stabby.World
                 if (plan.Members.Count >= TownMinMembers && (best == null || plan.Members.Count > best.Members.Count)) best = plan;
                 if (best != null && best.Members.Count >= TownGoodMembers) break;
             }
+            if (best != null) StyleTown(best);
             return best;
+        }
+
+        void StyleTown(TownPlan p)
+        {
+            int style = Structures.StyleTemperate;
+            if (w.Biome != null && w.BiomeIds != null)
+            {
+                int b = w.Biome[Cell(p.Z) * n + Cell(p.X)];
+                if (b >= 0 && b < w.BiomeIds.Length) style = Structures.StyleFor(w.BiomeIds[b]);
+            }
+            var roles = new List<int>();
+            for (int r = 1; r < Structures.Roles; r++) roles.Add(r);
+            var rng = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-roles");
+            for (int i = roles.Count - 1; i > 0; i--)
+            {
+                int j = (int)(rng.NextU32() % (uint)(i + 1));
+                (roles[i], roles[j]) = (roles[j], roles[i]);
+            }
+            var hr = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-house-styles");
+            int next = 0, homes = 0, offset = (int)(hr.NextU32() % Structures.StyledHouses);
+            for (int i = 0; i < p.Members.Count; i++)
+            {
+                var o = p.Members[i];
+                var shape = lib.Objects[o.Def].Parts[0].Shape;
+                if (shape == ObjectPart.House) o.Variant = Structures.HouseVariant(style, style == Structures.StyleTemperate ? o.Variant : offset + homes++);
+                else if (shape == ObjectPart.TownBuilding)
+                {
+                    int role = next == 0 ? Structures.Smithy : roles[(next - 1) % roles.Count];
+                    next++;
+                    o.Variant = Structures.TownBuildingVariant(role, style);
+                }
+                else continue;
+                p.Members[i] = o;
+            }
         }
 
         float[] TownLanes(int layout, TownDef t, float bx, float bz, float ux, float uz, Rng rng)

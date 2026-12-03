@@ -378,10 +378,10 @@ namespace Stabby.World
                     {
                         float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
                         if (gap < 0.5f * p.LaneWidthM + ObjectField.TownSetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
-                        if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
+                        if (defs[m.Def].Parts.Count > 0 && (defs[m.Def].Parts[0].Shape == ObjectPart.House || defs[m.Def].Parts[0].Shape == ObjectPart.TownBuilding))
                         {
                             float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
-                            if ((fx * (lx - m.X) + fz * (lz - m.Z)) < 0.9f * gap) { e.Add($"{at}: house at {m.X:F0},{m.Z:F0} turns from its lane"); return; }
+                            if ((fx * (lx - m.X) + fz * (lz - m.Z)) < 0.9f * gap) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} turns from its lane"); return; }
                         }
                     }
                     float ra = defs[m.Def].FootprintRadius() * m.Size;
@@ -396,6 +396,20 @@ namespace Stabby.World
                     if (Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + ra > p.Radius) { e.Add($"{at}: {defs[m.Def].Id} lies outside the town"); return; }
                 }
                 var houses = new List<string>();
+                bool styled = false, smithy = false, civic = false;
+                var roles = new HashSet<int>();
+                foreach (var m in p.Members)
+                {
+                    if (defs[m.Def].Parts.Count == 0) continue;
+                    int shape = defs[m.Def].Parts[0].Shape;
+                    if (shape == ObjectPart.House) styled |= Structures.StyleOfHouse(m.Variant) != Structures.StyleTemperate;
+                    if (shape != ObjectPart.TownBuilding) continue;
+                    civic = true;
+                    int role = m.Variant / Structures.Styles;
+                    smithy |= role == Structures.Smithy;
+                    if (!roles.Add(role)) { e.Add($"{at}: two town buildings share role {role}"); return; }
+                }
+                if (civic && !smithy) { e.Add($"{at}: has town buildings but no smithy"); return; }
                 foreach (var m in p.Members)
                     if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
                         houses.Add(m.Variant + "|" + Structures.HouseSignature(Structures.Layout(ObjectPart.House, ObjectMeshes.Key(defs[m.Def].Id, 0, m.Variant))));
@@ -403,6 +417,7 @@ namespace Stabby.World
                     for (int k = 0; k < 4; k++)
                     {
                         var parts = new HashSet<string>();
+                        if (k == 2 && styled) continue;
                         foreach (var h in houses) parts.Add(h.Split('|')[k]);
                         if (parts.Count < 2) { e.Add($"{at}: its {houses.Count} houses share one {(k == 0 ? "variant" : k == 1 ? "footprint" : k == 2 ? "roof" : "opening layout")}"); return; }
                     }
