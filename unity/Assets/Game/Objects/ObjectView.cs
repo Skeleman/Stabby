@@ -746,6 +746,8 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
+        [ThreadStatic] static SortKey[] orderScratch;
+
         ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
         {
             int cx = c % across, cz = c / across;
@@ -766,7 +768,7 @@ namespace Stabby.Game
             placed.RemoveRange(kept, placed.Count - kept);
             int n = 0;
             for (int i = 0; i < placed.Count; i++) n += lib.Objects[placed[i].Def].Parts.Count;
-            var order = new NativeArray<SortKey>(n, Allocator.Persistent);
+            var order = orderScratch == null || orderScratch.Length < n ? (orderScratch = new SortKey[math.max(n, 1024)]) : orderScratch;
             var objects = new NativeArray<ObjectSpawn>(placed.Count, Allocator.Persistent);
             var parts = new NativeArray<uint>(n, Allocator.Persistent);
             for (int i = 0, at = 0; i < placed.Count; i++)
@@ -784,7 +786,7 @@ namespace Stabby.Game
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
-            order.Sort();
+            Array.Sort(order, 0, n);
             int distinct = 0;
             for (int i = 0; i < n; i++) if (i == 0 || order[i].Key != order[i - 1].Key) distinct++;
             var keys = new NativeArray<long>(distinct, Allocator.Persistent);
@@ -795,7 +797,6 @@ namespace Stabby.Game
                 spans[d] += new int3(0, 1, 0);
                 parts[i] = (uint)order[i].Item;
             }
-            order.Dispose();
             return new ChunkParts { Chunk = c, Base = minBase, Keys = keys, Ranges = spans, Objects = objects, Parts = parts, Lights = emitters };
         }
 

@@ -360,6 +360,7 @@ namespace Stabby.Game
         public NativeList<ulong> RemovedOrder = new NativeList<ulong>(64, Allocator.Persistent);
         Task<List<(int chunk, UnsafeList<ReachRow> rows)>> building;
         readonly List<int> want = new List<int>();
+        readonly HashSet<int> wantSeen = new HashSet<int>();
         readonly HashSet<int> keep = new HashSet<int>();
         readonly List<int> drop = new List<int>();
         const int KeepSlack = 32;
@@ -382,8 +383,9 @@ namespace Stabby.Game
             }
             if (Chunks.Count > chunks.Count + KeepSlack) Evict(chunks);
             want.Clear();
+            wantSeen.Clear();
             foreach (int c in chunks)
-                if (c >= 0 && c < Across * Across && !Chunks.ContainsKey(c) && !want.Contains(c)) want.Add(c);
+                if (c >= 0 && c < Across * Across && !Chunks.ContainsKey(c) && wantSeen.Add(c)) want.Add(c);
             if (want.Count == 0) return true;
             var list = want.ToArray();
             building = Task.Run(() =>

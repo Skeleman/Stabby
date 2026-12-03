@@ -120,7 +120,6 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
-            var ecb = new EntityCommandBuffer(Allocator.Temp);
             if (gather.Done)
             {
                 gather.Finish();
@@ -135,7 +134,10 @@ namespace Stabby.Game
             if (check.Done && !gather.Busy)
             {
                 check.Finish();
+                var ecb = new EntityCommandBuffer(Allocator.Temp);
                 Apply(ecb);
+                ecb.Playback(EntityManager);
+                ecb.Dispose();
             }
             if (!check.Busy && field != null && asks.Count > 0)
             {
@@ -143,8 +145,6 @@ namespace Stabby.Game
                 foreach (var a in asks) need.Add(ObjectIds.Chunk(a.Id));
                 if (tables.Ready(field, need)) Schedule();
             }
-            ecb.Playback(EntityManager);
-            ecb.Dispose();
             if (gather.Busy) return;
             var end = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>().CreateCommandBuffer(World.Unmanaged);
             var dep = new InformJob { Ids = informIds, Ecb = end }.Schedule(Dependency);
@@ -318,7 +318,6 @@ namespace Stabby.Game
         protected override void OnUpdate()
         {
             var field = World.GetExistingSystemManaged<ObjectColumnsSystem>().Field;
-            var ecb = new EntityCommandBuffer(Allocator.Temp);
             if (gather.Done)
             {
                 gather.Finish();
@@ -347,10 +346,14 @@ namespace Stabby.Game
             if (Viewing && field != null) Prompt(field);
             if (field != null && !resolveSlot.Busy && !pickSlot.Busy) Schedule(field);
 
-            foreach (ulong id in sendQueue) Rpc.Send(ecb, Entity.Null, new ObjectRemoveRpc { Id = id });
-            sendQueue.Clear();
-            ecb.Playback(EntityManager);
-            ecb.Dispose();
+            if (sendQueue.Count > 0)
+            {
+                var ecb = new EntityCommandBuffer(Allocator.Temp);
+                foreach (ulong id in sendQueue) Rpc.Send(ecb, Entity.Null, new ObjectRemoveRpc { Id = id });
+                sendQueue.Clear();
+                ecb.Playback(EntityManager);
+                ecb.Dispose();
+            }
             if (gather.Busy) return;
             var end = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>().CreateCommandBuffer(World.Unmanaged);
             local.Value = default;
