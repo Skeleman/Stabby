@@ -19,8 +19,8 @@ namespace Stabby.World
             var rng = Rng.Stream(key, "burnt-camp");
             int ground = l.Pieces.Count;
             int off = rng.Range(0, 16);
-            Round(l, rng.NextU64(), f, 0, -0.006f, 0, rng.Range(9.8f, 10.8f), 0.012f, rng.Range(9.8f, 10.8f), Charred, GV, RoundDisc, 0, 2, Cos16(off), Sin16(off));
-            Round(l, rng.NextU64(), f, rng.Range(-0.3f, 0.3f), -0.003f, rng.Range(-0.3f, 0.3f), rng.Range(6.2f, 7.2f), 0.012f, rng.Range(6.2f, 7.2f), Charred, GV, RoundDisc, 0, 2, Cos16(off + 5), Sin16(off + 5));
+            Round(l, rng.NextU64(), f, 0, -0.006f, 0, rng.Range(9.8f, 10.8f), 0.012f, rng.Range(9.8f, 10.8f), Charred, GV, RoundScorch, 0, 2, Cos16(off), Sin16(off));
+            Round(l, rng.NextU64(), f, rng.Range(-0.3f, 0.3f), -0.003f, rng.Range(-0.3f, 0.3f), rng.Range(6.2f, 7.2f), 0.012f, rng.Range(6.2f, 7.2f), Charred, GV, RoundScorch, 0, 2, Cos16(off + 5), Sin16(off + 5));
             int patches = rng.Range(3, 6);
             Span<float> px = stackalloc float[patches], pz = stackalloc float[patches];
             for (int i = 0; i < patches; i++)
@@ -28,7 +28,7 @@ namespace Stabby.World
                 int k = rng.Range(0, 16);
                 float r = rng.Range(2.4f, 4.4f), d = rng.Range(0.9f, 2.2f);
                 px[i] = Cos16(k) * r; pz[i] = Sin16(k) * r;
-                Round(l, rng.NextU64(), f, px[i], 0, pz[i], d, 0.012f, d * rng.Range(0.6f, 0.9f), Charred, GV, RoundDisc, 0, 1, Cos16(k + 3), Sin16(k + 3));
+                Round(l, rng.NextU64(), f, px[i], 0, pz[i], d, 0.012f, d * rng.Range(0.6f, 0.9f), Charred, GV, RoundScorch, 0, 1, Cos16(k + 3), Sin16(k + 3));
             }
             Drape(l, ground);
             for (int i = 0; i < patches; i++)

@@ -60,6 +60,7 @@ Shader "Stabby/Object"
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
             static float iceWrap;
+            static bool draped;
             float _StabbyStrataPeriod;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
@@ -522,6 +523,14 @@ Shader "Stabby/Object"
                     a = lerp(a, _StabbyKit[48].rgb * (0.85 + 0.2 * fib.x * ff), dust * saturate(0.4 + n.y));
                     tmRough = lerp(tmRough * 0.7, tmRough, dust);
                     grad = 0.14 * mid.yzw * fm + 0.1 * fib.yzw * ff + 0.1 * str.yzw * fs * (1 - dust);
+                    [branch] if (draped && cap)
+                    {
+                        float e = rf + 0.3 * big.x + 0.2 * mid.x * fm + 0.06 * fib.x * ff;
+                        float crumb = frac(sin(dot(floor(wp.xz * 40), float2(12.9898, 78.233))) * 43758.5453);
+                        clip(1.0 - e + 0.24 * (crumb - 0.5));
+                        a = lerp(a, ContactColor(wp.xz, wp.y), 0.85 * smoothstep(0.55, 1.05, e));
+                        grad *= 1 - smoothstep(0.55, 1.05, e);
+                    }
                 }
                 else if (mat == 11)
                 {
@@ -641,7 +650,8 @@ Shader "Stabby/Object"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
                 clip(fade.x - Bayer(i.positionCS.xy));
-                i.tone.w -= i.tone.w > 63.5 ? 64 : 0;
+                draped = i.tone.w > 63.5;
+                i.tone.w -= draped ? 64 : 0;
                 bool mossy = i.tone.w > 31.5;
                 i.tone.w -= mossy ? 32 : 0;
                 bool flat = i.tone.w > 15.5;
