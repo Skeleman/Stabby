@@ -63,6 +63,7 @@ src/Stabby.World/Pools.cs sites,roads
 src/Stabby.World/Discover*.cs sites,roads
 src/Stabby.World/Geothermal.cs sites,roads
 src/Stabby.World/Buildings.cs sites,roads
+src/Stabby.World/BuildingStyles.cs sites,roads
 src/Stabby.World/Campsite.cs sites,roads
 src/Stabby.World/FairyRing.cs sites,roads
 src/Stabby.World/Hermitage.cs sites,roads

@@ -48,7 +48,7 @@ test DiscoveryTests.LodestonesCrownDryHighGround 8 checks lodestone sites on the
 test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 8 checks petrified forest sites on the cached default world
 test RoadTests.RoadsLinkTownsAndPassTheCheck 40 routes and checks roads between towns in three test worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 40 routes roads twice and reruns feature placement on one test world
-test RoadTests.RoadTunnelsOnSeed2At1024AreWalkableAndMeetTheirRoads 40 builds a 1024 test world with road tunnels and checks them
+test RoadTests.RoadTunnelsOnSeed6At1024AreWalkableAndMeetTheirRoads 40 builds a 1024 test world with road tunnels and checks them
 test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 15 checks cenotes on the cached seed 2 1024 world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the default world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
