@@ -1869,9 +1869,10 @@ namespace Stabby.Game
                 PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
-            mesh.SetVertexBufferData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()), 0, 0, nv * UnsafeUtility.SizeOf<TerrainPacked>(), 0, Quiet);
-            mesh.SetIndexBufferData(p.Tris.AsArray(), 0, 0, ni, Quiet);
-            if (capacity > ni) mesh.SetIndexBufferData(zeros, 0, ni, capacity - ni, Quiet);
+            var gb = Buffers(mesh);
+            gb.Verts.SetData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()).GetSubArray(0, nv * UnsafeUtility.SizeOf<TerrainPacked>()).Reinterpret<TerrainPacked>(1), 0, 0, nv);
+            gb.Indices.SetData(p.Tris.AsArray(), 0, 0, ni);
+            if (capacity > ni) gb.Indices.SetData(zeros, 0, ni, capacity - ni);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
             mesh.bounds = b;
             nd.Vertices = nv;
@@ -1899,8 +1900,26 @@ namespace Stabby.Game
             mesh.SetVertexBufferParams(vertices, Layout);
             mesh.SetIndexBufferParams(indices, IndexFormat.UInt32);
             mesh.subMeshCount = 1;
-            mesh.UploadMeshData(false);
+            mesh.UploadMeshData(true);
             return mesh;
+        }
+
+        struct MeshGpu { public GraphicsBuffer Verts, Indices; }
+
+        readonly Dictionary<Mesh, MeshGpu> gpu = new Dictionary<Mesh, MeshGpu>();
+
+        MeshGpu Buffers(Mesh mesh)
+        {
+            if (gpu.TryGetValue(mesh, out var g)) return g;
+            g = new MeshGpu { Verts = mesh.GetVertexBuffer(0), Indices = mesh.GetIndexBuffer() };
+            gpu[mesh] = g;
+            return g;
+        }
+
+        void Release(Mesh mesh)
+        {
+            if (gpu.TryGetValue(mesh, out var g)) { g.Verts.Dispose(); g.Indices.Dispose(); gpu.Remove(mesh); }
+            UnityEngine.Object.Destroy(mesh);
         }
 
         void Pool(int tier)
@@ -2367,7 +2386,7 @@ namespace Stabby.Game
             if (nd.Tier < 0)
             {
                 graphics.UnregisterMesh(nd.Mesh);
-                UnityEngine.Object.Destroy(meshes[key]);
+                Release(meshes[key]);
                 MeshesDestroyed++;
             }
             else
@@ -2399,10 +2418,10 @@ namespace Stabby.Game
             prepared?.Field?.Dispose();
             upload?.Dispose();
             lookBake.Release();
-            foreach (var mesh in meshes.Values) UnityEngine.Object.Destroy(mesh);
+            foreach (var mesh in meshes.Values) Release(mesh);
             if (zeros.IsCreated) zeros.Dispose();
             foreach (var free in pool)
-                foreach (var mesh in free) UnityEngine.Object.Destroy(mesh);
+                foreach (var mesh in free) Release(mesh);
             Owned.Release(packing, sp => sp.Dispose());
             Owned.Release(steaming, sp => sp.Dispose());
             water?.Dispose();
