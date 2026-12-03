@@ -434,7 +434,7 @@ namespace Stabby.World
                 float dx = l.X * cm - x, dz = l.Y * cm - z;
                 if (dx * dx + dz * dz < TownClearM * TownClearM) return false;
             }
-            return !InTownGround(x, z, r, true);
+            return !InTownGround(x, z, 2 * r, true);
         }
 
         bool ApartFromOthers(int d, float x, float z, List<ObjectInstance> list)

@@ -429,6 +429,15 @@ public static class ContentLoader
         public float LaneM { get; set; }
         public float LaneWidthM { get; set; }
         public List<TownSiteEntry> Sites { get; set; } = new();
+        public string Tier { get; set; } = "village";
+        public int Quality { get; set; }
+        public float Share { get; set; } = 1;
+        public string Wall { get; set; } = "";
+        public float GateM { get; set; }
+        public int SideLanes { get; set; }
+        public float SquareM { get; set; }
+        public List<string> Layouts { get; set; } = new();
+        public float[]? Fields { get; set; }
     }
 
     sealed class TownSiteEntry
@@ -715,7 +724,11 @@ public static class ContentLoader
         }
         foreach (var t in file.Towns)
         {
-            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM };
+            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM,
+                Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share, Wall = t.Wall, GateM = t.GateM, SideLanes = t.SideLanes, SquareM = t.SquareM };
+            foreach (var l in t.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+            if (t.Fields is { Length: 2 }) { town.FieldsMin = (int)t.Fields[0]; town.FieldsMax = (int)t.Fields[1]; }
+            else if (t.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
             foreach (var st in t.Sites)
             {
                 var count = st.Count is { Length: 2 } ? st.Count : new float[] { 0, 0 };

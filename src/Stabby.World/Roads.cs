@@ -213,8 +213,11 @@ namespace Stabby.World
                 TunnelStart();
                 stepBlocks = null;
                 foreach (var p in plans)
+                {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
                         list.Add(new RoadSegment { X0 = p.Lanes[k], Z0 = p.Lanes[k + 1], X1 = p.Lanes[k + 2], Z1 = p.Lanes[k + 3], HalfWidth = Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), Kind = RoadSegment.Lane });
+                    if (p.SquareM > 0) Pave(p, list);
+                }
                 var linked = new HashSet<int>();
                 var order = new List<int>();
                 for (int a = 0; a < plans.Length; a++)
@@ -361,7 +364,7 @@ namespace Stabby.World
             AddRun(sx, sz, fx[0], fz[0], list);
             EmitRuns(runs, joins, list, true);
             if (town && CutsCanyon(lx[end], lz[end], ex, ez)) return;
-            if (town) list.Add(new RoadSegment { X0 = lx[end], Z0 = lz[end], X1 = ex, Z1 = ez, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+            if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list);
             Commit(bored);
         }
@@ -527,7 +530,7 @@ namespace Stabby.World
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
             EmitRuns(runs, joins, list, true, TrailHalfM);
-            if (town) list.Add(new RoadSegment { X0 = lx[end], Z0 = lz[end], X1 = ex, Z1 = ez, HalfWidth = TrailHalfM, Kind = RoadSegment.Lane });
+            if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, TrailHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
             Commit(bored);
             return true;
@@ -801,9 +804,9 @@ namespace Stabby.World
                 var (fx, fz) = runs[0];
                 var (lx, lz) = runs[runs.Count - 1];
                 if (CutsCanyon(ax, az, fx[0], fz[0]) || CutsCanyon(lx[lx.Count - 1], lz[lz.Count - 1], bx, bz)) continue;
-                list.Add(new RoadSegment { X0 = ax, Z0 = az, X1 = fx[0], Z1 = fz[0], HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+                Gateway(fx[0], fz[0], aox, aoz, ax, az, RoadHalfM, list);
                 EmitRuns(runs, joins, list, false);
-                list.Add(new RoadSegment { X0 = lx[lx.Count - 1], Z0 = lz[lz.Count - 1], X1 = bx, Z1 = bz, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+                Gateway(lx[lx.Count - 1], lz[lz.Count - 1], box, boz, bx, bz, RoadHalfM, list);
                 Commit(bored);
                 return;
             }
@@ -831,6 +834,24 @@ namespace Stabby.World
             ref var b = ref stepBlocks[cz / StepBlock * across + cx / StepBlock];
             if (b == null) b = new byte[StepBlock * StepBlock * 25];
             return ref b[(cz % StepBlock * StepBlock + cx % StepBlock) * 25 + dir];
+        }
+
+        static void Gateway(float rx, float rz, float ox, float oz, float ex, float ez, float half, List<RoadSegment> list)
+        {
+            if ((ox - rx) * (ox - rx) + (oz - rz) * (oz - rz) > 0.01f) list.Add(new RoadSegment { X0 = rx, Z0 = rz, X1 = ox, Z1 = oz, HalfWidth = half, Kind = RoadSegment.Lane });
+            list.Add(new RoadSegment { X0 = ox, Z0 = oz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane });
+        }
+
+        static void Pave(TownPlan p, List<RoadSegment> list)
+        {
+            float s = p.SquareM, vx = -p.Uz, vz = p.Ux;
+            for (float o = -s + TownPaveStepM; o <= s - TownPaveStepM + 0.01f; o += TownPaveStepM)
+            {
+                float h = (float)Math.Sqrt(Math.Max(0, s * s - o * o)) - RoadHalfM;
+                if (h <= 0) continue;
+                float cx = p.X + vx * o, cz = p.Z + vz * o;
+                list.Add(new RoadSegment { X0 = cx - p.Ux * h, Z0 = cz - p.Uz * h, X1 = cx + p.Ux * h, Z1 = cz + p.Uz * h, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+            }
         }
 
         static float Side(TownPlan p, TownPlan to) => (to.X - p.X) * p.Ux + (to.Z - p.Z) * p.Uz >= 0 ? 1f : -1f;

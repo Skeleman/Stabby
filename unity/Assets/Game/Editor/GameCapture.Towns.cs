@@ -43,13 +43,21 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~towns"] = $"towns: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\ntown at {town.X:F0},{centre.y:F0},{town.Z:F0}, {town.Members.Count} sites, {houses} houses, radius {town.Radius:F0} m, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}, pinned hour {sky.Hour:F2}";
             Shot(cam, null, "warmup");
             Shot(cam, dir, "towns-lane");
-            var laid = plans.Result.Where(p => !p.StraightLanes()).OrderBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault() ?? town;
+            var walled = plans.Result.Where(p => p.WallM > 0).OrderByDescending(p => p.Tier).ThenBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault();
+            var hamlet = plans.Result.Where(p => p.Tier == 0).OrderBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).FirstOrDefault();
+            if (walled != null) for (var w = TownAbove(cam, ground, walled, dir, "towns-walled"); w.MoveNext();) yield return null;
+            if (hamlet != null) for (var w = TownAbove(cam, ground, hamlet, dir, "towns-hamlet"); w.MoveNext();) yield return null;
+            if (walled == null || hamlet == null) GameStatus.Lines["~towns tiers"] = GameStatus.Failure = $"towns: walled {walled != null}, hamlet {hamlet != null}";
+        }
+
+        static System.Collections.IEnumerator TownAbove(Camera cam, Ground ground, TownPlan laid, string dir, string name)
+        {
             var mid = new Vector3(laid.X, ground.HeightAt(laid.X, laid.Z), laid.Z);
             var above = mid - new Vector3(laid.Ux, 0, laid.Uz).normalized * (laid.Radius * TownAboveBack) + Vector3.up * (laid.Radius * TownAboveUp);
             cam.transform.SetPositionAndRotation(above, Quaternion.LookRotation(mid - above));
             for (var w = Settle(180); w.MoveNext();) yield return null;
-            GameStatus.Lines["~towns above"] = $"above: layout {laid.Layout} town at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites";
-            Shot(cam, dir, "towns-above");
+            GameStatus.Lines["~" + name] = $"{name}: tier {laid.Tier} layout {laid.Layout} at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites, radius {laid.Radius:F0}, wall {laid.WallM:F0}, square {laid.SquareM:F0}";
+            Shot(cam, dir, name);
         }
     }
 }

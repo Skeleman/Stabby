@@ -182,8 +182,8 @@ namespace Stabby.World
 
     public sealed class TownSite
     {
-        public const int Centre = 0, Plaza = 1, Lane = 2;
-        public static readonly string[] PlaceNames = { "centre", "plaza", "lane" };
+        public const int Centre = 0, Plaza = 1, Lane = 2, Square = 3;
+        public static readonly string[] PlaceNames = { "centre", "plaza", "lane", "square" };
         public string ObjectId;
         public int Place, Min, Max;
     }
@@ -194,6 +194,12 @@ namespace Stabby.World
         public List<string> Biomes = new List<string>();
         public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
         public List<TownSite> Sites = new List<TownSite>();
+        public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };
+        public static readonly string[] LayoutNames = { "straight", "bend", "tee", "fork", "cross" };
+        public int Tier, Quality, SideLanes, FieldsMin, FieldsMax;
+        public float Share = 1, SquareM, GateM;
+        public string Wall = "";
+        public List<int> Layouts = new List<int>();
     }
 
     public sealed class RoadDef
@@ -420,6 +426,14 @@ namespace Stabby.World
                     if (s.Place == TownSite.Centre) centres += s.Max;
                 }
                 if (centres > 1) errors.Add("town " + t.Id + ": at most one centre site");
+                if (t.Tier < 0) errors.Add("town " + t.Id + ": unknown tier");
+                if (!(t.Quality >= 0 && t.Share > 0 && t.Share <= 1 && t.SideLanes >= 0 && t.SquareM >= 0 && t.SquareM < t.PlazaM && t.FieldsMin >= 0 && t.FieldsMax >= t.FieldsMin)) errors.Add("town " + t.Id + ": tier settings out of range");
+                foreach (var l in t.Layouts) if (l < 0) errors.Add("town " + t.Id + ": unknown layout");
+                if (!string.IsNullOrEmpty(t.Wall) || t.FieldsMax > 0 || t.GateM > 0)
+                {
+                    var wd = lib.Objects.Find(o => o.Id == t.Wall);
+                    if (wd == null || wd.Kind != Structure || wd.Placement.PerHectare > 0) errors.Add("town " + t.Id + ": wall " + t.Wall + " must be a structure placed only by towns");
+                }
             }
             var rd = lib.Roads;
             if (!string.IsNullOrEmpty(rd.BridgeObject))
