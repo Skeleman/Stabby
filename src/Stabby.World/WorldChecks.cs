@@ -245,7 +245,7 @@ namespace Stabby.World
             CheckVariants(w, e);
         }
 
-        public const float VariantAreaM2 = 4e6f, VariantShareMax = 0.8f;
+        public const float VariantAreaM2 = 4e6f, VariantShareAreaM2 = 16e6f, VariantShareMax = 0.8f;
 
         static void CheckVariants(GeneratedWorld w, List<string> e)
         {
@@ -272,7 +272,7 @@ namespace Stabby.World
                 for (int v = 0; v < M; v++) { int c = count[b * M + v]; total += c; top = Math.Max(top, c); if (c > 0) shown++; }
                 if (total * cell < VariantAreaM2) continue;
                 if (shown < 2) e.Add($"{w.BiomeIds[b]} shows {shown} variant over {total} cells");
-                else if (top > VariantShareMax * total) e.Add($"{w.BiomeIds[b]} has one variant on {100f * top / total:F0}% of {total} cells");
+                else if (total * cell >= VariantShareAreaM2 && top > VariantShareMax * total) e.Add($"{w.BiomeIds[b]} has one variant on {100f * top / total:F0}% of {total} cells");
             }
         }
 

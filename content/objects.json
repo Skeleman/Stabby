@@ -201,7 +201,7 @@
       "id": "spruce", "name": "Spruce", "kind": "animated", "material": "spruce-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "conifer", "solid": "on", "leafMaterial": "spruce-needle" } ],
       "placement": { "biomes": ["boreal", "temperate-rain", "temperate-forest", "alpine"], "perHectare": 80, "slopeMax": 0.8, "sizeMinM": 6, "sizeMaxM": 19, "clusterCount": 5, "clusterRadiusM": 8, "sink": 0.02,
-        "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.05 }, { "biome": "alpine", "scale": 0.08 }, { "biome": "boreal/fir", "scale": 0.35 }, { "biome": "boreal/bog", "scale": 0.12 }, { "biome": "temperate-forest/meadow", "scale": 0 }, { "biome": "alpine/scree", "scale": 0 } ] }
+        "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.05 }, { "biome": "alpine", "scale": 0.08 }, { "biome": "boreal/spruce", "scale": 1.3 }, { "biome": "boreal/fir", "scale": 0.35 }, { "biome": "boreal/bog", "scale": 0.12 }, { "biome": "temperate-forest/meadow", "scale": 0 }, { "biome": "alpine/scree", "scale": 0 } ] }
     },
     {
       "id": "fir", "name": "Douglas fir", "kind": "animated", "material": "fir-bark", "variants": 8,
