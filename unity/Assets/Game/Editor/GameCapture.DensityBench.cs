@@ -14,7 +14,7 @@ namespace Stabby.Game.Editor
     {
         const int DensityW = 1920, DensityH = 1080, DensityFrames = 120, DensityRounds = 3;
         static readonly string[] DensityViews = { "forest", "settlement", "canyon", "nearcliff", "mixed", "far" };
-        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands";
+        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
         {
@@ -171,6 +171,13 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
             }
+            if (DensityViewWanted("travel"))
+            {
+                var trow = new Dictionary<string, string> { ["seed"] = seed, ["density"] = density, ["view"] = "travel", ["quality"] = GameSettings.GraphicsLevel.ToString(), ["width"] = DensityW.ToString(), ["height"] = DensityH.ToString(), ["aimed"] = "1" };
+                for (var w = DensityTravel(cam, trow, lines); w.MoveNext();) yield return null;
+                rows.Add(string.Join(",", DensityHeader.Split(',').Select(h => trow.TryGetValue(h, out var tv) ? tv : "")));
+                GameStatus.Lines["~density"] = string.Join("\n", lines);
+            }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
             if (!pinned && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STABBY_DENSITY_VIEWS"))) File.WriteAllLines(posesPath, poses.Select(p => p.Key + " " + string.Join(" ", p.Value.Select(f => f.ToString("R", inv)))));
@@ -178,6 +185,7 @@ namespace Stabby.Game.Editor
             while (!placed.IsCompleted) yield return null;
             string total = placed.IsFaulted ? "" : placed.Result.ToString();
             string csv = Path.Combine(perf, "density.csv");
+            if (File.Exists(csv) && File.ReadLines(csv).FirstOrDefault() != DensityHeader) File.Move(csv, Path.ChangeExtension(csv, $".old-{System.DateTime.Now:yyyyMMddHHmmss}.csv"));
             if (!File.Exists(csv)) File.WriteAllText(csv, DensityHeader + "\n");
             File.AppendAllLines(csv, rows.Select(r => r.Replace("PLACED", total)));
             lines.Add($"density seed {seed} x{density}: placed {total}, playable {playable} s, spawn ready {ready} s, rows appended to {csv}{(pinned ? ", poses pinned" : ", poses written")}");

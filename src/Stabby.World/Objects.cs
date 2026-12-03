@@ -128,6 +128,15 @@ namespace Stabby.World
             for (int i = 0; i < count; i++) list.Add(Get(i, ord));
         }
 
+        public long Bytes => raw != null ? (long)raw.Length * System.Runtime.InteropServices.Marshal.SizeOf<ObjectInstance>() : SumLanes();
+
+        long SumLanes()
+        {
+            long b = 0;
+            foreach (var l in lanes) b += l.Length;
+            return b;
+        }
+
         public ObjectInstance[] ToArray()
         {
             if (raw != null) return (ObjectInstance[])raw.Clone();
@@ -329,6 +338,15 @@ namespace Stabby.World
         public void PartContactsOf(ObjectInstance o, int part, List<ObjectColumn> list) => AddPart(lib, shapes, o, part, list, true);
 
         public int ChunkComputes => chunkComputes;
+
+        public long CacheBytes(out int chunkCount, out int fineCount)
+        {
+            long b = 0;
+            chunkCount = fineCount = 0;
+            for (int c = 0; c < chunks.Length; c++) { var s = Volatile.Read(ref chunks[c]); if (s != null) { b += s.Bytes; chunkCount++; } }
+            for (int c = 0; c < fineTiles.Length; c++) { var s = Volatile.Read(ref fineTiles[c]); if (s != null) { b += s.Bytes; fineCount++; } }
+            return b;
+        }
 
         public ObjectInstance[] Chunk(int cx, int cz) => Packed(cx, cz).ToArray();
 

@@ -362,6 +362,16 @@ namespace Stabby.Game
             return list.IsCreated;
         }
 
+        public long InstanceBytes(out int held)
+        {
+            long b = 0;
+            held = 0;
+            if (!instances.IsCreated) return 0;
+            for (int r = 0; r < instances.Length; r++)
+                if (instances[r].IsCreated) { held++; b += (long)instances[r].Capacity * UnsafeUtility.SizeOf<ObjectInstance>(); }
+            return b;
+        }
+
         public bool Settled => Field != null && shapes.IsCreated && baking.Count == 0 && converting.Count == 0;
 
         protected override void OnCreate()
