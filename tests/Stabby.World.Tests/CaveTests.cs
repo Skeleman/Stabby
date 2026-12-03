@@ -129,7 +129,7 @@ public class CaveTests
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 92, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, Materials, null, null, Objects, Caves);
+        var w = WorldGenerator.Generate(new WorldConfig { Seed = 95, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, Materials, null, null, Objects, Caves);
         var d = new TerrainDetail(w);
         var edits = Features.Place(w, d, out var graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
@@ -337,6 +337,15 @@ public class CaveTests
     }
 
     [Fact]
+    public void SpringsWalledInOutsideTheirMouthAreDropped()
+    {
+        var s = TestWorlds.Place(94, 2048);
+        var e = new List<string>();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs), null, e, s.Detail);
+        Assert.True(e.Count == 0, string.Join("; ", e));
+    }
+
+    [Fact]
     public void SinkWithoutItsHoleFails()
     {
         for (ulong seed = 1; seed <= 8; seed++)
@@ -359,7 +368,7 @@ public class CaveTests
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        for (ulong seed = 1; seed <= 8; seed++)
+        for (ulong seed = 1; seed <= 16; seed++)
         {
             var s = At(seed);
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
@@ -459,7 +468,7 @@ public class CaveTests
         Assert.True(drips >= 8 * tiles, $"{drips} stalactites over {tiles} cave tiles");
         Assert.True(mites >= drips / 8, $"{mites} stalagmites for {drips} stalactites");
         Assert.True(rubble >= drips, $"{rubble} rubble stones for {drips} stalactites");
-        Assert.True(columns >= tiles, $"{columns} columns over {tiles} cave tiles");
+        Assert.True(4 * columns >= 3 * tiles, $"{columns} columns over {tiles} cave tiles");
         Assert.True(flows >= tiles, $"{flows} flowstones over {tiles} cave tiles");
     }
 

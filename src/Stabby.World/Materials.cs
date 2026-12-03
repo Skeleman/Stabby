@@ -37,6 +37,7 @@ namespace Stabby.World
         public string Biome;
         public uint Tone;
         public float Mottle;
+        public string Coat;
     }
 
     public sealed class SinterDef
@@ -92,11 +93,12 @@ namespace Stabby.World
 
         public byte[] ToneWeights(GeneratedWorld w)
         {
-            int cells = w.Height.Length, nb = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
+            var zones = w.Zones;
+            int cells = w.Height.Length, nb = zones.Length;
             var pm = new byte[nb * 4];
             for (int b = 0; b < nb; b++)
             {
-                var t = ToneOf(w.BiomeIds[b]);
+                var t = ToneOf(zones[b]) ?? ToneOf(Biomes.BiomeOf(zones[b]));
                 if (t == null) continue;
                 float m = Math.Max(0f, Math.Min(1f, t.Mottle));
                 pm[b * 4] = (byte)Math.Round(((t.Tone >> 16) & 255) * m);
@@ -108,7 +110,7 @@ namespace Stabby.World
             if (w.Biome == null) return px;
             for (int i = 0; i < cells; i++)
             {
-                int b = w.Biome[i];
+                int b = BiomeBorder.ZoneAt(w, i);
                 if (w.Sea[i] || b < 0 || b >= nb) continue;
                 px[i * 4] = pm[b * 4]; px[i * 4 + 1] = pm[b * 4 + 1]; px[i * 4 + 2] = pm[b * 4 + 2]; px[i * 4 + 3] = pm[b * 4 + 3];
             }
@@ -125,12 +127,13 @@ namespace Stabby.World
         public byte[] CoatWeights(GeneratedWorld w, FeatureEdit[] edits = null)
         {
             int cells = w.Height.Length;
-            var kind = new int[w.BiomeIds == null ? 0 : w.BiomeIds.Length];
-            for (int b = 0; b < kind.Length; b++) kind[b] = CoatOf(w.BiomeIds[b]);
+            var zones = w.Zones;
+            var kind = new int[zones.Length];
+            for (int b = 0; b < kind.Length; b++) { kind[b] = CoatOf(zones[b]); if (kind[b] < 0) kind[b] = CoatOf(Biomes.BiomeOf(zones[b])); }
             var px = new byte[cells * 4];
             for (int i = 0; i < cells; i++)
             {
-                int k = w.Sea[i] || w.Biome == null || w.Biome[i] < 0 ? Sand : kind[w.Biome[i]];
+                int k = w.Sea[i] || w.Biome == null || w.Biome[i] < 0 ? Sand : kind[BiomeBorder.ZoneAt(w, i)];
                 px[i * 4 + (k < 0 ? 0 : k)] = 255;
             }
             if (edits != null && w.Biome != null) StackTops(w, edits, kind, px);
@@ -156,7 +159,7 @@ namespace Stabby.World
                             if (x < 0 || z < 0 || x >= n || z >= n) continue;
                             int i = z * n + x;
                             if (w.Sea[i] || w.Biome[i] < 0) continue;
-                            k = Math.Max(0, kind[w.Biome[i]]);
+                            k = Math.Max(0, kind[BiomeBorder.ZoneAt(w, i)]);
                             if (k == Sand) k = 1;
                             break;
                         }
@@ -180,7 +183,8 @@ namespace Stabby.World
 
         public static byte[] ForestWeights(GeneratedWorld w, ObjectLibrary objects, IReadOnlyList<BiomeDef> defs)
         {
-            int n = w.Config.Size, cells = w.Height.Length, biomes = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
+            var zones = w.Zones;
+            int n = w.Config.Size, cells = w.Height.Length, biomes = zones.Length;
             var px = new byte[cells * 4];
             if (objects == null || w.Biome == null || biomes == 0) return px;
             var trees = new List<ObjectDef>();
@@ -195,17 +199,12 @@ namespace Stabby.World
                 var pl = trees[t].Placement;
                 float a = pl.SizeMinM * crown[t], b = pl.SizeMaxM * crown[t], spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
                 for (int k = 0; k < biomes; k++)
-                {
-                    if (pl.Biomes.Count > 0 && !pl.Biomes.Contains(w.BiomeIds[k])) continue;
-                    float scale = 1f;
-                    foreach (var bd in pl.BiomeDensity) if (bd.Biome == w.BiomeIds[k]) scale = bd.Scale;
-                    reach[t * biomes + k] = pl.PerHectare * scale * spread / 10000f;
-                }
+                    reach[t * biomes + k] = pl.PerHectare * pl.ScaleIn(zones[k]) * spread / 10000f;
             }
             var wets = new float[biomes];
             for (int k = 0; k < biomes; k++)
                 foreach (var bd in defs)
-                    if (bd.Id == w.BiomeIds[k])
+                    if (bd.Id == w.BiomeIds[k / Biomes.MaxVariants])
                     {
                         float rain = 0.5f * (bd.PrecipMinMm + bd.PrecipMaxMm), temp = 0.5f * (bd.TempMinC + bd.TempMaxC);
                         wets[k] = Saturate((rain - 900f) / 1700f) * Saturate((temp + 2f) / 6f) * Saturate((26f - temp) / 6f);
@@ -215,7 +214,7 @@ namespace Stabby.World
             {
                 for (int x = 0; x < n; x++)
                 {
-                    int i = y * n + x, k = w.Biome[i], o = (at + x) * 3;
+                    int i = y * n + x, k = BiomeBorder.ZoneAt(w, i), o = (at + x) * 3;
                     if (w.Sea[i] || k < 0) continue;
                     float gx = (w.Height[y * n + Math.Min(x + 1, n - 1)] - w.Height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
                     float gz = (w.Height[Math.Min(y + 1, n - 1) * n + x] - w.Height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
@@ -369,9 +368,9 @@ namespace Stabby.World
         public PeatDef Peat = new PeatDef();
         public List<StratumDef> Strata = new List<StratumDef>();
         public List<LibraryMaterial> Materials = new List<LibraryMaterial>();
-        public static readonly string[] KitNames = { "timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil", "petrified", "adobe" };
-        public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3 };
-        public const int KitColors = 50;
+        public static readonly string[] KitNames = { "timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil", "petrified", "char", "adobe" };
+        public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3 };
+        public const int KitColors = 53;
         public Dictionary<string, List<string>> Kit = new Dictionary<string, List<string>>();
 
         public LibraryMaterial Find(string id)
@@ -551,6 +550,7 @@ namespace Stabby.World
                 {
                     if (!toned.Add(t.Biome)) errors.Add($"surface.tones: biome '{t.Biome}' listed twice");
                     Amp(errors, $"surface.tones.{t.Biome}.mottle", t.Mottle);
+                    if (lib.Find(t.Coat) == null) errors.Add($"surface.tones.{t.Biome}.coat: unknown material '{t.Coat}'");
                 }
             }
             if (lib.Liquids == null || lib.Liquids.Count == 0) errors.Add("liquids: required");

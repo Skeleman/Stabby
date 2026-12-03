@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 4, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17;
+        public const int Version = 5, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);
@@ -36,6 +36,8 @@ namespace Stabby.World
             Int(head, w.BiomeIds == null ? -1 : w.BiomeIds.Length);
             if (w.BiomeIds != null)
                 foreach (var id in w.BiomeIds) { var b = Encoding.UTF8.GetBytes(id); Int(head, b.Length); head.AddRange(b); }
+            if (w.BiomeIds != null)
+                foreach (var id in w.Zones) { var b = Encoding.UTF8.GetBytes(id); Int(head, b.Length); head.AddRange(b); }
             Int(head, mound);
             var cones = w.Sketch?.Volcanoes ?? w.Cones ?? new List<VolcanoSketch>();
             Int(head, cones.Count);
@@ -111,18 +113,11 @@ namespace Stabby.World
             if (!(c.CellMeters > 0) || float.IsInfinity(c.CellMeters)) throw new FormatException($"world file cell size {c.CellMeters} is not a positive number");
             int ids = Next(data, ref o);
             if (ids < -1 || ids > MaxBiomes) throw new FormatException($"world file biome count {ids} outside -1..{MaxBiomes}");
-            string[] biomeIds = null;
+            string[] biomeIds = null, zoneIds = null;
             if (ids >= 0)
             {
-                biomeIds = new string[ids];
-                for (int b = 0; b < ids; b++)
-                {
-                    if (o + 4 > data.Length) throw new FormatException($"world file ends inside biome id {b}");
-                    int len = Next(data, ref o);
-                    if (len < 0 || len > MaxIdBytes || o + len > data.Length) throw new FormatException($"world file biome id {b} has bad length {len}");
-                    biomeIds[b] = Encoding.UTF8.GetString(data, o, len);
-                    o += len;
-                }
+                biomeIds = Ids(data, ref o, ids, "biome id");
+                zoneIds = Ids(data, ref o, ids * Biomes.MaxVariants, "zone id");
             }
             int a = WorldChunks.Across(c.Size), count = a * a;
             if (o + 4 + 12L * count > data.Length) throw new FormatException("world file ends inside its chunk table");
@@ -156,6 +151,7 @@ namespace Stabby.World
             if (groundLen < 0 || (long)o + groundLen != data.Length) throw new FormatException($"world file is {data.Length} bytes, header implies {(long)o + groundLen}");
             times?.Mark("table");
             var w = Empty(c, biomeIds, materials);
+            w.ZoneIds = zoneIds;
             w.Cones = cones;
             times?.Mark("empty");
             var pool = new ConcurrentBag<byte[]>();
@@ -203,7 +199,22 @@ namespace Stabby.World
                 Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
                 Climate = new ClimateField { TemperatureC = new float[cells], PrecipitationMm = new float[cells] },
                 Biome = biomeIds == null ? null : new int[cells], BiomeIds = biomeIds, Materials = materials,
+                Variant = biomeIds == null ? null : new byte[cells],
             };
+        }
+
+        static string[] Ids(byte[] data, ref int o, int count, string what)
+        {
+            var r = new string[count];
+            for (int b = 0; b < count; b++)
+            {
+                if (o + 4 > data.Length) throw new FormatException($"world file ends inside {what} {b}");
+                int len = Next(data, ref o);
+                if (len < 0 || len > MaxIdBytes || o + len > data.Length) throw new FormatException($"world file {what} {b} has bad length {len}");
+                r[b] = Encoding.UTF8.GetString(data, o, len);
+                o += len;
+            }
+            return r;
         }
 
         static bool HasMagic(byte[] d) => d[0] == Magic[0] && d[1] == Magic[1] && d[2] == Magic[2] && d[3] == Magic[3];

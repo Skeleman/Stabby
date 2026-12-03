@@ -55,11 +55,12 @@ Shader "Stabby/Object"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyIce;
-            float4 _StabbyKit[50], _StabbyKitSrgb[50];
+            float4 _StabbyKit[53], _StabbyKitSrgb[53];
             float _StabbyClock;
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
             static float iceWrap;
+            static bool draped;
             float _StabbyStrataPeriod;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
@@ -408,14 +409,14 @@ Shader "Stabby/Object"
                     a = lerp(a, _StabbyKit[9].rgb, smoothstep(0.35, 0.0, abs(q.y + 0.1 * big.x)) * 0.3);
                     grad = 0.09 * mid.yzw * fm + 0.09 * fib.yzw * ff;
                 }
-                else if (mat == 13)
+                else if (mat == 14)
                 {
                     float4 lp = OrgRP3(q, OrgF(1), sd + 2.3, 1);
-                    a = lerp(_StabbyKit[47].rgb, _StabbyKit[49].rgb, 0.3 + 0.25 * big.x) * (0.9 + 0.08 * mid.x * fm + 0.06 * fib.x * ff);
+                    a = lerp(_StabbyKit[50].rgb, _StabbyKit[52].rgb, 0.3 + 0.25 * big.x) * (0.9 + 0.08 * mid.x * fm + 0.06 * fib.x * ff);
                     float stain = smoothstep(0.25, 0.85, big.x + 0.4 * mid.x) * 0.35 + (1 - open) * 0.35 + smoothstep(0.35, 0.0, q.y) * 0.25;
-                    a = lerp(a, _StabbyKit[48].rgb, saturate(stain));
+                    a = lerp(a, _StabbyKit[51].rgb, saturate(stain));
                     float straw = smoothstep(0.6, 0.9, lp.x + 0.3 * fib.x * ff) * fs;
-                    a = lerp(a, _StabbyKit[49].rgb * 1.1, 0.45 * straw);
+                    a = lerp(a, _StabbyKit[52].rgb * 1.1, 0.45 * straw);
                     grad = 0.14 * mid.yzw * fm + 0.1 * lp.yzw * fs + 0.07 * fib.yzw * ff;
                 }
                 else if (mat == 5)
@@ -521,6 +522,24 @@ Shader "Stabby/Object"
                         clip(0.45 + 0.5 * (0.5 + 0.5 * str.x) + 0.15 * fib.x - yf);
                         a *= lerp(0.75, 1.25, yf);
                         grad = 0.1 * str.yzw * fs + 0.08 * fib.yzw * ff;
+                    }
+                }
+                else if (mat == 13)
+                {
+                    float dust = smoothstep(0.3, 0.9, 0.1 + 0.55 * n.y + 0.45 * big.x + 0.3 * mid.x * fm);
+                    a = _StabbyKit[47].rgb * (0.8 + 0.3 * fib.x * ff + 0.15 * big.x);
+                    float scale = smoothstep(0.82, 0.96, 1 - abs(mid.x * fm + 0.25 * str.x * fs));
+                    a = lerp(a, _StabbyKit[49].rgb, 0.7 * scale);
+                    a = lerp(a, _StabbyKit[48].rgb * (0.85 + 0.2 * fib.x * ff), dust * saturate(0.4 + n.y));
+                    tmRough = lerp(tmRough * 0.7, tmRough, dust);
+                    grad = 0.14 * mid.yzw * fm + 0.1 * fib.yzw * ff + 0.1 * str.yzw * fs * (1 - dust);
+                    [branch] if (draped && cap)
+                    {
+                        float e = rf + 0.3 * big.x + 0.2 * mid.x * fm + 0.06 * fib.x * ff;
+                        float crumb = frac(sin(dot(floor(wp.xz * 40), float2(12.9898, 78.233))) * 43758.5453);
+                        clip(1.0 - e + 0.24 * (crumb - 0.5));
+                        a = lerp(a, ContactColor(wp.xz, wp.y), 0.85 * smoothstep(0.55, 1.05, e));
+                        grad *= 1 - smoothstep(0.55, 1.05, e);
                     }
                 }
                 else if (mat == 11)
@@ -641,7 +660,8 @@ Shader "Stabby/Object"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
                 clip(fade.x - Bayer(i.positionCS.xy));
-                i.tone.w -= i.tone.w > 63.5 ? 64 : 0;
+                draped = i.tone.w > 63.5;
+                i.tone.w -= draped ? 64 : 0;
                 bool mossy = i.tone.w > 31.5;
                 i.tone.w -= mossy ? 32 : 0;
                 bool flat = i.tone.w > 15.5;
@@ -724,7 +744,7 @@ Shader "Stabby/Object"
                 else if (base.a < 0.5 && i.tone.x > 1.75) albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + OrgHash(int3(floor(i.origin * 2))))), normalize(_WorldSpaceCameraPos - wp), wp, occ);
                 else if (base.a < 0.5)
                 {
-                    float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).a;
+                    float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).g;
                     float period = max(_StabbyStrataPeriod, 1);
                     int3 cell = int3(floor(i.origin * 4.1));
                     float h1 = OrgHash(cell), h2 = OrgHash(cell + int3(7, 3, 5));
@@ -812,7 +832,7 @@ Shader "Stabby/Object"
                 else
                 {
                     float3 gw = _StabbyGround.rgb;
-                    [branch] if (_StabbyFieldUV.z > 0) gw = ToLinear(SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).rgb);
+                    [branch] if (_StabbyFieldUV.z > 0) gw = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
                     Wood(i.local, n, normalize(i.axisWS), base.rgb, base.a < 1.5, i.tone, fp, wp, gw, albedo, n);
                 }
                 float size = max(abs(fade.w), 0.1), ground = fade.z, surface = 0, bedHere = 0;
@@ -839,7 +859,7 @@ Shader "Stabby/Object"
                 float3 bounce = _StabbyGround.rgb;
                 [branch] if (_StabbyFieldUV.z > 0)
                 {
-                    float3 gc = ToLinear(SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).rgb);
+                    float3 gc = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
                     gc = lerp(gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, fade.z));
                     [branch] if (_StabbyFieldUV.x > 0) gc = BounceGround(gc, wp.xz, fade.z);
                     float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
