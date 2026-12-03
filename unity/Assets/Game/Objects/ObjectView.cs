@@ -899,53 +899,54 @@ namespace Stabby.Game
                 peakChunks = math.max(peakChunks, chunksHeld);
             }
             float q = math.max(reachQuality, 1e-3f), ring = maxReach + span;
+            pickBest.Clear();
+            pickShrink.Clear();
             for (int c = 0; c < loaded.Length; c++)
             {
-                if (!loaded[c] || collectingChunk[c]) continue;
-                float dist = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                if (dist <= ring * UnloadReach)
+                if (collectingChunk[c]) continue;
+                float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
+                if (!loaded[c])
                 {
-                    float want = Need(dist, q);
-                    if ((Grows(dist, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
+                    if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
                     continue;
                 }
-                DropParts(c);
-                DestroyLights(chunkLights[c]);
-                chunkLights[c] = null;
-                loaded[c] = false;
-                chunksHeld--;
-                chunksUnloaded++;
-            }
-            bool unserved = false;
-            while (true)
-            {
-                int best = -1;
-                float bestD = ring, bestShrink = float.MaxValue;
-                int shrink = -1;
-                for (int c = 0; c < loaded.Length; c++)
+                if (d > ring * UnloadReach)
                 {
-                    if (collectingChunk[c]) continue;
-                    float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                    if (loaded[c])
-                    {
-                        if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < bestD) { bestD = d; best = c; } }
-                        else if (Need(d, q) > heldBase[c] * ShrinkAt && d < bestShrink) { bestShrink = d; shrink = c; }
-                        continue;
-                    }
-                    if (d < bestD) { bestD = d; best = c; }
+                    DropParts(c);
+                    DestroyLights(chunkLights[c]);
+                    chunkLights[c] = null;
+                    loaded[c] = false;
+                    chunksHeld--;
+                    chunksUnloaded++;
+                    continue;
                 }
-                int pick = best >= 0 ? best : shrink;
-                if (pick < 0) break;
-                if (chunkTasks.Count >= Collectors) { unserved = best >= 0; break; }
-                collectingChunk[pick] = true;
-                float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
-                chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                float want = Need(d, q);
+                if ((Grows(d, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
+                if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c }); }
+                else if (Need(d, q) > heldBase[c] * ShrinkAt) pickShrink.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
+            }
+            int free = Collectors - chunkTasks.Count;
+            bool unserved = pickBest.Count > math.max(0, free);
+            if (free > 0)
+            {
+                if (pickBest.Count > 0) pickBest.Sort();
+                if (pickBest.Count < free && pickShrink.Count > 0) pickShrink.Sort();
+                for (int i = 0; i < free; i++)
+                {
+                    int pick = i < pickBest.Count ? pickBest[i].Item : i - pickBest.Count < pickShrink.Count ? pickShrink[i - pickBest.Count].Item : -1;
+                    if (pick < 0) break;
+                    collectingChunk[pick] = true;
+                    float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
+                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                }
             }
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
             Pending = why != 0 ? 1 : 0;
         }
 
         const float ShrinkAt = 2f;
+
+        readonly List<SortKey> pickBest = new List<SortKey>(), pickShrink = new List<SortKey>();
 
         float FineSlack => 0.4f * field.FineReach;
 
