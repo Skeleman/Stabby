@@ -13,11 +13,23 @@ namespace Stabby.World
         public float HeightMinM = float.NaN, HeightMaxM = float.NaN;
         public float WaterWithinM = float.NaN, WaterRiseM = float.NaN, CoastWithinM = float.NaN;
 
+        public List<BiomeVariant> Variants = new List<BiomeVariant>();
+
         public bool Conditional => !float.IsNaN(HeightMinM) || !float.IsNaN(HeightMaxM) || !float.IsNaN(WaterWithinM) || !float.IsNaN(CoastWithinM);
+    }
+
+    public sealed class BiomeVariant
+    {
+        public string Id;
+        public string Name;
+        public float Weight, Wet, Slope, High;
     }
 
     public static class Biomes
     {
+        public const int MaxVariants = 4;
+        public const float VariantWavelengthM = 900f, VariantSlopeFull = 0.5f;
+
         public static int[] Classify(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, bool[] sea, Hydrology hy, bool[] water)
         {
             int count = climate.TemperatureC.Length;
@@ -140,6 +152,94 @@ namespace Stabby.World
             }
         }
 
+        public static byte[] Variants(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, int[] biome)
+        {
+            int n = c.Size, nb = defs.Count;
+            var variant = new byte[n * n];
+            var seeds = new uint[nb * MaxVariants];
+            var rng = Rng.Stream(c.Seed, "biome-variant");
+            for (int k = 0; k < seeds.Length; k++) seeds[k] = rng.NextU32();
+            var sum = new double[nb];
+            var sq = new double[nb];
+            var cnt = new int[nb];
+            for (int i = 0; i < biome.Length; i++)
+            {
+                int b = biome[i];
+                if (b < 0 || defs[b].Variants.Count < 2) continue;
+                sum[b] += height[i]; sq[b] += (double)height[i] * height[i]; cnt[b]++;
+            }
+            var mean = new float[nb];
+            var spread = new float[nb];
+            for (int b = 0; b < nb; b++)
+            {
+                if (cnt[b] == 0) continue;
+                double m = sum[b] / cnt[b];
+                mean[b] = (float)m;
+                spread[b] = Math.Max(20f, 2f * (float)Math.Sqrt(Math.Max(0, sq[b] / cnt[b] - m * m)));
+            }
+            float cm = c.CellMeters, f = cm / VariantWavelengthM;
+            System.Threading.Tasks.Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x, b = biome[i];
+                    if (b < 0) continue;
+                    var vs = defs[b].Variants;
+                    if (vs.Count < 2) continue;
+                    var d = defs[b];
+                    float wet = 2f * Clamp((climate.PrecipitationMm[i] - d.PrecipMinMm) / (d.PrecipMaxMm - d.PrecipMinMm)) - 1f;
+                    float gx = (height[y * n + Math.Min(x + 1, n - 1)] - height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
+                    float gz = (height[Math.Min(y + 1, n - 1) * n + x] - height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
+                    float slope = Clamp((float)Math.Sqrt(gx * gx + gz * gz) / VariantSlopeFull);
+                    float high = Math.Max(-1f, Math.Min(1f, (height[i] - mean[b]) / spread[b]));
+                    int best = 0;
+                    float top = float.MinValue;
+                    for (int v = 0; v < vs.Count; v++)
+                    {
+                        var e = vs[v];
+                        float s = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high;
+                        if (s > top) { top = s; best = v; }
+                    }
+                    variant[i] = (byte)best;
+                }
+            });
+            return variant;
+        }
+
+        static float Clamp(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        public static string[] ZoneIds(string[] biomeIds, IReadOnlyList<BiomeDef> defs)
+        {
+            int nb = biomeIds == null ? 0 : biomeIds.Length;
+            var z = new string[nb * MaxVariants];
+            for (int b = 0; b < nb; b++)
+            {
+                int d = defs == null ? -1 : IndexOf(defs, biomeIds[b]);
+                var vs = d < 0 ? null : defs[d].Variants;
+                for (int v = 0; v < MaxVariants; v++)
+                    z[b * MaxVariants + v] = vs != null && v < vs.Count ? biomeIds[b] + "/" + vs[v].Id : biomeIds[b];
+            }
+            return z;
+        }
+
+        public static string BiomeOf(string zone)
+        {
+            int k = zone.IndexOf('/');
+            return k < 0 ? zone : zone.Substring(0, k);
+        }
+
+        public static float[] ZoneTable(string[] zones, Func<string, float> lookup, float none)
+        {
+            var t = new float[zones.Length];
+            for (int z = 0; z < zones.Length; z++)
+            {
+                float v = lookup(zones[z]);
+                if (float.IsNaN(v)) v = lookup(BiomeOf(zones[z]));
+                t[z] = float.IsNaN(v) ? none : v;
+            }
+            return t;
+        }
+
         public static int IndexOf(IReadOnlyList<BiomeDef> defs, string id)
         {
             for (int b = 0; b < defs.Count; b++) if (defs[b].Id == id) return b;
@@ -162,6 +262,11 @@ namespace Stabby.World
                 if (d.WaterRiseM <= 0) errors.Add(d.Id + ": waterRiseM must be above 0");
                 if (!float.IsNaN(d.WaterRiseM) && float.IsNaN(d.WaterWithinM)) errors.Add(d.Id + ": waterRiseM needs waterWithinM");
                 if (d.CoastWithinM <= 0) errors.Add(d.Id + ": coastWithinM must be above 0");
+                if (d.Variants.Count > MaxVariants) errors.Add(d.Id + ": more than " + MaxVariants + " variants");
+                if (d.Variants.Count == 1) errors.Add(d.Id + ": a single variant changes nothing");
+                var vids = new HashSet<string>();
+                foreach (var v in d.Variants)
+                    if (string.IsNullOrEmpty(v.Id) || !vids.Add(v.Id)) errors.Add(d.Id + ": variant without id or duplicate " + v.Id);
             }
             return errors;
         }

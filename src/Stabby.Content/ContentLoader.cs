@@ -236,6 +236,15 @@ namespace Stabby.Content
                     HeightMinM = Nan(b, "heightMinM"), HeightMaxM = Nan(b, "heightMaxM"),
                     WaterWithinM = Nan(b, "waterWithinM"), WaterRiseM = Nan(b, "waterRiseM"), CoastWithinM = Nan(b, "coastWithinM"),
                 });
+                foreach (var v in b.Objects("variants"))
+                {
+                    defs[defs.Count - 1].Variants.Add(new BiomeVariant
+                    {
+                        Id = v.String("id", ""), Name = v.String("name", ""), Weight = v.Float("weight", 0),
+                        Wet = v.Float("wet", 0), Slope = v.Float("slope", 0), High = v.Float("high", 0),
+                    });
+                    v.End();
+                }
                 b.End();
             }
             root.End();

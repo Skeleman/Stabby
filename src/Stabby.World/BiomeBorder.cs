@@ -16,9 +16,52 @@ namespace Stabby.World
             gx = Math.Max(0f, Math.Min(top, gx + wx));
             gz = Math.Max(0f, Math.Min(top, gz + wz));
             int x0 = Math.Min((int)gx, n - 2), z0 = Math.Min((int)gz, n - 2), i = z0 * n + x0;
-            int a = biome[i], b = biome[i + 1], c = biome[i + n], d = biome[i + n + 1];
-            if (a == b && a == c && a == d) return a;
+            return Pick(biome[i], biome[i + 1], biome[i + n], biome[i + n + 1], gx - x0, gz - z0);
+        }
+
+        public static int Zone(GeneratedWorld w, float x, float z)
+        {
+            if (w.Variant == null) { int b = At(w, x, z); return b < 0 ? -1 : b * Biomes.MaxVariants; }
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, gx = x / cm, gz = z / cm;
+            Warp(gx, gz, out float wx, out float wz);
+            float top = n - 1;
+            gx = Math.Max(0f, Math.Min(top, gx + wx));
+            gz = Math.Max(0f, Math.Min(top, gz + wz));
+            int x0 = Math.Min((int)gx, n - 2), z0 = Math.Min((int)gz, n - 2), i = z0 * n + x0;
             float tx = gx - x0, tz = gz - z0;
+            int[] bi = w.Biome;
+            int b0 = Pick(bi[i], bi[i + 1], bi[i + n], bi[i + n + 1], tx, tz);
+            if (b0 < 0) return -1;
+            int za = Only(w, i, b0), zb = Only(w, i + 1, b0), zc = Only(w, i + n, b0), zd = Only(w, i + n + 1, b0);
+            float wa = (1f - tx) * (1f - tz), wb = tx * (1f - tz), wc = (1f - tx) * tz, wd = tx * tz;
+            int best = -1;
+            float top2 = -1f;
+            Weigh(za, za, zb, zc, zd, wa, wb, wc, wd, ref best, ref top2);
+            Weigh(zb, za, zb, zc, zd, wa, wb, wc, wd, ref best, ref top2);
+            Weigh(zc, za, zb, zc, zd, wa, wb, wc, wd, ref best, ref top2);
+            Weigh(zd, za, zb, zc, zd, wa, wb, wc, wd, ref best, ref top2);
+            return best;
+        }
+
+        public static int ZoneAt(GeneratedWorld w, int i)
+        {
+            int b = w.Biome[i];
+            return b < 0 ? -1 : b * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant[i]);
+        }
+
+        static int Only(GeneratedWorld w, int i, int b) => w.Biome[i] == b ? ZoneAt(w, i) : -1;
+
+        static void Weigh(int z, int a, int b, int c, int d, float wa, float wb, float wc, float wd, ref int best, ref float top)
+        {
+            if (z < 0 || z == best) return;
+            float s = (a == z ? wa : 0f) + (b == z ? wb : 0f) + (c == z ? wc : 0f) + (d == z ? wd : 0f);
+            if (s > top) { best = z; top = s; }
+        }
+
+        static int Pick(int a, int b, int c, int d, float tx, float tz)
+        {
+            if (a == b && a == c && a == d) return a;
             float wa = (1f - tx) * (1f - tz), wb = tx * (1f - tz), wc = (1f - tx) * tz, wd = tx * tz;
             float sa = wa + (b == a ? wb : 0f) + (c == a ? wc : 0f) + (d == a ? wd : 0f);
             float sb = b == a ? -1f : wb + (c == b ? wc : 0f) + (d == b ? wd : 0f);
