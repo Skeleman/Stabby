@@ -165,6 +165,7 @@ namespace Stabby.World
         readonly PartShapes shapes;
         readonly float[][] seats;
         readonly bool[] rooted;
+        readonly bool[] canopy;
         readonly int[] chainHead;
         readonly ulong[] key;
         readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
@@ -212,6 +213,7 @@ namespace Stabby.World
             shapes = PartShapes.Of(lib);
             seats = new float[defs][];
             rooted = new bool[defs];
+            canopy = new bool[defs];
             density = new float[defs][];
             zoneDensity = new float[defs][];
             peak = new float[defs];
@@ -248,6 +250,7 @@ namespace Stabby.World
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 seats[d] = Seats(def);
+                canopy[d] = def.Parts.Exists(p => ObjectPart.IsCanopy(p.Shape));
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
                 maxR = Math.Max(maxR, footprint[d] * def.Placement.SizeMaxM + def.Placement.ClusterRadiusM);
@@ -758,7 +761,7 @@ namespace Stabby.World
             var pl = lib.Objects[d].Placement;
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
-            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null)) return false;
+            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (!town && pl.Cave <= 0 && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;

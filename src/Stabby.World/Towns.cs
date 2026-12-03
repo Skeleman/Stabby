@@ -11,6 +11,12 @@ namespace Stabby.World
         public float[] Lanes = Array.Empty<float>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
 
+        public bool Settled(float x, float z, float r)
+        {
+            float dx = x - X, dz = z - Z, reach = WallM + r;
+            return WallM > 0 && dx * dx + dz * dz < reach * reach;
+        }
+
         public float GateGap(float x, float z)
         {
             float best = float.MaxValue;
@@ -121,6 +127,8 @@ namespace Stabby.World
             foreach (var l in Towns) if (l.Kind == "town") list.Add(l);
             return list;
         }
+
+        public bool IsCanopy(int def) => canopy[def];
 
         public bool IsTownMember(int def) => townMember != null && townMember[def];
 
@@ -604,14 +612,14 @@ namespace Stabby.World
             return best;
         }
 
-        public bool InTownGround(float x, float z, float r, bool whole)
+        public bool InTownGround(float x, float z, float r, bool whole, bool canopy = false)
         {
             foreach (var p in TownPlans())
             {
                 float dx = x - p.X, dz = z - p.Z;
                 float reach = p.Radius + r;
                 if (dx * dx + dz * dz >= reach * reach) continue;
-                if (whole) return true;
+                if (whole || (canopy && p.Settled(x, z, r))) return true;
                 float pr = p.PlazaM + r;
                 if (dx * dx + dz * dz < pr * pr) return true;
                 if (p.LaneGap(x, z, out _, out _) < 0.5f * p.LaneWidthM + r) return true;
