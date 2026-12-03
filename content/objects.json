@@ -8,11 +8,11 @@
     { "id": "cave-glow", "shadowedPixels": 1080, "unshadowedPixels": 140, "glowPixels": 12, "importance": 0.8 }
   ],
   "kinds": [
-    { "id": "static", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
-    { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
+    { "id": "static", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 4.32, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": false, "animated": false, "solid": true },
+    { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "animated", "lods": 3, "lodPixels": [150, 66], "thinPixels": [240, 110], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
     { "id": "undergrowth", "lods": 3, "lodPixels": [140, 48], "fadePixels": 16.2, "shadows": true, "shadowPixels": 86.4, "shadowCascadePixels": 172.8, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
-    { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
+    { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": false, "animated": false, "solid": true }
   ],
   "styles": [
     { "id": "crypt", "name": "Crypt", "stone": "ruin-stone", "trim": "iron" }

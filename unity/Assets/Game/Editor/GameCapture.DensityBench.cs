@@ -14,7 +14,7 @@ namespace Stabby.Game.Editor
     {
         const int DensityW = 1920, DensityH = 1080, DensityFrames = 120, DensityRounds = 3;
         static readonly string[] DensityViews = { "forest", "settlement", "canyon", "nearcliff", "mixed", "far" };
-        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands";
+        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,shadow_pass_ms";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
         {
@@ -106,8 +106,14 @@ namespace Stabby.Game.Editor
                 var split = new (double total, double render, double read)[DensityRounds];
                 for (int k = 0; k < DensityRounds; k++) { split[k] = BenchSplit(cam, DensityW, DensityH); yield return null; }
                 var mid = split.OrderBy(s => s.total).ElementAt(DensityRounds / 2);
-                var stats = new long[3, 5];
                 var sun = BudgetSun();
+                var lit = sun != null ? sun.shadows : LightShadows.None;
+                var unshadowed = new double[DensityRounds];
+                if (sun != null) sun.shadows = LightShadows.None;
+                for (int k = 0; k < DensityRounds; k++) { unshadowed[k] = BenchSplit(cam, DensityW, DensityH).total; yield return null; }
+                if (sun != null) sun.shadows = lit;
+                double shadowMs = mid.total - unshadowed.OrderBy(x => x).ElementAt(DensityRounds / 2);
+                var stats = new long[3, 5];
                 var eg = view.GetExistingSystemManaged<Unity.Rendering.EntitiesGraphicsSystem>();
                 var egs = default(Unity.Rendering.EntitiesGraphicsStats);
                 var egs1 = egs;
@@ -162,9 +168,9 @@ namespace Stabby.Game.Editor
                     playable, ready,
                     egs.ChunkTotal.ToString(), (egs.BytesGPUMemoryUsed / mb).ToString("F1", inv), (egs.BytesGPUMemoryUploadedCurr / 1024.0).ToString("F1", inv), (egs.BytesGPUMemoryUploadedMax / 1024.0).ToString("F1", inv),
                     ObjectViewSystem.Recollects.ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
-                    (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString()
+                    (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString(), shadowMs.ToString("F3", inv)
                 }));
-                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
+                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, shadow pass {shadowMs:F2} ms, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
             }
             PrecipSystem.PinnedPrecip = null;
