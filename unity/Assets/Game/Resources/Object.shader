@@ -61,6 +61,7 @@ Shader "Stabby/Object"
             static float3 emberGlow;
             static float iceWrap;
             static bool draped;
+            static float3 pitU, pitV;
             float _StabbyStrataPeriod;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
@@ -545,6 +546,31 @@ Shader "Stabby/Object"
                     a = lerp(a, cc, 0.12);
                     grad = 0.26 * mid.yzw * fm + 0.16 * lp.yzw * fs + 0.1 * fib.yzw * ff;
                     shade = 0.35 * smoothstep(0.0, -0.6, mid.x) * fm;
+                    [branch] if (th.x > 1.5 && th.x < 3.5)
+                    {
+                        float2 uv = tone.yz / 0.7, du = float2(dot(pitU, -v), dot(pitV, -v)) / 0.7;
+                        float r = length(uv), rs = 0.66 + 0.07 * big.x + 0.03 * mid.x * fm, pr = 1.4 / max(length(pitU) + length(pitV), 1e-4);
+                        float3 out3 = uv.x * pitU + uv.y * pitV;
+                        out3 *= rsqrt(max(dot(out3, out3), 1e-12));
+                        float lip = smoothstep(1.0, rs, r);
+                        a = lerp(a, _StabbyKit[40].rgb * (0.75 + 0.2 * big.x), 0.6 * lip);
+                        a *= 1 - 0.45 * lip * lip;
+                        grad = grad * (1 - lip) + out3 * 0.9 * lip * (1 - lip) * 4;
+                        float ea = dot(du, du), eb = dot(uv, du), ec = dot(uv, uv) - rs * rs;
+                        float t = ec < 0 ? (-eb + sqrt(max(eb * eb - ea * ec, 0))) / max(ea, 1e-6) : 0;
+                        float depth = min(t * max(dot(n, v), 0), 20);
+                        float3 hit = wp - v * min(t, 20);
+                        float4 wn = OrgNoise3(hit * 3.3 + sd, int3(0, 0, 0));
+                        float3 wall = lerp(_StabbyKit[40].rgb, _StabbyKit[39].rgb, 0.3 + 0.3 * wn.x) * (0.8 + 0.25 * wn.x + 0.1 * mid.x * fm);
+                        float dark = exp(-depth / max(0.55 * rs * pr, 0.05) * (1 + 0.25 * wn.y));
+                        float inside = smoothstep(rs + 0.02, rs - 0.02, r);
+                        a = lerp(a, wall * dark * 0.7, inside);
+                        grad *= 1 - inside;
+                        shade = max(shade * (1 - inside), inside * (1 - dark));
+                        float e = r + 0.05 * big.x + 0.03 * mid.x * fm;
+                        clip(1.0 - e);
+                        a = lerp(a, ContactColor(wp.xz, wp.y), 0.7 * smoothstep(0.86, 1.0, e));
+                    }
                 }
                 else if (side && mat == 12)
                 {
@@ -673,6 +699,10 @@ Shader "Stabby/Object"
                 float3 qa = ddx(qo), qb = ddy(qo);
                 float g11 = dot(qa, qa), g12 = dot(qa, qb), g22 = dot(qb, qb);
                 float gy = (dyf.x * dyf.x * g22 - 2 * dyf.x * dyf.y * g12 + dyf.y * dyf.y * g11) / max(g11 * g22 - g12 * g12, 1e-20);
+                float2 pa = ddx(i.tone.yz), pb = ddy(i.tone.yz);
+                float3 ia = (g22 * qa - g12 * qb) / max(g11 * g22 - g12 * g12, 1e-20), ib = (g11 * qb - g12 * qa) / max(g11 * g22 - g12 * g12, 1e-20);
+                pitU = pa.x * ia + pb.x * ib;
+                pitV = pa.y * ia + pb.y * ib;
                 float4 th = float4(yf, gy < 1e-6 ? 0.05 : clamp(rsqrt(gy), 0.01, 3), max(length(float2(ddx(suq), ddy(suq))), 1e-5), i.seed);
                 [branch] if (base.a > 0.475 && base.a < 0.5)
                 {

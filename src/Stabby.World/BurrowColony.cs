@@ -43,8 +43,12 @@ namespace Stabby.World
                     Round(l, rng.NextU64(), f, x, -0.2f * h, z, w, 1.25f * h, w * rng.Range(0.8f, 1f), Soil, GV, RoundDome, 2, 2, Cos16(q + 3), Sin16(q + 3));
                     Box(l, rng.NextU64(), f, x, -0.5f * h, z, 0.8f * w, 0.4f * h, 0.8f * w, Soil, GV, 0, 2, Cos16(q), Sin16(q));
                 }
-                Round(l, rng.NextU64(), f, hx, 0.04f, hz, 4 * hr, 0.01f, 4 * hr, Ash, GV, RoundDisc, 0, 1, Cos16(q), Sin16(q));
-                Round(l, rng.NextU64(), f, hx, -0.03f, hz, 2 * rr, rh, 2 * rr * rng.Range(0.8f, 1f), Soil, GV, RoundRing, 0, 1, Cos16(hd), Sin16(hd));
+                ulong dk = rng.NextU64(), rk = rng.NextU64();
+                float ez = rng.Range(0.8f, 1f);
+                int before = l.Pieces.Count;
+                Round(l, dk, f, hx, 0.1f, hz, 1.1f * rr, 0.01f, 1.1f * rr * ez, Soil, GV, RoundPit, 0, 1, Cos16(hd), Sin16(hd));
+                Drape(l, before);
+                Round(l, rk, f, hx, -0.03f, hz, 2 * rr, rh, 2 * rr * ez, Soil, GV, RoundRing, 0, 1, Cos16(hd), Sin16(hd));
                 Touch(l, f, x, 0, z, flush ? rr : 0.5f * ring);
                 if (rng.NextFloat() < 0.4f)
                 {
