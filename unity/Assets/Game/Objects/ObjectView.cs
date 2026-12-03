@@ -942,6 +942,27 @@ namespace Stabby.Game
             }
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
             Pending = why != 0 ? 1 : 0;
+            TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
+        }
+
+        Task<int> trimTask;
+        float2 trimAt = new float2(float.MaxValue);
+        public static int Trimmed;
+
+        void TrimField(float3 cam, float chunkKeep, float fineKeep)
+        {
+            if (trimTask != null)
+            {
+                if (!trimTask.IsCompleted) return;
+                if (trimTask.IsFaulted) GameStatus.Failure = trimTask.Exception.ToString();
+                else Trimmed += trimTask.Result;
+                trimTask = null;
+            }
+            if (math.distance(cam.xz, trimAt) < math.max(0.25f * fineKeep, 1f)) return;
+            trimAt = cam.xz;
+            var f = field;
+            float x = cam.x, z = cam.z;
+            trimTask = Task.Run(() => f.Trim(x, z, chunkKeep, fineKeep));
         }
 
         const float ShrinkAt = 2f;

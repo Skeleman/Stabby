@@ -529,6 +529,7 @@ namespace Stabby.Game
                 converting.Remove(r);
                 if (task.IsFaulted) { GameStatus.Failure = task.Exception.ToString(); continue; }
                 var c = task.Result;
+                if (!Near(r, freeReach)) { c.Objects.Dispose(); continue; }
                 instances[r] = c.Objects;
                 converted++;
                 convertMs += c.Ms;
@@ -564,7 +565,12 @@ namespace Stabby.Game
                 long ticks = Stopwatch.GetTimestamp() - b.Started;
                 baked++;
                 bakeTicks += ticks;
-                if (!Near(r, freeReach)) { region.Dispose(); continue; }
+                if (!Near(r, freeReach))
+                {
+                    region.Dispose();
+                    DropInstances(r);
+                    continue;
+                }
                 regions[r] = region;
                 resident.Add(r);
                 columns += region.Items.Length;
@@ -587,8 +593,16 @@ namespace Stabby.Game
                 columns -= regions[r].Items.Length;
                 regions[r].Dispose();
                 regions[r] = default;
+                DropInstances(r);
                 resident.RemoveAt(k);
             }
+        }
+
+        void DropInstances(int r)
+        {
+            if (!instances[r].IsCreated) return;
+            instances[r].Dispose();
+            instances[r] = default;
         }
 
         int Want()

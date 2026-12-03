@@ -171,6 +171,7 @@ namespace Stabby.World
         readonly float fineReach;
         readonly int fineSubs;
         readonly PackedObjects[] fineTiles;
+        readonly int[] fineHeld;
         readonly PartShapes shapes;
         readonly float[][] seats;
         readonly bool[] rooted;
@@ -263,6 +264,7 @@ namespace Stabby.World
             }
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
+            fineHeld = new int[across * across];
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k + 1 < r.X.Count; k++)
@@ -444,7 +446,40 @@ namespace Stabby.World
             var list = new List<ObjectInstance>();
             PlaceInto(cx, cz, false, list, null, part: FinePart, sub: sub);
             s = new PackedObjects(c, list.ToArray());
-            return Interlocked.CompareExchange(ref fineTiles[at], s, null) ?? s;
+            var had = Interlocked.CompareExchange(ref fineTiles[at], s, null);
+            if (had != null) return had;
+            Interlocked.Increment(ref fineHeld[c]);
+            return s;
+        }
+
+        public int Trim(float eyeX, float eyeZ, float chunkKeep, float fineKeep)
+        {
+            int dropped = 0;
+            float span = WorldChunks.Size * cm, sub = span / fineSubs;
+            for (int c = 0; c < chunks.Length; c++)
+            {
+                float x0 = (c % across) * span, z0 = (c / across) * span;
+                if (BoxDistance(x0, z0, span, eyeX, eyeZ) > chunkKeep && Volatile.Read(ref chunks[c]) != null)
+                {
+                    Volatile.Write(ref chunks[c], null);
+                    dropped++;
+                }
+                if (Volatile.Read(ref fineHeld[c]) <= 0) continue;
+                for (int s = 0; s < fineSubs * fineSubs; s++)
+                {
+                    if (BoxDistance(x0 + (s % fineSubs) * sub, z0 + (s / fineSubs) * sub, sub, eyeX, eyeZ) <= fineKeep) continue;
+                    if (Interlocked.Exchange(ref fineTiles[c * fineSubs * fineSubs + s], null) == null) continue;
+                    Interlocked.Decrement(ref fineHeld[c]);
+                    dropped++;
+                }
+            }
+            return dropped;
+        }
+
+        static float BoxDistance(float x0, float z0, float size, float x, float z)
+        {
+            float dx = Math.Max(0, Math.Max(x0 - x, x - x0 - size)), dz = Math.Max(0, Math.Max(z0 - z, z - z0 - size));
+            return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
         public FeatureEdit[] Boulders()
