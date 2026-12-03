@@ -37,6 +37,7 @@ namespace Stabby.World
         public string Biome;
         public uint Tone;
         public float Mottle;
+        public string Coat;
     }
 
     public sealed class SinterDef
@@ -551,6 +552,7 @@ namespace Stabby.World
                 {
                     if (!toned.Add(t.Biome)) errors.Add($"surface.tones: biome '{t.Biome}' listed twice");
                     Amp(errors, $"surface.tones.{t.Biome}.mottle", t.Mottle);
+                    if (lib.Find(t.Coat) == null) errors.Add($"surface.tones.{t.Biome}.coat: unknown material '{t.Coat}'");
                 }
             }
             if (lib.Liquids == null || lib.Liquids.Count == 0) errors.Add("liquids: required");

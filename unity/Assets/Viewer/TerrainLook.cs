@@ -34,6 +34,7 @@ namespace Stabby.Viewer
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
         public NativeArray<ushort> Biome;
+        public Vector4[] Palette;
 
         public void Dispose()
         {
@@ -163,9 +164,29 @@ namespace Stabby.Viewer
             return colors;
         }
 
+        public const int PaletteMax = 32;
+
+        public static Vector4[] Palette(MaterialLibrary lib, IReadOnlyList<BiomeDef> defs)
+        {
+            if (defs.Count + 2 > PaletteMax) throw new InvalidOperationException($"{defs.Count} biomes exceed the {PaletteMax - 2} terrain palette slots");
+            var table = new Vector4[PaletteMax];
+            float3 fallback = Unpack(0x8DAA5Eu);
+            table[0] = new Vector4(Sand.x, Sand.y, Sand.z, 0);
+            for (int k = 1; k < PaletteMax; k++) table[k] = new Vector4(fallback.x, fallback.y, fallback.z, 0);
+            for (int b = 0; b < defs.Count; b++)
+            {
+                var coat = lib?.Find(lib.Surface?.ToneOf(defs[b].Id)?.Coat ?? "");
+                float3 c = Unpack(coat != null ? coat.Color : defs[b].Color);
+                table[2 + b] = new Vector4(c.x, c.y, c.z, 0);
+            }
+            return table;
+        }
+
+        static int PaletteSlot(GeneratedWorld w, int i) => w.Sea[i] ? 0 : w.Biome != null && w.Biome[i] >= 0 ? 2 + w.Biome[i] : 1;
+
         static NativeArray<T> Native<T>(int length) where T : struct => new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
-        public static FieldLook Field(TerrainDetail detail, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, float[] offsets)
+        public static FieldLook Field(TerrainDetail detail, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -227,22 +248,20 @@ namespace Stabby.Viewer
                     if (size == 1) break;
                 }
                 level.Dispose();
-                biome = Native<ushort>(n * n * 4);
+                var palette = Palette(lib, defs);
+                biome = Native<ushort>(n * n * 2);
                 var bo = biome;
                 Parallel.For(0, n, y =>
                 {
                     var bs = bo.AsSpan();
                     for (int q = y * n, end = q + n; q < end; q++)
                     {
-                        var c = BaseColor(w, defs, q);
-                        bs[4 * q] = (ushort)math.f32tof16(c.x);
-                        bs[4 * q + 1] = (ushort)math.f32tof16(c.y);
-                        bs[4 * q + 2] = (ushort)math.f32tof16(c.z);
-                        bs[4 * q + 3] = (ushort)math.f32tof16(offsets[q]);
+                        bs[2 * q] = (ushort)math.f32tof16(PaletteSlot(w, q));
+                        bs[2 * q + 1] = (ushort)math.f32tof16(offsets[q]);
                     }
                 });
                 Mips(bed, res);
-                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome };
+                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette };
             }
             catch
             {
@@ -282,7 +301,7 @@ namespace Stabby.Viewer
             if (biomeField != null) UnityEngine.Object.Destroy(biomeField);
             slopeField = Field("Slopes", f.Res, GraphicsFormat.R16G16_SFloat, f.Slopes.Length, FilterMode.Trilinear, 4);
             bedField = Field("Bed", f.Res, GraphicsFormat.R32_SFloat, f.Bed.Length, FilterMode.Trilinear, 1);
-            biomeField = Field("Biomes", f.N, GraphicsFormat.R16G16B16A16_SFloat, 1, FilterMode.Bilinear, 1);
+            biomeField = Field("Biomes", f.N, GraphicsFormat.R16G16_SFloat, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbySlope", slopeField);
             Shader.SetGlobalTexture("_StabbyBed", bedField);
             Shader.SetGlobalTexture("_StabbyBiome", biomeField);
@@ -292,6 +311,7 @@ namespace Stabby.Viewer
         {
             Shader.SetGlobalVector("_StabbyFieldUV", new Vector4(1f / (f.TexelM * f.Res), 0.5f / f.Res, 1f / (f.CellM * f.N), 0.5f / f.N));
             Shader.SetGlobalVector("_StabbySand", new Vector4(Sand.x, Sand.y, Sand.z, 0));
+            Shader.SetGlobalVectorArray("_StabbyBiomeColors", f.Palette);
         }
 
         public sealed class FieldUpload : IDisposable
@@ -319,9 +339,9 @@ namespace Stabby.Viewer
                 int spent = 0;
                 while (part <= 3)
                 {
-                    int bytes = part == 1 ? Slice(f.Slopes[mip], 2, slopeField, f.Slopes.Length)
-                        : part == 2 ? Slice(f.Bed[mip], 1, bedField, f.Bed.Length)
-                        : Slice(f.Biome, 4, biomeField, 1);
+                    int bytes = part == 1 ? Slice(f.Biome, 2, biomeField, 1)
+                        : part == 2 ? Slice(f.Slopes[mip], 2, slopeField, f.Slopes.Length)
+                        : Slice(f.Bed[mip], 1, bedField, f.Bed.Length);
                     if ((spent += bytes) >= budget) return false;
                 }
                 Dispose();

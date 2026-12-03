@@ -44,26 +44,25 @@ namespace Stabby.Game
     struct TerrainPacked
     {
         public float3 Pos;
-        public uint Color;
         public float2 Strata;
         public uint Normal, StitchNormal;
         public half2 Cover;
-        public half4 Offset;
-        public uint StitchColor, Mix;
+        public uint2 Offset;
+        public uint Mix;
 
         public static TerrainPacked Of(in TerrainVertex v, bool stitch)
         {
-            float4 sn = new float4(v.StitchNormal), sc = new float4(v.StitchColor);
+            float4 sn = new float4(v.StitchNormal);
+            uint3 o = math.f32tof16(stitch ? v.Stitch.xyz - v.Pos : 0);
+            uint w = (uint)math.clamp(math.round(v.Color.w * 127f), 0, 255) | (uint)math.clamp(math.round((float)v.StitchColor.w * 127f), 0, 255) << 8;
             return new TerrainPacked
             {
                 Pos = v.Pos,
-                Color = Unorm8(new float4(math.sqrt(math.saturate(v.Color.xyz)), v.Color.w * (127f / 255f))),
                 Strata = new float2(v.Strata.x, v.Stitch.w),
                 Normal = Oct(v.Normal),
                 StitchNormal = Oct(sn.xyz),
                 Cover = new half2(v.Strata.zw),
-                Offset = new half4(new float4(stitch ? v.Stitch.xyz - v.Pos : 0, 0)),
-                StitchColor = Unorm8(new float4(math.sqrt(math.saturate(sc.xyz)), sc.w * (127f / 255f))),
+                Offset = new uint2(o.x | o.y << 16, o.z | w << 16),
                 Mix = Unorm8(new float4(v.Strata.y, sn.w, new float2(v.Dark))),
             };
         }
@@ -1559,7 +1558,7 @@ namespace Stabby.Game
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++) lake[y * n + x] = WaterGeometry.LakeHeight(world, x, y);
             t.Mark("lake heights");
-            p.Field = TerrainLook.Field(detail, world, defs, p.Strata.Offsets);
+            p.Field = TerrainLook.Field(detail, world, defs, lib, p.Strata.Offsets);
             t.Mark("field");
             return p;
         }
@@ -1971,12 +1970,10 @@ namespace Stabby.Game
         static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord4, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.UInt16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4),
         };
 
@@ -2032,7 +2029,7 @@ namespace Stabby.Game
 
         void Statics()
         {
-            if (ready || !rootsReady) return;
+            if (ready || !rootsReady || upload != null) return;
             if (water == null)
             {
                 if (!rootsMarked) { rootsMarked = true; readyTimes.Mark("roots"); }
