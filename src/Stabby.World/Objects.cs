@@ -810,8 +810,8 @@ namespace Stabby.World
             lo = float.MaxValue; hi = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
-                Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float rx, out _, out float rz);
-                float g = GroundAt(detail, cellMeters, o.X + rx, o.Z + rz);
+                Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float rx, out float ry, out float rz);
+                float g = GroundAt(detail, cellMeters, o.X + rx, o.Z + rz) - ry;
                 lo = Math.Min(lo, g); hi = Math.Max(hi, g);
             }
         }

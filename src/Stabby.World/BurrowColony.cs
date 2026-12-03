@@ -92,6 +92,27 @@ namespace Stabby.World
             return best > float.MinValue;
         }
 
+        public void SettleBurrowColony(ref ObjectInstance o)
+        {
+            var seat = seats[o.Def];
+            float ax = 0, az = 0, xx = 0, zz = 0, xz = 0;
+            for (int k = 0; k < seat.Length; k += 2)
+            {
+                float sx = seat[k] * o.Size, sz = seat[k + 1] * o.Size;
+                Rotate(o, sx, 0, sz, out float rx, out _, out float rz);
+                float g = GroundAt(detail, cm, o.X + rx, o.Z + rz);
+                ax += rx * g; az += rz * g; xx += rx * rx; zz += rz * rz; xz += rx * rz;
+            }
+            float det = xx * zz - xz * xz, nx = (az * xz - ax * zz) / det, nz = (ax * xz - az * xx) / det, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
+            nx /= nl; nz /= nl;
+            float tx = nz, tz = -nx, tw = 1 + 1f / nl, tl = (float)Math.Sqrt(tx * tx + tz * tz + tw * tw);
+            tx /= tl; tz /= tl; tw /= tl;
+            float yw = o.Qw, yy = o.Qy;
+            o.Qx = tx * yw - tz * yy; o.Qy = tw * yy; o.Qz = tz * yw + tx * yy; o.Qw = tw * yw;
+            SeatRange(detail, cm, seat, o, out float lo, out _);
+            o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
+        }
+
         public string BurrowColonyFault(ObjectInstance o)
         {
             if (BurrowColonyFit(o.X, o.Z) == float.MinValue) return "is not on open level grassland";

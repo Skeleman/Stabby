@@ -161,6 +161,7 @@ public class StructureTests
                 if (Objects.Objects[o.Def].Parts[0].Shape == ObjectPart.WallHead) heads.Add(o);
                 ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
                 Assert.True(hi - lo <= Structures.SeatM && o.Y <= lo, $"{o.X:F0},{o.Z:F0}: seats {lo:F2}..{hi:F2}, y {o.Y:F2}");
+                if (Objects.Objects[o.Def].Placement.Discovery == ObjectField.BurrowColony) continue;
                 Assert.Equal(0f, o.Qx);
                 Assert.Equal(0f, o.Qz);
             }

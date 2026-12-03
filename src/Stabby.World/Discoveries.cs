@@ -382,6 +382,7 @@ namespace Stabby.World
         {
             if (!Open(d, variant, size, px, pz) || !Accept(d, px, pz, size, qa, qb, out o, site: true)) { o = default; return false; }
             int kind = lib.Objects[d].Placement.Discovery;
+            if (kind == BurrowColony) SettleBurrowColony(ref o);
             bool shrine = kind == Shrine, spring = Pooled(kind);
             int tries = shrine || spring || kind == Ruin || kind == FairyRing || kind == WolfDen || kind == Dungeon || kind == Overlook || kind == Bones || kind == SaltTower || kind == FallenTree || kind == LoneInn || kind == Monument || kind == Shipwreck || kind == Watchtower || kind == SunkenTemple || kind == AncientTree || kind == FumaroleField || kind == GreatMushroom || kind == Lodestone || kind == PetrifiedForest || kind == BurntCamp || kind == BurrowColony ? lib.Objects[d].Variants : 1, k = 0;
             for (; k < tries; k++)
