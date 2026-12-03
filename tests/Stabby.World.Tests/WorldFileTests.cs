@@ -62,6 +62,7 @@ public class WorldFileTests
     {
         var host = WorldGenerator.Generate(new WorldConfig { Seed = 42, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials);
         var peer = WorldFile.Empty(new WorldConfig { Seed = 42, Size = 128, CellMeters = host.Config.CellMeters }, host.BiomeIds, Materials);
+        peer.ZoneIds = host.Zones;
         int a = WorldChunks.Across(128);
         for (int k = 0; k < a * a; k++) WorldChunks.Unpack(peer, k % a, k / a, WorldChunks.Pack(host, k % a, k / a));
         WorldChunks.Relink(peer);

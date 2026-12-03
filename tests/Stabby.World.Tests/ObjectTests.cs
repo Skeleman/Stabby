@@ -68,6 +68,25 @@ public class ObjectTests
         Assert.Contains(errors, e => e == "pit: lights belong only to structure and cave objects");
     }
 
+    [Fact]
+    public void EveryGroundPieceLeavesAContactStamp()
+    {
+        var shapes = PartShapes.Of(Objects);
+        var scratch = new List<ObjectColumn>();
+        var faults = new List<string>();
+        for (int d = 0; d < Objects.Objects.Count; d++)
+        {
+            var def = Objects.Objects[d];
+            if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || def.Parts[0].Shape == ObjectPart.WallTorch) continue;
+            for (int v = 0; v < def.Variants; v++)
+            {
+                string fault = ObjectField.ContactFault(Objects, shapes, new ObjectInstance { Def = d, Variant = v, X = 100, Y = 20, Z = 50, Qw = 1, Size = 1 }, scratch);
+                if (fault != null) faults.Add($"{def.Id}/{v}:{fault}");
+            }
+        }
+        Assert.True(faults.Count == 0, $"{faults.Count} faults " + string.Join(" | ", faults.GroupBy(f => f.Split('/')[0]).Select(g => g.First())));
+    }
+
     static void Matches(JsonElement schema, JsonElement data)
     {
         var names = data.EnumerateObject().Select(p => p.Name).ToList();

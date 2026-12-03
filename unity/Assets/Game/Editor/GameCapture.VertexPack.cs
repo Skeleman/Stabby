@@ -85,10 +85,10 @@ namespace Stabby.Game.Editor
             int meshes = 0, stride = 0;
             foreach (var m in Resources.FindObjectsOfTypeAll<Mesh>())
             {
-                if (m.vertexAttributeCount != 8 || !m.HasVertexAttribute(VertexAttribute.TexCoord4) || m.subMeshCount != 1) continue;
+                if (m.vertexAttributeCount != 6 || !m.HasVertexAttribute(VertexAttribute.TexCoord5) || m.HasVertexAttribute(VertexAttribute.Color) || m.subMeshCount != 1) continue;
                 if (m.GetVertexAttributeFormat(VertexAttribute.Position) != VertexAttributeFormat.Float32) continue;
                 stride = m.GetVertexBufferStride(0);
-                if (stride != 52 && stride != 92) continue;
+                if (stride != 44) continue;
                 meshes++;
                 vb += (long)stride * m.vertexCount;
                 ib += (long)m.GetIndexCount(0) * (m.indexFormat == IndexFormat.UInt32 ? 4 : 2);

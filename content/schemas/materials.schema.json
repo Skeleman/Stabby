@@ -14,7 +14,7 @@
       "required": ["biomes", "bumpAmp", "featureAmp", "featureWavelengthM", "parallax"],
       "additionalProperties": false,
       "properties": {
-        "biomes": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z-]*$" }, "uniqueItems": true },
+        "biomes": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" }, "uniqueItems": true },
         "bumpAmp": { "$ref": "#/$defs/amp" },
         "grainAmp": { "$ref": "#/$defs/amp" },
         "featureAmp": { "$ref": "#/$defs/amp" },
@@ -174,12 +174,13 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["biome", "tone", "mottle"],
+            "required": ["biome", "tone", "mottle", "coat"],
             "additionalProperties": false,
             "properties": {
-              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" },
               "tone": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-              "mottle": { "$ref": "#/$defs/amp" }
+              "mottle": { "$ref": "#/$defs/amp" },
+              "coat": { "type": "string", "pattern": "^[a-z][a-z-]*$" }
             }
           }
         },
@@ -231,7 +232,7 @@
     },
     "kit": {
       "type": "object",
-      "required": ["timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil"],
+      "required": ["timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil", "petrified", "char"],
       "additionalProperties": false,
       "properties": {
         "timber": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 6, "maxItems": 6 },
@@ -244,7 +245,9 @@
         "fungus": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 10, "maxItems": 10 },
         "turf": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 2, "maxItems": 2 },
         "ember": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 2, "maxItems": 2 },
-        "soil": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 3, "maxItems": 3 }
+        "soil": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 3, "maxItems": 3 },
+        "petrified": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 5, "maxItems": 5 },
+        "char": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 3, "maxItems": 3 }
       }
     },
     "strata": {

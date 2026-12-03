@@ -82,6 +82,7 @@ public class BiomeBorderTests
         var coat = surface.CoatWeights(w);
         int n = w.Config.Size, kinds = w.BiomeIds.Length, checkedQuads = 0;
         float cm = w.Config.CellMeters, scale = 1f / (n * cm), offset = 0.5f / n;
+        int Coat(int zone) { int k = surface.CoatOf(w.Zones[zone]); return k >= 0 ? k : surface.CoatOf(Biomes.BiomeOf(w.Zones[zone])); }
         var rng = Rng.Stream(TestWorlds.DefaultSeed, "biome-border-test");
         for (int i = 0; i < 200000 && checkedQuads < 2000; i++)
         {
@@ -100,8 +101,8 @@ public class BiomeBorderTests
             int colour = ArgMax(k => Enumerable.Range(0, 4).Where(j => w.Biome[q[j]] == k).Sum(j => f[j]), kinds);
             int place = BiomeBorder.At(w, x, z);
             Assert.Equal(colour, place);
-            int coatKind = surface.CoatOf(w.BiomeIds[place]);
-            if (coatKind < 0 || q.Select(c => surface.CoatOf(w.BiomeIds[w.Biome[c]])).Distinct().Count() != 2) continue;
+            int coatKind = Coat(BiomeBorder.Zone(w, x, z));
+            if (coatKind < 0 || q.Select(c => Coat(BiomeBorder.ZoneAt(w, c))).Distinct().Count() != 2) continue;
             int coatMax = ArgMax(k => Enumerable.Range(0, 4).Sum(j => coat[q[j] * 4 + k] / 255f * f[j]), 4);
             Assert.Equal(coatMax, coatKind);
             checkedQuads++;
@@ -122,5 +123,22 @@ public class BiomeBorderTests
         }
         Assert.Matches(new Regex(@"\(1\.0 / " + Regex.Escape(BiomeBorder.WarpWavelengthCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)) + @"\)"), hlsl);
         Assert.Contains("2 * offset * " + BiomeBorder.WarpCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture) + " *", hlsl);
+    }
+
+    [Fact]
+    public void VariantsVaryAndSurviveTheWorldFile()
+    {
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var zones = Enumerable.Range(0, w.Biome.Length).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
+        Assert.True(zones.Count(z => z.Contains('/')) >= 2, string.Join(",", zones));
+        var loaded = WorldFile.Read(WorldFile.Write(w), w.Materials);
+        Assert.Equal(w.Variant, loaded.Variant);
+        Assert.Equal(w.Zones, loaded.Zones);
+    }
+
+    [Fact]
+    public void VariantZonesLookDistinct()
+    {
+        Assert.Empty(WorldChecks.CheckZoneLooks(TestWorlds.Biomes, TestWorlds.Objects, TestWorlds.Surface));
     }
 }

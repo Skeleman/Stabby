@@ -9,7 +9,7 @@ test CaveTests.CaveObjectsAreCommonAndPass 40 places cave objects over full worl
 test CaveTests.SeedsGrowEveryClassAndPass 45 grows every cave class over several seeds and runs the cave checks
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 27 places objects for a world twice and compares
 test CaveTests.TunnelsAreNarrowFineAndVaried 24 carves and meshes cave tunnels on full worlds
-test ObjectTests.ObjectsStayInTheirBiomes 21 checks every placed object against its biome
+test ObjectTests.ObjectsStayInTheirBiomes 40 checks every placed object against its biome
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 15 builds and places TestWorlds.Default once; later feature tests reuse the cached world
 test CaveTests.HallsBuildAtFullSize 21 builds and meshes full-size cave halls
@@ -17,6 +17,7 @@ test CaveTests.HallWallNormalsFollowTheField 15 meshes cave halls and compares w
 test CaveTests.CaveLightsAreSporadicAndPass 30 places and checks cave lights on four worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 10 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
 test CaveTests.LavaPoolOnAPassageFails 10 reuses the pinned seed-13 world and moves its lava pool onto a passage
+test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 30 builds seed 94 at 2048, whose valley-floor mouth walled in a spring runout; 256 worlds do not set mouths back that far
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 20 carves mines on full worlds, walks each from its entrance and places its timber
 test MineTests.FloatingTimberIsCaught 2 checks a lifted timber fails on the cached default world, built by the class fixture
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on the cached default world, built by the class fixture
@@ -45,6 +46,8 @@ test DiscoveryTests.AncientTreesStandInOldWoods 5 checks ancient-tree sites on t
 test DiscoveryTests.FumaroleFieldsSitOnHotspotGround 35 builds seed 3 at 2048 and checks fumarole sites, vents and gaps
 test DiscoveryTests.GreatMushroomsCrownDampForestMounds 8 checks great mushroom sites on the cached default world
 test DiscoveryTests.LodestonesCrownDryHighGround 8 checks lodestone sites on the cached default world
+test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 8 checks petrified forest sites on the cached default world
+test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 8 checks burnt camp sites on the cached default world
 test RoadTests.RoadsLinkTownsAndPassTheCheck 40 routes and checks roads between towns in three test worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 40 routes roads twice and reruns feature placement on one test world
 test RoadTests.RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads 40 builds a 1024 test world with road tunnels and checks them
@@ -55,6 +58,7 @@ test DiscoveryTests.FeaturePassDiscoveriesMatchTheFinalEdits 12 reruns the featu
 test WorldTests.MountainsCastRainShadows 12 generates twenty 256 worlds in parallel and compares windward and lee rain
 test WorldTests.SomeLargeRiversSplitIntoDeltas 5 generates twenty 256 worlds in parallel and checks their deltas; deltas form on only some seeds, so Default alone cannot cover them
 test CarvedMeshTests.SkipPathMatchesFullPathInLabyrinthChunks 10 meshes two labyrinth chunks on a 512 world both ways
+test CaveTests.CaveFallsDropIntoTheirShaftPools 16 checks cave falls over seeds 1-16
 test WorldTests.SplitFallsKeepOrderedLipRunsInsideTheirSheet 6 generates seed 12, the nearest seed with split falls, and checks its lip runs
 test WorldTests.TerrainStageSkipsClimateAndBiomes 8 runs every check on a terrain-only world
 sweep 256 checks 85000 390000 WorldChecks per seed at 256 while tests and the other sweep share the machine

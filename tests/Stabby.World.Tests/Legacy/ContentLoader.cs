@@ -183,6 +183,7 @@ public static class ContentLoader
         public string Biome { get; set; } = "";
         public string Tone { get; set; } = "";
         public float Mottle { get; set; }
+        public string Coat { get; set; } = "";
     }
 
     sealed class CoatEntry
@@ -226,6 +227,17 @@ public static class ContentLoader
         public float? WaterWithinM { get; set; }
         public float? WaterRiseM { get; set; }
         public float? CoastWithinM { get; set; }
+        public List<VariantEntry> Variants { get; set; } = new();
+    }
+
+    sealed class VariantEntry
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public float Weight { get; set; }
+        public float Wet { get; set; }
+        public float Slope { get; set; }
+        public float High { get; set; }
     }
 
     static readonly JsonSerializerOptions Options = new()
@@ -257,6 +269,7 @@ public static class ContentLoader
             HeightMinM = b.HeightMinM ?? float.NaN, HeightMaxM = b.HeightMaxM ?? float.NaN,
             WaterWithinM = b.WaterWithinM ?? float.NaN, WaterRiseM = b.WaterRiseM ?? float.NaN, CoastWithinM = b.CoastWithinM ?? float.NaN,
             Color = uint.Parse(b.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            Variants = b.Variants.Select(v => new BiomeVariant { Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High }).ToList(),
         }).ToList();
         var errors = Biomes.Validate(defs);
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
@@ -371,7 +384,7 @@ public static class ContentLoader
             };
         }
         foreach (var t in e.Tones)
-            d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle });
+            d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle, Coat = t.Coat });
         return d;
     }
 
