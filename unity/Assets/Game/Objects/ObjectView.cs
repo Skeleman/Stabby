@@ -748,6 +748,8 @@ namespace Stabby.Game
 
         [ThreadStatic] static SortKey[] orderScratch;
 
+        EntityArchetype lightArchetype;
+
         ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
         {
             int cx = c % across, cz = c / across;
@@ -887,12 +889,14 @@ namespace Stabby.Game
                 if (r.Lights != null)
                 {
                     var made = new List<Entity>(r.Lights.Count);
-                    foreach (var light in r.Lights)
+                    if (!lightArchetype.Valid) lightArchetype = EntityManager.CreateArchetype(typeof(LightEmitter));
+                    var batch = EntityManager.CreateEntity(lightArchetype, r.Lights.Count, Allocator.Temp);
+                    for (int i = 0; i < batch.Length; i++)
                     {
-                        var e = EntityManager.CreateEntity();
-                        EntityManager.AddComponentData(e, light);
-                        made.Add(e);
+                        EntityManager.SetComponentData(batch[i], r.Lights[i]);
+                        made.Add(batch[i]);
                     }
+                    batch.Dispose();
                     chunkLights[r.Chunk] = made;
                 }
                 chunksLoaded++;
