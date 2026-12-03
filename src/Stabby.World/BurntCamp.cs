@@ -22,13 +22,20 @@ namespace Stabby.World
             Round(l, rng.NextU64(), f, 0, -0.006f, 0, rng.Range(9.8f, 10.8f), 0.012f, rng.Range(9.8f, 10.8f), Charred, GV, RoundDisc, 0, 2, Cos16(off), Sin16(off));
             Round(l, rng.NextU64(), f, rng.Range(-0.3f, 0.3f), -0.003f, rng.Range(-0.3f, 0.3f), rng.Range(6.2f, 7.2f), 0.012f, rng.Range(6.2f, 7.2f), Charred, GV, RoundDisc, 0, 2, Cos16(off + 5), Sin16(off + 5));
             int patches = rng.Range(3, 6);
+            Span<float> px = stackalloc float[patches], pz = stackalloc float[patches];
             for (int i = 0; i < patches; i++)
             {
                 int k = rng.Range(0, 16);
                 float r = rng.Range(2.4f, 4.4f), d = rng.Range(0.9f, 2.2f);
-                Round(l, rng.NextU64(), f, Cos16(k) * r, 0, Sin16(k) * r, d, 0.012f, d * rng.Range(0.6f, 0.9f), Charred, GV, RoundDisc, 0, 1, Cos16(k + 3), Sin16(k + 3));
+                px[i] = Cos16(k) * r; pz[i] = Sin16(k) * r;
+                Round(l, rng.NextU64(), f, px[i], 0, pz[i], d, 0.012f, d * rng.Range(0.6f, 0.9f), Charred, GV, RoundDisc, 0, 1, Cos16(k + 3), Sin16(k + 3));
             }
             Drape(l, ground);
+            for (int i = 0; i < patches; i++)
+            {
+                Yaw(ref rng, 0.95f, out float c, out float s);
+                Log(l, rng.NextU64(), f, px[i], -0.012f, pz[i], rng.Range(0.35f, 0.7f), 0.05f, c, s, Charred, 0, 1);
+            }
 
             int pit = l.Pieces.Count, lights = l.Lights.Count;
             FirePit(l, rng.NextU64(), f);
@@ -84,7 +91,7 @@ namespace Stabby.World
             float gr = rng.Range(1.8f, 2.4f);
             Yaw(ref rng, 0.9f, out float pc, out float ps);
             Round(l, rng.NextU64(), f, Cos16(gk) * gr, 0.15f, Sin16(gk) * gr, 0.32f, 0.3f, 0.3f, Iron, GV, RoundTube, 0, 1, pc, ps);
-            Round(l, rng.NextU64(), f, Cos16(gk) * gr + 0.45f * pc, 0.025f, Sin16(gk) * gr + 0.45f * ps, 0.3f, 0.05f, 0.3f, Iron, GV, RoundDome, 0, 0, pc, ps);
+            Round(l, rng.NextU64(), f, Cos16(gk) * gr + 0.45f * pc, 0, Sin16(gk) * gr + 0.45f * ps, 0.3f, 0.035f, 0.3f, Iron, GV, RoundStem, 0, 0, pc, ps);
             Yaw(ref rng, 0.5f, out float cc, out float cs);
             int ck = k0 - 4 - rng.Range(0, 3);
             int crate = l.Pieces.Count;
