@@ -45,7 +45,7 @@ Shader "Stabby/VertexLit"
             #include "Contact.hlsl"
             #include "Clouds.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float2 cover : TEXCOORD2; float4 offset : TEXCOORD3; float4 stitchColor : TEXCOORD4; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float2 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; };
 
             Varyings vert(Attributes i)
@@ -53,8 +53,10 @@ Shader "Stabby/VertexLit"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 sm = _StitchMask;
-                float4 stitch = float4(i.positionOS.xyz + i.offset.xyz, i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
-                float4 strata = float4(i.strata.x, i.mix.x, i.cover), color = float4(i.color.rgb * i.color.rgb, (round(i.color.a * 255) - 127) / 127.0 + 1), stitchColor = float4(i.stitchColor.rgb * i.stitchColor.rgb, (round(i.stitchColor.a * 255) - 127) / 127.0 + 1);
+                float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
+                float4 strata = float4(i.strata.x, i.mix.x, i.cover);
+                float4 color = float4(TmBiomeShade(TmBiomeRgb(i.positionOS.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), i.positionOS.y), (i.offset.w & 255u) / 127.0);
+                float4 stitchColor = float4(TmBiomeShade(TmBiomeRgb(stitch.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), stitch.y), (i.offset.w >> 8) / 127.0);
                 float lift = ((uint)stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
                 float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), stitch);
                 VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, stitch.xyz, t));
@@ -108,12 +110,12 @@ Shader "Stabby/VertexLit"
                     else
                     {
                         float slope = sqrt(max(0, 1 - fn.y * fn.y)) / max(fn.y, 0.05), shore = saturate(1 - h / 6);
-                        fc = ToLinear(bo.rgb);
+                        fc = ToLinear(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV)));
                         fr = saturate((slope - 0.25) / 0.35) * (1 - shore);
                     }
                     n = normalize(lerp(n, fn, f * i.field * (1 - foot)));
                     color = lerp(color, fc, f);
-                    off = lerp(off, bo.a, f);
+                    off = lerp(off, bo.g, f);
                     mix = lerp(mix, fr, f);
                 }
                 if (f < 1)
@@ -354,12 +356,12 @@ Shader "Stabby/VertexLit"
 
             float3 _LightDirection;
 
-            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 offset : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; uint4 offset : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
             float4 vert(Attributes i) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(i);
-                float4 stitch = float4(i.positionOS.xyz + i.offset.xyz, i.strata.y);
+                float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y);
                 float lift = ((uint)stitch.w & 4096u) != 0 ? _StitchMask.w * 0.5 + 20 : 0;
                 i.positionOS.y += lift;
                 stitch.y += lift;

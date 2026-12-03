@@ -33,21 +33,25 @@ namespace Stabby.World
             var list = Traces(w, detail, edits, caves);
             if (list.Count == 0) return list.ToArray();
             var floor = new Floor { Ground = new DetailGround { Detail = detail }, Grid = new EditGrid(edits, w.Config.Size * w.Config.CellMeters) };
+            var kept = new List<CaveBrook>(list.Count);
             foreach (var s in list)
             {
                 var r = Rng.Stream(w.Config.Seed ^ Rng.Mix((ulong)s.Graph), "cave-brooks");
                 var keep = r;
                 int rows = s.Points.Length / Raw;
                 var pts = Shape(s.Points, s.End, s.Fall, rows, floor, ref r, out s.Tops);
-                var spilled = s.End == CaveBrook.Spring ? Spill(s.Points, caves[s.Graph].Nodes[s.Nodes[s.Nodes.Length - 1]], pts[pts.Length - CaveBrook.Stride + 1], floor) : null;
+                bool walled = false;
+                var spilled = s.End == CaveBrook.Spring ? Spill(s.Points, caves[s.Graph].Nodes[s.Nodes[s.Nodes.Length - 1]], pts[pts.Length - CaveBrook.Stride + 1], floor, out walled) : null;
+                if (walled) continue;
                 if (spilled != null)
                 {
                     r = keep;
                     pts = Shape(spilled, s.End, s.Fall, rows, floor, ref r, out s.Tops);
                 }
                 s.Points = pts;
+                kept.Add(s);
             }
-            return list.ToArray();
+            return kept.ToArray();
         }
 
         public static FeatureEdit[] Sinks(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves)
@@ -350,8 +354,9 @@ namespace Stabby.World
             }
         }
 
-        static float[] Spill(float[] raw, CaveNode mouth, float level, Floor floor)
+        static float[] Spill(float[] raw, CaveNode mouth, float level, Floor floor, out bool walled)
         {
+            walled = false;
             float hl = (float)Math.Sqrt(mouth.Hx * mouth.Hx + mouth.Hz * mouth.Hz);
             if (hl < 1e-3f) return null;
             float ox = -mouth.Hx / hl, oz = -mouth.Hz / hl;
@@ -364,9 +369,10 @@ namespace Stabby.World
                 for (float u = 0f; u <= SpillReachM && low; u += SpillProbeM) low = floor.At(x + ox * u, z + oz * u, level, HugM) <= level;
                 if (low && t == 1) return null;
                 pts.Add(x); pts.Add(level + RecessM); pts.Add(z); pts.Add(raw[last + 3]); pts.Add(raw[last + 3]);
-                if (low) break;
+                if (low) return pts.ToArray();
             }
-            return pts.ToArray();
+            walled = true;
+            return null;
         }
 
         static bool Drain(List<float> pts, CaveGraph g, CaveNode n, ref float surface)
