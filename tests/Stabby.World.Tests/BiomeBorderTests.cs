@@ -135,4 +135,10 @@ public class BiomeBorderTests
         Assert.Equal(w.Variant, loaded.Variant);
         Assert.Equal(w.Zones, loaded.Zones);
     }
+
+    [Fact]
+    public void VariantZonesLookDistinct()
+    {
+        Assert.Empty(WorldChecks.CheckZoneLooks(TestWorlds.Biomes, TestWorlds.Objects, TestWorlds.Surface));
+    }
 }

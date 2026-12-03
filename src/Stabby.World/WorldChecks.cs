@@ -276,6 +276,60 @@ namespace Stabby.World
             }
         }
 
+        public const float ZoneToneStep = 18f, ZoneCoverRatio = 1.5f, ZoneCoverFloor = 0.02f;
+
+        public static List<string> CheckZoneLooks(IReadOnlyList<BiomeDef> defs, ObjectLibrary objects, SurfaceDetail surface)
+        {
+            var e = new List<string>();
+            foreach (var d in defs)
+            {
+                if (d.Variants.Count < 2) continue;
+                int m = d.Variants.Count;
+                var zones = new string[m];
+                var cover = new float[m];
+                var tone = new uint[m];
+                var coat = new int[m];
+                var tree = new string[m];
+                var ground = new string[m];
+                for (int v = 0; v < m; v++)
+                {
+                    string z = zones[v] = d.Id + "/" + d.Variants[v].Id;
+                    var t = surface.ToneOf(z) ?? surface.ToneOf(d.Id);
+                    tone[v] = t == null ? 0u : t.Tone;
+                    coat[v] = surface.CoatOf(z);
+                    if (coat[v] < 0) coat[v] = surface.CoatOf(d.Id);
+                    float topTree = 0, topGround = 0;
+                    foreach (var o in objects.Objects)
+                    {
+                        if (o.Kind == "structure" || o.Parts.Count == 0) continue;
+                        var pl = o.Placement;
+                        float a = pl.SizeMinM, b = pl.SizeMaxM, reach = pl.PerHectare * pl.ScaleIn(z) * (a * a + a * b + b * b) / 3f / 10000f;
+                        if (reach <= 0) continue;
+                        var p = o.Parts[0];
+                        if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer)
+                        {
+                            float spread = ObjectPart.FormSpread[p.Form];
+                            reach *= spread * spread;
+                            cover[v] += reach;
+                            if (reach > topTree) { topTree = reach; tree[v] = o.Id; }
+                        }
+                        else if (pl.FootRiseM <= 0 && reach > topGround) { topGround = reach; ground[v] = o.Id; }
+                    }
+                }
+                for (int i = 0; i < m; i++)
+                    for (int j = i + 1; j < m; j++)
+                    {
+                        float dr = ((tone[i] >> 16) & 255) - (float)((tone[j] >> 16) & 255), dg = ((tone[i] >> 8) & 255) - (float)((tone[j] >> 8) & 255), db = (tone[i] & 255) - (float)(tone[j] & 255);
+                        float dist = (float)Math.Sqrt(dr * dr + dg * dg + db * db);
+                        if (dist < ZoneToneStep) e.Add($"{zones[i]} and {zones[j]} share a ground tone (distance {dist:F0})");
+                        float hi = Math.Max(cover[i], cover[j]) + ZoneCoverFloor, lo = Math.Min(cover[i], cover[j]) + ZoneCoverFloor;
+                        if (hi < ZoneCoverRatio * lo && tree[i] == tree[j] && ground[i] == ground[j] && coat[i] == coat[j])
+                            e.Add($"{zones[i]} and {zones[j]} share a stand (cover {cover[i]:F2} vs {cover[j]:F2}, lead tree {tree[i] ?? "none"}, ground {ground[i] ?? "none"})");
+                    }
+            }
+            return e;
+        }
+
         static void CheckRiverBed(GeneratedWorld w, RiverSegment s, List<string> e)
         {
             if (s.X.Count != s.Cells.Count || s.Y.Count != s.Cells.Count) { e.Add($"river {s.Id} has no centreline"); return; }
