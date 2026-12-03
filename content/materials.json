@@ -271,6 +271,11 @@
     { "id": "loam",             "name": "Loam",             "color": "#33271c" },
     { "id": "wet-loam",         "name": "Wet loam",         "color": "#1e1711" },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },
+    { "id": "petrified-bark",   "name": "Petrified bark",   "color": "#7a766f" },
+    { "id": "agate-rust",       "name": "Agate rust",       "color": "#8c3d25", "keepHue": true },
+    { "id": "agate-ochre",      "name": "Agate ochre",      "color": "#b98436", "keepHue": true },
+    { "id": "agate-violet",     "name": "Agate grey-violet", "color": "#6f6170", "keepHue": true },
+    { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true },
     { "id": "sun-mud",          "name": "Sun-dried mud",    "color": "#ad8862" },
     { "id": "mud-stain",        "name": "Mud stain",        "color": "#7a5f45" },
     { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" }
@@ -287,6 +292,7 @@
     "turf": ["roof-turf", "turf-sprout"],
     "ember": ["ember-glow", "ember-core"],
     "soil": ["loam", "wet-loam", "loam-grit"],
+    "petrified": ["petrified-bark", "agate-rust", "agate-ochre", "agate-violet", "agate-cream"],
     "adobe": ["sun-mud", "mud-stain", "mud-straw"]
   },
   "strata": [
