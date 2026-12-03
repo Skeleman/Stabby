@@ -6,7 +6,8 @@ namespace Stabby.World
     {
         public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11;
         const int GX = 0, GV = 1, GZ = 2;
-        const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5;
+        const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundRing = 6;
+        static readonly float[] RingR = { 1f, 0.78f, 0.56f, 0.42f, 0.3f }, RingY = { -1f, -0.45f, 1f, 0.35f, -1f }, RingLift = { 9, 11, 13, 8, 4 };
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
         static readonly float[] DomeLowR = { 1f, 0.8f }, DomeLowY = { -0.8f, 0.3f };
 
@@ -61,6 +62,7 @@ namespace Stabby.World
         {
             var rng = Rng.Stream(key, "round");
             if (shape == RoundTube) return TubeMesh(ref rng, tier, out idx, out lift);
+            if (shape == RoundRing) return RingMesh(ref rng, tier, out idx, out lift);
             int sides = shape == RoundDisc ? 32 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
             var dc = new float[sides];
             var ds = new float[sides];
@@ -242,6 +244,40 @@ namespace Stabby.World
                     int oa = rim + 2 * e * sides + i, ob = rim + 2 * e * sides + (i + 1) % sides, ia = oa + sides, ib = ob + sides;
                     if (e == 0) { id.Add(ia); id.Add(ob); id.Add(oa); id.Add(ia); id.Add(ib); id.Add(ob); }
                     else { id.Add(ia); id.Add(oa); id.Add(ob); id.Add(ia); id.Add(ob); id.Add(ib); }
+                }
+            idx = id.ToArray();
+            return w;
+        }
+
+        static float[] RingMesh(ref Rng rng, int tier, out int[] idx, out float[] lift)
+        {
+            int sides = tier < 1 ? 32 : 16, rings = RingR.Length;
+            var rn = RoundNoise(ref rng, sides, 0.8f, 1f);
+            var ch = RoundNoise(ref rng, sides, 0.45f, 1f);
+            var cr = RoundNoise(ref rng, sides, -0.07f, 0.07f);
+            float tx = rng.Range(-0.04f, 0.04f), tz = rng.Range(-0.04f, 0.04f), pc = rng.Range(-1f, 1f), ps = rng.Range(-1f, 1f);
+            var w = new float[3 * rings * sides];
+            lift = new float[rings * sides];
+            var id = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < sides; i++)
+            {
+                RoundDir(i, sides, out float c, out float s);
+                float lob = 0.8f + 0.2f * (c * pc + s * ps);
+                for (int j = 0; j < rings; j++)
+                {
+                    int v = j * sides + i;
+                    float inner = j >= 3 ? 1 : 0, rr = (RingR[j] + (j == 2 ? cr[i] : 0)) * rn[i];
+                    float h = j == 0 || j == 4 ? 0 : j == 1 ? 0.5f + 0.5f * ch[i] : ch[i] * lob;
+                    w[3 * v] = rr * c + inner * tx; w[3 * v + 1] = -1 + (RingY[j] + 1) * h; w[3 * v + 2] = rr * s + inner * tz;
+                    lift[v] = RingLift[j];
+                }
+            }
+            for (int j = 0; j + 1 < rings; j++)
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = j * sides + i, b = j * sides + (i + 1) % sides, c = b + sides, d = a + sides;
+                    id.Add(a); id.Add(c); id.Add(b);
+                    id.Add(a); id.Add(d); id.Add(c);
                 }
             idx = id.ToArray();
             return w;
