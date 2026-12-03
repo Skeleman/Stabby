@@ -78,6 +78,17 @@ namespace Stabby.World
     public sealed class ObjectPlacement
     {
         public List<string> Biomes = new List<string>();
+
+        public float ScaleIn(string zone)
+        {
+            string biome = Stabby.World.Biomes.BiomeOf(zone);
+            if (Biomes.Count > 0 && !Biomes.Contains(biome)) return 0f;
+            float scale = 1f;
+            foreach (var bd in BiomeDensity) if (bd.Biome == biome) scale = bd.Scale;
+            if (scale <= 0f || biome.Length == zone.Length) return scale;
+            foreach (var bd in BiomeDensity) if (bd.Biome == zone) scale = bd.Scale;
+            return scale;
+        }
         public float PerHectare;
         public float SlopeMin, SlopeMax = 10f;
         public float HardnessMin, HardnessMax = 1f;
@@ -248,6 +259,7 @@ namespace Stabby.World
         public static readonly string[] Verbs = { "take", "cut" };
         public const string Interactive = "interactive", Structure = "structure";
         public const int MaxDefs = 256;
+        public const float MaxDensityScale = 4f;
 
         public bool IsInteractive(int def) => Objects[def].Kind == Interactive;
 
@@ -377,9 +389,10 @@ namespace Stabby.World
                 if (pl.Liquid != null && !ObjectField.Pooled(pl.Discovery)) errors.Add(d.Id + ": liquid belongs only to spring, geyser and mud-pot discoveries");
                 foreach (var bd in pl.BiomeDensity)
                 {
-                    if (bd.Scale < 0 || bd.Scale > 1) errors.Add(d.Id + ": biomeDensity scale must be 0-1");
-                    if (pl.Biomes.Count > 0 && !pl.Biomes.Contains(bd.Biome ?? "")) errors.Add(d.Id + ": biomeDensity " + bd.Biome + " is not in its biomes");
-                    if (biomeIds != null && !Contains(biomeIds, bd.Biome ?? "")) errors.Add(d.Id + ": unknown biome " + bd.Biome);
+                    string bb = Biomes.BiomeOf(bd.Biome ?? "");
+                    if (bd.Scale < 0 || bd.Scale > MaxDensityScale) errors.Add(d.Id + ": biomeDensity scale must be 0-" + MaxDensityScale);
+                    if (pl.Biomes.Count > 0 && !pl.Biomes.Contains(bb)) errors.Add(d.Id + ": biomeDensity " + bd.Biome + " is not in its biomes");
+                    if (biomeIds != null && !Contains(biomeIds, bb)) errors.Add(d.Id + ": unknown biome " + bd.Biome);
                 }
                 if (biomeIds != null)
                     foreach (var b in pl.Biomes)

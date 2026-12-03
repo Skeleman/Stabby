@@ -315,8 +315,8 @@
                   "required": ["biome", "scale"],
                   "additionalProperties": false,
                   "properties": {
-                    "biome": { "type": "string" },
-                    "scale": { "type": "number", "minimum": 0, "maximum": 1 }
+                    "biome": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" },
+                    "scale": { "type": "number", "minimum": 0, "maximum": 4 }
                   }
                 }
               }

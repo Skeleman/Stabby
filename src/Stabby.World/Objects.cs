@@ -155,7 +155,8 @@ namespace Stabby.World
         readonly ObjectInstance[] caveLit;
         readonly Dictionary<int, List<int>> caveLitCells;
         readonly float caveLitReach;
-        readonly float[][] density;
+        readonly float[][] density, zoneDensity;
+        readonly float[] peak;
         readonly float[] footprint, spawnReach;
         readonly bool[] fine;
         readonly float fineReach;
@@ -212,6 +213,9 @@ namespace Stabby.World
             seats = new float[defs][];
             rooted = new bool[defs];
             density = new float[defs][];
+            zoneDensity = new float[defs][];
+            peak = new float[defs];
+            var zones = w.Zones;
             footprint = new float[defs];
             spawnReach = new float[defs];
             fine = new bool[defs];
@@ -228,6 +232,14 @@ namespace Stabby.World
                     float scale = 1f;
                     foreach (var bd in def.Placement.BiomeDensity) if (bd.Biome == w.BiomeIds[b]) scale = bd.Scale;
                     density[d][b] = ok ? scale : 0f;
+                }
+                zoneDensity[d] = new float[zones.Length];
+                peak[d] = 1f;
+                for (int z = 0; z < zones.Length; z++)
+                {
+                    float scale = def.Placement.ScaleIn(zones[z]);
+                    zoneDensity[d][z] = scale;
+                    peak[d] = Math.Max(peak[d], scale);
                 }
                 footprint[d] = def.FootprintRadius();
                 var kind = lib.KindOf(def);
@@ -493,7 +505,7 @@ namespace Stabby.World
                 bool foot = pl.FootRiseM > 0, built = seats[d] != null;
                 var rng = new Rng(Rng.Mix((boulders != null ? boulderStream : built ? structureStream : foot ? footStream : stream) ^ chunkKey ^ key[d]));
                 var thin = new Rng(Rng.Mix((boulders != null ? boulderThinStream : built ? structureThinStream : thinStream) ^ chunkKey ^ key[d]));
-                float expected = pl.PerHectare * sx * sz / 10000f / pl.ClusterCount;
+                float expected = pl.PerHectare * peak[d] * sx * sz / 10000f / pl.ClusterCount;
                 int clusters = (int)expected + (rng.NextFloat() < expected - (int)expected ? 1 : 0);
                 for (int k = 0; k < clusters; k++)
                 {
@@ -516,7 +528,8 @@ namespace Stabby.World
                             grade = 0.7f + 0.6f * along;
                         }
                         if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
-                        if (Density(d, px, pz) < 1f && thin.NextFloat() >= Density(d, px, pz)) continue;
+                        float keep = Density(d, px, pz) / peak[d];
+                        if (keep < 1f && thin.NextFloat() >= keep) continue;
                         if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
                         if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
                         float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
@@ -676,8 +689,8 @@ namespace Stabby.World
         float Density(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return 0f;
-            int b = BiomeBorder.At(w, x, z);
-            return b >= 0 ? density[d][b] : 0f;
+            int b = BiomeBorder.Zone(w, x, z);
+            return b >= 0 ? zoneDensity[d][b] : 0f;
         }
 
         public bool Foot(ObjectPlacement pl, float x, float z)
@@ -734,8 +747,8 @@ namespace Stabby.World
         bool Open(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
-            int b = BiomeBorder.At(w, x, z);
-            return b >= 0 && density[d][b] > 0;
+            int b = BiomeBorder.Zone(w, x, z);
+            return b >= 0 && zoneDensity[d][b] > 0;
         }
 
         bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
@@ -954,18 +967,45 @@ namespace Stabby.World
             return sides;
         }
 
-        public string ContactFault(ObjectInstance o, List<ObjectColumn> scratch)
+        public string ContactFault(ObjectInstance o, List<ObjectColumn> scratch) => ContactFault(lib, shapes, o, scratch);
+
+        public static string ContactFault(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, List<ObjectColumn> scratch)
         {
             var def = lib.Objects[o.Def];
             int needs = StampNeeds(lib, o);
             for (int pi = 0; pi < def.Parts.Count; pi++)
             {
                 scratch.Clear();
-                PartContactsOf(o, pi, scratch);
+                AddPart(lib, shapes, o, pi, scratch, true);
                 int sides = 0;
                 foreach (var c in scratch) sides |= StampSides(lib, o, c);
                 if ((needs & ~sides & StampFloor) != 0) return $" part {def.Parts[pi].Id} leaves no contact stamp";
+                string bare = GroundFault(lib, shapes, o, pi, scratch);
+                if (bare != null) return bare;
                 if ((needs & ~sides & StampCeiling) != 0) return $" part {def.Parts[pi].Id} leaves no ceiling contact stamp";
+            }
+            return null;
+        }
+
+        static string GroundFault(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, int pi, List<ObjectColumn> scratch)
+        {
+            var grounds = shapes.Grounds[o.Def][pi];
+            if (grounds == null || (StampNeeds(lib, o) & StampFloor) == 0) return null;
+            var p = lib.Objects[o.Def].Parts[pi];
+            float foot = StampFoot(lib, o);
+            foreach (var g in grounds[o.Variant])
+            {
+                Rotate(o, (p.OffsetX + g.X * p.ScaleX) * o.Size, 0, (p.OffsetZ + g.Z * p.ScaleZ) * o.Size, out float gx, out _, out float gz);
+                gx += o.X;
+                gz += o.Z;
+                bool hit = false;
+                foreach (var c in scratch)
+                {
+                    if ((StampSides(lib, o, c) & StampFloor) == 0) continue;
+                    float dx = c.X - gx, dz = c.Z - gz, reach = Math.Max(c.R, foot) + 0.01f;
+                    if (dx * dx + dz * dz <= reach * reach) { hit = true; break; }
+                }
+                if (!hit) return $" part {p.Id} ground piece at {gx:F1},{gz:F1} has no contact stamp";
             }
             return null;
         }
@@ -1077,13 +1117,13 @@ namespace Stabby.World
     public sealed class PartShapes
     {
         public float[][][] Heights;
-        public ObjectColumn[][][][] Columns, Contacts, Lush;
+        public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
 
         public static PartShapes Of(ObjectLibrary lib)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
+            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
@@ -1091,6 +1131,7 @@ namespace Stabby.World
                 s.Columns[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Contacts[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lush[d] = new ObjectColumn[def.Parts.Count][][];
+                s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
                 for (int p = 0; p < def.Parts.Count; p++)
                 {
@@ -1101,6 +1142,7 @@ namespace Stabby.World
                     {
                         s.Columns[d][p] = new ObjectColumn[def.Variants][];
                         s.Contacts[d][p] = new ObjectColumn[def.Variants][];
+                        s.Grounds[d][p] = new ObjectColumn[def.Variants][];
                     }
                     for (int v = 0; v < def.Variants; v++)
                     {
@@ -1110,6 +1152,9 @@ namespace Stabby.World
                         var l = Structures.Layout(shape, k);
                         s.Columns[d][p][v] = l.Columns.ToArray();
                         s.Contacts[d][p][v] = l.Contacts.ToArray();
+                        var grounds = new List<ObjectColumn>();
+                        Structures.GroundPoints(shape, l, grounds);
+                        s.Grounds[d][p][v] = grounds.ToArray();
                         if (l.Lights.Count > 0)
                         {
                             if (s.Lights[d][p] == null) s.Lights[d][p] = new StructureLight[def.Variants][];
