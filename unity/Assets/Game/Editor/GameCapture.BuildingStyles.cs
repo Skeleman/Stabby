@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float StylesHour = 15f, StylesNearM = 15f, StylesNearUp = 3f, StylesNearSide = 0.35f, StylesMidM = 60f, StylesMidUp = 26f;
+        const float StylesHour = 15f, StylesNearM = 15f, StylesNearUp = 3f, StylesNearSide = 0.35f, StylesMidM = 40f, StylesMidUp = 14f;
 
         static System.Collections.IEnumerator BuildingStylesTour(Camera cam, string dir)
         {
@@ -41,30 +41,28 @@ namespace Stabby.Game.Editor
             var civic = plans.Result.Where(p => p.Members.Count(m => m.Def == tb) >= 2).OrderByDescending(p => p.Members.Count(m => m.Def == tb)).ThenBy(Dist).FirstOrDefault();
             if (civic == null) { GameStatus.Lines["~buildingstyles"] = GameStatus.Failure = "buildingstyles: no town with role buildings"; yield break; }
             var focus = civic.Members.Where(m => m.Def == tb).OrderBy(m => m.Variant / Structures.Styles == Structures.Smithy ? 0 : 1).First();
-            cam.fieldOfView = 60f;
-            for (var w = ShowHour(StylesHour); w.MoveNext();) yield return null;
             var centre = new Vector3(focus.X, ground.HeightAt(focus.X, focus.Z), focus.Z);
             var front = new Vector3(2f * (focus.Qx * focus.Qz + focus.Qw * focus.Qy), 0, 1f - 2f * (focus.Qx * focus.Qx + focus.Qy * focus.Qy)).normalized;
             var side = new Vector3(-front.z, 0, front.x);
             var eye = centre + (front + side * StylesNearSide).normalized * StylesNearM;
             eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), centre.y) + StylesNearUp;
-            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2.5f - eye));
-            for (var w = Settle(180); w.MoveNext();) yield return null;
-            Shot(cam, null, "warmup");
-            var sky = DayNightSystem.Shown;
+            var poses = new System.Collections.Generic.List<string> { PoseLine("building-styles-close", eye, Quaternion.LookRotation(centre + Vector3.up * 2.5f - eye)) };
             var roles = string.Join(",", civic.Members.Where(m => m.Def == tb).Select(m => $"{m.Variant / Structures.Styles}/{m.Variant % Structures.Styles}"));
-            GameStatus.Lines["~buildingstyles"] = $"buildingstyles: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\nclose: town {civic.X:F0},{civic.Z:F0} style {StyleOf(civic)} role/style {roles}, focus variant {focus.Variant}, pinned hour {sky.Hour:F2}";
-            Shot(cam, dir, "building-styles-close");
-            var regional = plans.Result.Where(p => StyleOf(p) == Structures.StyleAlpine || StyleOf(p) == Structures.StyleAdobe).OrderBy(Dist).FirstOrDefault();
-            if (regional == null) { GameStatus.Lines["~buildingstyles mid"] = GameStatus.Failure = "buildingstyles: no alpine or adobe town"; yield break; }
-            var mid = new Vector3(regional.X, ground.HeightAt(regional.X, regional.Z), regional.Z);
-            var u = new Vector3(regional.Ux, 0, regional.Uz).normalized;
-            var at = mid - u * StylesMidM + new Vector3(-u.z, 0, u.x) * 12f;
-            at.y = Mathf.Max(ground.HeightAt(at.x, at.z), mid.y) + StylesMidUp;
-            cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(mid + Vector3.up * 2f - at));
-            for (var w = Settle(180); w.MoveNext();) yield return null;
-            GameStatus.Lines["~buildingstyles mid"] = $"mid: town {regional.X:F0},{regional.Z:F0} style {StyleOf(regional)}, {regional.Members.Count} sites, {regional.Members.Count(m => m.Def == tb)} role buildings";
-            Shot(cam, dir, "building-styles-mid");
+            GameStatus.Lines["~buildingstyles"] = $"buildingstyles: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\nclose: town {civic.X:F0},{civic.Z:F0} style {StyleOf(civic)} role/style {roles}, focus variant {focus.Variant}";
+            foreach (var (style, name) in new[] { (Structures.StyleAdobe, "adobe"), (Structures.StyleAlpine, "alpine"), (Structures.StyleStilt, "stilt"), (Structures.StyleTemperate, "temperate") })
+            {
+                var town = plans.Result.Where(p => StyleOf(p) == style).OrderByDescending(p => p.Members.Count).ThenBy(Dist).FirstOrDefault();
+                if (town == null) continue;
+                var mid = new Vector3(town.X, ground.HeightAt(town.X, town.Z), town.Z);
+                var u = new Vector3(town.Ux, 0, town.Uz).normalized;
+                var at = mid - u * StylesMidM + new Vector3(-u.z, 0, u.x) * 12f;
+                at.y = Mathf.Max(ground.HeightAt(at.x, at.z), mid.y) + StylesMidUp;
+                poses.Add(PoseLine("building-styles-" + name, at, Quaternion.LookRotation(mid + Vector3.up * 2f - at)));
+                GameStatus.Lines["~buildingstyles " + name] = $"{name}: town {town.X:F0},{town.Z:F0}, {town.Members.Count} sites, {town.Members.Count(m => m.Def == tb)} role buildings";
+            }
+            string path = System.IO.Path.Combine(dir, "building-poses.txt");
+            System.IO.File.WriteAllLines(path, poses);
+            for (var w = PoseReplay(cam, dir, path, StylesHour); w.MoveNext();) yield return null;
         }
     }
 }
