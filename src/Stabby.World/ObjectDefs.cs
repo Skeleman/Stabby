@@ -221,6 +221,14 @@ namespace Stabby.World
         public List<TownDef> Towns = new List<TownDef>();
         public RoadDef Roads = new RoadDef();
 
+        public ObjectLibrary ScaleDensity(float k)
+        {
+            if (k != 1f)
+                foreach (var d in Objects)
+                    if (d.Placement.EditMinSizeM <= 0 && d.Kind != Structure) d.Placement.PerHectare *= k;
+            return this;
+        }
+
         public ObjectKind KindOf(ObjectDef d)
         {
             foreach (var k in Kinds) if (k.Id == d.Kind) return k;
