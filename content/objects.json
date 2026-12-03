@@ -323,7 +323,7 @@
     {
       "id": "campsite", "name": "Campsite", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "camp", "shape": "campsite" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "discovery": "camp", "spacingM": 750, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "discovery": "camp", "spacingM": 750, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002, "stampFoot": 0 }
     },
     {
       "id": "hermit-hut", "name": "Hermit hut", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
