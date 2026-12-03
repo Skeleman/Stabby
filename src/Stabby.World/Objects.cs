@@ -155,7 +155,8 @@ namespace Stabby.World
         readonly ObjectInstance[] caveLit;
         readonly Dictionary<int, List<int>> caveLitCells;
         readonly float caveLitReach;
-        readonly float[][] density;
+        readonly float[][] density, zoneDensity;
+        readonly float[] peak;
         readonly float[] footprint, spawnReach;
         readonly bool[] fine;
         readonly float fineReach;
@@ -212,6 +213,9 @@ namespace Stabby.World
             seats = new float[defs][];
             rooted = new bool[defs];
             density = new float[defs][];
+            zoneDensity = new float[defs][];
+            peak = new float[defs];
+            var zones = w.Zones;
             footprint = new float[defs];
             spawnReach = new float[defs];
             fine = new bool[defs];
@@ -228,6 +232,14 @@ namespace Stabby.World
                     float scale = 1f;
                     foreach (var bd in def.Placement.BiomeDensity) if (bd.Biome == w.BiomeIds[b]) scale = bd.Scale;
                     density[d][b] = ok ? scale : 0f;
+                }
+                zoneDensity[d] = new float[zones.Length];
+                peak[d] = 1f;
+                for (int z = 0; z < zones.Length; z++)
+                {
+                    float scale = def.Placement.ScaleIn(zones[z]);
+                    zoneDensity[d][z] = scale;
+                    peak[d] = Math.Max(peak[d], scale);
                 }
                 footprint[d] = def.FootprintRadius();
                 var kind = lib.KindOf(def);
@@ -493,7 +505,7 @@ namespace Stabby.World
                 bool foot = pl.FootRiseM > 0, built = seats[d] != null;
                 var rng = new Rng(Rng.Mix((boulders != null ? boulderStream : built ? structureStream : foot ? footStream : stream) ^ chunkKey ^ key[d]));
                 var thin = new Rng(Rng.Mix((boulders != null ? boulderThinStream : built ? structureThinStream : thinStream) ^ chunkKey ^ key[d]));
-                float expected = pl.PerHectare * sx * sz / 10000f / pl.ClusterCount;
+                float expected = pl.PerHectare * peak[d] * sx * sz / 10000f / pl.ClusterCount;
                 int clusters = (int)expected + (rng.NextFloat() < expected - (int)expected ? 1 : 0);
                 for (int k = 0; k < clusters; k++)
                 {
@@ -516,7 +528,8 @@ namespace Stabby.World
                             grade = 0.7f + 0.6f * along;
                         }
                         if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
-                        if (Density(d, px, pz) < 1f && thin.NextFloat() >= Density(d, px, pz)) continue;
+                        float keep = Density(d, px, pz) / peak[d];
+                        if (keep < 1f && thin.NextFloat() >= keep) continue;
                         if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
                         if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
                         float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
@@ -676,8 +689,8 @@ namespace Stabby.World
         float Density(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return 0f;
-            int b = BiomeBorder.At(w, x, z);
-            return b >= 0 ? density[d][b] : 0f;
+            int b = BiomeBorder.Zone(w, x, z);
+            return b >= 0 ? zoneDensity[d][b] : 0f;
         }
 
         public bool Foot(ObjectPlacement pl, float x, float z)
@@ -734,8 +747,8 @@ namespace Stabby.World
         bool Open(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
-            int b = BiomeBorder.At(w, x, z);
-            return b >= 0 && density[d][b] > 0;
+            int b = BiomeBorder.Zone(w, x, z);
+            return b >= 0 && zoneDensity[d][b] > 0;
         }
 
         bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool site = false, bool built = false, int variant = 0, bool shared = false)

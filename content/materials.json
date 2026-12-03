@@ -122,7 +122,14 @@
       { "biome": "cold-desert",      "tone": "#9c968a", "mottle": 0.35 },
       { "biome": "alpine",           "tone": "#a39a6a", "mottle": 0.3 },
       { "biome": "wetland",          "tone": "#7a6a3c", "mottle": 0.45 },
-      { "biome": "mangrove",         "tone": "#6a6150", "mottle": 0.5 }
+      { "biome": "mangrove",         "tone": "#6a6150", "mottle": 0.5 },
+      { "biome": "boreal/bog",              "tone": "#6e6a40", "mottle": 0.55 },
+      { "biome": "temperate-forest/meadow", "tone": "#7d7a44", "mottle": 0.35 },
+      { "biome": "desert/reg",              "tone": "#c4ae88", "mottle": 0.4 },
+      { "biome": "desert/hamada",           "tone": "#ad8f68", "mottle": 0.4 },
+      { "biome": "savanna/open",            "tone": "#ad864e", "mottle": 0.3 },
+      { "biome": "alpine/heath",            "tone": "#7c7650", "mottle": 0.4 },
+      { "biome": "alpine/scree",            "tone": "#9a958a", "mottle": 0.3 }
     ],
     "rock": {
       "grainAmp": 0.18,
@@ -133,12 +140,12 @@
     },
     "coats": {
       "grass": {
-        "biomes": ["boreal", "steppe", "temperate-forest", "temperate-rain", "savanna", "tropical-forest", "wetland", "mangrove"],
+        "biomes": ["boreal", "steppe", "temperate-forest", "temperate-rain", "savanna", "tropical-forest", "wetland", "mangrove", "alpine/heath"],
         "bumpAmp": 0.06,
         "featureAmp": 0.12, "featureWavelengthM": 0.8, "parallax": 0
       },
       "soil": {
-        "biomes": ["shrubland", "alpine"],
+        "biomes": ["shrubland", "alpine", "desert/reg", "desert/hamada"],
         "bumpAmp": 0.35, "grainAmp": 0.15,
         "featureAmp": 0.6, "featureWavelengthM": 0.22, "parallax": 1, "albedoVar": 0.1, "roughness": 0.9
       },

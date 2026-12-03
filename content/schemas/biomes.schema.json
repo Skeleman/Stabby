@@ -25,7 +25,25 @@
           "heightMaxM": { "type": "number" },
           "waterWithinM": { "type": "number", "exclusiveMinimum": 0 },
           "waterRiseM": { "type": "number", "exclusiveMinimum": 0 },
-          "coastWithinM": { "type": "number", "exclusiveMinimum": 0 }
+          "coastWithinM": { "type": "number", "exclusiveMinimum": 0 },
+          "variants": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": ["id", "name"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                "name": { "type": "string" },
+                "weight": { "type": "number" },
+                "wet": { "type": "number" },
+                "slope": { "type": "number" },
+                "high": { "type": "number" }
+              }
+            }
+          }
         }
       }
     }

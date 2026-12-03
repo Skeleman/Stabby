@@ -242,6 +242,38 @@ namespace Stabby.World
             CheckTint(w, e);
             CheckLakeCover(w, e);
             CheckCoatContrast(w, w.Biomes, e);
+            CheckVariants(w, e);
+        }
+
+        public const float VariantAreaM2 = 4e6f, VariantShareMax = 0.8f;
+
+        static void CheckVariants(GeneratedWorld w, List<string> e)
+        {
+            if (w.Biome == null || w.Variant == null || w.BiomeIds == null) return;
+            var zones = w.Zones;
+            int nb = w.BiomeIds.Length, M = Biomes.MaxVariants;
+            var count = new int[nb * M];
+            for (int i = 0; i < w.Biome.Length; i++)
+            {
+                int b = w.Biome[i], v = w.Variant[i];
+                if (b < 0)
+                {
+                    if (v != 0) { e.Add($"cell {i} has variant {v} but no biome"); return; }
+                    continue;
+                }
+                if (v >= M || (v > 0 && zones[b * M + v] == w.BiomeIds[b])) { e.Add($"cell {i} has unknown variant {v} of {w.BiomeIds[b]}"); return; }
+                count[b * M + v]++;
+            }
+            float cell = w.Config.CellMeters * w.Config.CellMeters;
+            for (int b = 0; b < nb; b++)
+            {
+                if (zones[b * M + 1] == w.BiomeIds[b]) continue;
+                int total = 0, top = 0, shown = 0;
+                for (int v = 0; v < M; v++) { int c = count[b * M + v]; total += c; top = Math.Max(top, c); if (c > 0) shown++; }
+                if (total * cell < VariantAreaM2) continue;
+                if (shown < 2) e.Add($"{w.BiomeIds[b]} shows {shown} variant over {total} cells");
+                else if (top > VariantShareMax * total) e.Add($"{w.BiomeIds[b]} has one variant on {100f * top / total:F0}% of {total} cells");
+            }
         }
 
         static void CheckRiverBed(GeneratedWorld w, RiverSegment s, List<string> e)
@@ -2079,14 +2111,15 @@ namespace Stabby.World
             if (w.Biome == null || w.BiomeIds == null) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var table = Relief.KindTable(w.BiomeIds);
+            var table = Relief.KindTable(w.Zones);
             var adj = new bool[Relief.Kinds * Relief.Kinds];
+            int Z(int i) => w.Biome[i] < 0 ? -1 : BiomeBorder.ZoneAt(w, i);
             for (int y = 0; y < n - 1; y++)
                 for (int x = 0; x < n - 1; x++)
                 {
-                    int b = w.Biome[y * n + x];
+                    int b = Z(y * n + x);
                     if (b < 0) continue;
-                    int r = w.Biome[y * n + x + 1], d = w.Biome[(y + 1) * n + x];
+                    int r = Z(y * n + x + 1), d = Z((y + 1) * n + x);
                     if (r >= 0 && table[r] != table[b]) { adj[table[b] * Relief.Kinds + table[r]] = true; adj[table[r] * Relief.Kinds + table[b]] = true; }
                     if (d >= 0 && table[d] != table[b]) { adj[table[b] * Relief.Kinds + table[d]] = true; adj[table[d] * Relief.Kinds + table[b]] = true; }
                 }
@@ -2099,14 +2132,14 @@ namespace Stabby.World
             for (int y = reach; y < n - reach; y += stride)
                 for (int x = reach; x < n - reach; x += stride)
                 {
-                    int i = y * n + x, b = w.Biome[i];
+                    int i = y * n + x, b = Z(i);
                     if (b < 0 || detail.Amplitude(i) < 1f) continue;
                     int k = table[b];
                     bool core = true;
                     for (int dy = -reach; dy <= reach && core; dy += reach)
                         for (int dx = -reach; dx <= reach && core; dx += reach)
                         {
-                            int o = w.Biome[(y + dy) * n + x + dx];
+                            int o = Z((y + dy) * n + x + dx);
                             core = o >= 0 && table[o] == k && detail.Amplitude((y + dy) * n + x + dx) > 0;
                         }
                     if (!core) continue;

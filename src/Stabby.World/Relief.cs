@@ -9,10 +9,11 @@ namespace Stabby.World
         public static readonly string[][] Families =
         {
             new[] { "steppe", "savanna" },
-            new[] { "tundra", "boreal", "wetland" },
-            new[] { "alpine" },
+            new[] { "tundra", "boreal", "wetland", "alpine/heath" },
+            new[] { "alpine", "desert/hamada" },
             new[] { "shrubland", "cold-desert" },
             new[] { "desert", "mangrove" },
+            new[] { "desert/reg", "savanna/open" },
         };
         public static readonly float[] AmpScale = { 0.55f, 0.6f, 1f, 1f, 0.35f, 1f };
         public const float BlendM = 200f, ReachFrac = 0.75f;
@@ -22,10 +23,12 @@ namespace Stabby.World
         public const float TerraceM = 5f, TerraceWarpM = 45f, TerraceRiser = 0.6f, TerraceFrac = 0.5f;
         const uint SaltSwell = 0x51E11u, SaltHummock = 0x4B33Du, SaltRugged = 0x2C6A7u, SaltTerrace = 0x7E44Bu;
 
-        public static int KindOf(string biome)
+        public static int KindOf(string zone)
         {
             for (int k = 0; k < Families.Length; k++)
-                if (Array.IndexOf(Families[k], biome) >= 0) return k;
+                if (Array.IndexOf(Families[k], zone) >= 0) return k;
+            string biome = Biomes.BiomeOf(zone);
+            if (biome != zone) return KindOf(biome);
             return Plain;
         }
 
@@ -41,14 +44,13 @@ namespace Stabby.World
             int n = w.Config.Size, nn = n * n;
             scale = null;
             if (w.Biome == null || w.BiomeIds == null) return Array.Empty<uint>();
-            var table = KindTable(w.BiomeIds);
+            var table = KindTable(w.Zones);
             const int Ch = 6;
             var sum = new float[nn * Ch];
             for (int i = 0; i < nn; i++)
             {
-                int b = w.Biome[i];
-                if (b < 0) continue;
-                int k = table[b];
+                if (w.Biome[i] < 0) continue;
+                int k = table[BiomeBorder.ZoneAt(w, i)];
                 if (k < Terrace + 1) sum[i * Ch + k] = 1;
                 sum[i * Ch + 4] = AmpScale[k];
                 sum[i * Ch + 5] = 1;

@@ -14,7 +14,7 @@
       "required": ["biomes", "bumpAmp", "featureAmp", "featureWavelengthM", "parallax"],
       "additionalProperties": false,
       "properties": {
-        "biomes": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z-]*$" }, "uniqueItems": true },
+        "biomes": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" }, "uniqueItems": true },
         "bumpAmp": { "$ref": "#/$defs/amp" },
         "grainAmp": { "$ref": "#/$defs/amp" },
         "featureAmp": { "$ref": "#/$defs/amp" },
@@ -177,7 +177,7 @@
             "required": ["biome", "tone", "mottle"],
             "additionalProperties": false,
             "properties": {
-              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" },
               "tone": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
               "mottle": { "$ref": "#/$defs/amp" }
             }
