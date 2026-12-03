@@ -25,6 +25,7 @@ namespace Stabby.Game.Editor
             }
             if (field == null) { GameStatus.Lines["~burntcamp"] = GameStatus.Failure = "burntcamp: no object field"; yield break; }
             int def = field.Library.Objects.FindIndex(o => o.Id == "burnt-camp");
+            GameStatus.Lines["~burntcamp"] = "burntcamp: placing discoveries";
             var job = System.Threading.Tasks.Task.Run(() => field.Discoveries());
             while (!job.IsCompleted) yield return null;
             if (job.IsFaulted) { GameStatus.Lines["~burntcamp"] = GameStatus.Failure = "burntcamp: " + job.Exception; yield break; }
@@ -33,6 +34,7 @@ namespace Stabby.Game.Editor
             var s = all.OrderBy(o => new Vector2(o.X - home.x, o.Z - home.z).sqrMagnitude).First();
             float baseY = ground.HeightAt(s.X, s.Z);
             var centre = new Vector3(s.X, baseY, s.Z);
+            GameStatus.Lines["~burntcamp"] = $"burntcamp: {all.Length} placed, settling at {s.X:F0},{s.Z:F0}";
             cam.fieldOfView = 60f;
             for (var w = ShowHour(BurntCampHour, BurntCampMoon); w.MoveNext();) yield return null;
             var sky = DayNightSystem.Shown;
@@ -46,7 +48,7 @@ namespace Stabby.Game.Editor
             for (var w = Settle(180); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
             sky = DayNightSystem.Shown;
-            GameStatus.Lines["~burntcamp"] = $"burntcamp: {all.Length} placed, shown {s.X:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, ground {baseY:F2} fit {field.BurntCampFit(s.X, s.Z):F2}, GV {WorldConfig.GeneratorVersion}, pinned hour {sky.Hour:F2}";
+            GameStatus.Lines["~burntcamp"] = $"burntcamp: {all.Length} placed, shown {s.X:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, ground {baseY:F2}, GV {WorldConfig.GeneratorVersion}, pinned hour {sky.Hour:F2}";
             Shot(cam, dir, "burntcamp-close");
             var mid = centre + (sun - side * BurntCampSide).normalized * BurntCampMidM;
             mid.y = Mathf.Max(ground.HeightAt(mid.x, mid.z), baseY) + BurntCampMidUp;

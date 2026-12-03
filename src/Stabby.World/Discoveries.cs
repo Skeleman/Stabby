@@ -14,9 +14,9 @@ namespace Stabby.World
         public const float VentSiteStepM = 30f;
         public const float VentFieldM = 120f, VentFieldRadiusM = 60f, VentGapM = 40f, SpringRiverM = 40f, SpringReliefM = 8f, VentReliefM = 6f, VentSteady = 0.15f;
         public const float DiscoveryInset = 0.2f, TownClearM = 400f, DiscoveryProbeM = 40f, HilltopRiseM = 1f, ClearingReliefM = 1.5f;
-        public const float DiscoveryGapM = 250f, CampReliefM = 3f, BurntWoodsMin = 0.08f, BurntWoodsMax = 0.55f, BurntRiverM = 60f, CampRiverM = 40f, ForestPerHectare = 30f, HermitWoods = 0.6f, RuinReliefM = 4f, FairyReliefM = 2f, FairyWoods = 0.35f, DenReliefM = 4f, DenProbeM = 6f, DenSeekM = 50f, DenRiverM = 40f, DenWoods = 0.25f;
+        public const float DiscoveryGapM = 250f, CampReliefM = 3f, BurntWoodsMin = 0.08f, BurntWoodsMax = 0.55f, BurntRiverM = 60f, BurntSeekM = 40f, CampRiverM = 40f, ForestPerHectare = 30f, HermitWoods = 0.6f, RuinReliefM = 4f, FairyReliefM = 2f, FairyWoods = 0.35f, DenReliefM = 4f, DenProbeM = 6f, DenSeekM = 50f, DenRiverM = 40f, DenWoods = 0.25f;
         public const float ShrineRoadMinM = 9f, ShrineRoadM = 30f, ShrineRoadAimM = 13f, ShrineProbeM = 12f, ShrineReliefM = 6f, ShrineSeatUp = 0.16f, ShrineSeatDown = 0.08f;
-        public const int DenSeekRings = 3, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
+        public const int BurntSeekSteps = 4, DenSeekRings = 3, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
         public const float ClimbStartM = 16f, ClimbEndM = 2f;
         readonly object discoveryLock = new object();
         ObjectInstance[] discoveries;
@@ -141,6 +141,7 @@ namespace Stabby.World
             if (pl.Discovery == Overlook && !SeekOverlook(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
             if (pl.Discovery == GreatMushroom && !SeekMound(ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == Lodestone && !SeekLodestone(ref px, ref pz, x0, z0, x1, z1)) return;
+            if (pl.Discovery == BurntCamp && !SeekBurnt(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == SunkenTemple && !SeekTemple(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
             if (Pooled(pl.Discovery)) FaceDownhill(px, pz, ref qa, ref qb);
             if (pl.Discovery == FallenTree) FaceDownhill(px, pz, ref qa, ref qb);
@@ -454,6 +455,20 @@ namespace Stabby.World
             float vx = (rx - x) / d, vz = (rz - z) / d;
             qa = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + vz)));
             qb = (vx < 0 ? -1 : 1) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - vz)));
+        }
+
+        bool SeekBurnt(int d, int variant, float size, ref float x, ref float z, float x0, float z0, float x1, float z1)
+        {
+            float best = float.MinValue, bx = x, bz = z;
+            for (int i = -BurntSeekSteps; i <= BurntSeekSteps; i++)
+                for (int j = -BurntSeekSteps; j <= BurntSeekSteps; j++)
+                {
+                    float px = Math.Min(x1, Math.Max(x0, x + i * BurntSeekM)), pz = Math.Min(z1, Math.Max(z0, z + j * BurntSeekM));
+                    float fit = Fitness(BurntCamp, px, pz);
+                    if (fit > best && Open(d, variant, size, px, pz)) { best = fit; bx = px; bz = pz; }
+                }
+            x = bx; z = bz;
+            return best > float.MinValue;
         }
 
         public float CampDraw(float x, float z) => ForestEdge(x, z) + Riverside(x, z);
