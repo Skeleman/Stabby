@@ -46,9 +46,15 @@ namespace Stabby.World
                 ulong dk = rng.NextU64(), rk = rng.NextU64();
                 float ez = rng.Range(0.8f, 1f);
                 int before = l.Pieces.Count;
-                Round(l, dk, f, hx, 0.1f, hz, 1.1f * rr, 0.01f, 1.1f * rr * ez, Soil, GV, RoundPit, 0, 1, Cos16(hd), Sin16(hd));
+                Round(l, dk, f, hx, 0.1f, hz, 2 * rr, 0.01f, 2 * rr * ez, Soil, GV, RoundPit, 0, 1, Cos16(hd), Sin16(hd));
                 Drape(l, before);
                 Round(l, rk, f, hx, -0.03f, hz, 2 * rr, rh, 2 * rr * ez, Soil, GV, RoundRing, 0, 1, Cos16(hd), Sin16(hd));
+                if (l.Pieces.Count == before + 2)
+                {
+                    var pit = l.Pieces[before];
+                    pit.Key = l.Pieces[before + 1].Key;
+                    l.Pieces[before] = pit;
+                }
                 Touch(l, f, x, 0, z, flush ? rr : 0.5f * ring);
                 if (rng.NextFloat() < 0.4f)
                 {

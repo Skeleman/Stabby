@@ -7,6 +7,7 @@ namespace Stabby.World
         public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12;
         const int GX = 0, GV = 1, GZ = 2;
         const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8, RoundRing = 9, RoundPit = 10;
+        const float PitInset = 0.05f;
         static readonly float[] RingR = { 1f, 0.78f, 0.56f, 0.42f, 0.3f }, RingY = { -1f, -0.45f, 1f, 0.35f, -1f }, RingLift = { 9, 11, 13, 8, 4 };
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
         static readonly float[] DomeLowR = { 1f, 0.8f }, DomeLowY = { -0.8f, 0.3f };
@@ -63,23 +64,24 @@ namespace Stabby.World
             var rng = Rng.Stream(key, "round");
             if (shape == RoundTube) return TubeMesh(ref rng, tier, out idx, out lift);
             if (shape == RoundRing) return RingMesh(ref rng, tier, out idx, out lift);
-            int sides = shape == RoundDisc || shape == RoundPit ? 32 : shape == RoundScorch ? 72 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
+            if (shape == RoundPit) return PitMesh(ref rng, tier, out idx, out lift);
+            int sides = shape == RoundDisc ? 32 : shape == RoundScorch ? 72 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
             var dc = new float[sides];
             var ds = new float[sides];
             for (int i = 0; i < sides; i++) RoundDir(i, sides, out dc[i], out ds[i]);
             if (shape == RoundDome) return DomeMesh(ref rng, sides, tier, dc, ds, out idx, out lift);
-            if (shape == RoundDisc || shape == RoundScorch || shape == RoundPit)
+            if (shape == RoundDisc || shape == RoundScorch)
             {
-                var r = RoundNoise(ref rng, sides, shape == RoundScorch ? 0.72f : shape == RoundPit ? 1f : 0.66f, 1f);
+                var r = RoundNoise(ref rng, sides, shape == RoundScorch ? 0.72f : 0.66f, 1f);
                 if (shape == RoundScorch) for (int i = 0; i < sides; i++) r[i] *= rng.Range(0.93f, 1.04f);
                 var u = new float[3 * (sides + 1)];
                 lift = new float[sides + 1];
                 idx = new int[3 * sides];
-                u[1] = 1; lift[0] = shape == RoundPit ? 2 : 4;
+                u[1] = 1; lift[0] = 4;
                 for (int i = 0; i < sides; i++)
                 {
                     u[3 + 3 * i] = r[i] * dc[i]; u[4 + 3 * i] = 1; u[5 + 3 * i] = r[i] * ds[i];
-                    lift[1 + i] = shape == RoundPit ? 2 : 7;
+                    lift[1 + i] = 7;
                     idx[3 * i] = 0; idx[3 * i + 1] = 1 + (i + 1) % sides; idx[3 * i + 2] = 1 + i;
                 }
                 return u;
@@ -280,18 +282,12 @@ namespace Stabby.World
             lift = new float[rings * sides];
             var id = new System.Collections.Generic.List<int>();
             for (int i = 0; i < sides; i++)
-            {
-                RoundDir(i, sides, out float c, out float s);
-                float lob = 0.8f + 0.2f * (c * pc + s * ps);
                 for (int j = 0; j < rings; j++)
                 {
                     int v = j * sides + i;
-                    float inner = j >= 3 ? 1 : 0, rr = (RingR[j] + (j == 2 ? cr[i] : 0)) * rn[i];
-                    float h = j == 0 || j == 4 ? 0 : j == 1 ? 0.5f + 0.5f * ch[i] : ch[i] * lob;
-                    w[3 * v] = rr * c + inner * tx; w[3 * v + 1] = -1 + (RingY[j] + 1) * h; w[3 * v + 2] = rr * s + inner * tz;
+                    RingVertex(j, i, sides, rn[i], ch[i], cr[i], tx, tz, pc, ps, out w[3 * v], out w[3 * v + 1], out w[3 * v + 2]);
                     lift[v] = RingLift[j];
                 }
-            }
             for (int j = 0; j + 1 < rings; j++)
                 for (int i = 0; i < sides; i++)
                 {
@@ -301,6 +297,35 @@ namespace Stabby.World
                 }
             idx = id.ToArray();
             return w;
+        }
+
+        static void RingVertex(int j, int i, int sides, float rn, float ch, float cr, float tx, float tz, float pc, float ps, out float x, out float y, out float z)
+        {
+            RoundDir(i, sides, out float c, out float s);
+            float lob = 0.8f + 0.2f * (c * pc + s * ps), inner = j >= 3 ? 1 : 0, rr = (RingR[j] + (j == 2 ? cr : 0)) * rn;
+            float h = j == 0 || j == 4 ? 0 : j == 1 ? 0.5f + 0.5f * ch : ch * lob;
+            x = rr * c + inner * tx; y = -1 + (RingY[j] + 1) * h; z = rr * s + inner * tz;
+        }
+
+        static float[] PitMesh(ref Rng rng, int tier, out int[] idx, out float[] lift)
+        {
+            int sides = tier < 1 ? 32 : 16;
+            var rn = RoundNoise(ref rng, sides, 0.8f, 1f);
+            var ch = RoundNoise(ref rng, sides, 0.45f, 1f);
+            var cr = RoundNoise(ref rng, sides, -0.07f, 0.07f);
+            float tx = rng.Range(-0.04f, 0.04f), tz = rng.Range(-0.04f, 0.04f), pc = rng.Range(-1f, 1f), ps = rng.Range(-1f, 1f);
+            var u = new float[3 * (sides + 1)];
+            lift = new float[sides + 1];
+            idx = new int[3 * sides];
+            u[1] = 1; lift[0] = 2;
+            for (int i = 0; i < sides; i++)
+            {
+                RingVertex(3, i, sides, rn[i], ch[i], cr[i], tx, tz, pc, ps, out float bx, out _, out float bz);
+                u[3 + 3 * i] = (1 - PitInset) * bx; u[4 + 3 * i] = -1; u[5 + 3 * i] = (1 - PitInset) * bz;
+                lift[1 + i] = 2;
+                idx[3 * i] = 0; idx[3 * i + 1] = 1 + (i + 1) % sides; idx[3 * i + 2] = 1 + i;
+            }
+            return u;
         }
 
         static float[] DomeMesh(ref Rng rng, int sides, int tier, float[] dc, float[] ds, out int[] idx, out float[] lift)
