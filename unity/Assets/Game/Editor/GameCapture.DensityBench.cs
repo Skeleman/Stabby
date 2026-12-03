@@ -13,8 +13,10 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const int DensityW = 1920, DensityH = 1080, DensityFrames = 120, DensityRounds = 3;
-        static readonly string[] DensityViews = { "forest", "settlement", "canyon", "nearcliff", "mixed", "far" };
-        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands";
+        static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far" };
+        static readonly string[] DensityNightViews = { "settlement", "town" };
+        const float DensityNightHour = 23f, DensityStreetEyeM = 2.2f;
+        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
         {
@@ -69,8 +71,12 @@ namespace Stabby.Game.Editor
                 bool aimed;
                 if (pinned)
                 {
-                    aimed = poses.TryGetValue(name, out var p) && p[0] > 0;
-                    if (aimed) cam.transform.SetPositionAndRotation(new Vector3(p[1], p[2], p[3]), new Quaternion(p[4], p[5], p[6], p[7]));
+                    if (poses.TryGetValue(name, out var p))
+                    {
+                        aimed = p[0] > 0;
+                        if (aimed) cam.transform.SetPositionAndRotation(new Vector3(p[1], p[2], p[3]), new Quaternion(p[4], p[5], p[6], p[7]));
+                    }
+                    else aimed = DensityAim(cam, name, ground, map, plans, ref baseEye, ref baseFwd, ref haveBase);
                 }
                 else aimed = DensityAim(cam, name, ground, map, plans, ref baseEye, ref baseFwd, ref haveBase);
                 var at = cam.transform;
@@ -150,6 +156,23 @@ namespace Stabby.Game.Editor
                 double managed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / mb;
                 double native = RecorderMb("Total Used Memory"), gfx = RecorderMb("Gfx Used Memory"), system = RecorderMb("System Used Memory");
                 double working = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / mb;
+                var night = Enumerable.Repeat("", 9).ToArray();
+                if (System.Array.IndexOf(DensityNightViews, name) >= 0)
+                {
+                    for (var w = ShowHour(DensityNightHour, SlotMoon); w.MoveNext();) yield return null;
+                    var presenter = view.GetExistingSystemManaged<LightPresenterSystem>();
+                    for (var w = Settle(90); w.MoveNext();) yield return null;
+                    for (int k = 0; k < 600 && presenter.Fading; k++) yield return null;
+                    Shot(cam, null, "warmup");
+                    Shot(cam, dir, $"density-{name}-night", 1280, 720);
+                    using var eq = view.EntityManager.CreateEntityQuery(typeof(LightEmitter));
+                    using var bq = view.EntityManager.CreateEntityQuery(typeof(LightBudgetState));
+                    var c = bq.CalculateEntityCount() == 1 ? bq.GetSingleton<LightBudgetState>().Counts : default;
+                    int emitters = eq.CalculateEntityCount(), real = presenter.Real, cores = presenter.Cores;
+                    double jobMs = TimeLights(view, 30), presentMs = TimePresenter(presenter, 30);
+                    night = new[] { emitters.ToString(), c.Shadowed.ToString(), c.Unshadowed.ToString(), c.Glow.ToString(), c.Emissive.ToString(), real.ToString(), cores.ToString(), jobMs.ToString("F3", inv), presentMs.ToString("F3", inv) };
+                    lines.Add($"density {name} x{density} night: emitters {emitters}, shadowed {c.Shadowed}, unshadowed {c.Unshadowed}, glow {c.Glow}, emissive {c.Emissive}, real {real}, cores {cores}, light jobs {jobMs:F3} ms, presenter {presentMs:F3} ms");
+                }
                 var e = at.eulerAngles;
                 rows.Add(string.Join(",", new[]
                 {
@@ -166,7 +189,7 @@ namespace Stabby.Game.Editor
                     egs.ChunkTotal.ToString(), (egs.BytesGPUMemoryUsed / mb).ToString("F1", inv), (egs.BytesGPUMemoryUploadedCurr / 1024.0).ToString("F1", inv), (egs.BytesGPUMemoryUploadedMax / 1024.0).ToString("F1", inv),
                     ObjectViewSystem.Recollects.ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
                     (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString()
-                }));
+                }.Concat(night)));
                 lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
@@ -203,6 +226,18 @@ namespace Stabby.Game.Editor
                         var eye = centre - u * (town.LaneM + TownEyeBack) + new Vector3(-u.z, 0, u.x) * 6f;
                         eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), centre.y) + TownEyeUp;
                         cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2f - eye));
+                    }
+                    break;
+                case "town":
+                    var dense = plans.IsFaulted ? null : plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(p => p.Town).FirstOrDefault();
+                    aimed = dense != null;
+                    if (aimed)
+                    {
+                        var tu = new Vector3(dense.Ux, 0, dense.Uz).normalized;
+                        var tc = new Vector3(dense.X, ground.HeightAt(dense.X, dense.Z), dense.Z);
+                        var te = tc + tu * (0.8f * dense.LaneM);
+                        te.y = ground.HeightAt(te.x, te.z) + DensityStreetEyeM;
+                        cam.transform.SetPositionAndRotation(te, Quaternion.LookRotation(tc + Vector3.up * DensityStreetEyeM - te));
                     }
                     break;
                 case "canyon":
@@ -260,6 +295,30 @@ namespace Stabby.Game.Editor
             w.EntityManager.CompleteAllTrackedJobs();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < n; i++) { h.Update(w.Unmanaged); w.EntityManager.CompleteAllTrackedJobs(); }
+            return sw.Elapsed.TotalMilliseconds / n;
+        }
+
+        static double TimeLights(Unity.Entities.World w, int n)
+        {
+            var h = w.GetExistingSystem(typeof(LightBudgetSystem));
+            if (h == Unity.Entities.SystemHandle.Null) return -1;
+            w.EntityManager.CompleteAllTrackedJobs();
+            w.Unmanaged.GetUnsafeSystemRef<LightBudgetSystem>(h).Running.Complete();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < n; i++)
+            {
+                h.Update(w.Unmanaged);
+                w.Unmanaged.GetUnsafeSystemRef<LightBudgetSystem>(h).Running.Complete();
+                w.EntityManager.CompleteAllTrackedJobs();
+            }
+            return sw.Elapsed.TotalMilliseconds / n;
+        }
+
+        static double TimePresenter(LightPresenterSystem presenter, int n)
+        {
+            if (presenter == null) return -1;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < n; i++) presenter.Update();
             return sw.Elapsed.TotalMilliseconds / n;
         }
 

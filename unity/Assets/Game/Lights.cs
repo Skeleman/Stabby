@@ -79,6 +79,7 @@ namespace Stabby.Game
         public NativeList<LightGlow> ShownGlows;
         public NativeReference<LightResult> ShownResult;
         public int Published;
+        public JobHandle Running => running;
 
         EntityQuery query;
         ComponentTypeHandle<LightEmitter> emitterType;
