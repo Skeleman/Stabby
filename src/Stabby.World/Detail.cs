@@ -311,7 +311,9 @@ namespace Stabby.World
             if (rule.ShadowPixels >= Never) return ShadowNone;
             bool cast = previous == ShadowCascade || previous == ShadowLow;
             float q = Math.Max(quality, 0.1f);
-            if (!Holds(px, rule.ShadowPixels / q, cast) || !map.Holds(sizeM, distanceM, quality, cast)) return ShadowNone;
+            if (!Holds(px, rule.ShadowPixels / q, cast || previous == ShadowFarMap)) return ShadowNone;
+            if (map.Count > 0 && map.Range > 0 && distanceM >= map.Range * (cast ? 1f / (1f - Hysteresis) : 1f)) return ShadowFarMap;
+            if (!map.Holds(sizeM, distanceM, quality, cast)) return ShadowNone;
             return rule.ShadowCascadePixels < Never && Holds(px, rule.ShadowCascadePixels / q, previous == ShadowCascade) ? ShadowCascade : ShadowLow;
         }
 
@@ -323,8 +325,7 @@ namespace Stabby.World
             public static ShadowMap Build(in Cascades c, float rangeM, int tileTexels, float pixelsPerMetre, float aspect, float texels)
             {
                 var m = new ShadowMap { Count = Math.Max(c.Count, 1), Range = rangeM, Texels = texels };
-                float tanY = 0.5f * ReferenceLines / Math.Max(pixelsPerMetre, 1e-3f);
-                float spread = (float)Math.Sqrt(tanY * tanY * (1f + aspect * aspect));
+                float spread = Spread(pixelsPerMetre, aspect);
                 float res = Math.Max(tileTexels, 1);
                 m.Far0 = m.Count > 1 ? c.Split1 * rangeM : rangeM;
                 m.Far1 = m.Count > 2 ? c.Split2 * rangeM : rangeM;
@@ -336,7 +337,13 @@ namespace Stabby.World
                 return m;
             }
 
-            static float SliceTexel(float near, float far, float spread, float res)
+            public static float Spread(float pixelsPerMetre, float aspect)
+            {
+                float tanY = 0.5f * ReferenceLines / Math.Max(pixelsPerMetre, 1e-3f);
+                return (float)Math.Sqrt(tanY * tanY * (1f + aspect * aspect));
+            }
+
+            public static float SliceTexel(float near, float far, float spread, float res)
             {
                 if (far <= near) return 0;
                 float a = near * spread, b = far * spread;
@@ -399,6 +406,34 @@ namespace Stabby.World
         {
             float ratio = Math.Max(rangeM / Math.Max(nearM, 1e-3f), 4f);
             return new Cascades { Count = 2, Split1 = (float)FMath.Pow(1.0 / ratio, 0.5) };
+        }
+
+        public const float ShadowTexelBudgetPixels = 5.4f;
+
+        public static float CascadeSplitM(float nearM, float rangeM) => CascadeSplits(nearM, rangeM).Split1 * rangeM;
+
+        public static float CapRange(float nearM, float rangeM, int tileTexels, float pixelsPerMetre, float aspect, float budgetPixels)
+        {
+            if (rangeM <= 0) return 0;
+            float split = CascadeSplitM(nearM, rangeM), spread = ShadowMap.Spread(pixelsPerMetre, aspect), res = Math.Max(tileTexels, 1);
+            float lo = 2f * split, hi = rangeM;
+            if (lo >= hi || LastTexelPixels(split, hi, spread, res) <= budgetPixels) return rangeM;
+            if (LastTexelPixels(split, lo, spread, res) > budgetPixels) return lo;
+            for (int k = 0; k < 24; k++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (LastTexelPixels(split, mid, spread, res) <= budgetPixels) lo = mid; else hi = mid;
+            }
+            return lo;
+        }
+
+        static float LastTexelPixels(float split, float range, float spread, float res) =>
+            ScreenSize(ShadowMap.SliceTexel(split, range, spread, res), split, ReferencePixelsPerMetre);
+
+        public static Cascades CascadeSplits(float nearM, float rangeM, float cappedM)
+        {
+            if (cappedM <= 0 || cappedM >= rangeM) return CascadeSplits(nearM, rangeM);
+            return new Cascades { Count = 2, Split1 = Math.Min(CascadeSplitM(nearM, rangeM) / cappedM, 0.5f) };
         }
 
         public static bool Holds(float value, float boundary, bool was) =>
