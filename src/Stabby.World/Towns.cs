@@ -55,7 +55,7 @@ namespace Stabby.World
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8, TownGoodMembers = 7;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
         public const float TownYardM = 8f, TownGapM = 1f, TownSetbackM = 1.5f, TownSlotM = 2f, TownJitterM = 0.8f, TownSpaceM = 400f;
-        public const float TownWallGapM = 2f, TownWallOutM = 4f, TownFieldM = 8f, TownFieldGapM = 2f, TownPaveStepM = 3f, TownSideM = 0.4f;
+        public const float TownWallGapM = 2f, TownWallOutM = 4f, TownFieldM = 8f, TownFieldGapM = 2f, TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
         public const float TownRiverM = 250f, TownCoastM = 600f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
 
         readonly object townLock = new object();
@@ -142,6 +142,8 @@ namespace Stabby.World
                 }
                 townWall[ti] = string.IsNullOrEmpty(t.Wall) ? -1 : lib.Objects.FindIndex(o => o.Id == t.Wall);
                 if (townWall[ti] >= 0) townMember[townWall[ti]] = true;
+                int lamp = string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight);
+                if (lamp >= 0) townMember[lamp] = true;
             }
         }
 
@@ -511,9 +513,52 @@ namespace Stabby.World
                     if (TryMember(plan, d, mx, mz, size, qa, qb)) got++;
                 }
             }
+            if (t.LaneLightM > 0) LaneLights(plan, t, lib.Objects.FindIndex(o => o.Id == t.LaneLight));
             if (walled) RingWall(plan, townWall[ti]);
             if (t.FieldsMax > 0 && townWall[ti] >= 0) Paddocks(plan, t, townWall[ti], rng);
             return plan;
+        }
+
+        void LaneLights(TownPlan plan, TownDef t, int d)
+        {
+            if (d < 0) return;
+            var rng = Rng.Stream(Rng.Mix(w.Config.Seed ^ ((ulong)(uint)(int)Math.Floor(plan.X) << 32) ^ (uint)(int)Math.Floor(plan.Z)), "town-lights");
+            float size = lib.Objects[d].Placement.SizeMinM, edge = 0.5f * t.LaneWidthM + TownSetbackM + TownLampEdgeM;
+            int lanes = plan.Lanes.Length;
+            int side = (rng.NextU32() & 1) == 0 ? -1 : 1;
+            for (int g = 0; g + 3 < lanes; g += 4)
+            {
+                float ax = plan.Lanes[g], az = plan.Lanes[g + 1], dx = plan.Lanes[g + 2] - ax, dz = plan.Lanes[g + 3] - az, sl = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (sl < 1e-3f) continue;
+                dx /= sl; dz /= sl;
+                for (float a = rng.Range(0.3f, 0.8f) * t.LaneLightM; a <= sl; a += t.LaneLightM * rng.Range(0.8f, 1.2f))
+                {
+                    side = -side;
+                    for (int shift = 0; shift < 3; shift++)
+                    {
+                        float at = a + (shift == 0 ? 0 : (shift == 1 ? 1.5f : -1.5f));
+                        float x = ax + dx * at - dz * side * edge, z = az + dz * at + dx * side * edge;
+                        if (plan.LaneGap(x, z, out float lx, out float lz) < edge - TownLaneSlack || plan.GateGap(x, z) < edge - TownLaneSlack) continue;
+                        if (TryLamp(plan, d, x, z, size, lx - x, lz - z)) break;
+                    }
+                }
+            }
+        }
+
+        bool TryLamp(TownPlan plan, int d, float x, float z, float size, float fx, float fz)
+        {
+            float r = footprint[d] * size, c = (float)Math.Sqrt((x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z));
+            if (c - r < plan.SquareM + TownLampEdgeM || c + r > plan.Radius - TownLampEdgeM) return false;
+            foreach (var m in plan.Members)
+            {
+                float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + (m.Def == d ? TownLampSpaceM : TownLampEdgeM);
+                if (dx * dx + dz * dz < g * g) return false;
+            }
+            Facing(-fz, fx, out float qa, out float qb);
+            if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
+            o.Variant = (int)(Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4)) % (ulong)lib.Objects[d].Variants);
+            plan.Members.Add(o);
+            return true;
         }
 
         static void Facing(float fx, float fz, out float qa, out float qb)
