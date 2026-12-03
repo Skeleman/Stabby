@@ -39,7 +39,8 @@ namespace Stabby.Game.Editor
             string seed = System.Environment.GetEnvironmentVariable("STABBY_SEED") ?? "0";
             string density = Stabby.Viewer.ContentFiles.ObjectDensity.ToString("0.###", inv);
             string root = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
-            string perf = Path.Combine(root, "out", "perf");
+            string perf = System.Environment.GetEnvironmentVariable("STABBY_DENSITY_DIR");
+            if (string.IsNullOrEmpty(perf)) perf = Path.Combine(root, "out", "perf");
             Directory.CreateDirectory(perf);
             string posesPath = Path.Combine(perf, $"density-poses-seed{seed}.txt");
             var poses = new Dictionary<string, float[]>();
