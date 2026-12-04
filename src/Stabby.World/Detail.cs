@@ -111,6 +111,7 @@ namespace Stabby.World
         const int MemoBits = 16;
         static int serial;
         [NonSerialized] int id;
+        [NonSerialized] public bool Memoize;
 
         struct Memo
         {
@@ -123,6 +124,7 @@ namespace Stabby.World
 
         public float Sample(float x, float z)
         {
+            if (!Memoize) return NearField.Sample(cells, x, z);
             long key = ((long)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
             var m = memo ??= new Memo[1 << MemoBits];
             ulong hsh = (ulong)key * 0x9E3779B97F4A7C15UL;
