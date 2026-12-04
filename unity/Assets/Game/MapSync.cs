@@ -484,7 +484,7 @@ namespace Stabby.Game
                     for (int b = 0; b < ids.Length; b++) ids[b] = defs[b].Id;
                     w = WorldFile.Empty(new WorldConfig { Seed = hs, Size = n, CellMeters = WorldConfig.CellMetersFor(n) }, ids, lib);
                     w.ZoneIds = Biomes.ZoneIds(ids, defs);
-                    w.SketchInBackground();
+                    w.SketchInBackground(true);
                     w.Objects = objects;
                     w.Caves = ContentFiles.Caves();
                 }

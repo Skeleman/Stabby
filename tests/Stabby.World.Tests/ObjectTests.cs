@@ -295,21 +295,21 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, detail, edits, b) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var a = new ObjectField(w, detail, edits, Objects);
-        var b = new ObjectField(w, detail, edits, Objects);
         int n = a.ChunksAcross;
-        var pa = new ObjectInstance[n * n][];
-        var pb = new ObjectInstance[n * n][];
-        Parallel.For(0, n * n, i => { pa[i] = a.Chunk(i % n, i / n); pb[i] = b.Chunk(i % n, i / n); });
+        Parallel.For(0, n * n * 2, i => (i % 2 == 0 ? a : b).Chunk(i / 2 % n, i / 2 / n));
         var kinds = new HashSet<int>();
         int total = 0;
-        for (int i = 0; i < n * n; i++)
-        {
-            Assert.Equal(pa[i], pb[i]);
-            total += pa[i].Length;
-            foreach (var o in pa[i]) kinds.Add(o.Def);
-        }
+        for (int cz = 0; cz < n; cz++)
+            for (int cx = 0; cx < n; cx++)
+            {
+                var p = a.Chunk(cx, cz);
+                Assert.Equal(p.Length, b.Chunk(cx, cz).Length);
+                Assert.Equal(p, b.Chunk(cx, cz));
+                total += p.Length;
+                foreach (var o in p) kinds.Add(o.Def);
+            }
         var present = new HashSet<string>(w.Biome.Where(bb => bb >= 0).Select(bb => w.BiomeIds[bb]));
         var missing = Objects.Objects.Where((d, i) => !kinds.Contains(i) && !a.Fine(i) && d.Placement.PerHectare > 0 && !(d.Placement.EditMinSizeM > 0 && d.Placement.SizeMinM >= d.Placement.EditMinSizeM) && (d.Placement.Biomes.Count == 0 || d.Placement.Biomes.Any(present.Contains))).Select(d => d.Id).ToList();
         Assert.True(missing.Count == 0, "missing: " + string.Join(", ", missing));
@@ -551,8 +551,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var host = new ObjectField(w, detail, edits, Objects);
+        var host = TestWorlds.Default.Field;
         int stoneDef = Objects.Objects.FindIndex(d => d.Id == "loose-stone"), woodDef = Objects.Objects.FindIndex(d => d.Id == "brushwood");
         ObjectInstance stone = default, wood = default, plain = default;
         bool hasStone = false, hasWood = false, hasPlain = false;
@@ -582,9 +581,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(RemoveResult.AlreadyRemoved, deltas.TryRemove(host, stone.Id, stone.X, stone.Y, stone.Z, out _));
         Assert.False(deltas.Nearest(host, stone.X, stone.Y, stone.Z, out ulong again) && again == stone.Id);
 
-        var regionField = new ObjectField(w, detail, edits, Objects);
-        var table = ColumnRegions.For(regionField);
-        table.Put(ColumnRegion.Build(regionField, ObjectIds.Chunk(wood.Id)));
+        var other = host.Fresh();
+        var table = ColumnRegions.For(other);
+        table.Put(ColumnRegion.Build(other, ObjectIds.Chunk(wood.Id)));
         var cols = new List<ObjectColumn>();
         host.ColumnsOf(wood, cols);
         Assert.NotEmpty(cols);
@@ -597,13 +596,12 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(0, table.Kill(woodGot.Id));
 
         var client = new ObjectDeltas();
-        var joiner = new ObjectField(w, detail, edits, Objects);
         foreach (int chunk in deltas.Chunks)
             foreach (ulong id in deltas.InChunk(chunk))
             {
                 Assert.Equal(chunk, ObjectIds.Chunk(id));
                 Assert.True(client.Apply(id));
-                Assert.True(ObjectDeltas.TryFind(joiner, id, out var mirror));
+                Assert.True(ObjectDeltas.TryFind(other, id, out var mirror));
                 Assert.True(id == stone.Id ? mirror.Equals(stone) : mirror.Equals(wood));
             }
         Assert.False(client.Apply(stone.Id));

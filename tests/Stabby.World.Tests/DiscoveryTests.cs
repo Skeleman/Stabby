@@ -10,7 +10,6 @@ public class DiscoveryTests
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
     const ulong VolcanoSeed = 16;
-    static readonly string[] SitesGroup = { "sites" };
     readonly ITestOutputHelper output;
 
     public DiscoveryTests(ITestOutputHelper output) => this.output = output;
@@ -747,8 +746,8 @@ public class DiscoveryTests
     [Fact]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
-        var w = TestWorlds.World(2, 2048);
-        Assert.Empty(WorldChecks.Run(w, SitesGroup, null));
+        var p = TestWorlds.Place(2, 2048);
+        Assert.Empty(WorldChecks.Sites(p.W, p.Edits, p.Sites));
     }
 
     [Fact]

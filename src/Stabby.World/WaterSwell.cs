@@ -57,6 +57,13 @@ namespace Stabby.World
             return Math.Min(grown, Breaking * depth) * ShoreWeight(depth);
         }
 
+        public static float PeakAmplitude(in SwellParams p)
+        {
+            float shore = 0;
+            for (int k = 1; k <= (int)(ShoreStart * 100); k++) shore = Math.Max(shore, ShoreAmplitude(p, k * 0.01f));
+            return p.Height * OpenPeak + shore;
+        }
+
         public static float ShoreWavelength(in SwellParams p) => p.ShorePeriod * (float)Math.Sqrt(Gravity * ShoreFull);
 
         public static float ShorePhaseDistance(float shoreDist, out float rate)
