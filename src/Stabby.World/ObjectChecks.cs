@@ -474,6 +474,31 @@ namespace Stabby.World
                 if (tiers.Count < 2) e.Add($"all {plans.Length} towns share one tier");
                 else if (hi < 2 * lo) e.Add($"town sizes stay within {lo}-{hi} buildings");
             }
+            CheckTierOrder(plans, field, e);
+        }
+
+        static void CheckTierOrder(TownPlan[] plans, ObjectField field, List<string> e)
+        {
+            var sizes = new SortedDictionary<int, List<int>>();
+            foreach (var p in plans)
+            {
+                int c = 0;
+                foreach (var m in p.Members) if (!field.IsTownWall(m.Def)) c++;
+                if (!sizes.TryGetValue(p.Tier, out var list)) sizes[p.Tier] = list = new List<int>();
+                list.Add(c);
+            }
+            int below = -1;
+            float belowMedian = 0;
+            foreach (var kv in sizes)
+            {
+                kv.Value.Sort();
+                int n = kv.Value.Count;
+                float median = 0.5f * (kv.Value[(n - 1) / 2] + kv.Value[n / 2]);
+                if (below >= 0 && median < belowMedian)
+                    e.Add($"{TownDef.TierNames[kv.Key]} median of {median} buildings falls below the {TownDef.TierNames[below]} median of {belowMedian}");
+                below = kv.Key;
+                belowMedian = median;
+            }
         }
 
         static float WallSpan(ObjectInstance m, out float ax, out float az, out float bx, out float bz)
