@@ -44,12 +44,14 @@ namespace Stabby.World
                 PlaceFields(list);
                 _ = Towns;
                 Woods(0, 0);
+                var defs = new List<int>();
                 for (int pass = 0; pass < 2; pass++)
                     for (int d = 0; d < lib.Objects.Count; d++)
                     {
                         int kind = lib.Objects[d].Placement.Discovery;
-                        if (kind > 0 && !Pooled(kind) && (kind == LoneInn) == (pass == 0)) PlaceDiscoveries(d, Rng.Stream(w.Config.Seed, DiscoveryStreams[kind]).NextU64(), list);
+                        if (kind > 0 && !Pooled(kind) && (kind == LoneInn) == (pass == 0)) defs.Add(d);
                     }
+                PlaceDiscoveries(defs, list);
                 builtSites = null;
                 return discoveries = list.ToArray();
             }
@@ -77,29 +79,56 @@ namespace Stabby.World
             public ObjectInstance O;
         }
 
-        void PlaceDiscoveries(int d, ulong root, List<ObjectInstance> list)
+        void PlaceDiscoveries(List<int> defs, List<ObjectInstance> list)
         {
-            var def = lib.Objects[d];
-            var pl = def.Placement;
-            if (pl.Discovery == Shrine || pl.Discovery == LoneInn) { PlaceBesideRoads(d, root, list); return; }
-            float step = DiscoveryStep(worldM, pl.SpacingM), inset = DiscoveryInset * step;
-            int cells = (int)Math.Round(worldM / step);
-            var drawn = new DiscoveryTry[cells * cells][];
-            Parallel.For(0, cells * cells, c => drawn[c] = CellDraws(d, root, c, cells, step, inset));
-            var all = new List<DiscoveryTry[]>();
-            foreach (var tries in drawn) if (tries != null) all.Add(tries);
-            Parallel.For(0, all.Count * DiscoveryTries, q => EvalTry(d, cells, step, inset, ref all[q / DiscoveryTries][q % DiscoveryTries]));
-            foreach (var tries in all)
+            int k = defs.Count;
+            var roots = new ulong[k];
+            var steps = new float[k];
+            var cells = new int[k];
+            var start = new int[k + 1];
+            for (int i = 0; i < k; i++)
             {
-                bool any = false;
-                float best = float.MinValue;
-                ObjectInstance pick = default;
-                foreach (var t in tries)
+                var pl = lib.Objects[defs[i]].Placement;
+                roots[i] = Rng.Stream(w.Config.Seed, DiscoveryStreams[pl.Discovery]).NextU64();
+                steps[i] = DiscoveryStep(worldM, pl.SpacingM);
+                cells[i] = pl.Discovery == Shrine || pl.Discovery == LoneInn ? 0 : (int)Math.Round(worldM / steps[i]);
+                start[i + 1] = start[i] + cells[i] * cells[i];
+            }
+            var owner = new int[start[k]];
+            for (int i = 0; i < k; i++)
+                for (int c = start[i]; c < start[i + 1]; c++) owner[c] = i;
+            var drawn = new DiscoveryTry[start[k]][];
+            Parallel.For(0, start[k], c =>
+            {
+                int i = owner[c];
+                drawn[c] = CellDraws(defs[i], roots[i], c - start[i], cells[i], steps[i], DiscoveryInset * steps[i]);
+            });
+            var all = new List<DiscoveryTry[]>();
+            var kindOf = new List<int>();
+            for (int c = 0; c < drawn.Length; c++)
+                if (drawn[c] != null) { all.Add(drawn[c]); kindOf.Add(owner[c]); }
+            Parallel.For(0, all.Count * DiscoveryTries, q =>
+            {
+                int i = kindOf[q / DiscoveryTries];
+                EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref all[q / DiscoveryTries][q % DiscoveryTries]);
+            });
+            int next = 0;
+            for (int i = 0; i < k; i++)
+            {
+                int d = defs[i];
+                if (cells[i] == 0) { PlaceBesideRoads(d, roots[i], list); continue; }
+                for (; next < all.Count && kindOf[next] == i; next++)
                 {
-                    if (t.Fit <= best || !t.Pass || !ApartFromOthers(d, t.X, t.Z, list)) continue;
-                    best = t.Fit; pick = t.O; any = true;
+                    bool any = false;
+                    float best = float.MinValue;
+                    ObjectInstance pick = default;
+                    foreach (var t in all[next])
+                    {
+                        if (t.Fit <= best || !t.Pass || !ApartFromOthers(d, t.X, t.Z, list)) continue;
+                        best = t.Fit; pick = t.O; any = true;
+                    }
+                    if (any) list.Add(pick);
                 }
-                if (any) list.Add(pick);
             }
         }
 
