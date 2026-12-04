@@ -144,14 +144,14 @@ phase_sweep() {
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
 }
-ps_busy='@(Get-CimInstance Win32_Process -Filter "Name=''Unity.exe''" | ? { $_.CommandLine -and $_.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\unity") }).Count'
+ps_main='if (Get-CimInstance Win32_Process -Filter "Name=''Unity.exe''" | Where-Object { $_.CommandLine -and $_.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\unity") }) { "open" }'
 seed_library() {
-  local main; main="$(dirname "$common")"
-  [ -d unity/Library ] || [ ! -d "$main/unity/Library" ] || [ "$main" -ef "$ROOT" ] && return 0
-  [ "$(procs "$ps_busy" "$main" "")" != 0 ] && return 0
-  # BurstCache stays out: 2.7 GB per tree on a nearly full disk
-  robocopy "$(cygpath -w "$main/unity/Library")" "$(cygpath -w "$ROOT/unity/Library")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP //XD BurstCache Temp > /dev/null
-  [ $? -lt 8 ] && echo ", Library seeded from main"
+  local src="${common%/.git}/unity/Library" s=$SECONDS
+  [ -d unity/Library ] || [ ! -d "$src/Artifacts" ] && return 0
+  [ -n "$(procs "$ps_main" "${common%/.git}")" ] && return 0
+  robocopy "$(cygpath -w "$src")" "$(cygpath -w "$ROOT/unity/Library")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP \
+    //XD BurstCache PlayerDataCache BuildPlayerData BuildWorkingDir TempArtifacts //XF "*-lock" ilpp.pid LastBuild.buildreport > /dev/null
+  [ $? -lt 8 ] && echo ", Library seeded from main in $((SECONDS - s)) s" || { rm -rf unity/Library; echo ", Library seed failed"; }
 }
 phase_unity() {
   local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst
