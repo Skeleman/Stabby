@@ -27,7 +27,7 @@ test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and chec
 test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 5 rebuilds the default world's object field and places up to two link chunks in both fields; the class fixture builds the world
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 25 places boulders over a world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
-test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
+test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 45 places seed 2 at 2048 (no other test shares it, so a cold cache pays the full placement) and runs the sites check group, whose road and trail routing is most of the warm cost
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
 test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 25 places a world fresh and from the cache
 test WorldFileTests.BakedWorldLoadsBackStable 14 bakes a world file, loads it back and re-encodes it stable
@@ -109,10 +109,12 @@ test DiscoveryTests.BogPoolsSitShallowInWetland 15 checks bog pool sites on full
 test DiscoveryTests.FairyRingsAppearOnLevelGround 15 places discoveries on seeds 1-4 and checks fairy rings
 test DiscoveryTests.GeysersAndMudPotsSitOnSteadyGround 15 places discoveries on seeds 1-4 and checks geysers and mud pots
 test DiscoveryTests.HotSpringsSitInHotspots 15 places discoveries on seeds 1-4 and checks hot springs
-test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads the default world and reruns discovery placement
+test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 19 writes and reloads the default world and reruns the feature pass on it, which is what the test proves; about 3 s alone
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on the cached default world; pays the cached default world build when it runs first in a filtered run
-test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 25 places discoveries on seeds 1-4 and streams stone ring chunks
+test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 27 places discoveries on seeds 1-4 and streams stone ring chunks; about 11 s alone, the rest is check load
+test DiscoveryTests.CampsitesAppearByForestsAndRiversAwayFromRings 16 places discoveries on seeds 1-4 and streams campsite chunks; 5-9 s alone
+test CarvedMeshTests.RowSlabsMatchOneSequentialPassInLabyrinthChunks 12 meshes labyrinth chunks by row slabs and in one pass; about 3 s alone
 test ObjectTests.ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the cached seed 2 1024 world
 test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default object field and hammers its chunks from many threads
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
