@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -212,27 +213,49 @@ namespace Stabby.World
             return null;
         }
 
+        const int ClearsBatch = 16;
+        int[] clearKs;
+
         bool Clears(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int group, float most)
         {
+            int count = 0;
             for (int k0 = 1; k0 < pieces; k0 += group)
-                if (!ClearsPart(x0, z0, dx, dz, h0, h1, pieces, k0, Math.Min(pieces - 1, k0 + group - 1), most)) return false;
-            return true;
+                CollectClears(x0, z0, dx, dz, h0, h1, pieces, k0, Math.Min(pieces - 1, k0 + group - 1), most, ref count);
+            var ks = clearKs;
+            if (count < 4 * ClearsBatch)
+            {
+                for (int j = 0; j < count; j++)
+                    if (!ClearsAt(x0, z0, dx, dz, h0, h1, pieces, ks[j], most)) return false;
+                return true;
+            }
+            bool clear = true;
+            Parallel.For(0, (count + ClearsBatch - 1) / ClearsBatch, (b, state) =>
+            {
+                int end = Math.Min(count, (b + 1) * ClearsBatch);
+                for (int j = b * ClearsBatch; j < end && !state.IsStopped; j++)
+                    if (!ClearsAt(x0, z0, dx, dz, h0, h1, pieces, ks[j], most)) { clear = false; state.Stop(); }
+            });
+            return clear;
         }
 
-        bool ClearsPart(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int k0, int k1, float most)
+        void CollectClears(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int k0, int k1, float most, ref int count)
         {
-            if (!Rises(x0, z0, dx, dz, h0, h1, pieces, k0, k1, most)) return true;
+            if (!Rises(x0, z0, dx, dz, h0, h1, pieces, k0, k1, most)) return;
             if (k1 - k0 >= 3)
             {
                 int km = (k0 + k1) / 2;
-                return ClearsPart(x0, z0, dx, dz, h0, h1, pieces, k0, km, most) && ClearsPart(x0, z0, dx, dz, h0, h1, pieces, km + 1, k1, most);
+                CollectClears(x0, z0, dx, dz, h0, h1, pieces, k0, km, most, ref count);
+                CollectClears(x0, z0, dx, dz, h0, h1, pieces, km + 1, k1, most, ref count);
+                return;
             }
-            for (int k = k0; k <= k1; k++)
-            {
-                float t = (float)k / pieces, lift = GroundAt(detail, cm, x0 + dx * t, z0 + dz * t) - RoadClearM - (h0 + (h1 - h0) * t);
-                if (lift > 0 && lift / (4 * t * (1 - t)) > most) return false;
-            }
-            return true;
+            if (clearKs == null || clearKs.Length < count + k1 - k0 + 1) Array.Resize(ref clearKs, Math.Max(64, 2 * (count + k1 - k0 + 1)));
+            for (int k = k0; k <= k1; k++) clearKs[count++] = k;
+        }
+
+        bool ClearsAt(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int k, float most)
+        {
+            float t = (float)k / pieces, lift = GroundAt(detail, cm, x0 + dx * t, z0 + dz * t) - RoadClearM - (h0 + (h1 - h0) * t);
+            return !(lift > 0 && lift / (4 * t * (1 - t)) > most);
         }
 
         bool Rises(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int k0, int k1, float arch)
