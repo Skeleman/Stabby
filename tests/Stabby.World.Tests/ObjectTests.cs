@@ -177,9 +177,9 @@ public class ObjectTests
         Assert.True(Objects.IsInteractive(Objects.Objects.IndexOf(stone)) && stone.ReachM > 0);
         Assert.Contains(Objects.Objects, o => o.Kind == "interactive" && o.Verb == "cut");
         Assert.All(Objects.Objects.Where(o => o.Kind != "interactive"), o => Assert.Null(o.Verb));
-        log.Placement.Biomes.Add("moon");
-        try { Assert.Contains(ObjectLibrary.Validate(Objects, Biomes.Select(b => b.Id).ToList()), e => e.Contains("unknown biome moon")); }
-        finally { log.Placement.Biomes.Remove("moon"); }
+        var moon = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        moon.Objects.First(o => o.Id == "fallen-log").Placement.Biomes.Add("moon");
+        Assert.Contains(ObjectLibrary.Validate(moon, Biomes.Select(b => b.Id).ToList()), e => e.Contains("unknown biome moon"));
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "point" });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
@@ -803,22 +803,18 @@ public class ObjectTests
     public void ObjectsStayInTheirBiomes()
     {
         var w = TestWorlds.Default.W;
-        var c = Objects.Objects.First(o => o.Id == "small-rock");
-        var keep = c.Placement.Biomes;
+        var lib = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        var c = lib.Objects.First(o => o.Id == "small-rock");
         c.Placement.Biomes = new List<string> { "boreal" };
-        try
-        {
-            var field = new ObjectField(w, TestWorlds.Default.Detail, TestWorlds.Default.Edits, Objects);
-            int d = Objects.Objects.IndexOf(c);
-            for (int cz = 0; cz < field.ChunksAcross; cz++)
-                for (int cx = 0; cx < field.ChunksAcross; cx++)
-                    foreach (var o in field.Chunk(cx, cz))
-                        if (o.Def == d)
-                        {
-                            Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
-                        }
-        }
-        finally { c.Placement.Biomes = keep; }
+        var field = new ObjectField(w, TestWorlds.Default.Detail, TestWorlds.Default.Edits, lib);
+        int d = lib.Objects.IndexOf(c);
+        for (int cz = 0; cz < field.ChunksAcross; cz++)
+            for (int cx = 0; cx < field.ChunksAcross; cx++)
+                foreach (var o in field.Chunk(cx, cz))
+                    if (o.Def == d)
+                    {
+                        Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
+                    }
     }
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
