@@ -102,6 +102,7 @@ namespace Stabby.Game.Editor
                     }
                 }
                 double lodMs = TimeSystem<ObjectLodSystem>(view, 30);
+                Debug.Log($"[density] {name} lod move ms {TimeLod(view, 30, false):F3} lod full ms {TimeLod(view, 30, true):F3}");
                 foreach (var r in loadRecs) r.Dispose();
                 var split = new (double total, double render, double read)[DensityRounds];
                 for (int k = 0; k < DensityRounds; k++) { split[k] = BenchSplit(cam, DensityW, DensityH); yield return null; }
@@ -257,6 +258,30 @@ namespace Stabby.Game.Editor
             var sw = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < n; i++) { h.Update(w.Unmanaged); w.EntityManager.CompleteAllTrackedJobs(); }
             return sw.Elapsed.TotalMilliseconds / n;
+        }
+
+        static double TimeLod(Unity.Entities.World w, int n, bool full)
+        {
+            var h = w.GetExistingSystem(typeof(ObjectLodSystem));
+            if (h == Unity.Entities.SystemHandle.Null) return -1;
+            var v0 = DetailView.Current;
+            w.EntityManager.CompleteAllTrackedJobs();
+            double ms = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var v = v0;
+                if (full) v.Quality *= 1f + 1e-4f * (1 - (i & 1));
+                else v.Camera += new Unity.Mathematics.float3(0.1f * (i + 1), 0, 0);
+                DetailView.Set(v);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                h.Update(w.Unmanaged);
+                w.EntityManager.CompleteAllTrackedJobs();
+                ms += sw.Elapsed.TotalMilliseconds;
+            }
+            DetailView.Set(v0);
+            h.Update(w.Unmanaged);
+            w.EntityManager.CompleteAllTrackedJobs();
+            return ms / n;
         }
 
         static double RecorderMb(string counter)
