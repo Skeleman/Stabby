@@ -615,7 +615,7 @@ namespace Stabby.World
                     int bc = NearField.CellOf(bx, bz, cm, n);
                     if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.LakeId[bc] >= 0 || Crowded(pieces, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
                     float h = d.Sample(bx, bz), held = Math.Min(s, Math.Min(q.Sa, q.Sb) + NearField.Rise(hw));
-                    if (h < held - BankTolerance && !UnderLake(w, bx, bz, h)) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
+                    if (h < held - BankTolerance && !UnderLake(w, bx, bz, h) && !Ridge(d, mx, mz, bx, bz, hw, reach, held)) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
                 }
             }
 
@@ -719,6 +719,16 @@ namespace Stabby.World
                     px = l.X[m]; pz = l.Z[m]; ps = l.S[m]; start = 0;
                 }
             }
+        }
+
+        static bool Ridge(TerrainDetail d, float mx, float mz, float bx, float bz, float hw, float reach, float held)
+        {
+            for (float r = hw + NearStepM; r < reach; r += NearStepM)
+            {
+                float u = r / reach;
+                if (d.Sample(mx + (bx - mx) * u, mz + (bz - mz) * u) >= held) return true;
+            }
+            return false;
         }
 
         static bool UnderLake(GeneratedWorld w, float x, float z, float h)
