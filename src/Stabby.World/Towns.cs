@@ -58,7 +58,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8, TownGoodMembers = 7;
+        public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
         public const float TownYardM = 8f, TownGapM = 1f, TownSetbackM = 1.5f, TownSlotM = 2f, TownJitterM = 0.8f, TownSpaceM = 400f;
         public const float TownWallGapM = 2f, TownWallOutM = 4f, TownFieldM = 8f, TownFieldGapM = 2f, TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
@@ -211,7 +211,7 @@ namespace Stabby.World
                 float radius = TownExtent(t);
                 int need = 0;
                 foreach (var st in t.Sites) need += st.Min;
-                need = Math.Max(TownMinMembers, need / 2);
+                need = Math.Max(TownMinMembers, need);
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var spots = new List<(float score, int k)>();
                 for (int k = 0; k < offsets.Count; k++)
@@ -234,8 +234,7 @@ namespace Stabby.World
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, rng, lanes);
                     int n = Buildings(plan);
-                    if (n >= need && (best == null || n > Buildings(best))) best = plan;
-                    if (best != null && Buildings(best) >= TownGoodMembers) break;
+                    if (n >= need) { best = plan; break; }
                 }
                 if (best == null) continue;
                 used[ti]++;
