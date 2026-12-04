@@ -94,11 +94,13 @@ Shader "Stabby/VertexLit"
                     uint id = (uint)ids[k];
                     [branch] if (id == 0) break;
                     uint at = 3 * (id - 1);
-                    float4 a = _StabbyStains[at], b = _StabbyStains[at + 1], c = _StabbyStains[at + 2];
+                    float4 a = _StabbyStains[at], b = _StabbyStains[at + 1];
+                    float2 rel = p - a.xy;
+                    float len = b.x, r0 = b.y, reach = r0 + 1.6 * len, w;
+                    [branch] if (dot(rel, rel) >= reach * reach) continue;
                     uint ty = (uint)b.w;
                     float4 lk = _StabbyStainLook[ty];
-                    float2 rel = p - a.xy;
-                    float len = b.x, r0 = b.y, w;
+                    float4 c = _StabbyStains[at + 2];
                     [branch] if (lk.x == 1 || lk.x == 3)
                     {
                         float al = dot(rel, a.zw), l = length(rel - al * a.zw);
@@ -111,6 +113,7 @@ Shader "Stabby/VertexLit"
                         float d = length(rel);
                         w = lk.x == 2 ? 1 - smoothstep(0.25 * lk.y * len, 0.5 * lk.y * len, abs(d - (1 - 0.5 * lk.y) * len)) : 1 - smoothstep((1 - lk.y) * len, len, d);
                     }
+                    [branch] if (w <= 0) continue;
                     [branch] if (c.x > 0) w *= smoothstep(-0.2 * c.y, 0.4 * c.y + 0.5, length(p - a.xy + a.zw * r0) - c.x);
                     w = saturate(w * (1 + lk.z * OrgNoise2(p * 0.15 + 37 * c.z).x)) * b.z;
                     tint += w * ToLinear(_StabbyStainColor[ty].rgb);
