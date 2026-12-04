@@ -90,3 +90,4 @@ sweep 512 creatures 3100 5100 creature checks per seed
 test DiscoveryTests.OasesHoldWaterAmongPalms 8 checks oasis pools, ring and palms on the shared default world
 test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 generates seed 11 with a forced plateau desert and runs every check, since no natural seed has hot desert
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 8 checks sea stack clusters and the sea arch on the cached default world
+test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 20 places every second chunk of the default world at 1x and 2x density

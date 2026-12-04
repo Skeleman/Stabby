@@ -371,6 +371,14 @@ namespace Stabby.World
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
                 string lanes = LaneFault(p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
+                if (p.WallM > 0)
+                {
+                    float far = p.SquareM;
+                    foreach (var m in p.Members)
+                        if (!field.IsTownWall(m.Def))
+                            far = Math.Max(far, (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + defs[m.Def].FootprintRadius() * m.Size);
+                    if (far < 0.7f * p.WallM) { e.Add($"{at}: wall at {p.WallM:F1} m encloses sites only to {far:F1} m"); return; }
+                }
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
@@ -448,6 +456,7 @@ namespace Stabby.World
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
+                            if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
             }
             if (plans.Length >= 2 && Array.TrueForAll(plans, p => p.StraightLanes())) e.Add($"all {plans.Length} towns lay out along one straight lane");

@@ -49,6 +49,8 @@ namespace Stabby.World
         public float SpawnPixels = 4.32f, FadePixels = 6.48f, ShadowPixels = 32.4f, IkPixels = 64.8f, AnimPixels = 10.8f, ThinkPixels = 10.8f, LowPixels = 32.4f, SkinPixels = 48.6f, ShadowCascadePixels = 64.8f;
         public CreatureDrives Drives = new CreatureDrives { Hunger = DriveDef.Of(240, 0.6f, 30), Thirst = DriveDef.Of(600, 0.7f, 20), Rest = DriveDef.Of(900, 0.8f, 60) };
         public List<CreatureSlot> Slots = new List<CreatureSlot>();
+        public string HandParent;
+        public float[] HandSocket;
 
         public Detail.Rule Rule() => new Detail.Rule(new Detail.Thresholds(LowPixels, FadePixels, FadePixels), ShadowCascadePixels, ShadowPixels,
             new Detail.Thresholds(IkPixels, AnimPixels, AnimPixels), new Detail.Thresholds(Detail.Never, Detail.Never, Detail.Never));
@@ -158,6 +160,7 @@ namespace Stabby.World
                     if (part != null && part.Role == CreaturePartDef.Leg && s.Parent != null) errors.Add(b.Id + ": leg " + s.Part + " must hang from the body");
                     seen.Add(s.Part);
                 }
+                if (b.HandParent != null && (!seen.Contains(b.HandParent) || b.HandSocket == null || b.HandSocket.Length != 3)) errors.Add(b.Id + ": hand must name a slot part and a 3-number socket");
                 if (errors.Count == bodyErrors)
                 {
                     var rig = CreatureBody.Assemble(b, lib, 1);

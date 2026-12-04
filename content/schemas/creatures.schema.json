@@ -119,6 +119,15 @@
               "rest": { "$ref": "#/$defs/drive" }
             }
           },
+          "hand": {
+            "type": "object",
+            "required": ["parent", "socket"],
+            "additionalProperties": false,
+            "properties": {
+              "parent": { "type": "string" },
+              "socket": { "$ref": "#/$defs/vector" }
+            }
+          },
           "slots": {
             "type": "array",
             "items": {
