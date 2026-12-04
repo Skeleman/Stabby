@@ -67,14 +67,14 @@ namespace Stabby.Game.Editor
                     for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                     string name = $"runoff-{n}-{(p.kind == ObjectField.Geyser ? "geyser" : "spring")}-{(v == 0 ? "close" : "mid")}";
                     Shot(cam, null, "warmup");
-                    Shot(cam, dir, name, 1920, 1080);
+                    Shot(cam, dir, name, 1280, 720);
                     GameStatus.Lines["~aim " + name] = $"pool {p.c.x:F1},{p.c.y:F1},{p.c.z:F1} rout {p.rout:F2} outlet {p.outlet.x:F1},{p.outlet.y:F1} eye {eye.x:F1},{eye.y:F1},{eye.z:F1}";
                     if (n == 0 && v == 0)
                     {
                         var ms = new List<double>();
-                        for (int r = 0; r < 5; r++) { for (int f = 0; f < 8; f++) yield return null; ms.Add(BenchAt(cam, 1920, 1080)); }
+                        for (int r = 0; r < 5; r++) { for (int f = 0; f < 8; f++) yield return null; ms.Add(BenchAt(cam, 1280, 720)); }
                         ms.Sort();
-                        GameStatus.Lines["~bench runoff close"] = $"min {ms[0]:F2} ms median {ms[2]:F2} ms (1080p)";
+                        GameStatus.Lines["~bench runoff close"] = $"min {ms[0]:F2} ms median {ms[2]:F2} ms (720p)";
                     }
                 }
             }

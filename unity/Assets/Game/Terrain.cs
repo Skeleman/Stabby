@@ -1858,8 +1858,12 @@ namespace Stabby.Game
                 b.Handle = h;
             }
             else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
-            MinMaxAABB r = tree.Box(key);
-            b.Handle = JobHandle.CombineDependencies(b.Handle, new TerrainStainJob { Ground = ground.Blob, Rect = new float4(r.Min.x, r.Min.z, r.Max.x, r.Max.z), Out = b.Stains }.Schedule());
+            if (ground.Blob.Value.Stains.Length == 0) b.Stains[0] = 0;
+            else
+            {
+                MinMaxAABB r = tree.Box(key);
+                b.Handle = new TerrainStainJob { Ground = ground.Blob, Rect = new float4(r.Min.x, r.Min.z, r.Max.x, r.Max.z), Out = b.Stains }.Schedule(b.Handle);
+            }
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
