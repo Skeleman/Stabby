@@ -32,7 +32,7 @@ Far views hold many objects with screen-size rendering, shadows, animation and l
 | Settlement stall (b/settlement-stall, c19458a4): town arrival no longer stalls a frame | done |
 | Road sites (b/road-sites, 84ecf508, GV 245): town road legs avoid sites; fixed seeds 104 and 111 | done |
 | Object residency (b/object-residency, e1dad52d): far object eviction, batched light entities | done |
-| Light density (b/light-density): lantern and torch kit objects as a town light load; Zach OK on look; resolving against main | now |
+| Light density (b/light-density): lantern and torch kit objects as a town light load; Zach OK on look; merged a41c267f (GV 246) | done |
 | Instance buffers (b/instance-buffers) | now |
 | Far shade (b/far-shade): Zach OK on look; GPU timing pending | now |
 | Follow-ups: native memory growth while travelling; tier-ordering sweep check; sweep check slowdown seen during b/lod-chunkjob | next |
@@ -121,7 +121,7 @@ and converts once into native data.
   - b/playtest-quick: Done (b/integ-1127, bcbecd4). debug-only keyboard warps, no controller binding. F3 cycles caves, F4 natural landmarks, F5 arbitrary points per biome, F6 towns and settlements; they let Zach audit features on the big map. Also: the player capsule is 3 m tall (Unity capsule x1.5 in Presentation.cs), which makes trees and rivers look small, so take it to about 1.8 m and refit the camera. Shadows look like they update every 0.4 s; make it 0.1 s.
   - b/falls-mist: Done (b/integ-1127, bcbecd4). waterfall mist is far too big (larger than small falls), moves with a sinusoidal speed and reads as solid sheets. Scale it to the fall's size and flow, use particle-like motion and break-up.
   - b/falls-seam: river to fall should be one continuous surface with one continuous shader, with no seams. Foot crease fixed (ef4c8a6, accepted 11-26: bend rows take the pool and downstream slope, normal and flutter fade at the foot); lip line fixed by b/falls-lip parts 2-5 (merged 11-27, 6fd7e8d: lip strip shares the river UVs and clock).
-  - b/river-lake-gap: In progress. Zach 12-03 (seed 3 far view, low sun): a river's water surface breaks next to a lake instead of running continuously into it. Add a WorldChecks join invariant, then fix narrowly.
+  - b/river-lake-gap: Done (GV 247). Zach 12-03 (seed 3 far view, low sun): a river's water surface broke next to a lake. Cause: levee and hold banks spread over lake cells. WorldChecks.CheckLakeJoins added; levees cap under the lake level and the river end cap applies at lakes.
   - b/cliff-stripes: Done (b/integ-1127, bcbecd4). vertical stone striping only on faces steeper than about 70 degrees.
   - b/ocean-normals: Done (b/integ-1127, bcbecd4). base water movement is biased toward the shore in every direction (a beach currently shows movement away from it). Normal waves should be a sum of displaced waves, not stripes. Cut the fine high-frequency normal that speckles under highlights. Beach waves themselves are OK.
   - b/river-mouth-edge: the river surface ends in a rectangle at the sea, and land chunks stop underwater with a square drop-off. Blend the mouth into the ocean and continue the seabed. Fixed (7cc4a51, accepted 11-26: river surface runs past the coast and fades, sunk-chunk cut-off at -30 m). Follow-ups: bench the extra shelf terrain; coastal falls fixed by b/coastal-falls-edge (merged 11-27, GV 162: no steps within 3 cells of the sea, CheckCoastSteps, capture phase 980).
