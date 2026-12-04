@@ -832,8 +832,11 @@ namespace Stabby.Game
 
         void DestroyLights(List<Entity> lights)
         {
-            if (lights == null) return;
-            foreach (var e in lights) if (EntityManager.Exists(e)) EntityManager.DestroyEntity(e);
+            if (lights == null || lights.Count == 0) return;
+            var doomed = new NativeList<Entity>(lights.Count, Allocator.Temp);
+            foreach (var e in lights) if (EntityManager.Exists(e)) doomed.Add(e);
+            if (doomed.Length > 0) EntityManager.DestroyEntity(doomed.AsArray());
+            doomed.Dispose();
         }
 
         struct SortKey : IComparable<SortKey>

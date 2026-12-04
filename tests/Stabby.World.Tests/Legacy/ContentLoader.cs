@@ -436,6 +436,8 @@ public static class ContentLoader
         public float GateM { get; set; }
         public int SideLanes { get; set; }
         public float SquareM { get; set; }
+        public string LaneLight { get; set; } = "";
+        public float LaneLightM { get; set; }
         public List<string> Layouts { get; set; } = new();
         public float[]? Fields { get; set; }
     }
@@ -569,6 +571,7 @@ public static class ContentLoader
         public int Variants { get; set; } = 1;
         public InteractEntry? Interact { get; set; }
         public ObjectLightEntry? Light { get; set; }
+        public float[]? Grip { get; set; }
         public List<PartEntry> Parts { get; set; } = new();
         public PlacementEntry Placement { get; set; } = new();
     }
@@ -686,7 +689,7 @@ public static class ContentLoader
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
-            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style };
+            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip };
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
             if (o.Light != null)
                 def.Light = new ObjectLight { Category = o.Light.Category, Color = Mat(o.Light.Material), Intensity = o.Light.Intensity, RangeM = o.Light.RadiusM, Importance = o.Light.Importance, Flicker = o.Light.Flicker, FlickerHz = o.Light.FlickerHz, LiftM = o.Light.LiftM, ConeDeg = o.Light.ConeDeg, Daylight = o.Light.Daylight, Core = o.Light.Core };
@@ -725,7 +728,7 @@ public static class ContentLoader
         foreach (var t in file.Towns)
         {
             var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM,
-                Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share, Wall = t.Wall, GateM = t.GateM, SideLanes = t.SideLanes, SquareM = t.SquareM };
+                Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share, Wall = t.Wall, GateM = t.GateM, SideLanes = t.SideLanes, SquareM = t.SquareM, LaneLight = t.LaneLight, LaneLightM = t.LaneLightM };
             foreach (var l in t.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
             if (t.Fields is { Length: 2 }) { town.FieldsMin = (int)t.Fields[0]; town.FieldsMax = (int)t.Fields[1]; }
             else if (t.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");

@@ -73,12 +73,13 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial struct LightBudgetSystem : ISystem
     {
-        public const float CoreM = 0.09f, CoreGain = 2f, HaloShare = 0.18f, HaloGain = 0.06f, BeamShare = 0.5f, BeamGain = 0.004f;
+        public const float CoreM = 0.09f, CorePixels = 1.5f, CoreGain = 2f, HaloShare = 0.18f, HaloGain = 0.06f, BeamShare = 0.5f, BeamGain = 0.004f;
 
         public NativeList<LightEmitter> Shown;
         public NativeList<LightGlow> ShownGlows;
         public NativeReference<LightResult> ShownResult;
         public int Published;
+        public JobHandle Running => running;
 
         EntityQuery query;
         ComponentTypeHandle<LightEmitter> emitterType;
@@ -183,6 +184,13 @@ namespace Stabby.Game
             state.Dependency = gather;
             seen = state.GlobalSystemVersion;
             var chain = all ? new CarryJob { Fresh = scratch, FreshIds = scratchIds, Cache = cache, CacheIds = cacheIds }.Schedule(gather) : gather;
+            chain = new ScoreJob
+            {
+                Items = cache.AsDeferredJobArray(),
+                View = view,
+                Budgeted = budget.Budgeted,
+                Daylight = budget.Daylight,
+            }.Schedule(cache, 256, chain);
             running = new RankJob
             {
                 Items = cache,
@@ -260,6 +268,33 @@ namespace Stabby.Game
         }
 
         [BurstCompile]
+        struct ScoreJob : IJobParallelForDefer
+        {
+            public NativeArray<LightEmitter> Items;
+            public DetailView View;
+            public bool Budgeted;
+            public float Daylight;
+
+            public void Execute(int i)
+            {
+                var e = Items[i];
+                var s = e.Slot;
+                s.Pixels = View.ScreenSize(e.RangeM, e.Position);
+                s.Importance = e.Sky ? e.Importance * Daylight : e.Importance;
+                s.Decision = View.Decide(Detail.Rule.LightOnly(e.Thresholds), e.RangeM, e.Position, s.Decision);
+                s.Wanted = (byte)s.Decision.Light;
+                if (!Budgeted)
+                {
+                    s.Previous = s.Target = s.Tier = Detail.LightShadowed;
+                    s.Shadow = s.Real = 1f;
+                    s.Glow = 0f;
+                }
+                e.Slot = s;
+                Items[i] = e;
+            }
+        }
+
+        [BurstCompile]
         struct RankJob : IJob
         {
             public NativeList<LightEmitter> Items;
@@ -276,23 +311,6 @@ namespace Stabby.Game
             {
                 var items = Items.AsArray();
                 int n = items.Length;
-                for (int i = 0; i < n; i++)
-                {
-                    var e = items[i];
-                    var s = e.Slot;
-                    s.Pixels = View.ScreenSize(e.RangeM, e.Position);
-                    s.Importance = e.Sky ? e.Importance * Daylight : e.Importance;
-                    s.Decision = View.Decide(Detail.Rule.LightOnly(e.Thresholds), e.RangeM, e.Position, s.Decision);
-                    s.Wanted = (byte)s.Decision.Light;
-                    if (!Budgeted)
-                    {
-                        s.Previous = s.Target = s.Tier = Detail.LightShadowed;
-                        s.Shadow = s.Real = 1f;
-                        s.Glow = 0f;
-                    }
-                    e.Slot = s;
-                    items[i] = e;
-                }
                 Order.ResizeUninitialized(n);
                 var slots = new EmitterSlots { Items = items, Order = Order.AsArray() };
                 if (Budgeted) LightBudget.Rank(ref slots, Caps);
@@ -315,7 +333,8 @@ namespace Stabby.Game
                     float intensity = e.Intensity * e.Gain(Clock);
                     if (!e.Coreless)
                     {
-                        Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM), Color = new float4(e.Color, CoreGain * intensity) });
+                        float px = View.ScreenSize(CoreM, e.Position), grow = px < CorePixels ? CorePixels / math.max(px, 1e-4f) : 1f;
+                        Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM * grow), Color = new float4(e.Color, CoreGain * intensity / grow) });
                         r.Cores++;
                     }
                     float beam = math.max(s.RealWeight, s.GlowWeight) * Daylight;

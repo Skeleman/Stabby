@@ -56,6 +56,16 @@ count 3 far eg_shadow_instances 20800
 count 3 far eg_draw_commands 5750
 count 3 far eg_shadow_draw_commands 2720
 count 3 far eg_batches 283
+count 3 settlement light_real 14
+count 3 settlement light_shadowed 2
+count 3 settlement light_unshadowed 12
+count 3 settlement light_glow 48
+count 3 settlement light_emitters 400
+count 3 town light_real 14
+count 3 town light_shadowed 2
+count 3 town light_unshadowed 12
+count 3 town light_glow 48
+count 3 town light_emitters 400
 count 3 * placed_objects 1855000
 count 3 * object_chunks 1024
 count 3 * native_mb 6100
@@ -73,6 +83,8 @@ ratio eg_batches 1.4
 ratio native_mb 1.15
 ratio managed_mb 1.15
 ratio gfx_mb 1.15
+ratio light_emitters 1.05
+ratio light_cores 1.05
 time 1 render_submit_ms 7.5
 time 2 render_submit_ms 9
 time 1 render_gpu_wait_ms 20
@@ -85,6 +97,10 @@ time 1 playable_s 6
 time 2 playable_s 6
 time 1 spawn_ready_s 12
 time 2 spawn_ready_s 14
+time 1 light_job_ms 0.1
+time 2 light_job_ms 0.1
+time 1 light_present_ms 0.1
+time 2 light_present_ms 0.1
 time 1 travel_frame_p99_ms 8
 time 2 travel_frame_p99_ms 8
 time 1 travel_frame_max_ms 1500
