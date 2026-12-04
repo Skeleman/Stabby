@@ -5,7 +5,8 @@
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two checks run at once from different trees; the second
-# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free.
+# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free. A --merge check runs alone once started (a check beside it
+# costs it 85 to 140-160 s) and a waiting --merge check goes before waiting lane checks.
 # A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
@@ -47,26 +48,36 @@ record() {
 }
 free_gb() { awk '/^MemFree/ { f = int($2 / 1048576) } END { print f + 0 }' /proc/meminfo; }
 held() {
-  local opid="" ostart="" otree=""; read -r opid ostart otree < "$1/owner" 2> /dev/null
+  local opid="" ostart="" otree="" omode=""; read -r opid ostart otree omode < "$1/owner" 2> /dev/null
   [ -z "$ostart" ] && [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$1"; return 1; }
   if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; rm -rf "$1"; return 1; fi
   if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$1"; return 1; fi
-  owners+=" ${otree:-another-tree}"
+  owners+=" ${otree:-another-tree}"; [ "$omode" = merge ] && mheld+=" $otree"
+}
+mwait="$common/stabby-check.merge-wait"
+rm_mwait() { local wpid=""; read -r wpid _ 2> /dev/null < "$mwait"; [ "$wpid" = $$ ] && rm -f "$mwait"; return 0; }
+waiting_merge() {
+  local wpid="" wtree=""; read -r wpid wtree 2> /dev/null < "$mwait"
+  [ -n "$wpid" ] && [ "$wpid" != $$ ] && kill -0 "$wpid" 2> /dev/null && echo "$wtree"
 }
 slots=("$common/stabby-check.lock" "$common/stabby-check.lock2"); minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
 while :; do
-  owners=""
+  owners=""; mheld=""; wm=""; [ $merge = 0 ] && wm=$(waiting_merge)
   for s in "${slots[@]}"; do [ -d "$s" ] && held "$s"; done
   if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
+  elif [ -n "$mheld" ]; then why="for the merge check in$mheld, which runs alone"
+  elif [ -n "$wm" ]; then why="for the merge check waiting in $wm"
   elif mkdir "${slots[0]}" 2> /dev/null; then lock=${slots[0]}; break
   elif [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the check in${owners}"
   elif mkdir "${slots[1]}" 2> /dev/null; then lock=${slots[1]}; break
   else why="for the checks in${owners}"; fi
+  [ $merge = 1 ] && [ -z "$(waiting_merge)" ] && echo "$$ $ROOT" > "$mwait"
   [ $told = 0 ] && { say "lock: waiting $why"; told=1; }
-  [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
+  [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; failed=lock; row $((SECONDS - t_wait)) 0 1; rm_mwait; exit 1; }
   sleep 5
 done
-echo "$$ $(date +%s) $ROOT" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
+rm_mwait
+echo "$$ $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
 trap 'kill $recorder 2> /dev/null; rm -rf "$lock" out/check/busy' EXIT; trap 'exit 130' INT TERM
 [ $told = 1 ] && say "lock: waited $((SECONDS - t_wait)) s"
 t0=$SECONDS

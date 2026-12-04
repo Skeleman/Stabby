@@ -17,7 +17,8 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    again only after merging main or a review change: build, filtered
    tests, sweeps, Unity compile, LF, comment count. Phases run in parallel
    and the ones your diff cannot affect are skipped; two checks from different
-   trees run at once, the second only with 12 GB RAM free (others wait on a lock, and every run is logged with its wait
+   trees run at once, the second only with 12 GB RAM free and never beside a --merge check (others wait on a lock, a
+   waiting --merge check first, and every run is logged with its wait
    in stabby-checks.csv beside the git dir). WIP commits need no check. Optionally,
    before hand-back, `check.sh "" --full` on the merged-up branch records the tree,
    so merge.sh skips its rerun. It finds the user-profile .NET SDK itself (or set DOTNET_HOME).
