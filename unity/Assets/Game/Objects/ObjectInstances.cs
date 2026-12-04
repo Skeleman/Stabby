@@ -87,6 +87,10 @@ namespace Stabby.Game
         public long PeakUploadBytes { get; private set; }
         public bool Backlog { get; private set; }
 
+        public long GpuBytes => buffer != null && buffer.IsValid() ? (long)buffer.count * buffer.stride : 0;
+        public long CpuBytes => (long)capacity * (4 * (12 + 12 + 4 + 4 + 4 + 1 + 1) + UnsafeUtility.SizeOf<Slot>() + 2 * 4 + 2 * 16)
+            + (long)(capacity / Page) * (3 * 16 + 2) + (long)(ops.Capacity + running.Capacity) * UnsafeUtility.SizeOf<Op>();
+
         public static bool Supported => BatchRendererGroup.BufferTarget == BatchBufferTarget.RawBuffer;
 
         public ObjectInstances(Mesh[] meshes, Material[] materials, bool[] shadowMesh, bool[] foliageMesh, bool[] structureMesh, bool foliageOn,

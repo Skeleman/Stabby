@@ -196,6 +196,7 @@ namespace Stabby.Game.Editor
                     ObjectViewSystem.LiveInstances.ToString(), instDraws.ToString(), instVis.ToString(), (ObjectViewSystem.InstanceUploadPeak / 1024.0).ToString("F1", inv)
                 }.Concat(night)));
                 lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, instances {ObjectViewSystem.LiveInstances} ({instVis} visible in {instDraws} draws, upload peak {ObjectViewSystem.InstanceUploadPeak / 1024} KB), chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects - recollects0}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
+                if (MemBreakdownOn && name == "forest") lines.Add(MemBreakdown($"forest x{density}"));
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
             }

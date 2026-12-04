@@ -126,6 +126,7 @@ namespace Stabby.Game.Editor
             row["native_mb"] = nativeEnd.ToString("F0", inv);
             lines.Add($"density travel {length:F0} m at {TravelMps:F0} m/s, {frames.Count} frames: frame p50 {row["travel_frame_p50_ms"]} p99 {row["travel_frame_p99_ms"]} max {row["travel_frame_max_ms"]} ms, {hitches} over {TravelHitchMs:F0} ms, worst at {worstAt:F0} m (load {worstLoad:F3} ms), gen2 collections {System.GC.CollectionCount(2) - gc0}, load p99 {row["travel_load_p99_ms"]} max {row["travel_load_max_ms"]} ms, recollects {row["object_recollects"]}, native {native0:F0} -> {nativeLeg:F0} (leg 1) -> {nativeEnd:F0} MB, resident caches {cache0:F1} -> {cacheLeg:F1} -> {cacheEnd:F1} MB (max {cacheMax:F1}); {detail}");
             lines.Add("density travel samples: " + string.Join("; ", samples));
+            if (MemBreakdownOn) lines.Add(MemBreakdown("travel end"));
         }
     }
 }

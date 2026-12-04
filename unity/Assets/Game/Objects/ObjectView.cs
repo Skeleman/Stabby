@@ -229,6 +229,7 @@ namespace Stabby.Game
         public static int InstancesVisible { get; private set; }
         public static long InstanceUploadPeak { get; private set; }
         ObjectInstances instances;
+        public ObjectInstances Instances => instances;
         public static int PartsHeld { get; private set; }
         public static int ObjectsHeld { get; private set; }
         public static long PartBytes => (long)PartsHeld * sizeof(uint) + (long)ObjectsHeld * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<ObjectSpawn>();

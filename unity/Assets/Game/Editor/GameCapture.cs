@@ -111,6 +111,7 @@ namespace Stabby.Game.Editor
                 EditorApplication.Exit(3);
                 return;
             }
+            if (MemBreakdownOn) MemBaseline();
             BuildScene();
             PinTime();
             int port = FreeUdpPort();
