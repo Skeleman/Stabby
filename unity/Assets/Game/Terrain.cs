@@ -1353,6 +1353,7 @@ namespace Stabby.Game
         readonly int[] poolTarget = new int[TerrainTree.Tiers];
         float poolAllowed;
         const int PoolReach = 2;
+        const int PoolSlack = 16;
         NativeArray<int> zeros;
         readonly List<Mesh>[] pool = Lists<Mesh>();
         readonly List<BatchMeshID>[] poolIds = Lists<BatchMeshID>();
@@ -2407,11 +2408,12 @@ namespace Stabby.Game
                 spare.Add(nd.Entity);
                 spare.Add(nd.Caster);
             }
-            if (nd.Tier < 0)
+            if (nd.Tier < 0 || (created[nd.Tier] > poolTarget[nd.Tier] && pool[nd.Tier].Count >= PoolSlack))
             {
                 graphics.UnregisterMesh(nd.Mesh);
                 Release(meshes[key]);
                 MeshesDestroyed++;
+                if (nd.Tier >= 0) { created[nd.Tier]--; PoolStatus(); }
             }
             else
             {
