@@ -64,18 +64,18 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var (g, detail, _) = Baked.Value;
         var w = TestWorlds.World(TestWorlds.DefaultSeed);
-        var good = g.Field.PlacedPack;
         int k = Array.FindIndex(g.Field.PlacedRaw, r => r > 0);
         int a = WorldChunks.Across(w.Config.Size);
-        var bad = (byte[])good.Clone();
+        var bad = (byte[])g.Field.PlacedPack.Clone();
         bad[(g.Field.PlacedAt[k] + g.Field.PlacedAt[k + 1]) / 2] ^= 0x5a;
-        ObjectField adopted;
-        try
+        var f = g.Field;
+        var corrupt = new FieldCaches
         {
-            g.Field.PlacedPack = bad;
-            adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
-        }
-        finally { g.Field.PlacedPack = good; }
+            BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks,
+            Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR,
+            PlacedPack = bad, PlacedAt = f.PlacedAt, PlacedRaw = f.PlacedRaw, PlacedSum = f.PlacedSum,
+        };
+        var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(corrupt);
         var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
         Assert.Equal(fresh.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a));
         Assert.Equal(1, adopted.ChunkComputes);
