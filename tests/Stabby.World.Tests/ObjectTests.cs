@@ -4,7 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
-public class ObjectTests
+public class ObjectTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);

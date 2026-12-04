@@ -6,8 +6,13 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
-public class CaveTests
+public class CaveTests : IClassFixture<CaveTests.Samples>
 {
+    public sealed class Samples
+    {
+        public Samples() => Parallel.Invoke(() => _ = Warm.Value, () => _ = Lava.Value, () => _ = Gem.Value);
+    }
+
     readonly ITestOutputHelper output;
 
     public CaveTests(ITestOutputHelper output) => this.output = output;
