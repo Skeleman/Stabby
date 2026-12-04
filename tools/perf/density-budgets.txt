@@ -1,0 +1,87 @@
+engine per_hectare_1x 22.7 25.1
+engine per_hectare_2x 45.1 49.9
+engine scatter_ratio_2x 1.90 2.05
+engine fixed_change_2x 0 0.02
+count 3 forest object_entities 185000
+count 3 forest ecs_entities 187000
+count 3 forest resident_objects 423000
+count 3 forest eg_chunks 5700
+count 3 forest eg_instances 55100
+count 3 forest eg_shadow_instances 25700
+count 3 forest eg_draw_commands 5530
+count 3 forest eg_shadow_draw_commands 2690
+count 3 forest eg_batches 252
+count 3 settlement object_entities 227000
+count 3 settlement ecs_entities 228000
+count 3 settlement resident_objects 408000
+count 3 settlement eg_chunks 7030
+count 3 settlement eg_instances 51400
+count 3 settlement eg_shadow_instances 26300
+count 3 settlement eg_draw_commands 5770
+count 3 settlement eg_shadow_draw_commands 2920
+count 3 settlement eg_batches 269
+count 3 canyon object_entities 194000
+count 3 canyon ecs_entities 196000
+count 3 canyon resident_objects 413000
+count 3 canyon eg_chunks 5610
+count 3 canyon eg_instances 45100
+count 3 canyon eg_shadow_instances 21200
+count 3 canyon eg_draw_commands 5600
+count 3 canyon eg_shadow_draw_commands 2650
+count 3 canyon eg_batches 282
+count 3 nearcliff object_entities 196000
+count 3 nearcliff ecs_entities 198000
+count 3 nearcliff resident_objects 410000
+count 3 nearcliff eg_chunks 5880
+count 3 nearcliff eg_instances 14800
+count 3 nearcliff eg_shadow_instances 7930
+count 3 nearcliff eg_draw_commands 3450
+count 3 nearcliff eg_shadow_draw_commands 1840
+count 3 nearcliff eg_batches 280
+count 3 mixed object_entities 191000
+count 3 mixed ecs_entities 193000
+count 3 mixed resident_objects 423000
+count 3 mixed eg_chunks 5750
+count 3 mixed eg_instances 51000
+count 3 mixed eg_shadow_instances 17700
+count 3 mixed eg_draw_commands 4400
+count 3 mixed eg_shadow_draw_commands 2110
+count 3 mixed eg_batches 283
+count 3 far object_entities 185000
+count 3 far ecs_entities 187000
+count 3 far resident_objects 416000
+count 3 far eg_chunks 5430
+count 3 far eg_instances 44500
+count 3 far eg_shadow_instances 20800
+count 3 far eg_draw_commands 5750
+count 3 far eg_shadow_draw_commands 2720
+count 3 far eg_batches 283
+count 3 * placed_objects 1855000
+count 3 * object_chunks 1024
+count 3 * native_mb 6100
+count 3 * managed_mb 1750
+count 3 * gfx_mb 1800
+ratio placed_objects 2.05
+ratio object_entities 2.1
+ratio ecs_entities 2.1
+ratio resident_objects 2.05
+ratio eg_chunks 2.05
+ratio eg_instances 2.1
+ratio eg_shadow_instances 2.34
+ratio eg_draw_commands 1.25
+ratio eg_batches 1.4
+ratio native_mb 1.15
+ratio managed_mb 1.15
+ratio gfx_mb 1.15
+time 1 render_submit_ms 7.5
+time 2 render_submit_ms 9
+time 1 render_gpu_wait_ms 20
+time 2 render_gpu_wait_ms 36
+time 1 objsys_lod_ms 1.2
+time 2 objsys_lod_ms 2.2
+time 1 objsys_load_ms 0.45
+time 2 objsys_load_ms 0.45
+time 1 playable_s 6
+time 2 playable_s 6
+time 1 spawn_ready_s 12
+time 2 spawn_ready_s 14

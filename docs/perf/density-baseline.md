@@ -201,3 +201,35 @@ Global limits, 1x / 1.5x:
 - LoadChunks ≤ 0.3 / 0.3 ms
 - native ≤ 6.2 / 6.4 GB
 - playable ≤ 4.5 / 4.5 s
+
+## Budgets and density-check
+
+`tools/perf/density-budgets.txt` turns the seed 3 numbers into gates. Every
+new feature runs the check, so its incremental cost shows against these gates:
+
+```
+bash tools/scripts/density-check.sh            # bake if missing, capture 1x and 2x, compare
+bash tools/scripts/density-check.sh --compare-only out/perf/density.csv
+```
+
+The check needs at least 10 GB free and at most 2 other batch editors. Rows go
+to `out/perf/density-check/density.csv`, with the poses pinned from
+`tools/perf/density-poses-seed3.txt`. It prints one table and exits 1 only on a
+count or ratio breach.
+
+| line | meaning | how the limit was set |
+|---|---|---|
+| `count <seed> <view> <metric> <max>` | 1x ceiling per view; `*` means every view | seed 3 1x value times 1.10 for entities and resident objects, 1.15 for EG chunks, 1.20 for EG instances, 1.25 for shadow instances and batches, 1.35 for draw commands (noisiest) |
+| `count 3 * ...` | placed objects, object chunks, native/managed/gfx MB | placed +2%, chunks exact (whole map), native/gfx about 1.12x the worst view; managed 1.15x the worst live run (the heap ran 1259-1307 MB in the bench editor and 1468-1514 MB in a freshly imported one) |
+| `ratio <metric> <max>` | mean per-view 2x/1x growth | linear counts 2.05-2.1 (measured 1.96-2.0); shadow instances 2.34 (doc figure); draw commands 1.25 (measured 1.12-1.15); batches 1.4 (1.27); memory 1.15 (1.04-1.08) |
+| `time <density> <metric> <max>` | max over views; warns only | about 1.25-2x the measured worst view, because one-round timings spike |
+| `engine <metric> <min> <max>` | read by `DensityBudgetTests` | placed objects per hectare on the default world, every second chunk, at 1x and 2x |
+
+`DensityBudgetTests` checks the same scaling without Unity. On seed 14 at 256,
+1x places 23.9 objects/ha and 2x places 47.5. Scatter grows 1.99x, while
+structures and edit boulders move under 2%. Structures shift slightly
+because sites draw on the same placement (756 vs 752).
+
+Batch mode cannot measure triangles: `UnityStats` and the `Triangles Count` profiler recorder both read 0 there.
+
+First live run (seed 3, this branch): 0 count or ratio breaches after the managed limit was set as above; one timing warning, a single 172 ms gpu-wait spike at 1x (limit 20).
