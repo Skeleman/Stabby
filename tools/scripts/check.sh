@@ -77,7 +77,7 @@ elif [ $merge = 1 ]; then game=1; unity=1; has '^(src/|content/|tools/Stabby\.Cl
 else
   has '^(src/|content/|tools/Stabby\.Cli/)' && gen=1
   has '^(unity/|tools/Stabby\.Lint/|lint-allow\.txt)' && game=1
-  has '^(unity/|src/)' && unity=1
+  has '^(unity/(Packages|ProjectSettings)/|(unity|src/Stabby\.(World|Content))/.*\.(cs|asmdef|asmref|rsp|dll)(\.meta)?$|src/Stabby\.(World|Content)/package\.json$)' && unity=1
 fi
 [ $nounity = 1 ] && unity=0
 sweep_groups() {
@@ -144,21 +144,34 @@ phase_sweep() {
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
 }
+ps_busy='@(Get-CimInstance Win32_Process -Filter "Name=''Unity.exe''" | ? { $_.CommandLine -and $_.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\unity") }).Count'
+seed_library() {
+  local main; main="$(dirname "$common")"
+  [ -d unity/Library ] || [ ! -d "$main/unity/Library" ] || [ "$main" -ef "$ROOT" ] && return 0
+  [ "$(procs "$ps_busy" "$main" "")" != 0 ] && return 0
+  # BurstCache stays out: 2.7 GB per tree on a nearly full disk
+  robocopy "$(cygpath -w "$main/unity/Library")" "$(cygpath -w "$ROOT/unity/Library")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP //XD BurstCache Temp > /dev/null
+  [ $? -lt 8 ] && echo ", Library seeded from main"
+}
 phase_unity() {
-  local s=$SECONDS done_at=0 stuck="" rc=0 up n
+  local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst
   rm -f out/check/unity.log
-  "$UNITY_EXE" -batchmode -nographics -timestamps -quit -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
+  seeded=$(seed_library)
+  "$UNITY_EXE" -batchmode -nographics -timestamps -executeMethod Stabby.Game.Editor.CompileCheck.Run -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
   while kill -0 $up 2> /dev/null; do
-    [ $done_at = 0 ] && grep -q "CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
-    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 30 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
-      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", killed $((SECONDS - done_at)) s into a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
+    [ $done_at = 0 ] && grep -q -E "Stabby check: exit|CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
+    # Mono thread teardown sometimes hangs for minutes after the result is final
+    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 5 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
+      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", stopped in a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
     fi
-    sleep 2
+    sleep 0.5
   done
   wait $up 2> /dev/null
   [ "$stuck" = ", timed out" ] && rc=1
   n=$(grep -c -E "error CS|Burst error" out/check/unity.log); [ "$n" = 0 ] || rc=1
-  { echo "unity: $n CS/Burst errors, $((SECONDS - s)) s$stuck"; grep -E "error CS|Burst error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
+  burst=$(sed -n -E 's/.*Stabby check: exit, Burst (.*)/\1/p' out/check/unity.log | head -1 | tr -d '\r')
+  [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
+  { echo "unity: $n CS/Burst errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
     dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" > out/check/parity.log 2>&1 || rc=1
     echo "parity: $(grep -E "Passed!|Failed!" out/check/parity.log | sed -E 's/ - Stabby.*//' | tr -s ' ')" >> out/check/unity.sum
