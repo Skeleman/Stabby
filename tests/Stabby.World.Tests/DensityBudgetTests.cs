@@ -21,21 +21,22 @@ public class DensityBudgetTests : IClassFixture<DefaultWorldFixture>
 
     static (long Scaled, long Fixed, long Sites, int Chunks) Count(ObjectField field, ObjectLibrary lib, int step)
     {
-        long scaled = 0, fixd = 0, sites = 0;
-        int chunks = 0;
         int across = field.ChunksAcross;
+        var picked = new List<(int X, int Z)>();
         for (int cz = step / 2; cz < across; cz += step)
-            for (int cx = step / 2; cx < across; cx += step)
+            for (int cx = step / 2; cx < across; cx += step) picked.Add((cx, cz));
+        var counts = new (long Scaled, long Fixed, long Sites)[picked.Count];
+        Parallel.For(0, picked.Count, k =>
+        {
+            var (cx, cz) = picked[k];
+            foreach (var o in field.Chunk(cx, cz))
             {
-                chunks++;
-                foreach (var o in field.Chunk(cx, cz))
-                {
-                    var d = lib.Objects[o.Def];
-                    if (d.Placement.EditMinSizeM <= 0 && d.Kind != ObjectLibrary.Structure) scaled++; else fixd++;
-                }
-                sites += field.Sites(cx, cz).Length;
+                var d = lib.Objects[o.Def];
+                if (d.Placement.EditMinSizeM <= 0 && d.Kind != ObjectLibrary.Structure) counts[k].Scaled++; else counts[k].Fixed++;
             }
-        return (scaled, fixd, sites, chunks);
+            counts[k].Sites = field.Sites(cx, cz).Length;
+        });
+        return (counts.Sum(c => c.Scaled), counts.Sum(c => c.Fixed), counts.Sum(c => c.Sites), picked.Count);
     }
 
     [Fact]
@@ -45,8 +46,9 @@ public class DensityBudgetTests : IClassFixture<DefaultWorldFixture>
         var lib1 = TestWorlds.Objects;
         var lib2 = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList()).ScaleDensity(2f);
         var f2 = new ObjectField(p.W, p.Detail, p.Edits, lib2);
-        var a = Count(p.Field, lib1, 2);
-        var b = Count(f2, lib2, 2);
+        var counted = new (long Scaled, long Fixed, long Sites, int Chunks)[2];
+        Parallel.Invoke(() => counted[0] = Count(p.Field, lib1, 2), () => counted[1] = Count(f2, lib2, 2));
+        var (a, b) = (counted[0], counted[1]);
         double ha = a.Chunks * (double)p.Field.ChunkMeters * p.Field.ChunkMeters / 10000.0;
         double perHa1 = (a.Scaled + a.Fixed) / ha, perHa2 = (b.Scaled + b.Fixed) / ha;
         double ratio = (double)b.Scaled / Math.Max(1, a.Scaled);
