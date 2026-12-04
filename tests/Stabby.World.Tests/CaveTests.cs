@@ -134,9 +134,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 95, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, Materials, null, null, Objects, Caves);
-        var d = new TerrainDetail(w);
-        var edits = Features.Place(w, d, out var graphs);
+        var p = TestWorlds.Place(95, 2048);
+        var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
         Assert.All(halls, hall => Assert.True(hall.Nodes.Count(n => n.Entrance) >= 2));
