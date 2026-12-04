@@ -63,6 +63,7 @@ namespace Stabby.Game.Editor
             for (int v = 0; v < DensityViews.Length; v++)
             {
                 string name = DensityViews[v];
+                if (!DensityViewWanted(name)) continue;
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed;
                 if (pinned)
@@ -167,10 +168,11 @@ namespace Stabby.Game.Editor
                 }));
                 lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
+                if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
             }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
-            if (!pinned) File.WriteAllLines(posesPath, poses.Select(p => p.Key + " " + string.Join(" ", p.Value.Select(f => f.ToString("R", inv)))));
+            if (!pinned && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STABBY_DENSITY_VIEWS"))) File.WriteAllLines(posesPath, poses.Select(p => p.Key + " " + string.Join(" ", p.Value.Select(f => f.ToString("R", inv)))));
             var placed = System.Threading.Tasks.Task.Run(() => PlacedTotal(field));
             while (!placed.IsCompleted) yield return null;
             string total = placed.IsFaulted ? "" : placed.Result.ToString();

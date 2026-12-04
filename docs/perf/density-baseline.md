@@ -129,6 +129,27 @@ densities within one editor, before gating on GPU wait. Outside the spikes, GPU
 wait grows only 0-25% from 1x to 2x (canyon 5.5 to 5.8, far 5.7 to 6.1, mixed
 6.4 to 7.7).
 
+The spikes came from outside the game. A ComfyUI job held the GPU at 93-100%
+and 15 of 16 GB VRAM while these rows ran. On an idle GPU, seed 3 settlement 2x
+gives 9.8-9.9 ms GPU wait in every round, against 48-65 ms under contention,
+and 1x gives 7.4-7.5 ms.
+Check `nvidia-smi` for other GPU processes before trusting GPU wait.
+
+Seed 3 settlement 2x on an idle GPU, GPU wait with each layer on and off
+(`STABBY_STALL_PROBES`, `GameCapture.SettlementStall.cs`):
+
+| layer off | GPU wait on | GPU wait off |
+|---|---|---|
+| all objects | 10.4 | 0.5 |
+| foliage | 10.4 | 4.3 |
+| shadows | 10.5 | 8.3 |
+| terrain | 10.5 | 7.9 |
+| leaf cards | 10.4 | 8.4 |
+| cast-all shadows | 10.5 | 9.6 |
+| bark | 10.4 | 9.8 |
+| foliage shadows | 10.5 | 9.8 |
+| post, point lights | 10.5 | 10.5 |
+
 ## Bottlenecks ranked by measured growth, 1x to 2x
 
 1. **GPU stalls in dense views.** Forest, nearcliff and settlement go from
