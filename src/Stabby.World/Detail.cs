@@ -108,7 +108,40 @@ namespace Stabby.World
         public float Amplitude(int cell) => cells.Amp(cell);
         public float[] Offsets => cells.Offsets;
 
-        public float Sample(float x, float z) => NearField.Sample(cells, x, z);
+        const int MemoBits = 16;
+        static int serial;
+        [NonSerialized] int id;
+        [NonSerialized] public bool Memoize;
+
+        struct Memo
+        {
+            public long Key;
+            public int Id;
+            public float Value;
+        }
+
+        [ThreadStatic] static Memo[] memo;
+
+        public float Sample(float x, float z)
+        {
+            if (!Memoize) return NearField.Sample(cells, x, z);
+            long key = ((long)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
+            var m = memo ??= new Memo[1 << MemoBits];
+            ulong hsh = (ulong)key * 0x9E3779B97F4A7C15UL;
+            ref var e = ref m[(int)(hsh >> (64 - MemoBits))];
+            int me = id;
+            if (me == 0)
+            {
+                System.Threading.Interlocked.CompareExchange(ref id, System.Threading.Interlocked.Increment(ref serial), 0);
+                me = id;
+            }
+            if (e.Id == me && e.Key == key) return e.Value;
+            float v = NearField.Sample(cells, x, z);
+            e.Key = key;
+            e.Id = me;
+            e.Value = v;
+            return v;
+        }
         public float Smooth(float x, float z) => NearField.Smooth(cells, x, z);
         public float HeightAt(float gx, float gy) => Sample(gx * cm, gy * cm);
         public float DuneAt(float x, float z) => Dunes.At(cells, x, z);

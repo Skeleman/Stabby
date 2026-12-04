@@ -1219,11 +1219,12 @@ namespace Stabby.World
             bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
             if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
             clock.Time("features");
-            var detail = new TerrainDetail(w);
+            var detail = new TerrainDetail(w) { Memoize = true };
             var edits = Features.Place(w, detail, out var caves, out var sites, out var roads);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
+            if (field != null) field.Spread = true;
             if (clock.Start("sites"))
             {
                 if (sites != null) CheckSiteFootprints(w, grid, sites, e);
@@ -1260,6 +1261,7 @@ namespace Stabby.World
             if (fed && clock.Start("creatures"))
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
+                if (pooled != null) pooled.Spread = true;
                 e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
             }
             if (clock.Start("surface"))
