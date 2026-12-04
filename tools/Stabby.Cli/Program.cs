@@ -68,7 +68,9 @@ int Gen()
 int Bake()
 {
     var c = Config(ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
-    var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}.stabbymap"));
+    float density = float.Parse(Opt("density", "1"), CultureInfo.InvariantCulture);
+    objects.ScaleDensity(density);
+    var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
     var sw = Stopwatch.StartNew();
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var w = WorldGenerator.Generate(c, biomes, materials, sketch, null, objects, caves);
@@ -90,7 +92,7 @@ int Bake()
     played.Objects = objects;
     played.Caves = caves;
     played.SketchInBackground();
-    var ground = GroundBake.Run(played, GroundBake.KeyOf(files, 1f), true, out _);
+    var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out _);
     long groundMs = sw.ElapsedMilliseconds + decodeMs;
     sw.Restart();
     var bytes = WorldFile.Write(played, hash, mound, ground);

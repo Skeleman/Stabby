@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Burst;
+using Unity.Burst.Intrinsics;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -32,11 +34,32 @@ namespace Stabby.Game
 
     public struct ObjectLod : IComponentData
     {
-        public BatchMeshID L0, L1, L2, Imp, Blend;
-        public float2 Thin;
+        public int Mesh, Def;
+        public float Radius;
+    }
+
+    public struct ObjectLodState : IComponentData { public Detail.Decision Decision; }
+
+    public struct ObjectLodChunk : IComponentData
+    {
+        public float3 Camera;
+        public float Slack;
+    }
+
+    public struct ObjectDefLod
+    {
+        public int Lods;
         public Detail.Rule Rule;
-        public Detail.Decision Decision;
-        public float Radius, Impostor;
+        public float Impostor;
+        public float2 Thin;
+    }
+
+    public struct ObjectLodTables : IComponentData
+    {
+        public NativeArray<ObjectDefLod> Defs;
+        public NativeArray<BatchMeshID> Ids;
+        public NativeArray<int> Slots;
+        public NativeArray<bool> Shadows;
     }
 
     public struct ObjectSpawn
@@ -163,7 +186,7 @@ namespace Stabby.Game
         int recollects;
         float firstMaxMs, recollectMaxMs, partsWaitMax;
         static readonly int Collectors = math.max(1, Environment.ProcessorCount / 4);
-        NativeArray<DefLod> defLods;
+        NativeArray<ObjectDefLod> defLods;
         NativeArray<BatchMeshID> meshIdsNative;
         NativeArray<AABB> boundsNative;
         NativeArray<int> slotsNative;
@@ -664,12 +687,13 @@ namespace Stabby.Game
             meshIdsNative = new NativeArray<BatchMeshID>(meshIds, Allocator.Persistent);
             boundsNative = new NativeArray<AABB>(meshSet.Bounds, Allocator.Persistent);
             slotsNative = new NativeArray<int>(meshSet.Slots, Allocator.Persistent);
-            defLods = new NativeArray<DefLod>(kinds.Length, Allocator.Persistent);
+            defLods = new NativeArray<ObjectDefLod>(kinds.Length, Allocator.Persistent);
             for (int d = 0; d < kinds.Length; d++)
             {
                 var kind = kinds[d];
-                defLods[d] = new DefLod { Lods = math.clamp(kind.Lods, 1, Lods), Rule = rules[d], Impostor = kind.ImpostorPixels, Thin = kind.ThinPixels != null && kind.ThinPixels.Length >= 2 ? new float2(kind.ThinPixels[0], kind.ThinPixels[1]) : 0 };
+                defLods[d] = new ObjectDefLod { Lods = math.clamp(kind.Lods, 1, Lods), Rule = rules[d], Impostor = kind.ImpostorPixels, Thin = kind.ThinPixels != null && kind.ThinPixels.Length >= 2 ? new float2(kind.ThinPixels[0], kind.ThinPixels[1]) : 0 };
             }
+            EntityManager.AddComponentData(EntityManager.CreateEntity(), new ObjectLodTables { Defs = defLods, Ids = meshIdsNative, Slots = slotsNative, Shadows = shadowNative });
             castPrefab = Prefab(ShadowCastingMode.On, materialId, false);
             flatPrefab = Prefab(ShadowCastingMode.Off, materialId, false);
             if (atlas != null)
@@ -698,6 +722,8 @@ namespace Stabby.Game
             EntityManager.AddComponentData(e, new ObjectColor { Value = new float4(1, 1, 1, 0) });
             EntityManager.AddComponentData(e, new ObjectFade { Value = new float4(1, 1, 0, 0) });
             EntityManager.AddComponentData(e, new ObjectLod());
+            EntityManager.AddComponentData(e, new ObjectLodState());
+            EntityManager.AddChunkComponentData<ObjectLodChunk>(e);
             EntityManager.AddComponent<Prefab>(e);
             return e;
         }
@@ -720,6 +746,10 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
+        [ThreadStatic] static SortKey[] orderScratch;
+
+        EntityArchetype lightArchetype;
+
         ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
         {
             int cx = c % across, cz = c / across;
@@ -740,7 +770,7 @@ namespace Stabby.Game
             placed.RemoveRange(kept, placed.Count - kept);
             int n = 0;
             for (int i = 0; i < placed.Count; i++) n += lib.Objects[placed[i].Def].Parts.Count;
-            var order = new NativeArray<SortKey>(n, Allocator.Persistent);
+            var order = orderScratch == null || orderScratch.Length < n ? (orderScratch = new SortKey[math.max(n, 1024)]) : orderScratch;
             var objects = new NativeArray<ObjectSpawn>(placed.Count, Allocator.Persistent);
             var parts = new NativeArray<uint>(n, Allocator.Persistent);
             for (int i = 0, at = 0; i < placed.Count; i++)
@@ -758,7 +788,7 @@ namespace Stabby.Game
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
-            order.Sort();
+            Array.Sort(order, 0, n);
             int distinct = 0;
             for (int i = 0; i < n; i++) if (i == 0 || order[i].Key != order[i - 1].Key) distinct++;
             var keys = new NativeArray<long>(distinct, Allocator.Persistent);
@@ -769,7 +799,6 @@ namespace Stabby.Game
                 spans[d] += new int3(0, 1, 0);
                 parts[i] = (uint)order[i].Item;
             }
-            order.Dispose();
             return new ChunkParts { Chunk = c, Base = minBase, Keys = keys, Ranges = spans, Objects = objects, Parts = parts, Lights = emitters };
         }
 
@@ -803,8 +832,11 @@ namespace Stabby.Game
 
         void DestroyLights(List<Entity> lights)
         {
-            if (lights == null) return;
-            foreach (var e in lights) if (EntityManager.Exists(e)) EntityManager.DestroyEntity(e);
+            if (lights == null || lights.Count == 0) return;
+            var doomed = new NativeList<Entity>(lights.Count, Allocator.Temp);
+            foreach (var e in lights) if (EntityManager.Exists(e)) doomed.Add(e);
+            if (doomed.Length > 0) EntityManager.DestroyEntity(doomed.AsArray());
+            doomed.Dispose();
         }
 
         struct SortKey : IComparable<SortKey>
@@ -860,12 +892,14 @@ namespace Stabby.Game
                 if (r.Lights != null)
                 {
                     var made = new List<Entity>(r.Lights.Count);
-                    foreach (var light in r.Lights)
+                    if (!lightArchetype.Valid) lightArchetype = EntityManager.CreateArchetype(typeof(LightEmitter));
+                    var batch = EntityManager.CreateEntity(lightArchetype, r.Lights.Count, Allocator.Temp);
+                    for (int i = 0; i < batch.Length; i++)
                     {
-                        var e = EntityManager.CreateEntity();
-                        EntityManager.AddComponentData(e, light);
-                        made.Add(e);
+                        EntityManager.SetComponentData(batch[i], r.Lights[i]);
+                        made.Add(batch[i]);
                     }
+                    batch.Dispose();
                     chunkLights[r.Chunk] = made;
                 }
                 chunksLoaded++;
@@ -873,53 +907,75 @@ namespace Stabby.Game
                 peakChunks = math.max(peakChunks, chunksHeld);
             }
             float q = math.max(reachQuality, 1e-3f), ring = maxReach + span;
+            pickBest.Clear();
+            pickShrink.Clear();
             for (int c = 0; c < loaded.Length; c++)
             {
-                if (!loaded[c] || collectingChunk[c]) continue;
-                float dist = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                if (dist <= ring * UnloadReach)
+                if (collectingChunk[c]) continue;
+                float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
+                if (!loaded[c])
                 {
-                    float want = Need(dist, q);
-                    if ((Grows(dist, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
+                    if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
                     continue;
                 }
-                DropParts(c);
-                DestroyLights(chunkLights[c]);
-                chunkLights[c] = null;
-                loaded[c] = false;
-                chunksHeld--;
-                chunksUnloaded++;
-            }
-            bool unserved = false;
-            while (true)
-            {
-                int best = -1;
-                float bestD = ring, bestShrink = float.MaxValue;
-                int shrink = -1;
-                for (int c = 0; c < loaded.Length; c++)
+                if (d > ring * UnloadReach)
                 {
-                    if (collectingChunk[c]) continue;
-                    float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                    if (loaded[c])
-                    {
-                        if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < bestD) { bestD = d; best = c; } }
-                        else if (Need(d, q) > heldBase[c] * ShrinkAt && d < bestShrink) { bestShrink = d; shrink = c; }
-                        continue;
-                    }
-                    if (d < bestD) { bestD = d; best = c; }
+                    DropParts(c);
+                    DestroyLights(chunkLights[c]);
+                    chunkLights[c] = null;
+                    loaded[c] = false;
+                    chunksHeld--;
+                    chunksUnloaded++;
+                    continue;
                 }
-                int pick = best >= 0 ? best : shrink;
-                if (pick < 0) break;
-                if (chunkTasks.Count >= Collectors) { unserved = best >= 0; break; }
-                collectingChunk[pick] = true;
-                float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
-                chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                float want = Need(d, q);
+                if ((Grows(d, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
+                if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c }); }
+                else if (Need(d, q) > heldBase[c] * ShrinkAt) pickShrink.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
+            }
+            int free = Collectors - chunkTasks.Count;
+            bool unserved = pickBest.Count > math.max(0, free);
+            if (free > 0)
+            {
+                if (pickBest.Count > 0) pickBest.Sort();
+                if (pickBest.Count < free && pickShrink.Count > 0) pickShrink.Sort();
+                for (int i = 0; i < free; i++)
+                {
+                    int pick = i < pickBest.Count ? pickBest[i].Item : i - pickBest.Count < pickShrink.Count ? pickShrink[i - pickBest.Count].Item : -1;
+                    if (pick < 0) break;
+                    collectingChunk[pick] = true;
+                    float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
+                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                }
             }
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
             Pending = why != 0 ? 1 : 0;
+            TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
+        }
+
+        Task<int> trimTask;
+        float2 trimAt = new float2(float.MaxValue);
+        public static int Trimmed;
+
+        void TrimField(float3 cam, float chunkKeep, float fineKeep)
+        {
+            if (trimTask != null)
+            {
+                if (!trimTask.IsCompleted) return;
+                if (trimTask.IsFaulted) GameStatus.Failure = trimTask.Exception.ToString();
+                else Trimmed += trimTask.Result;
+                trimTask = null;
+            }
+            if (math.distance(cam.xz, trimAt) < math.max(0.25f * fineKeep, 1f)) return;
+            trimAt = cam.xz;
+            var f = field;
+            float x = cam.x, z = cam.z;
+            trimTask = Task.Run(() => f.Trim(x, z, chunkKeep, fineKeep));
         }
 
         const float ShrinkAt = 2f;
+
+        readonly List<SortKey> pickBest = new List<SortKey>(), pickShrink = new List<SortKey>();
 
         float FineSlack => 0.4f * field.FineReach;
 
@@ -1007,10 +1063,10 @@ namespace Stabby.Game
             if (writes.Length > 0)
                 Dependency = new SpawnJob
                 {
-                    Writes = writes.AsArray(), Defs = defLods, Ids = meshIdsNative, Bounds = boundsNative, Slots = slotsNative, DefParts = defPartsNative, ColorBase = colorNative, LeafBase = leafNative, Shadows = shadowNative,
+                    Writes = writes.AsArray(), Ids = meshIdsNative, Bounds = boundsNative, DefParts = defPartsNative, ColorBase = colorNative, LeafBase = leafNative, Shadows = shadowNative,
                     Material = materialId, Foliage = foliageMaterialId, Structure = structureMaterialId,
                     Ltw = GetComponentLookup<LocalToWorld>(), Rb = GetComponentLookup<RenderBounds>(), Mmi = GetComponentLookup<MaterialMeshInfo>(),
-                    Color = GetComponentLookup<ObjectColor>(), Fade = GetComponentLookup<ObjectFade>(), Leaf = GetComponentLookup<ObjectLeaf>(), Lod = GetComponentLookup<ObjectLod>(),
+                    Color = GetComponentLookup<ObjectColor>(), Fade = GetComponentLookup<ObjectFade>(), Leaf = GetComponentLookup<ObjectLeaf>(), Lod = GetComponentLookup<ObjectLod>(), State = GetComponentLookup<ObjectLodState>(),
                 }.Schedule(writes.Length, 64, Dependency);
             writes.Dispose(Dependency);
             return waiting;
@@ -1106,14 +1162,6 @@ namespace Stabby.Game
             }
         }
 
-        struct DefLod
-        {
-            public int Lods;
-            public Detail.Rule Rule;
-            public float Impostor;
-            public float2 Thin;
-        }
-
         struct SpawnWrite
         {
             public Entity E;
@@ -1126,10 +1174,8 @@ namespace Stabby.Game
         struct SpawnJob : IJobParallelFor
         {
             [ReadOnly] public NativeArray<SpawnWrite> Writes;
-            [ReadOnly] public NativeArray<DefLod> Defs;
             [ReadOnly] public NativeArray<BatchMeshID> Ids;
             [ReadOnly] public NativeArray<AABB> Bounds;
-            [ReadOnly] public NativeArray<int> Slots;
             [ReadOnly] public NativeArray<ObjectDefPart> DefParts;
             [ReadOnly] public NativeArray<float4> ColorBase, LeafBase;
             [ReadOnly] public NativeArray<bool> Shadows;
@@ -1141,15 +1187,14 @@ namespace Stabby.Game
             [NativeDisableParallelForRestriction] public ComponentLookup<ObjectFade> Fade;
             [NativeDisableParallelForRestriction] public ComponentLookup<ObjectLeaf> Leaf;
             [NativeDisableParallelForRestriction] public ComponentLookup<ObjectLod> Lod;
+            [NativeDisableParallelForRestriction] public ComponentLookup<ObjectLodState> State;
 
             public void Execute(int i)
             {
                 var w = Writes[i];
                 var s = w.S;
                 var dp = DefParts[w.Part];
-                var k = Defs[s.Def];
                 int mesh = dp.Mesh + s.Variant, m = mesh * Stride;
-                bool imp = w.Foliage && k.Impostor > 0 && Slots[mesh] >= 0;
                 bool shadow = Shadows[mesh];
                 var c = ColorBase[mesh];
                 var scale = dp.Scale * s.Size;
@@ -1166,13 +1211,8 @@ namespace Stabby.Game
                     float hue = 2f * math.frac(s.Variant * 0.7548777f + s.P.x * 0.0093f + s.P.z * 0.0061f) - 1f;
                     Leaf[w.E] = new ObjectLeaf { Value = new float4(l.xyz * leafTint * (1f + hue * new float3(0.16f, 0.06f, -0.13f)), l.w) };
                 }
-                var rule = k.Rule;
-                if (!shadow) rule.ShadowCascadePixels = rule.ShadowPixels = Detail.Never;
-                Lod[w.E] = new ObjectLod
-                {
-                    L0 = Ids[m], L1 = Ids[m + math.min(1, k.Lods - 1)], L2 = Ids[m + math.min(2, k.Lods - 1)], Rule = rule, Radius = 0.5f * math.cmax(scale),
-                    Imp = imp ? Ids[m + Lods] : default, Blend = imp ? Ids[m + Lods + 1] : default, Impostor = imp ? k.Impostor : 0, Thin = w.Foliage ? k.Thin : 0,
-                };
+                Lod[w.E] = new ObjectLod { Mesh = mesh, Def = s.Def, Radius = 0.5f * math.cmax(scale) };
+                State[w.E] = default;
             }
         }
 
@@ -1264,87 +1304,234 @@ namespace Stabby.Game
     [UpdateAfter(typeof(ObjectViewSystem))]
     public partial struct ObjectLodSystem : ISystem
     {
-        ComponentLookup<MaterialMeshInfo> mmi;
-        ComponentLookup<ObjectFade> fade;
-        ComponentLookup<ObjectLeaf> leaf;
-        ComponentLookup<ObjectImp> imp;
-        ComponentLookup<ObjectThin> thin;
+        EntityQuery query;
+        ComponentTypeHandle<LocalToWorld> ltw;
+        ComponentTypeHandle<ObjectLod> lod;
+        ComponentTypeHandle<ObjectLodChunk> cache;
+        ComponentTypeHandle<ObjectLodState> stateRead, stateWrite;
+        ComponentTypeHandle<MaterialMeshInfo> mmiRead, mmiWrite;
+        ComponentTypeHandle<ObjectFade> fadeRead, fadeWrite;
+        ComponentTypeHandle<ObjectLeaf> leafRead, leafWrite;
+        ComponentTypeHandle<ObjectImp> impRead, impWrite;
+        ComponentTypeHandle<ObjectThin> thinRead, thinWrite;
+        DetailView last;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
-            state.RequireForUpdate<ObjectLod>();
-            mmi = state.GetComponentLookup<MaterialMeshInfo>();
-            fade = state.GetComponentLookup<ObjectFade>();
-            leaf = state.GetComponentLookup<ObjectLeaf>();
-            imp = state.GetComponentLookup<ObjectImp>();
-            thin = state.GetComponentLookup<ObjectThin>();
+            query = new EntityQueryBuilder(Allocator.Temp).WithAll<LocalToWorld, ObjectLod, ObjectFade>().WithAllRW<ObjectLodState>().WithAllChunkComponentRW<ObjectLodChunk>().WithNone<Prefab>().WithOptions(EntityQueryOptions.IncludePrefab).Build(ref state);
+            state.RequireForUpdate(query);
+            state.RequireForUpdate<ObjectLodTables>();
+            ltw = state.GetComponentTypeHandle<LocalToWorld>(true);
+            lod = state.GetComponentTypeHandle<ObjectLod>(true);
+            cache = state.GetComponentTypeHandle<ObjectLodChunk>();
+            stateRead = state.GetComponentTypeHandle<ObjectLodState>(true);
+            stateWrite = state.GetComponentTypeHandle<ObjectLodState>();
+            mmiRead = state.GetComponentTypeHandle<MaterialMeshInfo>(true);
+            mmiWrite = state.GetComponentTypeHandle<MaterialMeshInfo>();
+            fadeRead = state.GetComponentTypeHandle<ObjectFade>(true);
+            fadeWrite = state.GetComponentTypeHandle<ObjectFade>();
+            leafRead = state.GetComponentTypeHandle<ObjectLeaf>(true);
+            leafWrite = state.GetComponentTypeHandle<ObjectLeaf>();
+            impRead = state.GetComponentTypeHandle<ObjectImp>(true);
+            impWrite = state.GetComponentTypeHandle<ObjectImp>();
+            thinRead = state.GetComponentTypeHandle<ObjectThin>(true);
+            thinWrite = state.GetComponentTypeHandle<ObjectThin>();
+        }
+
+        static bool Same(in DetailView a, in DetailView b)
+        {
+            var x = a.Shadows;
+            var y = b.Shadows;
+            return a.PixelsPerMetre == b.PixelsPerMetre && a.Quality == b.Quality && a.Impostor == b.Impostor && a.SmallShadow == b.SmallShadow
+                && x.Count == y.Count && x.Range == y.Range && x.Far0 == y.Far0 && x.Far1 == y.Far1 && x.Far2 == y.Far2
+                && x.Texel0 == y.Texel0 && x.Texel1 == y.Texel1 && x.Texel2 == y.Texel2 && x.Texel3 == y.Texel3 && x.Texels == y.Texels;
         }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            mmi.Update(ref state);
             var view = DetailView.Current;
             if (view.PixelsPerMetre <= 0) return;
-            fade.Update(ref state);
-            leaf.Update(ref state);
-            imp.Update(ref state);
-            thin.Update(ref state);
-            state.Dependency = new LodJob { View = view, Mmi = mmi, Fade = fade, Leaf = leaf, Imp = imp, Thin = thin }.ScheduleParallel(state.Dependency);
+            bool full = !Same(view, last);
+            last = view;
+            ltw.Update(ref state);
+            lod.Update(ref state);
+            cache.Update(ref state);
+            stateRead.Update(ref state);
+            stateWrite.Update(ref state);
+            mmiRead.Update(ref state);
+            mmiWrite.Update(ref state);
+            fadeRead.Update(ref state);
+            fadeWrite.Update(ref state);
+            leafRead.Update(ref state);
+            leafWrite.Update(ref state);
+            impRead.Update(ref state);
+            impWrite.Update(ref state);
+            thinRead.Update(ref state);
+            thinWrite.Update(ref state);
+            var t = SystemAPI.GetSingleton<ObjectLodTables>();
+            state.Dependency = new LodJob
+            {
+                View = view, Full = full, Since = state.LastSystemVersion, Defs = t.Defs, Ids = t.Ids, Slots = t.Slots, Shadows = t.Shadows,
+                Ltw = ltw, Lod = lod, Cache = cache, StateRead = stateRead, State = stateWrite, MmiRead = mmiRead, Mmi = mmiWrite,
+                FadeRead = fadeRead, Fade = fadeWrite, LeafRead = leafRead, Leaf = leafWrite, ImpRead = impRead, Imp = impWrite, ThinRead = thinRead, Thin = thinWrite,
+            }.ScheduleParallel(query, state.Dependency);
         }
 
         [BurstCompile]
-        [WithOptions(EntityQueryOptions.IncludePrefab)]
-        [WithNone(typeof(Prefab))]
-        partial struct LodJob : IJobEntity
+        struct LodJob : IJobChunk
         {
             public DetailView View;
-            [NativeDisableParallelForRestriction] public ComponentLookup<MaterialMeshInfo> Mmi;
-            [NativeDisableParallelForRestriction] public ComponentLookup<ObjectFade> Fade;
-            [NativeDisableParallelForRestriction] public ComponentLookup<ObjectLeaf> Leaf;
-            [NativeDisableParallelForRestriction] public ComponentLookup<ObjectImp> Imp;
-            [NativeDisableParallelForRestriction] public ComponentLookup<ObjectThin> Thin;
+            public bool Full;
+            public uint Since;
+            [ReadOnly] public NativeArray<ObjectDefLod> Defs;
+            [ReadOnly] public NativeArray<BatchMeshID> Ids;
+            [ReadOnly] public NativeArray<int> Slots;
+            [ReadOnly] public NativeArray<bool> Shadows;
+            [ReadOnly] public ComponentTypeHandle<LocalToWorld> Ltw;
+            [ReadOnly] public ComponentTypeHandle<ObjectLod> Lod;
+            public ComponentTypeHandle<ObjectLodChunk> Cache;
+            [ReadOnly, NativeDisableContainerSafetyRestriction] public ComponentTypeHandle<ObjectLodState> StateRead;
+            public ComponentTypeHandle<ObjectLodState> State;
+            [ReadOnly, NativeDisableContainerSafetyRestriction] public ComponentTypeHandle<MaterialMeshInfo> MmiRead;
+            public ComponentTypeHandle<MaterialMeshInfo> Mmi;
+            [ReadOnly, NativeDisableContainerSafetyRestriction] public ComponentTypeHandle<ObjectFade> FadeRead;
+            public ComponentTypeHandle<ObjectFade> Fade;
+            [ReadOnly, NativeDisableContainerSafetyRestriction] public ComponentTypeHandle<ObjectLeaf> LeafRead;
+            public ComponentTypeHandle<ObjectLeaf> Leaf;
+            [ReadOnly, NativeDisableContainerSafetyRestriction] public ComponentTypeHandle<ObjectImp> ImpRead;
+            public ComponentTypeHandle<ObjectImp> Imp;
+            [ReadOnly, NativeDisableContainerSafetyRestriction] public ComponentTypeHandle<ObjectThin> ThinRead;
+            public ComponentTypeHandle<ObjectThin> Thin;
 
-            void Execute(Entity e, in LocalToWorld ltw, ref ObjectLod lod)
+            public void Execute(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
             {
-                float3 at = ltw.Value.c3.xyz;
-                float px = View.ScreenSize(2f * lod.Radius, at);
-                var d = View.Decide(lod.Rule, 2f * lod.Radius, at, lod.Decision);
-                lod.Decision = d;
-                var t = lod.Rule.Geometry.Scaled(View.Quality);
-                bool on = px >= t.Far;
-                if (Mmi.IsComponentEnabled(e) != on) Mmi.SetComponentEnabled(e, on);
-                if (!on) return;
-                var m = Mmi[e];
-                int tier = math.min(d.Geometry, 2);
-                var id = tier == 0 ? lod.L0 : tier == 1 ? lod.L1 : lod.L2;
-                if (lod.Impostor > 0)
+                var c = chunk.GetChunkComponentData(ref Cache);
+                if (!Full && c.Slack > 0 && math.distance(View.Camera, c.Camera) < c.Slack && !chunk.DidOrderChange(Since)
+                    && !chunk.DidChange(ref Ltw, Since) && !chunk.DidChange(ref Lod, Since)) return;
+                var ltws = chunk.GetNativeArray(ref Ltw);
+                var lods = chunk.GetNativeArray(ref Lod);
+                var states = chunk.GetNativeArray(ref StateRead);
+                var meshes = chunk.GetNativeArray(ref MmiRead);
+                var fades = chunk.GetNativeArray(ref FadeRead);
+                bool foliage = chunk.Has(ref LeafRead), hasImp = chunk.Has(ref ImpRead), hasThin = chunk.Has(ref ThinRead);
+                var leaves = foliage ? chunk.GetNativeArray(ref LeafRead) : default;
+                var imps = hasImp ? chunk.GetNativeArray(ref ImpRead) : default;
+                var thins = hasThin ? chunk.GetNativeArray(ref ThinRead) : default;
+                NativeArray<ObjectLodState> stateOut = default;
+                NativeArray<MaterialMeshInfo> meshOut = default;
+                NativeArray<ObjectFade> fadeOut = default;
+                NativeArray<ObjectLeaf> leafOut = default;
+                NativeArray<ObjectImp> impOut = default;
+                NativeArray<ObjectThin> thinOut = default;
+                float q = View.Quality, qc = math.max(q, 0.1f), slack = Detail.Never;
+                for (int i = 0; i < chunk.Count; i++)
                 {
-                    float ip = lod.Impostor * View.Impostor / math.max(View.Quality, 0.1f);
-                    float b = tier == 2 ? math.round((1f - Detail.Crossfade(px, ip, 1.5f * ip)) * 16f) / 16f : 0;
-                    if (b >= 1) id = lod.Imp;
-                    else if (b > 0) id = lod.Blend;
-                    if (Imp[e].Value != b) Imp[e] = new ObjectImp { Value = b };
+                    var o = lods[i];
+                    var k = Defs[o.Def];
+                    int m = o.Mesh * ObjectViewSystem.Stride;
+                    var rule = k.Rule;
+                    if (!Shadows[o.Mesh]) rule.ShadowCascadePixels = rule.ShadowPixels = Detail.Never;
+                    float impostor = foliage && k.Impostor > 0 && Slots[o.Mesh] >= 0 ? k.Impostor : 0;
+                    float2 thinPx = foliage ? k.Thin : 0;
+                    float size = 2f * o.Radius, dist = math.distance(ltws[i].Value.c3.xyz, View.Camera);
+                    float px = Detail.ScreenSize(size, dist, View.PixelsPerMetre);
+                    var prev = states[i].Decision;
+                    var d = Detail.Decide(rule, size, dist, View.PixelsPerMetre, q, View.Shadows, prev);
+                    if (d.Bits != prev.Bits)
+                    {
+                        if (!stateOut.IsCreated) stateOut = chunk.GetNativeArray(ref State);
+                        stateOut[i] = new ObjectLodState { Decision = d };
+                    }
+                    var t = rule.Geometry.Scaled(q);
+                    bool on = px >= t.Far;
+                    float pxSlack = Detail.PixelSlack(rule, px, q);
+                    if (chunk.IsComponentEnabled(ref MmiRead, i) != on) chunk.SetComponentEnabled(ref Mmi, i, on);
+                    if (on)
+                    {
+                        int tier = math.min(d.Geometry, 2);
+                        var id = Ids[m + (tier == 0 ? 0 : math.min(tier, k.Lods - 1))];
+                        if (impostor > 0)
+                        {
+                            float b = 0;
+                            if (tier == 2)
+                            {
+                                float ip = impostor * View.Impostor / qc;
+                                float y = (1f - Detail.Crossfade(px, ip, 1.5f * ip)) * 16f;
+                                b = math.round(y) / 16f;
+                                var g = Detail.FadeSlack.Start;
+                                g.Add(px, ip, 1.5f * ip);
+                                pxSlack = math.min(pxSlack, g.Pixels(y));
+                            }
+                            if (b >= 1) id = Ids[m + ObjectViewSystem.Lods];
+                            else if (b > 0) id = Ids[m + ObjectViewSystem.Lods + 1];
+                            if (imps[i].Value != b)
+                            {
+                                if (!impOut.IsCreated) impOut = chunk.GetNativeArray(ref Imp);
+                                impOut[i] = new ObjectImp { Value = b };
+                            }
+                        }
+                        if (thinPx.x > 0 && hasThin)
+                        {
+                            float th = 0;
+                            if (tier < 2)
+                            {
+                                float top = (tier == 0 ? thinPx.x : thinPx.y) / qc, from = tier == 0 ? t.Near : t.Mid;
+                                float y = (1f - Detail.Crossfade(px, from, top)) * 16f;
+                                th = math.round(y) / 16f;
+                                var g = Detail.FadeSlack.Start;
+                                g.Add(px, from, top);
+                                pxSlack = math.min(pxSlack, g.Pixels(y));
+                            }
+                            if (thins[i].Value != th)
+                            {
+                                if (!thinOut.IsCreated) thinOut = chunk.GetNativeArray(ref Thin);
+                                thinOut[i] = new ObjectThin { Value = th };
+                            }
+                        }
+                        if (meshes[i].MeshID.value != id.value)
+                        {
+                            if (!meshOut.IsCreated) meshOut = chunk.GetNativeArray(ref Mmi);
+                            var mm = meshes[i];
+                            mm.MeshID = id;
+                            meshOut[i] = mm;
+                        }
+                        var old = fades[i].Value;
+                        float shadow = o.Radius < View.SmallShadow ? 0f : d.Shadow == Detail.ShadowCascade ? 1f : d.Shadow == Detail.ShadowLow ? 0.75f : 0f;
+                        float fy = Detail.Crossfade(px, t.Far, 1.5f * t.Far) * 16f;
+                        var fs = Detail.FadeSlack.Start;
+                        fs.Add(px, t.Far, 1.5f * t.Far);
+                        pxSlack = math.min(pxSlack, fs.Pixels(fy));
+                        var f = new float4(math.round(fy) / 16f, shadow, old.z, old.w);
+                        if (math.any(old != f))
+                        {
+                            if (!fadeOut.IsCreated) fadeOut = chunk.GetNativeArray(ref Fade);
+                            fadeOut[i] = new ObjectFade { Value = f };
+                        }
+                        if (foliage)
+                        {
+                            var a = rule.Animation.Scaled(q);
+                            var g = Detail.FadeSlack.Start;
+                            float sway = 0, flutter = 0;
+                            if (d.Animation <= Detail.AnimSway) { sway = Detail.Crossfade(px, a.Far, 1.5f * a.Far); g.Add(px, a.Far, 1.5f * a.Far); }
+                            if (d.Animation == Detail.AnimFull) { flutter = Detail.Crossfade(px, a.Near, 1.5f * a.Near); g.Add(px, a.Near, 1.5f * a.Near); }
+                            float wy = (sway + flutter) * 16f;
+                            pxSlack = math.min(pxSlack, g.Pixels(wy));
+                            float w = math.round(wy) / 16f;
+                            var lv = leaves[i].Value;
+                            if (lv.w != w)
+                            {
+                                lv.w = w;
+                                if (!leafOut.IsCreated) leafOut = chunk.GetNativeArray(ref Leaf);
+                                leafOut[i] = new ObjectLeaf { Value = lv };
+                            }
+                        }
+                    }
+                    float metres = math.min(Detail.Metres(pxSlack, px, dist), Detail.MapSlack(rule, size, dist, q, View.Shadows));
+                    slack = math.min(slack, Detail.Margin(metres, dist));
                 }
-                if (lod.Thin.x > 0 && Thin.HasComponent(e))
-                {
-                    float top = (tier == 0 ? lod.Thin.x : lod.Thin.y) / math.max(View.Quality, 0.1f);
-                    float th = tier < 2 ? math.round((1f - Detail.Crossfade(px, tier == 0 ? t.Near : t.Mid, top)) * 16f) / 16f : 0;
-                    if (Thin[e].Value != th) Thin[e] = new ObjectThin { Value = th };
-                }
-                if (m.MeshID.value != id.value) { m.MeshID = id; Mmi[e] = m; }
-                var old = Fade[e].Value;
-                float shadow = lod.Radius < View.SmallShadow ? 0f : d.Shadow == Detail.ShadowCascade ? 1f : d.Shadow == Detail.ShadowLow ? 0.75f : 0f;
-                var f = new float4(math.round(Detail.Crossfade(px, t.Far, 1.5f * t.Far) * 16f) / 16f, shadow, old.z, old.w);
-                if (math.any(old != f)) Fade[e] = new ObjectFade { Value = f };
-                if (!Leaf.HasComponent(e)) return;
-                var a = lod.Rule.Animation.Scaled(View.Quality);
-                float sway = d.Animation <= Detail.AnimSway ? Detail.Crossfade(px, a.Far, 1.5f * a.Far) : 0;
-                float flutter = d.Animation == Detail.AnimFull ? Detail.Crossfade(px, a.Near, 1.5f * a.Near) : 0;
-                float w = math.round((sway + flutter) * 16f) / 16f;
-                var lv = Leaf[e].Value;
-                if (lv.w != w) { lv.w = w; Leaf[e] = new ObjectLeaf { Value = lv }; }
+                chunk.SetChunkComponentData(ref Cache, new ObjectLodChunk { Camera = View.Camera, Slack = slack });
             }
         }
     }

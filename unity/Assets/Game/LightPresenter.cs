@@ -71,7 +71,7 @@ namespace Stabby.Game
                 var s = e.Slot;
                 var l = Take(i);
                 l.transform.position = e.Position;
-                l.color = new Color(e.Color.x, e.Color.y, e.Color.z);
+                l.color = Srgb(e.Color);
                 var type = e.ConeDeg > 0f ? LightType.Spot : LightType.Point;
                 if (l.type != type) l.type = type;
                 if (type == LightType.Spot)
@@ -188,6 +188,12 @@ namespace Stabby.Game
                 uploaded = -1;
             }
             return true;
+        }
+
+        static Color Srgb(float3 c)
+        {
+            var s = math.select(1.055f * math.pow(c, 1f / 2.4f) - 0.055f, 12.92f * c, c <= 0.0031308f);
+            return new Color(s.x, s.y, s.z);
         }
     }
 }

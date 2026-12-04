@@ -36,7 +36,7 @@ public class ObjectTests
         Assert.Equal("fire", pit.Light.Category);
         Assert.NotNull(Objects.LightNamed("fire"));
         Assert.True(pit.Light.Intensity > 0 && pit.Light.RangeM > 0 && pit.Light.Flicker is > 0 and <= 1 && pit.Light.FlickerHz > 0);
-        Assert.Equal(0xff9a4cu, pit.Light.Color);
+        Assert.Equal(Materials.Find("ember-core")!.Color, pit.Light.Color);
         Assert.Same(pit, Objects.EmitterFor(ObjectPart.FirePit));
         Assert.Null(Objects.EmitterFor(ObjectPart.Rock));
         foreach (int shape in new[] { ObjectPart.FirePit, ObjectPart.Campsite })
@@ -77,7 +77,7 @@ public class ObjectTests
         for (int d = 0; d < Objects.Objects.Count; d++)
         {
             var def = Objects.Objects[d];
-            if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || def.Parts[0].Shape == ObjectPart.WallTorch) continue;
+            if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || (ObjectPart.IsFixture(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PostLantern)) continue;
             for (int v = 0; v < def.Variants; v++)
             {
                 string fault = ObjectField.ContactFault(Objects, shapes, new ObjectInstance { Def = d, Variant = v, X = 100, Y = 20, Z = 50, Qw = 1, Size = 1 }, scratch);
@@ -242,6 +242,17 @@ public class ObjectTests
             Assert.Equal(expects[k], viaPlace[k]);
             Assert.Equal(expects[k], viaCachedList[k]);
         }
+        var (tx, tz) = spots[1];
+        float eyeX = (tx + 0.5f) * cached.ChunkMeters, eyeZ = (tz + 0.5f) * cached.ChunkMeters, fine = cached.FineReach;
+        var before = new List<ObjectInstance>();
+        cached.PlaceInto(tx, tz, before, 0, eyeX, eyeZ, fine);
+        Assert.True(cached.Trim(-1e6f, -1e6f, 0, 0) > 0);
+        cached.CacheBytes(out int chunksLeft, out int fineLeft);
+        Assert.Equal(0, chunksLeft + fineLeft);
+        var after = new List<ObjectInstance>();
+        cached.PlaceInto(tx, tz, after, 0, eyeX, eyeZ, fine);
+        Assert.Equal(before, after);
+        for (int k = 0; k < spots.Length; k++) Assert.Equal(expects[k], cached.Chunk(spots[k].Item1, spots[k].Item2));
     }
 
     [Fact]

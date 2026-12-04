@@ -362,6 +362,16 @@ namespace Stabby.Game
             return list.IsCreated;
         }
 
+        public long InstanceBytes(out int held)
+        {
+            long b = 0;
+            held = 0;
+            if (!instances.IsCreated) return 0;
+            for (int r = 0; r < instances.Length; r++)
+                if (instances[r].IsCreated) { held++; b += (long)instances[r].Capacity * UnsafeUtility.SizeOf<ObjectInstance>(); }
+            return b;
+        }
+
         public bool Settled => Field != null && shapes.IsCreated && baking.Count == 0 && converting.Count == 0;
 
         protected override void OnCreate()
@@ -519,6 +529,7 @@ namespace Stabby.Game
                 converting.Remove(r);
                 if (task.IsFaulted) { GameStatus.Failure = task.Exception.ToString(); continue; }
                 var c = task.Result;
+                if (!Near(r, freeReach)) { c.Objects.Dispose(); continue; }
                 instances[r] = c.Objects;
                 converted++;
                 convertMs += c.Ms;
@@ -554,7 +565,12 @@ namespace Stabby.Game
                 long ticks = Stopwatch.GetTimestamp() - b.Started;
                 baked++;
                 bakeTicks += ticks;
-                if (!Near(r, freeReach)) { region.Dispose(); continue; }
+                if (!Near(r, freeReach))
+                {
+                    region.Dispose();
+                    DropInstances(r);
+                    continue;
+                }
                 regions[r] = region;
                 resident.Add(r);
                 columns += region.Items.Length;
@@ -577,8 +593,16 @@ namespace Stabby.Game
                 columns -= regions[r].Items.Length;
                 regions[r].Dispose();
                 regions[r] = default;
+                DropInstances(r);
                 resident.RemoveAt(k);
             }
+        }
+
+        void DropInstances(int r)
+        {
+            if (!instances[r].IsCreated) return;
+            instances[r].Dispose();
+            instances[r] = default;
         }
 
         int Want()

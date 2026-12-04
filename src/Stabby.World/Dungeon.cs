@@ -233,17 +233,6 @@ namespace Stabby.World
 
         const float TorchRoomShare = 0.35f;
 
-        static void WallTorch(StructureLayout l, ulong key, in Frame f)
-        {
-            var rng = Rng.Stream(key, "wall-torch");
-            float h = rng.Range(0.44f, 0.54f), w = rng.Range(0.04f, 0.05f);
-            int turn = rng.Range(0, 16);
-            Box(l, key, f, 0, 0, 0, w, h, w, Timber, GV, 0, Tiers - 1, Cos16(turn), Sin16(turn));
-            Box(l, key, f, 0, h - 0.2f, 0, w + 0.03f, 0.06f, w + 0.03f, Iron, GV, 0, 0, Cos16(turn), Sin16(turn));
-            Box(l, key, f, 0, h - 0.16f, 0, w + 0.02f, 0.12f, w + 0.02f, Ember, GV, 0, 1, Cos16(turn + 2), Sin16(turn + 2));
-            l.Lights.Add(new StructureLight { X = f.X, Y = f.Y + f.U * (h + 0.05f), Z = f.Z, Shape = ObjectPart.WallTorch });
-        }
-
         static void Stairs(StructureLayout l, ulong key, in Frame f)
         {
             var rng = Rng.Stream(key, "dungeon-stairs");
