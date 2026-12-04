@@ -79,7 +79,20 @@ namespace Stabby.World
 
         static NearArrays Near(GeneratedWorld w, DetailArrays a) =>
             new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-coast").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(),
-                w.Height, a.Amp, a.Offsets, a.Period, a.Bands, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief);
+                w.Height, a.Amp, a.Offsets, a.Period, a.Bands, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeMask(w));
+
+        static float[] LakeMask(GeneratedWorld w)
+        {
+            var hy = w.Water;
+            if (hy == null || hy.LakeId == null) return Array.Empty<float>();
+            var m = new float[hy.LakeId.Length];
+            for (int i = 0; i < m.Length; i++)
+            {
+                int id = hy.LakeId[i] >= 0 ? hy.LakeId[i] : hy.LakeCover != null ? hy.LakeCover[i] : -1;
+                m[i] = id >= 0 ? hy.Lakes[id].Level : NearField.NoLake;
+            }
+            return m;
+        }
 
         public DetailArrays Arrays => arrays;
 
@@ -162,17 +175,19 @@ namespace Stabby.World
         readonly ushort[] dunes;
         readonly DuneSpec[] specs;
         readonly uint[] relief;
+        readonly float[] lake;
         readonly int n;
         readonly float cm, period;
         readonly uint seed, gully, rock, coast, crag, river;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint coast, uint crag, uint river, float[] h, float[] amp, float[] off, float period, float[] bands, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint coast, uint crag, uint river, float[] h, float[] amp, float[] off, float period, float[] bands, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, float[] lake)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.coast = coast; this.crag = crag; this.river = river;
             this.h = h; this.amp = amp; this.off = off; this.period = period; this.bands = bands;
             this.pieces = pieces; this.start = start; this.items = items;
             this.dunes = dunes ?? Array.Empty<ushort>(); this.specs = specs ?? Array.Empty<DuneSpec>();
             this.relief = relief ?? Array.Empty<uint>();
+            this.lake = lake ?? Array.Empty<float>();
         }
 
         public int N => n;
@@ -201,6 +216,8 @@ namespace Stabby.World
         public DuneSpec DuneRegion(int r) => specs[r];
         public int ReliefCount => relief.Length;
         public uint Relief(int i) => relief.Length == 0 ? 0u : relief[i];
+        public int LakeCount => lake.Length;
+        public float LakeLevel(int i) => lake.Length == 0 ? NearField.NoLake : lake[i];
     }
 }
 
@@ -311,7 +328,9 @@ namespace Stabby.World
             if (rule.ShadowPixels >= Never) return ShadowNone;
             bool cast = previous == ShadowCascade || previous == ShadowLow;
             float q = Math.Max(quality, 0.1f);
-            if (!Holds(px, rule.ShadowPixels / q, cast) || !map.Holds(sizeM, distanceM, quality, cast)) return ShadowNone;
+            if (!Holds(px, rule.ShadowPixels / q, cast || previous == ShadowFarMap)) return ShadowNone;
+            if (map.Count > 0 && map.Range > 0 && distanceM >= map.Range * (cast ? 1f / (1f - Hysteresis) : 1f)) return ShadowFarMap;
+            if (!map.Holds(sizeM, distanceM, quality, cast)) return ShadowNone;
             return rule.ShadowCascadePixels < Never && Holds(px, rule.ShadowCascadePixels / q, previous == ShadowCascade) ? ShadowCascade : ShadowLow;
         }
 
@@ -323,8 +342,7 @@ namespace Stabby.World
             public static ShadowMap Build(in Cascades c, float rangeM, int tileTexels, float pixelsPerMetre, float aspect, float texels)
             {
                 var m = new ShadowMap { Count = Math.Max(c.Count, 1), Range = rangeM, Texels = texels };
-                float tanY = 0.5f * ReferenceLines / Math.Max(pixelsPerMetre, 1e-3f);
-                float spread = (float)Math.Sqrt(tanY * tanY * (1f + aspect * aspect));
+                float spread = Spread(pixelsPerMetre, aspect);
                 float res = Math.Max(tileTexels, 1);
                 m.Far0 = m.Count > 1 ? c.Split1 * rangeM : rangeM;
                 m.Far1 = m.Count > 2 ? c.Split2 * rangeM : rangeM;
@@ -336,7 +354,13 @@ namespace Stabby.World
                 return m;
             }
 
-            static float SliceTexel(float near, float far, float spread, float res)
+            public static float Spread(float pixelsPerMetre, float aspect)
+            {
+                float tanY = 0.5f * ReferenceLines / Math.Max(pixelsPerMetre, 1e-3f);
+                return (float)Math.Sqrt(tanY * tanY * (1f + aspect * aspect));
+            }
+
+            public static float SliceTexel(float near, float far, float spread, float res)
             {
                 if (far <= near) return 0;
                 float a = near * spread, b = far * spread;
@@ -401,6 +425,34 @@ namespace Stabby.World
             return new Cascades { Count = 2, Split1 = (float)FMath.Pow(1.0 / ratio, 0.5) };
         }
 
+        public const float ShadowTexelBudgetPixels = 5.4f;
+
+        public static float CascadeSplitM(float nearM, float rangeM) => CascadeSplits(nearM, rangeM).Split1 * rangeM;
+
+        public static float CapRange(float nearM, float rangeM, int tileTexels, float pixelsPerMetre, float aspect, float budgetPixels)
+        {
+            if (rangeM <= 0) return 0;
+            float split = CascadeSplitM(nearM, rangeM), spread = ShadowMap.Spread(pixelsPerMetre, aspect), res = Math.Max(tileTexels, 1);
+            float lo = 2f * split, hi = rangeM;
+            if (lo >= hi || LastTexelPixels(split, hi, spread, res) <= budgetPixels) return rangeM;
+            if (LastTexelPixels(split, lo, spread, res) > budgetPixels) return lo;
+            for (int k = 0; k < 24; k++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (LastTexelPixels(split, mid, spread, res) <= budgetPixels) lo = mid; else hi = mid;
+            }
+            return lo;
+        }
+
+        static float LastTexelPixels(float split, float range, float spread, float res) =>
+            ScreenSize(ShadowMap.SliceTexel(split, range, spread, res), split, ReferencePixelsPerMetre);
+
+        public static Cascades CascadeSplits(float nearM, float rangeM, float cappedM)
+        {
+            if (cappedM <= 0 || cappedM >= rangeM) return CascadeSplits(nearM, rangeM);
+            return new Cascades { Count = 2, Split1 = Math.Min(CascadeSplitM(nearM, rangeM) / cappedM, 0.5f) };
+        }
+
         public static bool Holds(float value, float boundary, bool was) =>
             value > boundary || was && value > boundary * (1f - Hysteresis);
 
@@ -435,11 +487,13 @@ namespace Stabby.World
 
         public static float MapSlack(in Rule rule, float sizeM, float distanceM, float quality, in ShadowMap map)
         {
-            if (rule.ShadowPixels >= Never || map.Count <= 0 || map.Texels <= 0) return Never;
-            float b = map.TexelAt(distanceM) * map.Texels / Math.Max(quality, 0.1f), k = 1f - Hysteresis;
+            if (rule.ShadowPixels >= Never || map.Count <= 0) return Never;
+            float d = distanceM, k = 1f - Hysteresis;
+            float far = map.Range > 0 ? Math.Min(Math.Abs(d - map.Range), Math.Abs(d - map.Range / k)) : Never;
+            if (map.Texels <= 0) return far;
+            float b = map.TexelAt(distanceM) * map.Texels / Math.Max(quality, 0.1f);
             if (Math.Abs(sizeM - b) <= 1e-4f * b || Math.Abs(sizeM - b * k) <= 1e-4f * b) return 0;
-            float d = distanceM;
-            return Math.Min(Math.Min(Math.Abs(d - map.Far0), Math.Abs(d - map.Far1)), Math.Min(Math.Abs(d - map.Far2), Math.Abs(d - map.Range)));
+            return Math.Min(Math.Min(Math.Abs(d - map.Far0), Math.Abs(d - map.Far1)), Math.Min(Math.Abs(d - map.Far2), far));
         }
 
         public static float Metres(float pixelSlack, float px, float distanceM)

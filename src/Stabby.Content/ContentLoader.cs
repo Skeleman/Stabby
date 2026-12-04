@@ -477,6 +477,7 @@ namespace Stabby.Content
                     WaterM = t.Float("waterM", 0), PlazaM = t.Float("plazaM", 0), LaneM = t.Float("laneM", 0), LaneWidthM = t.Float("laneWidthM", 0),
                     Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1), Wall = t.String("wall", ""),
                     GateM = t.Float("gateM", 0), SideLanes = t.Int("sideLanes", 0), SquareM = t.Float("squareM", 0),
+                    LaneLight = t.String("laneLight", ""), LaneLightM = t.Float("laneLightM", 0),
                 };
                 foreach (var l in t.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
                 var fields = t.Floats("fields", null);
@@ -639,6 +640,13 @@ namespace Stabby.Content
                     def.Drives.Rest = Drive(drives.Object("rest"), def.Drives.Rest);
                     drives.End();
                 }
+                var hand = b.Object("hand");
+                if (hand != null)
+                {
+                    def.HandParent = hand.String("parent", "");
+                    def.HandSocket = hand.Floats("socket", Array.Empty<float>());
+                    hand.End();
+                }
                 foreach (var s in b.Objects("slots", true))
                 {
                     float phase = s.Float("phase", 0), mirrorPhase = s.Float("mirrorPhase", 0);
@@ -718,6 +726,7 @@ namespace Stabby.Content
             }
             else if (style != null) def.Color = style.StoneColor;
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
+            def.Grip = o.Floats("grip", null);
             var interact = o.Object("interact");
             if (interact != null)
             {

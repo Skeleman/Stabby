@@ -25,17 +25,17 @@
     },
     {
       "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "plazaM": 13, "laneM": 40, "laneWidthM": 5,
+      "plazaM": 13, "laneM": 40, "laneWidthM": 5, "laneLight": "post-lantern", "laneLightM": 18,
       "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [5, 9] } ]
     },
     {
       "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "plazaM": 17, "laneM": 55, "laneWidthM": 6, "sideLanes": 2, "squareM": 9, "wall": "town-wall", "gateM": 4.5,
+      "plazaM": 17, "laneM": 55, "laneWidthM": 6, "sideLanes": 2, "laneLight": "post-lantern", "laneLightM": 14, "squareM": 9, "wall": "town-wall", "gateM": 4.5,
       "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [10, 16] } ]
     },
     {
       "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
-      "plazaM": 21, "laneM": 72, "laneWidthM": 6, "sideLanes": 4, "squareM": 12, "wall": "town-wall", "gateM": 5,
+      "plazaM": 21, "laneM": 72, "laneWidthM": 6, "sideLanes": 4, "laneLight": "post-lantern", "laneLightM": 12, "squareM": 12, "wall": "town-wall", "gateM": 5,
       "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] }, { "object": "house", "place": "lane", "count": [16, 26] } ]
     }
   ],
@@ -275,7 +275,7 @@
     {
       "id": "well", "name": "Well", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "well", "shape": "well" } ],
-      "placement": { "perHectare": 0, "sizeMinM": 2.6, "sizeMaxM": 2.6 }
+      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
     },
     {
       "id": "stone-ring", "name": "Standing stones", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
@@ -320,15 +320,32 @@
     },
     {
       "id": "fire-pit", "name": "Fire pit", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
-      "light": { "category": "fire", "material": "firelight", "intensity": 6, "radiusM": 7, "importance": 1.6, "flicker": 0.22, "flickerHz": 2.4 },
+      "light": { "category": "fire", "material": "ember-core", "intensity": 6, "radiusM": 7, "importance": 1.6, "flicker": 0.22, "flickerHz": 2.4 },
       "parts": [ { "id": "pit", "shape": "fire-pit" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.8, "sizeMaxM": 1.8 }
     },
     {
       "id": "wall-torch", "name": "Wall torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
-      "light": { "category": "fire", "material": "firelight", "intensity": 3.5, "radiusM": 6, "importance": 1.2, "flicker": 0.3, "flickerHz": 3.1 },
+      "light": { "category": "fire", "material": "ember-core", "intensity": 3.5, "radiusM": 6, "importance": 1.2, "flicker": 0.3, "flickerHz": 3.1 },
       "parts": [ { "id": "torch", "shape": "wall-torch" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.7, "sizeMaxM": 0.7 }
+    },
+    {
+      "id": "hanging-lantern", "name": "Hanging lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0.5, 0],
+      "light": { "category": "fire", "material": "ember-core", "intensity": 2.8, "radiusM": 5.5, "importance": 1.0, "flicker": 0.12, "flickerHz": 1.7 },
+      "parts": [ { "id": "lantern", "shape": "hanging-lantern" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 0.5, "sizeMaxM": 0.5 }
+    },
+    {
+      "id": "post-lantern", "name": "Post lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "parts": [ { "id": "post", "shape": "post-lantern" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
+    },
+    {
+      "id": "hand-torch", "name": "Hand torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0, 0],
+      "light": { "category": "fire", "material": "ember-core", "intensity": 2.6, "radiusM": 5, "importance": 1.0, "flicker": 0.35, "flickerHz": 3.4 },
+      "parts": [ { "id": "torch", "shape": "hand-torch" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 0.6 }
     },
     {
       "id": "log-seat", "name": "Log seat", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
@@ -358,7 +375,7 @@
     {
       "id": "road-shrine", "name": "Road shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "shrine", "shape": "road-shrine" } ],
-      "placement": { "perHectare": 0, "sizeMinM": 2.6, "sizeMaxM": 2.6 }
+      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
     },
     {
       "id": "wayside-shrine", "name": "Wayside shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 6,

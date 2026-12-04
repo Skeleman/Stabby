@@ -758,6 +758,10 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
+        [ThreadStatic] static SortKey[] orderScratch;
+
+        EntityArchetype lightArchetype;
+
         ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
         {
             int cx = c % across, cz = c / across;
@@ -778,7 +782,7 @@ namespace Stabby.Game
             placed.RemoveRange(kept, placed.Count - kept);
             int n = 0;
             for (int i = 0; i < placed.Count; i++) n += lib.Objects[placed[i].Def].Parts.Count;
-            var order = new NativeArray<SortKey>(n, Allocator.Persistent);
+            var order = orderScratch == null || orderScratch.Length < n ? (orderScratch = new SortKey[math.max(n, 1024)]) : orderScratch;
             var objects = new NativeArray<ObjectSpawn>(placed.Count, Allocator.Persistent);
             var parts = new NativeArray<uint>(n, Allocator.Persistent);
             for (int i = 0, at = 0; i < placed.Count; i++)
@@ -796,7 +800,7 @@ namespace Stabby.Game
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
-            order.Sort();
+            Array.Sort(order, 0, n);
             int distinct = 0;
             for (int i = 0; i < n; i++) if (i == 0 || order[i].Key != order[i - 1].Key) distinct++;
             var keys = new NativeArray<long>(distinct, Allocator.Persistent);
@@ -807,7 +811,6 @@ namespace Stabby.Game
                 spans[d] += new int3(0, 1, 0);
                 parts[i] = (uint)order[i].Item;
             }
-            order.Dispose();
             return new ChunkParts { Chunk = c, Base = minBase, Keys = keys, Ranges = spans, Objects = objects, Parts = parts, Lights = emitters };
         }
 
@@ -841,8 +844,11 @@ namespace Stabby.Game
 
         void DestroyLights(List<Entity> lights)
         {
-            if (lights == null) return;
-            foreach (var e in lights) if (EntityManager.Exists(e)) EntityManager.DestroyEntity(e);
+            if (lights == null || lights.Count == 0) return;
+            var doomed = new NativeList<Entity>(lights.Count, Allocator.Temp);
+            foreach (var e in lights) if (EntityManager.Exists(e)) doomed.Add(e);
+            if (doomed.Length > 0) EntityManager.DestroyEntity(doomed.AsArray());
+            doomed.Dispose();
         }
 
         struct SortKey : IComparable<SortKey>
@@ -898,12 +904,14 @@ namespace Stabby.Game
                 if (r.Lights != null)
                 {
                     var made = new List<Entity>(r.Lights.Count);
-                    foreach (var light in r.Lights)
+                    if (!lightArchetype.Valid) lightArchetype = EntityManager.CreateArchetype(typeof(LightEmitter));
+                    var batch = EntityManager.CreateEntity(lightArchetype, r.Lights.Count, Allocator.Temp);
+                    for (int i = 0; i < batch.Length; i++)
                     {
-                        var e = EntityManager.CreateEntity();
-                        EntityManager.AddComponentData(e, light);
-                        made.Add(e);
+                        EntityManager.SetComponentData(batch[i], r.Lights[i]);
+                        made.Add(batch[i]);
                     }
+                    batch.Dispose();
                     chunkLights[r.Chunk] = made;
                 }
                 chunksLoaded++;
@@ -911,53 +919,75 @@ namespace Stabby.Game
                 peakChunks = math.max(peakChunks, chunksHeld);
             }
             float q = math.max(reachQuality, 1e-3f), ring = maxReach + span;
+            pickBest.Clear();
+            pickShrink.Clear();
             for (int c = 0; c < loaded.Length; c++)
             {
-                if (!loaded[c] || collectingChunk[c]) continue;
-                float dist = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                if (dist <= ring * UnloadReach)
+                if (collectingChunk[c]) continue;
+                float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
+                if (!loaded[c])
                 {
-                    float want = Need(dist, q);
-                    if ((Grows(dist, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
+                    if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
                     continue;
                 }
-                DropParts(c);
-                DestroyLights(chunkLights[c]);
-                chunkLights[c] = null;
-                loaded[c] = false;
-                chunksHeld--;
-                chunksUnloaded++;
-            }
-            bool unserved = false;
-            while (true)
-            {
-                int best = -1;
-                float bestD = ring, bestShrink = float.MaxValue;
-                int shrink = -1;
-                for (int c = 0; c < loaded.Length; c++)
+                if (d > ring * UnloadReach)
                 {
-                    if (collectingChunk[c]) continue;
-                    float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                    if (loaded[c])
-                    {
-                        if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < bestD) { bestD = d; best = c; } }
-                        else if (Need(d, q) > heldBase[c] * ShrinkAt && d < bestShrink) { bestShrink = d; shrink = c; }
-                        continue;
-                    }
-                    if (d < bestD) { bestD = d; best = c; }
+                    DropParts(c);
+                    DestroyLights(chunkLights[c]);
+                    chunkLights[c] = null;
+                    loaded[c] = false;
+                    chunksHeld--;
+                    chunksUnloaded++;
+                    continue;
                 }
-                int pick = best >= 0 ? best : shrink;
-                if (pick < 0) break;
-                if (chunkTasks.Count >= Collectors) { unserved = best >= 0; break; }
-                collectingChunk[pick] = true;
-                float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
-                chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                float want = Need(d, q);
+                if ((Grows(d, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
+                if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c }); }
+                else if (Need(d, q) > heldBase[c] * ShrinkAt) pickShrink.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
+            }
+            int free = Collectors - chunkTasks.Count;
+            bool unserved = pickBest.Count > math.max(0, free);
+            if (free > 0)
+            {
+                if (pickBest.Count > 0) pickBest.Sort();
+                if (pickBest.Count < free && pickShrink.Count > 0) pickShrink.Sort();
+                for (int i = 0; i < free; i++)
+                {
+                    int pick = i < pickBest.Count ? pickBest[i].Item : i - pickBest.Count < pickShrink.Count ? pickShrink[i - pickBest.Count].Item : -1;
+                    if (pick < 0) break;
+                    collectingChunk[pick] = true;
+                    float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
+                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                }
             }
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
             Pending = why != 0 ? 1 : 0;
+            TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
+        }
+
+        Task<int> trimTask;
+        float2 trimAt = new float2(float.MaxValue);
+        public static int Trimmed;
+
+        void TrimField(float3 cam, float chunkKeep, float fineKeep)
+        {
+            if (trimTask != null)
+            {
+                if (!trimTask.IsCompleted) return;
+                if (trimTask.IsFaulted) GameStatus.Failure = trimTask.Exception.ToString();
+                else Trimmed += trimTask.Result;
+                trimTask = null;
+            }
+            if (math.distance(cam.xz, trimAt) < math.max(0.25f * fineKeep, 1f)) return;
+            trimAt = cam.xz;
+            var f = field;
+            float x = cam.x, z = cam.z;
+            trimTask = Task.Run(() => f.Trim(x, z, chunkKeep, fineKeep));
         }
 
         const float ShrinkAt = 2f;
+
+        readonly List<SortKey> pickBest = new List<SortKey>(), pickShrink = new List<SortKey>();
 
         float FineSlack => 0.4f * field.FineReach;
 

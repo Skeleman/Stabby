@@ -128,6 +128,15 @@ namespace Stabby.World
             for (int i = 0; i < count; i++) list.Add(Get(i, ord));
         }
 
+        public long Bytes => raw != null ? (long)raw.Length * System.Runtime.InteropServices.Marshal.SizeOf<ObjectInstance>() : SumLanes();
+
+        long SumLanes()
+        {
+            long b = 0;
+            foreach (var l in lanes) b += l.Length;
+            return b;
+        }
+
         public ObjectInstance[] ToArray()
         {
             if (raw != null) return (ObjectInstance[])raw.Clone();
@@ -162,9 +171,11 @@ namespace Stabby.World
         readonly float fineReach;
         readonly int fineSubs;
         readonly PackedObjects[] fineTiles;
+        readonly int[] fineHeld;
         readonly PartShapes shapes;
         readonly float[][] seats;
         readonly bool[] rooted;
+        readonly bool[] canopy;
         readonly int[] chainHead;
         readonly ulong[] key;
         readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
@@ -212,6 +223,7 @@ namespace Stabby.World
             shapes = PartShapes.Of(lib);
             seats = new float[defs][];
             rooted = new bool[defs];
+            canopy = new bool[defs];
             density = new float[defs][];
             zoneDensity = new float[defs][];
             peak = new float[defs];
@@ -248,12 +260,14 @@ namespace Stabby.World
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 seats[d] = Seats(def);
+                canopy[d] = def.Parts.Exists(p => ObjectPart.IsCanopy(p.Shape));
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
                 maxR = Math.Max(maxR, footprint[d] * def.Placement.SizeMaxM + def.Placement.ClusterRadiusM);
             }
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
+            fineHeld = new int[across * across];
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k + 1 < r.X.Count; k++)
@@ -329,6 +343,15 @@ namespace Stabby.World
         public void PartContactsOf(ObjectInstance o, int part, List<ObjectColumn> list) => AddPart(lib, shapes, o, part, list, true);
 
         public int ChunkComputes => chunkComputes;
+
+        public long CacheBytes(out int chunkCount, out int fineCount)
+        {
+            long b = 0;
+            chunkCount = fineCount = 0;
+            for (int c = 0; c < chunks.Length; c++) { var s = Volatile.Read(ref chunks[c]); if (s != null) { b += s.Bytes; chunkCount++; } }
+            for (int c = 0; c < fineTiles.Length; c++) { var s = Volatile.Read(ref fineTiles[c]); if (s != null) { b += s.Bytes; fineCount++; } }
+            return b;
+        }
 
         public ObjectInstance[] Chunk(int cx, int cz) => Packed(cx, cz).ToArray();
 
@@ -426,7 +449,40 @@ namespace Stabby.World
             var list = new List<ObjectInstance>();
             PlaceInto(cx, cz, false, list, null, part: FinePart, sub: sub);
             s = new PackedObjects(c, list.ToArray());
-            return Interlocked.CompareExchange(ref fineTiles[at], s, null) ?? s;
+            var had = Interlocked.CompareExchange(ref fineTiles[at], s, null);
+            if (had != null) return had;
+            Interlocked.Increment(ref fineHeld[c]);
+            return s;
+        }
+
+        public int Trim(float eyeX, float eyeZ, float chunkKeep, float fineKeep)
+        {
+            int dropped = 0;
+            float span = WorldChunks.Size * cm, sub = span / fineSubs;
+            for (int c = 0; c < chunks.Length; c++)
+            {
+                float x0 = (c % across) * span, z0 = (c / across) * span;
+                if (BoxDistance(x0, z0, span, eyeX, eyeZ) > chunkKeep && Volatile.Read(ref chunks[c]) != null)
+                {
+                    Volatile.Write(ref chunks[c], null);
+                    dropped++;
+                }
+                if (Volatile.Read(ref fineHeld[c]) <= 0) continue;
+                for (int s = 0; s < fineSubs * fineSubs; s++)
+                {
+                    if (BoxDistance(x0 + (s % fineSubs) * sub, z0 + (s / fineSubs) * sub, sub, eyeX, eyeZ) <= fineKeep) continue;
+                    if (Interlocked.Exchange(ref fineTiles[c * fineSubs * fineSubs + s], null) == null) continue;
+                    Interlocked.Decrement(ref fineHeld[c]);
+                    dropped++;
+                }
+            }
+            return dropped;
+        }
+
+        static float BoxDistance(float x0, float z0, float size, float x, float z)
+        {
+            float dx = Math.Max(0, Math.Max(x0 - x, x - x0 - size)), dz = Math.Max(0, Math.Max(z0 - z, z - z0 - size));
+            return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
         public FeatureEdit[] Boulders()
@@ -758,7 +814,7 @@ namespace Stabby.World
             var pl = lib.Objects[d].Placement;
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
-            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null)) return false;
+            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (!town && pl.Cave <= 0 && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
