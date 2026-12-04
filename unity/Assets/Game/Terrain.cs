@@ -1248,6 +1248,20 @@ namespace Stabby.Game
         public static long ChunkBytes, NativeBytes;
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
         float viewPpm = 1000, viewQuality = 1;
+        GeneratedWorld lakeWorld;
+        float swellAmp, swellFinePx;
+        int2[] swellCell;
+        Entity[] swellEntity;
+        Mesh[] swellMesh;
+        BatchMeshID[] swellId;
+        NativeList<LakeBlock> lakeBlocks;
+        NativeList<int> swellFlips;
+        JobHandle swellHandle;
+        bool swellScheduled;
+        Task<StaticPack> swelling;
+        StaticPack swellPack;
+        readonly List<(Mesh Mesh, BatchMeshID Id)> swellRetire = new List<(Mesh, BatchMeshID)>();
+        int swellBehind, swellRebuilds;
 
         sealed class Prepared
         {
@@ -1302,6 +1316,8 @@ namespace Stabby.Game
             public MeshBatch Batch;
             public int Steam, Pools;
             public LoadTimes Times;
+            public readonly Dictionary<int, int> Swells = new Dictionary<int, int>();
+            public readonly List<(int2 Cell, bool Fine, float3 Lo, float3 Hi)> SwellBlocks = new List<(int2, bool, float3, float3)>();
 
             readonly List<(MeshParts, int, bool)> queued = new List<(MeshParts, int, bool)>();
 
@@ -1427,6 +1443,7 @@ namespace Stabby.Game
                 double ts = frame.Elapsed.TotalMilliseconds;
                 lodRequests = lodDraw = lodNodes = 0;
                 Lods();
+                Swells();
                 double lm = frame.Elapsed.TotalMilliseconds - ts + lodApply;
                 loadPart = null;
                 (partUpload, partCollect, partRoots, partStatics, partSteam, partClock, partLods) = (tu, tc - tu, tr - tc, tw - tr, tm - tw, ts - tm, lm);
@@ -1507,12 +1524,18 @@ namespace Stabby.Game
             if (hasMist) mistMaterial = graphics.RegisterMaterial(scene.MistMaterial);
             BatchMaterialID wm = waterMaterial, mm = mistMaterial;
             bool lean = wm != material, mist = hasMist;
+            var cam = Camera.main;
+            float3 eye = cam != null ? (float3)cam.transform.position : new float3(float.MaxValue);
+            float ppm = cam != null ? viewPpm : Detail.ReferencePixelsPerMetre;
+            lakeWorld = world;
+            float amp = swellAmp = WaterSwell.PeakAmplitude(WaterSwell.Lake);
+            float finePx = swellFinePx = quads.SwellFinePixels;
             since.Restart();
             preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
-            packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist));
+            packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist, eye, ppm, amp, finePx));
         }
 
-        static StaticPack Water(GeneratedWorld world, TerrainDetail detail, CaveBrook[] brooks, BatchMaterialID wm, BatchMaterialID mm, bool lean, bool mist)
+        static StaticPack Water(GeneratedWorld world, TerrainDetail detail, CaveBrook[] brooks, BatchMaterialID wm, BatchMaterialID mm, bool lean, bool mist, float3 eye, float ppm, float amp, float finePx)
         {
             int n = world.Config.Size;
             var t = new LoadTimes();
@@ -1527,9 +1550,23 @@ namespace Stabby.Game
                 {
                     int b = b0;
                     var lakes = new MeshParts[Math.Min(LakeBatch, blocks.Count - b)];
-                    Parallel.For(0, lakes.Length, k => lakes[k] = WaterGeometry.Lakes(world, blocks[b + k].x, blocks[b + k].y, LakeCells, true));
+                    var swells = new (bool Swelling, bool Fine, float3 Lo, float3 Hi)[lakes.Length];
+                    Parallel.For(0, lakes.Length, k =>
+                    {
+                        lakes[k] = LakeBlockPart(world, blocks[b + k], eye, ppm, amp, finePx, out bool swelling, out bool fine, out float3 lo, out float3 hi);
+                        swells[k] = (swelling, fine, lo, hi);
+                    });
                     WaterGeometry.ShareLakeConstants(lakes);
-                    foreach (var part in lakes) sp.Add(part, wm, 0, Casts(part), lean);
+                    for (int k = 0; k < lakes.Length; k++)
+                    {
+                        if (lakes[k] == null) continue;
+                        if (swells[k].Swelling)
+                        {
+                            sp.Swells[sp.Kinds.Count] = sp.SwellBlocks.Count;
+                            sp.SwellBlocks.Add((blocks[b + k], swells[k].Fine, swells[k].Lo, swells[k].Hi));
+                        }
+                        sp.Add(lakes[k], wm, 0, Casts(lakes[k]), lean);
+                    }
                     sp.Flush();
                 }
                 t.Mark("lakes");
@@ -2065,6 +2102,7 @@ namespace Stabby.Game
                 water = packing.Result;
                 packing = null;
                 readyTimes.Add("water", water.Times);
+                SwellSetup(water);
             }
             if (!PumpStatics(water)) return;
             readyTimes.Mark("statics");
@@ -2157,12 +2195,21 @@ namespace Stabby.Game
             var protos = new Entity[pumped.Count];
             var infos = new MaterialMeshInfo[pumped.Count];
             var boxes = new AABB[pumped.Count];
+            var blockOf = new int[pumped.Count];
             for (int i = 0; i < pumped.Count; i++)
             {
                 var mesh = pumped[i];
                 var kind = sp.Kinds[pumpedIds[i]];
                 var id = graphics.RegisterMesh(mesh);
-                statics.Add(mesh);
+                blockOf[i] = -1;
+                if (sp.Swells.TryGetValue(pumpedIds[i], out int sb))
+                {
+                    blockOf[i] = sb;
+                    swellMesh[sb] = mesh;
+                    swellId[sb] = id;
+                    MeshesMade++;
+                }
+                else statics.Add(mesh);
                 frameVertices += mesh.vertexCount;
                 var key = (kind.Mat, kind.Cast);
                 if (!staticPrototypes.TryGetValue(key, out var proto))
@@ -2183,7 +2230,11 @@ namespace Stabby.Game
                 if (n == 0) continue;
                 using var made = em.Instantiate(proto, n, Allocator.Temp);
                 for (int i = 0, k = 0; i < protos.Length; i++)
-                    if (protos[i] == proto) Queue(new TerrainWrite { Entity = made[k++], Kind = 2, Mesh = infos[i], Box = boxes[i] });
+                    if (protos[i] == proto)
+                    {
+                        if (blockOf[i] >= 0) swellEntity[blockOf[i]] = made[k];
+                        Queue(new TerrainWrite { Entity = made[k++], Kind = 2, Mesh = infos[i], Box = boxes[i] });
+                    }
             }
             return sp.Batch.Done;
         }
@@ -2240,7 +2291,7 @@ namespace Stabby.Game
             nodesHandle = job.Schedule(walked);
             nodesScheduled = true;
             (lodRequests, lodDraw, lodNodes) = (t1 - t0, t2 - t1, frame.Elapsed.TotalMilliseconds - t2);
-            GameStatus.TerrainBehind = behind;
+            GameStatus.TerrainBehind = behind + swellBehind;
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             ScheduleLods(cam);
@@ -2429,6 +2480,10 @@ namespace Stabby.Game
             if (GameStatus.Live.Remove("terrain")) GameStatus.Lines["terrain"] = Status();
             if (lodScheduled) JobPoll.Teardown(lodHandle);
             if (nodesScheduled) JobPoll.Teardown(nodesHandle);
+            if (swellScheduled) JobPoll.Teardown(swellHandle);
+            Owned.Release(swelling, sp => sp.Dispose());
+            swellPack?.Dispose();
+            SwellTeardown();
             if (writes.IsCreated) writes.Dispose();
             foreach (var p in pending)
             {
