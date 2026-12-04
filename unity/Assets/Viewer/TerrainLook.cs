@@ -56,6 +56,10 @@ namespace Stabby.Viewer
 
         static Texture2D strataTexture, coatTexture, forestTexture, levelTexture, toneTexture;
 
+        public static byte[] Forest;
+        public static int ForestN, ForestBuilds;
+        public static float ForestCellM;
+
         public static float3 Sand => new float3(0.78f, 0.72f, 0.60f);
 
         public static float3 ToLinear(float3 c) => math.select(math.pow((c + 0.055f) / 1.055f, 2.4f), c / 12.92f, c <= 0.04045f);
@@ -98,6 +102,10 @@ namespace Stabby.Viewer
             if (forestTexture != null) UnityEngine.Object.Destroy(forestTexture);
             forestTexture = new Texture2D(s.N, s.N, TextureFormat.RGBA32, false, true) { name = "Forest", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             forestTexture.SetPixelData(s.Forest, 0);
+            Forest = s.Forest;
+            ForestN = s.N;
+            ForestCellM = s.CellM;
+            ForestBuilds++;
             forestTexture.Apply(false, true);
             yield return "strata forest";
             if (toneTexture != null) UnityEngine.Object.Destroy(toneTexture);

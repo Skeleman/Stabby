@@ -50,7 +50,7 @@ namespace Stabby.Game.Editor
                 foreach (var line in File.ReadAllLines(posesPath))
                 {
                     var parts = line.Split(' ');
-                    if (parts.Length == 8) poses[parts[0]] = parts.Skip(1).Select(s => float.Parse(s, inv)).ToArray();
+                    if (parts.Length == 9) poses[parts[0]] = parts.Skip(1).Select(s => float.Parse(s, inv)).ToArray();
                 }
             bool pinned = poses.Count > 0;
             cam.fieldOfView = 60f;
@@ -205,7 +205,8 @@ namespace Stabby.Game.Editor
             }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
-            if (!pinned && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STABBY_DENSITY_VIEWS"))) File.WriteAllLines(posesPath, poses.Select(p => p.Key + " " + string.Join(" ", p.Value.Select(f => f.ToString("R", inv)))));
+            bool wrote = !pinned && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STABBY_DENSITY_VIEWS"));
+            if (wrote) File.WriteAllLines(posesPath, poses.Select(p => p.Key + " " + string.Join(" ", p.Value.Select(f => f.ToString("R", inv)))));
             var placed = System.Threading.Tasks.Task.Run(() => PlacedTotal(field));
             while (!placed.IsCompleted) yield return null;
             string total = placed.IsFaulted ? "" : placed.Result.ToString();
@@ -213,7 +214,7 @@ namespace Stabby.Game.Editor
             if (File.Exists(csv) && File.ReadLines(csv).FirstOrDefault() != DensityHeader) File.Move(csv, Path.ChangeExtension(csv, $".old-{System.DateTime.Now:yyyyMMddHHmmss}.csv"));
             if (!File.Exists(csv)) File.WriteAllText(csv, DensityHeader + "\n");
             File.AppendAllLines(csv, rows.Select(r => r.Replace("PLACED", total)));
-            lines.Add($"density seed {seed} x{density}: placed {total}, playable {playable} s, spawn ready {ready} s, rows appended to {csv}{(pinned ? ", poses pinned" : ", poses written")}");
+            lines.Add($"density seed {seed} x{density}: placed {total}, playable {playable} s, spawn ready {ready} s, rows appended to {csv}{(pinned ? ", poses pinned" : wrote ? ", poses written" : ", poses not written")}");
             GameStatus.Lines["~density"] = string.Join("\n", lines);
         }
 

@@ -80,6 +80,7 @@ Shader "Stabby/Object"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
             #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -844,6 +845,7 @@ Shader "Stabby/Object"
                 [branch] if (fade.w < 0) above = min(above, max(ground - fade.w - wp.y, 0));
                 float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
                 Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
+                l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
                 float sky = CaveSky(wp);
                 l.color *= sky;
                 float3 bounce = _StabbyGround.rgb;

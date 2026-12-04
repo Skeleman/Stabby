@@ -62,6 +62,8 @@ CaveDarkSystem follows Camera.main and uploads a Burst-built cave darkness volum
 CaveDarkSystem.Complete completes each handle once, after IsCompleted or at teardown
 ShelterSystem follows Camera.main and uploads a Burst-built sky floor grid to a managed Texture2D (Texture API, no unmanaged form)
 ShelterSystem.Complete completes each handle once, after IsCompleted or at teardown
+FarShadeSystem follows Camera.main and the sun Light and uploads a Burst-built far shade height map to a managed Texture2D (Texture API, no unmanaged form)
+FarShadeSystem.Complete completes each handle once, after IsCompleted or at teardown
 DayNightSystem.load yields a managed SkyDef the GC frees; nothing to release
 LightPresenterSystem.capsTask yields a LightBudget.Caps value; nothing to release
 ObjectColumnsSystem.fieldTask yields the managed ObjectField the GC frees; nothing to release
