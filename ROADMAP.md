@@ -33,7 +33,7 @@ Far views hold many objects with screen-size rendering, shadows, animation and l
 | Road sites (b/road-sites, 84ecf508, GV 245): town road legs avoid sites; fixed seeds 104 and 111 | done |
 | Object residency (b/object-residency, e1dad52d): far object eviction, batched light entities | done |
 | Light density (b/light-density): lantern and torch kit objects as a town light load; Zach OK on look; merged a41c267f (GV 246) | done |
-| Instance buffers (b/instance-buffers) | now |
+| Instance buffers (b/instance-buffers): done, static parts drawn from per-tile GPU buffers; render submit 3.5 -> 1.6 ms (1x), 4.2 -> 2.2 ms (2x), ECS entities ~180k -> ~2k. Next: block-grown upload buffer, LiveEntities readers | done |
 | Far shade (b/far-shade): done, about 80% fewer shadow casters, faster at 1x and 2x | done |
 | Follow-ups: native memory growth while travelling; tier-ordering sweep check; sweep check slowdown seen during b/lod-chunkjob | next |
 
