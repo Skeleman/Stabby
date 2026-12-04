@@ -15,9 +15,27 @@ Priorities: biome diversity, town and city diversity, building diversity within 
 | Item | Status |
 |---|---|
 | Biome variety (b/biome-variety): content-defined sub-biome variants per biome (plant, object, coat and relief mix) picked by the biome stage from a low-frequency field plus local moisture, slope and height. Merged 12-03 (db2446e8, GV 233, Zach OK). Follow-up: separate fir and spruce looks | done |
-| Settlement tiers (b/town-tiers): hamlet, village, town and city by site quality (river, coast, crossroads), squares and markets, palisades or walls for larger tiers, size spread checked. Merged 12-03 (f66bee49, GV 237, Zach OK). Follow-ups: trees still grow inside city walls; some villages place only 3 houses; hamlet shot under canopy | done |
-| Building styles (b/building-styles): regional styles per biome (stone, adobe flat roof, stilts, timber) and building roles (inn, smithy, granary, shrine, workshop) from the shared kit | now |
+| Settlement tiers (b/town-tiers): hamlet, village, town and city by site quality (river, coast, crossroads), squares and markets, palisades or walls for larger tiers, size spread checked. Merged 12-03 (f66bee49, GV 237, Zach OK). Follow-ups: trees inside city walls fixed by b/town-clearing (GV 242); some villages place only 3 houses; hamlet shot under canopy | done |
+| Building styles (b/building-styles): regional styles per biome (stone, adobe flat roof, stilts, timber) and building roles (inn, smithy, granary, shrine, workshop) from the shared kit. Parked 12-03 for the density milestone | later |
 | Detail headroom: per-instance and per-chunk data instead of per-vertex fields (b/pt-vertexsplit, b/pt-stains, material index). Material index merged 12-02 (a7658f42): terrain stride 52 to 44 B, vertex buffers -61 MB (about -15%), frame time unchanged in a 3-run A/B on seeds 3 and 14. Next: b/pt-stains timing | now |
+
+## Density milestone (Zach 12-03)
+
+Far views hold many objects with screen-size rendering, shadows, animation and lights. No rewrite: ECS, chunking, Burst and instancing stay. Content is paused until the bench and budgets hold.
+
+| Item | Status |
+|---|---|
+| ECS audit (b/ecs-audit, bffacb61): findings carded below | done |
+| Density bench (b/density-bench, 36483ccb): 1x/1.5x/2x object density, day and night views, travel columns | done |
+| Density budgets (b/density-budgets, fa67f79d): tools/perf/density-budgets.txt, bench rows warn over budget | done |
+| Chunk LOD job (b/lod-chunkjob, 81022a48): per-chunk LOD decisions in one Burst job | done |
+| Settlement stall (b/settlement-stall, c19458a4): town arrival no longer stalls a frame | done |
+| Road sites (b/road-sites, 84ecf508, GV 245): town road legs avoid sites; fixed seeds 104 and 111 | done |
+| Object residency (b/object-residency, e1dad52d): far object eviction, batched light entities | done |
+| Light density (b/light-density): lantern and torch kit objects as a town light load; Zach OK on look; resolving against main | now |
+| Instance buffers (b/instance-buffers) | now |
+| Far shade (b/far-shade): Zach OK on look; GPU timing pending | now |
+| Follow-ups: native memory growth while travelling; tier-ordering sweep check; sweep check slowdown seen during b/lod-chunkjob | next |
 
 ## Now: ECS and unmanaged data
 
