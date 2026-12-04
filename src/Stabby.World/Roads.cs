@@ -526,7 +526,7 @@ namespace Stabby.World
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
-            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || CutsCanyon(lx[end], lz[end], ex, ez))) return false;
+            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || CutsCanyon(lx[end], lz[end], ex, ez))) return false;
             for (int r = 1; r < runs.Count; r++)
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
