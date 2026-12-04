@@ -52,9 +52,9 @@ namespace Stabby.Game
 
         public static TerrainPacked Of(in TerrainVertex v, bool stitch)
         {
-            float4 sn = new float4(v.StitchNormal);
+            float4 sn = stitch ? new float4(v.StitchNormal) : new float4(v.Normal, v.Strata.y);
             uint3 o = math.f32tof16(stitch ? v.Stitch.xyz - v.Pos : 0);
-            uint w = (uint)math.clamp(math.round(v.Color.w * 127f), 0, 255) | (uint)math.clamp(math.round((float)v.StitchColor.w * 127f), 0, 255) << 8;
+            uint w = (uint)math.clamp(math.round(v.Color.w * 127f), 0, 255) | (uint)math.clamp(math.round((stitch ? (float)v.StitchColor.w : v.Color.w) * 127f), 0, 255) << 8;
             return new TerrainPacked
             {
                 Pos = v.Pos,
