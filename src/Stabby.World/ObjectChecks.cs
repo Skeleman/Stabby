@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const int ObjectCheckChunks = 4;
+        public const int ObjectCheckChunks = 4, FreshLinkChunks = 2;
 
         static void CheckObjects(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectField field, List<string> e)
         {
@@ -23,8 +23,9 @@ namespace Stabby.World
             Parallel.For(0, picked.Count, k => placed[k] = field.Chunk(picked[k] % across, picked[k] / across));
             int c0 = picked[0], cx0 = c0 % across, cz0 = c0 / across;
             var a0 = placed[0];
-            var fresh = new string[3];
+            var fresh = new string[4];
             Parallel.Invoke(
+                () => fresh[3] = FreshLinkFault(field, edits, span),
                 () => { if (!SameObjects(a0, new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0))) fresh[0] = $"objects in chunk {cx0},{cz0} differ between runs"; },
                 () => { if (!SolidIdsMatch(a0, field.Fresh().Place(cx0, cz0, true))) fresh[1] = $"object ids in chunk {cx0},{cz0} change when only solid objects are placed"; },
                 () => { string fault = RegionFault(field, field.Fresh(), a0, c0); if (fault != null) fresh[2] = $"collision region {cx0},{cz0} {fault}"; });
@@ -35,6 +36,22 @@ namespace Stabby.World
             foreach (var list in found)
                 foreach (var f in list)
                     if (f.Key < 0 || seen.Add(f.Key)) e.Add(f.Value);
+        }
+
+        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span)
+        {
+            int across = field.ChunksAcross;
+            var fresh = field.Fresh();
+            var seen = new HashSet<int>();
+            foreach (var f in edits)
+            {
+                if (!f.Link) continue;
+                int cx = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinX + f.MaxX) / span))), cz = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinZ + f.MaxZ) / span)));
+                if (!seen.Add(cz * across + cx)) continue;
+                if (!SameObjects(field.Chunk(cx, cz), fresh.Place(cx, cz))) return $"rebuilt object field differs in dungeon link chunk {cx},{cz}";
+                if (seen.Count >= FreshLinkChunks) break;
+            }
+            return null;
         }
 
         static List<KeyValuePair<int, string>> ObjectFaults(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectField field, List<int>[] bed, List<float[]> segs, float[] bogs, float[] sands, int c, ObjectInstance[] a)
