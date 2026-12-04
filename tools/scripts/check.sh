@@ -4,7 +4,8 @@
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. One check per machine at a time.
+# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two checks run at once from different trees; the second
+# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free.
 # A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
@@ -13,7 +14,7 @@ args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 say() { echo "$*"; }
-common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; lock="$common/stabby-check.lock"; passes="$common/stabby-check-pass"
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; told=0
 procs() {
   STABBY_ROOT="$(cygpath -w "$2")" STABBY_ARG="$3" powershell -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null | tr -d '\r'
@@ -41,12 +42,24 @@ record() {
     sleep 15 & sl=$!; wait $sl
   done
 }
-until mkdir "$lock" 2> /dev/null; do
-  opid=""; ostart=""; otree=""; read -r opid ostart otree < "$lock/owner" 2> /dev/null
-  [ -z "$ostart" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$lock"; continue; }
-  if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$lock" "$otree"; rm -rf "$lock"; continue; fi
-  if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$lock"; continue; fi
-  [ $told = 0 ] && { say "lock: waiting for the check in ${otree:-another tree}"; told=1; }
+free_gb() { awk '/^MemFree/ { f = int($2 / 1048576) } END { print f + 0 }' /proc/meminfo; }
+held() {
+  local opid="" ostart="" otree=""; read -r opid ostart otree < "$1/owner" 2> /dev/null
+  [ -z "$ostart" ] && [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$1"; return 1; }
+  if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; rm -rf "$1"; return 1; fi
+  if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$1"; return 1; fi
+  owners+=" ${otree:-another-tree}"
+}
+slots=("$common/stabby-check.lock" "$common/stabby-check.lock2"); minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
+while :; do
+  owners=""
+  for s in "${slots[@]}"; do [ -d "$s" ] && held "$s"; done
+  if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
+  elif mkdir "${slots[0]}" 2> /dev/null; then lock=${slots[0]}; break
+  elif [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the check in${owners}"
+  elif mkdir "${slots[1]}" 2> /dev/null; then lock=${slots[1]}; break
+  else why="for the checks in${owners}"; fi
+  [ $told = 0 ] && { say "lock: waiting $why"; told=1; }
   [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; exit 1; }
   sleep 5
 done
