@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
-public class DungeonLinkTests
+public class DungeonLinkTests : IClassFixture<DefaultWorldFixture>
 {
     readonly ITestOutputHelper output;
     public DungeonLinkTests(ITestOutputHelper o) { output = o; }

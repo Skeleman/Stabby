@@ -24,6 +24,7 @@ test MineTests.FloatingTimberIsCaught 2 checks a lifted timber fails on the cach
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on the cached default world, built by the class fixture
 test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 25 builds two worlds, checks their dungeon link caves and cave darkness
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 12 builds one world and checks raised and moved link caves fail
+test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 10 rebuilds the default world's object field and places up to two link chunks in both fields; the class fixture builds the world
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 18 places boulders over a world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGapOnSeed1At2048 25 builds and places seed 1 at 2048 and checks every boulder foot
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 35 builds seed 2 at 2048 and runs the sites check group, where a vent pool once failed
