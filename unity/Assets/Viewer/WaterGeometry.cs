@@ -308,7 +308,13 @@ namespace Stabby.Viewer
                 return pick;
             }
 
-            public static void Return(SheetBuffers b) { lock (free) free.Add(b); }
+            const int MaxFree = 4, MaxPooledVerts = 1 << 16;
+
+            public static void Return(SheetBuffers b)
+            {
+                if (b.verts.Capacity > MaxPooledVerts) return;
+                lock (free) if (free.Count < MaxFree) free.Add(b);
+            }
 
             void Reserve(int vertCount, int triCount, int cornerCount)
             {

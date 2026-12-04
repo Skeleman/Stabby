@@ -65,7 +65,7 @@ namespace Stabby.Viewer
                         var w = WorldFile.Read(bytes, materials, times);
                         if (w.Config.Seed == c.Seed && w.Config.Size == c.Size)
                         {
-                            w.SketchInBackground();
+                            w.SketchInBackground(true);
                             return (w, $"loaded map file in {sw.ElapsedMilliseconds} ms ({times} ms)");
                         }
                         why = "map file has another seed or size";
@@ -79,7 +79,7 @@ namespace Stabby.Viewer
             var g = WorldFile.Read(file, materials);
             g.Objects = raw.Objects;
             g.Caves = raw.Caves;
-            g.SketchInBackground();
+            g.SketchInBackground(true);
             string note = $"generated in {sw.ElapsedMilliseconds} ms ({why})";
             if (!save) return (g, note);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
