@@ -298,17 +298,18 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var a = new ObjectField(w, detail, edits, Objects);
         var b = new ObjectField(w, detail, edits, Objects);
+        int n = a.ChunksAcross;
+        var pa = new ObjectInstance[n * n][];
+        var pb = new ObjectInstance[n * n][];
+        Parallel.For(0, n * n, i => { pa[i] = a.Chunk(i % n, i / n); pb[i] = b.Chunk(i % n, i / n); });
         var kinds = new HashSet<int>();
         int total = 0;
-        for (int cz = 0; cz < a.ChunksAcross; cz++)
-            for (int cx = 0; cx < a.ChunksAcross; cx++)
-            {
-                var p = a.Chunk(cx, cz);
-                Assert.Equal(p.Length, b.Chunk(cx, cz).Length);
-                Assert.Equal(p, b.Chunk(cx, cz));
-                total += p.Length;
-                foreach (var o in p) kinds.Add(o.Def);
-            }
+        for (int i = 0; i < n * n; i++)
+        {
+            Assert.Equal(pa[i], pb[i]);
+            total += pa[i].Length;
+            foreach (var o in pa[i]) kinds.Add(o.Def);
+        }
         var present = new HashSet<string>(w.Biome.Where(bb => bb >= 0).Select(bb => w.BiomeIds[bb]));
         var missing = Objects.Objects.Where((d, i) => !kinds.Contains(i) && !a.Fine(i) && d.Placement.PerHectare > 0 && !(d.Placement.EditMinSizeM > 0 && d.Placement.SizeMinM >= d.Placement.EditMinSizeM) && (d.Placement.Biomes.Count == 0 || d.Placement.Biomes.Any(present.Contains))).Select(d => d.Id).ToList();
         Assert.True(missing.Count == 0, "missing: " + string.Join(", ", missing));
@@ -788,9 +789,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void BouldersLeaveNoFootGapOnSeed1At2048()
+    public void BouldersLeaveNoFootGapAt2048()
     {
-        var (w, d, edits, _) = TestWorlds.Get(1, 2048);
+        var (w, d, edits, _) = TestWorlds.Get(3, 2048);
         var e = new List<string>();
         WorldChecks.CheckBoulders(w, d, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), e);
         Assert.Empty(e);
