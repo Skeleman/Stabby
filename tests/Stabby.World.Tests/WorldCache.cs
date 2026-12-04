@@ -181,7 +181,7 @@ static class WorldCache
             var fields = new List<FieldInfo>();
             if (!t.IsArray && !t.IsPrimitive && !t.IsEnum && t != typeof(string))
                 for (var b = t; b != null && b != typeof(object) && b != typeof(ValueType); b = b.BaseType)
-                    fields.InsertRange(0, b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).OrderBy(f => f.MetadataToken));
+                    fields.InsertRange(0, b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(f => !f.IsDefined(typeof(NonSerializedAttribute))).OrderBy(f => f.MetadataToken));
             var e = t.IsArray ? t.GetElementType()! : t;
             bool refs = (bool)typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!.MakeGenericMethod(e).Invoke(null, null)!;
             s = new Shape
