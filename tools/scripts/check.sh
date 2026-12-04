@@ -77,7 +77,7 @@ elif [ $merge = 1 ]; then game=1; unity=1; has '^(src/|content/|tools/Stabby\.Cl
 else
   has '^(src/|content/|tools/Stabby\.Cli/)' && gen=1
   has '^(unity/|tools/Stabby\.Lint/|lint-allow\.txt)' && game=1
-  has '^(unity/|src/)' && unity=1
+  has '^(unity/(Packages|ProjectSettings)/|(unity|src/Stabby\.(World|Content))/.*\.(cs|asmdef|asmref|rsp|dll)(\.meta)?$|src/Stabby\.(World|Content)/package\.json$)' && unity=1
 fi
 [ $nounity = 1 ] && unity=0
 sweep_groups() {
@@ -154,21 +154,24 @@ seed_library() {
   [ $? -lt 8 ] && echo ", Library seeded from main in $((SECONDS - s)) s" || { rm -rf unity/Library; echo ", Library seed failed"; }
 }
 phase_unity() {
-  local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded
+  local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst
   rm -f out/check/unity.log
   seeded=$(seed_library)
-  "$UNITY_EXE" -batchmode -nographics -timestamps -quit -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
+  "$UNITY_EXE" -batchmode -nographics -timestamps -executeMethod Stabby.Game.Editor.CompileCheck.Run -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
   while kill -0 $up 2> /dev/null; do
-    [ $done_at = 0 ] && grep -q "CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
-    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 30 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
-      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", killed $((SECONDS - done_at)) s into a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
+    [ $done_at = 0 ] && grep -q -E "Stabby check: exit|CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
+    # Mono thread teardown sometimes hangs for minutes after the result is final
+    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 5 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
+      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", stopped in a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
     fi
-    sleep 2
+    sleep 0.5
   done
   wait $up 2> /dev/null
   [ "$stuck" = ", timed out" ] && rc=1
   n=$(grep -c -E "error CS|Burst error" out/check/unity.log); [ "$n" = 0 ] || rc=1
-  { echo "unity: $n CS/Burst errors, $((SECONDS - s)) s$seeded$stuck"; grep -E "error CS|Burst error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
+  burst=$(sed -n -E 's/.*Stabby check: exit, Burst (.*)/\1/p' out/check/unity.log | head -1 | tr -d '\r')
+  [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
+  { echo "unity: $n CS/Burst errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
     dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" > out/check/parity.log 2>&1 || rc=1
     echo "parity: $(grep -E "Passed!|Failed!" out/check/parity.log | sed -E 's/ - Stabby.*//' | tr -s ' ')" >> out/check/unity.sum
