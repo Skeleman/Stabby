@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Where check time goes: lane-time.py [--since YYYY-MM-DD] [--top N].
 
-Reads .git/stabby-checks.csv (one row per check.sh run: date, branch, mode, gen, wait s, run s, fail)
+Reads .git/stabby-checks.csv (one row per check.sh run: date, branch, mode, gen, wait s, run s, fail, failed phases)
 and prints totals per branch and per group (check mode, with +gen when generation sweeps ran), then the
 slowest tests and sweep check groups from the latest out/check logs of the main tree and every worktree."""
 import argparse
