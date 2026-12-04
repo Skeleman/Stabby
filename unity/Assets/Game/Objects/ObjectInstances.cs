@@ -46,6 +46,8 @@ namespace Stabby.Game
             Shader.PropertyToID("_Fade"), Shader.PropertyToID("_Leaf"), Shader.PropertyToID("_Imp"), Shader.PropertyToID("_Thin"),
         };
         static readonly int[] PropFloats = { 12, 12, 4, 4, 4, 1, 1 };
+        static readonly int SrcId = Shader.PropertyToID("_Src"), DstId = Shader.PropertyToID("_Dst"), SrcAtId = Shader.PropertyToID("_SrcAt"),
+            DstAtId = Shader.PropertyToID("_DstAt"), CountId = Shader.PropertyToID("_Count"), StrideId = Shader.PropertyToID("_Stride");
 
         readonly BatchRendererGroup brg;
         readonly int spans;
@@ -66,9 +68,11 @@ namespace Stabby.Game
         NativeArray<Slot> slots;
         NativeArray<int> cmd, pubCmd;
         NativeArray<float4> sphere, pubSphere, pageCam, pageSphere, pubPage;
-        NativeArray<byte> pageDirty;
+        NativeArray<byte> pageDirty, pending;
         NativeList<Op> ops, running;
         NativeList<int3> runs;
+        NativeReference<int> cursor, left;
+        readonly ComputeShader copier;
         JobHandle chain, publish, cullDeps;
         int* counts;
         int* stats;
@@ -81,6 +85,7 @@ namespace Stabby.Game
         public int Visible { get; private set; }
         public long UploadBytes { get; private set; }
         public long PeakUploadBytes { get; private set; }
+        public bool Backlog { get; private set; }
 
         public static bool Supported => BatchRendererGroup.BufferTarget == BatchBufferTarget.RawBuffer;
 
@@ -122,6 +127,9 @@ namespace Stabby.Game
             ops = new NativeList<Op>(1024, Allocator.Persistent);
             running = new NativeList<Op>(1024, Allocator.Persistent);
             runs = new NativeList<int3>(256, Allocator.Persistent);
+            cursor = new NativeReference<int>(Allocator.Persistent);
+            left = new NativeReference<int>(Allocator.Persistent);
+            copier = SystemInfo.supportsComputeShaders ? Resources.Load<ComputeShader>("InstanceCopy") : null;
             Grow(FirstCapacity);
         }
 
@@ -159,14 +167,18 @@ namespace Stabby.Game
                 Visible = stats[1];
                 UnsafeUtility.MemClear(stats, 4 * sizeof(int));
             }
+            Backlog = left.Value > 0;
             if (view.PixelsPerMetre <= 0) return;
+            long bytes = 0;
             if (pages * Page > capacity)
             {
                 int c = capacity;
                 while (c < pages * Page) c *= 2;
-                Grow(c);
+                bytes = Grow(c);
             }
-            else Upload();
+            bytes += Upload();
+            UploadBytes = bytes;
+            PeakUploadBytes = math.max(PeakUploadBytes, bytes);
             var swap = ops;
             ops = running;
             running = swap;
@@ -188,10 +200,13 @@ namespace Stabby.Game
                 View = view, Full = full, Defs = defs, Shadows = shadows, LodSlots = lodSlots, MeshIds = meshIds,
                 Slots = slots, Cmd = cmd, PageDirty = pageDirty, PageCam = pageCam, Fade = fade, Leaf = leaf, Imp = imp, Thin = thin,
             }.Schedule(pages, 8, h);
-            chain = new RunsJob { Pages = pages, Slots = slots, Sphere = sphere, PageDirty = pageDirty, PageSphere = pageSphere, Runs = runs }.Schedule(h);
+            chain = new RunsJob
+            {
+                Pages = pages, Slots = slots, Sphere = sphere, PageDirty = pageDirty, Pending = pending, PageSphere = pageSphere, Runs = runs, Cursor = cursor, Left = left,
+            }.Schedule(h);
         }
 
-        void Upload()
+        long Upload()
         {
             long bytes = 0;
             for (int i = 0; i < runs.Length; i++)
@@ -207,21 +222,20 @@ namespace Stabby.Game
                     bytes += Put(fade, 3, s0, n) + Put(leaf, 4, s0, n) + Put(imp, 5, s0, n) + Put(thin, 6, s0, n);
                 }
             }
-            UploadBytes = bytes;
-            PeakUploadBytes = math.max(PeakUploadBytes, bytes);
+            return bytes;
         }
 
-        int Base(int region)
+        static int Base(int region, int cap)
         {
             int at = Header;
-            for (int i = 0; i < region; i++) at += PropFloats[i] * capacity;
+            for (int i = 0; i < region; i++) at += PropFloats[i] * cap;
             return at;
         }
 
         long Put(NativeArray<float> src, int region, int s0, int n)
         {
             int k = PropFloats[region];
-            buffer.SetData(src, s0 * k, Base(region) + s0 * k, n * k);
+            buffer.SetData(src, s0 * k, Base(region, capacity) + s0 * k, n * k);
             return (long)n * k * 4;
         }
 
@@ -236,7 +250,7 @@ namespace Stabby.Game
             a = b;
         }
 
-        void Grow(int c)
+        long Grow(int c)
         {
             int old = capacity;
             capacity = c;
@@ -249,36 +263,52 @@ namespace Stabby.Game
             Resize(ref thin, c, old);
             Resize(ref slots, c, old);
             Resize(ref cmd, c, old);
+            Resize(ref pubCmd, c, old);
             Resize(ref sphere, c, old);
+            Resize(ref pubSphere, c, old);
             Resize(ref pageCam, c / Page, old / Page);
             Resize(ref pageSphere, c / Page, old / Page);
+            Resize(ref pubPage, c / Page, old / Page);
             Resize(ref pageDirty, c / Page, old / Page);
-            for (int p = old / Page; p < c / Page; p++) pageSphere[p] = new float4(0, 0, 0, -1);
-            if (pubCmd.IsCreated) pubCmd.Dispose();
-            if (pubSphere.IsCreated) pubSphere.Dispose();
-            if (pubPage.IsCreated) pubPage.Dispose();
-            pubCmd = new NativeArray<int>(cmd, Allocator.Persistent);
-            pubSphere = new NativeArray<float4>(sphere, Allocator.Persistent);
-            pubPage = new NativeArray<float4>(pageSphere, Allocator.Persistent);
+            Resize(ref pending, c / Page, old / Page);
+            for (int p = old / Page; p < c / Page; p++) pageSphere[p] = pubPage[p] = new float4(0, 0, 0, -1);
+            var next = new GraphicsBuffer(GraphicsBuffer.Target.Raw, Header + Floats * c, 4);
+            next.SetData(new float[Header], 0, 0, Header);
+            long bytes = Header * 4;
+            bool copy = buffer != null && copier != null;
+            if (copy)
+                for (int i = 0; i < PropFloats.Length; i++) Copy(next, Base(i, old), Base(i, c), PropFloats[i] * old);
             if (buffer != null)
             {
                 brg.RemoveBatch(batch);
                 buffer.Release();
             }
-            buffer = new GraphicsBuffer(GraphicsBuffer.Target.Raw, Header + Floats * c, 4);
-            buffer.SetData(new float[Header], 0, 0, Header);
-            Put(o2w, 0, 0, c);
-            Put(w2o, 1, 0, c);
-            Put(color, 2, 0, c);
-            Put(fade, 3, 0, c);
-            Put(leaf, 4, 0, c);
-            Put(imp, 5, 0, c);
-            Put(thin, 6, 0, c);
+            buffer = next;
+            if (!copy && old > 0)
+            {
+                bytes += Put(o2w, 0, 0, c) + Put(w2o, 1, 0, c) + Put(color, 2, 0, c) + Put(fade, 3, 0, c) + Put(leaf, 4, 0, c) + Put(imp, 5, 0, c) + Put(thin, 6, 0, c);
+                pubCmd.CopyFrom(cmd);
+                pubSphere.CopyFrom(sphere);
+                pubPage.CopyFrom(pageSphere);
+                UnsafeUtility.MemClear(pending.GetUnsafePtr(), pending.Length);
+            }
             var meta = new NativeArray<MetadataValue>(PropIds.Length, Allocator.Temp);
-            for (int i = 0; i < PropIds.Length; i++) meta[i] = new MetadataValue { NameID = PropIds[i], Value = 0x80000000u | (uint)(Base(i) * 4) };
+            for (int i = 0; i < PropIds.Length; i++) meta[i] = new MetadataValue { NameID = PropIds[i], Value = 0x80000000u | (uint)(Base(i, c) * 4) };
             batch = brg.AddBatch(meta, buffer.bufferHandle);
             meta.Dispose();
-            runs.Clear();
+            return bytes;
+        }
+
+        void Copy(GraphicsBuffer dst, int from, int to, int floats)
+        {
+            int n = floats / 4, groups = math.clamp((n + 255) / 256, 1, 4096);
+            copier.SetBuffer(0, SrcId, buffer);
+            copier.SetBuffer(0, DstId, dst);
+            copier.SetInt(SrcAtId, from / 4);
+            copier.SetInt(DstAtId, to / 4);
+            copier.SetInt(CountId, n);
+            copier.SetInt(StrideId, groups * 256);
+            copier.Dispatch(0, groups, 1, 1);
         }
 
         JobHandle Cull(BatchRendererGroup group, BatchCullingContext ctx, BatchCullingOutput output, IntPtr user)
@@ -330,6 +360,9 @@ namespace Stabby.Game
             pageSphere.Dispose();
             pubPage.Dispose();
             pageDirty.Dispose();
+            pending.Dispose();
+            cursor.Dispose();
+            left.Dispose();
             ops.Dispose();
             running.Dispose();
             runs.Dispose();
@@ -505,30 +538,46 @@ namespace Stabby.Game
             public int Pages;
             [ReadOnly] public NativeArray<Slot> Slots;
             [ReadOnly] public NativeArray<float4> Sphere;
-            public NativeArray<byte> PageDirty;
+            public NativeArray<byte> PageDirty, Pending;
             public NativeArray<float4> PageSphere;
             public NativeList<int3> Runs;
+            public NativeReference<int> Cursor, Left;
+
+            static int Cost(int flags) => Page * 4 * ((flags & DirtyAdd) != 0 ? Floats : (flags & DirtyLod) != 0 ? 10 : 0);
 
             public void Execute()
             {
                 Runs.Clear();
-                int start = -1, end = -1, flags = 0;
                 for (int p = 0; p < Pages; p++)
                 {
                     int d = PageDirty[p];
                     if (d == 0) continue;
                     PageDirty[p] = 0;
                     if ((d & (DirtyAdd | DirtyKill)) != 0) PageSphere[p] = Bound(p);
-                    if (start >= 0 && p - end > MergeGap)
+                    Pending[p] = (byte)(Pending[p] | d);
+                }
+                var budget = new FrameBudget(FrameBudget.InstanceUploadBytes);
+                int start = -1, end = -1, flags = 0, from = Pages > 0 ? Cursor.Value % Pages : 0, stop = -1;
+                for (int i = 0; i < Pages; i++)
+                {
+                    int p = from + i < Pages ? from + i : from + i - Pages;
+                    int d = Pending[p];
+                    if (d == 0) continue;
+                    if (start >= 0 && (p < end || p - end > MergeGap))
                     {
                         Runs.Add(new int3(start, end, flags));
                         start = -1;
                     }
+                    int cost = start < 0 ? Cost(d) : Cost(flags | d) * (p + 1 - start) - Cost(flags) * (end - start);
+                    if (!budget.Take(cost)) { stop = p; break; }
+                    Pending[p] = 0;
                     if (start < 0) { start = p; flags = 0; }
                     end = p + 1;
                     flags |= d;
                 }
                 if (start >= 0) Runs.Add(new int3(start, end, flags));
+                if (stop >= 0) Cursor.Value = stop;
+                Left.Value = stop >= 0 ? 1 : 0;
             }
 
             float4 Bound(int p)

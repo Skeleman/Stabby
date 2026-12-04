@@ -791,7 +791,7 @@ namespace Stabby.Game.Editor
                     if (--wait > 0 || Loading()) return;
                     tourParts.Add(ObjectViewSystem.PartsHeld);
                     tourChunks.Add(ObjectViewSystem.ChunksHeld);
-                    tourLive.Add(ObjectViewSystem.LiveEntities);
+                    tourLive.Add(ObjectViewSystem.LiveObjects);
                     wait = 0;
                     if (++tourStop < TourStops) return;
                 }
@@ -1054,7 +1054,7 @@ namespace Stabby.Game.Editor
 
         static string DrawStats()
         {
-            var lines = new System.Collections.Generic.List<string> { $"objects draw: {ObjectViewSystem.LiveEntities} object entities ({ObjectViewSystem.PerDef()})" };
+            var lines = new System.Collections.Generic.List<string> { $"objects draw: {ObjectViewSystem.LiveObjects} objects ({ObjectViewSystem.LiveInstances} instanced; {ObjectViewSystem.PerDef()})" };
             foreach (var w in Unity.Entities.World.All)
             {
                 if (w.Name != GameSettings.ViewClient) continue;
