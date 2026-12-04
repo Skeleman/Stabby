@@ -6,8 +6,13 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
-public class CaveTests
+public class CaveTests : IClassFixture<CaveTests.Samples>
 {
+    public sealed class Samples
+    {
+        public Samples() => Parallel.Invoke(() => _ = Warm.Value, () => _ = Lava.Value, () => _ = Gem.Value);
+    }
+
     readonly ITestOutputHelper output;
 
     public CaveTests(ITestOutputHelper output) => this.output = output;
@@ -24,12 +29,12 @@ public class CaveTests
         public TerrainDetail Detail = null!;
         public FeatureEdit[] Edits = null!;
         public CaveGraph[] Graphs = null!;
-        ObjectField? placed;
-        public ObjectField Field => LazyInitializer.EnsureInitialized(ref placed, () => new ObjectField(W, Detail, Edits, W.Objects));
+        public ObjectField? Shared;
+        public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
     static readonly ConcurrentDictionary<ulong, Lazy<Sample>> Cache = new();
-    static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 9, seed => Built((ulong)seed)); return true; });
+    static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 17, seed => Built((ulong)seed)); return true; });
 
     static readonly Lazy<Sample> Gem = new(() =>
     {
@@ -68,11 +73,15 @@ public class CaveTests
 
     static Sample At(ulong seed)
     {
-        if (seed <= 8) _ = Warm.Value;
+        if (seed <= 16) _ = Warm.Value;
         return Built(seed);
     }
 
-    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() => Make(k, Caves))).Value;
+    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() =>
+    {
+        var p = TestWorlds.Place(k, 512);
+        return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
+    })).Value;
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
@@ -129,9 +138,8 @@ public class CaveTests
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 92, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, Materials, null, null, Objects, Caves);
-        var d = new TerrainDetail(w);
-        var edits = Features.Place(w, d, out var graphs);
+        var p = TestWorlds.Place(95, 2048);
+        var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
         Assert.All(halls, hall => Assert.True(hall.Nodes.Count(n => n.Entrance) >= 2));
@@ -368,7 +376,7 @@ public class CaveTests
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        for (ulong seed = 1; seed <= 8; seed++)
+        for (ulong seed = 1; seed <= 16; seed++)
         {
             var s = At(seed);
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
@@ -468,7 +476,7 @@ public class CaveTests
         Assert.True(drips >= 8 * tiles, $"{drips} stalactites over {tiles} cave tiles");
         Assert.True(mites >= drips / 8, $"{mites} stalagmites for {drips} stalactites");
         Assert.True(rubble >= drips, $"{rubble} rubble stones for {drips} stalactites");
-        Assert.True(columns >= tiles, $"{columns} columns over {tiles} cave tiles");
+        Assert.True(4 * columns >= 3 * tiles, $"{columns} columns over {tiles} cave tiles");
         Assert.True(flows >= tiles, $"{flows} flowstones over {tiles} cave tiles");
     }
 

@@ -34,11 +34,12 @@ public class DiscoveryTests
     {
         int seen = 0;
         var kinds = new HashSet<int>();
+        var recomputed = new ObjectInstance[5][];
+        Parallel.For(1, 5, s => { var p = TestWorlds.Place((ulong)s); recomputed[s] = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Discoveries(); });
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var p = TestWorlds.Place(seed);
-            var shared = p.Sites;
-            var fresh = p.Field.Discoveries();
+            var shared = TestWorlds.Place(seed).Sites;
+            var fresh = recomputed[seed];
             Assert.NotNull(shared);
             Assert.Equal(fresh.Length, shared.Length);
             for (int i = 0; i < fresh.Length; i++)
@@ -361,6 +362,26 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void BurntCampsSitDryOpenWoodsAwayFromRivers()
+    {
+        int bc = Objects.Objects.FindIndex(o => o.Id == "burnt-camp");
+        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var all = field.Discoveries();
+        var found = all.Where(o => o.Def == bc).ToArray();
+        output.WriteLine($"{found.Length} burnt camps " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:woods {field.Woods(c.X, c.Z):F2}")));
+        Assert.NotEmpty(found);
+        foreach (var c in found)
+        {
+            Assert.Null(field.BurntCampFault(c));
+            var l = Structures.Layout(ObjectPart.BurntCamp, ObjectMeshes.Key("burnt-camp", 0, c.Variant));
+            Assert.NotEmpty(l.Contacts);
+            Assert.Empty(l.Lights);
+            foreach (var o in all.Where(o => o.Def != bc))
+                Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+        }
+    }
+
+    [Fact]
     public void PetrifiedForestsLieOnDryOpenGround()
     {
         int pf = Objects.Objects.FindIndex(o => o.Id == "petrified-forest");
@@ -539,7 +560,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(3, 2048);
+        var (_, _, _, field) = TestWorlds.Get(6, 2048);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -726,7 +747,7 @@ public class DiscoveryTests
     [Fact]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 2, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, ContentLoader.LoadMaterials(Root), null, null, Objects, ContentLoader.LoadCaves(Root));
+        var w = TestWorlds.World(2, 2048);
         Assert.Empty(WorldChecks.Run(w, SitesGroup, null));
     }
 

@@ -3,7 +3,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
-public class StructureTests
+public class StructureTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
@@ -149,7 +149,12 @@ public class StructureTests
         var heads = new List<ObjectInstance>();
         int across = field.ChunksAcross;
         var chunks = new ObjectInstance[across * across][];
-        Parallel.For(0, chunks.Length, c => chunks[c] = field.Place(c % across, c / across, true));
+        Parallel.For(0, chunks.Length, c =>
+        {
+            var list = new List<ObjectInstance>();
+            field.SolidInto(c % across, c / across, list);
+            chunks[c] = list.ToArray();
+        });
         Assert.All(Objects.Objects.Where(d => ObjectField.Seats(d) != null), d => Assert.Contains(d.Parts, p => Objects.PartSolid(d, p)));
         foreach (var chunk in chunks)
             foreach (var o in chunk)

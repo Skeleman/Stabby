@@ -239,6 +239,17 @@ public static class ContentLoader
         public float? WaterWithinM { get; set; }
         public float? WaterRiseM { get; set; }
         public float? CoastWithinM { get; set; }
+        public List<VariantEntry> Variants { get; set; } = new();
+    }
+
+    sealed class VariantEntry
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public float Weight { get; set; }
+        public float Wet { get; set; }
+        public float Slope { get; set; }
+        public float High { get; set; }
     }
 
     static readonly JsonSerializerOptions Options = new()
@@ -270,6 +281,7 @@ public static class ContentLoader
             HeightMinM = b.HeightMinM ?? float.NaN, HeightMaxM = b.HeightMaxM ?? float.NaN,
             WaterWithinM = b.WaterWithinM ?? float.NaN, WaterRiseM = b.WaterRiseM ?? float.NaN, CoastWithinM = b.CoastWithinM ?? float.NaN,
             Color = uint.Parse(b.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            Variants = b.Variants.Select(v => new BiomeVariant { Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High }).ToList(),
         }).ToList();
         var errors = Biomes.Validate(defs);
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
@@ -430,6 +442,17 @@ public static class ContentLoader
         public float LaneM { get; set; }
         public float LaneWidthM { get; set; }
         public List<TownSiteEntry> Sites { get; set; } = new();
+        public string Tier { get; set; } = "village";
+        public int Quality { get; set; }
+        public float Share { get; set; } = 1;
+        public string Wall { get; set; } = "";
+        public float GateM { get; set; }
+        public int SideLanes { get; set; }
+        public float SquareM { get; set; }
+        public string LaneLight { get; set; } = "";
+        public float LaneLightM { get; set; }
+        public List<string> Layouts { get; set; } = new();
+        public float[]? Fields { get; set; }
     }
 
     sealed class TownSiteEntry
@@ -463,6 +486,7 @@ public static class ContentLoader
         public float ColumnFadePixels { get; set; } = new TerrainViewDef().ColumnFadePixels;
         public float ColumnFullPixels { get; set; } = new TerrainViewDef().ColumnFullPixels;
         public float ShadowTexels { get; set; } = new TerrainViewDef().ShadowTexels;
+        public float FarShadePixels { get; set; } = new TerrainViewDef().FarShadePixels;
     }
 
     sealed class FoliageEntry
@@ -561,6 +585,7 @@ public static class ContentLoader
         public int Variants { get; set; } = 1;
         public InteractEntry? Interact { get; set; }
         public ObjectLightEntry? Light { get; set; }
+        public float[]? Grip { get; set; }
         public List<PartEntry> Parts { get; set; } = new();
         public PlacementEntry Placement { get; set; } = new();
     }
@@ -679,7 +704,7 @@ public static class ContentLoader
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
-            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style };
+            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip };
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
             if (o.Light != null)
                 def.Light = new ObjectLight { Category = o.Light.Category, Color = Mat(o.Light.Material), Intensity = o.Light.Intensity, RangeM = o.Light.RadiusM, Importance = o.Light.Importance, Flicker = o.Light.Flicker, FlickerHz = o.Light.FlickerHz, LiftM = o.Light.LiftM, ConeDeg = o.Light.ConeDeg, Daylight = o.Light.Daylight, Core = o.Light.Core };
@@ -718,7 +743,11 @@ public static class ContentLoader
         }
         foreach (var t in file.Towns)
         {
-            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM };
+            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM,
+                Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share, Wall = t.Wall, GateM = t.GateM, SideLanes = t.SideLanes, SquareM = t.SquareM, LaneLight = t.LaneLight, LaneLightM = t.LaneLightM };
+            foreach (var l in t.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+            if (t.Fields is { Length: 2 }) { town.FieldsMin = (int)t.Fields[0]; town.FieldsMax = (int)t.Fields[1]; }
+            else if (t.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
             foreach (var st in t.Sites)
             {
                 var count = st.Count is { Length: 2 } ? st.Count : new float[] { 0, 0 };
@@ -728,7 +757,7 @@ public static class ContentLoader
             lib.Towns.Add(town);
         }
         if (file.Roads?.Bridge is { } rb) lib.Roads = new RoadDef { BridgeObject = rb.Object, SpanM = rb.SpanM, RiverM = rb.RiverWidthM, ClearM = rb.ClearM };
-        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels };
+        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels };
         if (file.Foliage != null)
         {
             var g = file.Foliage.Grass;

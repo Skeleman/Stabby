@@ -8,11 +8,11 @@ namespace Stabby.World
     public static class WorldChunks
     {
         public const int Size = 64;
-        public const int Version = 2;
+        public const int Version = 3;
         public const int HeadBytes = 8, CellBytes = 10, NodeBytes = 2;
         public const int MaxBytes = HeadBytes + Size * Size * (CellBytes + NodeBytes);
         public const float ClimateMeters = 45f;
-        const int SeaFlag = 16, RiverFlag = 32, DirectionMask = 15;
+        const int SeaFlag = 16, RiverFlag = 32, DirectionMask = 15, VariantShift = 6;
 
         [ThreadStatic] static float[] nodeT, nodeP;
 
@@ -144,7 +144,7 @@ namespace Stabby.World
                     int biome = w.Biome != null ? w.Biome[i] : -1;
                     if (biome >= ChunkCodes.NoBiome) throw new InvalidOperationException($"biome {biome} does not fit a byte");
                     data[bp + j] = (byte)(biome < 0 ? ChunkCodes.NoBiome : biome);
-                    data[fp + j] = (byte)(Direction(n, i, hy.Receiver[i]) | (w.Sea[i] ? SeaFlag : 0) | (hy.IsRiver[i] ? RiverFlag : 0));
+                    data[fp + j] = (byte)(Direction(n, i, hy.Receiver[i]) | (w.Sea[i] ? SeaFlag : 0) | (hy.IsRiver[i] ? RiverFlag : 0) | (w.Variant != null ? w.Variant[i] << VariantShift : 0));
                 }
             int f = ClimateStride(c.CellMeters), jx0 = x0 / f, jy0 = y0 / f, jx1 = (x1 - 1 + f - 1) / f, jy1 = (y1 - 1 + f - 1) / f;
             int nodes = (jx1 - jx0 + 1) * (jy1 - jy0 + 1), k = 0;
@@ -194,6 +194,7 @@ namespace Stabby.World
                     hy.Receiver[i] = Neighbour(n, i, dir);
                     w.Sea[i] = (flags & SeaFlag) != 0;
                     hy.IsRiver[i] = (flags & RiverFlag) != 0;
+                    if (w.Variant != null) w.Variant[i] = (byte)(flags >> VariantShift);
                 }
             int f = ClimateStride(c.CellMeters), jx0 = x0 / f, jy0 = y0 / f, jx1 = (x1 - 1 + f - 1) / f, jy1 = (y1 - 1 + f - 1) / f;
             int across = jx1 - jx0 + 1, nodes = across * (jy1 - jy0 + 1);

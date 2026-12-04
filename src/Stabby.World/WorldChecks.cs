@@ -187,6 +187,7 @@ namespace Stabby.World
 
             CheckRiverMouths(w, e);
             CheckLakeOutlets(w, e);
+            CheckLakeJoins(w, e);
             CheckFalls(w, e);
             CheckCoastSteps(w, e);
             CheckRiverShape(w, e);
@@ -242,6 +243,92 @@ namespace Stabby.World
             CheckTint(w, e);
             CheckLakeCover(w, e);
             CheckCoatContrast(w, w.Biomes, e);
+            CheckVariants(w, e);
+        }
+
+        public const float VariantAreaM2 = 4e6f, VariantShareAreaM2 = 16e6f, VariantShareMax = 0.8f;
+
+        static void CheckVariants(GeneratedWorld w, List<string> e)
+        {
+            if (w.Biome == null || w.Variant == null || w.BiomeIds == null) return;
+            var zones = w.Zones;
+            int nb = w.BiomeIds.Length, M = Biomes.MaxVariants;
+            var count = new int[nb * M];
+            for (int i = 0; i < w.Biome.Length; i++)
+            {
+                int b = w.Biome[i], v = w.Variant[i];
+                if (b < 0)
+                {
+                    if (v != 0) { e.Add($"cell {i} has variant {v} but no biome"); return; }
+                    continue;
+                }
+                if (v >= M || (v > 0 && zones[b * M + v] == w.BiomeIds[b])) { e.Add($"cell {i} has unknown variant {v} of {w.BiomeIds[b]}"); return; }
+                count[b * M + v]++;
+            }
+            float cell = w.Config.CellMeters * w.Config.CellMeters;
+            for (int b = 0; b < nb; b++)
+            {
+                if (zones[b * M + 1] == w.BiomeIds[b]) continue;
+                int total = 0, top = 0, shown = 0;
+                for (int v = 0; v < M; v++) { int c = count[b * M + v]; total += c; top = Math.Max(top, c); if (c > 0) shown++; }
+                if (total * cell < VariantAreaM2) continue;
+                if (shown < 2) e.Add($"{w.BiomeIds[b]} shows {shown} variant over {total} cells");
+                else if (total * cell >= VariantShareAreaM2 && top > VariantShareMax * total) e.Add($"{w.BiomeIds[b]} has one variant on {100f * top / total:F0}% of {total} cells");
+            }
+        }
+
+        public const float ZoneToneStep = 18f, ZoneCoverRatio = 1.5f, ZoneCoverFloor = 0.02f;
+
+        public static List<string> CheckZoneLooks(IReadOnlyList<BiomeDef> defs, ObjectLibrary objects, SurfaceDetail surface)
+        {
+            var e = new List<string>();
+            foreach (var d in defs)
+            {
+                if (d.Variants.Count < 2) continue;
+                int m = d.Variants.Count;
+                var zones = new string[m];
+                var cover = new float[m];
+                var tone = new uint[m];
+                var coat = new int[m];
+                var tree = new string[m];
+                var ground = new string[m];
+                for (int v = 0; v < m; v++)
+                {
+                    string z = zones[v] = d.Id + "/" + d.Variants[v].Id;
+                    var t = surface.ToneOf(z) ?? surface.ToneOf(d.Id);
+                    tone[v] = t == null ? 0u : t.Tone;
+                    coat[v] = surface.CoatOf(z);
+                    if (coat[v] < 0) coat[v] = surface.CoatOf(d.Id);
+                    float topTree = 0, topGround = 0;
+                    foreach (var o in objects.Objects)
+                    {
+                        if (o.Kind == "structure" || o.Parts.Count == 0) continue;
+                        var pl = o.Placement;
+                        float a = pl.SizeMinM, b = pl.SizeMaxM, reach = pl.PerHectare * pl.ScaleIn(z) * (a * a + a * b + b * b) / 3f / 10000f;
+                        if (reach <= 0) continue;
+                        var p = o.Parts[0];
+                        if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer)
+                        {
+                            float spread = ObjectPart.FormSpread[p.Form];
+                            reach *= spread * spread;
+                            cover[v] += reach;
+                            if (reach > topTree) { topTree = reach; tree[v] = o.Id; }
+                        }
+                        else if (pl.FootRiseM <= 0 && reach > topGround) { topGround = reach; ground[v] = o.Id; }
+                    }
+                }
+                for (int i = 0; i < m; i++)
+                    for (int j = i + 1; j < m; j++)
+                    {
+                        float dr = ((tone[i] >> 16) & 255) - (float)((tone[j] >> 16) & 255), dg = ((tone[i] >> 8) & 255) - (float)((tone[j] >> 8) & 255), db = (tone[i] & 255) - (float)(tone[j] & 255);
+                        float dist = (float)Math.Sqrt(dr * dr + dg * dg + db * db);
+                        if (dist < ZoneToneStep) e.Add($"{zones[i]} and {zones[j]} share a ground tone (distance {dist:F0})");
+                        float hi = Math.Max(cover[i], cover[j]) + ZoneCoverFloor, lo = Math.Min(cover[i], cover[j]) + ZoneCoverFloor;
+                        if (hi < ZoneCoverRatio * lo && tree[i] == tree[j] && ground[i] == ground[j] && coat[i] == coat[j])
+                            e.Add($"{zones[i]} and {zones[j]} share a stand (cover {cover[i]:F2} vs {cover[j]:F2}, lead tree {tree[i] ?? "none"}, ground {ground[i] ?? "none"})");
+                    }
+            }
+            return e;
         }
 
         static void CheckRiverBed(GeneratedWorld w, RiverSegment s, List<string> e)
@@ -402,7 +489,7 @@ namespace Stabby.World
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} lies inside a {(w.Sea[lip] || w.Sea[bottom] ? "sea" : "lake")}: lip {f.LipY:F1}, base {f.BaseY:F1}, water {hy.WaterSurface[wetLip ? lip : bottom]:F1}");
                     }
                     float up = d.Sample(f.LipX - f.DirX * FallEdgeM, f.LipZ - f.DirZ * FallEdgeM), down = d.Sample(f.BaseX + f.DirX * FallEdgeM, f.BaseZ + f.DirZ * FallEdgeM);
-                    if (!edge && (f.Drop < Hydrology.FallMinDrop || up - down < FallEdgeShare * f.Drop))
+                    if (!edge && (f.Drop < Hydrology.FallMinDrop || up - down < FallEdgeShare * f.Drop && !UnderLake(w, f.LipX - f.DirX * FallEdgeM, f.LipZ - f.DirZ * FallEdgeM, up) && !UnderLake(w, f.BaseX + f.DirX * FallEdgeM, f.BaseZ + f.DirZ * FallEdgeM, down)))
                     {
                         edge = true;
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has no lip above its base: drop {f.Drop:F1}, ground {up:F1} above to {down:F1} below");
@@ -528,7 +615,7 @@ namespace Stabby.World
                     int bc = NearField.CellOf(bx, bz, cm, n);
                     if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.LakeId[bc] >= 0 || Crowded(pieces, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
                     float h = d.Sample(bx, bz), held = Math.Min(s, Math.Min(q.Sa, q.Sb) + NearField.Rise(hw));
-                    if (h < held - BankTolerance) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
+                    if (h < held - BankTolerance && !UnderLake(w, bx, bz, h)) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
                 }
             }
 
@@ -631,6 +718,77 @@ namespace Stabby.World
                     int m = l.X.Length - 1;
                     px = l.X[m]; pz = l.Z[m]; ps = l.S[m]; start = 0;
                 }
+            }
+        }
+
+        static bool UnderLake(GeneratedWorld w, float x, float z, float h)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            int x0 = (int)Math.Floor(x / cm), z0 = (int)Math.Floor(z / cm);
+            var hy = w.Water;
+            for (int k = 0; k < 4; k++)
+            {
+                int cx = Math.Min(Math.Max(x0 + (k & 1), 0), n - 1), cz = Math.Min(Math.Max(z0 + (k >> 1), 0), n - 1), c = cz * n + cx;
+                int id = hy.LakeId[c] >= 0 || hy.LakeCover == null ? hy.LakeId[c] : hy.LakeCover[c];
+                if (id >= 0 && hy.Lakes[id].Level >= h - BankTolerance) return true;
+            }
+            return false;
+        }
+
+        public static void CheckLakeJoins(GeneratedWorld w, List<string> e)
+        {
+            var hy = w.Water;
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var d = new TerrainDetail(w);
+            var open = new sbyte[n * n];
+            var seen = new int[n * n];
+            var queue = new List<int>();
+            int stamp = 0;
+            bool Wet(int c, Lake lake)
+            {
+                if (hy.LakeId[c] != lake.Id && hy.LakeCover[c] != lake.Id) return false;
+                if (open[c] == 0) open[c] = (sbyte)(d.Sample(c % n * cm, c / n * cm) <= lake.Level + BankTolerance ? 1 : -1);
+                return open[c] > 0;
+            }
+            bool Reaches(int from, Lake lake, int body, float head)
+            {
+                stamp++;
+                queue.Clear();
+                if (!Wet(from, lake) && d.Sample(from % n * cm, from / n * cm) > head + BankTolerance) return false;
+                queue.Add(from); seen[from] = stamp;
+                for (int q = 0; q < queue.Count; q++)
+                {
+                    int c = queue[q], x = c % n, z = c / n;
+                    if (c == body) return true;
+                    for (int dz = -1; dz <= 1; dz++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx, nz = z + dz, m = nz * n + nx;
+                            if (nx < 0 || nz < 0 || nx >= n || nz >= n || seen[m] == stamp) continue;
+                            seen[m] = stamp;
+                            if (Wet(m, lake)) queue.Add(m);
+                        }
+                }
+                return false;
+            }
+            var body = new int[hy.Lakes.Count];
+            foreach (var lake in hy.Lakes)
+            {
+                int b = -1;
+                foreach (int c in lake.Cells) if (b < 0 || w.Height[c] < w.Height[b]) b = c;
+                body[lake.Id] = b;
+                if (b >= 0 && lake.Outlet >= 0 && hy.DischargeM3s[lake.Outlet] >= w.Config.RiverMinDischarge && !Reaches(lake.Outlet, lake, b, lake.Level))
+                    e.Add($"lake {lake.Id} outlet at {lake.Outlet % n * cm:F0},{lake.Outlet / n * cm:F0} has no open water to the lake body");
+            }
+            foreach (var s in hy.Rivers)
+            {
+                if (s.End != RiverEnd.Lake || s.LakeId < 0) continue;
+                var lake = hy.Lakes[s.LakeId];
+                int last = s.Cells[s.Cells.Count - 1];
+                if (body[lake.Id] >= 0 && !Reaches(last, lake, body[lake.Id], s.Cells.Count > 1 ? Math.Max(lake.Level, hy.WaterSurface[s.Cells[s.Cells.Count - 2]]) : lake.Level))
+                    e.Add($"river {s.Id} ends at {last % n * cm:F0},{last / n * cm:F0} with no open water to lake {lake.Id}");
             }
         }
 
@@ -1061,11 +1219,12 @@ namespace Stabby.World
             bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
             if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
             clock.Time("features");
-            var detail = new TerrainDetail(w);
+            var detail = new TerrainDetail(w) { Memoize = true };
             var edits = Features.Place(w, detail, out var caves, out var sites, out var roads);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
+            if (field != null) field.Spread = true;
             if (clock.Start("sites"))
             {
                 if (sites != null) CheckSiteFootprints(w, grid, sites, e);
@@ -1102,6 +1261,7 @@ namespace Stabby.World
             if (fed && clock.Start("creatures"))
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
+                if (pooled != null) pooled.Spread = true;
                 e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
             }
             if (clock.Start("surface"))
@@ -2079,14 +2239,15 @@ namespace Stabby.World
             if (w.Biome == null || w.BiomeIds == null) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var table = Relief.KindTable(w.BiomeIds);
+            var table = Relief.KindTable(w.Zones);
             var adj = new bool[Relief.Kinds * Relief.Kinds];
+            int Z(int i) => w.Biome[i] < 0 ? -1 : BiomeBorder.ZoneAt(w, i);
             for (int y = 0; y < n - 1; y++)
                 for (int x = 0; x < n - 1; x++)
                 {
-                    int b = w.Biome[y * n + x];
+                    int b = Z(y * n + x);
                     if (b < 0) continue;
-                    int r = w.Biome[y * n + x + 1], d = w.Biome[(y + 1) * n + x];
+                    int r = Z(y * n + x + 1), d = Z((y + 1) * n + x);
                     if (r >= 0 && table[r] != table[b]) { adj[table[b] * Relief.Kinds + table[r]] = true; adj[table[r] * Relief.Kinds + table[b]] = true; }
                     if (d >= 0 && table[d] != table[b]) { adj[table[b] * Relief.Kinds + table[d]] = true; adj[table[d] * Relief.Kinds + table[b]] = true; }
                 }
@@ -2099,14 +2260,14 @@ namespace Stabby.World
             for (int y = reach; y < n - reach; y += stride)
                 for (int x = reach; x < n - reach; x += stride)
                 {
-                    int i = y * n + x, b = w.Biome[i];
+                    int i = y * n + x, b = Z(i);
                     if (b < 0 || detail.Amplitude(i) < 1f) continue;
                     int k = table[b];
                     bool core = true;
                     for (int dy = -reach; dy <= reach && core; dy += reach)
                         for (int dx = -reach; dx <= reach && core; dx += reach)
                         {
-                            int o = w.Biome[(y + dy) * n + x + dx];
+                            int o = Z((y + dy) * n + x + dx);
                             core = o >= 0 && table[o] == k && detail.Amplitude((y + dy) * n + x + dx) > 0;
                         }
                     if (!core) continue;

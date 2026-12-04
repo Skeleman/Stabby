@@ -21,6 +21,9 @@ namespace Stabby.World
         public Hydrology Water;
         public int[] Biome;
         public string[] BiomeIds;
+        public byte[] Variant;
+        public string[] ZoneIds;
+        public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
         public ObjectLibrary Objects;
         public CaveLibrary Caves;
@@ -98,6 +101,9 @@ namespace Stabby.World
             f.Is(Biome);
             if (BiomeIds == null) f.Mix(0);
             else { f.Mix((ulong)BiomeIds.Length); foreach (var id in BiomeIds) f.S(id); }
+            f.Is(Variant);
+            if (ZoneIds == null) f.Mix(0);
+            else { f.Mix((ulong)ZoneIds.Length); foreach (var id in ZoneIds) f.S(id); }
             return f.H;
         }
 
@@ -119,6 +125,7 @@ namespace Stabby.World
             public void F(float v) => Mix((ulong)BitConverter.SingleToInt32Bits(v));
             public void S(string v) { if (v == null) { Mix(0); return; } Mix((ulong)v.Length + 1); foreach (char c in v) Mix(c); }
             public void Fs(float[] a) { if (a == null) { Mix(0); return; } Mix((ulong)a.Length + 1); foreach (float v in a) F(v); }
+            public void Is(byte[] a) { if (a == null) { Mix(0); return; } Mix((ulong)a.Length + 1); foreach (byte v in a) Mix(v); }
             public void Is(int[] a) { if (a == null) { Mix(0); return; } Mix((ulong)a.Length + 1); foreach (int v in a) Mix((ulong)v); }
             public void Bs(bool[] a) { if (a == null) { Mix(0); return; } Mix((ulong)a.Length + 1); foreach (bool v in a) Mix(v ? 1UL : 2UL); }
         }
@@ -157,6 +164,8 @@ namespace Stabby.World
             for (int b = 0; b < biomes.Count; b++) w.BiomeIds[b] = biomes[b].Id;
             Biomes.ApplyRegions(c, biomes, sketch, wet, w.Biome);
             WorldChunks.Quantise(w);
+            w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome);
+            w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
             stage?.Invoke("biomes");
             return w;
         }

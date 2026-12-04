@@ -128,6 +128,15 @@ namespace Stabby.World
             for (int i = 0; i < count; i++) list.Add(Get(i, ord));
         }
 
+        public long Bytes => raw != null ? (long)raw.Length * System.Runtime.InteropServices.Marshal.SizeOf<ObjectInstance>() : SumLanes();
+
+        long SumLanes()
+        {
+            long b = 0;
+            foreach (var l in lanes) b += l.Length;
+            return b;
+        }
+
         public ObjectInstance[] ToArray()
         {
             if (raw != null) return (ObjectInstance[])raw.Clone();
@@ -155,15 +164,18 @@ namespace Stabby.World
         readonly ObjectInstance[] caveLit;
         readonly Dictionary<int, List<int>> caveLitCells;
         readonly float caveLitReach;
-        readonly float[][] density;
+        readonly float[][] density, zoneDensity;
+        readonly float[] peak;
         readonly float[] footprint, spawnReach;
         readonly bool[] fine;
         readonly float fineReach;
         readonly int fineSubs;
         readonly PackedObjects[] fineTiles;
+        readonly int[] fineHeld;
         readonly PartShapes shapes;
         readonly float[][] seats;
         readonly bool[] rooted;
+        readonly bool[] canopy;
         readonly int[] chainHead;
         readonly ulong[] key;
         readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
@@ -176,6 +188,7 @@ namespace Stabby.World
         ulong[] packSum;
         readonly object[] chunkGates;
         int chunkComputes;
+        public bool Spread { get; set; }
 
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectInstance[] discoveries) : this(w, detail, edits, lib) => this.discoveries = discoveries;
 
@@ -211,7 +224,11 @@ namespace Stabby.World
             shapes = PartShapes.Of(lib);
             seats = new float[defs][];
             rooted = new bool[defs];
+            canopy = new bool[defs];
             density = new float[defs][];
+            zoneDensity = new float[defs][];
+            peak = new float[defs];
+            var zones = w.Zones;
             footprint = new float[defs];
             spawnReach = new float[defs];
             fine = new bool[defs];
@@ -229,6 +246,14 @@ namespace Stabby.World
                     foreach (var bd in def.Placement.BiomeDensity) if (bd.Biome == w.BiomeIds[b]) scale = bd.Scale;
                     density[d][b] = ok ? scale : 0f;
                 }
+                zoneDensity[d] = new float[zones.Length];
+                peak[d] = 1f;
+                for (int z = 0; z < zones.Length; z++)
+                {
+                    float scale = def.Placement.ScaleIn(zones[z]);
+                    zoneDensity[d][z] = scale;
+                    peak[d] = Math.Max(peak[d], scale);
+                }
                 footprint[d] = def.FootprintRadius();
                 var kind = lib.KindOf(def);
                 spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
@@ -236,12 +261,14 @@ namespace Stabby.World
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 seats[d] = Seats(def);
+                canopy[d] = def.Parts.Exists(p => ObjectPart.IsCanopy(p.Shape));
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
                 maxR = Math.Max(maxR, footprint[d] * def.Placement.SizeMaxM + def.Placement.ClusterRadiusM);
             }
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
+            fineHeld = new int[across * across];
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k + 1 < r.X.Count; k++)
@@ -318,6 +345,15 @@ namespace Stabby.World
 
         public int ChunkComputes => chunkComputes;
 
+        public long CacheBytes(out int chunkCount, out int fineCount)
+        {
+            long b = 0;
+            chunkCount = fineCount = 0;
+            for (int c = 0; c < chunks.Length; c++) { var s = Volatile.Read(ref chunks[c]); if (s != null) { b += s.Bytes; chunkCount++; } }
+            for (int c = 0; c < fineTiles.Length; c++) { var s = Volatile.Read(ref fineTiles[c]); if (s != null) { b += s.Bytes; fineCount++; } }
+            return b;
+        }
+
         public ObjectInstance[] Chunk(int cx, int cz) => Packed(cx, cz).ToArray();
 
         public ObjectInstance[] ChunkWithFine(int cx, int cz)
@@ -333,7 +369,7 @@ namespace Stabby.World
             int c = cz * across + cx;
             if (Volatile.Read(ref chunks[c]) != null || HasBake(cx, cz)) return Chunk(cx, cz);
             var list = new List<ObjectInstance>();
-            PlaceInto(cx, cz, false, list, null, nearRoads: true);
+            PlaceInto(cx, cz, false, list, null, nearRoads: true, spread: Spread);
             return list.ToArray();
         }
 
@@ -353,7 +389,7 @@ namespace Stabby.World
                 else
                 {
                     var list = new List<ObjectInstance>();
-                    PlaceInto(cx, cz, false, list, null);
+                    PlaceInto(cx, cz, false, list, null, spread: Spread);
                     s = new PackedObjects(c, list.ToArray());
                     Interlocked.Increment(ref chunkComputes);
                 }
@@ -414,7 +450,40 @@ namespace Stabby.World
             var list = new List<ObjectInstance>();
             PlaceInto(cx, cz, false, list, null, part: FinePart, sub: sub);
             s = new PackedObjects(c, list.ToArray());
-            return Interlocked.CompareExchange(ref fineTiles[at], s, null) ?? s;
+            var had = Interlocked.CompareExchange(ref fineTiles[at], s, null);
+            if (had != null) return had;
+            Interlocked.Increment(ref fineHeld[c]);
+            return s;
+        }
+
+        public int Trim(float eyeX, float eyeZ, float chunkKeep, float fineKeep)
+        {
+            int dropped = 0;
+            float span = WorldChunks.Size * cm, sub = span / fineSubs;
+            for (int c = 0; c < chunks.Length; c++)
+            {
+                float x0 = (c % across) * span, z0 = (c / across) * span;
+                if (BoxDistance(x0, z0, span, eyeX, eyeZ) > chunkKeep && Volatile.Read(ref chunks[c]) != null)
+                {
+                    Volatile.Write(ref chunks[c], null);
+                    dropped++;
+                }
+                if (Volatile.Read(ref fineHeld[c]) <= 0) continue;
+                for (int s = 0; s < fineSubs * fineSubs; s++)
+                {
+                    if (BoxDistance(x0 + (s % fineSubs) * sub, z0 + (s / fineSubs) * sub, sub, eyeX, eyeZ) <= fineKeep) continue;
+                    if (Interlocked.Exchange(ref fineTiles[c * fineSubs * fineSubs + s], null) == null) continue;
+                    Interlocked.Decrement(ref fineHeld[c]);
+                    dropped++;
+                }
+            }
+            return dropped;
+        }
+
+        static float BoxDistance(float x0, float z0, float size, float x, float z)
+        {
+            float dx = Math.Max(0, Math.Max(x0 - x, x - x0 - size)), dz = Math.Max(0, Math.Max(z0 - z, z - z0 - size));
+            return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
         public FeatureEdit[] Boulders()
@@ -427,7 +496,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1)
+        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1, bool spread = false)
         {
             if (part == FinePart && (fineReach <= 0 || solidOnly || boulders != null || sitesOnly || builtOnly || nearRoads)) return;
             if (sub < 0 && part == FinePart)
@@ -449,86 +518,109 @@ namespace Stabby.World
             ulong chunkKey = Rng.Mix((ulong)chunk + 1);
             if (sub >= 0) chunkKey = Rng.Mix(chunkKey ^ ((ulong)(sub + 1) << 32));
             var near = sitesOnly || stageDef >= 0 ? null : SitesNear(cx, cz);
-            int heads = 0;
-            for (int d = 0; d < lib.Objects.Count; d++)
+            if (spread)
             {
-                if (stageDef >= 0 && d != stageDef) continue;
-                if (fine[d] != (part == FinePart)) continue;
-                int ordinal = sub >= 0 ? sub << 20 : 0;
-                var pl = lib.Objects[d].Placement;
-                if (sitesOnly && siteBox[d] == null) continue;
-                if (bankSite[d] >= 0)
+                var parts = new List<ObjectInstance>[lib.Objects.Count];
+                var made = new int[parts.Length];
+                Parallel.For(0, parts.Length, d =>
                 {
-                    if (boulders == null && (!solidOnly || AnySolid(d))) PlaceBank(d, chunk, chunkKey, x0, z0, sx, sz, near, list);
-                    continue;
+                    var own = new List<ObjectInstance>();
+                    int h = 0;
+                    PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, own, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref h);
+                    parts[d] = own;
+                    made[d] = h;
+                });
+                int chained = 0;
+                foreach (int h in made) if (h > 0) chained++;
+                if (chained <= 1)
+                {
+                    foreach (var own in parts) list.AddRange(own);
+                    return;
                 }
-                if (pl.Discovery > 0)
+            }
+            int heads = 0;
+            for (int d = 0; d < lib.Objects.Count; d++) PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref heads);
+        }
+
+        void PlaceDef(int d, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, SiteIndex near, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly, bool builtOnly, int stageDef, bool nearRoads, int part, int sub, ref int heads)
+        {
+            if (stageDef >= 0 && d != stageDef) return;
+            if (fine[d] != (part == FinePart)) return;
+            int ordinal = sub >= 0 ? sub << 20 : 0;
+            var pl = lib.Objects[d].Placement;
+            if (sitesOnly && siteBox[d] == null) return;
+            if (bankSite[d] >= 0)
+            {
+                if (boulders == null && (!solidOnly || AnySolid(d))) PlaceBank(d, chunk, chunkKey, x0, z0, sx, sz, near, list);
+                return;
+            }
+            if (pl.Discovery > 0)
+            {
+                if (!builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitDiscoveries(d, chunk, x0, z0, sx, sz, list);
+                return;
+            }
+            if (pl.Cave > 0)
+            {
+                if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCave(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+                return;
+            }
+            if (pl.Oasis != null)
+            {
+                if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitOasis(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+                return;
+            }
+            if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
+            if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+            if (d == BridgeDef())
+            {
+                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
+                return;
+            }
+            if (stageDef < 0 && RoadSite(d))
+            {
+                if (boulders == null && (!solidOnly || AnySolid(d))) EmitRoadSites(d, chunk, list, ref ordinal);
+                return;
+            }
+            if (pl.PerHectare <= 0 || (solidOnly && !AnySolid(d)) || (boulders != null && pl.EditMinSizeM <= 0)) return;
+            bool foot = pl.FootRiseM > 0, built = seats[d] != null;
+            var rng = new Rng(Rng.Mix((boulders != null ? boulderStream : built ? structureStream : foot ? footStream : stream) ^ chunkKey ^ key[d]));
+            var thin = new Rng(Rng.Mix((boulders != null ? boulderThinStream : built ? structureThinStream : thinStream) ^ chunkKey ^ key[d]));
+            float expected = pl.PerHectare * peak[d] * sx * sz / 10000f / pl.ClusterCount;
+            int clusters = (int)expected + (rng.NextFloat() < expected - (int)expected ? 1 : 0);
+            for (int k = 0; k < clusters; k++)
+            {
+                float ax = x0 + rng.NextFloat() * sx, az = z0 + rng.NextFloat() * sz;
+                bool open = Open(d, ax, az) && (!foot || Foot(pl, ax, az));
+                if (foot && !open) continue;
+                float fx = 0, fz = 0, fan = 0;
+                if (pl.FanM > 0) fan = Fan(pl, ax, az, out fx, out fz);
+                for (int m = 0; m < pl.ClusterCount; m++)
                 {
-                    if (!builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitDiscoveries(d, chunk, x0, z0, sx, sz, list);
-                    continue;
-                }
-                if (pl.Cave > 0)
-                {
-                    if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCave(d, chunk, x0, z0, sx, sz, list, ref ordinal);
-                    continue;
-                }
-                if (pl.Oasis != null)
-                {
-                    if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitOasis(d, chunk, x0, z0, sx, sz, list, ref ordinal);
-                    continue;
-                }
-                if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
-                if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal);
-                if (d == BridgeDef())
-                {
-                    if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
-                    continue;
-                }
-                if (stageDef < 0 && RoadSite(d))
-                {
-                    if (boulders == null && (!solidOnly || AnySolid(d))) EmitRoadSites(d, chunk, list, ref ordinal);
-                    continue;
-                }
-                if (pl.PerHectare <= 0 || (solidOnly && !AnySolid(d)) || (boulders != null && pl.EditMinSizeM <= 0)) continue;
-                bool foot = pl.FootRiseM > 0, built = seats[d] != null;
-                var rng = new Rng(Rng.Mix((boulders != null ? boulderStream : built ? structureStream : foot ? footStream : stream) ^ chunkKey ^ key[d]));
-                var thin = new Rng(Rng.Mix((boulders != null ? boulderThinStream : built ? structureThinStream : thinStream) ^ chunkKey ^ key[d]));
-                float expected = pl.PerHectare * sx * sz / 10000f / pl.ClusterCount;
-                int clusters = (int)expected + (rng.NextFloat() < expected - (int)expected ? 1 : 0);
-                for (int k = 0; k < clusters; k++)
-                {
-                    float ax = x0 + rng.NextFloat() * sx, az = z0 + rng.NextFloat() * sz;
-                    bool open = Open(d, ax, az) && (!foot || Foot(pl, ax, az));
-                    if (foot && !open) continue;
-                    float fx = 0, fz = 0, fan = 0;
-                    if (pl.FanM > 0) fan = Fan(pl, ax, az, out fx, out fz);
-                    for (int m = 0; m < pl.ClusterCount; m++)
+                    float ox = rng.Range(-1f, 1f), oz = rng.Range(-1f, 1f), t = rng.NextFloat(), qa = rng.Range(-1f, 1f), qb = rng.Range(-1f, 1f);
+                    int variant = (int)(rng.NextU32() % (uint)lib.Objects[d].Variants);
+                    if (!open) continue;
+                    float px = m == 0 ? ax : ax + ox * pl.ClusterRadiusM, pz = m == 0 ? az : az + oz * pl.ClusterRadiusM, grade = 1f;
+                    if (fan > 0 && m > 0)
                     {
-                        float ox = rng.Range(-1f, 1f), oz = rng.Range(-1f, 1f), t = rng.NextFloat(), qa = rng.Range(-1f, 1f), qb = rng.Range(-1f, 1f);
-                        int variant = (int)(rng.NextU32() % (uint)lib.Objects[d].Variants);
-                        if (!open) continue;
-                        float px = m == 0 ? ax : ax + ox * pl.ClusterRadiusM, pz = m == 0 ? az : az + oz * pl.ClusterRadiusM, grade = 1f;
-                        if (fan > 0 && m > 0)
-                        {
-                            float along = 0.15f + 0.85f * Math.Abs(oz), reach = along * fan, side = ox * (0.2f + 0.8f * along) * 0.55f * reach;
-                            px = ax + fx * reach - fz * side;
-                            pz = az + fz * reach + fx * side;
-                            grade = 0.7f + 0.6f * along;
-                        }
-                        if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
-                        if (Density(d, px, pz) < 1f && thin.NextFloat() >= Density(d, px, pz)) continue;
-                        if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
-                        if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
-                        float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
-                        if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
-                        if (nearRoads && pl.ChainMax <= 1 && !OnRoad(px, pz, footprint[d] * size)) continue;
-                        if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
-                        if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
-                        o.Id = ObjectIds.Make(chunk, d, ordinal++);
-                        if (boulders == null) list.Add(o);
-                        else AddBoulder(o, footprint[d] * size, qa, qb, x0, z0, sx, sz, boulders);
-                        if (pl.ChainMax > 1 && boulders == null) Chain(d, o, chunk, chunkKey, x0, z0, sx, sz, ref ordinal, ref heads, list, builtOnly || sitesOnly || stageDef >= 0, builtOnly);
+                        float along = 0.15f + 0.85f * Math.Abs(oz), reach = along * fan, side = ox * (0.2f + 0.8f * along) * 0.55f * reach;
+                        px = ax + fx * reach - fz * side;
+                        pz = az + fz * reach + fx * side;
+                        grade = 0.7f + 0.6f * along;
                     }
+                    if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
+                    float keep = Density(d, px, pz) / peak[d];
+                    if (keep < 1f && thin.NextFloat() >= keep) continue;
+                    if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
+                    if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
+                    float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
+                    if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
+                    if (nearRoads && pl.ChainMax <= 1 && !OnRoad(px, pz, footprint[d] * size)) continue;
+                    if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
+                    if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
+                    o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                    if (boulders == null) list.Add(o);
+                    else AddBoulder(o, footprint[d] * size, qa, qb, x0, z0, sx, sz, boulders);
+                    if (pl.ChainMax > 1 && boulders == null) Chain(d, o, chunk, chunkKey, x0, z0, sx, sz, ref ordinal, ref heads, list, builtOnly || sitesOnly || stageDef >= 0, builtOnly);
                 }
             }
         }
@@ -676,8 +768,8 @@ namespace Stabby.World
         float Density(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return 0f;
-            int b = BiomeBorder.At(w, x, z);
-            return b >= 0 ? density[d][b] : 0f;
+            int b = BiomeBorder.Zone(w, x, z);
+            return b >= 0 ? zoneDensity[d][b] : 0f;
         }
 
         public bool Foot(ObjectPlacement pl, float x, float z)
@@ -734,8 +826,8 @@ namespace Stabby.World
         bool Open(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
-            int b = BiomeBorder.At(w, x, z);
-            return b >= 0 && density[d][b] > 0;
+            int b = BiomeBorder.Zone(w, x, z);
+            return b >= 0 && zoneDensity[d][b] > 0;
         }
 
         bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
@@ -745,7 +837,7 @@ namespace Stabby.World
             var pl = lib.Objects[d].Placement;
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
-            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null)) return false;
+            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (!town && pl.Cave <= 0 && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;

@@ -1303,6 +1303,20 @@ namespace Stabby.Game
             public int VertCap, TriCap;
             public long BuildBytes;
 
+            public bool Big => Verts.Capacity > 4 * TerrainTree.Vertices;
+
+            public void Trim()
+            {
+                Verts.Clear();
+                Verts.Capacity = TerrainTree.Vertices;
+                Tris.Clear();
+                Tris.Capacity = TerrainTree.Indices;
+                Build.TileVerts.Clear();
+                Build.TileVerts.Capacity = 256;
+                Build.TileTris.Clear();
+                Build.TileTris.Capacity = 1024;
+            }
+
             public void Dispose()
             {
                 Verts.Dispose();
@@ -1819,13 +1833,14 @@ namespace Stabby.Game
             int l = tree.Level(key);
             var c = tree.Cell(key, l);
             long a0 = GC.GetAllocatedBytesForCurrentThread();
-            var b = Lease();
+            bool fine = Fine(key, l);
+            var b = Lease(fine);
             b.Key = key;
             b.Generation = generation;
             b.VertCap = b.Verts.Capacity;
             b.TriCap = b.Tris.Capacity;
             b.BuildBytes = b.Build.Bytes;
-            var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = Fine(key, l), Smooth = builtSmooth };
+            var chunk = new TerrainChunk { Ground = ground, Ix = c.x, Iz = c.y, Level = l, Fine = fine, Smooth = builtSmooth };
             if (chunk.Fine && !AllTilesFine(c))
             {
                 int t = NearField.FineTiles;
@@ -1851,9 +1866,11 @@ namespace Stabby.Game
             ChunkBytes += GC.GetAllocatedBytesForCurrentThread() - a0;
         }
 
-        Pending Lease()
+        Pending Lease(bool big)
         {
             int n = buffers.Count - 1;
+            for (int k = n; k >= 0; k--)
+                if (buffers[k].Big == big) { n = k; break; }
             if (n >= 0)
             {
                 var b = buffers[n];
@@ -1896,9 +1913,19 @@ namespace Stabby.Game
                 if (built > p.BuildBytes) { NativeAllocs++; NativeBytes += built - p.BuildBytes; }
                 long a0 = GC.GetAllocatedBytesForCurrentThread();
                 if (!stale) { Apply(p); ChunksApplied++; }
+                if (p.Big && BigBuffers() >= KeepBig) p.Trim();
                 buffers.Add(p);
                 ChunkBytes += GC.GetAllocatedBytesForCurrentThread() - a0;
             }
+        }
+
+        const int KeepBig = 2;
+
+        int BigBuffers()
+        {
+            int n = 0;
+            foreach (var b in buffers) if (b.Big) n++;
+            return n;
         }
 
         void Apply(Pending p)

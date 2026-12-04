@@ -371,6 +371,14 @@ namespace Stabby.World
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
                 string lanes = LaneFault(p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
+                if (p.WallM > 0)
+                {
+                    float far = p.SquareM;
+                    foreach (var m in p.Members)
+                        if (!field.IsTownWall(m.Def))
+                            far = Math.Max(far, (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + defs[m.Def].FootprintRadius() * m.Size);
+                    if (far < 0.7f * p.WallM) { e.Add($"{at}: wall at {p.WallM:F1} m encloses sites only to {far:F1} m"); return; }
+                }
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
@@ -385,9 +393,22 @@ namespace Stabby.World
                         }
                     }
                     float ra = defs[m.Def].FootprintRadius() * m.Size;
+                    bool wall = field.IsTownWall(m.Def);
+                    if (!wall && p.SquareM > 0 && (m.X != p.X || m.Z != p.Z) && Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) - ra < p.SquareM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on the square"); return; }
                     for (int b = a + 1; b < p.Members.Count; b++)
                     {
                         var o = p.Members[b];
+                        bool owall = field.IsTownWall(o.Def);
+                        if (wall && owall) continue;
+                        if (wall || owall)
+                        {
+                            var wm = wall ? m : o;
+                            var bm = wall ? o : m;
+                            WallSpan(wm, out float ax, out float az, out float bx, out float bz);
+                            float need = defs[bm.Def].FootprintRadius() * bm.Size + field.TownWallHalf(wm.Def, wm.Size);
+                            if (Math.Sqrt(ObjectField.PointSegment2(bm.X, bm.Z, ax, az, bx, bz)) < need) { e.Add($"{at}: {defs[bm.Def].Id} at {bm.X:F0},{bm.Z:F0} overlaps its wall"); return; }
+                            continue;
+                        }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
                         if (dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
@@ -408,9 +429,12 @@ namespace Stabby.World
                     }
                 if (houses.Count >= 2)
                 {
-                    var seen = new HashSet<string>();
-                    foreach (var h in houses) if (!seen.Add(h)) { e.Add($"{at}: two houses match exactly ({h})"); return; }
+                    var seen = new HashSet<string>(houses);
+                    int kinds = Math.Min(houses.Count, defs.Find(d => d.Parts.Count > 0 && d.Parts[0].Shape == ObjectPart.House).Variants);
+                    if (seen.Count < kinds) { e.Add($"{at}: {houses.Count} houses show only {seen.Count} distinct builds"); return; }
                 }
+                string roadFault = TownRoadFault(field, p, defs);
+                if (roadFault != null) { e.Add($"{at}: {roadFault}"); return; }
                 float water = field.TownWater(p.X, p.Z, t.WaterM);
                 if (water > t.WaterM) { e.Add($"{at} lies {water:F0} m from water, over {t.WaterM:F0}"); return; }
                 foreach (var f in grid.Edits)
@@ -432,9 +456,99 @@ namespace Stabby.World
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
+                            if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
             }
             if (plans.Length >= 2 && Array.TrueForAll(plans, p => p.StraightLanes())) e.Add($"all {plans.Length} towns lay out along one straight lane");
+            if (plans.Length >= 4)
+            {
+                var tiers = new HashSet<int>();
+                int lo = int.MaxValue, hi = 0;
+                foreach (var p in plans)
+                {
+                    tiers.Add(p.Tier);
+                    int c = 0;
+                    foreach (var m in p.Members) if (!field.IsTownWall(m.Def)) c++;
+                    lo = Math.Min(lo, c); hi = Math.Max(hi, c);
+                }
+                if (tiers.Count < 2) e.Add($"all {plans.Length} towns share one tier");
+                else if (hi < 2 * lo) e.Add($"town sizes stay within {lo}-{hi} buildings");
+            }
+            CheckTierOrder(plans, field, e);
+        }
+
+        static void CheckTierOrder(TownPlan[] plans, ObjectField field, List<string> e)
+        {
+            var sizes = new SortedDictionary<int, List<int>>();
+            foreach (var p in plans)
+            {
+                int c = 0;
+                foreach (var m in p.Members) if (!field.IsTownWall(m.Def)) c++;
+                if (!sizes.TryGetValue(p.Tier, out var list)) sizes[p.Tier] = list = new List<int>();
+                list.Add(c);
+            }
+            int below = -1;
+            float belowMedian = 0;
+            foreach (var kv in sizes)
+            {
+                kv.Value.Sort();
+                int n = kv.Value.Count;
+                float median = 0.5f * (kv.Value[(n - 1) / 2] + kv.Value[n / 2]);
+                if (below >= 0 && median < belowMedian)
+                    e.Add($"{TownDef.TierNames[kv.Key]} median of {median} buildings falls below the {TownDef.TierNames[below]} median of {belowMedian}");
+                below = kv.Key;
+                belowMedian = median;
+            }
+        }
+
+        static float WallSpan(ObjectInstance m, out float ax, out float az, out float bx, out float bz)
+        {
+            float dx = 1 - 2 * (m.Qy * m.Qy + m.Qz * m.Qz), dz = 2 * (m.Qx * m.Qz - m.Qw * m.Qy), half = 0.5f * Structures.WallSpan * m.Size;
+            float l = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (l > 1e-6f) { dx /= l; dz /= l; }
+            ax = m.X - dx * half; az = m.Z - dz * half; bx = m.X + dx * half; bz = m.Z + dz * half;
+            return half;
+        }
+
+        static string TownRoadFault(ObjectField field, TownPlan p, List<ObjectDef> defs)
+        {
+            float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + ObjectField.TownSetbackM + ObjectField.TownYardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
+            float vx = -p.Uz, vz = p.Ux;
+            foreach (var r in field.Roads())
+            {
+                if (Math.Sqrt(ObjectField.PointSegment2(p.X, p.Z, r.X0, r.Z0, r.X1, r.Z1)) > reach) continue;
+                float a2 = (r.X0 - p.X) * (r.X0 - p.X) + (r.Z0 - p.Z) * (r.Z0 - p.Z), b2 = (r.X1 - p.X) * (r.X1 - p.X) + (r.Z1 - p.Z) * (r.Z1 - p.Z);
+                if (a2 <= core * core && b2 <= core * core) continue;
+                if (p.WallM > 0)
+                {
+                    float dx = r.X1 - r.X0, dz = r.Z1 - r.Z0, fx = r.X0 - p.X, fz = r.Z0 - p.Z;
+                    float qa = dx * dx + dz * dz, qb = 2 * (fx * dx + fz * dz), qc = fx * fx + fz * fz - p.WallM * p.WallM, disc = qb * qb - 4 * qa * qc;
+                    if (qa > 1e-9f && disc >= 0)
+                    {
+                        float sq = (float)Math.Sqrt(disc);
+                        for (int k = -1; k <= 1; k += 2)
+                        {
+                            float tt = (-qb + k * sq) / (2 * qa);
+                            if (tt < 0 || tt > 1) continue;
+                            float side = Math.Abs((fx + dx * tt) * vx + (fz + dz * tt) * vz);
+                            if (side > p.GateM - r.HalfWidth) return $"road crosses its wall {side:F1} m from a gate";
+                        }
+                    }
+                }
+                foreach (var m in p.Members)
+                {
+                    float d = r.Distance(m.X, m.Z);
+                    if (field.IsTownWall(m.Def))
+                    {
+                        WallSpan(m, out float ax, out float az, out float bx, out float bz);
+                        float wd = float.MaxValue;
+                        for (int k = 0; k <= 4; k++) wd = Math.Min(wd, r.Distance(ax + (bx - ax) * 0.25f * k, az + (bz - az) * 0.25f * k));
+                        if (wd < r.HalfWidth + field.TownWallHalf(m.Def, m.Size)) return $"a wall at {m.X:F0},{m.Z:F0} stands on a road";
+                    }
+                    else if (d < r.HalfWidth + 0.5f * defs[m.Def].FootprintRadius() * m.Size) return $"{defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on a road";
+                }
+            }
+            return null;
         }
 
         static string LaneFault(TownPlan p)

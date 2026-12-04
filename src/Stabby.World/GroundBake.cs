@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 9, Sections = 6, Stored = 3;
+        public const int Format = 10, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -192,7 +192,7 @@ namespace Stabby.World
             foreach (var p in f.Plans)
             {
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
-                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM);
+                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM);
                 o.Raw(p.Lanes); o.Raw(p.Members.ToArray());
             }
             o.Int(f.Towns.Length);
@@ -237,7 +237,7 @@ namespace Stabby.World
                 var p = new TownPlan
                 {
                     Town = i.Int(), Landmark = i.Int(), Layout = i.Int(),
-                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(),
+                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));

@@ -4,16 +4,18 @@
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. One check per machine at a time.
+# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two checks run at once from different trees; the second
+# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free.
 # A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
 args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
+[ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 say() { echo "$*"; }
-common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; lock="$common/stabby-check.lock"; passes="$common/stabby-check-pass"
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; told=0
 procs() {
   STABBY_ROOT="$(cygpath -w "$2")" STABBY_ARG="$3" powershell -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null | tr -d '\r'
@@ -41,12 +43,24 @@ record() {
     sleep 15 & sl=$!; wait $sl
   done
 }
-until mkdir "$lock" 2> /dev/null; do
-  opid=""; ostart=""; otree=""; read -r opid ostart otree < "$lock/owner" 2> /dev/null
-  [ -z "$ostart" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$lock"; continue; }
-  if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$lock" "$otree"; rm -rf "$lock"; continue; fi
-  if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$lock"; continue; fi
-  [ $told = 0 ] && { say "lock: waiting for the check in ${otree:-another tree}"; told=1; }
+free_gb() { awk '/^MemFree/ { f = int($2 / 1048576) } END { print f + 0 }' /proc/meminfo; }
+held() {
+  local opid="" ostart="" otree=""; read -r opid ostart otree < "$1/owner" 2> /dev/null
+  [ -z "$ostart" ] && [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$1"; return 1; }
+  if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; rm -rf "$1"; return 1; fi
+  if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$1"; return 1; fi
+  owners+=" ${otree:-another-tree}"
+}
+slots=("$common/stabby-check.lock" "$common/stabby-check.lock2"); minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
+while :; do
+  owners=""
+  for s in "${slots[@]}"; do [ -d "$s" ] && held "$s"; done
+  if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
+  elif mkdir "${slots[0]}" 2> /dev/null; then lock=${slots[0]}; break
+  elif [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the check in${owners}"
+  elif mkdir "${slots[1]}" 2> /dev/null; then lock=${slots[1]}; break
+  else why="for the checks in${owners}"; fi
+  [ $told = 0 ] && { say "lock: waiting $why"; told=1; }
   [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; exit 1; }
   sleep 5
 done
@@ -63,7 +77,7 @@ elif [ $merge = 1 ]; then game=1; unity=1; has '^(src/|content/|tools/Stabby\.Cl
 else
   has '^(src/|content/|tools/Stabby\.Cli/)' && gen=1
   has '^(unity/|tools/Stabby\.Lint/|lint-allow\.txt)' && game=1
-  has '^(unity/|src/)' && unity=1
+  has '^(unity/(Packages|ProjectSettings)/|(unity|src/Stabby\.(World|Content))/.*\.(cs|asmdef|asmref|rsp|dll)(\.meta)?$|src/Stabby\.(World|Content)/package\.json$)' && unity=1
 fi
 [ $nounity = 1 ] && unity=0
 sweep_groups() {
@@ -130,21 +144,34 @@ phase_sweep() {
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
 }
+ps_main='if (Get-CimInstance Win32_Process -Filter "Name=''Unity.exe''" | Where-Object { $_.CommandLine -and $_.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\unity") }) { "open" }'
+seed_library() {
+  local src="${common%/.git}/unity/Library" s=$SECONDS
+  [ -d unity/Library ] || [ ! -d "$src/Artifacts" ] && return 0
+  [ -n "$(procs "$ps_main" "${common%/.git}")" ] && return 0
+  robocopy "$(cygpath -w "$src")" "$(cygpath -w "$ROOT/unity/Library")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP \
+    //XD BurstCache PlayerDataCache BuildPlayerData BuildWorkingDir TempArtifacts //XF "*-lock" ilpp.pid LastBuild.buildreport > /dev/null
+  [ $? -lt 8 ] && echo ", Library seeded from main in $((SECONDS - s)) s" || { rm -rf unity/Library; echo ", Library seed failed"; }
+}
 phase_unity() {
-  local s=$SECONDS done_at=0 stuck="" rc=0 up n
+  local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst
   rm -f out/check/unity.log
-  "$UNITY_EXE" -batchmode -nographics -timestamps -quit -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
+  seeded=$(seed_library)
+  "$UNITY_EXE" -batchmode -nographics -timestamps -executeMethod Stabby.Game.Editor.CompileCheck.Run -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
   while kill -0 $up 2> /dev/null; do
-    [ $done_at = 0 ] && grep -q "CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
-    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 30 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
-      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", killed $((SECONDS - done_at)) s into a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
+    [ $done_at = 0 ] && grep -q -E "Stabby check: exit|CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
+    # Mono thread teardown sometimes hangs for minutes after the result is final
+    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 5 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
+      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", stopped in a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
     fi
-    sleep 2
+    sleep 0.5
   done
   wait $up 2> /dev/null
   [ "$stuck" = ", timed out" ] && rc=1
   n=$(grep -c -E "error CS|Burst error" out/check/unity.log); [ "$n" = 0 ] || rc=1
-  { echo "unity: $n CS/Burst errors, $((SECONDS - s)) s$stuck"; grep -E "error CS|Burst error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
+  burst=$(sed -n -E 's/.*Stabby check: exit, Burst (.*)/\1/p' out/check/unity.log | head -1 | tr -d '\r')
+  [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
+  { echo "unity: $n CS/Burst errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
     dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" > out/check/parity.log 2>&1 || rc=1
     echo "parity: $(grep -E "Passed!|Failed!" out/check/parity.log | sed -E 's/ - Stabby.*//' | tr -s ' ')" >> out/check/unity.sum

@@ -72,6 +72,7 @@ src/Stabby.World/Ruin.cs sites,roads
 src/Stabby.World/Shrine.cs sites,roads
 src/Stabby.World/StoneRing.cs sites,roads
 src/Stabby.World/Structure*.cs sites,roads
+src/Stabby.World/Lanterns.cs sites,roads
 src/Stabby.World/Dungeon.cs sites,roads
 src/Stabby.World/DungeonLayout.cs sites,roads
 src/Stabby.World/WolfDen.cs sites,surface,roads
@@ -89,6 +90,7 @@ src/Stabby.World/Fumarole.cs sites,surface
 src/Stabby.World/GreatMushroom.cs sites,surface,roads
 src/Stabby.World/Lodestone.cs sites,surface,roads
 src/Stabby.World/PetrifiedForest.cs sites,surface,roads
+src/Stabby.World/BurntCamp.cs sites,surface,roads
 src/Stabby.World/MesaChecks.cs sketch
 src/Stabby.World/GlacialChecks.cs sketch
 src/Stabby.World/TintChecks.cs biomes

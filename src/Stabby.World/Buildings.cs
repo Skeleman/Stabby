@@ -15,7 +15,7 @@ namespace Stabby.World
         static readonly float[] HouseSeat = { 0, 0, 0.4f, 0.3f, -0.4f, 0.3f, 0.4f, -0.3f, -0.4f, -0.3f };
         static readonly float[] KitSeats = { 0, 0, 0.3f, 0.2f, -0.3f, 0.2f, 0.3f, -0.2f, -0.3f, -0.2f };
 
-        static float[] KitSeat(int shape) => shape == ObjectPart.Inn ? InnSeat : shape == ObjectPart.FumaroleField ? VentSeats : shape == ObjectPart.SunkenTemple ? TempleSeats : shape == ObjectPart.GreatMushroom ? GreatMushroomSeats : shape == ObjectPart.Lodestone ? LodestoneSeats : shape == ObjectPart.PetrifiedForest ? PetrifiedSeats : shape == ObjectPart.FallenTree ? TreeSeats : shape == ObjectPart.AncientTree ? AncientSeats : shape == ObjectPart.House ? HouseSeat : shape == ObjectPart.InnYard ? YardSeat : shape == ObjectPart.StoneRing ? RingSeat : shape == ObjectPart.Campsite || shape == ObjectPart.Hermitage || shape == ObjectPart.Ruin || shape == ObjectPart.FairyRing || shape == ObjectPart.WolfDen || shape == ObjectPart.Overlook || shape == ObjectPart.SaltTower || shape == ObjectPart.Monument || shape == ObjectPart.Shipwreck ? YardSeat : shape == ObjectPart.Watchtower ? WatchSeat : shape == ObjectPart.Bones ? BonesSeat : shape == ObjectPart.Wayside ? WaysideSeats : shape == ObjectPart.HotSpring ? SpringSeats : shape == ObjectPart.Dungeon ? DungeonSeats : shape == ObjectPart.Geyser || shape == ObjectPart.MudPot ? VentSeats : shape == ObjectPart.InnRoadside ? RoadsideSeats : KitSeats;
+        static float[] KitSeat(int shape) => shape == ObjectPart.Inn ? InnSeat : shape == ObjectPart.FumaroleField ? VentSeats : shape == ObjectPart.SunkenTemple ? TempleSeats : shape == ObjectPart.GreatMushroom ? GreatMushroomSeats : shape == ObjectPart.Lodestone ? LodestoneSeats : shape == ObjectPart.PetrifiedForest ? PetrifiedSeats : shape == ObjectPart.FallenTree ? TreeSeats : shape == ObjectPart.AncientTree ? AncientSeats : shape == ObjectPart.House ? HouseSeat : shape == ObjectPart.InnYard ? YardSeat : shape == ObjectPart.StoneRing ? RingSeat : shape == ObjectPart.Campsite || shape == ObjectPart.BurntCamp || shape == ObjectPart.Hermitage || shape == ObjectPart.Ruin || shape == ObjectPart.FairyRing || shape == ObjectPart.WolfDen || shape == ObjectPart.Overlook || shape == ObjectPart.SaltTower || shape == ObjectPart.Monument || shape == ObjectPart.Shipwreck ? YardSeat : shape == ObjectPart.Watchtower ? WatchSeat : shape == ObjectPart.Bones ? BonesSeat : shape == ObjectPart.Wayside ? WaysideSeats : shape == ObjectPart.HotSpring ? SpringSeats : shape == ObjectPart.Dungeon ? DungeonSeats : shape == ObjectPart.Geyser || shape == ObjectPart.MudPot ? VentSeats : shape == ObjectPart.InnRoadside ? RoadsideSeats : KitSeats;
 
         static void Built(int shape, ulong key, StructureLayout l)
         {
@@ -57,11 +57,15 @@ namespace Stabby.World
                 case ObjectPart.GreatMushroom: GreatMushroom(l, key, Frame.Root(GreatMushroomU)); break;
                 case ObjectPart.Lodestone: Lodestone(l, key, Frame.Root(LodestoneU)); break;
                 case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); break;
+                case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); break;
                 case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
                 case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); break;
                 case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); break;
                 case ObjectPart.WallTorch: WallTorch(l, key, Frame.Root(1 / 0.7f)); break;
+                case ObjectPart.HangingLantern: HangingLantern(l, key, Frame.Root(1 / HangingLanternM).Child(0, 0.5f, 0)); break;
+                case ObjectPart.PostLantern: PostLantern(l, key, Frame.Root(1 / PostLanternM)); break;
+                case ObjectPart.HandTorch: HandTorch(l, key, Frame.Root(1 / HandTorchM)); break;
             }
         }
 
@@ -130,6 +134,7 @@ namespace Stabby.World
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
             Porch(l, key, front, dx);
+            Bracket(l, Rng.Mix(key ^ 0x646F6F72UL), front.Child(dx - 1.05f, 2.55f, 0.14f), 0.42f);
 
             for (int w = 0; w < 4; w++)
             {
@@ -250,6 +255,8 @@ namespace Stabby.World
             Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
             Crate(l, rng.NextU64(), r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f));
             Steps(l, key, front, dx);
+            var lamp = Rng.Stream(key, "door-lantern");
+            if (lamp.NextFloat() < 0.55f) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, 0.14f), lamp.Range(0.36f, 0.46f));
             if (bdoor >= 0) Steps(l, key, back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
             if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
 
@@ -774,6 +781,7 @@ namespace Stabby.World
                 Box(l, key, f, px + 0.6f, 1.58f, pz + s * 0.035f, 0.42f, 0.04f, 0.02f, Iron, GX, 0, 0);
             }
             Col(l, f, px, pz, 0.12f, -0.4f, 2.6f);
+            Bracket(l, Rng.Mix(key ^ 0x7969617264UL), f.Child(px - 0.08f, 2.75f, pz, 0, 1), 0.45f);
 
             Barrel(l, rng.NextU64(), f.Child(-7.5f, 0, -6.5f));
             Crate(l, rng.NextU64(), f.Child(-6.8f, 0, -6.7f, 0.98f, 0.2f));

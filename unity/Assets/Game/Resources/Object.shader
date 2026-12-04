@@ -55,11 +55,12 @@ Shader "Stabby/Object"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyIce;
-            float4 _StabbyKit[47], _StabbyKitSrgb[47];
+            float4 _StabbyKit[50], _StabbyKitSrgb[50];
             float _StabbyClock;
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
             static float iceWrap;
+            static bool draped;
             float _StabbyStrataPeriod;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
@@ -79,6 +80,7 @@ Shader "Stabby/Object"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
             #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -513,6 +515,24 @@ Shader "Stabby/Object"
                         grad = 0.1 * str.yzw * fs + 0.08 * fib.yzw * ff;
                     }
                 }
+                else if (mat == 13)
+                {
+                    float dust = smoothstep(0.3, 0.9, 0.1 + 0.55 * n.y + 0.45 * big.x + 0.3 * mid.x * fm);
+                    a = _StabbyKit[47].rgb * (0.8 + 0.3 * fib.x * ff + 0.15 * big.x);
+                    float scale = smoothstep(0.82, 0.96, 1 - abs(mid.x * fm + 0.25 * str.x * fs));
+                    a = lerp(a, _StabbyKit[49].rgb, 0.7 * scale);
+                    a = lerp(a, _StabbyKit[48].rgb * (0.85 + 0.2 * fib.x * ff), dust * saturate(0.4 + n.y));
+                    tmRough = lerp(tmRough * 0.7, tmRough, dust);
+                    grad = 0.14 * mid.yzw * fm + 0.1 * fib.yzw * ff + 0.1 * str.yzw * fs * (1 - dust);
+                    [branch] if (draped && cap)
+                    {
+                        float e = rf + 0.3 * big.x + 0.2 * mid.x * fm + 0.06 * fib.x * ff;
+                        float crumb = frac(sin(dot(floor(wp.xz * 40), float2(12.9898, 78.233))) * 43758.5453);
+                        clip(1.0 - e + 0.24 * (crumb - 0.5));
+                        a = lerp(a, ContactColor(wp.xz, wp.y), 0.85 * smoothstep(0.55, 1.05, e));
+                        grad *= 1 - smoothstep(0.55, 1.05, e);
+                    }
+                }
                 else if (mat == 11)
                 {
                     float4 lp = OrgRP3(q, OrgF(1), sd + 1.7, 1);
@@ -631,7 +651,8 @@ Shader "Stabby/Object"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
                 clip(fade.x - Bayer(i.positionCS.xy));
-                i.tone.w -= i.tone.w > 63.5 ? 64 : 0;
+                draped = i.tone.w > 63.5;
+                i.tone.w -= draped ? 64 : 0;
                 bool mossy = i.tone.w > 31.5;
                 i.tone.w -= mossy ? 32 : 0;
                 bool flat = i.tone.w > 15.5;
@@ -824,6 +845,7 @@ Shader "Stabby/Object"
                 [branch] if (fade.w < 0) above = min(above, max(ground - fade.w - wp.y, 0));
                 float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
                 Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
+                l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
                 float sky = CaveSky(wp);
                 l.color *= sky;
                 float3 bounce = _StabbyGround.rgb;

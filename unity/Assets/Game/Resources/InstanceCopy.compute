@@ -1,0 +1,12 @@
+#pragma kernel Copy
+
+ByteAddressBuffer _Src;
+RWByteAddressBuffer _Dst;
+uint _SrcAt, _DstAt, _Count, _Stride;
+
+[numthreads(256, 1, 1)]
+void Copy(uint id : SV_DispatchThreadID)
+{
+    for (uint i = id; i < _Count; i += _Stride)
+        _Dst.Store4((_DstAt + i) * 16, _Src.Load4((_SrcAt + i) * 16));
+}

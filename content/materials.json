@@ -122,7 +122,18 @@
       { "biome": "cold-desert",      "tone": "#9c968a", "mottle": 0.35, "coat": "cold-desert-coat" },
       { "biome": "alpine",           "tone": "#a39a6a", "mottle": 0.3, "coat": "alpine-coat" },
       { "biome": "wetland",          "tone": "#7a6a3c", "mottle": 0.45, "coat": "wetland-coat" },
-      { "biome": "mangrove",         "tone": "#6a6150", "mottle": 0.5, "coat": "mangrove-coat" }
+      { "biome": "mangrove",         "tone": "#6a6150", "mottle": 0.5, "coat": "mangrove-coat" },
+      { "biome": "boreal/spruce",           "tone": "#5a4c32", "mottle": 0.4, "coat": "boreal-coat" },
+      { "biome": "boreal/fir",              "tone": "#5f5e3a", "mottle": 0.45, "coat": "boreal-coat" },
+      { "biome": "boreal/bog",              "tone": "#48573a", "mottle": 0.6, "coat": "boreal-coat" },
+      { "biome": "temperate-forest/oak",    "tone": "#6f5a37", "mottle": 0.4, "coat": "temperate-forest-coat" },
+      { "biome": "temperate-forest/beech",  "tone": "#8a7f5c", "mottle": 0.25, "coat": "temperate-forest-coat" },
+      { "biome": "temperate-forest/meadow", "tone": "#7a8446", "mottle": 0.35, "coat": "temperate-forest-coat" },
+      { "biome": "desert/reg",              "tone": "#c4ae88", "mottle": 0.4, "coat": "desert-coat" },
+      { "biome": "desert/hamada",           "tone": "#ad8f68", "mottle": 0.4, "coat": "desert-coat" },
+      { "biome": "savanna/open",            "tone": "#ad864e", "mottle": 0.3, "coat": "savanna-coat" },
+      { "biome": "alpine/heath",            "tone": "#7c7650", "mottle": 0.4, "coat": "alpine-coat" },
+      { "biome": "alpine/scree",            "tone": "#9a958a", "mottle": 0.3, "coat": "alpine-coat" }
     ],
     "rock": {
       "grainAmp": 0.18,
@@ -133,12 +144,12 @@
     },
     "coats": {
       "grass": {
-        "biomes": ["boreal", "steppe", "temperate-forest", "temperate-rain", "savanna", "tropical-forest", "wetland", "mangrove"],
+        "biomes": ["boreal", "steppe", "temperate-forest", "temperate-rain", "savanna", "tropical-forest", "wetland", "mangrove", "alpine/heath"],
         "bumpAmp": 0.06,
         "featureAmp": 0.12, "featureWavelengthM": 0.8, "parallax": 0
       },
       "soil": {
-        "biomes": ["shrubland", "alpine"],
+        "biomes": ["shrubland", "alpine", "desert/reg", "desert/hamada"],
         "bumpAmp": 0.35, "grainAmp": 0.15,
         "featureAmp": 0.6, "featureWavelengthM": 0.22, "parallax": 1, "albedoVar": 0.1, "roughness": 0.9
       },
@@ -255,6 +266,9 @@
     { "id": "hearth-ash",       "name": "Hearth ash",       "color": "#57544f" },
     { "id": "ember-crack",      "name": "Ember crack",      "color": "#521f0d" },
     { "id": "soot",             "name": "Soot",             "color": "#080707" },
+    { "id": "burnt-wood",       "name": "Burnt wood",       "color": "#17110d" },
+    { "id": "scorch-ash",       "name": "Scorch ash",       "color": "#8a8782" },
+    { "id": "char-crack",       "name": "Char crack",       "color": "#3b2418" },
     { "id": "hearth-ring",      "name": "Hearth ring",      "color": "#0d0b0a" },
     { "id": "red-cap",          "name": "Red cap",          "color": "#9e1f12" },
     { "id": "brown-cap",        "name": "Brown cap",        "color": "#664024" },
@@ -306,7 +320,8 @@
     "turf": ["roof-turf", "turf-sprout"],
     "ember": ["ember-glow", "ember-core"],
     "soil": ["loam", "wet-loam", "loam-grit"],
-    "petrified": ["petrified-bark", "agate-rust", "agate-ochre", "agate-violet", "agate-cream"]
+    "petrified": ["petrified-bark", "agate-rust", "agate-ochre", "agate-violet", "agate-cream"],
+    "char": ["burnt-wood", "scorch-ash", "char-crack"]
   },
   "strata": [
     { "id": "grey-limestone", "name": "Grey limestone",  "color": "#8f8b82", "thicknessM": 14, "hardness": 0.85 },
