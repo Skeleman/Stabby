@@ -18,7 +18,7 @@ namespace Stabby.Game.Editor
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.2f;
-            string tag = ShadowViewSystem.FarShade ? "fs1" : "fs0";
+            string tag = !ShadowViewSystem.FarShade ? "fs0" : ShadowViewSystem.FarReach ? "fr1" : "fr0";
             var stand = new Vector3(12670f, 0f, 11002f);
             float peak = float.MinValue;
             var centre = stand;
@@ -81,8 +81,9 @@ namespace Stabby.Game.Editor
                 string name = $"farshade-sun{FarShadeSunDeg[i]:F0}-{tag}";
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, name, 1280, 720);
-                GameStatus.Line("farshade", out var fl);
-                lines.Add($"{name}: hour {hours[i]:F2}, sun elevation {el:F1}, shadow distance {asset.shadowDistance:F0} m, far range {ShadowViewSystem.FarRange:F0} m, {fl}");
+                var fl = new List<string>();
+                foreach (var kv in GameStatus.Lines) if (kv.Key.EndsWith("~farshade") || kv.Key.EndsWith("~farreach")) fl.Add(kv.Value);
+                lines.Add($"{name}: hour {hours[i]:F2}, sun elevation {el:F1}, shadow distance {asset.shadowDistance:F0} m, far range {ShadowViewSystem.FarRange:F0} m, reach range {ShadowViewSystem.ReachRange:F0} m, {string.Join("; ", fl)}");
             }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;

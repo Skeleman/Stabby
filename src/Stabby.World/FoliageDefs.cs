@@ -40,7 +40,7 @@ namespace Stabby.World
         public const float ContactSizeM = 1f, ContactMaxTexelM = 1f;
         public float QuadPixels = 10.8f, ContactPixels = 7.3f, ContactTexelPixels = 1.8f;
         public float MistFadePixels = 4f, MistFullPixels = 16f, SteamFadePixels = 3f, SteamFullPixels = 12f, ColumnFadePixels = 2f, ColumnFullPixels = 8f;
-        public float ShadowTexels = 1f;
+        public float ShadowTexels = 1f, FarShadePixels = 4f;
 
         public float Allowed(float pixelsPerMetre, float quality) => QuadPixels / (pixelsPerMetre * Math.Max(quality, 0.1f));
 
@@ -75,6 +75,7 @@ namespace Stabby.World
         public void Validate(List<string> errors)
         {
             if (ShadowTexels < 0.25f || ShadowTexels > 8) errors.Add("terrain: shadowTexels must be 0.25-8");
+            if (FarShadePixels < 1 || FarShadePixels > 100) errors.Add("terrain: farShadePixels must be 1-100");
             if (QuadPixels < 1 || QuadPixels > 100) errors.Add("terrain: quadPixels must be 1-100");
             if (ContactPixels < 1 || ContactPixels > 100) errors.Add("terrain: contactPixels must be 1-100");
             if (ContactTexelPixels < 0.1f || ContactTexelPixels > 20) errors.Add("terrain: contactTexelPixels must be 0.1-20");

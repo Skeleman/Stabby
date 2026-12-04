@@ -16,19 +16,49 @@ namespace Stabby.Game
     {
         public const int Across = 1024, Lead = 256;
         public const float BiasM = 3f, SoftM = 6f, MinTan = 0.01f, MinGapS = 1f;
-        static readonly int MapId = Shader.PropertyToID("_StabbyFarShade"), PlaceId = Shader.PropertyToID("_StabbyFarShadeA"), AxesId = Shader.PropertyToID("_StabbyFarShadeU"), LookId = Shader.PropertyToID("_StabbyFarShadeB");
 
-        Texture2D texture;
-        NativeArray<float> tops;
+        sealed class Layer
+        {
+            public readonly int MapId, PlaceId, AxesId, LookId;
+            public readonly string Name;
+            public Texture2D Texture;
+            public NativeArray<float> Tops;
+            public int Builds, BuiltForest = -2;
+            public float BuiltRange, BuiltAt = float.NegativeInfinity;
+            public float2 BuiltCentre;
+            public Vector3 BuiltSun;
+            public Vector4 Place, Axes, Look;
+
+            public Layer(string name, string suffix)
+            {
+                Name = name;
+                MapId = Shader.PropertyToID("_StabbyFarShade" + suffix);
+                PlaceId = Shader.PropertyToID("_StabbyFarShadeA" + suffix);
+                AxesId = Shader.PropertyToID("_StabbyFarShadeU" + suffix);
+                LookId = Shader.PropertyToID("_StabbyFarShadeB" + suffix);
+            }
+
+            public void Off()
+            {
+                Look.w = 0;
+                Shader.SetGlobalVector(LookId, Look);
+            }
+
+            public void Dispose()
+            {
+                Shader.SetGlobalVector(LookId, Vector4.zero);
+                if (Tops.IsCreated) Tops.Dispose();
+                if (Texture != null) Object.Destroy(Texture);
+            }
+        }
+
+        readonly Layer[] layers = { new Layer("FarShade", ""), new Layer("FarReach", "2") };
         NativeArray<byte> forest;
         Light light;
         JobHandle job;
-        bool running;
-        int builds, forestBuild = -1, builtForest = -2;
-        float broadM, needleM, builtRange, builtAt = float.NegativeInfinity;
-        float2 builtCentre;
-        Vector3 builtSun;
-        Vector4 place, axes, look;
+        Layer running;
+        int forestBuild = -1;
+        float broadM, needleM;
         readonly Stopwatch clock = new Stopwatch();
 
         protected override void OnCreate()
@@ -40,10 +70,8 @@ namespace Stabby.Game
         protected override void OnDestroy()
         {
             job.Complete();
-            Shader.SetGlobalVector(LookId, Vector4.zero);
-            if (tops.IsCreated) tops.Dispose();
+            foreach (var l in layers) l.Dispose();
             if (forest.IsCreated) forest.Dispose();
-            if (texture != null) Object.Destroy(texture);
         }
 
         void Forest()
@@ -51,17 +79,7 @@ namespace Stabby.Game
             if (forestBuild == TerrainLook.ForestBuilds || TerrainLook.Forest == null) return;
             var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
             if (lib == null) return;
-            float bw = 0, bh = 0, nw = 0, nh = 0;
-            foreach (var d in lib.Objects)
-                foreach (var p in d.Parts)
-                {
-                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer) continue;
-                    float w = d.Placement.PerHectare, h = 0.5f * (d.Placement.SizeMinM + d.Placement.SizeMaxM);
-                    if (p.Shape == ObjectPart.Broadleaf) { bw += w; bh += w * h; } else { nw += w; nh += w * h; }
-                    break;
-                }
-            broadM = bw > 0 ? bh / bw : 0;
-            needleM = nw > 0 ? nh / nw : 0;
+            lib.CanopyHeights(out broadM, out needleM);
             if (forest.IsCreated) forest.Dispose();
             forest = new NativeArray<byte>(TerrainLook.Forest, Allocator.Persistent);
             forestBuild = TerrainLook.ForestBuilds;
@@ -69,53 +87,69 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
-            if (running)
+            if (running != null)
             {
                 if (!job.IsCompleted) return;
                 job.Complete();
-                running = false;
-                if (texture == null)
+                var l = running;
+                running = null;
+                if (l.Texture == null)
                 {
-                    texture = new Texture2D(Across, Across, TextureFormat.RFloat, false, true) { name = "FarShade", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                    Shader.SetGlobalTexture(MapId, texture);
+                    l.Texture = new Texture2D(Across, Across, TextureFormat.RFloat, false, true) { name = l.Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    Shader.SetGlobalTexture(l.MapId, l.Texture);
                 }
-                texture.SetPixelData(tops, 0);
-                texture.Apply(false, false);
-                Shader.SetGlobalVector(PlaceId, place);
-                Shader.SetGlobalVector(AxesId, axes);
-                Shader.SetGlobalVector(LookId, look);
-                GameStatus.Lines[World.Name + "~farshade"] = $"{World.Name}: far shade build {++builds}: {Across}x{Across} over {2 * builtRange:F0} m, canopy {broadM:F0}/{needleM:F0} m, in {clock.Elapsed.TotalMilliseconds:F1} ms";
+                l.Texture.SetPixelData(l.Tops, 0);
+                l.Texture.Apply(false, false);
+                Shader.SetGlobalVector(l.PlaceId, l.Place);
+                Shader.SetGlobalVector(l.AxesId, l.Axes);
+                Shader.SetGlobalVector(l.LookId, l.Look);
+                GameStatus.Lines[World.Name + "~" + l.Name.ToLowerInvariant()] = $"{World.Name}: {l.Name} build {++l.Builds}: {Across}x{Across} over {2 * l.BuiltRange:F0} m, canopy {broadM:F0}/{needleM:F0} m, in {clock.Elapsed.TotalMilliseconds:F1} ms";
                 return;
             }
-            float range = ShadowViewSystem.FarRange;
             var cam = Camera.main;
             if (light == null) light = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
-            if (range <= 0 || cam == null || light == null) return;
+            if (cam == null || light == null) return;
             Vector3 sun = light.transform.forward;
             float flat = math.length(new float2(sun.x, sun.z));
             if (sun.y >= 0 || flat < 1e-4f)
             {
-                look.w = 0;
-                Shader.SetGlobalVector(LookId, look);
+                foreach (var l in layers) l.Off();
                 return;
             }
             Forest();
             float3 p = cam.transform.position;
-            bool moved = math.any(math.abs(p.xz - builtCentre) > range / 16) || math.abs(range - builtRange) > builtRange * 0.05f;
-            bool turned = Vector3.Angle(sun, builtSun) >= DayNightSystem.SunQuantDeg * 0.5f;
-            if (texture != null && !moved && !turned && forestBuild == builtForest) return;
-            if (texture != null && UnityEngine.Time.realtimeSinceStartup - builtAt < MinGapS) return;
-            if (!tops.IsCreated) tops = new NativeArray<float>(Across * Across, Allocator.Persistent);
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var l = layers[i];
+                float range = i == 0 ? ShadowViewSystem.FarRange : ShadowViewSystem.ReachRange;
+                if (range <= 0)
+                {
+                    if (l.Look.w > 0) l.Off();
+                    continue;
+                }
+                bool moved = math.any(math.abs(p.xz - l.BuiltCentre) > range / 16) || math.abs(range - l.BuiltRange) > l.BuiltRange * 0.05f;
+                bool turned = Vector3.Angle(sun, l.BuiltSun) >= DayNightSystem.SunQuantDeg * 0.5f;
+                if (l.Texture != null && !moved && !turned && forestBuild == l.BuiltForest) continue;
+                if (l.Texture != null && now - l.BuiltAt < MinGapS) continue;
+                Build(l, range, sun, flat, p);
+                return;
+            }
+        }
+
+        void Build(Layer l, float range, Vector3 sun, float flat, float3 p)
+        {
+            if (!l.Tops.IsCreated) l.Tops = new NativeArray<float>(Across * Across, Allocator.Persistent);
             if (!forest.IsCreated) forest = new NativeArray<byte>(4, Allocator.Persistent);
             float2 u = new float2(sun.x, sun.z) / flat, v = new float2(-u.y, u.x);
             float tan = math.max(-sun.y / flat, MinTan), cell = 2 * range / Across;
-            builtCentre = p.xz;
-            builtRange = range;
-            builtSun = sun;
-            builtAt = UnityEngine.Time.realtimeSinceStartup;
-            place = new Vector4(p.x, p.z, 1f / (Across * cell), 0);
-            axes = new Vector4(u.x, u.y, v.x, v.y);
-            look = new Vector4(1f / (SoftM + cell * tan), BiasM + 0.5f * cell * tan, 0, 1);
+            l.BuiltCentre = p.xz;
+            l.BuiltRange = range;
+            l.BuiltSun = sun;
+            l.BuiltAt = UnityEngine.Time.realtimeSinceStartup;
+            l.Place = new Vector4(p.x, p.z, 1f / (Across * cell), 0);
+            l.Axes = new Vector4(u.x, u.y, v.x, v.y);
+            l.Look = new Vector4(1f / (SoftM + cell * tan), BiasM + 0.5f * cell * tan, 0, 1);
             job = new FarShadeJob
             {
                 Ground = SystemAPI.GetSingleton<Ground>(),
@@ -129,11 +163,11 @@ namespace Stabby.Game
                 V = v,
                 Cell = cell,
                 Drop = cell * tan,
-                Tops = tops,
+                Tops = l.Tops,
             }.Schedule(Across, 8);
-            builtForest = forestBuild;
+            l.BuiltForest = forestBuild;
             clock.Restart();
-            running = true;
+            running = l;
         }
     }
 
