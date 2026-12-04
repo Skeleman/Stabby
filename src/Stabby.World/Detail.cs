@@ -79,7 +79,20 @@ namespace Stabby.World
 
         static NearArrays Near(GeneratedWorld w, DetailArrays a) =>
             new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-coast").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(),
-                w.Height, a.Amp, a.Offsets, a.Period, a.Bands, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief);
+                w.Height, a.Amp, a.Offsets, a.Period, a.Bands, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeMask(w));
+
+        static float[] LakeMask(GeneratedWorld w)
+        {
+            var hy = w.Water;
+            if (hy == null || hy.LakeId == null) return Array.Empty<float>();
+            var m = new float[hy.LakeId.Length];
+            for (int i = 0; i < m.Length; i++)
+            {
+                int id = hy.LakeId[i] >= 0 ? hy.LakeId[i] : hy.LakeCover != null ? hy.LakeCover[i] : -1;
+                m[i] = id >= 0 ? hy.Lakes[id].Level : NearField.NoLake;
+            }
+            return m;
+        }
 
         public DetailArrays Arrays => arrays;
 
@@ -162,17 +175,19 @@ namespace Stabby.World
         readonly ushort[] dunes;
         readonly DuneSpec[] specs;
         readonly uint[] relief;
+        readonly float[] lake;
         readonly int n;
         readonly float cm, period;
         readonly uint seed, gully, rock, coast, crag, river;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint coast, uint crag, uint river, float[] h, float[] amp, float[] off, float period, float[] bands, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint coast, uint crag, uint river, float[] h, float[] amp, float[] off, float period, float[] bands, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, float[] lake)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.coast = coast; this.crag = crag; this.river = river;
             this.h = h; this.amp = amp; this.off = off; this.period = period; this.bands = bands;
             this.pieces = pieces; this.start = start; this.items = items;
             this.dunes = dunes ?? Array.Empty<ushort>(); this.specs = specs ?? Array.Empty<DuneSpec>();
             this.relief = relief ?? Array.Empty<uint>();
+            this.lake = lake ?? Array.Empty<float>();
         }
 
         public int N => n;
@@ -201,6 +216,8 @@ namespace Stabby.World
         public DuneSpec DuneRegion(int r) => specs[r];
         public int ReliefCount => relief.Length;
         public uint Relief(int i) => relief.Length == 0 ? 0u : relief[i];
+        public int LakeCount => lake.Length;
+        public float LakeLevel(int i) => lake.Length == 0 ? NearField.NoLake : lake[i];
     }
 }
 
