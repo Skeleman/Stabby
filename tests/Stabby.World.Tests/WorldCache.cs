@@ -1,0 +1,398 @@
+using System.Collections;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Stabby.World.Tests;
+
+static class WorldCache
+{
+    const int Format = 1;
+    const uint Magic = 0x43575453, End = 0x444E4553;
+    const long CapBytes = 8L << 30;
+    static readonly TimeSpan MaxAge = TimeSpan.FromDays(3);
+    static readonly bool Enabled = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE") != "0";
+    static readonly object[] Externals = [TestWorlds.Biomes, TestWorlds.Materials, TestWorlds.Objects, TestWorlds.Caves];
+    static readonly Lazy<(Dictionary<object, int> Map, List<object> List, byte[] Hash)> ExternalIndex = new(IndexExternals);
+    static readonly Lazy<string?> Dir = new(FindDir);
+    static readonly Lazy<string> Key = new(HashInputs);
+    static int pruned;
+
+    public static object[]? Load(string name)
+    {
+        if (!Enabled || Dir.Value == null) return null;
+        var path = PathFor(name);
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20);
+            var r = new BinaryReader(fs);
+            if (r.ReadUInt32() != Magic || r.ReadInt32() != Format || r.ReadString() != Key.Value || r.ReadString() != name) return null;
+            if (!r.ReadBytes(32).AsSpan().SequenceEqual(ExternalIndex.Value.Hash)) return null;
+            var parts = (object[])new Reader(r, ExternalIndex.Value.List).Ref()!;
+            if (r.ReadUInt32() != End) return null;
+            try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return parts;
+        }
+        catch (Exception) { return null; }
+    }
+
+    public static void Save(string name, object[] parts)
+    {
+        if (!Enabled || Dir.Value == null) return;
+        byte[] bytes;
+        try { bytes = Serialize(parts, name); }
+        catch (Exception) { return; }
+        var path = PathFor(name);
+        Task.Run(() =>
+        {
+            var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllBytes(tmp, bytes);
+                File.Move(tmp, path, true);
+            }
+            catch (Exception) { try { File.Delete(tmp); } catch (Exception) { } }
+            if (Interlocked.Exchange(ref pruned, 1) == 0) Prune();
+        });
+    }
+
+    public static byte[] Serialize(object[] parts, string name = "")
+    {
+        using var ms = new MemoryStream();
+        var w = new BinaryWriter(ms);
+        w.Write(Magic); w.Write(Format); w.Write(Key.Value); w.Write(name);
+        w.Write(ExternalIndex.Value.Hash);
+        new Writer(w, ExternalIndex.Value.Map).Ref(parts);
+        w.Write(End);
+        return ms.ToArray();
+    }
+
+    public static object[] Deserialize(byte[] bytes)
+    {
+        var r = new BinaryReader(new MemoryStream(bytes));
+        r.ReadUInt32(); r.ReadInt32(); r.ReadString(); r.ReadString(); r.ReadBytes(32);
+        var parts = (object[])new Reader(r, ExternalIndex.Value.List).Ref()!;
+        if (r.ReadUInt32() != End) throw new InvalidDataException("truncated world cache");
+        return parts;
+    }
+
+    static string PathFor(string name) => Path.Combine(Dir.Value!, $"{Key.Value[..16]}-{name}.bin");
+
+    static (Dictionary<object, int>, List<object>, byte[]) IndexExternals()
+    {
+        var map = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+        using var ms = new MemoryStream();
+        var w = new Writer(new BinaryWriter(ms), map, true);
+        foreach (var e in Externals) w.Ref(e);
+        var list = new List<object>(new object[map.Count]);
+        foreach (var (o, i) in map) list[i] = o;
+        return (map, list, SHA256.HashData(ms.ToArray()));
+    }
+
+    static string Repo => Path.GetDirectoryName(ContentLoaderRoot())!;
+
+    static string ContentLoaderRoot() => Stabby.Content.ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+
+    static string? FindDir()
+    {
+        try
+        {
+            var dir = Path.Combine(CommonGitDir() ?? Path.Combine(Repo, "out"), "stabby-world-cache");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+        catch (Exception) { return null; }
+    }
+
+    static string? CommonGitDir()
+    {
+        var dot = Path.Combine(Repo, ".git");
+        if (Directory.Exists(dot)) return dot;
+        if (!File.Exists(dot)) return null;
+        var line = File.ReadAllText(dot).Trim();
+        if (!line.StartsWith("gitdir:", StringComparison.Ordinal)) return null;
+        var gitdir = Path.GetFullPath(line["gitdir:".Length..].Trim(), Repo);
+        var common = Path.Combine(gitdir, "commondir");
+        return File.Exists(common) ? Path.GetFullPath(File.ReadAllText(common).Trim(), gitdir) : gitdir;
+    }
+
+    static string HashInputs()
+    {
+        var repo = Repo;
+        var files = new List<string>();
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(repo, "src"), "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(repo, f).Replace('\\', '/');
+            if (rel.Contains("/bin/", StringComparison.Ordinal) || rel.Contains("/obj/", StringComparison.Ordinal)) continue;
+            if (rel.EndsWith(".cs", StringComparison.Ordinal) || rel.EndsWith(".csproj", StringComparison.Ordinal) || rel.EndsWith(".json", StringComparison.Ordinal)) files.Add(rel);
+        }
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(repo, "content"), "*", SearchOption.AllDirectories))
+            files.Add(Path.GetRelativePath(repo, f).Replace('\\', '/'));
+        foreach (var f in new[] { "Directory.Build.props", "Directory.Build.targets", "global.json", "tests/Stabby.World.Tests/TestWorlds.cs", "tests/Stabby.World.Tests/WorldCache.cs" })
+            if (File.Exists(Path.Combine(repo, f))) files.Add(f);
+        files.Sort(StringComparer.Ordinal);
+        using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        h.AppendData(Encoding.UTF8.GetBytes($"{Format}|{WorldConfig.GeneratorVersion}|{RuntimeInformation.FrameworkDescription}|{RuntimeInformation.ProcessArchitecture}\n"));
+        foreach (var rel in files)
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(repo, rel));
+            h.AppendData(Encoding.UTF8.GetBytes($"{rel}\n{bytes.Count(b => b != '\r')}\n"));
+            h.AppendData(bytes.Where(b => b != '\r').ToArray());
+        }
+        return Convert.ToHexString(h.GetHashAndReset());
+    }
+
+    static void Prune()
+    {
+        try
+        {
+            var files = new DirectoryInfo(Dir.Value!).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc).ToList();
+            long total = 0;
+            foreach (var f in files)
+            {
+                bool stale = DateTime.UtcNow - f.LastWriteTimeUtc > (f.Name.EndsWith(".tmp", StringComparison.Ordinal) ? TimeSpan.FromHours(1) : MaxAge);
+                total += f.Length;
+                if (stale || total > CapBytes) try { f.Delete(); } catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+    }
+
+    static readonly Dictionary<Type, Shape> Shapes = new();
+
+    sealed class Shape
+    {
+        public required FieldInfo[] Fields;
+        public required Type[] FieldTypes;
+        public int Bulk;
+        public bool Primitive, Nullable;
+        public MethodInfo? Add;
+    }
+
+    static Shape ShapeOf(Type t)
+    {
+        lock (Shapes)
+        {
+            if (Shapes.TryGetValue(t, out var s)) return s;
+            var fields = new List<FieldInfo>();
+            if (!t.IsArray && !t.IsPrimitive && !t.IsEnum && t != typeof(string))
+                for (var b = t; b != null && b != typeof(object) && b != typeof(ValueType); b = b.BaseType)
+                    fields.InsertRange(0, b.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).OrderBy(f => f.MetadataToken));
+            var e = t.IsArray ? t.GetElementType()! : t;
+            bool refs = (bool)typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!.MakeGenericMethod(e).Invoke(null, null)!;
+            s = new Shape
+            {
+                Fields = fields.ToArray(),
+                FieldTypes = fields.Select(f => f.FieldType).ToArray(),
+                Bulk = e.IsValueType && !refs ? (int)typeof(Unsafe).GetMethod(nameof(Unsafe.SizeOf))!.MakeGenericMethod(e).Invoke(null, null)! : 0,
+                Primitive = t.IsPrimitive || t.IsEnum,
+                Nullable = System.Nullable.GetUnderlyingType(t) != null,
+                Add = t.IsGenericType && t.GetGenericTypeDefinition() == typeof(HashSet<>) ? t.GetMethod("Add") : null,
+            };
+            Shapes[t] = s;
+            return s;
+        }
+    }
+
+    static bool IsMap(Type t) => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Dictionary<,>);
+    static bool IsSet(Type t) => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(HashSet<>);
+
+    static void Allow(Type t)
+    {
+        if (t.IsValueType || t.IsArray || t == typeof(string) || t == typeof(object)) { if (t.IsArray && t.GetArrayRank() != 1) throw new NotSupportedException(t.FullName); return; }
+        if (typeof(Delegate).IsAssignableFrom(t) || t.IsPointer || t.IsCOMObject) throw new NotSupportedException(t.FullName);
+        var ns = t.Namespace ?? "";
+        if (ns.StartsWith("System", StringComparison.Ordinal) && ns != "System.Collections.Generic") throw new NotSupportedException(t.FullName);
+    }
+
+    static Span<byte> Raw(Array a, int size) => MemoryMarshal.CreateSpan(ref MemoryMarshal.GetArrayDataReference(a), checked(a.Length * size));
+
+    sealed class Writer(BinaryWriter w, Dictionary<object, int> externals, bool indexing = false)
+    {
+        readonly Dictionary<object, int> seen = new(ReferenceEqualityComparer.Instance);
+        readonly Dictionary<Type, int> types = new();
+
+        public void Ref(object? o)
+        {
+            if (o == null) { w.Write((byte)0); return; }
+            if (!indexing && externals.TryGetValue(o, out int ext)) { w.Write((byte)1); w.Write7BitEncodedInt(ext); return; }
+            if (seen.TryGetValue(o, out int id)) { w.Write((byte)3); w.Write7BitEncodedInt(id); return; }
+            var t = o.GetType();
+            Allow(t);
+            w.Write((byte)4);
+            if (types.TryGetValue(t, out int ti)) w.Write7BitEncodedInt(ti);
+            else { w.Write7BitEncodedInt(types.Count); w.Write(t.AssemblyQualifiedName!); types[t] = types.Count; }
+            if (!t.IsValueType)
+            {
+                seen[o] = seen.Count;
+                if (indexing) externals[o] = externals.Count;
+            }
+            Body(o, t);
+        }
+
+        void Body(object o, Type t)
+        {
+            if (t == typeof(string)) { w.Write((string)o); return; }
+            if (t.IsValueType) { Value(o, t); return; }
+            if (t.IsArray)
+            {
+                var a = (Array)o;
+                var e = t.GetElementType()!;
+                w.Write7BitEncodedInt(a.Length);
+                var s = ShapeOf(t);
+                if (s.Bulk > 0) w.Write(Raw(a, s.Bulk));
+                else if (e.IsValueType) for (int i = 0; i < a.Length; i++) Value(a.GetValue(i), e);
+                else foreach (var x in (object?[])a) Ref(x);
+                return;
+            }
+            if (IsMap(t))
+            {
+                var args = t.GetGenericArguments();
+                var cmp = t.GetProperty("Comparer")!.GetValue(o);
+                Ref(Equals(cmp, typeof(EqualityComparer<>).MakeGenericType(args[0]).GetProperty("Default")!.GetValue(null)) ? null : cmp);
+                var d = (IDictionary)o;
+                w.Write7BitEncodedInt(d.Count);
+                foreach (DictionaryEntry kv in d) { Value(kv.Key, args[0]); Value(kv.Value, args[1]); }
+                return;
+            }
+            if (IsSet(t))
+            {
+                var e = t.GetGenericArguments()[0];
+                var cmp = t.GetProperty("Comparer")!.GetValue(o);
+                Ref(Equals(cmp, typeof(EqualityComparer<>).MakeGenericType(e).GetProperty("Default")!.GetValue(null)) ? null : cmp);
+                var items = ((IEnumerable)o).Cast<object?>().ToList();
+                w.Write7BitEncodedInt(items.Count);
+                foreach (var x in items) Value(x, e);
+                return;
+            }
+            var sh = ShapeOf(t);
+            for (int i = 0; i < sh.Fields.Length; i++) Value(sh.Fields[i].GetValue(o), sh.FieldTypes[i]);
+        }
+
+        void Value(object? v, Type t)
+        {
+            if (!t.IsValueType) { Ref(v); return; }
+            var s = ShapeOf(t);
+            if (s.Primitive) { Prim(v!, t.IsEnum ? Enum.GetUnderlyingType(t) : t); return; }
+            if (s.Nullable) { w.Write(v != null); if (v != null) Value(v, System.Nullable.GetUnderlyingType(t)!); return; }
+            Allow(t);
+            for (int i = 0; i < s.Fields.Length; i++) Value(s.Fields[i].GetValue(v), s.FieldTypes[i]);
+        }
+
+        void Prim(object v, Type t)
+        {
+            switch (Type.GetTypeCode(t))
+            {
+                case TypeCode.Boolean: w.Write((bool)v); break;
+                case TypeCode.Byte: w.Write((byte)v); break;
+                case TypeCode.SByte: w.Write((sbyte)v); break;
+                case TypeCode.Char: w.Write((ushort)(char)v); break;
+                case TypeCode.Int16: w.Write((short)v); break;
+                case TypeCode.UInt16: w.Write((ushort)v); break;
+                case TypeCode.Int32: w.Write((int)v); break;
+                case TypeCode.UInt32: w.Write((uint)v); break;
+                case TypeCode.Int64: w.Write((long)v); break;
+                case TypeCode.UInt64: w.Write((ulong)v); break;
+                case TypeCode.Single: w.Write(BitConverter.SingleToInt32Bits((float)v)); break;
+                case TypeCode.Double: w.Write(BitConverter.DoubleToInt64Bits((double)v)); break;
+                default: throw new NotSupportedException(t.FullName);
+            }
+        }
+    }
+
+    sealed class Reader(BinaryReader r, List<object> externals)
+    {
+        readonly List<object> seen = new();
+        readonly List<Type> types = new();
+
+        public object? Ref()
+        {
+            switch (r.ReadByte())
+            {
+                case 0: return null;
+                case 1: return externals[r.Read7BitEncodedInt()];
+                case 3: return seen[r.Read7BitEncodedInt()];
+                case 4: break;
+                default: throw new InvalidDataException("bad tag");
+            }
+            int ti = r.Read7BitEncodedInt();
+            if (ti == types.Count) types.Add(Type.GetType(r.ReadString(), true)!);
+            var t = types[ti];
+            Allow(t);
+            if (t == typeof(string)) { var str = r.ReadString(); seen.Add(str); return str; }
+            if (t.IsValueType) return Value(t);
+            if (t.IsArray)
+            {
+                var e = t.GetElementType()!;
+                var a = Array.CreateInstance(e, r.Read7BitEncodedInt());
+                seen.Add(a);
+                var s = ShapeOf(t);
+                if (s.Bulk > 0) r.BaseStream.ReadExactly(Raw(a, s.Bulk));
+                else if (e.IsValueType) for (int i = 0; i < a.Length; i++) a.SetValue(Value(e), i);
+                else { var oa = (object?[])a; for (int i = 0; i < oa.Length; i++) oa[i] = Ref(); }
+                return a;
+            }
+            if (IsMap(t))
+            {
+                var args = t.GetGenericArguments();
+                int at = seen.Count;
+                seen.Add(null!);
+                var cmp = Ref();
+                var d = (IDictionary)Activator.CreateInstance(t, cmp == null ? Array.Empty<object>() : [cmp])!;
+                seen[at] = d;
+                int n = r.Read7BitEncodedInt();
+                for (int i = 0; i < n; i++) { var k = Value(args[0])!; d.Add(k, Value(args[1])); }
+                return d;
+            }
+            if (IsSet(t))
+            {
+                var e = t.GetGenericArguments()[0];
+                int at = seen.Count;
+                seen.Add(null!);
+                var cmp = Ref();
+                var set = Activator.CreateInstance(t, cmp == null ? Array.Empty<object>() : [cmp])!;
+                seen[at] = set;
+                var add = ShapeOf(t).Add!;
+                int n = r.Read7BitEncodedInt();
+                for (int i = 0; i < n; i++) add.Invoke(set, [Value(e)]);
+                return set;
+            }
+            var o = RuntimeHelpers.GetUninitializedObject(t);
+            seen.Add(o);
+            var sh = ShapeOf(t);
+            for (int i = 0; i < sh.Fields.Length; i++) sh.Fields[i].SetValue(o, Value(sh.FieldTypes[i]));
+            return o;
+        }
+
+        object? Value(Type t)
+        {
+            if (!t.IsValueType) return Ref();
+            var s = ShapeOf(t);
+            if (s.Primitive) { var p = Prim(t.IsEnum ? Enum.GetUnderlyingType(t) : t); return t.IsEnum ? Enum.ToObject(t, p) : p; }
+            if (s.Nullable) return r.ReadBoolean() ? Value(System.Nullable.GetUnderlyingType(t)!) : null;
+            var box = RuntimeHelpers.GetUninitializedObject(t);
+            for (int i = 0; i < s.Fields.Length; i++) s.Fields[i].SetValue(box, Value(s.FieldTypes[i]));
+            return box;
+        }
+
+        object Prim(Type t) => Type.GetTypeCode(t) switch
+        {
+            TypeCode.Boolean => r.ReadBoolean(),
+            TypeCode.Byte => r.ReadByte(),
+            TypeCode.SByte => r.ReadSByte(),
+            TypeCode.Char => (char)r.ReadUInt16(),
+            TypeCode.Int16 => r.ReadInt16(),
+            TypeCode.UInt16 => r.ReadUInt16(),
+            TypeCode.Int32 => r.ReadInt32(),
+            TypeCode.UInt32 => r.ReadUInt32(),
+            TypeCode.Int64 => r.ReadInt64(),
+            TypeCode.UInt64 => r.ReadUInt64(),
+            TypeCode.Single => BitConverter.Int32BitsToSingle(r.ReadInt32()),
+            TypeCode.Double => BitConverter.Int64BitsToDouble(r.ReadInt64()),
+            _ => throw new NotSupportedException(t.FullName),
+        };
+    }
+}

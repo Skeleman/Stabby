@@ -7,10 +7,10 @@ static class TestWorlds
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     public static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
-    static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
+    public static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
     public static SurfaceDetail Surface => Materials.Surface;
     public static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
-    static readonly CaveLibrary Caves = ContentLoader.LoadCaves(Root);
+    public static readonly CaveLibrary Caves = ContentLoader.LoadCaves(Root);
     static readonly ConcurrentDictionary<(ulong, int), Lazy<GeneratedWorld>> Worlds = new();
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
     public const ulong DefaultSeed = 14;
@@ -25,25 +25,51 @@ static class TestWorlds
         public required ObjectInstance[] Sites;
         public required RoadSegment[] Roads;
         public required ObjectField Field;
-        public ObjectField? Pass;
+        public required ulong Seed;
+        public required int Size;
+        internal ObjectField? pass;
+        public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
 
     public static GeneratedWorld Fresh(ulong seed, int size) =>
         WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves);
 
     public static GeneratedWorld World(ulong seed, int size = 256) =>
-        Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Fresh(k.Item1, k.Item2))).Value;
+        Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value;
+
+    static GeneratedWorld Cached(ulong seed, int size)
+    {
+        var name = $"world-{seed}-{size}";
+        if (WorldCache.Load(name) is [GeneratedWorld hit]) return hit;
+        var w = Fresh(seed, size);
+        WorldCache.Save(name, [w]);
+        return w;
+    }
 
     public static Placed Default => Place(DefaultSeed, DefaultSize);
 
     public static Placed Place(ulong seed, int size = 256) =>
         Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() =>
         {
-            var w = World(k.Item1, k.Item2);
-            var detail = new TerrainDetail(w);
-            var edits = Features.Place(w, detail, out var graphs, out var sites, out var roads, out var pass);
-            return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects), Pass = pass };
+            var name = $"placed-{k.Item1}-{k.Item2}";
+            if (WorldCache.Load(name) is [GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
+            {
+                Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
+                return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects), Seed = k.Item1, Size = k.Item2 };
+            }
+            w = World(k.Item1, k.Item2);
+            detail = new TerrainDetail(w);
+            edits = Features.Place(w, detail, out graphs, out sites, out roads, out var pass);
+            WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
+            return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects), Seed = k.Item1, Size = k.Item2, pass = pass };
         })).Value;
+
+    static ObjectField PassFor(ulong seed, int size)
+    {
+        var w = Fresh(seed, size);
+        Features.Place(w, new TerrainDetail(w), out _, out _, out _, out var pass);
+        return pass;
+    }
 
     public static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) Get(ulong seed, int size = 256)
     {
