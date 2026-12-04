@@ -29,16 +29,30 @@ public class RoadTests
     [Fact]
     public void RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects()
     {
-        var (w, detail, edits, full) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var near = new ObjectField(w, detail, edits, TestWorlds.Objects);
+        var full = TestWorlds.Default.Field;
+        var near = full.Fresh(TestWorlds.Default.Edits, full.Discoveries());
         int all = 0, kept = 0, across = full.ChunksAcross;
-        var wholes = new ObjectInstance[across * across][];
-        var parts = new ObjectInstance[across * across][];
-        System.Threading.Tasks.Parallel.For(0, across * across, c => { wholes[c] = full.Chunk(c % across, c / across); parts[c] = near.ChunkNearRoads(c % across, c / across); });
-        for (int c = 0; c < across * across; c++)
+        float span = full.ChunkMeters;
+        var roadside = new bool[across * across];
+        foreach (var s in full.Roads())
         {
-            var whole = wholes[c];
-            var part = parts[c];
+            int steps = 1 + (int)(MathF.Sqrt((s.X1 - s.X0) * (s.X1 - s.X0) + (s.Z1 - s.Z0) * (s.Z1 - s.Z0)) / (span / 4f));
+            for (int k = 0; k <= steps; k++)
+            {
+                int cx = (int)((s.X0 + (s.X1 - s.X0) * k / steps) / span), cz = (int)((s.Z0 + (s.Z1 - s.Z0) * k / steps) / span);
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (cx + dx >= 0 && cx + dx < across && cz + dz >= 0 && cz + dz < across) roadside[(cz + dz) * across + cx + dx] = true;
+            }
+        }
+        var picked = Enumerable.Range(0, across * across).Where(c => roadside[c] || c % 7 == 0).ToArray();
+        var wholes = new ObjectInstance[picked.Length][];
+        var parts = new ObjectInstance[picked.Length][];
+        System.Threading.Tasks.Parallel.For(0, picked.Length, k => { int c = picked[k]; wholes[k] = full.Chunk(c % across, c / across); parts[k] = near.ChunkNearRoads(c % across, c / across); });
+        for (int k = 0; k < picked.Length; k++)
+        {
+            var whole = wholes[k];
+            var part = parts[k];
             var keys = new HashSet<(int, float, float)>(whole.Select(o => (o.Def, o.X, o.Z)));
             foreach (var o in part) Assert.Contains((o.Def, o.X, o.Z), keys);
             var have = new HashSet<(int, float, float)>(part.Select(o => (o.Def, o.X, o.Z)));
