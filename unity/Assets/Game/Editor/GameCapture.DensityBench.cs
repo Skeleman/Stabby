@@ -114,6 +114,7 @@ namespace Stabby.Game.Editor
                 var eg = view.GetExistingSystemManaged<Unity.Rendering.EntitiesGraphicsSystem>();
                 var egs = default(Unity.Rendering.EntitiesGraphicsStats);
                 var egs1 = egs;
+                int instDraws = 0, instVis = 0;
                 bool prof = UnityEngine.Profiling.Profiler.enabled;
                 UnityEngine.Profiling.Profiler.enabled = true;
                 var rt = new RenderTexture(DensityW, DensityH, 24);
@@ -132,6 +133,7 @@ namespace Stabby.Game.Editor
                             stats[mode, 0] = UnityEditor.UnityStats.drawCalls; stats[mode, 1] = UnityEditor.UnityStats.drawCalls - UnityEditor.UnityStats.dynamicBatchedDrawCalls - UnityEditor.UnityStats.staticBatchedDrawCalls - UnityEditor.UnityStats.instancedBatchedDrawCalls + UnityEditor.UnityStats.dynamicBatches + UnityEditor.UnityStats.staticBatches + UnityEditor.UnityStats.instancedBatches; stats[mode, 2] = UnityEditor.UnityStats.setPassCalls;
                             stats[mode, 3] = UnityEditor.UnityStats.triangles; stats[mode, 4] = UnityEditor.UnityStats.shadowCasters;
                             if (mode == 0 && eg != null) egs = eg.Stats;
+                            if (mode == 0) { instDraws = ObjectViewSystem.InstanceDraws; instVis = ObjectViewSystem.InstancesVisible; }
                             if (mode == 1 && eg != null) egs1 = eg.Stats;
                         }
                         cam.targetTexture = null;
@@ -166,9 +168,9 @@ namespace Stabby.Game.Editor
                     egs.ChunkTotal.ToString(), (egs.BytesGPUMemoryUsed / mb).ToString("F1", inv), (egs.BytesGPUMemoryUploadedCurr / 1024.0).ToString("F1", inv), (egs.BytesGPUMemoryUploadedMax / 1024.0).ToString("F1", inv),
                     ObjectViewSystem.Recollects.ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
                     (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString(),
-                    ObjectViewSystem.LiveInstances.ToString(), ObjectViewSystem.InstanceDraws.ToString(), ObjectViewSystem.InstancesVisible.ToString(), (ObjectViewSystem.InstanceUploadPeak / 1024.0).ToString("F1", inv)
+                    ObjectViewSystem.LiveInstances.ToString(), instDraws.ToString(), instVis.ToString(), (ObjectViewSystem.InstanceUploadPeak / 1024.0).ToString("F1", inv)
                 }));
-                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, instances {ObjectViewSystem.LiveInstances} ({ObjectViewSystem.InstancesVisible} visible in {ObjectViewSystem.InstanceDraws} draws, upload peak {ObjectViewSystem.InstanceUploadPeak / 1024} KB), chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
+                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, instances {ObjectViewSystem.LiveInstances} ({instVis} visible in {instDraws} draws, upload peak {ObjectViewSystem.InstanceUploadPeak / 1024} KB), chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
             }

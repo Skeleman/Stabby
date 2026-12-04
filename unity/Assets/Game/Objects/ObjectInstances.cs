@@ -153,8 +153,12 @@ namespace Stabby.Game
         public void Update(in DetailView view)
         {
             if (!JobPoll.Done(chain) || !JobPoll.Done(cullDeps)) return;
-            Draws = stats[0];
-            Visible = stats[1];
+            if (stats[2] > 0)
+            {
+                Draws = stats[0];
+                Visible = stats[1];
+                UnsafeUtility.MemClear(stats, 4 * sizeof(int));
+            }
             if (view.PixelsPerMetre <= 0) return;
             if (pages * Page > capacity)
             {
@@ -291,18 +295,20 @@ namespace Stabby.Game
             var split = new NativeArray<int2>(splits, Allocator.TempJob);
             for (int i = 0; i < splits; i++) split[i] = new int2(ctx.cullingSplits[i].cullingPlaneOffset, ctx.cullingSplits[i].cullingPlaneCount);
             var vis = new NativeArray<byte>(pubPages * Page, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-            var h = new VisJob { Light = light, Planes = planes, Splits = split, PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis }
+            var any = new NativeArray<byte>(pubPages, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
+            var h = new VisJob { Light = light, Planes = planes, Splits = split, PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis, Any = any }
                 .Schedule(pubPages, 16, publish);
             uint layers = ctx.cullingLayerMask;
             h = new EmitJob
             {
-                Vis = vis, PubCmd = pubCmd, SpanGroup = spanGroup, SpanMat = spanMat, MeshIds = meshIds, Mats = mats, Batch = batch,
+                Vis = vis, Any = any, PubCmd = pubCmd, SpanGroup = spanGroup, SpanMat = spanMat, MeshIds = meshIds, Mats = mats, Batch = batch,
                 AllowFlat = (layers & 1u) != 0, AllowFoliage = (layers & (1u << ObjectViewSystem.FoliageLayer)) != 0, Light = light,
                 Counts = counts, Stats = stats, Out = (BatchCullingOutputDrawCommands*)output.drawCommands.GetUnsafePtr(),
             }.Schedule(JobHandle.CombineDependencies(h, cullDeps));
             planes.Dispose(h);
             split.Dispose(h);
             vis.Dispose(h);
+            any.Dispose(h);
             cullDeps = h;
             return h;
         }
@@ -561,6 +567,7 @@ namespace Stabby.Game
             [ReadOnly] public NativeArray<int> PubCmd;
             [ReadOnly] public NativeArray<float4> PubSphere, PubPage;
             [NativeDisableParallelForRestriction] public NativeArray<byte> Vis;
+            public NativeArray<byte> Any;
 
             int Mask(float4 b, int within)
             {
@@ -584,20 +591,23 @@ namespace Stabby.Game
             {
                 var ps = PubPage[p];
                 int pm = ps.w < 0 ? 0 : Mask(ps, (1 << Splits.Length) - 1);
+                int seen = 0;
                 for (int k = 0; k < Page; k++)
                 {
                     int s = p * Page + k;
                     int c = PubCmd[s], m = 0;
                     if (pm != 0 && c != 0 && (!Light || (c & ShadowBit) != 0)) m = Mask(PubSphere[s], pm);
                     Vis[s] = (byte)m;
+                    seen |= m;
                 }
+                Any[p] = (byte)(seen != 0 ? 1 : 0);
             }
         }
 
         [BurstCompile]
         struct EmitJob : IJob
         {
-            [ReadOnly] public NativeArray<byte> Vis;
+            [ReadOnly] public NativeArray<byte> Vis, Any;
             [ReadOnly] public NativeArray<int> PubCmd;
             [ReadOnly] public NativeArray<byte> SpanGroup, SpanMat;
             [ReadOnly] public NativeArray<BatchMeshID> MeshIds;
@@ -626,6 +636,7 @@ namespace Stabby.Game
                 int total = 0;
                 for (int s = 0; s < Vis.Length; s++)
                 {
+                    if ((s & (Page - 1)) == 0 && Any[s / Page] == 0) { s += Page - 1; continue; }
                     if (!Key(s, out int key, out int span)) continue;
                     if (Counts[key]++ == 0) touched.Add(((long)SpanGroup[span] << 48) | ((long)SpanMat[span] << 40) | (uint)key);
                     total++;
@@ -667,6 +678,7 @@ namespace Stabby.Game
                     }
                     for (int s = 0; s < Vis.Length; s++)
                     {
+                        if ((s & (Page - 1)) == 0 && Any[s / Page] == 0) { s += Page - 1; continue; }
                         if (!Key(s, out int key, out _)) continue;
                         o.visibleInstances[Counts[key]++] = s;
                     }
@@ -676,10 +688,11 @@ namespace Stabby.Game
                     o.drawRangeCount = ranges;
                 }
                 *Out = o;
-                if (!Light)
+                if (!Light && (AllowFlat || AllowFoliage))
                 {
-                    Stats[0] = touched.Length;
-                    Stats[1] = total;
+                    Stats[0] = math.max(Stats[0], touched.Length);
+                    Stats[1] = math.max(Stats[1], total);
+                    Stats[2]++;
                 }
             }
         }
