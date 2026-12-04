@@ -14,7 +14,13 @@ namespace Stabby.World
 
         public float[] BogPools()
         {
-            lock (bogLock) return bogPools ?? (bogPools = PlaceBogs());
+            var p = System.Threading.Volatile.Read(ref bogPools);
+            if (p != null) return p;
+            lock (bogLock)
+            {
+                if (bogPools == null) System.Threading.Volatile.Write(ref bogPools, PlaceBogs());
+                return bogPools;
+            }
         }
 
         public static float BogMargin(float r) => r + BogPeatM;

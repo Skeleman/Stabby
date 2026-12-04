@@ -104,7 +104,13 @@ namespace Stabby.World
 
         public LiquidPool[] CenotePools()
         {
-            lock (cenotePoolLock) return cenotePools ??= BuildCenotePools();
+            var p = System.Threading.Volatile.Read(ref cenotePools);
+            if (p != null) return p;
+            lock (cenotePoolLock)
+            {
+                if (cenotePools == null) System.Threading.Volatile.Write(ref cenotePools, BuildCenotePools());
+                return cenotePools;
+            }
         }
 
         void EmitCenote(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal)

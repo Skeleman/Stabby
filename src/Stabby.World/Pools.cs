@@ -25,7 +25,13 @@ namespace Stabby.World
 
         public LiquidPool[] LiquidPools()
         {
-            lock (liquidLock) return liquidPools ??= BuildLiquidPools();
+            var p = System.Threading.Volatile.Read(ref liquidPools);
+            if (p != null) return p;
+            lock (liquidLock)
+            {
+                if (liquidPools == null) System.Threading.Volatile.Write(ref liquidPools, BuildLiquidPools());
+                return liquidPools;
+            }
         }
 
         LiquidPool[] BuildLiquidPools()

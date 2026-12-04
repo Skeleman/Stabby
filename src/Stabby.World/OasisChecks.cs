@@ -37,7 +37,10 @@ namespace Stabby.World
                     for (int cx = x0; cx <= x1; cx++) wanted.Add(cz * across + cx);
             }
             var chunks = new List<int>(wanted);
-            Parallel.For(0, chunks.Count, k => field.Chunk(chunks[k] % across, chunks[k] / across));
+            var held = new ObjectInstance[chunks.Count][];
+            Parallel.For(0, chunks.Count, k => held[k] = field.Chunk(chunks[k] % across, chunks[k] / across));
+            var decoded = new Dictionary<int, ObjectInstance[]>(chunks.Count);
+            for (int k = 0; k < chunks.Count; k++) decoded[chunks[k]] = held[k];
             for (int k = 0; k < b.Length; k += ObjectField.OasisStride)
             {
                 float x = b[k], z = b[k + 1], r = b[k + 2], level = b[k + 3];
@@ -54,7 +57,7 @@ namespace Stabby.World
                 int z0 = Math.Max(0, (int)((z - reach) / span)), z1 = Math.Min(across - 1, (int)((z + reach) / span));
                 for (int cz = z0; cz <= z1; cz++)
                     for (int cx = x0; cx <= x1; cx++)
-                        foreach (var o in field.Chunk(cx, cz))
+                        foreach (var o in decoded[cz * across + cx])
                         {
                             float dx = o.X - x, dz = o.Z - z, d2 = dx * dx + dz * dz;
                             if (d2 >= reach * reach) continue;

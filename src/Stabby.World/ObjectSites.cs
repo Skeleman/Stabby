@@ -218,6 +218,8 @@ namespace Stabby.World
 
         float[][] SiteFeet()
         {
+            var cached = System.Threading.Volatile.Read(ref siteFeet);
+            if (cached != null) return cached;
             lock (footLock)
             {
                 if (siteFeet != null) return siteFeet;
@@ -237,7 +239,8 @@ namespace Stabby.World
                 }
                 var feet = new float[bins.Length][];
                 for (int k = 0; k < bins.Length; k++) feet[k] = bins[k]?.ToArray();
-                return siteFeet = feet;
+                System.Threading.Volatile.Write(ref siteFeet, feet);
+                return feet;
             }
         }
 

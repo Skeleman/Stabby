@@ -15,7 +15,13 @@ namespace Stabby.World
 
         public float[] OasisPools()
         {
-            lock (oasisLock) return oasisPools ?? (oasisPools = PlaceOases());
+            var p = System.Threading.Volatile.Read(ref oasisPools);
+            if (p != null) return p;
+            lock (oasisLock)
+            {
+                if (oasisPools == null) System.Threading.Volatile.Write(ref oasisPools, PlaceOases());
+                return oasisPools;
+            }
         }
 
         public static float OasisReach(float r, float level, float top) => r + OasisBank * (top - OasisRound - level) + OasisRound;

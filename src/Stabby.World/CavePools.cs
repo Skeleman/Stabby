@@ -11,7 +11,13 @@ namespace Stabby.World
 
         public LiquidPool[] CavePools()
         {
-            lock (cavePoolLock) return cavePools ??= BuildCavePools();
+            var p = System.Threading.Volatile.Read(ref cavePools);
+            if (p != null) return p;
+            lock (cavePoolLock)
+            {
+                if (cavePools == null) System.Threading.Volatile.Write(ref cavePools, BuildCavePools());
+                return cavePools;
+            }
         }
 
         LiquidPool[] BuildCavePools()

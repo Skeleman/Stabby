@@ -12,6 +12,8 @@ namespace Stabby.World
 
         public LiquidPool[] VolcanoPools()
         {
+            var p = System.Threading.Volatile.Read(ref volcanoPools);
+            if (p != null) return p;
             lock (volcanoPoolLock)
             {
                 if (volcanoPools == null) BuildVolcanoPools();
@@ -44,7 +46,7 @@ namespace Stabby.World
                     }
             }
             volcanoOwners = owners.ToArray();
-            volcanoPools = list.ToArray();
+            System.Threading.Volatile.Write(ref volcanoPools, list.ToArray());
         }
 
         public bool InCrater(float x, float z, float pad)
