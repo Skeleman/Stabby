@@ -35,6 +35,14 @@ public class DungeonLinkTests
     }
 
     [Fact]
+    public void RebuiltFieldKeepsLinkEdits()
+    {
+        var p = TestWorlds.Default;
+        Assert.Contains(p.Edits, e => e.Link);
+        Assert.Null(WorldChecks.FreshLinkFault(p.Field, p.Edits, WorldChunks.Size * p.W.Config.CellMeters));
+    }
+
+    [Fact]
     public void LinksJoinDungeonsToWalkableDarkCaves()
     {
         var (w, d, edits, graphs, sites) = Make();

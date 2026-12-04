@@ -55,7 +55,7 @@ namespace Stabby.World
             }
         }
 
-        public ObjectField Fresh() => Fresh(edits, Discoveries());
+        public ObjectField Fresh() => Fresh(solid, Discoveries());
 
         public ObjectField Fresh(FeatureEdit[] placed, ObjectInstance[] found)
         {
