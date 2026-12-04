@@ -15,6 +15,14 @@ static class TestWorlds
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
     public const ulong DefaultSeed = 14;
     public const int DefaultSize = 256;
+    static readonly (ulong, int)[] Heavy = [(94, 2048), (3, 2048), (6, 2048), (2, 1024), (1, 1024), (5, 512), (16, 256), (12, 256), (14, 256), (1, 256), (2, 256), (3, 256), (4, 256), (5, 256), (6, 256)];
+
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Prefetch()
+    {
+        if (Environment.GetEnvironmentVariable("STABBY_TEST_PREFETCH") != "1") return;
+        foreach (var (seed, size) in Heavy) Task.Run(() => { if (!WorldCache.Has($"placed-{seed}-{size}")) Place(seed, size); });
+    }
 
     public sealed class Placed
     {

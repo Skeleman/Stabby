@@ -40,6 +40,8 @@ static class WorldCache
         catch (Exception) { return null; }
     }
 
+    public static bool Has(string name) => Enabled && Dir.Value != null && File.Exists(PathFor(name));
+
     public static void Save(string name, object[] parts)
     {
         if (!Enabled || ReadOnly || Dir.Value == null) return;
@@ -101,7 +103,7 @@ static class WorldCache
     {
         try
         {
-            var dir = Path.Combine(CommonGitDir() ?? Path.Combine(Repo, "out"), "stabby-world-cache");
+            var dir = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE_DIR") is { Length: > 0 } d ? d : Path.Combine(CommonGitDir() ?? Path.Combine(Repo, "out"), "stabby-world-cache");
             Directory.CreateDirectory(dir);
             return dir;
         }
