@@ -4,7 +4,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 247;
+        public const int GeneratorVersion = 248;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
