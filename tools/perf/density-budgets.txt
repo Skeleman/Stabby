@@ -101,3 +101,11 @@ time 1 light_job_ms 0.1
 time 2 light_job_ms 0.1
 time 1 light_present_ms 0.1
 time 2 light_present_ms 0.1
+time 1 travel_frame_p99_ms 8
+time 2 travel_frame_p99_ms 8
+time 1 travel_frame_max_ms 1500
+time 2 travel_frame_max_ms 1500
+time 1 travel_load_p99_ms 0.6
+time 2 travel_load_p99_ms 0.6
+time 1 travel_cache_rise_mb 5
+time 2 travel_cache_rise_mb 5

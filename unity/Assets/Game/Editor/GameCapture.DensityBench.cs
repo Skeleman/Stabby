@@ -16,7 +16,7 @@ namespace Stabby.Game.Editor
         static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far" };
         static readonly string[] DensityNightViews = { "settlement", "town" };
         const float DensityNightHour = 23f, DensityStreetEyeM = 2.2f;
-        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms";
+        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
         {
@@ -82,6 +82,7 @@ namespace Stabby.Game.Editor
                 var at = cam.transform;
                 poses[name] = new[] { aimed ? 1f : 0f, at.position.x, at.position.y, at.position.z, at.rotation.x, at.rotation.y, at.rotation.z, at.rotation.w };
                 if (!aimed) { rows.Add($"{seed},{density},{name},{GameSettings.GraphicsLevel},{DensityW},{DensityH},0" + new string(',', DensityHeader.Count(c => c == ',') - 6)); lines.Add($"density {name}: no view"); continue; }
+                int recollects0 = ObjectViewSystem.Recollects;
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
@@ -123,6 +124,7 @@ namespace Stabby.Game.Editor
                 bool prof = UnityEngine.Profiling.Profiler.enabled;
                 UnityEngine.Profiling.Profiler.enabled = true;
                 var rt = new RenderTexture(DensityW, DensityH, 24);
+                var counters = new[] { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" }.Select(cn => ProfilerRecorder.StartNew(ProfilerCategory.Render, cn)).ToArray();
                 int mask = cam.cullingMask;
                 var shadows = sun != null ? sun.shadows : LightShadows.None;
                 for (int mode = 0; mode < 3; mode++)
@@ -135,17 +137,17 @@ namespace Stabby.Game.Editor
                         cam.Render();
                         if (k >= 3)
                         {
-                            stats[mode, 0] = UnityEditor.UnityStats.drawCalls; stats[mode, 1] = UnityEditor.UnityStats.drawCalls - UnityEditor.UnityStats.dynamicBatchedDrawCalls - UnityEditor.UnityStats.staticBatchedDrawCalls - UnityEditor.UnityStats.instancedBatchedDrawCalls + UnityEditor.UnityStats.dynamicBatches + UnityEditor.UnityStats.staticBatches + UnityEditor.UnityStats.instancedBatches; stats[mode, 2] = UnityEditor.UnityStats.setPassCalls;
-                            stats[mode, 3] = UnityEditor.UnityStats.triangles; stats[mode, 4] = UnityEditor.UnityStats.shadowCasters;
                             if (mode == 0 && eg != null) egs = eg.Stats;
                             if (mode == 1 && eg != null) egs1 = eg.Stats;
                         }
                         cam.targetTexture = null;
                         cam.cullingMask = mask;
                         yield return null;
+                        if (k >= 3) for (int i = 0; i < counters.Length; i++) stats[mode, i] = counters[i].LastValue;
                     }
                     if (sun != null) sun.shadows = shadows;
                 }
+                foreach (var r in counters) r.Dispose();
                 UnityEngine.Profiling.Profiler.enabled = prof;
                 Object.DestroyImmediate(rt);
                 long Net(int mode, int i) => stats[mode, i] - stats[2, i];
@@ -187,12 +189,19 @@ namespace Stabby.Game.Editor
                     entities.ToString(), managed.ToString("F0", inv), native.ToString("F0", inv), gfx.ToString("F0", inv), system.ToString("F0", inv), working.ToString("F0", inv),
                     playable, ready,
                     egs.ChunkTotal.ToString(), (egs.BytesGPUMemoryUsed / mb).ToString("F1", inv), (egs.BytesGPUMemoryUploadedCurr / 1024.0).ToString("F1", inv), (egs.BytesGPUMemoryUploadedMax / 1024.0).ToString("F1", inv),
-                    ObjectViewSystem.Recollects.ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
+                    (ObjectViewSystem.Recollects - recollects0).ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
                     (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString()
                 }.Concat(night)));
-                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
+                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects - recollects0}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
+            }
+            if (DensityViewWanted("travel"))
+            {
+                var trow = new Dictionary<string, string> { ["seed"] = seed, ["density"] = density, ["view"] = "travel", ["quality"] = GameSettings.GraphicsLevel.ToString(), ["width"] = DensityW.ToString(), ["height"] = DensityH.ToString(), ["aimed"] = "1" };
+                for (var w = DensityTravel(cam, trow, lines); w.MoveNext();) yield return null;
+                rows.Add(string.Join(",", DensityHeader.Split(',').Select(h => trow.TryGetValue(h, out var tv) ? tv : "")));
+                GameStatus.Lines["~density"] = string.Join("\n", lines);
             }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
@@ -201,6 +210,7 @@ namespace Stabby.Game.Editor
             while (!placed.IsCompleted) yield return null;
             string total = placed.IsFaulted ? "" : placed.Result.ToString();
             string csv = Path.Combine(perf, "density.csv");
+            if (File.Exists(csv) && File.ReadLines(csv).FirstOrDefault() != DensityHeader) File.Move(csv, Path.ChangeExtension(csv, $".old-{System.DateTime.Now:yyyyMMddHHmmss}.csv"));
             if (!File.Exists(csv)) File.WriteAllText(csv, DensityHeader + "\n");
             File.AppendAllLines(csv, rows.Select(r => r.Replace("PLACED", total)));
             lines.Add($"density seed {seed} x{density}: placed {total}, playable {playable} s, spawn ready {ready} s, rows appended to {csv}{(pinned ? ", poses pinned" : ", poses written")}");

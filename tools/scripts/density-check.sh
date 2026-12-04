@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Density budgets: density-check.sh [--seed S] [--compare-only file.csv]. Bakes seed S (default 3) at 2048
-# for 1x and 2x if missing, runs the density capture for both into out/perf/density-check, then compares
+# Density budgets: density-check.sh [--seed S] [--repeat N] [--compare-only file.csv]. Bakes seed S (default 3)
+# at 2048 for 1x and 2x if missing, runs the density capture for both into out/perf/density-check (N rounds
+# alternating 1x and 2x, keeping the lowest _ms and _s value per view so GPU waits settle), then compares
 # the rows with tools/perf/density-budgets.txt. count lines are 1x ceilings (view * means every view),
 # ratio lines cap the mean per-view 2x/1x growth, time lines only warn. Exit 1 on a count or ratio breach,
 # 2 when the bench cannot run (under 10 GB free, more than 2 other batch editors, failed bake or capture).
@@ -8,11 +9,12 @@ set -u
 source_env() { set +u; source tools/scripts/env.sh; set -u; }
 cd "$(dirname "$0")/../.."
 source_env
-seed=3; csv=""
+seed=3; csv=""; repeat=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) seed="$2"; shift 2 ;;
     --compare-only) csv="$2"; shift 2 ;;
+    --repeat) repeat="$2"; shift 2 ;;
     *) echo "unknown argument $1"; exit 2 ;;
   esac
 done
@@ -33,11 +35,13 @@ if [ -z "$csv" ]; then
       dotnet run -c Release --project tools/Stabby.Cli -- bake --seed "$seed" --size 2048 --density "$d" > "out/unity/density-bake-$d.log" 2>&1 \
         || { echo "density-check: bake seed $seed x$d failed, see out/unity/density-bake-$d.log"; exit 2; }
     fi
+  done
+  for round in $(seq 1 "$repeat"); do for d in 1 2; do
     STABBY_CAPTURE_ONLY=density STABBY_SEED="$seed" STABBY_OBJECT_DENSITY="$d" STABBY_DENSITY_DIR="$(cygpath -w "$PWD/$dir")" \
       timeout 1800 "$UNITY_EXE" -batchmode -projectPath unity -executeMethod Stabby.Game.Editor.GameCapture.Run \
       -logFile "out/unity/density-$d.log" > /dev/null 2>&1 \
       || { echo "density-check: capture seed $seed x$d failed ($?), see out/unity/density-$d.log"; exit 2; }
-  done
+  done; done
   csv="$dir/density.csv"
 fi
 [ -f "$csv" ] || { echo "density-check: no $csv"; exit 2; }
@@ -53,7 +57,7 @@ awk -F, -v seed="$seed" -v budgets="$budgets" '
     printf "%-6s %-11s %-24s %12s %12s  %s\n", "kind", "view", "metric", "value", "limit", "result"
   }
   NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
-  $1 == seed { for (m in col) if ($col[m] != "") v[$2, $3, m] = $col[m]; if ($2 == 1 && !($3 in seen)) { seen[$3] = 1; views[++nv] = $3 } }
+  $1 == seed { for (m in col) if ($col[m] != "" && (!(($2, $3, m) in v) || m !~ /_(ms|s)$/ || $col[m] + 0 < v[$2, $3, m] + 0)) v[$2, $3, m] = $col[m]; if ($2 == 1 && !($3 in seen)) { seen[$3] = 1; views[++nv] = $3 } }
   function row(kind, view, metric, value, limit, bad, fail) {
     r = value == "" ? "n/a" : !bad ? "ok" : fail ? "FAIL" : "WARN"
     if (r == "FAIL") failed++
