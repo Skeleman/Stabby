@@ -338,6 +338,56 @@ namespace Stabby.World
         public bool Fine(int def) => fine[def];
         public float ChunkMeters => WorldChunks.Size * cm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
+
+        float[] columnReach;
+
+        public float ColumnReach(int def)
+        {
+            var r = Volatile.Read(ref columnReach);
+            if (r == null)
+            {
+                r = new float[lib.Objects.Count];
+                for (int d = 0; d < r.Length; d++)
+                    for (int pi = 0; pi < lib.Objects[d].Parts.Count; pi++)
+                        if (lib.PartSolid(lib.Objects[d], lib.Objects[d].Parts[pi])) r[d] = Math.Max(r[d], PartReach(lib, shapes, d, pi));
+                Volatile.Write(ref columnReach, r);
+            }
+            return r[def];
+        }
+
+        static float Length(float x, float y, float z) => (float)Math.Sqrt(x * x + y * y + z * z);
+
+        static float PartReach(ObjectLibrary lib, PartShapes shapes, int d, int pi)
+        {
+            var def = lib.Objects[d];
+            var p = def.Parts[pi];
+            float best = 0;
+            var local = shapes.Columns[d][pi];
+            if (local != null)
+            {
+                float rs = Math.Min(p.ScaleX, p.ScaleZ);
+                foreach (var variant in local)
+                    foreach (var c in variant)
+                        best = Math.Max(best, Length(p.OffsetX + c.X * p.ScaleX, p.OffsetY + c.Bottom * p.ScaleY, p.OffsetZ + c.Z * p.ScaleZ) + c.R * rs);
+            }
+            else if (p.Shape == ObjectPart.Log)
+            {
+                float rad = 0.5f * Math.Max(p.ScaleY, p.ScaleZ), reach = Length(p.OffsetX, p.OffsetY + 0.5f * p.ScaleY, p.OffsetZ) + 0.5f * p.ScaleX;
+                best = reach + rad;
+                if (p.Ends == ObjectPart.EndsRooted)
+                    for (int v = 0; v < def.Variants; v++)
+                    {
+                        ObjectMeshes.RootPlate(ObjectMeshes.Key(def.Id, pi, v), out float rp, out _, out float thick);
+                        best = Math.Max(best, reach + (Math.Abs(0.3f - 0.5f * thick) + 0.9f * rp) * rad);
+                    }
+            }
+            else
+            {
+                float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * 0.85f;
+                best = Length(p.OffsetX, p.OffsetY, p.OffsetZ) + rad;
+            }
+            return best;
+        }
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
@@ -364,12 +414,24 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        public ObjectInstance[] ChunkNearRoads(int cx, int cz)
+        public ObjectInstance[] ChunkNearRoads(int cx, int cz) => ChunkWhere(cx, cz, roadKeep ??= (d, x, z, size) => OnRoad(x, z, footprint[d] * size));
+
+        Func<int, float, float, float, bool> roadKeep;
+        bool[] wantFull;
+
+        public void WantFull(List<int> picked)
+        {
+            var want = new bool[across * across];
+            foreach (int c in picked) want[c] = true;
+            Volatile.Write(ref wantFull, want);
+        }
+
+        public ObjectInstance[] ChunkWhere(int cx, int cz, Func<int, float, float, float, bool> only)
         {
             int c = cz * across + cx;
-            if (Volatile.Read(ref chunks[c]) != null || HasBake(cx, cz)) return Chunk(cx, cz);
+            if (Volatile.Read(ref chunks[c]) != null || HasBake(cx, cz) || (Volatile.Read(ref wantFull)?[c] ?? false)) return Chunk(cx, cz);
             var list = new List<ObjectInstance>();
-            PlaceInto(cx, cz, false, list, null, nearRoads: true, spread: Spread);
+            PlaceInto(cx, cz, false, list, null, only: only, spread: Spread);
             return list.ToArray();
         }
 
@@ -496,12 +558,12 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1, bool spread = false)
+        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, Func<int, float, float, float, bool> only = null, int part = CoarsePart, int sub = -1, bool spread = false)
         {
-            if (part == FinePart && (fineReach <= 0 || solidOnly || boulders != null || sitesOnly || builtOnly || nearRoads)) return;
+            if (part == FinePart && (fineReach <= 0 || solidOnly || boulders != null || sitesOnly || builtOnly || only != null)) return;
             if (sub < 0 && part == FinePart)
             {
-                for (int s = 0; s < fineSubs * fineSubs; s++) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, FinePart, s);
+                for (int s = 0; s < fineSubs * fineSubs; s++) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, only, FinePart, s);
                 return;
             }
             float span = WorldChunks.Size * cm;
@@ -526,7 +588,7 @@ namespace Stabby.World
                 {
                     var own = new List<ObjectInstance>();
                     int h = 0;
-                    PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, own, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref h);
+                    PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, own, boulders, sitesOnly, builtOnly, stageDef, only, part, sub, ref h);
                     parts[d] = own;
                     made[d] = h;
                 });
@@ -539,10 +601,10 @@ namespace Stabby.World
                 }
             }
             int heads = 0;
-            for (int d = 0; d < lib.Objects.Count; d++) PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref heads);
+            for (int d = 0; d < lib.Objects.Count; d++) PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, only, part, sub, ref heads);
         }
 
-        void PlaceDef(int d, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, SiteIndex near, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly, bool builtOnly, int stageDef, bool nearRoads, int part, int sub, ref int heads)
+        void PlaceDef(int d, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, SiteIndex near, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly, bool builtOnly, int stageDef, Func<int, float, float, float, bool> only, int part, int sub, ref int heads)
         {
             if (stageDef >= 0 && d != stageDef) return;
             if (fine[d] != (part == FinePart)) return;
@@ -614,7 +676,7 @@ namespace Stabby.World
                     if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
                     float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                     if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
-                    if (nearRoads && pl.ChainMax <= 1 && !OnRoad(px, pz, footprint[d] * size)) continue;
+                    if (only != null && pl.ChainMax <= 1 && !only(d, px, pz, size)) continue;
                     if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
                     if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
                     o.Id = ObjectIds.Make(chunk, d, ordinal++);

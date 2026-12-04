@@ -1225,14 +1225,20 @@ namespace Stabby.World
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
             if (field != null) field.Spread = true;
+            if (field != null && objects)
+            {
+                float[] bogs = null, sands = null;
+                Parallel.Invoke(() => bogs = field.BogPools(), () => sands = field.QuicksandPools());
+                field.WantFull(ObjectChunks(w, edits, bogs, sands, field.ChunksAcross, WorldChunks.Size * cm));
+            }
             if (clock.Start("sites"))
             {
-                if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-                if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
+                if (field == null) { if (sites != null) CheckSiteFootprints(w, grid, sites, e); }
+                else Together(e, f => { if (sites != null) CheckSiteFootprints(w, grid, sites, f); }, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
             }
             if (clock.Start("roads"))
             {
-                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) TallyMines(w, field, tally); }
+                if (field != null) Together(e, f => CheckRoads(w, grid, field, f), f => CheckTrails(w, field, f), f => { if (tally != null) TallyMines(w, field, tally); });
             }
             if (clock.Start("objects"))
             {

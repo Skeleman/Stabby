@@ -148,6 +148,14 @@ namespace Stabby.World
             return iz * n.Nx + ix;
         }
 
+        public float SiteReach(ObjectInstance s)
+        {
+            var box = siteBox[s.Def];
+            int v = s.Variant * 4;
+            float bx = Math.Max(Math.Abs(box[v]), Math.Abs(box[v + 1])), bz = Math.Max(Math.Abs(box[v + 2]), Math.Abs(box[v + 3]));
+            return (float)Math.Sqrt(bx * bx + bz * bz) * s.Size;
+        }
+
         public float SiteGap(ObjectInstance s, float x, float z)
         {
             var box = siteBox[s.Def];
