@@ -188,16 +188,24 @@ namespace Stabby.World
                 }
                 if (!loose) return null;
             }
-            for (int k0 = 1; k0 < pieces; k0 += group)
+            int groups = (pieces - 2) / group + 1, count = 0;
+            if (riseBounds == null || riseBounds.Length < groups) riseBounds = new float[Math.Max(64, 2 * groups)];
+            for (int g = 0, k0 = 1; k0 < pieces; g++, k0 += group)
             {
                 int k1 = Math.Min(pieces - 1, k0 + group - 1);
-                if (!Rises(x0, z0, dx, dz, h0, h1, pieces, k0, k1, need)) continue;
+                riseBounds[g] = RiseBound(x0, z0, dx, dz, h0, h1, pieces, k0, k1);
+                if (riseBounds[g] > need) count += k1 - k0 + 1;
+            }
+            bool early = count >= 4 * ClearsBatch;
+            if (early) RiseLifts(x0, z0, dx, dz, h0, h1, pieces, group, groups, need, count);
+            for (int g = 0, k0 = 1; k0 < pieces; g++, k0 += group)
+            {
+                if (!(riseBounds[g] > need)) continue;
+                int k1 = Math.Min(pieces - 1, k0 + group - 1);
                 for (int k = k0; k <= k1; k++)
                 {
-                    float t = (float)k / pieces, x = x0 + dx * t, z = z0 + dz * t;
-                    float req = GroundAt(detail, cm, x, z) - RoadClearM;
-                    if (RiverUnder(x, z, 0, out float surf, out _)) req = Math.Max(req, surf + lib.Roads.ClearM);
-                    float lift = req - (h0 + (h1 - h0) * t);
+                    float t = (float)k / pieces;
+                    float lift = early ? riseLifts[k] : RiseLift(x0, z0, dx, dz, h0, h1, t);
                     if (lift > 0) need = Math.Max(need, lift / (4 * t * (1 - t)));
                     if (need > most) return "cannot clear the water";
                 }
@@ -214,7 +222,47 @@ namespace Stabby.World
         }
 
         const int ClearsBatch = 16;
-        int[] clearKs;
+        int[] clearKs, riseKs;
+        float[] riseBounds, riseLifts;
+
+        float RiseLift(float x0, float z0, float dx, float dz, float h0, float h1, float t)
+        {
+            float x = x0 + dx * t, z = z0 + dz * t;
+            float req = GroundAt(detail, cm, x, z) - RoadClearM;
+            if (RiverUnder(x, z, 0, out float surf, out _)) req = Math.Max(req, surf + lib.Roads.ClearM);
+            return req - (h0 + (h1 - h0) * t);
+        }
+
+        void RiseLifts(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int group, int groups, float need, int count)
+        {
+            if (riseKs == null || riseKs.Length < count) riseKs = new int[2 * count];
+            if (riseLifts == null || riseLifts.Length < pieces) riseLifts = new float[2 * pieces];
+            int c = 0;
+            for (int g = 0, k0 = 1; g < groups; g++, k0 += group)
+                if (riseBounds[g] > need)
+                    for (int k = k0, k1 = Math.Min(pieces - 1, k0 + group - 1); k <= k1; k++) riseKs[c++] = k;
+            var ks = riseKs;
+            var lifts = riseLifts;
+            Parallel.For(0, (count + ClearsBatch - 1) / ClearsBatch, b =>
+            {
+                int end = Math.Min(count, (b + 1) * ClearsBatch);
+                for (int j = b * ClearsBatch; j < end; j++) lifts[ks[j]] = RiseLift(x0, z0, dx, dz, h0, h1, (float)ks[j] / pieces);
+            });
+        }
+
+        float RiseBound(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int k0, int k1)
+        {
+            float ta = (float)k0 / pieces, tb = (float)k1 / pieces;
+            float xa = x0 + dx * ta, za = z0 + dz * ta, xb = x0 + dx * tb, zb = z0 + dz * tb;
+            float hi = RangeHi(Math.Min(xa, xb), Math.Min(za, zb), Math.Max(xa, xb), Math.Max(za, zb));
+            float bound = float.NegativeInfinity;
+            for (int k = k0; k <= k1; k++)
+            {
+                float t = (float)k / pieces, lift = hi - RoadClearM - (h0 + (h1 - h0) * t);
+                if (lift > 0 && lift / (4 * t * (1 - t)) > bound) bound = lift / (4 * t * (1 - t));
+            }
+            return bound;
+        }
 
         bool Clears(float x0, float z0, float dx, float dz, float h0, float h1, int pieces, int group, float most)
         {

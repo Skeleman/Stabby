@@ -701,6 +701,13 @@ namespace Stabby.World
             for (int k = 0; k < pieces; k++)
             {
                 float tb = (float)(k + 1) / pieces, xb = x0 + dx * tb, zb = z0 + dz * tb;
+                if (PlaceFault(xa, za, xb, zb)) return "";
+                xa = xb; za = zb;
+            }
+            xa = x0; za = z0;
+            for (int k = 0; k < pieces; k++)
+            {
+                float tb = (float)(k + 1) / pieces, xb = x0 + dx * tb, zb = z0 + dz * tb;
                 float hb = xb == x1 && zb == z1 ? h1 : GroundAt(detail, cm, xb, zb);
                 string f = StepFault(xa, za, xb, zb, ha, hb, out bool wet, most);
                 if (f != null) return f;
@@ -708,6 +715,28 @@ namespace Stabby.World
                 xa = xb; za = zb; ha = hb;
             }
             return null;
+        }
+
+        bool PlaceFault(float x0, float z0, float x1, float z1)
+        {
+            int last = -1;
+            for (int t = 0; t <= 2; t++)
+            {
+                float x = x0 + (x1 - x0) * 0.5f * t, z = z0 + (z1 - z0) * 0.5f * t;
+                if (x < 0 || z < 0 || x >= worldM || z >= worldM) return true;
+                int i = Cell(z) * n + Cell(x);
+                if (w.Sea[i] || w.Water.LakeId[i] >= 0) return true;
+                if (i == last) continue;
+                last = i;
+                for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+                {
+                    int item = blockItems[k];
+                    if (item < 0 || phw[item] <= FordHalfM) continue;
+                    float g = phw[item] + RoadHalfM;
+                    if (SegmentSegment2(x0, z0, x1, z1, pax[item], paz[item], pbx[item], pbz[item]) < g * g) return true;
+                }
+            }
+            return detail.DuneNear(Math.Min(x0, x1), Math.Min(z0, z1), Math.Max(x0, x1), Math.Max(z0, z1));
         }
 
         string StepFault(float x0, float z0, float x1, float z1, out bool ford, float most = 0) => StepFault(x0, z0, x1, z1, GroundAt(detail, cm, x0, z0), GroundAt(detail, cm, x1, z1), out ford, most);
