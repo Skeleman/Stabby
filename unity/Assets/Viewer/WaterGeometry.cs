@@ -209,7 +209,9 @@ namespace Stabby.Viewer
 
         public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells) => Lakes(world, cx, cy, cells, false);
 
-        public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells, bool shared)
+        public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells, bool shared) => Lakes(world, cx, cy, cells, shared, LakeSwellSplit);
+
+        public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells, bool shared, int split)
         {
             int n = world.Config.Size, x1 = Mathf.Min(cx + cells, n), y1 = Mathf.Min(cy + cells, n), row = x1 - cx + 1;
             float cm = world.Config.CellMeters;
@@ -218,13 +220,13 @@ namespace Stabby.Viewer
                 for (int x = cx; x < x1; x++)
                     if (LakeHeight(world, x, y) != float.MinValue) { wet++; if (SwellOf(world, x, y) > 0) swelling++; }
             if (wet == 0) return null;
-            int side = LakeSwellSplit + 1;
-            var sheet = SheetBuffers.Rent(4 * wet + side * side * swelling, 6 * (wet - swelling) + 6 * LakeSwellSplit * LakeSwellSplit * swelling, row * (y1 - cy + 1));
-            try { return Lakes(world, cx, cy, x1, y1, row, cm, sheet, shared); }
+            int side = split + 1;
+            var sheet = SheetBuffers.Rent(4 * wet + side * side * swelling, 6 * (wet - swelling) + 6 * split * split * swelling, row * (y1 - cy + 1));
+            try { return Lakes(world, cx, cy, x1, y1, row, cm, sheet, shared, split); }
             finally { SheetBuffers.Return(sheet); }
         }
 
-        static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int x1, int y1, int row, float cm, SheetBuffers sheet, bool shared)
+        static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int x1, int y1, int row, float cm, SheetBuffers sheet, bool shared, int split)
         {
             int n = world.Config.Size;
             var corner = sheet.Corners;
@@ -256,7 +258,7 @@ namespace Stabby.Viewer
                 {
                     if (LakeHeight(world, x, y) == float.MinValue) continue;
                     int v00 = Corner(x, y), v01 = Corner(x, y + 1), v10 = Corner(x + 1, y), v11 = Corner(x + 1, y + 1);
-                    if (SwellOf(world, x, y) > 0) sheet.Grid(v00, v01, v10, v11, LakeSwellSplit, cm / LakeSwellSplit, x, y);
+                    if (SwellOf(world, x, y) > 0) sheet.Grid(v00, v01, v10, v11, split, cm / split, x, y);
                     else sheet.Quad(v00, v01, v10, v11);
                 }
             return shared ? sheet.Bare($"Water {cx},{cy}") : sheet.Piece($"Water {cx},{cy}", LakeKind);
@@ -374,7 +376,29 @@ namespace Stabby.Viewer
                 return Flat(name, verts, null, tris, kind, uv1: kinds.ToArray(), uv2: swells.ToArray(), uv3: tints.ToArray());
             }
 
-            public MeshParts Bare(string name) => new MeshParts { Name = name, Verts = verts.ToArray(), Tris = tris.ToArray(), Uv1 = kinds.ToArray(), Uv2 = swells.ToArray(), Uv3 = tints.ToArray() };
+            public MeshParts Bare(string name)
+            {
+                int n = verts.Count;
+                if (at.Length < n) at = new int[n];
+                System.Array.Clear(at, 0, n);
+                foreach (int t in tris) at[t] = 1;
+                int used = 0;
+                for (int i = 0; i < n; i++) used += at[i];
+                if (used == n) return new MeshParts { Name = name, Verts = verts.ToArray(), Tris = tris.ToArray(), Uv1 = kinds.ToArray(), Uv2 = swells.ToArray(), Uv3 = tints.ToArray() };
+                var v = new Vector3[used];
+                var k = new Vector4[used];
+                var s = new Vector4[used];
+                var c = new Vector4[used];
+                for (int i = 0, o = 0; i < n; i++)
+                {
+                    if (at[i] == 0) continue;
+                    v[o] = verts[i]; k[o] = kinds[i]; s[o] = swells[i]; c[o] = tints[i];
+                    at[i] = o++;
+                }
+                var tr = new int[tris.Count];
+                for (int i = 0; i < tr.Length; i++) tr[i] = at[tris[i]];
+                return new MeshParts { Name = name, Verts = v, Tris = tr, Uv1 = k, Uv2 = s, Uv3 = c };
+            }
         }
 
         static Vector4 Tint(WaterMix m) => new Vector4(m.A, m.B, m.C, 0);
