@@ -40,6 +40,8 @@ namespace Stabby.World
             {
                 var s = WorldSketch.Generate(c);
                 if (cones != null) s.Volcanoes.AddRange(cones);
+                s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
+                s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;
                 return s;
             }, LazyThreadSafetyMode.ExecutionAndPublication);
             sketch = null;
