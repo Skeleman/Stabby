@@ -232,6 +232,27 @@ namespace Stabby.World
             return this;
         }
 
+        public void CanopyHeights(out float broadM, out float needleM)
+        {
+            float bw = 0, bh = 0, nw = 0, nh = 0;
+            foreach (var d in Objects)
+                foreach (var p in d.Parts)
+                {
+                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer) continue;
+                    float w = d.Placement.PerHectare, h = 0.5f * (d.Placement.SizeMinM + d.Placement.SizeMaxM);
+                    if (p.Shape == ObjectPart.Broadleaf) { bw += w; bh += w * h; } else { nw += w; nh += w * h; }
+                    break;
+                }
+            broadM = bw > 0 ? bh / bw : 0;
+            needleM = nw > 0 ? nh / nw : 0;
+        }
+
+        public float FarShadeRange(float pixelsPerMetre, float quality)
+        {
+            CanopyHeights(out float b, out float n);
+            return Detail.Reach(Math.Max(Math.Max(b, n), 1f), Terrain.FarShadePixels / Math.Max(quality, 0.1f), pixelsPerMetre);
+        }
+
         public ObjectKind KindOf(ObjectDef d)
         {
             foreach (var k in Kinds) if (k.Id == d.Kind) return k;

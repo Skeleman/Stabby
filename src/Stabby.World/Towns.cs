@@ -69,6 +69,7 @@ namespace Stabby.World
         Dictionary<int, List<ObjectInstance>> townChunks;
         bool[] townMember;
         int[] townWall;
+        int[][] townSites;
 
         public TownPlan[] TownPlans()
         {
@@ -136,9 +137,11 @@ namespace Stabby.World
 
         int Buildings(TownPlan p)
         {
-            int n = 0;
-            foreach (var m in p.Members) if (!IsTownWall(m.Def)) n++;
-            return n;
+            int n = 0, extra = 0;
+            foreach (var m in p.Members)
+                if (Array.IndexOf(townSites[p.Town], m.Def) >= 0) n++;
+                else if (!IsTownWall(m.Def)) extra++;
+            return n + Math.Min(n, extra);
         }
 
         public float TownWallHalf(int def, float size) => 0.5f * Structures.WallBase * size * lib.Objects[def].Parts[0].ScaleZ;
@@ -147,14 +150,17 @@ namespace Stabby.World
         {
             townMember = new bool[lib.Objects.Count];
             townWall = new int[lib.Towns.Count];
+            townSites = new int[lib.Towns.Count][];
             for (int ti = 0; ti < lib.Towns.Count; ti++)
             {
                 var t = lib.Towns[ti];
+                var sites = new List<int>();
                 foreach (var s in t.Sites)
                 {
                     int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId);
-                    if (d >= 0) townMember[d] = true;
+                    if (d >= 0) { townMember[d] = true; sites.Add(d); }
                 }
+                townSites[ti] = sites.ToArray();
                 townWall[ti] = string.IsNullOrEmpty(t.Wall) ? -1 : lib.Objects.FindIndex(o => o.Id == t.Wall);
                 if (townWall[ti] >= 0) townMember[townWall[ti]] = true;
                 int lamp = string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight);
