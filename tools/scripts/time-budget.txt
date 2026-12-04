@@ -12,6 +12,7 @@ test CaveTests.TunnelsAreNarrowFineAndVaried 24 carves and meshes cave tunnels o
 test ObjectTests.ObjectsStayInTheirBiomes 40 checks every placed object against its biome
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 15 builds and places TestWorlds.Default once; later feature tests reuse the cached world
+test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 20 generates and places the default world fresh and compares it byte for byte with the cached copy
 test CaveTests.HallsBuildAtFullSize 21 builds and meshes full-size cave halls
 test CaveTests.HallWallNormalsFollowTheField 15 meshes cave halls and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 30 places and checks cave lights on four worlds

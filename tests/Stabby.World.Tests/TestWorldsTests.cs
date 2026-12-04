@@ -21,4 +21,18 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         Assert.True(p.Graphs.Any(Mines.IsMine), "no mine");
         Assert.True(p.Graphs.Any(DungeonLinks.IsLink), "no dungeon link");
     }
+
+    [Fact]
+    public void CachedWorldsMatchFreshGenerationBitForBit()
+    {
+        var w = TestWorlds.Fresh(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var d = new TerrainDetail(w);
+        var e = Features.Place(w, d, out var g, out var s, out var r, out _);
+        var bytes = WorldCache.Serialize([w, d, e, g, s, r]);
+        var p = TestWorlds.Default;
+        Assert.Equal(bytes, WorldCache.Serialize([p.W, p.Detail, p.Edits, p.Graphs, p.Sites, p.Roads]));
+        var loaded = WorldCache.Deserialize(bytes);
+        Assert.Equal(bytes, WorldCache.Serialize(loaded));
+        Assert.Equal(w.Fingerprint(), ((GeneratedWorld)loaded[0]).Fingerprint());
+    }
 }
