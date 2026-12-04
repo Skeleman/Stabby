@@ -487,11 +487,13 @@ namespace Stabby.World
 
         public static float MapSlack(in Rule rule, float sizeM, float distanceM, float quality, in ShadowMap map)
         {
-            if (rule.ShadowPixels >= Never || map.Count <= 0 || map.Texels <= 0) return Never;
-            float b = map.TexelAt(distanceM) * map.Texels / Math.Max(quality, 0.1f), k = 1f - Hysteresis;
+            if (rule.ShadowPixels >= Never || map.Count <= 0) return Never;
+            float d = distanceM, k = 1f - Hysteresis;
+            float far = map.Range > 0 ? Math.Min(Math.Abs(d - map.Range), Math.Abs(d - map.Range / k)) : Never;
+            if (map.Texels <= 0) return far;
+            float b = map.TexelAt(distanceM) * map.Texels / Math.Max(quality, 0.1f);
             if (Math.Abs(sizeM - b) <= 1e-4f * b || Math.Abs(sizeM - b * k) <= 1e-4f * b) return 0;
-            float d = distanceM;
-            return Math.Min(Math.Min(Math.Abs(d - map.Far0), Math.Abs(d - map.Far1)), Math.Min(Math.Abs(d - map.Far2), Math.Abs(d - map.Range)));
+            return Math.Min(Math.Min(Math.Abs(d - map.Far0), Math.Abs(d - map.Far1)), Math.Min(Math.Abs(d - map.Far2), far));
         }
 
         public static float Metres(float pixelSlack, float px, float distanceM)
