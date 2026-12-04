@@ -1239,7 +1239,7 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
-            if (field != null) field.Spread = true;
+            if (field != null) { field.Spread = true; field.Roads(); }
             if (clock.Start("sites")) CheckSiteGroup(w, detail, grid, sites, field, e);
             if (clock.Start("roads"))
             {
