@@ -22,6 +22,8 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    in stabby-checks.csv beside the git dir). WIP commits need no check. Optionally,
    before hand-back, `check.sh "" --full` on the merged-up branch records the tree,
    so merge.sh skips its rerun. It finds the user-profile .NET SDK itself (or set DOTNET_HOME).
+   Run ad-hoc heavy commands (dotnet test beyond the tests you touch, CLI sweeps, batch Unity
+   runs and captures) through `bash tools/scripts/slot.sh <cmd...>` so they take a check slot.
 4. Shots: capture once on final code (the project runs D3D11 only; d3d12
    fence timeouts crashed captures), view each at <= 1280 px, once. Kill a hung or
    crashed capture editor by its PID.
