@@ -16,7 +16,9 @@ merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
-t_wait=$SECONDS; told=0
+t_wait=$SECONDS; told=0; failed=""
+mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# }" >> "$common/stabby-checks.csv"; }
 procs() {
   STABBY_ROOT="$(cygpath -w "$2")" STABBY_ARG="$3" powershell -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null | tr -d '\r'
 }
@@ -61,7 +63,7 @@ while :; do
   elif mkdir "${slots[1]}" 2> /dev/null; then lock=${slots[1]}; break
   else why="for the checks in${owners}"; fi
   [ $told = 0 ] && { say "lock: waiting $why"; told=1; }
-  [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; exit 1; }
+  [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
   sleep 5
 done
 echo "$$ $(date +%s) $ROOT" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
@@ -124,9 +126,18 @@ parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
-if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then say "build: FAILED"; grep -E "error" out/check/build.log | head -10; exit 1; fi
+if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then
+  errs=$(grep -E "error [A-Z]+[0-9]*:" out/check/build.log | sed -E 's/ \[[^]]*\]$//; s#^[^(]*[\\/]##' | sort -u)
+  [ -z "$errs" ] && errs=$(grep -v -E "^\s*$" out/check/build.log | tail -3)
+  say "build: FAILED, $(grep -c . <<< "$errs") errors, $((SECONDS - t0)) s: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"
+  failed=build; row $((t0 - t_wait)) $((SECONDS - t0)) 1; exit 1
+fi
 say "build: ok, $((SECONDS - t0)) s"
-if ! dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; then say "lint: FAILED"; grep -v "^lint" out/check/lint.log | head -10; exit 1; fi
+if ! dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; then
+  errs=$(grep -v -E "^lint|lint problems$|^\s*$" out/check/lint.log)
+  say "lint: FAILED, $(grep -c . <<< "$errs") problems: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"
+  failed=lint; row $((t0 - t_wait)) $((SECONDS - t0)) 1; exit 1
+fi
 say "lint: ok, $((SECONDS - t0)) s"
 rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.log
 phase_tests() {
@@ -187,26 +198,33 @@ wait $ph $sp
 fail=0
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
-  [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && fail=1
+  [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
 done
-[ -f out/check/tests.rc ] || fail=1
+[ -f out/check/tests.rc ] || { fail=1; [[ "$failed" == *tests* ]] || failed="$failed tests"; }
+rm -f out/check/budget-first.out out/check/test-first.log out/check/sweep256-first.log out/check/sweep512-first.log
 if ! bash tools/scripts/budget.sh out/check; then
-  # A whole-machine stall freezes every phase at once; only a runaway that repeats alone fails
-  cp out/check/budget.out out/check/budget-first.out
-  say "runaway: rerunning the runaway sweeps and tests alone"
-  for z in $(sed -n -E 's/^RUNAWAY sweep ([0-9]+) .*/\1/p' out/check/budget-first.out | sort -u); do
-    cp out/check/sweep$z.log out/check/sweep$z-first.log
-    phase_sweep $([ $z = 256 ] && echo $n256 || echo $n512) $z; cat out/check/sweep$z.sum; [ "$(cat out/check/sweep$z.rc)" != 0 ] && fail=1
+  # A whole-machine stall freezes every phase at once; only a runaway that repeats alone, after one round warmed the caches, fails
+  cp out/check/budget.out out/check/budget-first.out; mv out/check/test.log out/check/test-first.log 2> /dev/null
+  [ "$STABBY_WORLD_CACHE" = read ] && export STABBY_WORLD_CACHE=1
+  for round in 1 2; do
+    say "runaway: round $round, rerunning $(grep -c '^RUNAWAY' out/check/budget.out) runaways alone"
+    for z in $(sed -n -E 's/^RUNAWAY sweep ([0-9]+) .*/\1/p' out/check/budget.out | sort -u); do
+      [ -f out/check/sweep$z-first.log ] || cp out/check/sweep$z.log out/check/sweep$z-first.log
+      phase_sweep $([ $z = 256 ] && echo $n256 || echo $n512) $z; cat out/check/sweep$z.sum
+      [ "$(cat out/check/sweep$z.rc)" != 0 ] && { fail=1; failed="$failed sweep$z"; }
+    done
+    rt=$(sed -n -E 's/^RUNAWAY test ([^:]+):.*/FullyQualifiedName~\1/p' out/check/budget.out | paste -sd'|' -)
+    rm -f out/check/test.log
+    if [ -n "$rt" ]; then
+      dotnet test -c Release --no-build --filter "$rt" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 \
+        || { fail=1; failed="$failed rerun-tests"; grep -E "^\s+Failed " out/check/test.log | head -5; }
+    fi
+    bash tools/scripts/budget.sh out/check > /dev/null && { failed="$failed runaway-cleared"; break; }
+    [ $round = 2 ] && { fail=1; failed="$failed runaway"; cat out/check/budget.out; }
   done
-  rt=$(sed -n -E 's/^RUNAWAY test ([^:]+):.*/FullyQualifiedName~\1/p' out/check/budget-first.out | paste -sd'|' -)
-  mv out/check/test.log out/check/test-first.log 2> /dev/null
-  if [ -n "$rt" ]; then
-    dotnet test -c Release --no-build --filter "$rt" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || fail=1
-  fi
-  bash tools/scripts/budget.sh out/check || fail=1
 fi
 bad=$(git diff --name-only "$base" | xargs -r git ls-files --eol 2> /dev/null | grep -v -E "w/(lf|-text|none)" | grep -v "binary")
-[ -z "$bad" ] && say "eol: ok" || { say "eol: NOT LF"; echo "$bad"; fail=1; }
+[ -z "$bad" ] && say "eol: ok" || { say "eol: NOT LF"; echo "$bad"; fail=1; failed="$failed eol"; }
 nc=$(git diff "$base" -- '*.cs' '*.shader' '*.hlsl' '*.compute' | grep -c -E "^\+\s*(//|/\*)")
 say "new comment lines: $nc (reason lines only, rule 7)"
 say "total: $((SECONDS - t0)) s"
@@ -219,6 +237,6 @@ if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
     say "cache: full pass recorded for tree $(git rev-parse --short 'HEAD^{tree}')"
   fi
 fi
-mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
-echo "$(date '+%F %T'),$(git branch --show-current),$mode,$gen,$((t0 - t_wait)),$((SECONDS - t0)),$fail" >> "$common/stabby-checks.csv"
+[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || say "result: FAILED ($(echo $failed))"
+row $((t0 - t_wait)) $((SECONDS - t0)) $fail
 exit $fail
