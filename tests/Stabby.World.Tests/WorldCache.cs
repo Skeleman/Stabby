@@ -14,6 +14,7 @@ static class WorldCache
     const long CapBytes = 8L << 30;
     static readonly TimeSpan MaxAge = TimeSpan.FromDays(3);
     static readonly bool Enabled = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE") != "0";
+    static readonly bool ReadOnly = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE") == "read";
     static readonly object[] Externals = [TestWorlds.Biomes, TestWorlds.Materials, TestWorlds.Objects, TestWorlds.Caves];
     static readonly Lazy<(Dictionary<object, int> Map, List<object> List, byte[] Hash)> ExternalIndex = new(IndexExternals);
     static readonly Lazy<string?> Dir = new(FindDir);
@@ -41,33 +42,33 @@ static class WorldCache
 
     public static void Save(string name, object[] parts)
     {
-        if (!Enabled || Dir.Value == null) return;
-        byte[] bytes;
-        try { bytes = Serialize(parts, name); }
-        catch (Exception) { return; }
+        if (!Enabled || ReadOnly || Dir.Value == null) return;
         var path = PathFor(name);
-        Task.Run(() =>
+        var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                File.WriteAllBytes(tmp, bytes);
-                File.Move(tmp, path, true);
-            }
-            catch (Exception) { try { File.Delete(tmp); } catch (Exception) { } }
-            if (Interlocked.Exchange(ref pruned, 1) == 0) Prune();
-        });
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
+                Write(new BinaryWriter(fs), parts, name);
+            File.Move(tmp, path, true);
+        }
+        catch (Exception) { try { File.Delete(tmp); } catch (Exception) { } }
+        if (Interlocked.Exchange(ref pruned, 1) == 0) Task.Run(Prune);
     }
 
     public static byte[] Serialize(object[] parts, string name = "")
     {
         using var ms = new MemoryStream();
-        var w = new BinaryWriter(ms);
+        Write(new BinaryWriter(ms), parts, name);
+        return ms.ToArray();
+    }
+
+    static void Write(BinaryWriter w, object[] parts, string name)
+    {
         w.Write(Magic); w.Write(Format); w.Write(Key.Value); w.Write(name);
         w.Write(ExternalIndex.Value.Hash);
         new Writer(w, ExternalIndex.Value.Map).Ref(parts);
         w.Write(End);
-        return ms.ToArray();
+        w.Flush();
     }
 
     public static object[] Deserialize(byte[] bytes)

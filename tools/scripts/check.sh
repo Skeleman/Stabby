@@ -12,6 +12,7 @@
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
 args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
+[ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
