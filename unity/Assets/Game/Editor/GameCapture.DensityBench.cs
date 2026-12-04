@@ -16,7 +16,7 @@ namespace Stabby.Game.Editor
         static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far" };
         static readonly string[] DensityNightViews = { "settlement", "town" };
         const float DensityNightHour = 23f, DensityStreetEyeM = 2.2f;
-        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb";
+        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,object_instances,instance_draws,instances_visible,instance_upload_max_kb,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
         {
@@ -121,6 +121,7 @@ namespace Stabby.Game.Editor
                 var eg = view.GetExistingSystemManaged<Unity.Rendering.EntitiesGraphicsSystem>();
                 var egs = default(Unity.Rendering.EntitiesGraphicsStats);
                 var egs1 = egs;
+                int instDraws = 0, instVis = 0;
                 bool prof = UnityEngine.Profiling.Profiler.enabled;
                 UnityEngine.Profiling.Profiler.enabled = true;
                 var rt = new RenderTexture(DensityW, DensityH, 24);
@@ -138,6 +139,7 @@ namespace Stabby.Game.Editor
                         if (k >= 3)
                         {
                             if (mode == 0 && eg != null) egs = eg.Stats;
+                            if (mode == 0) { instDraws = ObjectViewSystem.InstanceDraws; instVis = ObjectViewSystem.InstancesVisible; }
                             if (mode == 1 && eg != null) egs1 = eg.Stats;
                         }
                         cam.targetTexture = null;
@@ -190,9 +192,10 @@ namespace Stabby.Game.Editor
                     playable, ready,
                     egs.ChunkTotal.ToString(), (egs.BytesGPUMemoryUsed / mb).ToString("F1", inv), (egs.BytesGPUMemoryUploadedCurr / 1024.0).ToString("F1", inv), (egs.BytesGPUMemoryUploadedMax / 1024.0).ToString("F1", inv),
                     (ObjectViewSystem.Recollects - recollects0).ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
-                    (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString()
+                    (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString(),
+                    ObjectViewSystem.LiveInstances.ToString(), instDraws.ToString(), instVis.ToString(), (ObjectViewSystem.InstanceUploadPeak / 1024.0).ToString("F1", inv)
                 }.Concat(night)));
-                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects - recollects0}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
+                lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, instances {ObjectViewSystem.LiveInstances} ({instVis} visible in {instDraws} draws, upload peak {ObjectViewSystem.InstanceUploadPeak / 1024} KB), chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects - recollects0}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
             }

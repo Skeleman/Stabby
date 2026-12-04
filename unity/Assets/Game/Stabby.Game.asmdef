@@ -18,6 +18,6 @@
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime"
     ],
-    "allowUnsafeCode": false,
+    "allowUnsafeCode": true,
     "autoReferenced": true
 }

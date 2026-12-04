@@ -45,7 +45,7 @@ namespace Stabby.Game
                     do doomed.Add(e); while (tileEntities.TryGetNextValue(out e, ref it));
                 tileEntities.Remove(h.Key);
                 spawned.Remove(h.Key);
-                liveByDef[h.Def] -= doomed.Length - before;
+                liveByDef[h.Def] -= doomed.Length - before + (instances?.Kill(h.Key) ?? 0);
                 liveEntities -= doomed.Length - before;
             }
             hideTiles.Clear();

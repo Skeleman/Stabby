@@ -82,7 +82,7 @@ namespace Stabby.Game
     public partial class ObjectViewSystem : SystemBase
     {
         public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
-        const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
+        internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
         struct MeshSpan
@@ -223,6 +223,11 @@ namespace Stabby.Game
         static int readyFrame = -1;
         public static bool ReadyAround(float3 p, float within) => readyFrame >= UnityEngine.Time.frameCount - 2 && math.distance(readyAt, p) <= within;
         public static int LiveEntities { get; private set; }
+        public static int LiveInstances { get; private set; }
+        public static int InstanceDraws { get; private set; }
+        public static int InstancesVisible { get; private set; }
+        public static long InstanceUploadPeak { get; private set; }
+        ObjectInstances instances;
         public static int PartsHeld { get; private set; }
         public static int ObjectsHeld { get; private set; }
         public static long PartBytes => (long)PartsHeld * sizeof(uint) + (long)ObjectsHeld * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<ObjectSpawn>();
@@ -271,6 +276,8 @@ namespace Stabby.Game
             else meshSet?.Dispose();
             EntityManager.CompleteAllTrackedJobs();
             JobPoll.Teardown(scan);
+            instances?.Dispose();
+            instances = null;
             if (tileNative.IsCreated) tileNative.Dispose();
             if (reachNative.IsCreated) reachNative.Dispose();
             if (doomedKeys.IsCreated) doomedKeys.Dispose();
@@ -709,8 +716,13 @@ namespace Stabby.Game
                 castFoliagePrefab = Prefab(ShadowCastingMode.On, foliageMaterialId, true);
                 flatFoliagePrefab = Prefab(ShadowCastingMode.Off, foliageMaterialId, true);
             }
+            if (ObjectInstances.Supported)
+                instances = new ObjectInstances(meshes, new[] { material, structureMaterial, foliageMaterial }, shadowMesh, foliageMesh, structureMesh, foliageMaterial != null,
+                    defPartsNative, colorNative, leafNative, shadowNative, boundsNative, defLods, slotsNative);
             return true;
         }
+
+        bool Instanced(int def) => instances != null && !lib.IsInteractive(def);
 
         Entity Prefab(ShadowCastingMode shadows, BatchMaterialID mat, bool foliage)
         {
@@ -1015,14 +1027,14 @@ namespace Stabby.Game
             {
                 if (!spawned.Contains(key)) continue;
                 int d = (int)(key >> 40);
-                if ((budget.Spent > 0 && Since(t0) > StreamMs) || !budget.Take(tileEntities.CountValuesForKey(key))) { Pending = 1; why |= 4; break; }
+                if ((budget.Spent > 0 && Since(t0) > StreamMs) || !budget.Take(tileEntities.CountValuesForKey(key) + (instances?.Count(key) ?? 0))) { Pending = 1; why |= 4; break; }
                 int count = doomed.Length;
                 if (tileEntities.TryGetFirstValue(key, out var e, out var it))
                     do doomed.Add(e); while (tileEntities.TryGetNextValue(out e, ref it));
                 count = doomed.Length - count;
                 tileEntities.Remove(key);
                 spawned.Remove(key);
-                liveByDef[d] -= count;
+                liveByDef[d] -= count + (instances?.Kill(key) ?? 0);
             }
             if (doomed.Length > 0) EntityManager.DestroyEntity(doomed.AsArray());
             liveEntities -= doomed.Length;
@@ -1080,6 +1092,7 @@ namespace Stabby.Game
             for (int t = 0; t < pickKeys.Count; t++)
             {
                 var range = pickRanges[t];
+                if (Instanced((int)(pickKeys[t] >> 40))) continue;
                 var objects = chunkObjects[range.z];
                 var parts = chunkParts[range.z];
                 for (int k = 0; k < range.y; k++)
@@ -1101,6 +1114,19 @@ namespace Stabby.Game
                 var objects = chunkObjects[range.z];
                 var parts = chunkParts[range.z];
                 int shown = 0;
+                if (Instanced((int)(key >> 40)))
+                {
+                    for (int k = 0; k < range.y; k++)
+                    {
+                        uint item = parts[range.x + k];
+                        var s = objects[(int)(item >> 8)];
+                        if (Hidden(s.Id)) continue;
+                        instances.Add(key, s, partBase[s.Def] + (int)(item & 255));
+                        liveByDef[s.Def]++;
+                    }
+                    spawned.Add(key);
+                    continue;
+                }
                 for (int k = 0; k < range.y; k++)
                 {
                     uint item = parts[range.x + k];
@@ -1273,6 +1299,14 @@ namespace Stabby.Game
             using (SpawnMarker.Auto()) waiting = Spawn(ref budget, t0);
             LastSpawnMs = Since(tSpawn);
             if (waiting > 0) Pending = 1;
+            if (instances != null)
+            {
+                instances.Update(view);
+                LiveInstances = instances.Live;
+                InstanceDraws = instances.Draws;
+                InstancesVisible = instances.Visible;
+                InstanceUploadPeak = instances.PeakUploadBytes;
+            }
             if (waiting == 0 && GameStatus.TerrainBuilt) settled = true;
             if (Pending == 0) { readyAt = scanAt; readyFrame = UnityEngine.Time.frameCount; }
             PendingWhy = why;
@@ -1295,7 +1329,7 @@ namespace Stabby.Game
             if (!GameStatus.Live.ContainsKey("~objects view")) GameStatus.Live["~objects view"] = Status;
         }
 
-        string Status() => $"objects: {liveEntities} entities in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms";
+        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms";
     }
 
     [BurstCompile]
@@ -1339,7 +1373,7 @@ namespace Stabby.Game
             thinWrite = state.GetComponentTypeHandle<ObjectThin>();
         }
 
-        static bool Same(in DetailView a, in DetailView b)
+        internal static bool Same(in DetailView a, in DetailView b)
         {
             var x = a.Shadows;
             var y = b.Shadows;
@@ -1425,70 +1459,32 @@ namespace Stabby.Game
                 NativeArray<ObjectLeaf> leafOut = default;
                 NativeArray<ObjectImp> impOut = default;
                 NativeArray<ObjectThin> thinOut = default;
-                float q = View.Quality, qc = math.max(q, 0.1f), slack = Detail.Never;
+                float slack = Detail.Never;
                 for (int i = 0; i < chunk.Count; i++)
                 {
                     var o = lods[i];
                     var k = Defs[o.Def];
                     int m = o.Mesh * ObjectViewSystem.Stride;
-                    var rule = k.Rule;
-                    if (!Shadows[o.Mesh]) rule.ShadowCascadePixels = rule.ShadowPixels = Detail.Never;
-                    float impostor = foliage && k.Impostor > 0 && Slots[o.Mesh] >= 0 ? k.Impostor : 0;
-                    float2 thinPx = foliage ? k.Thin : 0;
-                    float size = 2f * o.Radius, dist = math.distance(ltws[i].Value.c3.xyz, View.Camera);
-                    float px = Detail.ScreenSize(size, dist, View.PixelsPerMetre);
                     var prev = states[i].Decision;
-                    var d = Detail.Decide(rule, size, dist, View.PixelsPerMetre, q, View.Shadows, prev);
-                    if (d.Bits != prev.Bits)
+                    var r = ObjectLodEval.Evaluate(View, k, Shadows[o.Mesh], Slots[o.Mesh], foliage, hasThin, o.Radius, ltws[i].Value.c3.xyz, prev);
+                    if (r.Decision.Bits != prev.Bits)
                     {
                         if (!stateOut.IsCreated) stateOut = chunk.GetNativeArray(ref State);
-                        stateOut[i] = new ObjectLodState { Decision = d };
+                        stateOut[i] = new ObjectLodState { Decision = r.Decision };
                     }
-                    var t = rule.Geometry.Scaled(q);
-                    bool on = px >= t.Far;
-                    float pxSlack = Detail.PixelSlack(rule, px, q);
-                    if (chunk.IsComponentEnabled(ref MmiRead, i) != on) chunk.SetComponentEnabled(ref Mmi, i, on);
-                    if (on)
+                    if (chunk.IsComponentEnabled(ref MmiRead, i) != r.On) chunk.SetComponentEnabled(ref Mmi, i, r.On);
+                    if (r.On)
                     {
-                        int tier = math.min(d.Geometry, 2);
-                        var id = Ids[m + (tier == 0 ? 0 : math.min(tier, k.Lods - 1))];
-                        if (impostor > 0)
+                        var id = Ids[m + r.Offset];
+                        if (r.HasImp && imps[i].Value != r.Imp)
                         {
-                            float b = 0;
-                            if (tier == 2)
-                            {
-                                float ip = impostor * View.Impostor / qc;
-                                float y = (1f - Detail.Crossfade(px, ip, 1.5f * ip)) * 16f;
-                                b = math.round(y) / 16f;
-                                var g = Detail.FadeSlack.Start;
-                                g.Add(px, ip, 1.5f * ip);
-                                pxSlack = math.min(pxSlack, g.Pixels(y));
-                            }
-                            if (b >= 1) id = Ids[m + ObjectViewSystem.Lods];
-                            else if (b > 0) id = Ids[m + ObjectViewSystem.Lods + 1];
-                            if (imps[i].Value != b)
-                            {
-                                if (!impOut.IsCreated) impOut = chunk.GetNativeArray(ref Imp);
-                                impOut[i] = new ObjectImp { Value = b };
-                            }
+                            if (!impOut.IsCreated) impOut = chunk.GetNativeArray(ref Imp);
+                            impOut[i] = new ObjectImp { Value = r.Imp };
                         }
-                        if (thinPx.x > 0 && hasThin)
+                        if (r.HasThin && thins[i].Value != r.Thin)
                         {
-                            float th = 0;
-                            if (tier < 2)
-                            {
-                                float top = (tier == 0 ? thinPx.x : thinPx.y) / qc, from = tier == 0 ? t.Near : t.Mid;
-                                float y = (1f - Detail.Crossfade(px, from, top)) * 16f;
-                                th = math.round(y) / 16f;
-                                var g = Detail.FadeSlack.Start;
-                                g.Add(px, from, top);
-                                pxSlack = math.min(pxSlack, g.Pixels(y));
-                            }
-                            if (thins[i].Value != th)
-                            {
-                                if (!thinOut.IsCreated) thinOut = chunk.GetNativeArray(ref Thin);
-                                thinOut[i] = new ObjectThin { Value = th };
-                            }
+                            if (!thinOut.IsCreated) thinOut = chunk.GetNativeArray(ref Thin);
+                            thinOut[i] = new ObjectThin { Value = r.Thin };
                         }
                         if (meshes[i].MeshID.value != id.value)
                         {
@@ -1498,12 +1494,7 @@ namespace Stabby.Game
                             meshOut[i] = mm;
                         }
                         var old = fades[i].Value;
-                        float shadow = o.Radius < View.SmallShadow ? 0f : d.Shadow == Detail.ShadowCascade ? 1f : d.Shadow == Detail.ShadowLow ? 0.75f : 0f;
-                        float fy = Detail.Crossfade(px, t.Far, 1.5f * t.Far) * 16f;
-                        var fs = Detail.FadeSlack.Start;
-                        fs.Add(px, t.Far, 1.5f * t.Far);
-                        pxSlack = math.min(pxSlack, fs.Pixels(fy));
-                        var f = new float4(math.round(fy) / 16f, shadow, old.z, old.w);
+                        var f = new float4(r.Fade, r.Shadow, old.z, old.w);
                         if (math.any(old != f))
                         {
                             if (!fadeOut.IsCreated) fadeOut = chunk.GetNativeArray(ref Fade);
@@ -1511,28 +1502,104 @@ namespace Stabby.Game
                         }
                         if (foliage)
                         {
-                            var a = rule.Animation.Scaled(q);
-                            var g = Detail.FadeSlack.Start;
-                            float sway = 0, flutter = 0;
-                            if (d.Animation <= Detail.AnimSway) { sway = Detail.Crossfade(px, a.Far, 1.5f * a.Far); g.Add(px, a.Far, 1.5f * a.Far); }
-                            if (d.Animation == Detail.AnimFull) { flutter = Detail.Crossfade(px, a.Near, 1.5f * a.Near); g.Add(px, a.Near, 1.5f * a.Near); }
-                            float wy = (sway + flutter) * 16f;
-                            pxSlack = math.min(pxSlack, g.Pixels(wy));
-                            float w = math.round(wy) / 16f;
                             var lv = leaves[i].Value;
-                            if (lv.w != w)
+                            if (lv.w != r.Wind)
                             {
-                                lv.w = w;
+                                lv.w = r.Wind;
                                 if (!leafOut.IsCreated) leafOut = chunk.GetNativeArray(ref Leaf);
                                 leafOut[i] = new ObjectLeaf { Value = lv };
                             }
                         }
                     }
-                    float metres = math.min(Detail.Metres(pxSlack, px, dist), Detail.MapSlack(rule, size, dist, q, View.Shadows));
-                    slack = math.min(slack, Detail.Margin(metres, dist));
+                    slack = math.min(slack, r.Slack);
                 }
                 chunk.SetChunkComponentData(ref Cache, new ObjectLodChunk { Camera = View.Camera, Slack = slack });
             }
+        }
+    }
+
+    public struct ObjectLodOut
+    {
+        public Detail.Decision Decision;
+        public bool On, HasImp, HasThin;
+        public int Offset;
+        public float Imp, Thin, Fade, Shadow, Wind, Slack;
+    }
+
+    public static class ObjectLodEval
+    {
+        public static ObjectLodOut Evaluate(in DetailView view, in ObjectDefLod k, bool cast, int slot, bool foliage, bool hasThin, float radius, float3 pos, Detail.Decision prev)
+        {
+            var r = new ObjectLodOut();
+            var rule = k.Rule;
+            if (!cast) rule.ShadowCascadePixels = rule.ShadowPixels = Detail.Never;
+            float q = view.Quality, qc = math.max(q, 0.1f);
+            float impostor = foliage && k.Impostor > 0 && slot >= 0 ? k.Impostor : 0;
+            float2 thinPx = foliage ? k.Thin : 0;
+            float size = 2f * radius, dist = math.distance(pos, view.Camera);
+            float px = Detail.ScreenSize(size, dist, view.PixelsPerMetre);
+            var d = Detail.Decide(rule, size, dist, view.PixelsPerMetre, q, view.Shadows, prev);
+            r.Decision = d;
+            var t = rule.Geometry.Scaled(q);
+            r.On = px >= t.Far;
+            float pxSlack = Detail.PixelSlack(rule, px, q);
+            if (r.On)
+            {
+                int tier = math.min(d.Geometry, 2);
+                r.Offset = tier == 0 ? 0 : math.min(tier, k.Lods - 1);
+                if (impostor > 0)
+                {
+                    float b = 0;
+                    if (tier == 2)
+                    {
+                        float ip = impostor * view.Impostor / qc;
+                        float y = (1f - Detail.Crossfade(px, ip, 1.5f * ip)) * 16f;
+                        b = math.round(y) / 16f;
+                        var g = Detail.FadeSlack.Start;
+                        g.Add(px, ip, 1.5f * ip);
+                        pxSlack = math.min(pxSlack, g.Pixels(y));
+                    }
+                    if (b >= 1) r.Offset = ObjectViewSystem.Lods;
+                    else if (b > 0) r.Offset = ObjectViewSystem.Lods + 1;
+                    r.HasImp = true;
+                    r.Imp = b;
+                }
+                if (thinPx.x > 0 && hasThin)
+                {
+                    float th = 0;
+                    if (tier < 2)
+                    {
+                        float top = (tier == 0 ? thinPx.x : thinPx.y) / qc, from = tier == 0 ? t.Near : t.Mid;
+                        float y = (1f - Detail.Crossfade(px, from, top)) * 16f;
+                        th = math.round(y) / 16f;
+                        var g = Detail.FadeSlack.Start;
+                        g.Add(px, from, top);
+                        pxSlack = math.min(pxSlack, g.Pixels(y));
+                    }
+                    r.HasThin = true;
+                    r.Thin = th;
+                }
+                r.Shadow = radius < view.SmallShadow ? 0f : d.Shadow == Detail.ShadowCascade ? 1f : d.Shadow == Detail.ShadowLow ? 0.75f : 0f;
+                float fy = Detail.Crossfade(px, t.Far, 1.5f * t.Far) * 16f;
+                var fs = Detail.FadeSlack.Start;
+                fs.Add(px, t.Far, 1.5f * t.Far);
+                pxSlack = math.min(pxSlack, fs.Pixels(fy));
+                r.Fade = math.round(fy) / 16f;
+                if (foliage)
+                {
+                    var a = rule.Animation.Scaled(q);
+                    var g = Detail.FadeSlack.Start;
+                    float sway = 0, flutter = 0;
+                    if (d.Animation <= Detail.AnimSway) { sway = Detail.Crossfade(px, a.Far, 1.5f * a.Far); g.Add(px, a.Far, 1.5f * a.Far); }
+                    if (d.Animation == Detail.AnimFull) { flutter = Detail.Crossfade(px, a.Near, 1.5f * a.Near); g.Add(px, a.Near, 1.5f * a.Near); }
+                    float wy = (sway + flutter) * 16f;
+                    pxSlack = math.min(pxSlack, g.Pixels(wy));
+                    r.Wind = math.round(wy) / 16f;
+                }
+            }
+            float metres = math.min(Detail.Metres(pxSlack, px, dist), Detail.MapSlack(rule, size, dist, q, view.Shadows));
+            r.Slack = Detail.Margin(metres, dist);
+            return r;
         }
     }
 }
