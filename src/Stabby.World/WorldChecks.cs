@@ -1224,6 +1224,21 @@ namespace Stabby.World
             return ix >= 0 && iz >= 0 && ix < n && iz < n ? iz * n + ix : -1;
         }
 
+        public static List<string> Sites(GeneratedWorld w, FeatureEdit[] edits, ObjectInstance[] sites)
+        {
+            var e = new List<string>();
+            var detail = new TerrainDetail(w) { Memoize = true };
+            var field = w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) { Spread = true } : null;
+            CheckSiteGroup(w, detail, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), sites, field, e);
+            return e;
+        }
+
+        static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
+        {
+            if (sites != null) CheckSiteFootprints(w, grid, sites, e);
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
+        }
+
         static void CheckFeatures(GeneratedWorld w, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally)
         {
             bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
@@ -1234,12 +1249,8 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
-            if (field != null) field.Spread = true;
-            if (clock.Start("sites"))
-            {
-                if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-                if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
-            }
+            if (field != null) { field.Spread = true; field.Roads(); }
+            if (clock.Start("sites")) CheckSiteGroup(w, detail, grid, sites, field, e);
             if (clock.Start("roads"))
             {
                 if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) TallyMines(w, field, tally); }
