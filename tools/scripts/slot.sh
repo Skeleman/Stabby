@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-[ $# = 0 ] && { echo "usage: slot.sh <command...>  (runs a heavy command in a check slot)"; exit 2; }
+alone=0; [ "$1" = --alone ] && { alone=1; shift; }
+[ $# = 0 ] && { echo "usage: slot.sh [--alone] <command...>  (runs a heavy command in a check slot; --alone waits until no slot is held)"; exit 2; }
 [ -n "$STABBY_SLOT" ] && exec "$@"
 . "$(dirname "$0")/env.sh"
 say() { echo "$*" >&2; }
-common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; merge=0; mode=adhoc
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; merge=$alone; mode=adhoc; [ $alone = 1 ] && mode=alone
 row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,0,$1,$2,$3,$4" >> "$common/stabby-checks.csv"; }
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { row $((SECONDS - t_wait)) 0 1 lock; exit 1; }

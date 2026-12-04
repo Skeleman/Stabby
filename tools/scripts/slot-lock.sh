@@ -30,13 +30,14 @@ held() {
   [ -z "$ostart" ] && [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$1"; return 1; }
   if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; rm -rf "$1"; return 1; fi
   if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$1"; return 1; fi
-  owners+=" ${otree:-another-tree}"; [ "$omode" = merge ] && mheld+=" $otree"
+  owners+=" ${otree:-another-tree}"
+  case "$omode" in merge) mheld+=" merge check in $otree" ;; alone) mheld+=" alone job in $otree" ;; esac
 }
 mwait="$common/stabby-check.merge-wait"
 rm_mwait() { local wpid=""; read -r wpid _ 2> /dev/null < "$mwait"; [ "$wpid" = $$ ] && rm -f "$mwait"; return 0; }
 waiting_merge() {
-  local wpid="" wtree=""; read -r wpid wtree 2> /dev/null < "$mwait"
-  [ -n "$wpid" ] && [ "$wpid" != $$ ] && kill -0 "$wpid" 2> /dev/null && echo "$wtree"
+  local wpid="" wtree="" wmode=""; read -r wpid wtree wmode 2> /dev/null < "$mwait"
+  [ -n "$wpid" ] && [ "$wpid" != $$ ] && kill -0 "$wpid" 2> /dev/null && echo "$([ "$wmode" = alone ] && echo "alone job" || echo "merge check") waiting in $wtree"
 }
 slots=("$common/stabby-check.lock" "$common/stabby-check.lock2"); minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
 take_slot() {
@@ -45,13 +46,14 @@ take_slot() {
     owners=""; mheld=""; wm=""; [ $merge = 0 ] && wm=$(waiting_merge)
     for s in "${slots[@]}"; do [ -d "$s" ] && held "$s"; done
     if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
-    elif [ -n "$mheld" ]; then why="for the merge check in$mheld, which runs alone"
-    elif [ -n "$wm" ]; then why="for the merge check waiting in $wm"
+    elif [ -n "$mheld" ]; then why="for the$mheld, which runs alone"
+    elif [ $merge = 1 ] && [ -n "$owners" ]; then why="for the checks in${owners} to finish, to run alone"
+    elif [ -n "$wm" ]; then why="for the $wm"
     elif mkdir "${slots[0]}" 2> /dev/null; then lock=${slots[0]}; break
     elif [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the check in${owners}"
     elif mkdir "${slots[1]}" 2> /dev/null; then lock=${slots[1]}; break
     else why="for the checks in${owners}"; fi
-    [ $merge = 1 ] && [ -z "$(waiting_merge)" ] && echo "$$ $ROOT" > "$mwait"
+    [ $merge = 1 ] && [ -z "$(waiting_merge)" ] && echo "$$ $ROOT $mode" > "$mwait"
     [ $told = 0 ] && { say "lock: waiting $why"; told=1; }
     [ $((SECONDS - t_wait)) -ge ${STABBY_SLOT_GIVE_UP:-5400} ] && { say "lock: gave up after $(( (SECONDS - t_wait) / 60 )) min"; rm_mwait; return 1; }
     sleep ${STABBY_SLOT_POLL:-5}

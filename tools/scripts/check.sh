@@ -5,8 +5,8 @@
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two checks run at once from different trees; the second
-# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free. A --merge check runs alone once started (a check beside it
-# costs it 85 to 140-160 s) and a waiting --merge check goes before waiting lane checks.
+# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free. A --merge check waits until no slot is held and runs alone
+# (a check beside it costs it 85 to 140-160 s); while it waits, no new check starts. slot.sh shares these slots.
 # A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
