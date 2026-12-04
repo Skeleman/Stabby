@@ -51,7 +51,8 @@
         "steamFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
         "columnFadePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
         "columnFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
-        "shadowTexels": { "type": "number", "minimum": 0.25, "maximum": 8 }
+        "shadowTexels": { "type": "number", "minimum": 0.25, "maximum": 8 },
+        "farShadePixels": { "type": "number", "minimum": 1, "maximum": 100 }
       }
     },
     "foliage": {
