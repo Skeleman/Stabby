@@ -35,11 +35,13 @@ namespace Stabby.Game
             pendingBytes = 0;
             foreach (var list in new[] { pending, buffers })
                 foreach (var p in list)
-                    pendingBytes += (p.Verts.IsCreated ? p.Verts.Capacity * v : 0) + (p.Tris.IsCreated ? p.Tris.Capacity * 4L : 0) + p.Build.Bytes;
+                    pendingBytes += p.VertCap * v + p.TriCap * 4L + p.BuildBytes;
             packBytes = 0;
             foreach (var s in new[] { water, springs })
                 if (s?.Pack != null && s.Pack.Vertices.IsCreated)
                     packBytes += s.Pack.Vertices.Capacity * 4L + s.Pack.Narrow.Capacity * 2L + s.Pack.Wide.Capacity * 4L;
+            lodHandle.Complete();
+            nodesHandle.Complete();
             long sets = 0;
             if (nodes.IsCreated) sets += nodes.Capacity * (4L + UnsafeUtility.SizeOf<TerrainNode>());
             foreach (var h in new[] { split, drawn, drawNext, fine }) if (h.IsCreated) sets += h.Capacity * 8L;
