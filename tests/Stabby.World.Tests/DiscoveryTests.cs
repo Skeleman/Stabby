@@ -746,7 +746,7 @@ public class DiscoveryTests
     [Fact]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 2, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, ContentLoader.LoadMaterials(Root), null, null, Objects, ContentLoader.LoadCaves(Root));
+        var w = TestWorlds.World(2, 2048);
         Assert.Empty(WorldChecks.Run(w, SitesGroup, null));
     }
 

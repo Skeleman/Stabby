@@ -791,9 +791,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void BouldersLeaveNoFootGapOnSeed1At2048()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 1, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, Materials, null, null, Objects, ContentLoader.LoadCaves(Root));
-        var d = new TerrainDetail(w);
-        var edits = Features.Place(w, d, out _);
+        var (w, d, edits, _) = TestWorlds.Get(1, 2048);
         var e = new List<string>();
         WorldChecks.CheckBoulders(w, d, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), e);
         Assert.Empty(e);

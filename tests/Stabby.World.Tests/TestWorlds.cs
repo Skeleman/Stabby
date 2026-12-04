@@ -31,8 +31,10 @@ static class TestWorlds
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
 
-    public static GeneratedWorld Fresh(ulong seed, int size) =>
-        WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves);
+    public static GeneratedWorld Fresh(ulong seed, int size) => OnPool(() =>
+        WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves));
+
+    static T OnPool<T>(Func<T> f) => Thread.CurrentThread.IsThreadPoolThread ? f() : Task.Run(f).GetAwaiter().GetResult();
 
     public static GeneratedWorld World(ulong seed, int size = 256) =>
         Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value;
@@ -49,7 +51,7 @@ static class TestWorlds
     public static Placed Default => Place(DefaultSeed, DefaultSize);
 
     public static Placed Place(ulong seed, int size = 256) =>
-        Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() =>
+        Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() => OnPool(() =>
         {
             var name = $"placed-{k.Item1}-{k.Item2}";
             if (WorldCache.Load(name) is [GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
@@ -62,7 +64,7 @@ static class TestWorlds
             edits = Features.Place(w, detail, out graphs, out sites, out roads, out var pass);
             WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
             return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects), Seed = k.Item1, Size = k.Item2, pass = pass };
-        })).Value;
+        }))).Value;
 
     static ObjectField PassFor(ulong seed, int size)
     {
