@@ -27,15 +27,12 @@ namespace Stabby.World
             ColumnRegion alone = null;
             Parallel.Invoke(
                 () => fresh[3] = FreshLinkFault(field, edits, span),
+                () => same = new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0),
+                () => solid = field.Fresh().Place(cx0, cz0, true),
+                () => alone = ColumnRegion.Build(field.Fresh(), c0),
                 () => Parallel.For(0, picked.Count, k =>
                 {
                     placed[k] = field.Chunk(picked[k] % across, picked[k] / across);
-                    if (k == 0)
-                    {
-                        same = new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0);
-                        solid = field.Fresh().Place(cx0, cz0, true);
-                        alone = ColumnRegion.Build(field.Fresh(), c0);
-                    }
                     found[k] = ObjectFaults(w, detail, grid, field, bed, segs, bogs, sands, picked[k], placed[k]);
                 }));
             var a0 = placed[0];
