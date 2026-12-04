@@ -10,7 +10,6 @@ public class DiscoveryTests
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
     const ulong VolcanoSeed = 16;
-    static readonly string[] SitesGroup = { "sites" };
     readonly ITestOutputHelper output;
 
     public DiscoveryTests(ITestOutputHelper output) => this.output = output;
@@ -560,7 +559,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(6, 2048);
+        var (_, _, _, field) = TestWorlds.Get(3, 2048);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -747,8 +746,8 @@ public class DiscoveryTests
     [Fact]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
-        var w = TestWorlds.World(2, 2048);
-        Assert.Empty(WorldChecks.Run(w, SitesGroup, null));
+        var p = TestWorlds.Place(2, 2048);
+        Assert.Empty(WorldChecks.Sites(p.W, p.Edits, p.Sites));
     }
 
     [Fact]

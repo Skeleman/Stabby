@@ -14,7 +14,7 @@ public class DuneTests
     public void DesertGrowsDuneFieldsThatPassChecks()
     {
         var c = new WorldConfig { Seed = 11, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
-        var s = WorldGenerator.Generate(c, Biomes, Materials).Sketch;
+        var s = WorldSketch.Generate(c);
         s.Regions.Clear();
         s.Regions.Add(new RegionSketch { Biome = "desert", X = 88, Y = 191, Radius = 20 });
         s.Build(c);

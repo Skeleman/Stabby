@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const int ObjectCheckChunks = 4;
+        public const int ObjectCheckChunks = 4, FreshLinkChunks = 2;
 
         static void CheckObjects(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectField field, List<string> e)
         {
@@ -20,21 +20,60 @@ namespace Stabby.World
             var picked = ObjectChunks(w, edits, bogs, sands, across, span);
             if (picked.Count == 0) return;
             var placed = new ObjectInstance[picked.Count][];
-            Parallel.For(0, picked.Count, k => placed[k] = field.Chunk(picked[k] % across, picked[k] / across));
-            int c0 = picked[0], cx0 = c0 % across, cz0 = c0 / across;
-            var a0 = placed[0];
-            var fresh = new string[3];
-            Parallel.Invoke(
-                () => { if (!SameObjects(a0, new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0))) fresh[0] = $"objects in chunk {cx0},{cz0} differ between runs"; },
-                () => { if (!SolidIdsMatch(a0, field.Fresh().Place(cx0, cz0, true))) fresh[1] = $"object ids in chunk {cx0},{cz0} change when only solid objects are placed"; },
-                () => { string fault = RegionFault(field, field.Fresh(), a0, c0); if (fault != null) fresh[2] = $"collision region {cx0},{cz0} {fault}"; });
-            foreach (var f in fresh) if (f != null) { e.Add(f); return; }
             var found = new List<KeyValuePair<int, string>>[picked.Count];
-            Parallel.For(0, picked.Count, k => found[k] = ObjectFaults(w, detail, grid, field, bed, segs, bogs, sands, picked[k], placed[k]));
+            int c0 = picked[0], cx0 = c0 % across, cz0 = c0 / across;
+            var fresh = new string[4];
+            ObjectInstance[] same = null, solid = null;
+            ColumnRegion alone = null;
+            Parallel.Invoke(
+                () => fresh[3] = FreshLinkFault(field, edits, span),
+                () => Parallel.For(0, picked.Count, k =>
+                {
+                    placed[k] = field.Chunk(picked[k] % across, picked[k] / across);
+                    if (k == 0)
+                    {
+                        same = new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0);
+                        solid = field.Fresh().Place(cx0, cz0, true);
+                        alone = ColumnRegion.Build(field.Fresh(), c0);
+                    }
+                    found[k] = ObjectFaults(w, detail, grid, field, bed, segs, bogs, sands, picked[k], placed[k]);
+                }));
+            var a0 = placed[0];
+            if (!SameObjects(a0, same)) fresh[0] = $"objects in chunk {cx0},{cz0} differ between runs";
+            if (!SolidIdsMatch(a0, solid)) fresh[1] = $"object ids in chunk {cx0},{cz0} change when only solid objects are placed";
+            string fault = RegionFault(field, alone, a0, c0);
+            if (fault != null) fresh[2] = $"collision region {cx0},{cz0} {fault}";
+            foreach (var f in fresh) if (f != null) { e.Add(f); return; }
             var seen = new HashSet<int>();
             foreach (var list in found)
                 foreach (var f in list)
                     if (f.Key < 0 || seen.Add(f.Key)) e.Add(f.Value);
+        }
+
+        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span)
+        {
+            int across = field.ChunksAcross;
+            var fresh = field.Fresh();
+            var chunks = new List<int>();
+            foreach (var f in edits)
+            {
+                if (!f.Link) continue;
+                int cx = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinX + f.MaxX) / span))), cz = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinZ + f.MaxZ) / span)));
+                if (chunks.Contains(cz * across + cx)) continue;
+                chunks.Add(cz * across + cx);
+                if (chunks.Count >= FreshLinkChunks) break;
+            }
+            var kept = new ObjectInstance[chunks.Count][];
+            var rebuilt = new ObjectInstance[chunks.Count][];
+            Parallel.For(0, chunks.Count, k =>
+            {
+                int c = chunks[k];
+                kept[k] = field.Chunk(c % across, c / across);
+                rebuilt[k] = fresh.Place(c % across, c / across);
+            });
+            for (int k = 0; k < chunks.Count; k++)
+                if (!SameObjects(kept[k], rebuilt[k])) return $"rebuilt object field differs in dungeon link chunk {chunks[k] % across},{chunks[k] / across}";
+            return null;
         }
 
         static List<KeyValuePair<int, string>> ObjectFaults(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectField field, List<int>[] bed, List<float[]> segs, float[] bogs, float[] sands, int c, ObjectInstance[] a)
@@ -576,13 +615,12 @@ namespace Stabby.World
             return null;
         }
 
-        static string RegionFault(ObjectField full, ObjectField fresh, ObjectInstance[] placed, int c)
+        static string RegionFault(ObjectField full, ColumnRegion got, ObjectInstance[] placed, int c)
         {
             var columns = new List<ObjectColumn>();
             var owners = new List<ulong>();
             ColumnRegion.Collect(full, placed, columns, owners);
             var want = ColumnRegion.Of(c, columns, owners);
-            var got = ColumnRegion.Build(fresh, c);
             if (!want.Grid.Equals(got.Grid)) return "has a different grid when built alone";
             if (want.Count != got.Count) return $"holds {got.Count} columns, its placements give {want.Count}";
             for (int k = 0; k < want.Count; k++)
