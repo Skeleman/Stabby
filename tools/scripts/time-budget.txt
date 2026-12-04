@@ -1,5 +1,5 @@
 test WorldTests.TwentySeedsPassEveryCheck 90 generates and checks twenty 256 worlds; Category=Sweep, skipped while sweeps run
-test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 50 builds and checks one world at game scale
+test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 50 checks the cached seed 3 world at game scale and its placed features
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 25 places features over a 4K-cell fine grid
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 50 places every bank object along all rivers of a world
 test DiscoveryTests.RuinsAppearOnSteadyGround 45 runs discovery placement on full worlds
@@ -13,7 +13,7 @@ test ObjectTests.ObjectsStayInTheirBiomes 40 checks every placed object against 
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and places TestWorlds.Default once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 15 generates and places the default world fresh and compares it byte for byte with the cached copy
-test CaveTests.HallsBuildAtFullSize 30 builds and meshes full-size cave halls
+test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 94 at 2048, the world the spring test already builds
 test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 40 places and checks cave lights on four worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 10 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
@@ -26,7 +26,7 @@ test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds,
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
 test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 5 rebuilds the default world's object field and places up to two link chunks in both fields; the class fixture builds the world
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 25 places boulders over a world and splits large ones into solid edits
-test ObjectTests.BouldersLeaveNoFootGapOnSeed1At2048 35 builds and places seed 1 at 2048 and checks every boulder foot
+test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
 test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 25 places a world fresh and from the cache

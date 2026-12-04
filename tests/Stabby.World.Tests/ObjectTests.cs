@@ -787,9 +787,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void BouldersLeaveNoFootGapOnSeed1At2048()
+    public void BouldersLeaveNoFootGapAt2048()
     {
-        var (w, d, edits, _) = TestWorlds.Get(1, 2048);
+        var (w, d, edits, _) = TestWorlds.Get(3, 2048);
         var e = new List<string>();
         WorldChecks.CheckBoulders(w, d, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), e);
         Assert.Empty(e);

@@ -30,9 +30,9 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var w = Gen(3, 512);
-        Assert.Empty(WorldChecks.Run(w));
-        var edits = Features.Place(w, new TerrainDetail(w));
+        var p = TestWorlds.Place(3, 512);
+        Assert.Empty(WorldChecks.Run(p.W));
+        var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);

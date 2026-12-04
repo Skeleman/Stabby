@@ -15,7 +15,12 @@ static class TestWorlds
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
     public const ulong DefaultSeed = 14;
     public const int DefaultSize = 256;
-    static readonly (ulong, int)[] Heavy = [(94, 2048), (3, 2048), (2, 2048), (6, 2048), (2, 1024), (1, 1024), (5, 512), (16, 256), (12, 256), (14, 256), (1, 256), (2, 256), (3, 256), (4, 256), (5, 256), (6, 256)];
+    static readonly (ulong, int)[] Heavy = [(94, 2048), (3, 2048), (2, 2048), (2, 1024), (1, 1024), .. Seeds(1, 16, 512), .. Seeds(1, 20, 256)];
+
+    static IEnumerable<(ulong, int)> Seeds(ulong first, ulong last, int size)
+    {
+        for (var s = first; s <= last; s++) yield return (s, size);
+    }
 
     [System.Runtime.CompilerServices.ModuleInitializer]
     internal static void Prefetch()
@@ -47,12 +52,13 @@ static class TestWorlds
     public static GeneratedWorld World(ulong seed, int size = 256) =>
         Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value;
 
-    static GeneratedWorld Cached(ulong seed, int size)
+    static GeneratedWorld Cached(ulong seed, int size, bool save = true)
     {
         var name = $"world-{seed}-{size}";
         if (WorldCache.Load(name) is [GeneratedWorld hit]) return hit;
+        if (WorldCache.Load($"placed-{seed}-{size}") is [GeneratedWorld placed, ..]) return placed;
         var w = Fresh(seed, size);
-        WorldCache.Save(name, [w]);
+        if (save) WorldCache.Save(name, [w]);
         return w;
     }
 
@@ -67,7 +73,7 @@ static class TestWorlds
                 Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
                 return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 };
             }
-            w = World(k.Item1, k.Item2);
+            w = Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => Cached(j.Item1, j.Item2, false))).Value;
             detail = new TerrainDetail(w);
             edits = Features.Place(w, detail, out graphs, out sites, out roads, out var pass);
             WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
