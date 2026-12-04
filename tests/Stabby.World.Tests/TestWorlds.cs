@@ -57,13 +57,13 @@ static class TestWorlds
             if (WorldCache.Load(name) is [GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
             {
                 Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
-                return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects), Seed = k.Item1, Size = k.Item2 };
+                return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 };
             }
             w = World(k.Item1, k.Item2);
             detail = new TerrainDetail(w);
             edits = Features.Place(w, detail, out graphs, out sites, out roads, out var pass);
             WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
-            return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects), Seed = k.Item1, Size = k.Item2, pass = pass };
+            return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass };
         }))).Value;
 
     static ObjectField PassFor(ulong seed, int size)

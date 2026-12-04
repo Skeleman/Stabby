@@ -212,9 +212,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void PlaceIntoMatchesCachedAndFreshPlacement()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var cached = new ObjectField(w, detail, edits, Objects);
-        var fresh = new ObjectField(w, detail, edits, Objects);
+        var d = TestWorlds.Default;
+        ObjectField cached = d.Field.Fresh(d.Edits, d.Field.Discoveries()), fresh = d.Field.Fresh(d.Edits, d.Field.Discoveries());
         int n = fresh.ChunksAcross;
         var spots = new[] { (0, 0), (n / 2, n / 2), (n / 3, 2 * n / 3), (n - 1, n - 1), (n / 2, n / 2) };
         var expects = new ObjectInstance[spots.Length][];
@@ -252,17 +251,18 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var after = new List<ObjectInstance>();
         cached.PlaceInto(tx, tz, after, 0, eyeX, eyeZ, fine);
         Assert.Equal(before, after);
-        for (int k = 0; k < spots.Length; k++) Assert.Equal(expects[k], cached.Chunk(spots[k].Item1, spots[k].Item2));
+        var again = new ObjectInstance[spots.Length][];
+        System.Threading.Tasks.Parallel.For(0, spots.Length, k => again[k] = cached.Chunk(spots[k].Item1, spots[k].Item2));
+        for (int k = 0; k < spots.Length; k++) Assert.Equal(expects[k], again[k]);
     }
 
     [Fact]
     public void ConcurrentChunksComputeOnceAndAgree()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var serial = new ObjectField(w, detail, edits, Objects);
+        var serial = TestWorlds.Default.Field;
         int n = serial.ChunksAcross, c = Enumerable.Range(0, n * n).First(i => serial.Chunk(i % n, i / n).Length > 0);
         var expect = serial.Chunk(c % n, c / n);
-        var hammered = new ObjectField(w, detail, edits, Objects);
+        var hammered = serial.Fresh(TestWorlds.Default.Edits, serial.Discoveries());
         const int threads = 8;
         var results = new ObjectInstance[threads][];
         using var start = new Barrier(threads);
@@ -277,11 +277,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ConcurrentSitesComputeOnceAndAgree()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var serial = new ObjectField(w, detail, edits, Objects);
+        var serial = TestWorlds.Default.Field;
         int n = serial.ChunksAcross, c = Enumerable.Range(0, n * n).First(i => serial.Sites(i % n, i / n).Length > 0);
         var expect = serial.Sites(c % n, c / n);
-        var hammered = new ObjectField(w, detail, edits, Objects);
+        var hammered = serial.Fresh(TestWorlds.Default.Edits, serial.Discoveries());
         const int threads = 8;
         var results = new ObjectInstance[threads][];
         using var start = new Barrier(threads);

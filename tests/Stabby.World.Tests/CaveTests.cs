@@ -29,12 +29,12 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public TerrainDetail Detail = null!;
         public FeatureEdit[] Edits = null!;
         public CaveGraph[] Graphs = null!;
-        ObjectField? placed;
-        public ObjectField Field => LazyInitializer.EnsureInitialized(ref placed, () => new ObjectField(W, Detail, Edits, W.Objects));
+        public ObjectField? Shared;
+        public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
     static readonly ConcurrentDictionary<ulong, Lazy<Sample>> Cache = new();
-    static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 9, seed => Built((ulong)seed)); return true; });
+    static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 17, seed => Built((ulong)seed)); return true; });
 
     static readonly Lazy<Sample> Gem = new(() =>
     {
@@ -73,11 +73,15 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static Sample At(ulong seed)
     {
-        if (seed <= 8) _ = Warm.Value;
+        if (seed <= 16) _ = Warm.Value;
         return Built(seed);
     }
 
-    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() => Make(k, Caves))).Value;
+    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() =>
+    {
+        var p = TestWorlds.Place(k, 512);
+        return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
+    })).Value;
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {

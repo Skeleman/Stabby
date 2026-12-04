@@ -34,11 +34,12 @@ public class DiscoveryTests
     {
         int seen = 0;
         var kinds = new HashSet<int>();
+        var recomputed = new ObjectInstance[5][];
+        Parallel.For(1, 5, s => { var p = TestWorlds.Place((ulong)s); recomputed[s] = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Discoveries(); });
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var p = TestWorlds.Place(seed);
-            var shared = p.Sites;
-            var fresh = p.Field.Discoveries();
+            var shared = TestWorlds.Place(seed).Sites;
+            var fresh = recomputed[seed];
             Assert.NotNull(shared);
             Assert.Equal(fresh.Length, shared.Length);
             for (int i = 0; i < fresh.Length; i++)
