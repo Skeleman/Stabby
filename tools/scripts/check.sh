@@ -5,10 +5,12 @@
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two checks run at once from different trees; the second
-# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free.
+# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free. A --merge check waits until no slot is held and runs alone
+# (a check beside it costs it 85 to 140-160 s); while it waits, no new check starts. slot.sh shares these slots.
 # A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
+[ -n "$STABBY_SLOT" ] && { echo "check.sh takes its own slot; run it outside slot.sh"; exit 2; }
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
 args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
@@ -16,59 +18,12 @@ merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
-t_wait=$SECONDS; told=0; failed=""
+t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# }" >> "$common/stabby-checks.csv"; }
-procs() {
-  STABBY_ROOT="$(cygpath -w "$2")" STABBY_ARG="$3" powershell -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null | tr -d '\r'
-}
-ps_ours='function Ours($p, $re) { $p -and $p.Name -match $re -and $p.CommandLine -and $p.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\") }
-$re = "^(Stabby\.Cli|testhost|dotnet|Unity)\.exe$"'
-ps_reap="$ps_ours"'
-foreach ($l in Get-Content $env:STABBY_ARG) { $id, $name = $l -split " "
-  $p = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $id)
-  if ((Ours $p $re) -and $p.Name -eq $name) { Stop-Process -Id $id -Force; $name + " " + $id } }'
-ps_record="$ps_ours"'
-$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine; $todo = @([int]$env:STABBY_ARG); $seen = @{}
-while ($todo.Count) { $next = @(); foreach ($p in $all) { if ($todo -contains $p.ParentProcessId -and -not $seen[$p.ProcessId]) {
-  $seen[$p.ProcessId] = 1; $next += $p.ProcessId; if (Ours $p $re) { [string]$p.ProcessId + " " + $p.Name } } }; $todo = $next }'
-reap() {
-  [ -s "$1/pids" ] || return 0
-  local gone; gone=$(procs "$ps_reap" "$2" "$(cygpath -w "$1/pids")" | paste -sd, - | sed 's/,/, /g')
-  [ -n "$gone" ] && say "lock: stopped orphans of the dead check in $2: $gone"
-  return 0
-}
-record() {
-  local me sl=""; me=$(cat /proc/$$/winpid); trap 'kill $sl 2> /dev/null; exit 0' TERM
-  while [ -d "$lock" ] && kill -0 $$ 2> /dev/null; do
-    procs "$ps_record" "$ROOT" "$me" | cat - "$lock/pids" 2> /dev/null | grep . | sort -u > "$lock/pids.new" && mv "$lock/pids.new" "$lock/pids" 2> /dev/null
-    sleep 15 & sl=$!; wait $sl
-  done
-}
-free_gb() { awk '/^MemFree/ { f = int($2 / 1048576) } END { print f + 0 }' /proc/meminfo; }
-held() {
-  local opid="" ostart="" otree=""; read -r opid ostart otree < "$1/owner" 2> /dev/null
-  [ -z "$ostart" ] && [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { rm -rf "$1"; return 1; }
-  if [ -n "$ostart" ] && ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; rm -rf "$1"; return 1; fi
-  if [ -n "$ostart" ] && [ $(( $(date +%s) - ostart )) -gt 7200 ]; then rm -rf "$1"; return 1; fi
-  owners+=" ${otree:-another-tree}"
-}
-slots=("$common/stabby-check.lock" "$common/stabby-check.lock2"); minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
-while :; do
-  owners=""
-  for s in "${slots[@]}"; do [ -d "$s" ] && held "$s"; done
-  if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
-  elif mkdir "${slots[0]}" 2> /dev/null; then lock=${slots[0]}; break
-  elif [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the check in${owners}"
-  elif mkdir "${slots[1]}" 2> /dev/null; then lock=${slots[1]}; break
-  else why="for the checks in${owners}"; fi
-  [ $told = 0 ] && { say "lock: waiting $why"; told=1; }
-  [ $((SECONDS - t_wait)) -ge 5400 ] && { say "lock: gave up after 90 min"; failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
-  sleep 5
-done
-echo "$$ $(date +%s) $ROOT" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
+. "$(dirname "$0")/slot-lock.sh"
+take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
 trap 'kill $recorder 2> /dev/null; rm -rf "$lock" out/check/busy' EXIT; trap 'exit 130' INT TERM
-[ $told = 1 ] && say "lock: waited $((SECONDS - t_wait)) s"
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)
 changed=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)

@@ -17,10 +17,14 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    again only after merging main or a review change: build, filtered
    tests, sweeps, Unity compile, LF, comment count. Phases run in parallel
    and the ones your diff cannot affect are skipped; two checks from different
-   trees run at once, the second only with 12 GB RAM free (others wait on a lock, and every run is logged with its wait
+   trees run at once, the second only with 12 GB RAM free and never beside a --merge check (others wait on a lock, a
+   waiting --merge check first, and every run is logged with its wait
    in stabby-checks.csv beside the git dir). WIP commits need no check. Optionally,
    before hand-back, `check.sh "" --full` on the merged-up branch records the tree,
    so merge.sh skips its rerun. It finds the user-profile .NET SDK itself (or set DOTNET_HOME).
+   Run ad-hoc heavy commands (dotnet test beyond the tests you touch, CLI sweeps, batch Unity
+   runs and captures) through `bash tools/scripts/slot.sh <cmd...>` so they take a check slot.
+   GPU timing and density benches run under `slot.sh --alone`, which waits until nothing else holds a slot.
 4. Shots: capture once on final code (the project runs D3D11 only; d3d12
    fence timeouts crashed captures), view each at <= 1280 px, once. Kill a hung or
    crashed capture editor by its PID.

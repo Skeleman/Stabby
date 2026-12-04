@@ -567,16 +567,22 @@ namespace Stabby.World
                 for (int x = 1; x < n - 1; x += SeamStride)
                     if (!w.Sea[y * n + x]) spots.Add((x * cm, y * cm));
             foreach (var p in pieces) spots.Add((0.5f * (p.Ax + p.Bx), 0.5f * (p.Az + p.Bz)));
-            foreach (var (sx, sz) in spots)
+            var jumps = new string[spots.Count];
+            Parallel.For(0, spots.Count, k => jumps[k] = SeamFault(spots[k].Item1, spots[k].Item2));
+            foreach (var fault in jumps) if (fault != null) { e.Add(fault); return; }
+            string SeamFault(float sx, float sz)
+            {
                 for (int half = 0; half < 2; half++)
                 {
                     float bx = (float)Math.Floor(sx / cm) * cm + half * 0.5f * cm, bz = (float)Math.Floor(sz / cm) * cm + half * 0.5f * cm;
                     float jx = Jump(d, bx, sz, 1, 0), jz = Jump(d, sx, bz, 0, 1);
                     if (jx > SeamTolerance && InFall(w, bx, sz)) jx = 0;
                     if (jz > SeamTolerance && InFall(w, sx, bz)) jz = 0;
-                    if (jx > SeamTolerance) { e.Add($"near field jumps {jx:F2} m across x = {bx:F1} at z = {sz:F0}"); return; }
-                    if (jz > SeamTolerance) { e.Add($"near field jumps {jz:F2} m across z = {bz:F1} at x = {sx:F0}"); return; }
+                    if (jx > SeamTolerance) return $"near field jumps {jx:F2} m across x = {bx:F1} at z = {sz:F0}";
+                    if (jz > SeamTolerance) return $"near field jumps {jz:F2} m across z = {bz:F1} at x = {sx:F0}";
                 }
+                return null;
+            }
 
             int top = 0;
             for (int i = 1; i < w.Height.Length; i++) if (w.Height[i] > w.Height[top]) top = i;
@@ -584,7 +590,10 @@ namespace Stabby.World
             if (pieces.Count > 0) areas.Add((pieces[pieces.Count / 2].Ax, pieces[pieces.Count / 2].Az));
             var ground = new DetailGround { Detail = d };
             var none = new EditArray { Items = Array.Empty<FeatureEdit>() };
-            foreach (var (ax, az) in areas)
+            var heights = new string[areas.Count];
+            Parallel.For(0, areas.Count, k => heights[k] = HeightFault(areas[k].Item1, areas[k].Item2));
+            foreach (var fault in heights) if (fault != null) { e.Add(fault); return; }
+            string HeightFault(float ax, float az)
             {
                 var c = new NetsChunk { X0 = (int)Math.Floor(ax / NearStepM) - NearCells / 2, Z0 = (int)Math.Floor(az / NearStepM) - NearCells / 2, Cells = NearCells, StepM = NearStepM };
                 var f = new NetsBuffers();
@@ -597,8 +606,9 @@ namespace Stabby.World
                     float h = d.Sample(x, z), s = NearStepM;
                     float he = d.Sample(x + s, z), hw = d.Sample(x - s, z), hn = d.Sample(x, z + s), hs = d.Sample(x, z - s);
                     float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s);
-                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) { e.Add($"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}"); return; }
+                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
                 }
+                return null;
             }
 
             for (int p = 0; p < pieces.Count; p++)
@@ -1636,24 +1646,36 @@ namespace Stabby.World
             }
             var ground = new DetailGround { Detail = detail };
             int probes = 0, settled = 0;
-            foreach (var g in caves)
+            var tiles = new Dictionary<int, List<FeatureEdit>>();
+            foreach (var g in caves) tiles[g.Tile] = new List<FeatureEdit>();
+            foreach (var q in edits) if (tiles.TryGetValue(Features.TileOf(q, cm), out var list)) list.Add(q);
+            var faults = new List<string>[caves.Length];
+            var counts = new int[caves.Length * 2];
+            Parallel.For(0, caves.Length, k => faults[k] = CaveFaults(caves[k], out counts[2 * k], out counts[2 * k + 1]));
+            for (int k = 0; k < caves.Length; k++)
             {
-                var near = new List<FeatureEdit>();
-                foreach (var q in edits) if (Features.TileOf(q, cm) == g.Tile) near.Add(q);
-                var items = near.ToArray();
+                if (faults[k].Count > 0) { e.AddRange(faults[k]); return; }
+                probes += counts[2 * k];
+                settled += counts[2 * k + 1];
+            }
+            List<string> CaveFaults(CaveGraph g, out int tried, out int held)
+            {
+                tried = held = 0;
+                var found = new List<string>();
+                var items = tiles[g.Tile].ToArray();
                 foreach (var q in items)
                 {
                     if (q.Shape != FeatureEdit.Bridge) continue;
                     string fault = Underground.BridgeFault(detail, items, q);
-                    if (fault != null) { e.Add(fault); return; }
+                    if (fault != null) { found.Add(fault); return found; }
                 }
                 string tight = null;
                 var dry = Array.FindAll(items, q => !CaveBrooks.Channel(q));
                 foreach (var edge in g.Edges) if ((tight = Underground.Cramped(detail, dry, g, edge)) != null) break;
-                if (tight != null) e.Add(tight);
+                if (tight != null) found.Add(tight);
                 string why = Underground.Unreached(detail, dry, g);
-                if (why != null) e.Add(why);
-                if (tight != null || why != null) return;
+                if (why != null) found.Add(why);
+                if (found.Count > 0) return found;
                 var rock = new List<FeatureEdit>();
                 foreach (var q in items) if (q.Shape != FeatureEdit.Speleothem) rock.Add(q);
                 var bare = rock.ToArray();
@@ -1662,9 +1684,10 @@ namespace Stabby.World
                 {
                     if (q.Shape != FeatureEdit.Speleothem) continue;
                     string fault = Underground.DripFault(ground, field, LatticeStepM, q, bare, 0, bare.Length, Underground.PassM);
-                    if (fault != null) { e.Add(fault); return; }
+                    if (fault != null) { found.Add(fault); return found; }
                 }
-                Underground.SettledFloor(detail, Array.FindAll(bare, q => !CaveBrooks.Channel(q)), ref probes, ref settled);
+                Underground.SettledFloor(detail, Array.FindAll(bare, q => !CaveBrooks.Channel(q)), ref tried, ref held);
+                return found;
             }
             if (probes > 0 && settled < Underground.SettledShare * probes) e.Add($"cave floors are not settled: {settled} of {probes} side probes sit within {Underground.SettledM:F1} m of the passage centre");
             var pools = CheckCaveObjects(w, detail, edits, e);
