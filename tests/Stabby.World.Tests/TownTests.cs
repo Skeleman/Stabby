@@ -24,10 +24,10 @@ public class TownTests
     }
 
     [Fact]
-    public void EachTownRaisesOneLandmarkOnHighCivicGround()
+    public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
         var (w, detail, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, plans = 0;
+        int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
         foreach (var p in field.TownPlans())
         {
             int i = p.Members.FindIndex(m => m.Def == mark);
@@ -38,9 +38,13 @@ public class TownTests
             float cm = w.Config.CellMeters, g = ObjectField.GroundAt(detail, cm, p.Members[i].X, p.Members[i].Z);
             int below = p.Members.Count(m => m.Def != mark && ObjectField.GroundAt(detail, cm, m.X, m.Z) < g);
             if (2 * below >= p.Members.Count - 1) high++;
+            float lx = p.Members[i].X - p.X, lz = p.Members[i].Z - p.Z;
+            int farther = p.Members.Count(m => m.Def != mark && (m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z) > lx * lx + lz * lz);
+            if (2 * farther >= p.Members.Count - 1) central++;
             plans++;
         }
         Assert.True(2 * high >= plans, $"{high} of {plans} landmarks stand above most of their town");
+        Assert.True(4 * central >= 3 * plans, $"{central} of {plans} landmarks stand nearer the centre than most of their town");
     }
 
     [Fact]
