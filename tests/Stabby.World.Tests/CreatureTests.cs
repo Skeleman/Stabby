@@ -282,6 +282,9 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [InlineData("fox")]
     [InlineData("ibex")]
     [InlineData("gazelle")]
+    [InlineData("trundler")]
+    [InlineData("highneck")]
+    [InlineData("jackalope")]
     public void DrivesRiseSateAndChooseByPriority(string id)
     {
         var drives = Lib.Body(id)!.Drives;
@@ -332,7 +335,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
     }
 
-    static readonly string[] SharedPartSpecies = { "wolf", "fox", "ibex", "gazelle" };
+    static readonly string[] SharedPartSpecies = { "wolf", "fox", "ibex", "gazelle", "trundler", "highneck", "jackalope" };
 
     [Fact]
     public void SharedPartSpeciesBuildAndVaryInsideTheirRanges()
