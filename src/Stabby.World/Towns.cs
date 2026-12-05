@@ -124,7 +124,7 @@ namespace Stabby.World
             }
         }
 
-        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f;
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.6f, PadProbeM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
 
@@ -177,9 +177,34 @@ namespace Stabby.World
                         float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
                         if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
                     }
-                    if (plot.T >= PadWallM) Features.Pad(w, detail, plot, PadCapM, others, pads);
+                    if (plot.T < PadWallM) continue;
+                    int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
+                    if (work > 0) plot.F = work | TownStyle(p) << 8;
+                    Features.Pad(w, detail, plot, PadCapM, others, pads);
                 }
             return pads.ToArray();
+        }
+
+        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground)
+        {
+            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len, top = plot.Ay;
+            int mask = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                float cut = 0, fill = 0;
+                for (int k = 0; k < 5; k++)
+                {
+                    float s = k / 4f * 2f - 1f;
+                    float a = side < 2 ? s * half : (side == 2 ? -half - PadProbeM : half + PadProbeM), b = side < 2 ? (side == 0 ? -plot.W - PadProbeM : plot.W + PadProbeM) : s * plot.W;
+                    float g = ground(cx + ux * a - uz * b, cz + uz * a + ux * b);
+                    cut = Math.Max(cut, g - top);
+                    fill = Math.Max(fill, top - g);
+                }
+                if (cut > PadWorkM) mask |= 1 << side;
+                if (fill > PadWorkM) mask |= 16 << side;
+            }
+            return mask;
         }
 
         List<LandmarkSketch> LandmarkTowns()

@@ -462,6 +462,11 @@
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
+      "id": "pad-work", "name": "Pad retaining wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "parts": [ { "id": "work", "shape": "pad-work" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 3 }
+    },
+    {
       "id": "fallen-tree", "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "fallen-tree" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "spacingM": 800, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002 }

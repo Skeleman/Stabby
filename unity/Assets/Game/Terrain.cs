@@ -592,6 +592,7 @@ namespace Stabby.Game
                     float cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
+                    else if (e.Shape == FeatureEdit.Pad) { stone = e.PadScar(p.x, p.z, cover); boulderBase = p.y; }
                     return cover;
                 }
             }
