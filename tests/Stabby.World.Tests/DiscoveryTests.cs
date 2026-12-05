@@ -732,6 +732,25 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void PoolShoresWanderAndHoldTheirWater()
+    {
+        var p = TestWorlds.Default;
+        var spreads = new List<float>();
+        foreach (var q in p.Field.LiquidPools())
+        {
+            Assert.True(q.Level <= q.Rim, $"pool at {q.X:F0},{q.Z:F0} stands above its rim");
+            Assert.False(q.Leaks, $"pool at {q.X:F0},{q.Z:F0} leaks");
+            if (q.Kind == ObjectField.CenotePool) continue;
+            float v = WorldChecks.ShoreSpread(q, out float mean);
+            if (mean >= WorldChecks.ShoreMinRadiusM) spreads.Add(v);
+        }
+        spreads.Sort();
+        output.WriteLine($"{spreads.Count} pools, shore spread {spreads[0]:F2} to {spreads[^1]:F2}, median {spreads[spreads.Count / 2]:F2}");
+        Assert.True(spreads.Count >= WorldChecks.ShoreMinPools, "too few pools in the default world");
+        Assert.True(spreads[spreads.Count / 2] >= WorldChecks.ShoreSpreadMin, "pool shores are near circles");
+    }
+
+    [Fact]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
         var p = TestWorlds.Place(2, 2048);

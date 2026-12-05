@@ -72,7 +72,26 @@ namespace Stabby.World
 
         public const float BoulderFoot = 2f;
 
-        float Spread => Shape == Spring && T < 0f ? W - 2f * H * T : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : W;
+        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : W;
+
+        float SpringSpan => T < 0f ? W - 2f * H * T : W;
+
+
+        bool Lobed => Ax == Bx && Az == Bz;
+
+        public const float OutlineLobe = 0.5f, OutlineLong = 0.09f, OutlineFine = 0.14f, OutlineMin = 0.74f, OutlineMax = 1.26f;
+
+        float Outline(float dx, float dz)
+        {
+            float d2 = dx * dx + dz * dz;
+            if (d2 < 1e-6f) return 1f;
+            float inv = 1f / (float)Math.Sqrt(d2), ux = dx * inv, uz = dz * inv;
+            uint seed = Seed ^ 0x51ED270Bu;
+            float ax = Unit(Hash(seed, 1, 5, 9)) - 0.5f, az = Unit(Hash(seed, 2, 5, 9)) - 0.5f, al = ax * ax + az * az, along = ux * ax + uz * az;
+            float k = 1f + OutlineLobe * (Value(seed, 0.5f + 0.9f * ux, 0f, 0.5f + 0.9f * uz) - 0.5f) + OutlineFine * (Value(seed, 0.5f + 2.6f * ux, 3f, 0.5f + 2.6f * uz) - 0.5f);
+            if (al > 1e-4f) k += OutlineLong * (2f * along * along / al - 1f);
+            return Math.Max(OutlineMin, Math.Min(OutlineMax, k));
+        }
 
         public float MinX => Math.Min(Ax, Bx) - R - Spread;
         public float MaxX => Math.Max(Ax, Bx) + R + Spread;
@@ -553,6 +572,7 @@ namespace Stabby.World
                 dz -= t * fz;
                 ay += t * (By - Ay);
             }
+            float lobe = Lobed ? (Outline(dx, dz) - 1f) * CrustR : 0f;
             float h = Math.Max(y - ay + H, 0f);
             if (D > 0f)
             {
@@ -567,7 +587,7 @@ namespace Stabby.World
                 float l = Math.Max(W, LobeM);
                 wob += P * W * (1f - Value(Seed ^ 0xA54FF53Au, x / l, 0f, z / l));
             }
-            float a = (float)Math.Sqrt(dx * dx + dz * dz) - rad - wob;
+            float a = (float)Math.Sqrt(dx * dx + dz * dz) - rad - wob - lobe;
             if (T != 0f) a /= (float)Math.Sqrt(1f + T * T);
             a = Math.Max(a, 0f);
             float c = Math.Max(Math.Abs(y - ay) - H, 0f);
