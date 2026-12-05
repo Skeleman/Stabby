@@ -32,7 +32,7 @@ namespace Stabby.Game.Editor
 
             Lake lake = null;
             foreach (var l in map.Water.Lakes)
-                if (l.Cells.Count >= Stabby.Viewer.WaterGeometry.LakeSwellCells && (lake == null || HomeD(l.Outlet) < HomeD(lake.Outlet))) lake = l;
+                if (l.Cells.Count >= Stabby.World.WaterQuery.LakeSwellCells && (lake == null || HomeD(l.Outlet) < HomeD(lake.Outlet))) lake = l;
             if (lake == null)
                 foreach (var l in map.Water.Lakes)
                     if (lake == null || l.Cells.Count > lake.Cells.Count) lake = l;
