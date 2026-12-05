@@ -12,7 +12,7 @@ SAMPLER(sampler_StabbySlope);
 TEXTURE2D(_StabbyBiome);
 SAMPLER(sampler_StabbyBiome);
 
-float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+#include "Assets/Viewer/Shaders/Common.hlsl"
 
 #define ddx(x) ((x) * 0)
 #define ddy(x) ((x) * 0)
@@ -162,11 +162,11 @@ void Scatter(uint3 id : SV_DispatchThreadID)
             root = lerp(TmGrassGreen(color), g.albedo, 0.45 * up);
         }
         root = lerp(root, root * root * 2.2, 0.5 * wd.y) * (1 - 0.3 * wd.y);
-        float lum = dot(root, float3(0.2126, 0.7152, 0.0722));
+        float lum = dot(root, Luma);
         float hv = cr4.w - 0.5 + 0.3 * (Rand(cell, 12) - 0.5);
         root = lerp(lum.xxx, root, 0.58 + 0.12 * cr4.x) * float3(1.04 + 0.08 * hv, 1, 0.88 - 0.08 * hv) * (0.86 + 0.16 * cr4.y) * (0.93 + 0.12 * Rand(cell, 8));
         float yel = Rand(cell, 13) < 0.04 + 0.02 * dirt + 0.02 * saturate(-1.5 * hn) ? 0.35 + 0.4 * Rand(cell, 14) : 0;
-        root = lerp(root, dot(root, float3(0.2126, 0.7152, 0.0722)) * float3(1.32, 1.17, 0.76), yel * (1 - lush));
+        root = lerp(root, dot(root, Luma) * float3(1.32, 1.17, 0.76), yel * (1 - lush));
         root = lerp(root, LushTint(root) * 1.15, 0.75 * lush);
         float fadeOut = smoothstep(reach, 0.7 * reach, d);
         float grow = saturate((keep - rank) / (0.3 * keep));
