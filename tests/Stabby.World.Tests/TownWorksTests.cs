@@ -13,11 +13,12 @@ public class TownWorksTests
         Assert.Contains(plans, p => p.Resource == TownPlan.River);
         Assert.Contains(plans, p => p.Resource == TownPlan.Coast);
         var contacts = new List<ObjectColumn>();
+        int mark = defs.FindIndex(d => d.Id == "town-landmark");
         foreach (var p in plans)
         {
             string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
             if (p.Resource != TownPlan.River && p.Resource != TownPlan.Coast) continue;
-            var o = Assert.Single(p.Works);
+            var o = Assert.Single(p.Works, m => m.Def != mark);
             float fx = 2 * o.Qw * o.Qy, fz = 1 - 2 * o.Qy * o.Qy;
             if (p.Resource == TownPlan.River)
             {

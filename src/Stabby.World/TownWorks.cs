@@ -10,6 +10,7 @@ namespace Stabby.World
         public const int QuayRays = 16, QuaySide = 3;
         public const float QuaySideM = 16f, QuayWalkM = 48f, QuayTurnRad = 0.3927f;
         public const int QuayTurns = 2;
+        public const float LighthouseShoreM = 24f, LighthouseLinkM = 60f, LighthouseHeadM = 40f, ShoreStepM = 2f;
 
         public const float WindmillRingM = 6f, WindmillOutM = 48f, WindmillFootM = 1.5f, WindmillPadM = 3.6f;
         public const float GinRingM = 4f, GinInM = 10f, GinOutM = 24f, GinFootM = 0.5f, GinPadM = 9.4f;
@@ -37,6 +38,7 @@ namespace Stabby.World
         {
             if (plan.Resource == TownPlan.River && townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
             if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, out var quay)) plan.Works.Add(quay);
+            if (plan.Resource == TownPlan.Coast && TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
             if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast) return;
             if (TownStyle(plan) == Structures.StyleAdobe) { if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin); }
             else if (plan.Resource == TownPlan.Farm && townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
@@ -205,7 +207,65 @@ namespace Stabby.World
             return false;
         }
 
-        public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan)
+        bool TownLighthouseAt(TownPlan plan, out int reserve, out ObjectInstance light)
+        {
+            light = default;
+            var t = lib.Towns[plan.Town];
+            int d = LandmarkDef(t);
+            reserve = plan.Members.FindIndex(m => m.Def == d);
+            if (reserve < 0) return false;
+            int qi = plan.Works.FindIndex(o => o.Def == townQuay);
+            float big = footprint[d] * lib.Objects[d].Placement.SizeMaxM;
+            var spots = new List<(float score, int k, float x, float z, float ux, float uz)>();
+            foreach (var (_, sx, sz, nx, nz) in ShoreCells(plan, float.MaxValue, false))
+                for (int j = -1; j <= 1; j++)
+                {
+                    float ox = sx - nz * j * cm / 3, oz = sz + nx * j * cm / 3, dry = float.NaN;
+                    for (float a = -cm; a <= cm; a += ShoreStepM)
+                    {
+                        float x = ox + nx * a, z = oz + nz * a;
+                        if (x < 0 || z < 0 || x >= worldM || z >= worldM || SeaWater(x, z, 0)) break;
+                        if (GroundAt(detail, cm, x, z) >= ShoreClearM && !w.Sea[Cell(z) * n + Cell(x)]) dry = a;
+                    }
+                    if (float.IsNaN(dry)) continue;
+                    float px = ox + nx * (dry - 0.5f * big), pz = oz + nz * (dry - 0.5f * big);
+                    if (px < big || pz < big || px >= worldM - big || pz >= worldM - big) continue;
+                    float link = plan.LaneGap(px, pz, out _, out _);
+                    if (qi >= 0) link = Math.Min(link, (float)Math.Sqrt((px - plan.Works[qi].X) * (px - plan.Works[qi].X) + (pz - plan.Works[qi].Z) * (pz - plan.Works[qi].Z)));
+                    if (link > LighthouseLinkM) continue;
+                    int sea = 0;
+                    for (int k = 0; k < 16; k++) if (SeaWater(px + Structures.Cos16(k) * LighthouseHeadM, pz + Structures.Sin16(k) * LighthouseHeadM, 0)) sea++;
+                    spots.Add((sea - link / LighthouseLinkM, spots.Count, px, pz, nx, nz));
+                }
+            spots.Sort((a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.k.CompareTo(b.k));
+            float clear = 0.5f * t.LaneWidthM + t.SetbackM;
+            for (float fit = lib.Objects[d].Placement.SizeMaxM; fit >= lib.Objects[d].Placement.SizeMinM; fit -= TownLandmarkStepM)
+                foreach (var (_, _, x, z, ux, uz) in spots)
+                {
+                    float r = footprint[d] * fit;
+                    if (GroundAt(detail, cm, x, z) < ShoreClearM || ShoreGap(x, z, LighthouseShoreM) > LighthouseShoreM) continue;
+                    if (plan.LaneGap(x, z, out _, out _) < clear + r || plan.GateGap(x, z) < clear + r) continue;
+                    if (WorkUnder(plan, townQuay, x, z, r) || !WorkClear(plan, x, z, r)) continue;
+                    Facing(ux, uz, out float qa, out float qb);
+                    if (!Accept(d, x, z, fit, qa, qb, out light, town: true)) continue;
+                    light.Variant = Structures.LandmarkVariant(Structures.Lighthouse, TownStyle(plan));
+                    return true;
+                }
+            return false;
+        }
+
+        static void MoveLandmark(TownPlan plan, int reserve, ObjectInstance light)
+        {
+            plan.Members.RemoveAt(reserve);
+            var districts = new List<int>(plan.MemberDistricts);
+            districts.RemoveAt(reserve);
+            plan.MemberDistricts = districts.ToArray();
+            plan.Works.Add(light);
+        }
+
+        public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan) => ShoreCells(plan, QuayMaxY, true);
+
+        List<(float d2, float x, float z, float ux, float uz)> ShoreCells(TownPlan plan, float maxY, bool landward)
         {
             var shores = new List<(float d2, float x, float z, float ux, float uz)>();
             float reach = TownCoastM + WorkReachM;
@@ -216,7 +276,7 @@ namespace Stabby.World
                     int c = j * n + i;
                     if (w.Sea[c] || w.Water.LakeId[c] >= 0) continue;
                     float x = i * cm, z = j * cm, d2 = (x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z);
-                    if (d2 > reach * reach || GroundAt(detail, cm, x, z) > QuayMaxY) continue;
+                    if (d2 > reach * reach || GroundAt(detail, cm, x, z) > maxY) continue;
                     float ux = 0, uz = 0;
                     for (int b = -1; b <= 1; b++)
                         for (int a = -1; a <= 1; a++)
@@ -224,7 +284,7 @@ namespace Stabby.World
                     float l = (float)Math.Sqrt(ux * ux + uz * uz);
                     if (l == 0) continue;
                     ux /= l; uz /= l;
-                    if (GroundAt(detail, cm, x - ux * Structures.QuayLandM, z - uz * Structures.QuayLandM) <= QuayMaxY) shores.Add((d2, x, z, ux, uz));
+                    if (!landward || GroundAt(detail, cm, x - ux * Structures.QuayLandM, z - uz * Structures.QuayLandM) <= QuayMaxY) shores.Add((d2, x, z, ux, uz));
                 }
             shores.Sort((a, b) => a.d2.CompareTo(b.d2));
             return shores;
@@ -268,9 +328,11 @@ namespace Stabby.World
             return true;
         }
 
-        public bool SeaWater(float x, float z)
+        public bool SeaWater(float x, float z) => SeaWater(x, z, QuayDepthM);
+
+        bool SeaWater(float x, float z, float depth)
         {
-            if (x < 0 || z < 0 || x >= worldM || z >= worldM || GroundAt(detail, cm, x, z) > -QuayDepthM) return false;
+            if (x < 0 || z < 0 || x >= worldM || z >= worldM || GroundAt(detail, cm, x, z) > -depth) return false;
             int cx = Cell(x), cz = Cell(z);
             if (w.Water.LakeId[cz * n + cx] >= 0) return false;
             for (int j = Math.Max(0, cz - 1); j <= Math.Min(n - 1, cz + 1); j++)
@@ -279,9 +341,18 @@ namespace Stabby.World
             return false;
         }
 
+        public float ShoreGap(float x, float z, float reach)
+        {
+            float best = float.MaxValue;
+            for (int k = 0; k < 16; k++)
+                for (float t = 0; t <= reach && t < best; t += ShoreStepM)
+                    if (SeaWater(x + Structures.Cos16(k) * t, z + Structures.Sin16(k) * t, 0)) { best = t; break; }
+            return best;
+        }
+
         public bool RiverSurface(float x, float z, out float surf) => RiverUnder(x, z, 0, out surf, out _);
 
-        static IEnumerable<ObjectInstance> Concat(List<ObjectInstance> a, List<ObjectInstance> b)
+        internal static IEnumerable<ObjectInstance> Concat(List<ObjectInstance> a, List<ObjectInstance> b)
         {
             foreach (var o in a) yield return o;
             foreach (var o in b) yield return o;
