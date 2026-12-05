@@ -76,8 +76,9 @@ namespace Stabby.World
                 if (plan.LaneGap(x, z, out _, out _) < 0.5f * plan.LaneWidthM + pad || plan.GateGap(x, z) < 0.5f * plan.LaneWidthM + pad) continue;
                 if (!WorkClear(plan, x, z, pad)) continue;
                 work = WorkInstance(d, plan, x, y, z, plan.X - x, plan.Z - z);
-                return true;
+                if (SeatOn(ref work)) return true;
             }
+            work = default;
             return false;
         }
 
