@@ -53,7 +53,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float TollReachM = 200f, TollFromM = 4f, TollToM = 24f, TollStepM = 2f, TollVergeM = 1f, TollSlackM = 1.5f, TollCellM = 64f, TollNearM = 32f;
+        public const float TollReachM = 800f, TollFromM = 4f, TollToM = 24f, TollStepM = 2f, TollVergeM = 1f, TollSlackM = 1.5f, TollCellM = 64f, TollNearM = 32f;
 
         int tollDef = -2;
         ObjectInstance[] tolls;
@@ -173,9 +173,8 @@ namespace Stabby.World
                     if (Crowded(x, z, r, sites, placed)) continue;
                     Facing(qx - x, qz - z, out float qa, out float qb);
                     var c = new ObjectInstance { Def = d, Variant = style, Size = size, X = x, Y = y, Z = z, Qw = qa, Qy = qb };
-                    SeatRange(detail, cm, seats[d], c, out float lo, out float hi);
-                    if (hi - lo > Structures.SeatM) continue;
-                    c.Y = lo - pl.Sink * size;
+                    if (!SeatPlot(c, out var plot, true) || !FitPad(plot, RoadHalfM + PadRoadM, style, solid, new List<FeatureEdit>())) continue;
+                    c.Y = plot.Ay - pl.Sink * size;
                     o = c;
                     return true;
                 }

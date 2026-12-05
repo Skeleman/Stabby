@@ -158,13 +158,13 @@ namespace Stabby.World
             return plots.ToArray();
         }
 
-        bool SeatPlot(ObjectInstance o, out FeatureEdit plot)
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, bool always = false)
         {
             plot = default;
             var seat = seats[o.Def];
             if (seat == null) return false;
             SeatRange(detail, cm, seat, o, out float lo, out float hi);
-            if (hi - lo <= PadMinM) return false;
+            if (!always && hi - lo <= PadMinM) return false;
             float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
@@ -194,11 +194,11 @@ namespace Stabby.World
                 foreach (var q in p.Plots)
                     FitPad(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);
             foreach (var o in TollHouses())
-                if (SeatPlot(o, out var plot)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
+                if (SeatPlot(o, out var plot, true)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
         }
 
-        void FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
+        bool FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
         {
             float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
             float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len;
@@ -208,10 +208,10 @@ namespace Stabby.World
                 float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
             }
-            if (plot.T < PadWallM) return;
+            if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             if (work > 0) plot.F = work | style << 8;
-            Features.Pad(w, detail, plot, PadCapM, others, pads);
+            return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }
 
         public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground)
