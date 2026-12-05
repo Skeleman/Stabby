@@ -25,7 +25,7 @@ namespace Stabby.World
                 case ObjectPart.DungeonDoor: Door(l, key, f, trim); break;
                 case ObjectPart.DungeonPillar: Pillar(l, key, f, trim); break;
                 case ObjectPart.DungeonCollapse: Corridor(l, key, f, true); break;
-                case ObjectPart.Dungeon: Composite(l, key, f, trim); break;
+                case ObjectPart.Dungeon: Composite(l, key, f, trim); l.Seat = DungeonSeats; break;
             }
         }
 

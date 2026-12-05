@@ -19,6 +19,8 @@ namespace Stabby.World
         public readonly List<ObjectColumn> Lush = new List<ObjectColumn>();
         public readonly List<StructureLight> Lights = new List<StructureLight>();
         public float DoorX, DoorZ;
+        public float[] Seat;
+        public RoofTemplate Roof;
     }
 
     public struct StructureLight
@@ -48,16 +50,18 @@ namespace Stabby.World
         static Rng ToneRng(ulong key) => new Rng(Rng.Mix(key ^ 0x6A09E667BB67AE85UL));
         internal static float Sin16(int k) => Dir[(k + 12) & 15];
 
-        public static float[] Seat(int shape) => shape == ObjectPart.Wall ? WallSeat : shape == ObjectPart.Cairn ? CairnSeat : shape == ObjectPart.WallHead ? HeadSeat : KitSeat(shape);
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]> Seats = new System.Collections.Concurrent.ConcurrentDictionary<int, float[]>();
+
+        public static float[] Seat(int shape) => Seats.GetOrAdd(shape, sh => Layout(sh, 0).Seat);
 
         public static float Skirt(in StructurePiece p) => p.Y - p.Base <= GroundY ? SkirtShare * Math.Min(p.Sy, 0.5f * (p.Sx + p.Sz)) : 0;
 
         public static StructureLayout Layout(int shape, ulong key, int trim = 0)
         {
-            var l = new StructureLayout();
-            if (shape == ObjectPart.Wall) Wall(key, l);
-            else if (shape == ObjectPart.Cairn) Cairn(key, l);
-            else if (shape == ObjectPart.WallHead) WallHead(key, l);
+            var l = new StructureLayout { Seat = KitSeats };
+            if (shape == ObjectPart.Wall) { Wall(key, l); l.Seat = WallSeat; }
+            else if (shape == ObjectPart.Cairn) { Cairn(key, l); l.Seat = CairnSeat; }
+            else if (shape == ObjectPart.WallHead) { WallHead(key, l); l.Seat = HeadSeat; }
             else if (shape == ObjectPart.PadWork) PadWork(key, l);
             else if (ObjectPart.IsDungeon(shape)) Dungeon(shape, key, l, trim > 0 ? trim : Iron);
             else if (ObjectPart.IsMine(shape)) Mine(shape, key, l);
