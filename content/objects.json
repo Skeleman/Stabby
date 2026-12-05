@@ -30,6 +30,7 @@
       "districts": [
         { "role": "market", "plazaM": 6 },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [2, 4] }, { "object": "town-building", "place": "lane", "count": [0, 1] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] },
         { "role": "farm", "fence": "town-wall", "fields": [1, 2], "fieldM": 8, "gapM": 2 }
       ]
     },
@@ -39,7 +40,8 @@
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "districts": [
         { "role": "market", "plazaM": 13, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [5, 9] }, { "object": "town-building", "place": "lane", "count": [2, 3] } ] }
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [5, 9] }, { "object": "town-building", "place": "lane", "count": [2, 3] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     },
     {
@@ -49,7 +51,8 @@
       "wall": { "object": "town-wall", "gateM": 4.5, "gapM": 2, "outM": 4 },
       "districts": [
         { "role": "market", "plazaM": 17, "squareM": 9, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] }
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     },
     {
@@ -59,7 +62,8 @@
       "wall": { "object": "town-wall", "gateM": 5, "gapM": 2, "outM": 4 },
       "districts": [
         { "role": "market", "plazaM": 21, "squareM": 12, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] }
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     }
   ],
@@ -277,6 +281,11 @@
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
+      "id": "town-landmark", "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
+      "parts": [ { "id": "landmark", "shape": "town-landmark" } ],
+      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 8, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
       "id": "water-mill", "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
       "parts": [ { "id": "mill", "shape": "water-mill" } ],
       "placement": { "perHectare": 0, "sizeMinM": 10, "sizeMaxM": 10, "sink": 0.005, "alignToSlope": 0 }
@@ -424,7 +433,7 @@
     {
       "id": "ruin", "name": "Ruin", "kind": "structure", "material": "ruin-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "ruin" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "ruin", "spacingM": 900, "chance": 0.6, "slopeMax": 0.25, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "ruin", "spacingM": 900, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
       "id": "hot-spring", "name": "Hot spring", "kind": "structure", "material": "sinter-crust", "variants": 8,

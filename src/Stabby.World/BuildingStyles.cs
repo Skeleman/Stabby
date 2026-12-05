@@ -111,7 +111,7 @@ namespace Stabby.World
 
         public static int InnVariant(int style, int k) => style * InnLooks + (int)((uint)k % InnLooks);
 
-        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.WaterMill || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
+        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.TownLandmark || shape == ObjectPart.WaterMill || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
 
         static int InnStyle(ulong key)
         {
@@ -181,7 +181,7 @@ namespace Stabby.World
 
         const float FitReach = 0.52f, FitTop = 1.0f;
 
-        static void Fit(StructureLayout l, Frame f, Action<Frame> build)
+        static void Fit(StructureLayout l, Frame f, Action<Frame> build, float maxReach = FitReach, float maxTop = FitTop)
         {
             int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count;
             var r0 = l.Roof;
@@ -196,7 +196,7 @@ namespace Stabby.World
                     reach = Math.Max(reach, Math.Max(Math.Abs(p.X) + 0.5f * (c * p.Sx + s * p.Sz), Math.Abs(p.Z) + 0.5f * (s * p.Sx + c * p.Sz)));
                     top = Math.Max(top, p.Y + p.Sy);
                 }
-                float k = Math.Min(FitReach / Math.Max(reach, 1e-3f), FitTop / Math.Max(top, 1e-3f));
+                float k = Math.Min(maxReach / Math.Max(reach, 1e-3f), maxTop / Math.Max(top, 1e-3f));
                 if (k >= 1 || pass == 2) return;
                 l.Pieces.RemoveRange(p0, l.Pieces.Count - p0);
                 l.Columns.RemoveRange(c0, l.Columns.Count - c0);

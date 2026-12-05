@@ -74,7 +74,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 |---|---|
 | Parameters | landmark object, siting term (highest ground, water edge, spine end, centre), clear radius, forecourt size, sight-line streets |
 | Rule | One per town, placed before blocks are divided. At least one street runs straight at it for its last 30 m. Nothing taller stands within its clear radius |
-| Today | Missing. `watchtower`, `monument`, `road-shrine` and `sunken-temple` exist as wild sites and show the kit can build them |
+| Today | `town-landmark` in each town's civic district, sited by `SiteLandmark` before the other sites (see `districts.md`, Landmark). Not yet: forecourt, a street aimed at it, the nothing-taller rule |
 
 ## Wall and gate
 
