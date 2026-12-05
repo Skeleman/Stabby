@@ -221,18 +221,29 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var viaPlace = new ObjectInstance[spots.Length][];
         var viaCachedList = new ObjectInstance[spots.Length][];
         var groups = new[] { new[] { 0 }, new[] { 1, 4 }, new[] { 2 }, new[] { 3 } };
-        System.Threading.Tasks.Parallel.For(0, groups.Length, g =>
+        System.Threading.Tasks.Parallel.For(0, 2 * groups.Length + spots.Length, i =>
         {
+            if (i >= 2 * groups.Length)
+            {
+                int j = i - 2 * groups.Length;
+                viaPlace[j] = fresh.Place(spots[j].Item1, spots[j].Item2);
+                return;
+            }
             var own = new List<ObjectInstance>();
-            foreach (int k in groups[g])
+            foreach (int k in groups[i % groups.Length])
             {
                 var (cx, cz) = spots[k];
-                fresh.PlaceInto(cx, cz, own);
-                viaList[k] = own.ToArray();
-                expects[k] = cached.Chunk(cx, cz);
-                viaPlace[k] = fresh.Place(cx, cz);
-                cached.PlaceInto(cx, cz, own);
-                viaCachedList[k] = own.ToArray();
+                if (i < groups.Length)
+                {
+                    fresh.PlaceInto(cx, cz, own);
+                    viaList[k] = own.ToArray();
+                }
+                else
+                {
+                    expects[k] = cached.Chunk(cx, cz);
+                    cached.PlaceInto(cx, cz, own);
+                    viaCachedList[k] = own.ToArray();
+                }
             }
         });
         for (int k = 0; k < spots.Length; k++)

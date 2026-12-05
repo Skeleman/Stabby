@@ -20,7 +20,7 @@ public class FineGridTests
             var c = new WorldConfig { Seed = (ulong)s, Size = 256, CellMeters = WorldConfig.CellMetersFor(4096) };
             try
             {
-                foreach (var v in WorldChecks.Run(WorldGenerator.Generate(c, Biomes, Materials, null, null, Objects, Caves)))
+                foreach (var v in WorldChecks.Run(TestWorlds.Cached($"fine4k-{s}-256", () => WorldGenerator.Generate(c, Biomes, Materials, null, null, Objects, Caves))))
                     if (v.StartsWith("feature edit", StringComparison.Ordinal)) failures.Add($"seed {s}: {v}");
             }
             catch (Exception x) { failures.Add($"seed {s}: {x.GetType().Name} {x.StackTrace?.Split('\n')[0]}"); }

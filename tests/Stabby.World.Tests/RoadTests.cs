@@ -19,11 +19,10 @@ public class RoadTests
     [Fact]
     public void RoadsAreDeterministicAndMatchThePlacedWorld()
     {
-        var (w, detail, edits, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var again = new ObjectField(w, detail, edits, TestWorlds.Objects).Roads();
-        Assert.Equal(field.Roads(), again);
-        Features.Place(w, detail, out _, out _, out var placed);
-        Assert.Equal(field.Roads(), placed);
+        var p = TestWorlds.Default;
+        var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
+        Assert.Equal(p.Field.Roads(), again);
+        Assert.Equal(p.Field.Roads(), p.Roads);
     }
 
     [Fact]

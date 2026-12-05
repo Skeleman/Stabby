@@ -22,7 +22,8 @@ public class WorldTests
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.For(101, 121, s =>
         {
-            foreach (var v in WorldChecks.Run(Gen((ulong)s))) failures.Add($"seed {s}: {v}");
+            var p = TestWorlds.Place((ulong)s);
+            foreach (var v in WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads)) failures.Add($"seed {s}: {v}");
         });
         Assert.True(failures.IsEmpty, string.Join("\n", failures.OrderBy(f => f).Take(20)));
     }
@@ -31,7 +32,7 @@ public class WorldTests
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
         var p = TestWorlds.Place(3, 512);
-        Assert.Empty(WorldChecks.Run(p.W));
+        Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
         var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
