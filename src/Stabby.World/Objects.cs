@@ -189,7 +189,7 @@ namespace Stabby.World
         readonly object[] chunkGates;
         int chunkComputes;
         public bool Spread { get; set; }
-        readonly SiteFit[] siteFits = new SiteFit[DiscoveryNames.Length];
+        readonly SiteFit[] siteFits = new SiteFit[Landmarks.All.Length];
 
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectInstance[] discoveries) : this(w, detail, edits, lib) => this.discoveries = discoveries;
 

@@ -39,6 +39,7 @@ test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached 
 test ObjectRegionTests.RegionsHoldTheirChunkColumnsAndCollideOnlyWhileResident 25 streams object regions across a world
 test InnTests.InnsPlaceLevelInTheTestWorld 25 places and levels every inn site in the test world
 test DiscoveryTests.VolcanoHoldsACraterPoolBelowItsRim 20 places seed 16, the default seed has no volcano
+test DiscoveryTests.EveryLandmarkMeetsTheSharedBoundaryRules 10 runs every placed landmark on the cached default world through the shared road, water, town, site-fit and contact faults; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.FallenTreesLieInTheWoods 5 checks fallen-tree sites on the cached default world
 test DiscoveryTests.MonumentsStandLevelOnHighGround 5 checks monument sites on the cached default world
 test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the cached default world
