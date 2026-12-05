@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 5, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17;
+        public const int Version = 6, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);
@@ -45,6 +45,15 @@ namespace Stabby.World
                 foreach (float f in new[] { v.X, v.Z, v.Ro, v.R, v.Rc, v.Rf, v.A, v.H, v.Base, v.RimLow, v.Lx, v.Lz, v.Drop, v.Fill })
                     Int(head, BitConverter.SingleToInt32Bits(f));
             foreach (var v in cones) { Int(head, (int)v.Seed); Int(head, v.Breached ? 1 : 0); Int(head, v.Active ? 1 : 0); }
+            var mesas = w.Sketch?.Mesas ?? w.MesaShapes ?? new List<MesaSketch>();
+            Int(head, mesas.Count);
+            foreach (var t in mesas)
+            {
+                foreach (float f in new[] { t.X, t.Z, t.Half, t.Top, t.Cap, t.Base, t.Hi, t.Spread, t.Tx, t.Tz, t.Flat })
+                    Int(head, BitConverter.SingleToInt32Bits(f));
+                Int(head, (int)t.Seed); Int(head, t.Butte ? 1 : 0); Int(head, t.L.Length);
+                foreach (float f in t.L) Int(head, BitConverter.SingleToInt32Bits(f));
+            }
             var sums = new ulong[count];
             var packed = new byte[count][];
             var pool = new ConcurrentBag<byte[]>();
@@ -133,6 +142,22 @@ namespace Stabby.World
                 cones.Add(new VolcanoSketch { X = f[0], Z = f[1], Ro = f[2], R = f[3], Rc = f[4], Rf = f[5], A = f[6], H = f[7], Base = f[8], RimLow = f[9], Lx = f[10], Lz = f[11], Drop = f[12], Fill = f[13] });
             }
             foreach (var v in cones) { v.Seed = (uint)Next(data, ref o); v.Breached = Next(data, ref o) != 0; v.Active = Next(data, ref o) != 0; }
+            int mesaCount = Next(data, ref o);
+            if (mesaCount < 0 || mesaCount > MaxMesas || o + 4L * MesaInts * mesaCount + 12L * count > data.Length) throw new FormatException($"world file mesa count {mesaCount} is bad");
+            var mesas = new List<MesaSketch>();
+            for (int k = 0; k < mesaCount; k++)
+            {
+                var f = new float[MesaInts - 3];
+                for (int j = 0; j < f.Length; j++) f[j] = BitConverter.Int32BitsToSingle(Next(data, ref o));
+                var m = new MesaSketch { X = f[0], Z = f[1], Half = f[2], Top = f[3], Cap = f[4], Base = f[5], Hi = f[6], Spread = f[7], Tx = f[8], Tz = f[9], Flat = f[10] };
+                m.Seed = (uint)Next(data, ref o);
+                m.Butte = Next(data, ref o) != 0;
+                int lobes = Next(data, ref o);
+                if (lobes < 0 || lobes > MaxMesaLobes || o + 4L * lobes + 12L * count > data.Length) throw new FormatException($"world file mesa {k} has bad lobe count {lobes}");
+                m.L = new float[lobes];
+                for (int j = 0; j < lobes; j++) m.L[j] = BitConverter.Int32BitsToSingle(Next(data, ref o));
+                mesas.Add(m);
+            }
             var bake = new WorldBake { Mound = mound, Sums = new ulong[count], Packed = data, At = new int[count], Len = new int[count] };
             long at = o + 12L * count;
             for (int k = 0; k < count; k++)
@@ -153,6 +178,7 @@ namespace Stabby.World
             var w = Empty(c, biomeIds, materials);
             w.ZoneIds = zoneIds;
             w.Cones = cones;
+            w.MesaShapes = mesas;
             times?.Mark("empty");
             var pool = new ConcurrentBag<byte[]>();
             try
