@@ -4,10 +4,14 @@
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two checks run at once from different trees; the second
-# waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free. A --merge check waits until no slot is held and runs alone
-# (a check beside it costs it 85 to 140-160 s); while it waits, no new check starts. slot.sh shares these slots.
-# A dead owner's recorded child processes (lock/pids) are stopped before its lock is taken over.
+# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Up to three checks run at once from different trees
+# (STABBY_CHECK_SLOTS); each extra one waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free, and a third until the
+# newest has run 90 s. A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
+# while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
+# processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
+# recorded processes (lock/pids, this tree's only) stopped and loses the slot. A holder past its cap (30 min, 60 for slot.sh
+# and daily, STABBY_SLOT_CAP) loses the slot without being stopped. Waits name the holders; stabby-slot.log records each
+# take, free and cut.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
 [ -n "$STABBY_SLOT" ] && { echo "check.sh takes its own slot; run it outside slot.sh"; exit 2; }
@@ -23,7 +27,7 @@ mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# }" >> "$common/stabby-checks.csv"; }
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
-trap 'kill $recorder 2> /dev/null; rm -rf "$lock" out/check/busy' EXIT; trap 'exit 130' INT TERM
+trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)
 changed=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)

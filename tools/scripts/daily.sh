@@ -10,7 +10,7 @@ git fetch -q origin
 if [ -d "$tree" ]; then git -C "$tree" checkout -q --detach origin/main; else git worktree add -q --detach "$tree" origin/main; fi
 sha=$(git -C "$tree" rev-parse --short HEAD)
 mkdir -p "$tree/out"
-(cd "$tree" && STABBY_SEEDS="25 5" bash tools/scripts/check.sh "" --full --no-unity) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
+(cd "$tree" && STABBY_SLOT_CAP=3600 STABBY_SEEDS="25 5" bash tools/scripts/check.sh "" --full --no-unity) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
 log="$tree/out/check"
 total=$(sed -n -E 's/^total: ([0-9]+) s$/\1/p' "$tree/out/daily.txt")
 tests=$(head -1 "$log/tests.sum" 2> /dev/null | sed -n -E 's/.*, ([0-9]+) s$/\1/p')
