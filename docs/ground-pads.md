@@ -45,7 +45,7 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 
 ## Pad works
 
-`ObjectField.PadWork` probes the ground just past each pad side. A side that sits more than `PadWorkM` (0.6 m) below the ground is a cut; one more than that above it is a fill. Cuts go in bits 0-3 of `F`, fills in bits 4-7, and the town style (`TownStyle`) from bit 8 up. Sides are -across, +across, -along, +along.
+`ObjectField.PadWork` probes the ground just past each pad side. A side that sits more than `PadWorkM` (0.35 m) below the ground is a cut; one more than that above it is a fill. Cuts go in bits 0-3 of `F`, fills in bits 4-7, and the town style (`TownStyle`) from bit 8 up. Sides are -across, +across, -along, +along.
 
 - Edge run: a cut or filled side keeps `PadSteepM` (0.3 m) of run, so the change is steep and the work carries it. Other sides keep the full run.
 - Fill sides get `pad-work` retaining walls (`PadWorks.cs`, kit in `PadWorkKit.cs`). Each wall is flush with the pad top at the steep run's foot, tall enough to reach the probed ground plus a buried footing. The variant is the town style: coursed stone (temperate, alpine), adobe on a stone footing, plank sheet piles (stilt), or log crib (tropical).
