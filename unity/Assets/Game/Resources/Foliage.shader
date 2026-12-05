@@ -19,6 +19,7 @@ Shader "Stabby/Foliage"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Viewer/Shaders/Common.hlsl"
         #include "Assets/Game/Grass/Wind.hlsl"
         #include "Assets/Viewer/Shaders/Clock.hlsl"
 
@@ -52,13 +53,6 @@ Shader "Stabby/Foliage"
         TEXTURE2D(_ImpA);
         TEXTURE2D(_ImpB);
         SAMPLER(sampler_ImpA);
-
-        float Bayer(float2 p)
-        {
-            uint2 q = (uint2)p & 3u;
-            static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-            return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
-        }
 
         float LeafCut(float ao, float j)
         {
@@ -207,8 +201,6 @@ Shader "Stabby/Foliage"
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
 
-            float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
-
             #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
             #include "Assets/Viewer/Shaders/Contact.hlsl"
             #include "Assets/Viewer/Shaders/Bark.hlsl"
@@ -313,7 +305,7 @@ Shader "Stabby/Foliage"
                     float tone = 0.5, fresh = 0;
                     float3 b = 0;
                     [branch] if (_StabbyFoliageBarkOff <= 0) b = spruce ? SpruceBark(m, fp, tone, fresh) : OakBark(m, fp, tone);
-                    float3 lw = float3(0.2126, 0.7152, 0.0722);
+                    float3 lw = Luma;
                     albedo = _BaseColor.rgb * (spruce ? 0.62 + 0.5 * tone : 0.5 + 0.6 * tone);
                     albedo = spruce ? lerp(albedo, albedo * float3(1.35, 0.95, 0.75), fresh) : lerp(albedo, dot(albedo, lw) * float3(1.04, 1, 0.94), 0.4 * saturate(tone));
                     float moss = 0;

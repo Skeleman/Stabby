@@ -13,6 +13,7 @@ Shader "Stabby/Object"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Viewer/Shaders/Common.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
@@ -29,13 +30,6 @@ Shader "Stabby/Object"
         #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
         #define _Fade UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Fade)
         #endif
-
-        float Bayer(float2 p)
-        {
-            uint2 q = (uint2)p & 3u;
-            static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-            return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
-        }
         ENDHLSL
 
         Pass
@@ -70,8 +64,6 @@ Shader "Stabby/Object"
             SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
-
-            float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 
             #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
             #include "Assets/Viewer/Shaders/Contact.hlsl"
@@ -140,7 +132,7 @@ Shader "Stabby/Object"
 
             void Wood(float3 local, float3 n, float3 axis, float3 baseColor, bool isLog, float4 tone, float fp, float3 wp, float3 gc, out float3 albedo, out float3 nOut)
             {
-                float3 lw = float3(0.2126, 0.7152, 0.0722);
+                float3 lw = Luma;
                 float along = isLog ? local.x : local.y;
                 float2 rc = isLog ? local.yz : local.xz;
                 float radius = max(length(rc), 1e-3);
@@ -239,7 +231,7 @@ Shader "Stabby/Object"
 
             TmOut KitStone(float3 p, float3 n, float3 sc, float4 tone, float fp, float grey)
             {
-                float3 lw = float3(0.2126, 0.7152, 0.0722);
+                float3 lw = Luma;
                 float3 bed = normalize(float3(0.4 * tone.z, 1, 0.4 * tone.y));
                 float f1 = OrgRungW(0, fp), f2 = OrgRungW(1, fp), f3 = OrgRungW(1, fp), f4 = OrgRungW(2, fp), f5 = OrgRungW(3, fp), fl = OrgRungW(2, fp);
                 float4 lump = OrgRP3(p, OrgF(0), 3.1, 0);
@@ -396,7 +388,7 @@ Shader "Stabby/Object"
                     float fe = OrgRungW(4, fp);
                     float3 ab = _StabbyKit[13].rgb * (0.75 + 0.45 * smoothstep(0.1, 0.5, st.x) * fe - 0.4 * smoothstep(-0.1, -0.5, st.x) * fe) * (0.9 + 0.2 * h4);
                     a = lerp(a, ab, butt);
-                    a = lerp(a, dot(a, float3(0.2126, 0.7152, 0.0722)), 0.15);
+                    a = lerp(a, dot(a, Luma), 0.15);
                     float gs = 0.6 * n1.y * 55 * fa + 0.4 * n2.y * 110 * fb;
                     grad = ac * (0.003 * gs - 0.2 * (bf - 0.5) * fc) + g * 0.3 * (1 - smoothstep(0.0, 0.12, d)) * face;
                     grad = lerp(grad, st.yzw * 0.15 * fe, butt);
@@ -433,7 +425,7 @@ Shader "Stabby/Object"
                     float4 wv = OrgRP3(q, OrgF(3), sd, 3);
                     float fw = OrgRungW(3, fp);
                     a = ToLinear(lerp(dye, _StabbyKitSrgb[19].rgb, 0.12 + 0.1 * saturate(big.x))) * (0.86 + 0.08 * str.x * fs + 0.05 * wv.x * fw);
-                    a = lerp(a, dot(a, float3(0.2126, 0.7152, 0.0722)), 0.2);
+                    a = lerp(a, dot(a, Luma), 0.2);
                     grad = 0.12 * fib.yzw * ff + 0.04 * wv.yzw * fw;
                     if (cap)
                     {
@@ -611,7 +603,7 @@ Shader "Stabby/Object"
                     float rid = lerp(0.6, 1 - abs(bn.x), fb) * 0.65 + lerp(0.6, 1 - abs(bm.x), fb2) * 0.35;
                     a = _StabbyKit[0].rgb * (0.35 + 0.8 * smoothstep(0.15, 0.85, rid)) * (0.85 + 0.25 * big.x);
                     float lic = smoothstep(0.55, 0.85, 0.6 * big.x + 0.5 * mid.x * fm + 0.2 * rid) * saturate(0.4 + n.y);
-                    a = lerp(a, dot(a, float3(0.2126, 0.7152, 0.0722)) * float3(0.92, 1.02, 0.8) * 1.7, 0.45 * lic);
+                    a = lerp(a, dot(a, Luma) * float3(0.92, 1.02, 0.8) * 1.7, 0.45 * lic);
                     float3 d1 = bn.yzw - g * dot(bn.yzw, g), d2 = bm.yzw - g * dot(bm.yzw, g);
                     grad = -(sign(bn.x) * 0.16 * fb) * d1 - (sign(bm.x) * 0.07 * fb2) * d2 + 0.04 * mid.yzw * fm;
                     shade = 0.35 * (1 - smoothstep(0.2, 0.6, rid)) * fb;
@@ -632,7 +624,7 @@ Shader "Stabby/Object"
                     float ring = 0.5 + 0.5 * cos(rr * 6.2831853), keep = OrgRungW(3, fp);
                     a = lerp(_StabbyKit[1].rgb, _StabbyKit[2].rgb, smoothstep(0.35, 0.75, rf + 0.1 * big.x));
                     a *= (1 - 0.22 * ring * keep) * (0.9 + 0.1 * fib.x * ff);
-                    a = lerp(a, dot(a, float3(0.2126, 0.7152, 0.0722)) * float3(0.95, 0.95, 0.93), 0.35 + 0.25 * big.x);
+                    a = lerp(a, dot(a, Luma) * float3(0.95, 0.95, 0.93), 0.35 + 0.25 * big.x);
                     float bark = smoothstep(0.9, 0.97, rf + 0.03 * fib.x * ff);
                     a = lerp(a, _StabbyKit[3].rgb, bark);
                     float chk = smoothstep(0.9, 0.98, 1 - abs(str.x + 0.3 * mid.x)) * fs * smoothstep(0.15, 0.5, rf) * (1 - bark);
@@ -823,7 +815,7 @@ Shader "Stabby/Object"
                             g -= n * dot(g, n);
                             n = normalize(n - g);
                             float crust = smoothstep(0.15, 0.7, n.y) * bf * smoothstep(0.25, 0.6, nub.x + 0.6 * lump.x) * (1 - saturate(2 * (cwn.x + 0.4 * cwn.y)));
-                            float lum = dot(m.albedo, float3(0.2126, 0.7152, 0.0722));
+                            float lum = dot(m.albedo, Luma);
                             albedo = lerp(m.albedo, lum * lerp(float3(1.1, 1.12, 0.92), float3(1.35, 1.1, 0.62), h1 * h1), 0.35 * crust);
                         }
                     }
@@ -867,7 +859,7 @@ Shader "Stabby/Object"
                     float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
                     bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above));
                 }
-                [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, float3(0.2126, 0.7152, 0.0722));
+                [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
                 float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(bounce, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;
                 float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * ao + emberGlow;
                 return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.pof.w), i.positionWS, sky), 1);

@@ -77,6 +77,7 @@ public static class Linter
         }
         foreach (var file in ShaderFiles(repo))
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
+        problems.AddRange(SharedShaderProblems(ShaderSources(repo).Select(f => (f, File.ReadAllText(Path.Combine(repo, f)))), allow, used));
         var kit = Path.Combine(repo, KitShader);
         if (File.Exists(kit)) problems.AddRange(ColourProblems(KitShader, File.ReadAllText(kit)));
         foreach (var key in allow.Keys.Where(k => !used.Contains(k)))
@@ -437,18 +438,66 @@ public static class Linter
         return problems;
     }
 
-    public static IEnumerable<string> ShaderFiles(string repo)
+    public static IEnumerable<string> ShaderFiles(string repo) =>
+        ShaderSources(repo).Where(f => !f.EndsWith(".compute", StringComparison.Ordinal) && !ShaderExempt.Contains(Path.GetFileName(f)));
+
+    public static IEnumerable<string> ShaderSources(string repo)
     {
         var dir = Path.Combine(repo, UnityDir);
         if (!Directory.Exists(dir)) return Enumerable.Empty<string>();
         return Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
-            .Where(f => f.EndsWith(".shader", StringComparison.Ordinal) || f.EndsWith(".hlsl", StringComparison.Ordinal))
+            .Where(f => ShaderExtensions.Any(e => f.EndsWith(e, StringComparison.Ordinal)))
             .Select(f => Path.GetRelativePath(repo, f).Replace(Path.DirectorySeparatorChar, '/'))
-            .Where(f => !ShaderExempt.Contains(Path.GetFileName(f)))
             .OrderBy(f => f, StringComparer.Ordinal);
     }
 
-    static readonly string[] ShaderExempt = { "Organic.hlsl", "Water.shader", "FallMist.shader", "Look.hlsl", "TerrainStitch.hlsl", "Contact.hlsl", "Wind.hlsl" };
+    public const string SharedShader = "Common.hlsl";
+    static readonly string[] ShaderExtensions = { ".shader", ".hlsl", ".compute" };
+    static readonly string[] NoiseHomes = { SharedShader, "Organic.hlsl" };
+    static readonly string[] EntryPoints = { "vert", "frag", "Vert", "Frag" };
+    static readonly Regex PrivateNoise = new(@"Hash|Noise|Rand");
+    static readonly (string Name, Regex Pattern)[] SharedConstants =
+    {
+        ("luma", new Regex(@"0\.2126\s*,\s*0\.7152\s*,\s*0\.0722|0\.3\s*,\s*0\.59\s*,\s*0\.11|0\.299\s*,\s*0\.587\s*,\s*0\.114")),
+        ("bayer", new Regex(@"\b0\s*,\s*8\s*,\s*2\s*,\s*10\b")),
+    };
+
+    public static List<string> SharedShaderProblems(IEnumerable<(string File, string Text)> sources, Dictionary<string, string> allow) =>
+        SharedShaderProblems(sources, allow, new HashSet<string>(StringComparer.Ordinal));
+
+    static List<string> SharedShaderProblems(IEnumerable<(string File, string Text)> sources, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        var problems = new List<string>();
+        var defined = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        bool Allowed(string file, string name)
+        {
+            string key = $"shared:{file}:{name}";
+            if (!allow.ContainsKey(key)) return false;
+            used.Add(key);
+            return true;
+        }
+        foreach (var (file, text) in sources)
+        {
+            bool home = Path.GetFileName(file) == SharedShader;
+            foreach (var name in Function.Matches(text).Select(m => m.Groups[1].Value).Distinct().Where(n => !EntryPoints.Contains(n)))
+            {
+                if (!defined.TryGetValue(name, out var files)) defined[name] = files = new SortedSet<string>(StringComparer.Ordinal);
+                files.Add(file);
+                if (PrivateNoise.IsMatch(name) && !NoiseHomes.Contains(Path.GetFileName(file)) && !Allowed(file, name))
+                    problems.Add($"{file}: {name} is a private hash or noise; use {SharedShader} or Organic.hlsl, or list shared:{file}:{name} in {AllowFile} with a reason");
+            }
+            if (home) continue;
+            foreach (var (name, pattern) in SharedConstants)
+                if (pattern.IsMatch(text) && !Allowed(file, name))
+                    problems.Add($"{file}: {name} constant is written out; use the one in {SharedShader} or list shared:{file}:{name} in {AllowFile} with a reason");
+        }
+        foreach (var (name, files) in defined.Where(d => d.Value.Count > 1))
+            foreach (var file in files.Where(f => Path.GetFileName(f) != SharedShader && !Allowed(f, name)))
+                problems.Add($"{file}: {name} is also defined in {string.Join(", ", files.Where(f => f != file))}; keep one definition in {SharedShader} or list shared:{file}:{name} in {AllowFile} with a reason");
+        return problems;
+    }
+
+    static readonly string[] ShaderExempt = { "Organic.hlsl", "Look.hlsl", "TerrainStitch.hlsl", "Contact.hlsl", "Wind.hlsl" };
     static readonly Regex NoiseCall = new(@"\b(OrgFade|OrgL2|OrgL3|OrgLN2|OrgLN3|OrgFbm2|OrgFbm3|OrgNoise2|OrgNoise3|OrgRL2|OrgRL3|OrgRP2|OrgRP3)\(");
     static readonly Regex PatternCall = new(@"\b(floor|frac|step|sin|cos)\(");
     static readonly Regex Scaled = new(@"\*\s*(\d+(?:\.\d+)?)(?![\w.])");

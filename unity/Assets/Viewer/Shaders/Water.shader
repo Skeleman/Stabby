@@ -6,6 +6,7 @@ Shader "Stabby/Water"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Viewer/Shaders/Common.hlsl"
         #include "Assets/Viewer/Shaders/Clock.hlsl"
 
         float4 _StabbyLiquid[160];
@@ -13,29 +14,6 @@ Shader "Stabby/Water"
         float4 _StabbyShadowEye;
 
         float4 Liquid(float id, int row) { return _StabbyLiquid[clamp((int)round(id), 0, 15) * 10 + row]; }
-
-        float2 Grad(int2 p)
-        {
-            uint2 q = asuint(p) * uint2(1597334673u, 3812015801u);
-            uint h = (q.x ^ q.y) * 1597334673u;
-            h ^= h >> 16;
-            h *= 2246822519u;
-            h ^= h >> 13;
-            return float2(h & 0xffffu, h >> 16) / 32767.5 - 1;
-        }
-
-        float3 Noise(float2 p)
-        {
-            float2 fl = floor(p), f = p - fl;
-            int2 i = (int2)fl;
-            float2 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
-            float2 ga = Grad(i), gb = Grad(i + int2(1, 0)), gc = Grad(i + int2(0, 1)), gd = Grad(i + 1);
-            float va = dot(ga, f), vb = dot(gb, f - float2(1, 0)), vc = dot(gc, f - float2(0, 1)), vd = dot(gd, f - 1);
-            float k = va - vb - vc + vd;
-            float v = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k;
-            float2 d = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * k + float2(vb - va, vc - va));
-            return float3(v, d);
-        }
 
         struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float2 chan : TEXCOORD0; float4 reach : TEXCOORD1; float4 fall : TEXCOORD2; float4 tint : TEXCOORD3; float4 curt : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID };
         ENDHLSL
@@ -69,7 +47,6 @@ Shader "Stabby/Water"
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
 
-            static const float2x2 Turn = float2x2(0.8, -0.6, 0.6, 0.8);
             static const float2x2 Veer = float2x2(0.96, -0.28, 0.28, 0.96);
             static const float FlowPeriod = 3;
             static const float ChannelWaves = 1.5, ChurnLo = 0.3, ChurnHi = 1.3;
@@ -947,13 +924,6 @@ Shader "Stabby/Water"
             float3 _LightDirection;
 
             struct Varyings { float4 positionCS : SV_POSITION; float4 sheet : TEXCOORD0; float2 shade : TEXCOORD1; };
-
-            float Bayer(float2 p)
-            {
-                uint2 q = (uint2)p & 3u;
-                static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-                return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
-            }
 
             Varyings vert(Attributes i)
             {
