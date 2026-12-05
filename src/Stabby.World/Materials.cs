@@ -650,6 +650,8 @@ namespace Stabby.World
             return band[k] + (band[(k + 1) % band.Length] - band[k]) * t;
         }
 
+        public float Offset(int i) => off[i];
+
         public float Softness(float hard) => (1 - hard) * norm;
     }
 }

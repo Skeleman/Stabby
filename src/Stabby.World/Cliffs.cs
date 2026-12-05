@@ -83,7 +83,7 @@ namespace Stabby.World
                 if (Math.Abs(mitre[i]) > FeatureEdit.CliffMaxMitre || !Features.DryAt(w, vx[i] / cm, vz[i] / cm)) blocked[i] = true;
             }
             int ci = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.X / cm))), cj = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.Z / cm)));
-            float hard = strata != null ? strata.Hardness(cj * n + ci, b.Top - 0.5f * b.Cap) : 0.5f;
+            float hard = strata != null ? strata.Hardness(cj * n + ci, b.Top - 0.5f * b.Cap) : 0.5f, bed = strata != null ? strata.Offset(cj * n + ci) : 0f;
             var segs = new List<FeatureEdit>();
             for (bool changed = true; changed;)
             {
@@ -118,7 +118,7 @@ namespace Stabby.World
                     }
                     var e = new FeatureEdit
                     {
-                        Kind = FeatureEdit.Add, Shape = FeatureEdit.Cliff, R = RadiusM, W = Math.Max(wa, wb), N = wa >= wb ? 1f - wb / wa : wa / wb - 1f, H = hard, S = s,
+                        Kind = FeatureEdit.Add, Shape = FeatureEdit.Cliff, R = RadiusM, W = Math.Max(wa, wb), N = wa >= wb ? 1f - wb / wa : wa / wb - 1f, H = hard, S = s, Bed = bed,
                         Ax = vx[i], Ay = rim[i], Az = vz[i], Bx = vx[j], By = rim[j], Bz = vz[j], P = foot[i], T = foot[j], D = d, F = f
                     };
                     if (!Fits(w, detail, e, list, before)) { blocked[i] = blocked[j] = true; changed = true; continue; }
