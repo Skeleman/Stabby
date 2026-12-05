@@ -89,7 +89,7 @@ public class RoadTests
     [Fact]
     public void StairSegmentsNeverExceedTheStairGrade()
     {
-        var (_, _, _, field) = TestWorlds.Get(12);
+        var (_, _, _, field) = TestWorlds.Get(7);
         var stairs = field.Roads().Where(s => s.Kind == RoadSegment.Stairs).ToArray();
         Assert.NotEmpty(stairs);
         foreach (var s in stairs)

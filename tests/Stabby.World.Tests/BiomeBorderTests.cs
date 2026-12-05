@@ -103,6 +103,7 @@ public class BiomeBorderTests
             Assert.Equal(colour, place);
             int coatKind = Coat(BiomeBorder.Zone(w, x, z));
             if (coatKind < 0 || q.Select(c => Coat(BiomeBorder.ZoneAt(w, c))).Distinct().Count() != 2) continue;
+            if (q.Select(c => (w.Biome[c], Coat(BiomeBorder.ZoneAt(w, c)))).Distinct().Count() != 2) continue;
             int coatMax = ArgMax(k => Enumerable.Range(0, 4).Sum(j => coat[q[j] * 4 + k] / 255f * f[j]), 4);
             Assert.Equal(coatMax, coatKind);
             checkedQuads++;

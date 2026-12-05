@@ -563,7 +563,17 @@ namespace Stabby.World
             plan.Lanes = clipped.ToArray();
             bool kept = true;
             for (int i = 0; i < plan.Members.Count && kept; i++)
-                if (plan.LaneGap(plan.Members[i].X, plan.Members[i].Z, out _, out _) < gaps[i] - 0.001f) kept = false;
+            {
+                var m = plan.Members[i];
+                float gap = plan.LaneGap(m.X, m.Z, out float lx, out float lz);
+                if (gap < gaps[i] - 0.001f) kept = false;
+                var parts = lib.Objects[m.Def].Parts;
+                if ((m.X != plan.X || m.Z != plan.Z) && parts.Count > 0 && (parts[0].Shape == ObjectPart.House || parts[0].Shape == ObjectPart.TownBuilding))
+                {
+                    float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
+                    if (fx * (lx - m.X) + fz * (lz - m.Z) < 0.9f * gap) kept = false;
+                }
+            }
             if (kept) plan.LaneM = laneM;
             else plan.Lanes = whole;
             float lanes = 0;

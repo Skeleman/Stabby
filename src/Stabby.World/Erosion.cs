@@ -8,6 +8,7 @@ namespace Stabby.World
         public const float MinLandHeight = 0.5f;
         public const float CorridorGradient = 0.003f;
         public const int OffshoreBlurPasses = 4;
+        const float MaxDiffuseRate = 0.24f;
 
         public static float[] InitialHeight(WorldConfig c, WorldSketch s)
         {
@@ -163,13 +164,13 @@ namespace Stabby.World
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
-        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, float[] h, Func<WorldConfig, float[], bool[], float[]> rain)
+        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate)
         {
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
             {
-                Steps(c, s, lib, h, rain(c, h, SeaOf(s.Land)), c.ErosionSteps);
+                Steps(c, s, lib, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps);
                 SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
             }
@@ -196,11 +197,12 @@ namespace Stabby.World
                     hc[ci] = (float)(sum / count);
                 }
             });
-            var pc = rain(cc, hc, SeaOf(cs.Land));
+            var cl = climate(cc, hc, SeaOf(cs.Land));
+            float[] pc = cl.PrecipitationMm, tc = cl.TemperatureC;
             var start = (float[])hc.Clone();
-            Steps(cc, cs, lib, hc, pc, c.ErosionSteps - fine);
+            Steps(cc, cs, lib, hc, cl, c.ErosionSteps - fine);
             for (int i = 0; i < m * m; i++) hc[i] = cs.Land[i] ? hc[i] - start[i] : 0;
-            var p = fine > 0 ? new float[n * n] : null;
+            var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
             float half = (f - 1) * 0.5f;
             Parallel.For(0, n, y =>
             {
@@ -216,8 +218,8 @@ namespace Stabby.World
                     int a = y0 * m + x0;
                     if (p != null)
                     {
-                        float pt = pc[a] + (pc[a + 1] - pc[a]) * tx, pb = pc[a + m] + (pc[a + m + 1] - pc[a + m]) * tx;
-                        p[i] = pt + (pb - pt) * ty;
+                        p.PrecipitationMm[i] = Bilerp(pc, a, m, tx, ty);
+                        p.TemperatureC[i] = Bilerp(tc, a, m, tx, ty);
                     }
                     if (!s.Land[i]) continue;
                     float top = hc[a] + (hc[a + 1] - hc[a]) * tx, bottom = hc[a + m] + (hc[a + m + 1] - hc[a + m]) * tx;
@@ -229,6 +231,28 @@ namespace Stabby.World
                 for (int i = 0; i < n * n; i++)
                     if (s.Land[i]) h[i] = Math.Max(MinLandHeight, h[i]);
             SmoothRills(n, c.CellMeters, h, s.Land);
+        }
+
+        static float Bilerp(float[] v, int a, int m, float tx, float ty)
+        {
+            float top = v[a] + (v[a + 1] - v[a]) * tx, bottom = v[a + m] + (v[a + m + 1] - v[a + m]) * tx;
+            return top + (bottom - top) * ty;
+        }
+
+        public static float Humidity(WorldConfig c, float precipitationMm, float temperatureC)
+        {
+            float demand = c.EvaporationMm + c.EvaporationPerC * Math.Max(0, temperatureC);
+            return Grid.Smoothstep(c.AridMoisture, c.HumidMoisture, precipitationMm / demand);
+        }
+
+        public static void ClimateFactors(WorldConfig c, float precipitationMm, float temperatureC, out float erodibility, out float diffusion, out float slope, out float thresholdM3)
+        {
+            float w = Humidity(c, precipitationMm, temperatureC);
+            erodibility = c.AridErodibility + (c.HumidErodibility - c.AridErodibility) * w;
+            diffusion = c.AridDiffusion + (c.HumidDiffusion - c.AridDiffusion) * w;
+            slope = c.AridSlope + (c.HumidSlope - c.AridSlope) * w;
+            float dry = Math.Max(0, 1 - 2 * w);
+            thresholdM3 = c.AridThresholdM2 * c.ErosionRainMm / 1000f * dry * dry;
         }
 
         const int RillPasses = 4;
@@ -310,8 +334,9 @@ namespace Stabby.World
             return cs;
         }
 
-        static void Steps(WorldConfig c, WorldSketch s, MaterialLibrary lib, float[] h, float[] precipitationMm, int steps)
+        static void Steps(WorldConfig c, WorldSketch s, MaterialLibrary lib, float[] h, ClimateField climate, int steps)
         {
+            float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
             bool[] sea = SeaOf(s.Land);
             float cellArea = c.CellMeters * c.CellMeters;
@@ -324,15 +349,21 @@ namespace Stabby.World
             var beachCap = new float[n * n];
             var slope = new float[n * n];
             var erod = new float[n * n];
-            var caprock = new float[n * n];
+            var diffuse = new float[n * n];
+            var soft = new float[n * n];
+            var threshold = new float[n * n];
             Parallel.For(0, n * n, i =>
             {
                 float m = s.Coast[i] * c.CellMeters;
                 float w = s.Beach[i] * (1 - Grid.Smoothstep(0.5f, 1f, m / c.BeachMeters));
                 beachCap[i] = BeachCap(c, m) + (1 - w) * 1e6f;
-                caprock[i] = Grid.Smoothstep(0.6f, 1f, s.Cliff[i]);
-                slope[i] = c.MaxSlope * (1 + c.CliffSlope * caprock[i]);
-                erod[i] = c.Erodibility * (1 - c.CaprockHardness * caprock[i]) * (1 - c.SummitHardness * SummitCore(s, i % n, i / n));
+                float caprock = Grid.Smoothstep(0.6f, 1f, s.Cliff[i]);
+                ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc);
+                slope[i] = c.MaxSlope * ks * (1 + c.CliffSlope * caprock);
+                erod[i] = c.Erodibility * ke * (1 - c.CaprockHardness * caprock) * (1 - c.SummitHardness * SummitCore(s, i % n, i / n));
+                diffuse[i] = kd;
+                soft[i] = 1 - caprock;
+                threshold[i] = qc;
             });
 
             var strata = new StrataField(c, lib);
@@ -356,7 +387,7 @@ namespace Stabby.World
                         h[i] += s.Uplift[i] * c.MaxUplift * dt;
                         hard[i] = strata.Hardness(i, h[i]);
                         int r = recv[i];
-                        if (r != i) kf[i] = erod[i] * strata.Softness(hard[i]) * dt * (float)FMath.Pow(q[i], c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
+                        if (r != i) kf[i] = erod[i] * strata.Softness(hard[i]) * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
                 });
 
@@ -373,7 +404,7 @@ namespace Stabby.World
                     h[i] = Math.Min(h[i], hr + slope[i] * (1 + c.StrataSlope * hard[i]) * len);
                 }
 
-                Diffuse(c, s, caprock, hard, h, sea, src);
+                Diffuse(c, s, diffuse, soft, hard, h, sea, src);
                 Parallel.For(0, n, y =>
                 {
                     for (int i = y * n, end = i + n; i < end; i++)
@@ -471,11 +502,10 @@ namespace Stabby.World
             return w;
         }
 
-        static void Diffuse(WorldConfig c, WorldSketch s, float[] caprock, float[] hard, float[] h, bool[] sea, float[] src)
+        static void Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] soft, float[] hard, float[] h, bool[] sea, float[] src)
         {
             int n = c.Size;
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
-            if (k > 0.24f) k = 0.24f;
             Array.Copy(h, src, h.Length);
             Parallel.For(1, n - 1, y =>
             {
@@ -488,7 +518,7 @@ namespace Stabby.World
                     lap += (sea[i + 1] ? wall : src[i + 1]) - src[i];
                     lap += (sea[i - n] ? wall : src[i - n]) - src[i];
                     lap += (sea[i + n] ? wall : src[i + n]) - src[i];
-                    h[i] = src[i] + k * (1 - caprock[i]) * (1 - hard[i]) * lap;
+                    h[i] = src[i] + Math.Min(MaxDiffuseRate, k * diffuse[i]) * soft[i] * (1 - hard[i]) * lap;
                 }
             });
         }
