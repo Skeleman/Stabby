@@ -16,7 +16,7 @@ External audit 12-04 (shared by Zach, advice only). Already in place: one world 
 
 | Gap taken from the audit | Status |
 |---|---|
-| Far settlements (b/far-settlements): what a city shows at 0.5, 1.5 and 3 km (buildings, walls, lights at night); measure first, then a cheap far form from the kit if they vanish. Night lights approved by Zach 12-04; merge queued | now |
+| Far settlements (b/far-settlements): what a city shows at 0.5, 1.5 and 3 km (buildings, walls, lights at night); measure first, then a cheap far form from the kit if they vanish. Night lights approved by Zach 12-04; merged 12-04 (0bbefbc2) | done |
 | World composition (b/composition-measure): engine-free measures per seed for what a walker sees: landmarks and settlements visible from roads and hilltops, forest openness (clearings, sightlines). Measure first; rules only where numbers are poor | now |
 | Building styles: unparked, see Focus | now |
 | Bench environments (b/bench-envs): the density bench covers the audit's four scenes (dense forest, settlement, canyon and river, mixed with a horizon view) at 1x/1.5x/2x, with unload hitches measured beside load hitches; add only the missing views and columns | now |
