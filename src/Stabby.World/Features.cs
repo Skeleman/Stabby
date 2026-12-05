@@ -73,12 +73,21 @@ namespace Stabby.World
 
         float Spread => Shape == Spring && T < 0f ? W - 2f * H * T : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Cliff ? CliffSpan * W : W;
 
-        public float MinX => Math.Min(Ax, Bx) - R - Spread;
-        public float MaxX => Math.Max(Ax, Bx) + R + Spread;
+        float CliffSpread(float across, float along)
+        {
+            float len = (float)Math.Sqrt(across * across + along * along);
+            return len <= 0f ? CliffSpan * W : W * (Math.Abs(across) + Math.Max(Math.Abs(D), Math.Abs(F)) * Math.Abs(along)) / len;
+        }
+
+        float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Spread;
+        float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Spread;
+
+        public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
+        public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
         public float MinY => Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H;
         public float MaxY => Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Butte ? By + ButteCapM + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
-        public float MinZ => Math.Min(Az, Bz) - R - Spread;
-        public float MaxZ => Math.Max(Az, Bz) + R + Spread;
+        public float MinZ => Math.Min(Az, Bz) - R - SpreadZ;
+        public float MaxZ => Math.Max(Az, Bz) + R + SpreadZ;
 
         public bool Contains(float x, float y, float z) => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
 
