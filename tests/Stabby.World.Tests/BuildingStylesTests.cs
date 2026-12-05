@@ -122,4 +122,54 @@ public class BuildingStylesTests
         Assert.False(Structures.RoleInTier(Structures.Market, 1));
         Assert.Equal(Structures.Roles, last);
     }
+
+    [Fact]
+    public void HipRoofBeamsStayUnderTheRoof()
+    {
+        int[] shapes = { ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.Inn, ObjectPart.InnRoadside, ObjectPart.TownLandmark };
+        var bad = new List<string>();
+        int hips = 0;
+        foreach (var d in Objects.Objects)
+            for (int i = 0; i < d.Parts.Count; i++)
+            {
+                if (!shapes.Contains(d.Parts[i].Shape)) continue;
+                for (int v = 0; v < d.Variants; v++)
+                {
+                    var lay = Structures.Layout(d.Parts[i].Shape, ObjectMeshes.Key(d.Id, i, v));
+                    var ps = lay.Pieces;
+                    var wall = lay.Roof;
+                    var roofs = ps.Where(p => p.L != 0 && p.T != 0 && p.Lo == 1 && p.M != Structures.Timber).ToList();
+                    if (roofs.Count == 0) continue;
+                    hips++;
+                    float worst = 0, wx = 0, wy = 0, wz = 0;
+                    foreach (var b in ps.Where(p => p.M == Structures.Timber && p.L == 0 && p.B == 0))
+                        for (int c = 0; c < 4; c++)
+                        {
+                            float a = ((c & 1) - 0.5f) * b.Sx, e = ((c >> 1) - 0.5f) * b.Sz;
+                            float x = b.X + b.C * a - b.S * e, y = b.Y + b.Sy, z = b.Z + b.S * a + b.C * e;
+                            if (Math.Abs(x - wall.OffsetX) > wall.Hx || Math.Abs(z - wall.OffsetZ) > wall.Hz) continue;
+                            foreach (var r in roofs)
+                            {
+                                float h = Above(r, x, y, z);
+                                if (h > worst) (worst, wx, wy, wz) = (h, x, y, z);
+                            }
+                        }
+                    if (worst > Eps) bad.Add($"{d.Id} {v}: timber top {wx:F3},{wy:F3},{wz:F3} {worst:F3} out of the roof");
+                }
+            }
+        Assert.True(hips > 0, "no hip roofs found");
+        Assert.True(bad.Count == 0, $"{bad.Count} of {hips} hip roofs: " + string.Join("; ", bad));
+    }
+
+    const float Eps = 0.003f;
+
+    static float Above(in StructurePiece r, float px, float py, float pz)
+    {
+        float y = py - r.Y;
+        if (y <= 0 || y >= r.Sy) return 0;
+        float dx = px - r.X, dz = pz - r.Z, dy = y - 0.5f * r.Sy;
+        float u = -Math.Sign(r.L) * (r.C * dx + r.S * dz - r.L * dy), w = r.C * dz - r.S * dx;
+        if (Math.Abs(w) >= 0.5f * (r.Sz - 2 * r.T * dy)) return 0;
+        return (u - 0.5f * r.Sx) / Math.Abs(r.L);
+    }
 }
