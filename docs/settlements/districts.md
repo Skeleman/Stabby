@@ -1,0 +1,68 @@
+# District roles
+
+A district is a group of blocks with one job. Districts are what make a large settlement legible: from a hill you should be able to point at the harbour, the market and the keep.
+
+Today there are no districts. The planner in `Towns.cs` places everything around one centre, and the only roles are the `Place` values of a `TownSite` (centre, plaza, square, lane).
+
+## Roles
+
+| Role | What stands there | Density | Plots |
+|---|---|---|---|
+| Market | Market square, stalls, inn, counting house, the well | high | narrow, deep, shared walls |
+| Harbour | Quay, warehouses, boat sheds, net racks, a tavern | medium | large warehouse plots at the water, small behind |
+| Craft | Smithy, workshops, tannery, mill, smelter | medium | wide with yards |
+| Residential | Houses | medium | regular |
+| Wealthy | Large houses, walled gardens | low | large |
+| Temple or keep | The seat of power and its forecourt; usually the landmark plot | low | few, large |
+| Slum | Small, poor houses, lean-tos | very high | tiny, irregular |
+| Farm fringe | Farmsteads, barns, paddocks, orchards | very low | large, outside the wall |
+| Gate suburb | Inn, stables, carters' yards outside a gate | low | along the road |
+
+Wealthy and gate suburb are the two additions to the brief's list. Wealthy gives the capital its upslope contrast; gate suburb is what makes a walled town feel as if it has outgrown its wall.
+
+## Siting rules
+
+One rule per role, the same in every type. A type changes which roles are present and how big, not where a role likes to sit.
+
+| Role | Sits | Avoids |
+|---|---|---|
+| Market | Where the most streets meet; the flattest ground in town; on the spine | steep ground |
+| Harbour | On the water edge with the calmest, deepest water in reach; always touches the market or joins it by the spine | exposed shore |
+| Craft | Downstream and downwind of the market; on running water when the craft needs it; near the gate its raw material arrives through | upslope of wealthy or temple |
+| Residential | Fills what remains inside the wall, nearest the market first | |
+| Wealthy | Higher than the market, upwind, with a view; between the market and the keep | harbour, craft, slum |
+| Temple or keep | The highest or most defensible ground in the footprint: hilltop, spur, river bend, cliff edge | low wet ground |
+| Slum | Lowest, wettest or steepest leftover ground; against the wall, beside harbour or craft | wealthy, temple or keep |
+| Farm fringe | Outside the wall on flat and gentle ground, along outgoing roads | steep ground |
+| Gate suburb | Outside the busiest gate, strung along the road | |
+
+Order of claiming: landmark plot, temple or keep, market, harbour, craft, wealthy, residential, slum, then fringe and suburb outside. Earlier roles get first pick of ground.
+
+Measured with what exists: relief on a 150 m ring, slope class at the block, distance to river and sea as `SiteQuality` already reads them, height relative to the town centre. Upwind and downstream need a wind direction and river flow direction per town; flow is known from hydrology, a prevailing wind would have to be chosen (see open questions).
+
+## Districts by tier
+
+| Tier | Buildings (stage 4 target) | Districts |
+|---|---|---|
+| Hamlet | 2-6 | none: farm fringe only |
+| Village | 8-15 | none named; a green or well square, farm fringe |
+| Town | 40-60 | market, residential, plus one resource district (harbour or craft), farm fringe |
+| Large town | 100-150 | market, resource district, craft, residential, temple or keep, farm fringe, gate suburb |
+| City | 250-400 | all of the above plus wealthy and slum; two residential |
+| Capital | 600-1000 | every role; two markets, several residential, both temple and keep |
+
+Tiers today are hamlet, village, town and city. Large town and capital are new tiers that arrive with stages 2 and 4 in `README.md`.
+
+## Rules that keep districts readable
+
+1. A district is contiguous.
+2. Each district has one square or one landmark-like building that anchors it.
+3. Building role weights, plot sizes and the style narrowing (see `styles.md`) differ by district, so the grain changes when you cross a street.
+4. District edges are streets, water or walls, never a line through a block.
+5. A role that finds no valid ground is dropped; the town is not forced to have it.
+
+## Open questions
+
+1. Should there be a prevailing wind per map so "upwind" has meaning, or is "upslope" enough?
+2. Is a slum wanted at all, given the tone of the game?
+3. Should hamlets and villages stay districtless, or get a named green or yard as a single small district?
