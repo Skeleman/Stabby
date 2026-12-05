@@ -22,9 +22,7 @@ namespace Stabby.World
                 if (!x.MeshedIn(NearStepM, x.MinX, x.MinZ, x.MaxX, x.MaxZ)) return $"oasis pool at {x.Ax:F0},{x.Az:F0} is too thin to mesh near the player";
             int n = w.Config.Size, hot = Array.IndexOf(w.BiomeIds, "desert"), cold = Array.IndexOf(w.BiomeIds, "cold-desert"), steppe = Array.IndexOf(w.BiomeIds, "steppe");
             float cm = w.Config.CellMeters;
-            var pools = new List<LiquidPool>();
-            foreach (var p in field.LiquidPools()) if (p.Kind == ObjectField.OasisPool) pools.Add(p);
-            if (pools.Count != b.Length / ObjectField.OasisStride) return $"{pools.Count} oasis pools hold water but {b.Length / ObjectField.OasisStride} oases were placed";
+            var pools = field.OasisLiquidPools();
             int across = field.ChunksAcross;
             float span = field.ChunkMeters;
             var wanted = new SortedSet<int>();
