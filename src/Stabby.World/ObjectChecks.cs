@@ -218,6 +218,17 @@ namespace Stabby.World
                 }
         }
 
+        public static void TallyLandmarks(GeneratedWorld w, ObjectField field, IDictionary<string, int> tally)
+        {
+            int mark = w.Objects.Objects.FindIndex(d => d.Id == "town-landmark");
+            void Add(string key, int v) { tally.TryGetValue(key, out int old); tally[key] = old + v; }
+            foreach (var p in field.TownPlans())
+            {
+                bool lit = p.Works.Exists(o => o.Def == mark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
+                if (p.Resource == TownPlan.Coast) { Add("lighthouse towns", 1); Add("lighthouses", lit ? 1 : 0); }
+            }
+        }
+
         public static void TallyMines(GeneratedWorld w, ObjectField field, IDictionary<string, int> tally)
         {
             int n = w.Config.Size;
@@ -418,13 +429,16 @@ namespace Stabby.World
         static string LandmarkFault(List<ObjectDef> defs, ObjectField field, TownPlan p)
         {
             int count = 0;
-            foreach (var m in p.Members)
+            foreach (var m in ObjectField.Concat(p.Members, p.Works))
             {
                 if (defs[m.Def].Parts.Count == 0 || defs[m.Def].Parts[0].Shape != ObjectPart.TownLandmark) continue;
                 count++;
-                int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
+                bool shore = p.Works.Contains(m);
+                if (shore && p.Resource != TownPlan.Coast) return $"landmark at {m.X:F0},{m.Z:F0} stands outside resource {p.Resource} town";
+                int kind = shore ? Structures.Lighthouse : Structures.LandmarkKindFor(p.Resource, p.Tier);
                 if (Structures.LandmarkKindOf(m.Variant) != kind) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match {kind} for resource {p.Resource} tier {p.Tier}";
-                if (!Structures.PlazaLandmark(kind)) continue;
+                if (shore && field.ShoreGap(m.X, m.Z, ObjectField.LighthouseShoreM) > ObjectField.LighthouseShoreM) return $"lighthouse at {m.X:F0},{m.Z:F0} stands farther than {ObjectField.LighthouseShoreM:F0} m from the shore";
+                if (shore) continue;
                 float c = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), near = field.LandmarkInnerM(p, m.Def);
                 if (c > near && field.LandmarkInnerFits(p, m.Def)) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m where it fits";
             }

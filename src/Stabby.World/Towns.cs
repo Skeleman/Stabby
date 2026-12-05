@@ -67,7 +67,7 @@ namespace Stabby.World
     {
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
-        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f, TownLandmarkSeaM = 12f;
+        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f;
         public const int TownLandmarkRadii = 4, TownLandmarkInnerRadii = 2, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
@@ -948,20 +948,9 @@ namespace Stabby.World
             int d = LandmarkDef(t);
             if (d < 0) return;
             SiteQuality(bx, bz, 0, out plan.Resource, out _, out _);
-            int kind = Structures.LandmarkKindFor(plan.Resource, plan.Tier);
-            bool plaza = Structures.PlazaLandmark(kind);
-            float sx = 0, sz = 0;
-            if (!plaza)
-                for (int k = 0; k < 16; k++)
-                {
-                    float hit = SeaRay(bx, bz, k);
-                    if (hit < 0) continue;
-                    float wt = 1 - hit / (TownCoastM + WorkReachM);
-                    sx += Structures.Cos16(k) * wt; sz += Structures.Sin16(k) * wt;
-                }
             LandmarkRings(t, plan.Radius, d, out float inner, out float outer, out _);
             var spots = LandmarkSpots(plan, d);
-            float y0 = GroundAt(detail, cm, bx, bz), eye = y0 + TownEyeM, sl = Math.Max(1e-3f, (float)Math.Sqrt(sx * sx + sz * sz));
+            float y0 = GroundAt(detail, cm, bx, bz), eye = y0 + TownEyeM;
             var score = new float[spots.Count / 3];
             for (int i = 0; i < score.Length; i++)
             {
@@ -972,20 +961,18 @@ namespace Stabby.World
                     float f = (float)q / TownSightSteps, line = eye + (top - eye) * f;
                     blocked = Math.Max(blocked, GroundAt(detail, cm, bx + (x - bx) * f, bz + (z - bz) * f) - line);
                 }
-                score[i] = gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked;
-                if (plaza) score[i] -= TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner);
-                else score[i] += TownLandmarkSeaM * ((x - bx) * sx + (z - bz) * sz) / sl / Math.Max(1f, outer);
+                score[i] = gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner);
             }
             var order = new int[score.Length];
             for (int i = 0; i < order.Length; i++) order[i] = i;
             Array.Sort(order, (p, q) => { int c = score[q].CompareTo(score[p]); return c != 0 ? c : p.CompareTo(q); });
             float size = lib.Objects[d].Placement.SizeMaxM, least = lib.Objects[d].Placement.SizeMinM, near = LandmarkInnerM(inner, outer);
-            for (int pass = plaza ? 0 : 1; pass < 2; pass++)
+            for (int pass = 0; pass < 2; pass++)
                 for (float fit = size; fit >= least; fit -= TownLandmarkStepM)
                     foreach (int i in order)
                     {
                         float x = spots[3 * i], z = spots[3 * i + 1];
-                        if (plaza && LandmarkInside(x - bx, z - bz, near) != (pass == 0)) continue;
+                        if (LandmarkInside(x - bx, z - bz, near) != (pass == 0)) continue;
                         if (!LandmarkSpotFits(plan, t, d, x, z, fit, out float qa, out float qb)) continue;
                         if (TryMember(plan, d, x, z, fit, qa, qb)) return;
                     }

@@ -1288,7 +1288,7 @@ namespace Stabby.World
             if (clock.Start("sites")) CheckSiteGroup(w, detail, grid, sites, field, e);
             if (clock.Start("roads"))
             {
-                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) TallyMines(w, field, tally); }
+                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); } }
             }
             if (clock.Start("objects"))
             {
