@@ -382,12 +382,15 @@ namespace Stabby.World
         public static float FallThrow(float drop) => FallThrowK * LiquidCodes.FallTime(drop);
         const float FallSheetMarginM = 1f, FallPoolGrowM = 0.25f;
 
-        static void SheetPool(float half, float drop, ref float r, out float centre)
+        public static float PlungePool(float drop, float discharge, float width, float half, float least, float room, out float centre)
         {
             float t = FallThrow(drop), h = half + FallSheetMarginM, low = 1 - 0.6f * NearField.FallRadiusNoise;
+            float r = Math.Max(least, Math.Min(FallPoolMaxM, Math.Max(FallPoolWidths * width, FallPoolBaseM + FallPoolScale * (float)FMath.Pow(Math.Max(discharge, 0.01f), 0.25) * (float)Math.Sqrt(drop))));
             r = Math.Max(r, h / low);
-            while (FallPoolCentre * r + (float)Math.Sqrt(Math.Max(0, low * low * r * r - h * h)) < t) r += FallPoolGrowM;
+            while (r < room && FallPoolCentre * r + (float)Math.Sqrt(Math.Max(0, low * low * r * r - h * h)) < t) r += FallPoolGrowM;
+            r = Math.Min(r, room);
             centre = Math.Min(FallPoolCentre * r, t + (float)Math.Sqrt(Math.Max(0, low * low * r * r - h * h)));
+            return r;
         }
         const float FallStepFraction = 0.5f, FallPoolBaseM = 1.5f, FallPoolScale = 0.9f, FallPoolWidths = 0.75f, FallPoolMaxM = 15f, FallLipT = 0.5f, FallLipStepT = 0.125f;
         const int FallSpanCells = 2;
@@ -439,8 +442,7 @@ namespace Stabby.World
         static RiverFall MakeFall(RiverSegment seg, int big, float lx, float lz, float lipY, float bx, float bz, float baseY, float dx, float dz)
         {
             float drop = lipY - baseY, q = seg.Discharge[big], w = seg.Width[big];
-            float pool = Math.Min(FallPoolMaxM, Math.Max(FallPoolWidths * w, FallPoolBaseM + FallPoolScale * (float)FMath.Pow(Math.Max(q, 0.01f), 0.25) * (float)Math.Sqrt(drop)));
-            SheetPool(0.5f * SheetWidth(w), drop, ref pool, out float centre);
+            float pool = PlungePool(drop, q, w, 0.5f * SheetWidth(w), 0, float.MaxValue, out float centre);
             return new RiverFall
             {
                 K = big,
@@ -492,8 +494,7 @@ namespace Stabby.World
                     if (f.Drop < ShelfMinDrop) continue;
                     float roll = rng.NextFloat(), half = Math.Max(ShelfHalfMinM, Math.Min(ShelfHalfMaxM, ShelfHalfPerDrop * f.Drop)), bow = half * rng.Range(ShelfBowMin, ShelfBowMax);
                     if (roll >= ShelfChance + (1 - ShelfChance) * Math.Min(1f, (f.Drop - ShelfMinDrop) / ShelfSureDropM)) continue;
-                    float r = f.PoolRadius;
-                    SheetPool(0, f.Drop, ref r, out float centre);
+                    float r = PlungePool(f.Drop, f.Discharge, f.Width, 0, f.PoolRadius, float.MaxValue, out float centre);
                     float reach = NearField.PoolReach(centre, r);
                     if (Crowded(c, hy, seg, i, half + reach) || Upstream(c, seg, i) < ShelfFlare * half + 2 * c.CellMeters) continue;
                     int steps = (int)Math.Ceiling(half / ShelfStepM), count = 2 * steps + 1;
