@@ -112,7 +112,15 @@ seed_library() {
   [ -n "$(procs "$ps_main" "${common%/.git}")" ] && return 0
   robocopy "$(cygpath -w "$src")" "$(cygpath -w "$ROOT/unity/Library")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP \
     //XD BurstCache PlayerDataCache BuildPlayerData BuildWorkingDir TempArtifacts //XF "*-lock" ilpp.pid LastBuild.buildreport > /dev/null
-  [ $? -lt 8 ] && echo ", Library seeded from main in $((SECONDS - s)) s" || { rm -rf unity/Library; echo ", Library seed failed"; }
+  [ $? -lt 8 ] || { rm -rf unity/Library; echo ", Library seed failed"; return 0; }
+  seed_burst "$src/BurstCache/JIT" unity/Library/BurstCache/JIT
+  echo ", Library seeded from main in $((SECONDS - s)) s"
+}
+seed_burst() {
+  [ -d "$1" ] || return 0
+  # Package entries are content-keyed and save ~65 s; hash-named dll/pdb never change, so links cost no disk
+  robocopy "$(cygpath -w "$1")" "$(cygpath -w "$ROOT/$2")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP //XF "*.dll" "*.pdb" > /dev/null
+  [ $? -lt 8 ] && find "$1" -maxdepth 1 \( -name "*.dll" -o -name "*.pdb" \) -exec cp -l -t "$2" {} + 2> /dev/null || rm -rf unity/Library/BurstCache
 }
 phase_unity() {
   local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst
