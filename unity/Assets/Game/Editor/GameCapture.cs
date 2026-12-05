@@ -1791,7 +1791,7 @@ namespace Stabby.Game.Editor
                     for (int cx = 0; cx < field.ChunksAcross; cx++)
                         foreach (var o in field.Chunk(cx, cz))
                         {
-                            if (o.Def != d) continue;
+                            if (o.Def != d || (variantOnly != null && Structures.StyleIds.Contains(variantOnly) && Structures.StyleIds[Structures.StyleOf(ObjectPart.Inn, o.Variant)] != variantOnly)) continue;
                             float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude;
                             if (score < best) { best = score; pick = o; }
                         }
