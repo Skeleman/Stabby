@@ -5,7 +5,7 @@ test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 50 places every bank o
 test DiscoveryTests.RuinsAppearOnSteadyGround 45 runs discovery placement on full worlds
 test DiscoveryTests.SaltTowersStandOnDryBasinFloors 10 runs discovery placement on the default world
 test ObjectTests.TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse 30 scans every cliff foot of a world for talus
-test CaveTests.CaveObjectsAreCommonAndPass 25 places cave objects over full worlds and runs their checks
+test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along cave carves on four worlds and runs their checks
 test CaveTests.SeedsGrowEveryClassAndPass 15 grows every cave class over several seeds and runs the cave checks
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 33 places one fresh object field in parallel and compares it with the shared default field
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes cave tunnels on full worlds
@@ -15,8 +15,8 @@ test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and pl
 test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 15 generates and places the default world fresh and compares it byte for byte with the cached copy
 test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 94 at 2048, the world the spring test already builds
 test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
-test CaveTests.CaveLightsAreSporadicAndPass 40 places and checks cave lights on four worlds
-test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 10 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
+test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on four worlds
+test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
 test CaveTests.LavaPoolOnAPassageFails 5 reuses the pinned seed-13 world and moves its lava pool onto a passage
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 builds seed 94 at 2048, whose valley-floor mouth walled in a spring runout; 256 worlds do not set mouths back that far
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 30 carves mines on full worlds, walks each from its entrance and places its timber
@@ -93,12 +93,12 @@ test DiscoveryTests.OasesHoldWaterAmongPalms 5 checks oasis pools, ring and palm
 test DuneTests.DesertGrowsDuneFieldsThatPassChecks 45 generates seed 11 with a forced plateau desert and runs every check, since no natural seed has hot desert
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea stack clusters and the sea arch on the cached default world
 test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
-test CaveTests.CaveObjectsMatchAcrossRuns 25 places cave objects twice on full worlds and compares them
-test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 15 searches seeds 1-4 for each cave object kind and checks its stamp off the rock
+test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, along cave carves and compares them
+test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 3 searches seeds 1-4 for each cave object kind and checks its stamp off the rock
 test CaveTests.ChamberPoolsSitInTheirCarveAndHallsHoldTheLargest 25 grows caves over seeds 1-8 and checks chamber pools and halls
-test CaveTests.CrystalCavesCarveFacetedCellsLinedWithCrystals 20 builds a crystal cave world and checks its cells and crystals
-test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 15 searches up to eight seeds for ice caves with icicles and stalagmites
-test CaveTests.StalagmiteInAPassageFails 15 builds a cave world and moves a stalagmite into a passage
+test CaveTests.CrystalCavesCarveFacetedCellsLinedWithCrystals 6 builds a crystal cave world and checks its cells and crystals
+test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 3 searches up to eight seeds for ice caves with icicles and stalagmites
+test CaveTests.StalagmiteInAPassageFails 3 finds a stalagmite in cave-only chunks and moves it into a passage
 test CaveTests.StreamsRunDownhillToSpringsPoolsOrSinks 20 grows caves over seeds 1-10 and walks every cave stream
 test CaveTests.WarmWorldsGrowNoIceCaves 15 grows caves on warm worlds and checks none are icy
 test CaveTests.WetWorldsGrowNoObsidianCaves 15 grows caves on wet worlds and checks none are obsidian
