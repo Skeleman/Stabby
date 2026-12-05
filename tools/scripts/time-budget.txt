@@ -72,7 +72,7 @@ sweep 256 core 100 200 border, sea level, drainage and receivers per seed
 sweep 256 hydrology 1400 2500 river beds, lakes, mouths, outlets, falls and river shape per seed
 sweep 256 biomes 100 100 coverage, tint, lake cover and coat contrast per seed
 sweep 256 sketch 150 300 sketch, shores and mesas per seed
-sweep 256 surface 6500 12000 detail, near field, geometry, chunk bounds, cliff foot per seed
+sweep 256 surface 4000 8000 detail, near field, geometry, chunk bounds, cliff foot per seed
 sweep 256 meshing 1600 6000 mesher comparison per edit shape and cave roofs per seed
 sweep 256 caves 1800 5200 cave paths, caves, mines, dungeon links, cave normals and cave objects per seed
 sweep 256 sites 37000 42000 site footprints, sites, structures and discoveries per seed
