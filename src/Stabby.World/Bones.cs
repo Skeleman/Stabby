@@ -197,8 +197,7 @@ namespace Stabby.World
             {
                 if (p.Y - p.Base > Structures.GroundY) continue;
                 Rotate(o, p.X * o.Size, 0, p.Z * o.Size, out float rx, out _, out float rz);
-                float g = GroundAt(detail, cm, o.X + rx, o.Z + rz) - foot;
-                if (g < p.Y * o.Size - BonesFloatM || g > (p.Y + p.Sy) * o.Size - BonesBuryM) return "has a bone floating or buried";
+                if (PieceOffGround(p, o, foot, o.X + rx, o.Z + rz, BonesFloatM, BonesBuryM)) return "has a bone floating or buried";
             }
             float r = SiteRadius(o);
             foreach (var f in edits)

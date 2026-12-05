@@ -58,7 +58,7 @@ Shader "Stabby/GrassBlade"
                 float2 off = push * t * t * h;
                 float rise = h * t * rsqrt(1 + lean * lean * t * t);
                 float wid = head ? bw * (t < 0.72 ? 0.3 : lerp(0.3, 0.8, saturate(1 - abs(t - 0.86) * 7.15))) : bw * pow(saturate(1 - t), 0.7 + 0.6 * dry);
-                float lum = dot(root, float3(0.2126, 0.7152, 0.0722));
+                float lum = dot(root, Luma);
                 float3 dryCol = head ? lum * float3(1.3, 1.16, 0.8) : lum * float3(1.45, 1.24, 0.74);
                 float dw = head ? 0.85 * smoothstep(0.72, 0.97, t) : dry * smoothstep(0.55, 1, t);
                 float3 pos = b.p0.xyz + float3(off.x + across.x * side * wid * 0.5, rise, off.y + across.y * side * wid * 0.5);

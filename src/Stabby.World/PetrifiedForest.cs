@@ -114,8 +114,7 @@ namespace Stabby.World
                     float px = o.X + rx, pz = o.Z + rz;
                     int i = Cell(pz) * n + Cell(px);
                     if (w.Sea[i] || w.Water.LakeId[i] >= 0) return "has a log in water";
-                    float g = GroundAt(detail, cm, px, pz) - foot;
-                    if (g < p.Y * o.Size - PetrifiedFloatM || g > (p.Y + p.Sy) * o.Size - PetrifiedBuryM) return "has a log floating or buried";
+                    if (PieceOffGround(p, o, foot, px, pz, PetrifiedFloatM, PetrifiedBuryM)) return "has a log floating or buried";
                 }
             }
             foreach (var t in TownPlans())

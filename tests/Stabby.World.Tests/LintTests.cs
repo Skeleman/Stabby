@@ -87,6 +87,49 @@ public class LintTests
     public void ShadowPassIsSkipped() =>
         Assert.Empty(Linter.ShaderProblems("S.shader", "Pass { Name \"ShadowCaster\"\nfloat3 F(float3 wp) { return frac(wp); }\n}", new Dictionary<string, string>()));
 
+    static List<string> Shared(Dictionary<string, string>? allow, params (string, string)[] sources) =>
+        Linter.SharedShaderProblems(sources, allow ?? new Dictionary<string, string>());
+
+    [Fact]
+    public void FunctionDefinedInTwoShaderFilesIsAProblem() =>
+        Assert.Equal(2, Shared(null, ("A.shader", "float Fold(float x) { return x; }"), ("B.hlsl", "float Fold(float x) { return x; }")).Count);
+
+    [Fact]
+    public void CopyOfASharedHelperIsAProblemOnlyInTheCopy() =>
+        Assert.Equal("A.compute", Assert.Single(Shared(null, ("Common.hlsl", "float3 ToLinear(float3 c) { return c; }"), ("A.compute", "float3 ToLinear(float3 c) { return c; }")))[..9]);
+
+    [Fact]
+    public void ShadowPassCopyIsAProblem() =>
+        Assert.Single(Shared(null, ("Common.hlsl", "float Bayer(float2 p) { return 0; }"), ("A.shader", "Pass { Name \"ShadowCaster\"\nfloat Bayer(float2 p) { return 0; }\n}")));
+
+    [Fact]
+    public void EntryPointsAndOverloadsInOneFileAreFine() =>
+        Assert.Empty(Shared(null, ("A.shader", "float4 frag(float4 p) { return p; }\nfloat Px(float a) { return a; }\nfloat Px(float a, float b) { return a; }"), ("B.shader", "float4 frag(float4 p) { return p; }")));
+
+    [Theory]
+    [InlineData("float l = dot(c, float3(0.2126, 0.7152, 0.0722));")]
+    [InlineData("float l = dot(c, float3(0.3, 0.59, 0.11));")]
+    [InlineData("static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };")]
+    public void SharedConstantOutsideCommonIsAProblem(string body)
+    {
+        Assert.Single(Shared(null, ("A.shader", body)));
+        Assert.Empty(Shared(null, ("Common.hlsl", body)));
+    }
+
+    [Fact]
+    public void PrivateNoiseNeedsAReason()
+    {
+        const string text = "float StarHash(int3 q) { return 0; }";
+        Assert.Single(Shared(null, ("Sky.shader", text)));
+        Assert.Empty(Shared(null, ("Organic.hlsl", text)));
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:Sky.shader:StarHash"] = "integer star lattice" }, ("Sky.shader", text)));
+    }
+
+    [Fact]
+    public void SharedAllowListSilencesADuplicate() =>
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:B.shader:ScreenPx"] = "own focal" },
+            ("Common.hlsl", "float ScreenPx(float a, float b, float c) { return a; }"), ("B.shader", "float ScreenPx(float a, float b) { return a; }")));
+
     static List<string> Ecs(string code, Dictionary<string, string>? allow = null) =>
         Linter.EcsProblems(GameFile, code, allow ?? new Dictionary<string, string>());
 
