@@ -74,4 +74,21 @@ public class BuildingStylesTests
                 Assert.Equal(s, Structures.StyleOfHouse(v));
             }
     }
+
+    [Fact]
+    public void RolesWidenWithTier()
+    {
+        int last = 0;
+        for (int tier = 0; tier <= 3; tier++)
+        {
+            int n = 0;
+            for (int r = 0; r < Structures.Roles; r++) if (Structures.RoleInTier(r, tier)) n++;
+            Assert.True(n >= last && n > 0, $"tier {tier} allows {n} roles after {last}");
+            last = n;
+        }
+        Assert.False(Structures.RoleInTier(Structures.Smithy, 0));
+        Assert.True(Structures.RoleInTier(Structures.Smithy, 1));
+        Assert.False(Structures.RoleInTier(Structures.Market, 1));
+        Assert.Equal(Structures.Roles, last);
+    }
 }

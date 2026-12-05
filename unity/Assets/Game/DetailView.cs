@@ -41,6 +41,8 @@ namespace Stabby.Game
 
         public static void SetShadows(in Detail.ShadowMap map) => Shared.Data.Shadows = map;
 
+        public static void Set(in DetailView v) => Shared.Data = v;
+
         public float ScreenSize(float sizeM, float3 at) => Detail.ScreenSize(sizeM, math.distance(at, Camera), PixelsPerMetre);
 
         public Detail.Decision Decide(in Detail.Rule rule, float sizeM, float3 at, Detail.Decision previous) =>

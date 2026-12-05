@@ -56,6 +56,7 @@ namespace Stabby.World
         int Dune(int i);
         DuneSpec DuneRegion(int r);
         uint Relief(int i);
+        float LakeLevel(int i);
     }
 
     public static class NearField
@@ -63,6 +64,7 @@ namespace Stabby.World
         public const float MacroM = 180f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, RockM = 10f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
         public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f;
+        public const float NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CragAlongM = 50f, CragAcrossM = 18f, CragJutM = 24f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
@@ -546,6 +548,7 @@ namespace Stabby.World
             if (falls) h = Carve(c, s0, s1, x, z, h, f);
 
             float raised = h, sea = Grid.Smoothstep(0.75f, 1, Lerp2(SeaWeight(c.Height(i00)), SeaWeight(c.Height(i10)), SeaWeight(c.Height(i01)), SeaWeight(c.Height(i11)), tx, tz));
+            float shore = LakeNear(c, i00, i10, i01, i11, tx, tz, out float lake);
             for (int k = s0; k < s1; k++)
             {
                 if (!mask.Has(k - s0)) continue;
@@ -554,8 +557,9 @@ namespace Stabby.World
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w);
                 if (d >= wb + f) continue;
                 float s = q.Sa + (q.Sb - q.Sa) * t, top = SmoothMax(h, s + Rise(w), 1f);
+                if (shore > 0) top += (Math.Max(h, Math.Min(top, lake - LakeGapM + Math.Max(0, s + LakeHoldK * (s - lake) - lake + LakeGapM) * (1 - Grid.Smoothstep(wb, wb + Math.Min(Bank(w), f), d)))) - top) * shore;
                 float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, el = (float)Math.Sqrt(ex * ex + ez * ez), along = el > 1e-3f ? ((x - q.Ax) * ex + (z - q.Az) * ez) / el : 0;
-                float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * sea;
+                float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * Math.Max(sea, shore);
                 raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + f, d)) * (falls ? 1 - Gorge(c, s0, s1, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
             }
             float cut = float.MaxValue, pool = float.MaxValue, bank = 1, off = 1, rim = 1, banked = 0, low = Math.Min(h, 0.5f * Erosion.MinLandHeight), land = low;
@@ -970,6 +974,15 @@ namespace Stabby.World
         }
 
         static float SeaWeight(float height) => 1 - Grid.Smoothstep(-1.8f * Erosion.MinLandHeight, -1.2f * Erosion.MinLandHeight, height);
+
+        static float LakeNear<T>(T c, int i00, int i10, int i01, int i11, float tx, float tz, out float level) where T : struct, INearCells
+        {
+            float l00 = c.LakeLevel(i00), l10 = c.LakeLevel(i10), l01 = c.LakeLevel(i01), l11 = c.LakeLevel(i11);
+            float m00 = l00 > NoLake ? 1 : 0, m10 = l10 > NoLake ? 1 : 0, m01 = l01 > NoLake ? 1 : 0, m11 = l11 > NoLake ? 1 : 0;
+            float m = Lerp2(m00, m10, m01, m11, tx, tz);
+            level = m > 0 ? Lerp2(m00 * l00, m10 * l10, m01 * l01, m11 * l11, tx, tz) / m : NoLake;
+            return Grid.Smoothstep(0f, 0.25f, m);
+        }
 
         static float Lerp2(float v00, float v10, float v01, float v11, float tx, float tz)
         {

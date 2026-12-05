@@ -475,7 +475,14 @@ namespace Stabby.Content
                 {
                     Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0),
                     WaterM = t.Float("waterM", 0), PlazaM = t.Float("plazaM", 0), LaneM = t.Float("laneM", 0), LaneWidthM = t.Float("laneWidthM", 0),
+                    Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1), Wall = t.String("wall", ""),
+                    GateM = t.Float("gateM", 0), SideLanes = t.Int("sideLanes", 0), SquareM = t.Float("squareM", 0),
+                    LaneLight = t.String("laneLight", ""), LaneLightM = t.Float("laneLightM", 0),
                 };
+                foreach (var l in t.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+                var fields = t.Floats("fields", null);
+                if (fields != null && fields.Length == 2) { town.FieldsMin = (int)fields[0]; town.FieldsMax = (int)fields[1]; }
+                else if (fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
                 foreach (var s in t.Objects("sites"))
                 {
                     var count = s.Floats("count", null);
@@ -508,7 +515,8 @@ namespace Stabby.Content
                     MistFadePixels = terrain.Float("mistFadePixels", t0.MistFadePixels), MistFullPixels = terrain.Float("mistFullPixels", t0.MistFullPixels),
                     SteamFadePixels = terrain.Float("steamFadePixels", t0.SteamFadePixels), SteamFullPixels = terrain.Float("steamFullPixels", t0.SteamFullPixels),
                     ColumnFadePixels = terrain.Float("columnFadePixels", t0.ColumnFadePixels), ColumnFullPixels = terrain.Float("columnFullPixels", t0.ColumnFullPixels),
-                    ShadowTexels = terrain.Float("shadowTexels", t0.ShadowTexels),
+                    ShadowTexels = terrain.Float("shadowTexels", t0.ShadowTexels), FarShadePixels = terrain.Float("farShadePixels", t0.FarShadePixels),
+                    SwellFinePixels = terrain.Float("swellFinePixels", t0.SwellFinePixels),
                 };
                 terrain.End();
             }
@@ -633,6 +641,13 @@ namespace Stabby.Content
                     def.Drives.Rest = Drive(drives.Object("rest"), def.Drives.Rest);
                     drives.End();
                 }
+                var hand = b.Object("hand");
+                if (hand != null)
+                {
+                    def.HandParent = hand.String("parent", "");
+                    def.HandSocket = hand.Floats("socket", Array.Empty<float>());
+                    hand.End();
+                }
                 foreach (var s in b.Objects("slots", true))
                 {
                     float phase = s.Float("phase", 0), mirrorPhase = s.Float("mirrorPhase", 0);
@@ -712,6 +727,7 @@ namespace Stabby.Content
             }
             else if (style != null) def.Color = style.StoneColor;
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
+            def.Grip = o.Floats("grip", null);
             var interact = o.Object("interact");
             if (interact != null)
             {

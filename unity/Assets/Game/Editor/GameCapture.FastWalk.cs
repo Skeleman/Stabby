@@ -29,12 +29,12 @@ namespace Stabby.Game.Editor
         {
             int at = WalkParts.Length + 6;
             row[at] = ObjectViewSystem.LastMs;
-            row[at + 1] = Mathf.Max(0, ObjectViewSystem.LiveEntities - lastLive);
+            row[at + 1] = Mathf.Max(0, ObjectViewSystem.LiveObjects - lastLive);
             row[at + 2] = Mathf.Max(0, ObjectViewSystem.PartsHeld - lastParts);
             row[at + 3] = ObjectViewSystem.LastDespawnMs;
             row[at + 4] = ObjectViewSystem.LastSpawnMs;
             row[at + 5] = ObjectViewSystem.LastDespawned;
-            lastLive = ObjectViewSystem.LiveEntities;
+            lastLive = ObjectViewSystem.LiveObjects;
             lastParts = ObjectViewSystem.PartsHeld;
         }
 
@@ -256,7 +256,7 @@ namespace Stabby.Game.Editor
             GetProcessMemoryInfo(GetCurrentProcess(), ref mem, mem.Size);
             using var vq = view.EntityManager.CreateEntityQuery(typeof(CreatureRoot));
             using var sq = server.EntityManager.CreateEntityQuery(typeof(CreatureRoot));
-            return $"soak {t:F0} s: working set {(ulong)mem.WorkingSetSize / 1e9:F2} GB, Unity allocated {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1e9:F3} GB, reserved {UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1e9:F3} GB, mono {System.GC.GetTotalMemory(false) / 1e6:F0} MB, {GfxMemory.Report(gfx.Snap())}; {ObjectViewSystem.LiveEntities} object entities, {ObjectViewSystem.ChunksHeld} object chunks, {view.EntityManager.UniversalQuery.CalculateEntityCount()} view-world entities, {vq.CalculateEntityCount()} view creatures, {sq.CalculateEntityCount()} server creatures, {server.EntityManager.UniversalQuery.CalculateEntityCount()} server entities";
+            return $"soak {t:F0} s: working set {(ulong)mem.WorkingSetSize / 1e9:F2} GB, Unity allocated {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1e9:F3} GB, reserved {UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1e9:F3} GB, mono {System.GC.GetTotalMemory(false) / 1e6:F0} MB, {GfxMemory.Report(gfx.Snap())}; {ObjectViewSystem.LiveObjects} objects ({ObjectViewSystem.LiveInstances} instanced), {ObjectViewSystem.ChunksHeld} object chunks, {view.EntityManager.UniversalQuery.CalculateEntityCount()} view-world entities, {vq.CalculateEntityCount()} view creatures, {sq.CalculateEntityCount()} server creatures, {server.EntityManager.UniversalQuery.CalculateEntityCount()} server entities";
         }
 
         static (long bytes, long native, int chunks, int allocs, int made, int destroyed) Churn() =>
@@ -328,7 +328,7 @@ namespace Stabby.Game.Editor
         static string Resident(Unity.Entities.World view, string label)
         {
             GameStatus.Line("terrain", out var terrain);
-            return $"resident {label}: {ObjectViewSystem.LiveEntities} object entities, {ObjectViewSystem.ChunksHeld} object chunks, {ObjectViewSystem.PartsHeld} parts, {view.EntityManager.UniversalQuery.CalculateEntityCount()} view-world entities; {terrain}; {GrassViewSystem.Counts()}";
+            return $"resident {label}: {ObjectViewSystem.LiveObjects} objects ({ObjectViewSystem.LiveInstances} instanced), {ObjectViewSystem.ChunksHeld} object chunks, {ObjectViewSystem.PartsHeld} parts, {view.EntityManager.UniversalQuery.CalculateEntityCount()} view-world entities; {terrain}; {GrassViewSystem.Counts()}";
         }
 
         static Vector2 TeleportSpot(Ground ground, Vector2 from, Vector2 d)

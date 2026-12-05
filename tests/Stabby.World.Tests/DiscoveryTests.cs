@@ -10,7 +10,6 @@ public class DiscoveryTests
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
     const ulong VolcanoSeed = 16;
-    static readonly string[] SitesGroup = { "sites" };
     readonly ITestOutputHelper output;
 
     public DiscoveryTests(ITestOutputHelper output) => this.output = output;
@@ -23,22 +22,17 @@ public class DiscoveryTests
         return TestWorlds.Get(seed);
     }
 
-    static void Prefetch(int def) => Parallel.For(1, 5, s =>
-    {
-        var field = World((ulong)s).Item4;
-        Parallel.ForEach(field.Discoveries().Where(o => o.Def == def).Select(o => ((int)(o.X / field.ChunkMeters), (int)(o.Z / field.ChunkMeters))).Distinct(), c => field.Chunk(c.Item1, c.Item2));
-    });
-
     [Fact]
     public void FeaturePassDiscoveriesMatchTheFinalEdits()
     {
         int seen = 0;
         var kinds = new HashSet<int>();
+        var recomputed = new ObjectInstance[5][];
+        Parallel.For(1, 5, s => { var p = TestWorlds.Place((ulong)s); recomputed[s] = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Discoveries(); });
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var p = TestWorlds.Place(seed);
-            var shared = p.Sites;
-            var fresh = p.Field.Discoveries();
+            var shared = TestWorlds.Place(seed).Sites;
+            var fresh = recomputed[seed];
             Assert.NotNull(shared);
             Assert.Equal(fresh.Length, shared.Length);
             for (int i = 0; i < fresh.Length; i++)
@@ -81,7 +75,6 @@ public class DiscoveryTests
     public void StoneRingsAppearAndReachTheirChunks()
     {
         int d = Objects.Objects.FindIndex(o => o.Id == "stone-ring"), total = 0, worlds = 0;
-        Prefetch(d);
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, _, field) = World(seed);
@@ -91,7 +84,7 @@ public class DiscoveryTests
             {
                 Assert.Equal(d, r.Def);
                 int cx = (int)(r.X / field.ChunkMeters), cz = (int)(r.Z / field.ChunkMeters);
-                Assert.Contains(field.Chunk(cx, cz), o => o.Def == d && o.X == r.X && o.Z == r.Z);
+                Assert.Contains(field.ChunkOf(cx, cz, d), o => o.Def == d && o.X == r.X && o.Z == r.Z);
             }
             total += rings.Length;
             if (rings.Length > 0) worlds++;
@@ -103,7 +96,6 @@ public class DiscoveryTests
     public void CampsitesAppearByForestsAndRiversAwayFromRings()
     {
         int camp = Objects.Objects.FindIndex(o => o.Id == "campsite"), total = 0, worlds = 0;
-        Prefetch(camp);
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, _, field) = World(seed);
@@ -116,7 +108,7 @@ public class DiscoveryTests
                 foreach (var o in all.Where(o => o.Def != camp))
                     Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
                 int cx = (int)(c.X / field.ChunkMeters), cz = (int)(c.Z / field.ChunkMeters);
-                Assert.Contains(field.Chunk(cx, cz), o => o.Def == camp && o.X == c.X && o.Z == c.Z);
+                Assert.Contains(field.ChunkOf(cx, cz, camp), o => o.Def == camp && o.X == c.X && o.Z == c.Z);
             }
             total += camps.Length;
             if (camps.Length > 0) worlds++;
@@ -128,7 +120,6 @@ public class DiscoveryTests
     public void HermitagesAppearDeepInTheWoods()
     {
         int hermit = Objects.Objects.FindIndex(o => o.Id == "hermitage"), total = 0, worlds = 0;
-        Prefetch(hermit);
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, _, field) = World(seed);
@@ -141,7 +132,7 @@ public class DiscoveryTests
                 foreach (var o in all.Where(o => o.Def != hermit))
                     Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
                 int cx = (int)(c.X / field.ChunkMeters), cz = (int)(c.Z / field.ChunkMeters);
-                Assert.Contains(field.Chunk(cx, cz), o => o.Def == hermit && o.X == c.X && o.Z == c.Z);
+                Assert.Contains(field.ChunkOf(cx, cz, hermit), o => o.Def == hermit && o.X == c.X && o.Z == c.Z);
             }
             total += huts.Length;
             if (huts.Length > 0) worlds++;
@@ -153,7 +144,6 @@ public class DiscoveryTests
     public void ShrinesAppearBesideRoads()
     {
         int shrine = Objects.Objects.FindIndex(o => o.Id == "wayside-shrine"), total = 0, worlds = 0;
-        Prefetch(shrine);
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, _, field) = World(seed);
@@ -169,7 +159,7 @@ public class DiscoveryTests
                 foreach (var o in all.Where(o => o.Def != shrine))
                     Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
                 int cx = (int)(c.X / field.ChunkMeters), cz = (int)(c.Z / field.ChunkMeters);
-                Assert.Contains(field.Chunk(cx, cz), o => o.Def == shrine && o.X == c.X && o.Z == c.Z);
+                Assert.Contains(field.ChunkOf(cx, cz, shrine), o => o.Def == shrine && o.X == c.X && o.Z == c.Z);
             }
             total += shrines.Length;
             if (shrines.Length > 0) worlds++;
@@ -181,7 +171,6 @@ public class DiscoveryTests
     public void RuinsAppearOnSteadyGround()
     {
         int ruin = Objects.Objects.FindIndex(o => o.Id == "ruin"), total = 0, worlds = 0;
-        Prefetch(ruin);
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, _, field) = World(seed);
@@ -194,7 +183,7 @@ public class DiscoveryTests
                 foreach (var o in all.Where(o => o.Def != ruin))
                     Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
                 int cx = (int)(c.X / field.ChunkMeters), cz = (int)(c.Z / field.ChunkMeters);
-                Assert.Contains(field.Chunk(cx, cz), o => o.Def == ruin && o.X == c.X && o.Z == c.Z);
+                Assert.Contains(field.ChunkOf(cx, cz, ruin), o => o.Def == ruin && o.X == c.X && o.Z == c.Z);
             }
             total += ruins.Length;
             if (ruins.Length > 0) worlds++;
@@ -206,7 +195,6 @@ public class DiscoveryTests
     public void FairyRingsAppearOnLevelGround()
     {
         int ring = Objects.Objects.FindIndex(o => o.Id == "fairy-ring"), total = 0, worlds = 0;
-        Prefetch(ring);
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, _, field) = World(seed);
@@ -219,7 +207,7 @@ public class DiscoveryTests
                 foreach (var o in all.Where(o => o.Def != ring))
                     Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
                 int cx = (int)(c.X / field.ChunkMeters), cz = (int)(c.Z / field.ChunkMeters);
-                Assert.Contains(field.Chunk(cx, cz), o => o.Def == ring && o.X == c.X && o.Z == c.Z);
+                Assert.Contains(field.ChunkOf(cx, cz, ring), o => o.Def == ring && o.X == c.X && o.Z == c.Z);
             }
             total += rings.Length;
             if (rings.Length > 0) worlds++;
@@ -746,8 +734,8 @@ public class DiscoveryTests
     [Fact]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 2, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, ContentLoader.LoadMaterials(Root), null, null, Objects, ContentLoader.LoadCaves(Root));
-        Assert.Empty(WorldChecks.Run(w, SitesGroup, null));
+        var p = TestWorlds.Place(2, 2048);
+        Assert.Empty(WorldChecks.Sites(p.W, p.Edits, p.Sites));
     }
 
     [Fact]

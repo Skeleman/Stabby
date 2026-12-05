@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
-public class DungeonLinkTests
+public class DungeonLinkTests : IClassFixture<DefaultWorldFixture>
 {
     readonly ITestOutputHelper output;
     public DungeonLinkTests(ITestOutputHelper o) { output = o; }
@@ -32,6 +32,14 @@ public class DungeonLinkTests
             breached += breaches.Count;
         }
         Assert.InRange(breached, 20, 199);
+    }
+
+    [Fact]
+    public void RebuiltFieldKeepsLinkEdits()
+    {
+        var p = TestWorlds.Default;
+        Assert.Contains(p.Edits, e => e.Link);
+        Assert.Null(WorldChecks.FreshLinkFault(p.Field, p.Edits, WorldChunks.Size * p.W.Config.CellMeters));
     }
 
     [Fact]

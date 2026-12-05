@@ -1,4 +1,5 @@
 using Stabby.World;
+using Stabby.Lint;
 
 namespace Stabby.World.Tests;
 
@@ -186,5 +187,25 @@ public class WaterSwellTests
                 float fx = (WaterSwell.Height(p, 0, 0, t, d, s - e) - WaterSwell.Height(p, 0, 0, t, d, s + e)) / (2 * e);
                 Assert.True(Math.Abs(gx - fx) < 0.02f * Math.Max(1, Math.Abs(fx)), $"{gx} vs {fx} at {s}");
             }
+    }
+
+    [Fact]
+    public void PeakAmplitudeBoundsLakeLift()
+    {
+        float peak = WaterSwell.PeakAmplitude(WaterSwell.Lake);
+        Assert.InRange(peak, 0.3f, 0.5f);
+        float open = WaterSwell.Lake.Height * WaterSwell.OpenPeak;
+        for (int k = 1; k <= 400; k++)
+            Assert.True(open + WaterSwell.ShoreAmplitude(WaterSwell.Lake, k * 0.05f) <= peak + 1e-5f);
+    }
+
+    [Fact]
+    public void FineSwellThresholdSitsBelowShaderGate()
+    {
+        var shader = File.ReadAllText(Path.Combine(Linter.FindRepo(AppContext.BaseDirectory), "unity", "Assets", "Viewer", "Shaders", "Water.shader"));
+        var m = System.Text.RegularExpressions.Regex.Match(shader, @"SwellPxLo\s*=\s*([0-9.]+)");
+        Assert.True(m.Success);
+        Assert.Equal(TerrainViewDef.SwellGatePixels, float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.InRange(new TerrainViewDef().SwellFinePixels, 0.01f, TerrainViewDef.SwellGatePixels);
     }
 }

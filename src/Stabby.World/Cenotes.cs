@@ -107,7 +107,7 @@ namespace Stabby.World
             lock (cenotePoolLock) return cenotePools ??= BuildCenotePools();
         }
 
-        void EmitCenote(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal)
+        void EmitCenote(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal, bool nearRoads)
         {
             var def = lib.Objects[d];
             var pl = def.Placement;
@@ -125,10 +125,10 @@ namespace Stabby.World
                     int variant = (int)(rng.NextU32() % (uint)def.Variants);
                     float du = run * (1f - a * a), u = e.D - du, v = b * FeatureEdit.CenoteSpread * du * 0.8f;
                     float px = e.Ax + ux * u - uz * v, pz = e.Az + uz * u + ux * v;
-                    if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
+                    float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
+                    if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz || (nearRoads && !OnRoad(px, pz, footprint[d] * size))) continue;
                     float y = Walk.Surface(ground, RockAt(px, pz), Features.LatticeStepM, px, pz, e.Ay, e.P);
                     if (!(y > e.P + 0.3f) || Math.Abs(y - e.CenoteRamp(u, v)) > 1f) continue;
-                    float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
                     var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                     Yaw(qa, qb, false, ref o);
                     o.Id = ObjectIds.Make(chunk, d, ordinal++);

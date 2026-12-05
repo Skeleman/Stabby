@@ -4,7 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
-public class ObjectTests
+public class ObjectTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
@@ -36,7 +36,7 @@ public class ObjectTests
         Assert.Equal("fire", pit.Light.Category);
         Assert.NotNull(Objects.LightNamed("fire"));
         Assert.True(pit.Light.Intensity > 0 && pit.Light.RangeM > 0 && pit.Light.Flicker is > 0 and <= 1 && pit.Light.FlickerHz > 0);
-        Assert.Equal(0xff9a4cu, pit.Light.Color);
+        Assert.Equal(Materials.Find("ember-core")!.Color, pit.Light.Color);
         Assert.Same(pit, Objects.EmitterFor(ObjectPart.FirePit));
         Assert.Null(Objects.EmitterFor(ObjectPart.Rock));
         foreach (int shape in new[] { ObjectPart.FirePit, ObjectPart.Campsite })
@@ -77,7 +77,7 @@ public class ObjectTests
         for (int d = 0; d < Objects.Objects.Count; d++)
         {
             var def = Objects.Objects[d];
-            if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || def.Parts[0].Shape == ObjectPart.WallTorch) continue;
+            if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || (ObjectPart.IsFixture(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PostLantern)) continue;
             for (int v = 0; v < def.Variants; v++)
             {
                 string fault = ObjectField.ContactFault(Objects, shapes, new ObjectInstance { Def = d, Variant = v, X = 100, Y = 20, Z = 50, Qw = 1, Size = 1 }, scratch);
@@ -177,9 +177,9 @@ public class ObjectTests
         Assert.True(Objects.IsInteractive(Objects.Objects.IndexOf(stone)) && stone.ReachM > 0);
         Assert.Contains(Objects.Objects, o => o.Kind == "interactive" && o.Verb == "cut");
         Assert.All(Objects.Objects.Where(o => o.Kind != "interactive"), o => Assert.Null(o.Verb));
-        log.Placement.Biomes.Add("moon");
-        try { Assert.Contains(ObjectLibrary.Validate(Objects, Biomes.Select(b => b.Id).ToList()), e => e.Contains("unknown biome moon")); }
-        finally { log.Placement.Biomes.Remove("moon"); }
+        var moon = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        moon.Objects.First(o => o.Id == "fallen-log").Placement.Biomes.Add("moon");
+        Assert.Contains(ObjectLibrary.Validate(moon, Biomes.Select(b => b.Id).ToList()), e => e.Contains("unknown biome moon"));
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "point" });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
@@ -212,9 +212,8 @@ public class ObjectTests
     [Fact]
     public void PlaceIntoMatchesCachedAndFreshPlacement()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var cached = new ObjectField(w, detail, edits, Objects);
-        var fresh = new ObjectField(w, detail, edits, Objects);
+        var d = TestWorlds.Default;
+        ObjectField cached = d.Field.Fresh(d.Edits, d.Field.Discoveries()), fresh = d.Field.Fresh(d.Edits, d.Field.Discoveries());
         int n = fresh.ChunksAcross;
         var spots = new[] { (0, 0), (n / 2, n / 2), (n / 3, 2 * n / 3), (n - 1, n - 1), (n / 2, n / 2) };
         var expects = new ObjectInstance[spots.Length][];
@@ -222,18 +221,29 @@ public class ObjectTests
         var viaPlace = new ObjectInstance[spots.Length][];
         var viaCachedList = new ObjectInstance[spots.Length][];
         var groups = new[] { new[] { 0 }, new[] { 1, 4 }, new[] { 2 }, new[] { 3 } };
-        System.Threading.Tasks.Parallel.For(0, groups.Length, g =>
+        System.Threading.Tasks.Parallel.For(0, 2 * groups.Length + spots.Length, i =>
         {
+            if (i >= 2 * groups.Length)
+            {
+                int j = i - 2 * groups.Length;
+                viaPlace[j] = fresh.Place(spots[j].Item1, spots[j].Item2);
+                return;
+            }
             var own = new List<ObjectInstance>();
-            foreach (int k in groups[g])
+            foreach (int k in groups[i % groups.Length])
             {
                 var (cx, cz) = spots[k];
-                fresh.PlaceInto(cx, cz, own);
-                viaList[k] = own.ToArray();
-                expects[k] = cached.Chunk(cx, cz);
-                viaPlace[k] = fresh.Place(cx, cz);
-                cached.PlaceInto(cx, cz, own);
-                viaCachedList[k] = own.ToArray();
+                if (i < groups.Length)
+                {
+                    fresh.PlaceInto(cx, cz, own);
+                    viaList[k] = own.ToArray();
+                }
+                else
+                {
+                    expects[k] = cached.Chunk(cx, cz);
+                    cached.PlaceInto(cx, cz, own);
+                    viaCachedList[k] = own.ToArray();
+                }
             }
         });
         for (int k = 0; k < spots.Length; k++)
@@ -242,16 +252,28 @@ public class ObjectTests
             Assert.Equal(expects[k], viaPlace[k]);
             Assert.Equal(expects[k], viaCachedList[k]);
         }
+        var (tx, tz) = spots[1];
+        float eyeX = (tx + 0.5f) * cached.ChunkMeters, eyeZ = (tz + 0.5f) * cached.ChunkMeters, fine = cached.FineReach;
+        var before = new List<ObjectInstance>();
+        cached.PlaceInto(tx, tz, before, 0, eyeX, eyeZ, fine);
+        Assert.True(cached.Trim(-1e6f, -1e6f, 0, 0) > 0);
+        cached.CacheBytes(out int chunksLeft, out int fineLeft);
+        Assert.Equal(0, chunksLeft + fineLeft);
+        var after = new List<ObjectInstance>();
+        cached.PlaceInto(tx, tz, after, 0, eyeX, eyeZ, fine);
+        Assert.Equal(before, after);
+        var again = new ObjectInstance[spots.Length][];
+        System.Threading.Tasks.Parallel.For(0, spots.Length, k => again[k] = cached.Chunk(spots[k].Item1, spots[k].Item2));
+        for (int k = 0; k < spots.Length; k++) Assert.Equal(expects[k], again[k]);
     }
 
     [Fact]
     public void ConcurrentChunksComputeOnceAndAgree()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var serial = new ObjectField(w, detail, edits, Objects);
+        var serial = TestWorlds.Default.Field;
         int n = serial.ChunksAcross, c = Enumerable.Range(0, n * n).First(i => serial.Chunk(i % n, i / n).Length > 0);
         var expect = serial.Chunk(c % n, c / n);
-        var hammered = new ObjectField(w, detail, edits, Objects);
+        var hammered = serial.Fresh(TestWorlds.Default.Edits, serial.Discoveries());
         const int threads = 8;
         var results = new ObjectInstance[threads][];
         using var start = new Barrier(threads);
@@ -266,11 +288,10 @@ public class ObjectTests
     [Fact]
     public void ConcurrentSitesComputeOnceAndAgree()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var serial = new ObjectField(w, detail, edits, Objects);
+        var serial = TestWorlds.Default.Field;
         int n = serial.ChunksAcross, c = Enumerable.Range(0, n * n).First(i => serial.Sites(i % n, i / n).Length > 0);
         var expect = serial.Sites(c % n, c / n);
-        var hammered = new ObjectField(w, detail, edits, Objects);
+        var hammered = serial.Fresh(TestWorlds.Default.Edits, serial.Discoveries());
         const int threads = 8;
         var results = new ObjectInstance[threads][];
         using var start = new Barrier(threads);
@@ -285,13 +306,14 @@ public class ObjectTests
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, detail, edits, b) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var a = new ObjectField(w, detail, edits, Objects);
-        var b = new ObjectField(w, detail, edits, Objects);
+        int n = a.ChunksAcross;
+        Parallel.For(0, n * n * 2, i => (i % 2 == 0 ? a : b).Chunk(i / 2 % n, i / 2 / n));
         var kinds = new HashSet<int>();
         int total = 0;
-        for (int cz = 0; cz < a.ChunksAcross; cz++)
-            for (int cx = 0; cx < a.ChunksAcross; cx++)
+        for (int cz = 0; cz < n; cz++)
+            for (int cx = 0; cx < n; cx++)
             {
                 var p = a.Chunk(cx, cz);
                 Assert.Equal(p.Length, b.Chunk(cx, cz).Length);
@@ -540,8 +562,7 @@ public class ObjectTests
     [Fact]
     public void InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns()
     {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var host = new ObjectField(w, detail, edits, Objects);
+        var host = TestWorlds.Default.Field;
         int stoneDef = Objects.Objects.FindIndex(d => d.Id == "loose-stone"), woodDef = Objects.Objects.FindIndex(d => d.Id == "brushwood");
         ObjectInstance stone = default, wood = default, plain = default;
         bool hasStone = false, hasWood = false, hasPlain = false;
@@ -571,9 +592,9 @@ public class ObjectTests
         Assert.Equal(RemoveResult.AlreadyRemoved, deltas.TryRemove(host, stone.Id, stone.X, stone.Y, stone.Z, out _));
         Assert.False(deltas.Nearest(host, stone.X, stone.Y, stone.Z, out ulong again) && again == stone.Id);
 
-        var regionField = new ObjectField(w, detail, edits, Objects);
-        var table = ColumnRegions.For(regionField);
-        table.Put(ColumnRegion.Build(regionField, ObjectIds.Chunk(wood.Id)));
+        var other = host.Fresh();
+        var table = ColumnRegions.For(other);
+        table.Put(ColumnRegion.Build(other, ObjectIds.Chunk(wood.Id)));
         var cols = new List<ObjectColumn>();
         host.ColumnsOf(wood, cols);
         Assert.NotEmpty(cols);
@@ -586,13 +607,12 @@ public class ObjectTests
         Assert.Equal(0, table.Kill(woodGot.Id));
 
         var client = new ObjectDeltas();
-        var joiner = new ObjectField(w, detail, edits, Objects);
         foreach (int chunk in deltas.Chunks)
             foreach (ulong id in deltas.InChunk(chunk))
             {
                 Assert.Equal(chunk, ObjectIds.Chunk(id));
                 Assert.True(client.Apply(id));
-                Assert.True(ObjectDeltas.TryFind(joiner, id, out var mirror));
+                Assert.True(ObjectDeltas.TryFind(other, id, out var mirror));
                 Assert.True(id == stone.Id ? mirror.Equals(stone) : mirror.Equals(wood));
             }
         Assert.False(client.Apply(stone.Id));
@@ -769,20 +789,17 @@ public class ObjectTests
         var field = new ObjectField(w, detail, edits, Objects);
         int big = Objects.Objects.FindIndex(o => o.Id == "large-boulder");
         float min = Objects.Objects[big].Placement.EditMinSizeM;
-        int small = 0;
-        for (int cz = 0; cz < field.ChunksAcross; cz++)
-            for (int cx = 0; cx < field.ChunksAcross; cx++)
-                foreach (var o in field.Chunk(cx, cz))
-                    if (o.Def == big) { Assert.True(o.Size < min); small++; }
+        int small = 0, a = field.ChunksAcross;
+        var sizes = new float[a * a][];
+        Parallel.For(0, a * a, c => sizes[c] = field.ChunkOf(c % a, c / a, big).Select(o => o.Size).ToArray());
+        foreach (var size in sizes.SelectMany(s => s)) { Assert.True(size < min); small++; }
         Assert.True(small > 0);
     }
 
     [Fact]
-    public void BouldersLeaveNoFootGapOnSeed1At2048()
+    public void BouldersLeaveNoFootGapAt2048()
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = 1, Size = 2048, CellMeters = WorldConfig.CellMetersFor(2048) }, Biomes, Materials, null, null, Objects, ContentLoader.LoadCaves(Root));
-        var d = new TerrainDetail(w);
-        var edits = Features.Place(w, d, out _);
+        var (w, d, edits, _) = TestWorlds.Get(3, 2048);
         var e = new List<string>();
         WorldChecks.CheckBoulders(w, d, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), e);
         Assert.Empty(e);
@@ -792,22 +809,15 @@ public class ObjectTests
     public void ObjectsStayInTheirBiomes()
     {
         var w = TestWorlds.Default.W;
-        var c = Objects.Objects.First(o => o.Id == "small-rock");
-        var keep = c.Placement.Biomes;
+        var lib = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        var c = lib.Objects.First(o => o.Id == "small-rock");
         c.Placement.Biomes = new List<string> { "boreal" };
-        try
-        {
-            var field = new ObjectField(w, TestWorlds.Default.Detail, TestWorlds.Default.Edits, Objects);
-            int d = Objects.Objects.IndexOf(c);
-            for (int cz = 0; cz < field.ChunksAcross; cz++)
-                for (int cx = 0; cx < field.ChunksAcross; cx++)
-                    foreach (var o in field.Chunk(cx, cz))
-                        if (o.Def == d)
-                        {
-                            Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
-                        }
-        }
-        finally { c.Placement.Biomes = keep; }
+        var field = new ObjectField(w, TestWorlds.Default.Detail, TestWorlds.Default.Edits, lib);
+        int d = lib.Objects.IndexOf(c), a = field.ChunksAcross;
+        var rocks = new ObjectInstance[a * a][];
+        Parallel.For(0, a * a, k => rocks[k] = field.ChunkOf(k % a, k / a, d));
+        Assert.Contains(rocks, r => r.Length > 0);
+        foreach (var o in rocks.SelectMany(r => r)) Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
     }
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
@@ -816,8 +826,10 @@ public class ObjectTests
         int n = w.Config.Size, talus = Objects.Objects.FindIndex(o => o.Id == "talus"), rock = Objects.Objects.FindIndex(o => o.Id == "small-rock");
         var pl = Objects.Objects[talus].Placement;
         var perDef = new int[Objects.Objects.Count];
-        int talusFoot = 0, rockFoot = 0, rockSparse = 0, rockDense = 0;
-        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
+        int talusFoot = 0, rockFoot = 0, rockSparse = 0, rockDense = 0, a = field.ChunksAcross;
+        var found = new ObjectInstance[a * a][];
+        Parallel.For(0, a * a, c => found[c] = field.ChunkOf(c % a, c / a, talus).Concat(field.ChunkOf(c % a, c / a, rock)).ToArray());
+        foreach (var o in found.SelectMany(f => f))
         {
             perDef[o.Def]++;
             if (o.Def == talus && field.Foot(pl, o.X, o.Z)) talusFoot++;
@@ -834,7 +846,7 @@ public class ObjectTests
             string b = w.BiomeIds[w.Biome[i]];
             if (b == "desert" || b == "wetland" || b == "mangrove") sparseCells++; else denseCells++;
         }
-        var report = string.Join(", ", Objects.Objects.Select((o, d) => o.Id + " " + perDef[d])) + $"; seed 5 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
+        var report = $"talus {perDef[talus]}, small-rock {perDef[rock]}; seed 5 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
         Assert.True(perDef[talus] > 1000, report);
         Assert.True(talusFoot * 2 > perDef[talus] * 0.4f * 2 && talusFoot * (double)perDef[rock] > 5.0 * rockFoot * perDef[talus], report);
         Assert.True(sparseCells == 0 || rockSparse / (double)sparseCells < 0.4 * rockDense / denseCells, report);
@@ -843,13 +855,27 @@ public class ObjectTests
     [Fact]
     public void RiverBanksGrowReedsBarsDriftAndWetStones()
     {
-        var (w, field) = (TestWorlds.Default.W, TestWorlds.Default.Field);
+        var field = TestWorlds.Default.Field;
         var ids = new[] { "reeds", "driftwood", "drift-root", "river-gravel", "river-cobble", "wet-stone" };
-        var perDef = new int[Objects.Objects.Count];
-        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
-            perDef[o.Def]++;
-        string report = string.Join(", ", ids.Select(id => id + " " + perDef[Objects.Objects.FindIndex(o => o.Id == id)]));
-        foreach (var id in ids) Assert.True(perDef[Objects.Objects.FindIndex(o => o.Id == id)] > 0, report);
-        Assert.Empty(WorldChecks.Run(w));
+        int a = field.ChunksAcross;
+        var seen = ids.Select(id => Objects.Objects.FindIndex(o => o.Id == id)).ToDictionary(d => d, d => Enumerable.Range(0, a * a).AsParallel().Any(c => field.ChunkOf(c % a, c / a, d).Length > 0));
+        foreach (var id in ids) Assert.True(seen[Objects.Objects.FindIndex(o => o.Id == id)], id + " never placed");
+    }
+
+    [Fact]
+    public void ChunkOfMatchesChunkFilteredByDef()
+    {
+        var p = TestWorlds.Default;
+        var part = new ObjectField(p.W, p.Detail, p.Edits, Objects) { Spread = p.Field.Spread };
+        int a = part.ChunksAcross, defs = Objects.Objects.Count;
+        var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, (a * a + 6) / 7, k =>
+        {
+            int c = k * 7, cx = c % a, cz = c / a;
+            var all = p.Field.Chunk(cx, cz);
+            for (int d = 0; d < defs; d++)
+                if (!all.Where(o => o.Def == d).SequenceEqual(part.ChunkOf(cx, cz, d))) bad.Add($"{cx},{cz} {Objects.Objects[d].Id}");
+        });
+        Assert.Empty(bad.Take(20));
     }
 }

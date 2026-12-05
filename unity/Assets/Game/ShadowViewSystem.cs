@@ -13,19 +13,24 @@ namespace Stabby.Game
     [UpdateBefore(typeof(ObjectViewSystem))]
     public partial class ShadowViewSystem : SystemBase
     {
-        Task<(Detail.ShadowSpan, float)> spanTask;
+        Task<(Detail.ShadowSpan, float, float)> spanTask;
         Detail.ShadowSpan unit;
-        float texels;
+        float texels, reach;
         public static Detail.ShadowMap Map;
         public static float TexelScale = 1f;
         static readonly int SplitId = Shader.PropertyToID("_StabbyShadowSplit"), TexelId = Shader.PropertyToID("_StabbyShadowTexelM");
         bool ready;
-        public float Range, Near;
+        public static float FarRange, ReachRange;
+        public static bool FarShade = System.Environment.GetEnvironmentVariable("STABBY_FAR_SHADE") != "0";
+        public static bool FarReach = System.Environment.GetEnvironmentVariable("STABBY_FAR_REACH") != "0";
+        public float Range, Near, Capped;
         public Detail.Cascades Splits;
 
         protected override void OnCreate()
         {
             Map = default;
+            FarRange = 0;
+            ReachRange = 0;
             spanTask = Task.Run(() =>
             {
                 var biomes = ContentFiles.Biomes();
@@ -33,7 +38,7 @@ namespace Stabby.Game
                 var objects = ContentFiles.Objects(biomes);
                 objects.AddShadows(ref span, Detail.ReferencePixelsPerMetre, 1f);
                 ContentFiles.Creatures(biomes).AddShadows(ref span, Detail.ReferencePixelsPerMetre, 1f);
-                return (span, objects.Terrain.ShadowTexels);
+                return (span, objects.Terrain.ShadowTexels, objects.FarShadeRange(Detail.ReferencePixelsPerMetre, 1f));
             });
         }
 
@@ -43,7 +48,7 @@ namespace Stabby.Game
             {
                 if (spanTask == null || !spanTask.IsCompleted) return;
                 if (spanTask.IsFaulted) { GameStatus.Failure = spanTask.Exception.ToString(); spanTask = null; Enabled = false; return; }
-                (unit, texels) = spanTask.Result;
+                (unit, texels, reach) = spanTask.Result;
                 spanTask = null;
                 ready = true;
             }
@@ -57,8 +62,14 @@ namespace Stabby.Game
             {
                 Range = range;
                 Near = unit.Near * scale;
-                Splits = Detail.CascadeSplits(Near, Range);
-                asset.shadowDistance = Range;
+                int res = asset.mainLightShadowmapResolution;
+                Capped = FarShade ? Detail.CapRange(Near, Range, res / 2, view.PixelsPerMetre, cam.aspect, Detail.ShadowTexelBudgetPixels) : Range;
+                Splits = Detail.CascadeSplits(Near, Range, Capped);
+                FarRange = FarShade ? Range : 0;
+                float outer = Detail.SnapRange(reach * scale, ReachRange);
+                ReachRange = FarShade && FarReach && outer > Range * 1.25f ? outer : 0;
+                asset.shadowDistance = Capped;
+                if (FarShade) asset.cascadeBorder = Detail.Hysteresis;
                 asset.shadowCascadeCount = Splits.Count;
                 if (Splits.Count == 2) asset.cascade2Split = Splits.Split1;
                 else if (Splits.Count == 3) asset.cascade3Split = new Vector2(Splits.Split1, Splits.Split2);

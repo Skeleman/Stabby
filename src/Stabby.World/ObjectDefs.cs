@@ -39,10 +39,12 @@ namespace Stabby.World
 
     public sealed class ObjectPart
     {
-        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, TownBuilding = 69, Shapes = 70;
-        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "town-building" };
+        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, HangingLantern = 69, PostLantern = 70, HandTorch = 71, TownBuilding = 72, Shapes = 73;
+        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building" };
+        public static bool IsCanopy(int shape) => (shape >= Shrub && shape <= Conifer) || shape == DatePalm;
         public static bool IsFoliage(int shape) => (shape >= Shrub && shape <= Conifer) || shape == Reed || shape == DatePalm || shape == Fern || shape == Wildflowers;
-        public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || shape == WallTorch || shape == House || shape == TownBuilding || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || IsDungeon(shape) || IsMine(shape);
+        public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || IsFixture(shape) || shape == House || shape == TownBuilding || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || IsDungeon(shape) || IsMine(shape);
+        public static bool IsFixture(int shape) => shape == WallTorch || (shape >= HangingLantern && shape <= HandTorch);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
         public static bool IsMine(int shape) => shape >= MineTimber && shape <= MineCart;
         public static bool IsStone(int shape) => shape == Rock || shape == BasaltColumns || shape == Crystals || shape == Dripstone || shape == DripColumn || IsStructure(shape);
@@ -141,6 +143,7 @@ namespace Stabby.World
         public int Variants = 1;
         public string Verb, Style;
         public float ReachM;
+        public float[] Grip;
         public List<ObjectPart> Parts = new List<ObjectPart>();
         public ObjectPlacement Placement = new ObjectPlacement();
         public ObjectLight Light;
@@ -182,8 +185,8 @@ namespace Stabby.World
 
     public sealed class TownSite
     {
-        public const int Centre = 0, Plaza = 1, Lane = 2;
-        public static readonly string[] PlaceNames = { "centre", "plaza", "lane" };
+        public const int Centre = 0, Plaza = 1, Lane = 2, Square = 3;
+        public static readonly string[] PlaceNames = { "centre", "plaza", "lane", "square" };
         public string ObjectId;
         public int Place, Min, Max;
     }
@@ -194,6 +197,12 @@ namespace Stabby.World
         public List<string> Biomes = new List<string>();
         public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
         public List<TownSite> Sites = new List<TownSite>();
+        public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };
+        public static readonly string[] LayoutNames = { "straight", "bend", "tee", "fork", "cross" };
+        public int Tier, Quality, SideLanes, FieldsMin, FieldsMax;
+        public float Share = 1, SquareM, GateM, LaneLightM;
+        public string Wall = "", LaneLight = "";
+        public List<int> Layouts = new List<int>();
     }
 
     public sealed class RoadDef
@@ -215,6 +224,35 @@ namespace Stabby.World
         public List<TownDef> Towns = new List<TownDef>();
         public RoadDef Roads = new RoadDef();
 
+        public ObjectLibrary ScaleDensity(float k)
+        {
+            if (k != 1f)
+                foreach (var d in Objects)
+                    if (d.Placement.EditMinSizeM <= 0 && d.Kind != Structure) d.Placement.PerHectare *= k;
+            return this;
+        }
+
+        public void CanopyHeights(out float broadM, out float needleM)
+        {
+            float bw = 0, bh = 0, nw = 0, nh = 0;
+            foreach (var d in Objects)
+                foreach (var p in d.Parts)
+                {
+                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer) continue;
+                    float w = d.Placement.PerHectare, h = 0.5f * (d.Placement.SizeMinM + d.Placement.SizeMaxM);
+                    if (p.Shape == ObjectPart.Broadleaf) { bw += w; bh += w * h; } else { nw += w; nh += w * h; }
+                    break;
+                }
+            broadM = bw > 0 ? bh / bw : 0;
+            needleM = nw > 0 ? nh / nw : 0;
+        }
+
+        public float FarShadeRange(float pixelsPerMetre, float quality)
+        {
+            CanopyHeights(out float b, out float n);
+            return Detail.Reach(Math.Max(Math.Max(b, n), 1f), Terrain.FarShadePixels / Math.Max(quality, 0.1f), pixelsPerMetre);
+        }
+
         public ObjectKind KindOf(ObjectDef d)
         {
             foreach (var k in Kinds) if (k.Id == d.Kind) return k;
@@ -227,12 +265,20 @@ namespace Stabby.World
             return null;
         }
 
+        Dictionary<int, ObjectDef> emitters;
+
         public ObjectDef EmitterFor(int shape)
         {
-            foreach (var d in Objects)
-                if (d.Light != null && d.Kind == Structure)
-                    foreach (var p in d.Parts) if (p.Shape == shape) return d;
-            return null;
+            var map = emitters;
+            if (map == null)
+            {
+                map = new Dictionary<int, ObjectDef>();
+                foreach (var d in Objects)
+                    if (d.Light != null && d.Kind == Structure)
+                        foreach (var p in d.Parts) if (!map.ContainsKey(p.Shape)) map[p.Shape] = d;
+                emitters = map;
+            }
+            return map.TryGetValue(shape, out var found) ? found : null;
         }
 
         public bool PartSolid(ObjectDef d, ObjectPart p) => p.Solid >= 0 ? p.Solid == 1 : KindOf(d).Solid;
@@ -338,6 +384,8 @@ namespace Stabby.World
                     else if ((p.Ends == ObjectPart.EndsRooted || p.Ends == ObjectPart.EndsWorn) && p.Shape != ObjectPart.Log) errors.Add(d.Id + ": part " + p.Id + " " + ObjectPart.EndNames[p.Ends] + " ends belong only to logs");
                     else if (p.Ends == ObjectPart.EndsSnapped && p.Shape != ObjectPart.Stump) errors.Add(d.Id + ": part " + p.Id + " snapped ends belong only to stumps");
                 }
+                if (d.Grip != null && (d.Grip.Length != 3 || !(Math.Abs(d.Grip[0]) <= d.Placement.SizeMaxM && Math.Abs(d.Grip[1]) <= d.Placement.SizeMaxM && Math.Abs(d.Grip[2]) <= d.Placement.SizeMaxM)))
+                    errors.Add(d.Id + ": grip needs 3 numbers within the object's size");
                 if (d.Light != null)
                 {
                     var li = d.Light;
@@ -420,6 +468,19 @@ namespace Stabby.World
                     if (s.Place == TownSite.Centre) centres += s.Max;
                 }
                 if (centres > 1) errors.Add("town " + t.Id + ": at most one centre site");
+                if (t.Tier < 0) errors.Add("town " + t.Id + ": unknown tier");
+                if (!(t.Quality >= 0 && t.Share > 0 && t.Share <= 1 && t.SideLanes >= 0 && t.SquareM >= 0 && t.SquareM < t.PlazaM && t.FieldsMin >= 0 && t.FieldsMax >= t.FieldsMin)) errors.Add("town " + t.Id + ": tier settings out of range");
+                foreach (var l in t.Layouts) if (l < 0) errors.Add("town " + t.Id + ": unknown layout");
+                if (!string.IsNullOrEmpty(t.Wall) || t.FieldsMax > 0 || t.GateM > 0)
+                {
+                    var wd = lib.Objects.Find(o => o.Id == t.Wall);
+                    if (wd == null || wd.Kind != Structure || wd.Placement.PerHectare > 0) errors.Add("town " + t.Id + ": wall " + t.Wall + " must be a structure placed only by towns");
+                }
+                if (!string.IsNullOrEmpty(t.LaneLight) || t.LaneLightM > 0)
+                {
+                    var ld = lib.Objects.Find(o => o.Id == t.LaneLight);
+                    if (ld == null || ld.Kind != Structure || ld.Placement.PerHectare > 0 || !(t.LaneLightM >= 4)) errors.Add("town " + t.Id + ": laneLight " + t.LaneLight + " must be a structure placed only by towns, laneLightM at least 4");
+                }
             }
             var rd = lib.Roads;
             if (!string.IsNullOrEmpty(rd.BridgeObject))

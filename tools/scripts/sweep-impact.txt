@@ -72,6 +72,7 @@ src/Stabby.World/Ruin.cs sites,roads
 src/Stabby.World/Shrine.cs sites,roads
 src/Stabby.World/StoneRing.cs sites,roads
 src/Stabby.World/Structure*.cs sites,roads
+src/Stabby.World/Lanterns.cs sites,roads
 src/Stabby.World/Dungeon.cs sites,roads
 src/Stabby.World/DungeonLayout.cs sites,roads
 src/Stabby.World/WolfDen.cs sites,surface,roads

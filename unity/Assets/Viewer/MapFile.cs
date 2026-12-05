@@ -14,12 +14,14 @@ namespace Stabby.Viewer
     public static class MapFile
     {
         public static string PathFor(ulong seed, int size) =>
-            Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", $"seed{seed}-{size}.stabbymap"));
+            Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", $"seed{seed}-{size}{DensitySuffix}.stabbymap"));
+
+        static string DensitySuffix => ContentFiles.ObjectDensity == 1f ? "" : "-d" + ContentFiles.ObjectDensity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
         public static ulong ContentHash() => WorldFile.ContentHash(File.ReadAllBytes(ContentFiles.BiomesPath), File.ReadAllBytes(ContentFiles.MaterialsPath));
 
         public static string BakeCommand(WorldConfig c, string path) =>
-            $"dotnet run -c Release --project tools/Stabby.Cli -- bake --seed {c.Seed} --size {c.Size} --out \"{path}\"";
+            $"dotnet run -c Release --project tools/Stabby.Cli -- bake --seed {c.Seed} --size {c.Size}{(ContentFiles.ObjectDensity == 1f ? "" : " --density " + ContentFiles.ObjectDensity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))} --out \"{path}\"";
 
         public static string Unbaked(string path, WorldConfig c)
         {
@@ -63,7 +65,7 @@ namespace Stabby.Viewer
                         var w = WorldFile.Read(bytes, materials, times);
                         if (w.Config.Seed == c.Seed && w.Config.Size == c.Size)
                         {
-                            w.SketchInBackground();
+                            w.SketchInBackground(true);
                             return (w, $"loaded map file in {sw.ElapsedMilliseconds} ms ({times} ms)");
                         }
                         why = "map file has another seed or size";
@@ -77,7 +79,7 @@ namespace Stabby.Viewer
             var g = WorldFile.Read(file, materials);
             g.Objects = raw.Objects;
             g.Caves = raw.Caves;
-            g.SketchInBackground();
+            g.SketchInBackground(true);
             string note = $"generated in {sw.ElapsedMilliseconds} ms ({why})";
             if (!save) return (g, note);
             Directory.CreateDirectory(Path.GetDirectoryName(path));

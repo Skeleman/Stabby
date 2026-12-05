@@ -271,6 +271,37 @@ public class DetailTests
     }
 
     [Fact]
+    public void CappedCascadesKeepTheNearSplitAndMeetTheTexelBudget()
+    {
+        float ppm = Detail.ReferencePixelsPerMetre, near = 10.3f, range = 3870f, aspect = 16f / 9f;
+        float capped = Detail.CapRange(near, range, 2048, ppm, aspect, Detail.ShadowTexelBudgetPixels);
+        float split = Detail.CascadeSplitM(near, range);
+        Assert.InRange(capped, 2f * split, range * 0.5f);
+        var c = Detail.CascadeSplits(near, range, capped);
+        Assert.Equal(split, c.Split1 * capped, 2);
+        var map = Detail.ShadowMap.Build(c, capped, 2048, ppm, aspect, 1f);
+        var wide = Detail.ShadowMap.Build(Detail.CascadeSplits(near, range), range, 2048, ppm, aspect, 1f);
+        Assert.Equal(wide.Texel0, map.Texel0, 4);
+        Assert.True(Detail.ScreenSize(map.Texel1, split, ppm) <= Detail.ShadowTexelBudgetPixels * 1.001f);
+        Assert.True(map.Texel1 < wide.Texel1 * 0.5f);
+        Assert.Equal(range, Detail.CapRange(near, range, 2048, ppm, aspect, 1000f));
+    }
+
+    [Fact]
+    public void CastersPastTheCappedRangeMoveToTheFarMap()
+    {
+        var rule = new Detail.Rule(new Detail.Thresholds(100f, 20f, 1f), 50f, 0.5f, new Detail.Thresholds(Detail.Never, Detail.Never, Detail.Never), new Detail.Thresholds(Detail.Never, Detail.Never, Detail.Never));
+        float ppm = Detail.ReferencePixelsPerMetre;
+        var map = Detail.ShadowMap.Build(Detail.CascadeSplits(10f, 4000f, 1000f), 1000f, 2048, ppm, 16f / 9f, 0f);
+        Assert.Equal(Detail.ShadowFarMap, Detail.Decide(rule, 30f, 1100f, ppm, 1f, map, default).Shadow);
+        var cast = Detail.Decide(rule, 30f, 900f, ppm, 1f, map, default);
+        Assert.True(cast.Casts);
+        Assert.True(Detail.Decide(rule, 30f, 1100f, ppm, 1f, map, cast).Casts);
+        Assert.Equal(Detail.ShadowFarMap, Detail.Decide(rule, 30f, 1200f, ppm, 1f, map, cast).Shadow);
+        Assert.Equal(Detail.ShadowNone, Detail.Decide(rule, 30f, 200000f, ppm, 1f, map, default).Shadow);
+    }
+
+    [Fact]
     public void KindAndCreatureRulesComeFromContent()
     {
         var kind = new ObjectKind { Id = "animated", Lods = 3, LodPixels = new[] { 108f, 32.4f }, FadePixels = 6.48f, ShadowPixels = 43.2f, ShadowCascadePixels = 86.4f, Wind = true };
@@ -328,5 +359,66 @@ public class DetailTests
         Assert.Equal(2f * span.Range, wide.Range, 1);
         var c = Detail.CascadeSplits(span.Near, Detail.SnapRange(span.Range, 0));
         Assert.Equal(2, c.Count);
+    }
+
+    static Detail.Thresholds RandomTiers(ref Rng r, bool never)
+    {
+        if (never && r.NextFloat() < 0.2f) return new Detail.Thresholds(Detail.Never, Detail.Never, Detail.Never);
+        float far = r.Range(1f, 60f), mid = far * r.Range(1f, 6f), near = mid * r.Range(1f, 6f);
+        return new Detail.Thresholds(near, mid, far);
+    }
+
+    [Fact]
+    public void DecisionsHoldWithinTheirSlack()
+    {
+        var r = Rng.Stream(7, "detail-slack");
+        int moved = 0;
+        for (int i = 0; i < 40000; i++)
+        {
+            float cascade = r.NextFloat() < 0.3f ? Detail.Never : r.Range(20f, 400f);
+            float shadow = r.NextFloat() < 0.2f ? Detail.Never : r.Range(2f, 60f);
+            var rule = new Detail.Rule(RandomTiers(ref r, false), cascade, shadow, RandomTiers(ref r, true), RandomTiers(ref r, true));
+            float size = r.Range(0.1f, 30f), ppm = Detail.PixelsPerMetreAt(r.Range(40f, 90f)), q = r.Range(0.3f, 2f);
+            var map = r.NextFloat() < 0.3f ? default : Detail.ShadowMap.Build(Detail.CascadeSplits(r.Range(10f, 60f), r.Range(100f, 600f)), r.Range(100f, 600f), 1024, ppm, 16f / 9f, r.Range(0.5f, 3f));
+            float d = (float)FMath.Pow(10.0, r.Range(-0.5f, 3.5f));
+            var prev = r.NextFloat() < 0.2f ? default : new Detail.Decision(r.Range(0, 4), r.Range(0, 3), r.Range(0, 4), r.Range(0, 4));
+            var now = Detail.Decide(rule, size, d, ppm, q, map, prev);
+            float slack = Detail.DecideSlack(rule, size, d, ppm, q, map);
+            if (slack <= 0) continue;
+            moved++;
+            for (int k = 0; k < 4; k++)
+            {
+                float step = (k < 2 ? 0.999f : r.NextFloat()) * slack * (k % 2 == 0 ? 1 : -1);
+                var later = Detail.Decide(rule, size, d + step, ppm, q, map, now);
+                Assert.Equal(now.Bits, later.Bits);
+            }
+        }
+        Assert.True(moved > 20000);
+    }
+
+    [Fact]
+    public void RoundedCrossfadeHoldsWithinItsSlack()
+    {
+        var r = Rng.Stream(7, "fade-slack");
+        int moved = 0;
+        for (int i = 0; i < 40000; i++)
+        {
+            float a = r.Range(1f, 200f), b = a * r.Range(1.01f, 2f);
+            float c = r.Range(1f, 200f), e = c * r.Range(1.01f, 2f);
+            float px = r.Range(0.5f, 450f);
+            float Value(float x) => (Detail.Crossfade(x, a, b) + Detail.Crossfade(x, c, e)) * 16f;
+            var f = Detail.FadeSlack.Start;
+            f.Add(px, a, b);
+            f.Add(px, c, e);
+            float y = Value(px), s = f.Pixels(y);
+            if (s <= 0) continue;
+            moved++;
+            for (int k = 0; k < 4; k++)
+            {
+                float step = (k < 2 ? 0.999f : r.NextFloat()) * s * (k % 2 == 0 ? 1 : -1);
+                Assert.Equal(Math.Round(y), Math.Round(Value(px + step)));
+            }
+        }
+        Assert.True(moved > 10000);
     }
 }

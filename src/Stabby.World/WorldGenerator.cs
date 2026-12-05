@@ -32,7 +32,7 @@ namespace Stabby.World
         public int HeightScale = -1;
         public List<VolcanoSketch> Cones;
 
-        public void SketchInBackground()
+        public void SketchInBackground(bool runtime = false)
         {
             var c = Config;
             var cones = Cones;
@@ -40,6 +40,9 @@ namespace Stabby.World
             {
                 var s = WorldSketch.Generate(c);
                 if (cones != null) s.Volcanoes.AddRange(cones);
+                if (!runtime) return s;
+                s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
+                s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;
                 return s;
             }, LazyThreadSafetyMode.ExecutionAndPublication);
             sketch = null;

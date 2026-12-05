@@ -13,28 +13,30 @@ public class InnTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void BuiltMeshesAreDeterministicFallPerTierAndStayInBounds()
     {
-        foreach (int shape in Built)
-            for (int v = 0; v < 3; v++)
+        Parallel.For(0, Built.Length * 3, j =>
+        {
+            int shape = Built[j / 3], v = j % 3;
+            ulong k = ObjectMeshes.Key("inn", 0, v);
+            int prev = int.MaxValue;
+            float[]? first = null;
+            for (int lod = 0; lod < Structures.Tiers; lod++)
             {
-                ulong k = ObjectMeshes.Key("inn", 0, v);
-                int prev = int.MaxValue;
-                for (int lod = 0; lod < Structures.Tiers; lod++)
+                var m = ObjectMeshes.Build(shape, k, lod);
+                Assert.True(m.TriangleCount > 0 && m.TriangleCount < prev, $"shape {shape} lod {lod}: {m.TriangleCount} after {prev}");
+                Assert.True(m.VertexCount < 65536, $"shape {shape} lod {lod}: {m.VertexCount} vertices");
+                Assert.Equal(4 * m.VertexCount, m.Tones.Length);
+                for (int p = 0; p < m.Positions.Length; p += 3)
                 {
-                    var m = ObjectMeshes.Build(shape, k, lod);
-                    Assert.True(m.TriangleCount > 0 && m.TriangleCount < prev, $"shape {shape} lod {lod}: {m.TriangleCount} after {prev}");
-                    Assert.True(m.VertexCount < 65536, $"shape {shape} lod {lod}: {m.VertexCount} vertices");
-                    Assert.Equal(4 * m.VertexCount, m.Tones.Length);
-                    for (int p = 0; p < m.Positions.Length; p += 3)
-                    {
-                        Assert.InRange(m.Positions[p], -0.56f, 0.56f);
-                        Assert.InRange(m.Positions[p + 1], -0.05f - 0.5f * Structures.SkirtShare, 1.05f);
-                        Assert.InRange(m.Positions[p + 2], -0.56f, 0.56f);
-                    }
-                    prev = m.TriangleCount;
+                    Assert.InRange(m.Positions[p], -0.56f, 0.56f);
+                    Assert.InRange(m.Positions[p + 1], -0.05f - 0.5f * Structures.SkirtShare, 1.05f);
+                    Assert.InRange(m.Positions[p + 2], -0.56f, 0.56f);
                 }
-                Assert.Equal(ObjectMeshes.Build(shape, k, 0).Positions, ObjectMeshes.Build(shape, k, 0).Positions);
-                Assert.NotEqual(ObjectMeshes.Build(shape, k, 0).Positions, ObjectMeshes.Build(shape, ObjectMeshes.Key("inn", 0, v + 8), 0).Positions);
+                prev = m.TriangleCount;
+                first ??= m.Positions;
             }
+            Assert.True(first!.AsSpan().SequenceEqual(ObjectMeshes.Build(shape, k, 0).Positions), $"shape {shape} variant {v} is not deterministic");
+            Assert.False(first!.AsSpan().SequenceEqual(ObjectMeshes.Build(shape, ObjectMeshes.Key("inn", 0, v + 8), 0).Positions), $"shape {shape} variant {v} matches variant {v + 8}");
+        });
     }
 
     [Fact]

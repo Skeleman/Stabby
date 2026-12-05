@@ -20,6 +20,8 @@ namespace Stabby.World
             }
         }
 
+        public static bool RoleInTier(int role, int tier) => tier <= 0 ? role == Granary || role == Shrine : tier == 1 ? role <= Workshop : role < Roles;
+
         public static int HouseVariant(int style, int k) => style == StyleTemperate ? k & 15 : 16 + (style - 1) * StyledHouses + (int)((uint)k % StyledHouses);
 
         public static int TownBuildingVariant(int role, int style) => role * Styles + style;
@@ -344,6 +346,8 @@ namespace Stabby.World
             else
             {
                 Steps(l, key, front, dx);
+                var lamp = Rng.Stream(key, "door-lantern");
+                if (lamp.NextFloat() < 0.55f) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, 0.14f), lamp.Range(0.36f, 0.46f));
                 if (bdoor >= 0) Steps(l, key, back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
             }
             if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);

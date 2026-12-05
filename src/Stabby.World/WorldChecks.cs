@@ -73,7 +73,11 @@ namespace Stabby.World
 
         public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures) => Run(w, groups, ms, creatures, null);
 
-        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally)
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally) => Run(w, groups, ms, creatures, tally, null, null, null, null);
+
+        public static List<string> Run(GeneratedWorld w, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, null, null, null, edits, caves, sites, roads);
+
+        static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
         {
             var e = new List<string>();
             var clock = new GroupClock(groups, ms);
@@ -82,7 +86,7 @@ namespace Stabby.World
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckMesas(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
             if (clock.Start("surface")) { CheckDetail(w, e); CheckNearField(w, e); CheckGeometry(w, e); }
-            CheckFeatures(w, e, clock, creatures, tally);
+            CheckFeatures(w, e, clock, creatures, tally, edits, caves, sites, roads);
             clock.Stop();
             return e;
         }
@@ -187,6 +191,7 @@ namespace Stabby.World
 
             CheckRiverMouths(w, e);
             CheckLakeOutlets(w, e);
+            CheckLakeJoins(w, e);
             CheckFalls(w, e);
             CheckCoastSteps(w, e);
             CheckRiverShape(w, e);
@@ -488,7 +493,7 @@ namespace Stabby.World
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} lies inside a {(w.Sea[lip] || w.Sea[bottom] ? "sea" : "lake")}: lip {f.LipY:F1}, base {f.BaseY:F1}, water {hy.WaterSurface[wetLip ? lip : bottom]:F1}");
                     }
                     float up = d.Sample(f.LipX - f.DirX * FallEdgeM, f.LipZ - f.DirZ * FallEdgeM), down = d.Sample(f.BaseX + f.DirX * FallEdgeM, f.BaseZ + f.DirZ * FallEdgeM);
-                    if (!edge && (f.Drop < Hydrology.FallMinDrop || up - down < FallEdgeShare * f.Drop))
+                    if (!edge && (f.Drop < Hydrology.FallMinDrop || up - down < FallEdgeShare * f.Drop && !UnderLake(w, f.LipX - f.DirX * FallEdgeM, f.LipZ - f.DirZ * FallEdgeM, up) && !UnderLake(w, f.BaseX + f.DirX * FallEdgeM, f.BaseZ + f.DirZ * FallEdgeM, down)))
                     {
                         edge = true;
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has no lip above its base: drop {f.Drop:F1}, ground {up:F1} above to {down:F1} below");
@@ -566,16 +571,22 @@ namespace Stabby.World
                 for (int x = 1; x < n - 1; x += SeamStride)
                     if (!w.Sea[y * n + x]) spots.Add((x * cm, y * cm));
             foreach (var p in pieces) spots.Add((0.5f * (p.Ax + p.Bx), 0.5f * (p.Az + p.Bz)));
-            foreach (var (sx, sz) in spots)
+            var jumps = new string[spots.Count];
+            Parallel.For(0, spots.Count, k => jumps[k] = SeamFault(spots[k].Item1, spots[k].Item2));
+            foreach (var fault in jumps) if (fault != null) { e.Add(fault); return; }
+            string SeamFault(float sx, float sz)
+            {
                 for (int half = 0; half < 2; half++)
                 {
                     float bx = (float)Math.Floor(sx / cm) * cm + half * 0.5f * cm, bz = (float)Math.Floor(sz / cm) * cm + half * 0.5f * cm;
                     float jx = Jump(d, bx, sz, 1, 0), jz = Jump(d, sx, bz, 0, 1);
                     if (jx > SeamTolerance && InFall(w, bx, sz)) jx = 0;
                     if (jz > SeamTolerance && InFall(w, sx, bz)) jz = 0;
-                    if (jx > SeamTolerance) { e.Add($"near field jumps {jx:F2} m across x = {bx:F1} at z = {sz:F0}"); return; }
-                    if (jz > SeamTolerance) { e.Add($"near field jumps {jz:F2} m across z = {bz:F1} at x = {sx:F0}"); return; }
+                    if (jx > SeamTolerance) return $"near field jumps {jx:F2} m across x = {bx:F1} at z = {sz:F0}";
+                    if (jz > SeamTolerance) return $"near field jumps {jz:F2} m across z = {bz:F1} at x = {sx:F0}";
                 }
+                return null;
+            }
 
             int top = 0;
             for (int i = 1; i < w.Height.Length; i++) if (w.Height[i] > w.Height[top]) top = i;
@@ -583,7 +594,10 @@ namespace Stabby.World
             if (pieces.Count > 0) areas.Add((pieces[pieces.Count / 2].Ax, pieces[pieces.Count / 2].Az));
             var ground = new DetailGround { Detail = d };
             var none = new EditArray { Items = Array.Empty<FeatureEdit>() };
-            foreach (var (ax, az) in areas)
+            var heights = new string[areas.Count];
+            Parallel.For(0, areas.Count, k => heights[k] = HeightFault(areas[k].Item1, areas[k].Item2));
+            foreach (var fault in heights) if (fault != null) { e.Add(fault); return; }
+            string HeightFault(float ax, float az)
             {
                 var c = new NetsChunk { X0 = (int)Math.Floor(ax / NearStepM) - NearCells / 2, Z0 = (int)Math.Floor(az / NearStepM) - NearCells / 2, Cells = NearCells, StepM = NearStepM };
                 var f = new NetsBuffers();
@@ -596,8 +610,9 @@ namespace Stabby.World
                     float h = d.Sample(x, z), s = NearStepM;
                     float he = d.Sample(x + s, z), hw = d.Sample(x - s, z), hn = d.Sample(x, z + s), hs = d.Sample(x, z - s);
                     float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s);
-                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) { e.Add($"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}"); return; }
+                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
                 }
+                return null;
             }
 
             for (int p = 0; p < pieces.Count; p++)
@@ -614,7 +629,7 @@ namespace Stabby.World
                     int bc = NearField.CellOf(bx, bz, cm, n);
                     if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.LakeId[bc] >= 0 || Crowded(pieces, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
                     float h = d.Sample(bx, bz), held = Math.Min(s, Math.Min(q.Sa, q.Sb) + NearField.Rise(hw));
-                    if (h < held - BankTolerance) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
+                    if (h < held - BankTolerance && !UnderLake(w, bx, bz, h) && !Ridge(d, mx, mz, bx, bz, hw, reach, held)) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
                 }
             }
 
@@ -717,6 +732,87 @@ namespace Stabby.World
                     int m = l.X.Length - 1;
                     px = l.X[m]; pz = l.Z[m]; ps = l.S[m]; start = 0;
                 }
+            }
+        }
+
+        static bool Ridge(TerrainDetail d, float mx, float mz, float bx, float bz, float hw, float reach, float held)
+        {
+            for (float r = hw + NearStepM; r < reach; r += NearStepM)
+            {
+                float u = r / reach;
+                if (d.Sample(mx + (bx - mx) * u, mz + (bz - mz) * u) >= held) return true;
+            }
+            return false;
+        }
+
+        static bool UnderLake(GeneratedWorld w, float x, float z, float h)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            int x0 = (int)Math.Floor(x / cm), z0 = (int)Math.Floor(z / cm);
+            var hy = w.Water;
+            for (int k = 0; k < 4; k++)
+            {
+                int cx = Math.Min(Math.Max(x0 + (k & 1), 0), n - 1), cz = Math.Min(Math.Max(z0 + (k >> 1), 0), n - 1), c = cz * n + cx;
+                int id = hy.LakeId[c] >= 0 || hy.LakeCover == null ? hy.LakeId[c] : hy.LakeCover[c];
+                if (id >= 0 && hy.Lakes[id].Level >= h - BankTolerance) return true;
+            }
+            return false;
+        }
+
+        public static void CheckLakeJoins(GeneratedWorld w, List<string> e)
+        {
+            var hy = w.Water;
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var d = new TerrainDetail(w);
+            var open = new sbyte[n * n];
+            var seen = new int[n * n];
+            var queue = new List<int>();
+            int stamp = 0;
+            bool Wet(int c, Lake lake)
+            {
+                if (hy.LakeId[c] != lake.Id && hy.LakeCover[c] != lake.Id) return false;
+                if (open[c] == 0) open[c] = (sbyte)(d.Sample(c % n * cm, c / n * cm) <= lake.Level + BankTolerance ? 1 : -1);
+                return open[c] > 0;
+            }
+            bool Reaches(int from, Lake lake, int body, float head)
+            {
+                stamp++;
+                queue.Clear();
+                if (!Wet(from, lake) && d.Sample(from % n * cm, from / n * cm) > head + BankTolerance) return false;
+                queue.Add(from); seen[from] = stamp;
+                for (int q = 0; q < queue.Count; q++)
+                {
+                    int c = queue[q], x = c % n, z = c / n;
+                    if (c == body) return true;
+                    for (int dz = -1; dz <= 1; dz++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = x + dx, nz = z + dz, m = nz * n + nx;
+                            if (nx < 0 || nz < 0 || nx >= n || nz >= n || seen[m] == stamp) continue;
+                            seen[m] = stamp;
+                            if (Wet(m, lake)) queue.Add(m);
+                        }
+                }
+                return false;
+            }
+            var body = new int[hy.Lakes.Count];
+            foreach (var lake in hy.Lakes)
+            {
+                int b = -1;
+                foreach (int c in lake.Cells) if (b < 0 || w.Height[c] < w.Height[b]) b = c;
+                body[lake.Id] = b;
+                if (b >= 0 && lake.Outlet >= 0 && hy.DischargeM3s[lake.Outlet] >= w.Config.RiverMinDischarge && !Reaches(lake.Outlet, lake, b, lake.Level))
+                    e.Add($"lake {lake.Id} outlet at {lake.Outlet % n * cm:F0},{lake.Outlet / n * cm:F0} has no open water to the lake body");
+            }
+            foreach (var s in hy.Rivers)
+            {
+                if (s.End != RiverEnd.Lake || s.LakeId < 0) continue;
+                var lake = hy.Lakes[s.LakeId];
+                int last = s.Cells[s.Cells.Count - 1];
+                if (body[lake.Id] >= 0 && !Reaches(last, lake, body[lake.Id], s.Cells.Count > 1 ? Math.Max(lake.Level, hy.WaterSurface[s.Cells[s.Cells.Count - 2]]) : lake.Level))
+                    e.Add($"river {s.Id} ends at {last % n * cm:F0},{last / n * cm:F0} with no open water to lake {lake.Id}");
             }
         }
 
@@ -1142,21 +1238,33 @@ namespace Stabby.World
             return ix >= 0 && iz >= 0 && ix < n && iz < n ? iz * n + ix : -1;
         }
 
-        static void CheckFeatures(GeneratedWorld w, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally)
+        public static List<string> Sites(GeneratedWorld w, FeatureEdit[] edits, ObjectInstance[] sites)
+        {
+            var e = new List<string>();
+            var detail = new TerrainDetail(w) { Memoize = true };
+            var field = w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) { Spread = true } : null;
+            CheckSiteGroup(w, detail, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), sites, field, e);
+            return e;
+        }
+
+        static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
+        {
+            if (sites != null) CheckSiteFootprints(w, grid, sites, e);
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
+        }
+
+        static void CheckFeatures(GeneratedWorld w, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
         {
             bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
             if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
             clock.Time("features");
-            var detail = new TerrainDetail(w);
-            var edits = Features.Place(w, detail, out var caves, out var sites, out var roads);
+            var detail = new TerrainDetail(w) { Memoize = true };
+            if (edits == null) edits = Features.Place(w, detail, out caves, out sites, out roads);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
-            if (clock.Start("sites"))
-            {
-                if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-                if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
-            }
+            if (field != null) { field.Spread = true; field.Roads(); }
+            if (clock.Start("sites")) CheckSiteGroup(w, detail, grid, sites, field, e);
             if (clock.Start("roads"))
             {
                 if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) TallyMines(w, field, tally); }
@@ -1188,6 +1296,7 @@ namespace Stabby.World
             if (fed && clock.Start("creatures"))
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
+                if (pooled != null) pooled.Spread = true;
                 e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
             }
             if (clock.Start("surface"))
@@ -1541,24 +1650,36 @@ namespace Stabby.World
             }
             var ground = new DetailGround { Detail = detail };
             int probes = 0, settled = 0;
-            foreach (var g in caves)
+            var tiles = new Dictionary<int, List<FeatureEdit>>();
+            foreach (var g in caves) tiles[g.Tile] = new List<FeatureEdit>();
+            foreach (var q in edits) if (tiles.TryGetValue(Features.TileOf(q, cm), out var list)) list.Add(q);
+            var faults = new List<string>[caves.Length];
+            var counts = new int[caves.Length * 2];
+            Parallel.For(0, caves.Length, k => faults[k] = CaveFaults(caves[k], out counts[2 * k], out counts[2 * k + 1]));
+            for (int k = 0; k < caves.Length; k++)
             {
-                var near = new List<FeatureEdit>();
-                foreach (var q in edits) if (Features.TileOf(q, cm) == g.Tile) near.Add(q);
-                var items = near.ToArray();
+                if (faults[k].Count > 0) { e.AddRange(faults[k]); return; }
+                probes += counts[2 * k];
+                settled += counts[2 * k + 1];
+            }
+            List<string> CaveFaults(CaveGraph g, out int tried, out int held)
+            {
+                tried = held = 0;
+                var found = new List<string>();
+                var items = tiles[g.Tile].ToArray();
                 foreach (var q in items)
                 {
                     if (q.Shape != FeatureEdit.Bridge) continue;
                     string fault = Underground.BridgeFault(detail, items, q);
-                    if (fault != null) { e.Add(fault); return; }
+                    if (fault != null) { found.Add(fault); return found; }
                 }
                 string tight = null;
                 var dry = Array.FindAll(items, q => !CaveBrooks.Channel(q));
                 foreach (var edge in g.Edges) if ((tight = Underground.Cramped(detail, dry, g, edge)) != null) break;
-                if (tight != null) e.Add(tight);
+                if (tight != null) found.Add(tight);
                 string why = Underground.Unreached(detail, dry, g);
-                if (why != null) e.Add(why);
-                if (tight != null || why != null) return;
+                if (why != null) found.Add(why);
+                if (found.Count > 0) return found;
                 var rock = new List<FeatureEdit>();
                 foreach (var q in items) if (q.Shape != FeatureEdit.Speleothem) rock.Add(q);
                 var bare = rock.ToArray();
@@ -1567,9 +1688,10 @@ namespace Stabby.World
                 {
                     if (q.Shape != FeatureEdit.Speleothem) continue;
                     string fault = Underground.DripFault(ground, field, LatticeStepM, q, bare, 0, bare.Length, Underground.PassM);
-                    if (fault != null) { e.Add(fault); return; }
+                    if (fault != null) { found.Add(fault); return found; }
                 }
-                Underground.SettledFloor(detail, Array.FindAll(bare, q => !CaveBrooks.Channel(q)), ref probes, ref settled);
+                Underground.SettledFloor(detail, Array.FindAll(bare, q => !CaveBrooks.Channel(q)), ref tried, ref held);
+                return found;
             }
             if (probes > 0 && settled < Underground.SettledShare * probes) e.Add($"cave floors are not settled: {settled} of {probes} side probes sit within {Underground.SettledM:F1} m of the passage centre");
             var pools = CheckCaveObjects(w, detail, edits, e);

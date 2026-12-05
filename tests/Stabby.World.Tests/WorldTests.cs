@@ -22,7 +22,8 @@ public class WorldTests
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.For(101, 121, s =>
         {
-            foreach (var v in WorldChecks.Run(Gen((ulong)s))) failures.Add($"seed {s}: {v}");
+            var p = TestWorlds.Place((ulong)s);
+            foreach (var v in WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads)) failures.Add($"seed {s}: {v}");
         });
         Assert.True(failures.IsEmpty, string.Join("\n", failures.OrderBy(f => f).Take(20)));
     }
@@ -30,9 +31,9 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var w = Gen(3, 512);
-        Assert.Empty(WorldChecks.Run(w));
-        var edits = Features.Place(w, new TerrainDetail(w));
+        var p = TestWorlds.Place(3, 512);
+        Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
+        var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);
@@ -138,10 +139,10 @@ public class WorldTests
         int mesas = 0, buttes = 0, lips = 0;
         Parallel.For(1, 21, s =>
         {
-            var w = Gen((ulong)s);
-            foreach (var m in w.Sketch.Mesas)
+            var p = TestWorlds.Place((ulong)s);
+            foreach (var m in p.W.Sketch.Mesas)
                 if (m.Butte) Interlocked.Increment(ref buttes); else Interlocked.Increment(ref mesas);
-            foreach (var e in Features.Place(w, new TerrainDetail(w)))
+            foreach (var e in p.Edits)
                 if (e.Shape == FeatureEdit.Lip) Interlocked.Increment(ref lips);
         });
         Assert.True(mesas >= 10 && buttes >= 4 && lips >= 6, $"{mesas} mesas, {buttes} buttes, {lips} lips in 20 seeds");

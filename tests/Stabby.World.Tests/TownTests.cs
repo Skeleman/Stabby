@@ -17,7 +17,7 @@ public class TownTests
         Assert.True(errors.Count == 0, string.Join("; ", errors));
         foreach (var p in plans)
         {
-            Assert.Contains(p.Members, m => Objects.Objects[m.Def].Id == "well");
+            if (p.Tier >= 1) Assert.Contains(p.Members, m => Objects.Objects[m.Def].Id == "well");
             Assert.True(p.Members.Count(m => Objects.Objects[m.Def].Id == "house") >= 2, $"town at {p.X:F0},{p.Z:F0} has {p.Members.Count} sites");
         }
         Assert.True(plans.Length >= 4, $"{plans.Length} towns");

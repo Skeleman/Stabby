@@ -64,6 +64,9 @@ namespace Stabby.World
                 case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); break;
                 case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); break;
                 case ObjectPart.WallTorch: WallTorch(l, key, Frame.Root(1 / 0.7f)); break;
+                case ObjectPart.HangingLantern: HangingLantern(l, key, Frame.Root(1 / HangingLanternM).Child(0, 0.5f, 0)); break;
+                case ObjectPart.PostLantern: PostLantern(l, key, Frame.Root(1 / PostLanternM)); break;
+                case ObjectPart.HandTorch: HandTorch(l, key, Frame.Root(1 / HandTorchM)); break;
             }
         }
 
@@ -132,6 +135,7 @@ namespace Stabby.World
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
             Porch(l, key, front, dx);
+            Bracket(l, Rng.Mix(key ^ 0x646F6F72UL), front.Child(dx - 1.05f, 2.55f, 0.14f), 0.42f);
 
             for (int w = 0; w < 4; w++)
             {
@@ -681,6 +685,7 @@ namespace Stabby.World
                 Box(l, key, f, px + 0.6f, 1.58f, pz + s * 0.035f, 0.42f, 0.04f, 0.02f, Iron, GX, 0, 0);
             }
             Col(l, f, px, pz, 0.12f, -0.4f, 2.6f);
+            Bracket(l, Rng.Mix(key ^ 0x7969617264UL), f.Child(px - 0.08f, 2.75f, pz, 0, 1), 0.45f);
 
             Barrel(l, rng.NextU64(), f.Child(-7.5f, 0, -6.5f));
             Crate(l, rng.NextU64(), f.Child(-6.8f, 0, -6.7f, 0.98f, 0.2f));

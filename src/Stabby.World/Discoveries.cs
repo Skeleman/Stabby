@@ -44,18 +44,20 @@ namespace Stabby.World
                 PlaceFields(list);
                 _ = Towns;
                 Woods(0, 0);
+                var defs = new List<int>();
                 for (int pass = 0; pass < 2; pass++)
                     for (int d = 0; d < lib.Objects.Count; d++)
                     {
                         int kind = lib.Objects[d].Placement.Discovery;
-                        if (kind > 0 && !Pooled(kind) && (kind == LoneInn) == (pass == 0)) PlaceDiscoveries(d, Rng.Stream(w.Config.Seed, DiscoveryStreams[kind]).NextU64(), list);
+                        if (kind > 0 && !Pooled(kind) && (kind == LoneInn) == (pass == 0)) defs.Add(d);
                     }
+                PlaceDiscoveries(defs, list);
                 builtSites = null;
                 return discoveries = list.ToArray();
             }
         }
 
-        public ObjectField Fresh() => Fresh(edits, Discoveries());
+        public ObjectField Fresh() => Fresh(solid, Discoveries());
 
         public ObjectField Fresh(FeatureEdit[] placed, ObjectInstance[] found)
         {
@@ -77,29 +79,56 @@ namespace Stabby.World
             public ObjectInstance O;
         }
 
-        void PlaceDiscoveries(int d, ulong root, List<ObjectInstance> list)
+        void PlaceDiscoveries(List<int> defs, List<ObjectInstance> list)
         {
-            var def = lib.Objects[d];
-            var pl = def.Placement;
-            if (pl.Discovery == Shrine || pl.Discovery == LoneInn) { PlaceBesideRoads(d, root, list); return; }
-            float step = DiscoveryStep(worldM, pl.SpacingM), inset = DiscoveryInset * step;
-            int cells = (int)Math.Round(worldM / step);
-            var drawn = new DiscoveryTry[cells * cells][];
-            Parallel.For(0, cells * cells, c => drawn[c] = CellDraws(d, root, c, cells, step, inset));
-            var all = new List<DiscoveryTry[]>();
-            foreach (var tries in drawn) if (tries != null) all.Add(tries);
-            Parallel.For(0, all.Count * DiscoveryTries, q => EvalTry(d, cells, step, inset, ref all[q / DiscoveryTries][q % DiscoveryTries]));
-            foreach (var tries in all)
+            int k = defs.Count;
+            var roots = new ulong[k];
+            var steps = new float[k];
+            var cells = new int[k];
+            var start = new int[k + 1];
+            for (int i = 0; i < k; i++)
             {
-                bool any = false;
-                float best = float.MinValue;
-                ObjectInstance pick = default;
-                foreach (var t in tries)
+                var pl = lib.Objects[defs[i]].Placement;
+                roots[i] = Rng.Stream(w.Config.Seed, DiscoveryStreams[pl.Discovery]).NextU64();
+                steps[i] = DiscoveryStep(worldM, pl.SpacingM);
+                cells[i] = pl.Discovery == Shrine || pl.Discovery == LoneInn ? 0 : (int)Math.Round(worldM / steps[i]);
+                start[i + 1] = start[i] + cells[i] * cells[i];
+            }
+            var owner = new int[start[k]];
+            for (int i = 0; i < k; i++)
+                for (int c = start[i]; c < start[i + 1]; c++) owner[c] = i;
+            var drawn = new DiscoveryTry[start[k]][];
+            Parallel.For(0, start[k], c =>
+            {
+                int i = owner[c];
+                drawn[c] = CellDraws(defs[i], roots[i], c - start[i], cells[i], steps[i], DiscoveryInset * steps[i]);
+            });
+            var all = new List<DiscoveryTry[]>();
+            var kindOf = new List<int>();
+            for (int c = 0; c < drawn.Length; c++)
+                if (drawn[c] != null) { all.Add(drawn[c]); kindOf.Add(owner[c]); }
+            Parallel.For(0, all.Count, c =>
+            {
+                int i = kindOf[c];
+                for (int t = 0; t < DiscoveryTries; t++) EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref all[c][t]);
+            });
+            int next = 0;
+            for (int i = 0; i < k; i++)
+            {
+                int d = defs[i];
+                if (cells[i] == 0) { PlaceBesideRoads(d, roots[i], list); continue; }
+                for (; next < all.Count && kindOf[next] == i; next++)
                 {
-                    if (t.Fit <= best || !t.Pass || !ApartFromOthers(d, t.X, t.Z, list)) continue;
-                    best = t.Fit; pick = t.O; any = true;
+                    bool any = false;
+                    float best = float.MinValue;
+                    ObjectInstance pick = default;
+                    foreach (var t in all[next])
+                    {
+                        if (t.Fit <= best || !t.Pass || !ApartFromOthers(d, t.X, t.Z, list)) continue;
+                        best = t.Fit; pick = t.O; any = true;
+                    }
+                    if (any) list.Add(pick);
                 }
-                if (any) list.Add(pick);
             }
         }
 
@@ -279,12 +308,12 @@ namespace Stabby.World
                 if ((site.Mask & bit) == 0 || cx * cx + cz * cz > VentFieldRadiusM * VentFieldRadiusM || !ApartFromKin(d, px, pz, VentGapM, list)) continue;
                 tries[count++] = new DiscoveryTry { X = px, Z = pz, Size = size, Qa = qa, Qb = qb, Variant = variant };
             }
-            Parallel.For(0, count, q =>
+            for (int q = 0; q < count; q++)
             {
                 ref var r = ref tries[q];
                 FaceDownhill(r.X, r.Z, ref r.Qa, ref r.Qb);
                 r.Fit = Fitness(pl.Discovery, r.X, r.Z);
-            });
+            }
             var order = new List<int>(count);
             bool nan = false;
             for (int q = 0; q < count; q++)
@@ -294,11 +323,11 @@ namespace Stabby.World
             }
             if (nan)
             {
-                Parallel.For(0, count, q =>
+                for (int q = 0; q < count; q++)
                 {
                     ref var r = ref tries[q];
                     r.Pass = ApartFromOthers(d, r.X, r.Z, list) && SiteFits(d, r.Variant, r.X, r.Z, r.Size, r.Qa, r.Qb, out r.O);
-                });
+                }
                 for (int q = 0; q < count; q++)
                 {
                     if (tries[q].Fit <= best || !tries[q].Pass) continue;
@@ -308,20 +337,12 @@ namespace Stabby.World
                 return any;
             }
             order.Sort((a, b) => tries[a].Fit != tries[b].Fit ? tries[b].Fit.CompareTo(tries[a].Fit) : a.CompareTo(b));
-            for (int start = 0; start < order.Count && !any; start += FitBatch)
+            foreach (int q in order)
             {
-                int end = Math.Min(order.Count, start + FitBatch);
-                Parallel.For(start, end, k =>
-                {
-                    ref var r = ref tries[order[k]];
-                    r.Pass = ApartFromOthers(d, r.X, r.Z, list) && SiteFits(d, r.Variant, r.X, r.Z, r.Size, r.Qa, r.Qb, out r.O);
-                });
-                for (int k = start; k < end; k++)
-                {
-                    if (!tries[order[k]].Pass) continue;
-                    pick = tries[order[k]].O; any = true;
-                    break;
-                }
+                ref var r = ref tries[q];
+                if (!ApartFromOthers(d, r.X, r.Z, list) || !SiteFits(d, r.Variant, r.X, r.Z, r.Size, r.Qa, r.Qb, out r.O)) continue;
+                pick = r.O; any = true;
+                break;
             }
             if (any) list.Add(pick);
             return any;
@@ -434,7 +455,7 @@ namespace Stabby.World
                 float dx = l.X * cm - x, dz = l.Y * cm - z;
                 if (dx * dx + dz * dz < TownClearM * TownClearM) return false;
             }
-            return !InTownGround(x, z, r, true);
+            return !InTownGround(x, z, 2 * r, true);
         }
 
         bool ApartFromOthers(int d, float x, float z, List<ObjectInstance> list)

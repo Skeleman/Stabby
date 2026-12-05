@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -40,6 +41,7 @@ namespace Stabby.World
         ulong tunnelSeed;
         List<FeatureEdit> trailEdits;
         List<ObjectInstance> trailSites;
+        float[] trailGaps;
         Dictionary<int, List<int>> trailCells;
 
         public static bool IsTunnel(CaveGraph g) => g.Class == TunnelClass;
@@ -213,8 +215,11 @@ namespace Stabby.World
                 TunnelStart();
                 stepBlocks = null;
                 foreach (var p in plans)
+                {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
                         list.Add(new RoadSegment { X0 = p.Lanes[k], Z0 = p.Lanes[k + 1], X1 = p.Lanes[k + 2], Z1 = p.Lanes[k + 3], HalfWidth = Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), Kind = RoadSegment.Lane });
+                    if (p.SquareM > 0) Pave(p, list);
+                }
                 var linked = new HashSet<int>();
                 var order = new List<int>();
                 for (int a = 0; a < plans.Length; a++)
@@ -247,7 +252,7 @@ namespace Stabby.World
                 roadDraft = list.ToArray();
                 IndexRoads(roadDraft);
                 Trails(plans, list);
-                stepBlocks = null; latticeBlocks = null; rangeBlocks = null;
+                stepBlocks = null; latticeBlocks = null; rangeBlocks = null; pathNodes = null; pathHeap = null;
                 var segs = list.ToArray();
                 IndexRoads(segs);
                 Volatile.Write(ref roads, segs);
@@ -361,7 +366,7 @@ namespace Stabby.World
             AddRun(sx, sz, fx[0], fz[0], list);
             EmitRuns(runs, joins, list, true);
             if (town && CutsCanyon(lx[end], lz[end], ex, ez)) return;
-            if (town) list.Add(new RoadSegment { X0 = lx[end], Z0 = lz[end], X1 = ex, Z1 = ez, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+            if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list);
             Commit(bored);
         }
@@ -383,9 +388,9 @@ namespace Stabby.World
             try
             {
                 found.AddRange(Discoveries());
-                for (int z = 0; z < across; z++)
-                    for (int x = 0; x < across; x++)
-                        found.AddRange(Built(x, z));
+                var built = new ObjectInstance[across * across][];
+                Parallel.For(0, built.Length, c => built[c] = Built(c % across, c / across));
+                foreach (var b in built) found.AddRange(b);
             }
             finally { drafting.Value = false; }
             TrailBlockers(found);
@@ -422,7 +427,7 @@ namespace Stabby.World
                 float ux = (tx - o.X) / dist, uz = (tz - o.Z) / dist, r = TrailHeadM(o);
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * cm), o.Z + uz * (r + 2 * cm), TrailReachM, plans, net, list);
             }
-            trailEdits = null; trailSites = null; trailCells = null; grade = RoadGrade; stair = 0;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; stair = 0;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -522,12 +527,12 @@ namespace Stabby.World
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
-            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || CutsCanyon(lx[end], lz[end], ex, ez))) return false;
+            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || CutsCanyon(lx[end], lz[end], ex, ez))) return false;
             for (int r = 1; r < runs.Count; r++)
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
             EmitRuns(runs, joins, list, true, TrailHalfM);
-            if (town) list.Add(new RoadSegment { X0 = lx[end], Z0 = lz[end], X1 = ex, Z1 = ez, HalfWidth = TrailHalfM, Kind = RoadSegment.Lane });
+            if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, TrailHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
             Commit(bored);
             return true;
@@ -551,9 +556,10 @@ namespace Stabby.World
 
         bool SitesClear(float x0, float z0, float x1, float z1)
         {
-            foreach (var o in trailSites)
+            for (int k = 0; k < trailSites.Count; k++)
             {
-                float d = TrailClearM(o);
+                var o = trailSites[k];
+                float d = trailGaps[k];
                 if (PointSegment2(o.X, o.Z, x0, z0, x1, z1) < d * d) return false;
             }
             return true;
@@ -582,12 +588,14 @@ namespace Stabby.World
                 foreach (var f in group)
                     if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && !f.Link) trailEdits.Add(f);
             trailSites = new List<ObjectInstance>(found);
+            trailGaps = new float[found.Count];
+            for (int k = 0; k < found.Count; k++) trailGaps[k] = TrailGapM(found[k]);
             trailCells = new Dictionary<int, List<int>>();
             for (int k = 0; k < trailEdits.Count + trailSites.Count; k++)
             {
                 float x0, z0, x1, z1;
                 if (k < trailEdits.Count) { var f = trailEdits[k]; x0 = f.MinX; z0 = f.MinZ; x1 = f.MaxX; z1 = f.MaxZ; }
-                else { var o = trailSites[k - trailEdits.Count]; float g = TrailClearM(o); x0 = o.X - g; z0 = o.Z - g; x1 = o.X + g; z1 = o.Z + g; }
+                else { var o = trailSites[k - trailEdits.Count]; float g = trailGaps[k - trailEdits.Count]; x0 = o.X - g; z0 = o.Z - g; x1 = o.X + g; z1 = o.Z + g; }
                 float m = RoadHalfM + cm;
                 int a = Math.Max(0, (int)Math.Floor((x0 - m) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x1 + m) / cm));
                 int c0 = Math.Max(0, (int)Math.Floor((z0 - m) / cm)), c1 = Math.Min(n - 1, (int)Math.Ceiling((z1 + m) / cm));
@@ -608,6 +616,15 @@ namespace Stabby.World
             if (kind == LoneInn) g = Math.Max(g, LoneInnRoadMinM + RoadClearM);
             if (kind == Monument) g = Math.Max(g, MonumentRoadMinM + RoadClearM);
             return g;
+        }
+
+        float TrailGapM(ObjectInstance o)
+        {
+            float g = TrailClearM(o);
+            int kind = lib.Objects[o.Def].Placement.Discovery;
+            if (kind != Shrine && kind != LoneInn) return g;
+            float d = RoadSide(o.X, o.Z, out _, out _);
+            return d == float.MaxValue ? g : Math.Max(g, d + RoadClearM);
         }
 
         public float RoadSide(float x, float z, out float rx, out float rz)
@@ -779,7 +796,7 @@ namespace Stabby.World
                         continue;
                     }
                     var s = trailSites[k - trailEdits.Count];
-                    float d = TrailClearM(s);
+                    float d = trailGaps[k - trailEdits.Count];
                     if (PointSegment2(s.X, s.Z, x0, z0, x1, z1) < d * d) return "crosses a discovery";
                 }
             }
@@ -801,9 +818,9 @@ namespace Stabby.World
                 var (fx, fz) = runs[0];
                 var (lx, lz) = runs[runs.Count - 1];
                 if (CutsCanyon(ax, az, fx[0], fz[0]) || CutsCanyon(lx[lx.Count - 1], lz[lz.Count - 1], bx, bz)) continue;
-                list.Add(new RoadSegment { X0 = ax, Z0 = az, X1 = fx[0], Z1 = fz[0], HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+                Gateway(fx[0], fz[0], aox, aoz, ax, az, RoadHalfM, list);
                 EmitRuns(runs, joins, list, false);
-                list.Add(new RoadSegment { X0 = lx[lx.Count - 1], Z0 = lz[lz.Count - 1], X1 = bx, Z1 = bz, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+                Gateway(lx[lx.Count - 1], lz[lz.Count - 1], box, boz, bx, bz, RoadHalfM, list);
                 Commit(bored);
                 return;
             }
@@ -833,6 +850,24 @@ namespace Stabby.World
             return ref b[(cz % StepBlock * StepBlock + cx % StepBlock) * 25 + dir];
         }
 
+        static void Gateway(float rx, float rz, float ox, float oz, float ex, float ez, float half, List<RoadSegment> list)
+        {
+            if ((ox - rx) * (ox - rx) + (oz - rz) * (oz - rz) > 0.01f) list.Add(new RoadSegment { X0 = rx, Z0 = rz, X1 = ox, Z1 = oz, HalfWidth = half, Kind = RoadSegment.Lane });
+            list.Add(new RoadSegment { X0 = ox, Z0 = oz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane });
+        }
+
+        static void Pave(TownPlan p, List<RoadSegment> list)
+        {
+            float s = p.SquareM, vx = -p.Uz, vz = p.Ux;
+            for (float o = -s + TownPaveStepM; o <= s - TownPaveStepM + 0.01f; o += TownPaveStepM)
+            {
+                float h = (float)Math.Sqrt(Math.Max(0, s * s - o * o)) - RoadHalfM;
+                if (h <= 0) continue;
+                float cx = p.X + vx * o, cz = p.Z + vz * o;
+                list.Add(new RoadSegment { X0 = cx - p.Ux * h, Z0 = cz - p.Uz * h, X1 = cx + p.Ux * h, Z1 = cz + p.Uz * h, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
+            }
+        }
+
         static float Side(TownPlan p, TownPlan to) => (to.X - p.X) * p.Ux + (to.Z - p.Z) * p.Uz >= 0 ? 1f : -1f;
 
         void LaneEnd(TownPlan p, float s, out float x, out float z, out float ox, out float oz)
@@ -856,14 +891,17 @@ namespace Stabby.World
             int x0 = Math.Max(0, lx - margin), x1 = Math.Min(n - 1, hx + margin);
             int z0 = Math.Max(0, lz - margin), z1 = Math.Min(n - 1, hz + margin);
             int bw = x1 - x0 + 1, bh = z1 - z0 + 1, size = bw * bh;
-            var goal = new bool[size];
-            foreach (int g in goals) goal[(g / n - z0) * bw + g % n - x0] = true;
-            float[] hs = goals.Length > 1 ? new float[size] : null;
+            if (pathNodes == null || pathNodes.Length < size) { pathNodes = new PathNode[size]; pathStamp = 0; }
+            var node = pathNodes;
+            int stamp = ++pathStamp;
+            foreach (int g in goals) { int gi = (g / n - z0) * bw + g % n - x0; Touch(node, gi, stamp); node[gi].Goal = true; }
+            bool multi = goals.Length > 1;
             float H(int ax, int az)
             {
-                if (hs == null) return Heuristic(ax, az, goals[0] % n, goals[0] / n);
+                if (!multi) return Heuristic(ax, az, goals[0] % n, goals[0] / n);
                 int i = (az - z0) * bw + ax - x0;
-                if (hs[i] > 0) return hs[i] - 1;
+                Touch(node, i, stamp);
+                if (node[i].Hs > 0) return node[i].Hs - 1;
                 int best = int.MaxValue;
                 foreach (int g in goals)
                 {
@@ -871,17 +909,13 @@ namespace Stabby.World
                     best = Math.Min(best, dx * dx + dz * dz);
                 }
                 float h = (float)Math.Sqrt(best) * cm;
-                hs[i] = h + 1;
+                node[i].Hs = h + 1;
                 return h;
             }
-            var cost = new float[size];
-            var from = new int[size];
-            var done = new bool[size];
-            var tun = new byte[size];
             bool bridges = BridgeDef() >= 0;
-            for (int i = 0; i < size; i++) { cost[i] = float.MaxValue; from[i] = -1; }
             float Lattice(int hx, int hz) => LatticeAt(hx, hz);
-            var heap = new List<(float f, int i)>();
+            var heap = pathHeap ??= new PathHeap();
+            heap.Count = 0;
             void Jump(int cur, int cx, int cz, int dx, int dz, float ha)
             {
                 float step = (dx != 0 && dz != 0 ? 1.41421356f : 1f) * cm;
@@ -893,7 +927,7 @@ namespace Stabby.World
                     if (nx < x0 || nz < z0 || nx > x1 || nz > z1) return;
                     int j = (nz - z0) * bw + (nx - x0);
                     float dist = k * step, hb = Lattice(2 * nx, 2 * nz);
-                    if (done[j] || Math.Abs(hb - ha) > TunnelGrade * dist || TileOfCell(nx, nz) != TileOfCell(cx, cz) || !TunnelEnd(nx, nz)) continue;
+                    if (Done(node, j, stamp) || Math.Abs(hb - ha) > TunnelGrade * dist || TileOfCell(nx, nz) != TileOfCell(cx, cz) || !TunnelEnd(nx, nz)) continue;
                     bool deep = true;
                     for (int m = 1; m < 2 * k && deep; m++)
                     {
@@ -903,11 +937,12 @@ namespace Stabby.World
                         else deep = gr >= ha + (hb - ha) * t + TunnelCoverM;
                     }
                     if (!deep || tunnelBan.Contains((long)(cz * n + cx) * n * n + nz * n + nx)) continue;
-                    float c = cost[cur] + dist * TunnelCost;
-                    if (c < cost[j])
+                    float c = node[cur].Cost + dist * TunnelCost;
+                    if (c < CostOf(node, j, stamp))
                     {
-                        cost[j] = c; from[j] = cur; tun[j] = 1;
-                        HeapPush(heap, (c + H(nx, nz), j));
+                        Touch(node, j, stamp);
+                        node[j].Cost = c; node[j].From = cur; node[j].Tun = 1;
+                        heap.Push(c + H(nx, nz), j);
                     }
                     return;
                 }
@@ -925,37 +960,40 @@ namespace Stabby.World
                     if (RiverUnder(nx * cm, nz * cm, 0, out _, out _)) { wet = true; continue; }
                     if (!wet) { if (k >= BridgeLookCells) return; continue; }
                     int j = (nz - z0) * bw + (nx - x0);
-                    if (k < 2 || done[j]) continue;
+                    if (k < 2 || Done(node, j, stamp)) continue;
                     if (!BridgeOk(cz * n + cx, nz * n + nx)) { if (++tries >= BridgeTries) return; continue; }
                     if (Crowded(ax, az, nx * cm, nz * cm) || CrowdedOnPath(cur, ax, az, nx * cm, nz * cm)) return;
-                    float c = cost[cur] + k * step * BridgeCost;
-                    if (c < cost[j])
+                    float c = node[cur].Cost + k * step * BridgeCost;
+                    if (c < CostOf(node, j, stamp))
                     {
-                        cost[j] = c; from[j] = cur; tun[j] = 2;
-                        HeapPush(heap, (c + H(nx, nz), j));
+                        Touch(node, j, stamp);
+                        node[j].Cost = c; node[j].From = cur; node[j].Tun = 2;
+                        heap.Push(c + H(nx, nz), j);
                     }
                     return;
                 }
             }
             bool CrowdedOnPath(int cur, float ax, float az, float bx, float bz)
             {
-                for (int k = cur; k >= 0 && from[k] >= 0; k = from[k])
+                for (int k = cur; k >= 0 && node[k].From >= 0; k = node[k].From)
                 {
-                    if (tun[k] != 2) continue;
-                    int f = from[k];
+                    if (node[k].Tun != 2) continue;
+                    int f = node[k].From;
                     if (ObjectField.BridgesCrowd(ax, az, bx, bz, (f % bw + x0) * cm, (f / bw + z0) * cm, (k % bw + x0) * cm, (k / bw + z0) * cm, BridgeSpacingM)) return true;
                 }
                 return false;
             }
             int start = (sz - z0) * bw + (sx - x0), end = -1;
-            cost[start] = 0;
-            HeapPush(heap, (H(sx, sz), start));
+            Touch(node, start, stamp);
+            node[start].Cost = 0;
+            heap.Push(H(sx, sz), start);
             while (heap.Count > 0)
             {
-                int cur = HeapPop(heap).i;
-                if (done[cur]) continue;
-                done[cur] = true;
-                if (goal[cur]) { end = cur; break; }
+                int cur = heap.Pop();
+                if (node[cur].Done) continue;
+                node[cur].Done = true;
+                if (node[cur].Goal) { end = cur; break; }
+                float here = node[cur].Cost;
                 int cx = cur % bw + x0, cz = cur / bw + z0;
                 for (int dz = -2; dz <= 2; dz++)
                     for (int dx = -2; dx <= 2; dx++)
@@ -965,7 +1003,7 @@ namespace Stabby.World
                         int nx = cx + dx, nz = cz + dz;
                         if (nx < x0 || nz < z0 || nx > x1 || nz > z1) continue;
                         int j = (nz - z0) * bw + (nx - x0);
-                        if (done[j]) continue;
+                        if (Done(node, j, stamp)) continue;
                         float ax = cx * cm, az = cz * cm, bx = nx * cm, bz = nz * cm;
                         float len = (ad == 3 ? 2.23606798f : ad == 2 ? 1.41421356f : 1f) * cm;
                         float ha = Lattice(2 * cx, 2 * cz), hb = Lattice(2 * nx, 2 * nz), rise = Math.Abs(hb - ha);
@@ -992,17 +1030,18 @@ namespace Stabby.World
                         seen = why != null ? (byte)3 : ford ? (byte)2 : (byte)1;
                         if (why != null) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
                         float slope = rise / len;
-                        float c = cost[cur] + len * (1 + RoadClimb * slope) * (ford ? FordCost : 1f) * (steep ? StairCost : 1f);
-                        if (c >= cost[j]) continue;
-                        cost[j] = c; from[j] = cur; tun[j] = 0;
-                        HeapPush(heap, (c + H(nx, nz), j));
+                        float c = here + len * (1 + RoadClimb * slope) * (ford ? FordCost : 1f) * (steep ? StairCost : 1f);
+                        if (c >= CostOf(node, j, stamp)) continue;
+                        Touch(node, j, stamp);
+                        node[j].Cost = c; node[j].From = cur; node[j].Tun = 0;
+                        heap.Push(c + H(nx, nz), j);
                     }
             }
             if (end < 0) return null;
             reached = (end / bw + z0) * n + end % bw + x0;
             var path = new List<int>();
             jumps = new List<byte>();
-            for (int k = end; k >= 0; k = from[k]) { path.Add((k / bw + z0) * n + k % bw + x0); jumps.Add(tun[k]); }
+            for (int k = end; k >= 0; k = node[k].From) { path.Add((k / bw + z0) * n + k % bw + x0); jumps.Add(node[k].Tun); }
             path.Reverse();
             jumps.Reverse();
             return path;
@@ -1010,38 +1049,70 @@ namespace Stabby.World
 
         float Heuristic(int ax, int az, int bx, int bz) => (float)Math.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz)) * cm;
 
-        static void HeapPush(List<(float f, int i)> h, (float f, int i) v)
+        struct PathNode
         {
-            h.Add(v);
-            int k = h.Count - 1;
-            while (k > 0)
-            {
-                int p = (k - 1) / 2;
-                if (!Before(h[k], h[p])) break;
-                (h[k], h[p]) = (h[p], h[k]);
-                k = p;
-            }
+            public int Stamp, From;
+            public float Cost, Hs;
+            public byte Tun;
+            public bool Done, Goal;
         }
 
-        static (float f, int i) HeapPop(List<(float f, int i)> h)
+        PathNode[] pathNodes;
+        int pathStamp;
+        PathHeap pathHeap;
+
+        static void Touch(PathNode[] node, int j, int stamp)
         {
-            var top = h[0];
-            h[0] = h[h.Count - 1];
-            h.RemoveAt(h.Count - 1);
-            int k = 0;
-            while (true)
-            {
-                int l = 2 * k + 1, r = l + 1, m = k;
-                if (l < h.Count && Before(h[l], h[m])) m = l;
-                if (r < h.Count && Before(h[r], h[m])) m = r;
-                if (m == k) break;
-                (h[k], h[m]) = (h[m], h[k]);
-                k = m;
-            }
-            return top;
+            if (node[j].Stamp == stamp) return;
+            node[j] = new PathNode { Stamp = stamp, From = -1, Cost = float.MaxValue };
         }
 
-        static bool Before((float f, int i) a, (float f, int i) b) => a.f < b.f || (a.f == b.f && a.i < b.i);
+        static bool Done(PathNode[] node, int j, int stamp) => node[j].Stamp == stamp && node[j].Done;
+
+        static float CostOf(PathNode[] node, int j, int stamp) => node[j].Stamp == stamp ? node[j].Cost : float.MaxValue;
+
+        sealed class PathHeap
+        {
+            float[] f = new float[256];
+            int[] i = new int[256];
+            public int Count;
+
+            static bool Before(float fa, int ia, float fb, int ib) => fa < fb || (fa == fb && ia < ib);
+
+            public void Push(float fv, int iv)
+            {
+                if (Count == f.Length) { Array.Resize(ref f, 2 * Count); Array.Resize(ref i, 2 * Count); }
+                int k = Count++;
+                while (k > 0)
+                {
+                    int p = (k - 1) >> 1;
+                    if (!Before(fv, iv, f[p], i[p])) break;
+                    f[k] = f[p]; i[k] = i[p];
+                    k = p;
+                }
+                f[k] = fv; i[k] = iv;
+            }
+
+            public int Pop()
+            {
+                int top = i[0];
+                int n = --Count;
+                if (n == 0) return top;
+                float fv = f[n]; int iv = i[n];
+                int k = 0;
+                while (true)
+                {
+                    int l = 2 * k + 1;
+                    if (l >= n) break;
+                    int m = l + 1 < n && Before(f[l + 1], i[l + 1], f[l], i[l]) ? l + 1 : l;
+                    if (!Before(f[m], i[m], fv, iv)) break;
+                    f[k] = f[m]; i[k] = i[m];
+                    k = m;
+                }
+                f[k] = fv; i[k] = iv;
+                return top;
+            }
+        }
 
         void Pull(List<float> px, List<float> pz)
         {

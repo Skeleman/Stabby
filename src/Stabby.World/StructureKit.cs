@@ -491,6 +491,8 @@ namespace Stabby.World
                 Box(l, key, f, x, 0.95f, rng.Range(0.45f, 0.75f), w, w * rng.Range(0.6f, 1.2f), w * rng.Range(0.8f, 1.1f), rng.NextFloat() < 0.5f ? Cloth : Plank, GX, 0, 0);
             }
             for (float x = -1.3f; x <= 1.31f; x += 0.52f) Col(l, f, x, 0.6f, 0.32f, 0, 0.95f);
+            var lamp = Rng.Stream(key, "stall-lantern");
+            if (lamp.NextFloat() < 0.75f) HangingLantern(l, lamp.NextU64(), f.Child((lamp.NextFloat() < 0.5f ? -1 : 1) * 1.15f, 2.1f, 1.02f));
         }
 
         static void Well(StructureLayout l, ulong key, in Frame f)
@@ -526,6 +528,8 @@ namespace Stabby.World
             Box(l, key, f, 0, 0.78f, 0, 0.015f, 0.52f, 0.015f, Cloth, GV, 0, 0);
             Box(l, key, f, 0, 0.5f, 0, 0.24f, 0.28f, 0.24f, Plank, GV, 0, 0);
             Col(l, f, 0, 0, 0.75f, 0, 0.76f);
+            var lamp = Rng.Stream(key, "well-lantern");
+            if (lamp.NextFloat() < 0.6f) HangingLantern(l, lamp.NextU64(), f.Child((lamp.NextFloat() < 0.5f ? -1 : 1) * 0.55f, 1.88f, 0));
         }
     }
 }
