@@ -39,11 +39,11 @@ namespace Stabby.World
 
     public sealed class ObjectPart
     {
-        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, HangingLantern = 69, PostLantern = 70, HandTorch = 71, TownBuilding = 72, PadWork = 73, WaterMill = 74, Quay = 75, Shapes = 76;
-        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay" };
+        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, HangingLantern = 69, PostLantern = 70, HandTorch = 71, TownBuilding = 72, PadWork = 73, WaterMill = 74, Quay = 75, TownLandmark = 76, Shapes = 77;
+        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "town-landmark" };
         public static bool IsCanopy(int shape) => (shape >= Shrub && shape <= Conifer) || shape == DatePalm;
         public static bool IsFoliage(int shape) => (shape >= Shrub && shape <= Conifer) || shape == Reed || shape == DatePalm || shape == Fern || shape == Wildflowers;
-        public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || IsFixture(shape) || shape == House || shape == TownBuilding || shape == PadWork || shape == WaterMill || shape == Quay || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || IsDungeon(shape) || IsMine(shape);
+        public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || IsFixture(shape) || shape == House || shape == TownBuilding || shape == TownLandmark || shape == PadWork || shape == WaterMill || shape == Quay || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || IsDungeon(shape) || IsMine(shape);
         public static bool OverWater(int shape) => shape == Bridge || shape == WaterMill || shape == Quay;
         public static bool IsFixture(int shape) => shape == WallTorch || (shape >= HangingLantern && shape <= HandTorch);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
@@ -194,22 +194,22 @@ namespace Stabby.World
 
     public sealed class TownSite
     {
-        public const int Centre = 0, Plaza = 1, Lane = 2, Square = 3;
-        public static readonly string[] PlaceNames = { "centre", "plaza", "lane", "square" };
+        public const int Centre = 0, Plaza = 1, Lane = 2, Square = 3, Landmark = 4;
+        public static readonly string[] PlaceNames = { "centre", "plaza", "lane", "square", "landmark" };
         public string ObjectId;
         public int Place, Min, Max;
     }
 
     public sealed class TownDistrict
     {
-        public const int Market = 0, Residential = 1, Farm = 2;
-        public static readonly string[] RoleNames = { "market", "residential", "farm" };
+        public const int Market = 0, Residential = 1, Farm = 2, Civic = 3;
+        public static readonly string[] RoleNames = { "market", "residential", "farm", "civic" };
         public int Role, FieldsMin, FieldsMax;
         public float PlazaM, SquareM, FieldM, FieldGapM;
         public string Fence = "";
         public List<TownSite> Pieces = new List<TownSite>();
 
-        public bool Fits(int place) => Role == Market ? place != TownSite.Lane : Role == Residential && place == TownSite.Lane;
+        public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : Role == Residential && place == TownSite.Lane;
     }
 
     public sealed class TownDef
@@ -519,13 +519,14 @@ namespace Stabby.World
                 if (biomeIds != null)
                     foreach (var b in t.Biomes)
                         if (!Contains(biomeIds, b)) errors.Add("town " + t.Id + ": unknown biome " + b);
-                int centres = 0, markets = 0, farms = 0;
+                int centres = 0, markets = 0, farms = 0, civics = 0;
                 foreach (var d in t.Districts)
                 {
                     if (d.Role < 0) { errors.Add("town " + t.Id + ": unknown district role"); continue; }
                     string role = TownDistrict.RoleNames[d.Role];
                     if (d.Role == TownDistrict.Market) markets++;
                     if (d.Role == TownDistrict.Farm) farms++;
+                    if (d.Role == TownDistrict.Civic) civics++;
                     if (d.Role != TownDistrict.Market && (d.PlazaM != 0 || d.SquareM != 0)) errors.Add("town " + t.Id + ": plazaM and squareM belong to the market district, not " + role);
                     if (d.Role != TownDistrict.Farm && (d.Fence.Length > 0 || d.FieldsMax != 0 || d.FieldM != 0 || d.FieldGapM != 0)) errors.Add("town " + t.Id + ": fence and fields belong to the farm district, not " + role);
                     foreach (var s in d.Pieces)
@@ -533,6 +534,7 @@ namespace Stabby.World
                 }
                 if (markets != 1) errors.Add("town " + t.Id + ": needs exactly one market district");
                 if (farms > 1) errors.Add("town " + t.Id + ": at most one farm district");
+                if (civics > 1) errors.Add("town " + t.Id + ": at most one civic district");
                 if (!(t.SetbackM >= 0 && t.YardM >= 0 && t.GapM >= 0 && t.SlotM >= 0 && t.JitterM >= 0)) errors.Add("town " + t.Id + ": plot spacing out of range");
                 foreach (var s in t.Sites)
                 {
@@ -542,6 +544,7 @@ namespace Stabby.World
                     if (s.Place < 0) errors.Add("town " + t.Id + ": unknown place for " + s.ObjectId);
                     if (!(s.Min >= 0 && s.Max >= s.Min)) errors.Add("town " + t.Id + ": count out of range for " + s.ObjectId);
                     if (s.Place == TownSite.Centre) centres += s.Max;
+                    if (s.Place == TownSite.Landmark && (od == null || od.Parts.Count == 0 || od.Parts[0].Shape != ObjectPart.TownLandmark)) errors.Add("town " + t.Id + ": the landmark place takes a town-landmark object, not " + s.ObjectId);
                 }
                 if (centres > 1) errors.Add("town " + t.Id + ": at most one centre site");
                 if (t.Tier < 0) errors.Add("town " + t.Id + ": unknown tier");

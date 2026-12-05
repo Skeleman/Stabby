@@ -24,6 +24,26 @@ public class TownTests
     }
 
     [Fact]
+    public void EachTownRaisesOneLandmarkOnHighCivicGround()
+    {
+        var (w, detail, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, plans = 0;
+        foreach (var p in field.TownPlans())
+        {
+            int i = p.Members.FindIndex(m => m.Def == mark);
+            Assert.True(i >= 0, $"town at {p.X:F0},{p.Z:F0} has no landmark");
+            var t = Objects.Towns[p.Town];
+            Assert.Equal(TownDistrict.Civic, t.Districts[p.MemberDistricts[i]].Role);
+            Assert.Equal(Structures.LandmarkKind(p.Tier), Structures.LandmarkKindOf(p.Members[i].Variant));
+            float cm = w.Config.CellMeters, g = ObjectField.GroundAt(detail, cm, p.Members[i].X, p.Members[i].Z);
+            int below = p.Members.Count(m => m.Def != mark && ObjectField.GroundAt(detail, cm, m.X, m.Z) < g);
+            if (2 * below >= p.Members.Count - 1) high++;
+            plans++;
+        }
+        Assert.True(2 * high >= plans, $"{high} of {plans} landmarks stand above most of their town");
+    }
+
+    [Fact]
     public void SlopedPlotsRetainTheirFill()
     {
         var (_, _, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);

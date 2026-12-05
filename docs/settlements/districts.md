@@ -91,6 +91,16 @@ Roadmap row 34, slice 1. Code: `Towns.cs` (`TownDistricts`, `DistrictAt`, `SiteR
 3. Smithy, then workshop (smelly trades): the outskirts and low ground, with a bonus within `WaterM` of a river or lake. Low ground near water stands in for downstream.
 4. Granary: farthest from the centre, on the fringe toward the fields.
 
+### Landmark
+
+Roadmap row 38. Code: `SiteLandmark` in `Towns.cs`, the builder in `TownLandmark.cs`, data: the `civic` district in each town of `content/objects.json`.
+
+- Every town has one civic district holding one `town-landmark`. It is sited before any other piece, so it gets first pick of ground.
+- Candidates sit on 4 rings from the plaza edge to the town radius, 16 directions each. Score: height above the centre, plus half its height over a ring 15 m out, minus twice the deepest point where the ground cuts the line of sight from the centre (eye height 1.7 m) to 15 m above the plot. The best candidate that keeps clear of lanes and gates and passes placement wins. No RNG.
+- Kind follows tier, style follows the town: a hamlet raises a belfry tower over a well-house, a village a hall with a bell tower, a town a hall with a crenellated tower, a city a keep with a corner turret and spire. Walls take the style's wall material; towers are stone, or adobe in the adobe style.
+- Its top part is one merged far block, so it reads at distance as a single element. It stands up to 24 m.
+- `WorldChecks.CheckTowns` fails a town with no landmark, with more than one, or with a kind that does not match its tier.
+
 ### Not yet
 
 - Harbour: no district role or building kind in the data yet. When one is added, its rule is the coast or river edge, from `TownWater` and `w.Sea`.
