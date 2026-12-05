@@ -440,6 +440,8 @@ namespace Stabby.Game.Editor
             ("creature-slots-walk", new[] { "sixleg", "centaur" }, 2, 1),
             ("creature-fantasy", new[] { "trundler", "highneck", "jackalope", "fenwader", "centaur" }, -1, 0),
             ("creature-fantasy-walk", new[] { "trundler", "highneck", "jackalope", "fenwader" }, -1, 1),
+            ("creature-wing", new[] { "pheasant", "flying-squirrel", "jackalope" }, -1, 0),
+            ("creature-wing-walk", new[] { "pheasant", "flying-squirrel", "jackalope" }, -1, 1),
         };
 
         static float BodyLength(CreatureLibrary lib, string id)
