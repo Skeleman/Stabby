@@ -551,7 +551,7 @@ namespace Stabby.World
             if (sitesOnly && siteBox[d] == null) return;
             if (bankSite[d] >= 0)
             {
-                if (boulders == null && (!solidOnly || AnySolid(d))) PlaceBank(d, chunk, chunkKey, x0, z0, sx, sz, near, list);
+                if (boulders == null && (!solidOnly || AnySolid(d))) PlaceBank(d, chunk, chunkKey, x0, z0, sx, sz, near, list, nearRoads);
                 return;
             }
             if (pl.Discovery > 0)
@@ -561,7 +561,7 @@ namespace Stabby.World
             }
             if (pl.Cave > 0)
             {
-                if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCave(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+                if (!nearRoads && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCave(d, chunk, x0, z0, sx, sz, list, ref ordinal);
                 return;
             }
             if (pl.Oasis != null)
@@ -570,7 +570,7 @@ namespace Stabby.World
                 return;
             }
             if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
-            if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+            if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == BridgeDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
@@ -582,6 +582,7 @@ namespace Stabby.World
                 return;
             }
             if (pl.PerHectare <= 0 || (solidOnly && !AnySolid(d)) || (boulders != null && pl.EditMinSizeM <= 0)) return;
+            if (nearRoads && pl.ChainMax <= 1 && RoadBarred(d, false)) return;
             bool foot = pl.FootRiseM > 0, built = seats[d] != null;
             var rng = new Rng(Rng.Mix((boulders != null ? boulderStream : built ? structureStream : foot ? footStream : stream) ^ chunkKey ^ key[d]));
             var thin = new Rng(Rng.Mix((boulders != null ? boulderThinStream : built ? structureThinStream : thinStream) ^ chunkKey ^ key[d]));
@@ -614,7 +615,6 @@ namespace Stabby.World
                     if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
                     float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                     if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
-                    if (nearRoads && pl.ChainMax <= 1 && !OnRoad(px, pz, footprint[d] * size)) continue;
                     if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
                     if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
                     o.Id = ObjectIds.Make(chunk, d, ordinal++);
@@ -830,6 +830,8 @@ namespace Stabby.World
             return b >= 0 && zoneDensity[d][b] > 0;
         }
 
+        bool RoadBarred(int d, bool town) => !town && lib.Objects[d].Placement.Cave <= 0;
+
         bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
         {
             o = default;
@@ -838,7 +840,7 @@ namespace Stabby.World
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
             if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
-            if (!town && pl.Cave <= 0 && OnRoad(x, z, r)) return false;
+            if (RoadBarred(d, town) && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);

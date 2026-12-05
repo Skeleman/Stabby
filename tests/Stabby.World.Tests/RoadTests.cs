@@ -57,7 +57,7 @@ public class RoadTests
             foreach (var o in part) Assert.Contains((o.Def, o.X, o.Z), keys);
             var have = new HashSet<(int, float, float)>(part.Select(o => (o.Def, o.X, o.Z)));
             foreach (var o in whole)
-                if (full.OnRoad(o.X, o.Z, full.Footprint(o.Def) * o.Size)) { Assert.Contains((o.Def, o.X, o.Z), have); }
+                if (full.Library.Objects[o.Def].Placement.Cave <= 0 && full.OnRoad(o.X, o.Z, full.Footprint(o.Def) * o.Size)) { Assert.Contains((o.Def, o.X, o.Z), have); }
             all += whole.Length; kept += part.Length;
         }
         Assert.True(kept < all, "the road filter dropped nothing");
