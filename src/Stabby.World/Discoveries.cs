@@ -7,8 +7,6 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public static readonly string[] DiscoveryNames = { "", "hilltop", "clearing", "camp", "hermit", "shrine", "ruin", "spring", "fairy-ring", "geyser", "mud-pot", "wolf-den", "dungeon", "overlook", "bones", "salt-tower", "fallen-tree", "lone-inn", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "petrified-forest", "burnt-camp" };
-        static readonly string[] DiscoveryStreams = { "", "discoveries", "discoveries-clearing", "discoveries-camp", "discoveries-hermit", "discoveries-shrine", "discoveries-ruin", "discoveries-spring", "discoveries-fairy-ring", "discoveries-geyser", "discoveries-mud-pot", "discoveries-wolf-den", "discoveries-dungeon", "discoveries-overlook", "discoveries-bones", "discoveries-salt-tower", "discoveries-fallen-tree", "discoveries-lone-inn", "discoveries-monument", "discoveries-shipwreck", "discoveries-watchtower", "discoveries-sunken-temple", "discoveries-ancient-tree", "discoveries-fumarole-field", "discoveries-great-mushroom", "discoveries-lodestone", "discoveries-petrified-forest", "discoveries-burnt-camp" };
         public const int Hilltop = 1, Clearing = 2, Camp = 3, Hermit = 4, Shrine = 5, Ruin = 6, Spring = 7, FairyRing = 8, Geyser = 9, MudPot = 10, WolfDen = 11, Dungeon = 12, Overlook = 13, Bones = 14, SaltTower = 15, FallenTree = 16, LoneInn = 17, Monument = 18, Shipwreck = 19, Watchtower = 20, SunkenTemple = 21, AncientTree = 22, FumaroleField = 23, GreatMushroom = 24, Lodestone = 25, PetrifiedForest = 26, BurntCamp = 27;
         public const int VentsMin = 2, VentsMax = 4, FieldTries = 12, VentSitesMin = 4, VentBatch = 64;
         public const float VentSiteStepM = 30f;
@@ -89,7 +87,7 @@ namespace Stabby.World
             for (int i = 0; i < k; i++)
             {
                 var pl = lib.Objects[defs[i]].Placement;
-                roots[i] = Rng.Stream(w.Config.Seed, DiscoveryStreams[pl.Discovery]).NextU64();
+                roots[i] = Rng.Stream(w.Config.Seed, Landmarks.All[pl.Discovery].Stream).NextU64();
                 steps[i] = DiscoveryStep(worldM, pl.SpacingM);
                 cells[i] = pl.Discovery == Shrine || pl.Discovery == LoneInn ? 0 : (int)Math.Round(worldM / steps[i]);
                 start[i + 1] = start[i] + cells[i] * cells[i];

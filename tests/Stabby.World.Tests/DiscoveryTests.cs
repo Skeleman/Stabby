@@ -23,6 +23,40 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void EveryLandmarkMeetsTheSharedBoundaryRules()
+    {
+        var rowed = new HashSet<int>();
+        for (int k = 0; k < Landmarks.All.Length; k++)
+        {
+            var row = Landmarks.All[k];
+            Assert.Equal(k, row.Id);
+            Assert.Equal(k, Landmarks.IdOf(row.Name));
+            Assert.Equal(1, Landmarks.All.Count(l => l.Stream == row.Stream));
+        }
+        foreach (var def in Objects.Objects)
+        {
+            int kind = def.Placement.Discovery;
+            Assert.True(kind >= 0 && kind < Landmarks.All.Length, $"{def.Id} names a landmark with no row");
+            if (kind == 0) continue;
+            Assert.True(def.Parts.Exists(p => p.Shape == Landmarks.All[kind].Shape), $"{def.Id} lacks its landmark shape {Landmarks.All[kind].Name}");
+            rowed.Add(kind);
+        }
+        for (int k = 1; k < Landmarks.All.Length; k++)
+            if (Landmarks.All[k].Shape >= 0) Assert.True(rowed.Contains(k), $"landmark {Landmarks.All[k].Name} has no object");
+        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var scratch = new List<ObjectColumn>();
+        var kinds = new HashSet<int>();
+        foreach (var s in field.Discoveries())
+        {
+            kinds.Add(w.Objects.Objects[s.Def].Placement.Discovery);
+            var fault = WorldChecks.LandmarkFault(w, field, s, scratch);
+            Assert.True(fault == null, $"{w.Objects.Objects[s.Def].Id} at {s.X:F0},{s.Z:F0} {fault}");
+        }
+        output.WriteLine($"{kinds.Count} landmark kinds placed on the default world");
+        Assert.True(kinds.Count > 1);
+    }
+
+    [Fact]
     public void FeaturePassDiscoveriesMatchTheFinalEdits()
     {
         int seen = 0;
