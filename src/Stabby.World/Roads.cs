@@ -10,6 +10,7 @@ namespace Stabby.World
         public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4, Stairs = 5;
         public float X0, Z0, X1, Z1, HalfWidth;
         public int Kind;
+        public bool Steps;
 
         public float Distance(float x, float z) => (float)Math.Sqrt(ObjectField.PointSegment2(x, z, X0, Z0, X1, Z1));
     }
@@ -18,7 +19,7 @@ namespace Stabby.World
     {
         public const int RoadLinks = 2, RoadMarginCells = 12, RoadSpanCells = 6;
         public const float RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadClimb = 8f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
-        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, StairGrade = 1.1f, StairCost = 3f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f;
+        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, StairGrade = 1.1f, StairCost = 3f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4;
         public const string TunnelClass = "road-tunnel";
         public const int TunnelTries = 4;
@@ -217,7 +218,7 @@ namespace Stabby.World
                 foreach (var p in plans)
                 {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
-                        list.Add(new RoadSegment { X0 = p.Lanes[k], Z0 = p.Lanes[k + 1], X1 = p.Lanes[k + 2], Z1 = p.Lanes[k + 3], HalfWidth = Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), Kind = RoadSegment.Lane });
+                        LaneRuns(p.Lanes[k], p.Lanes[k + 1], p.Lanes[k + 2], p.Lanes[k + 3], Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), list);
                     if (p.SquareM > 0) Pave(p, list);
                 }
                 var linked = new HashSet<int>();
@@ -684,6 +685,42 @@ namespace Stabby.World
                     }
                 }
             return false;
+        }
+
+        public static int LanePieces(float x0, float z0, float x1, float z1) => Math.Max(1, (int)Math.Ceiling(Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / LaneStepM));
+
+        public float LaneClimb(float x0, float z0, float x1, float z1, int k, int pieces)
+        {
+            float dx = x1 - x0, dz = z1 - z0, len = (float)Math.Sqrt(dx * dx + dz * dz), ta = (float)k / pieces, tb = (float)(k + 1) / pieces;
+            if (len < 1e-6f) return 0;
+            return Math.Abs(GroundAt(detail, cm, x0 + dx * tb, z0 + dz * tb) - GroundAt(detail, cm, x0 + dx * ta, z0 + dz * ta)) * pieces / len;
+        }
+
+        public float LaneSteepM(float x0, float z0, float x1, float z1)
+        {
+            int pieces = LanePieces(x0, z0, x1, z1);
+            float steep = 0, step = (float)Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / pieces;
+            for (int k = 0; k < pieces; k++) if (LaneClimb(x0, z0, x1, z1, k, pieces) > LaneGrade) steep += step;
+            return steep;
+        }
+
+        void LaneRuns(float x0, float z0, float x1, float z1, float half, List<RoadSegment> list)
+        {
+            int pieces = LanePieces(x0, z0, x1, z1);
+            float dx = x1 - x0, dz = z1 - z0, sx = x0, sz = z0;
+            bool run = false;
+            for (int k = 0; k < pieces; k++)
+            {
+                bool steep = LaneClimb(x0, z0, x1, z1, k, pieces) > LaneGrade;
+                if (k > 0 && steep != run)
+                {
+                    float t = (float)k / pieces, ex = x0 + dx * t, ez = z0 + dz * t;
+                    list.Add(new RoadSegment { X0 = sx, Z0 = sz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run });
+                    sx = ex; sz = ez;
+                }
+                run = steep;
+            }
+            list.Add(new RoadSegment { X0 = sx, Z0 = sz, X1 = x1, Z1 = z1, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run });
         }
 
         public string RoadFault(float x0, float z0, float x1, float z1, out bool ford, float most = 0)
