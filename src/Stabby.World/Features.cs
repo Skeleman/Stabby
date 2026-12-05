@@ -531,6 +531,21 @@ namespace Stabby.World
             return (float)Math.Sqrt(a * a + b * b);
         }
 
+        public const float PadScarFromM = 0.15f, PadScarToM = 0.45f;
+
+        public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
+
+        public int PadFills => Shape == Pad ? ((int)F >> 4) & 15 : 0;
+
+        public int PadStyle => Shape == Pad ? (int)F >> 8 : 0;
+
+        public float PadScar(float x, float z, float cover)
+        {
+            if (Kind != Carve || PadCuts == 0 || cover <= PadScarFromM || PadGap(x, z, out _) <= 0.02f) return 0f;
+            float t = Math.Min(1f, (cover - PadScarFromM) / (PadScarToM - PadScarFromM));
+            return t * t * (3f - 2f * t);
+        }
+
         bool Plot(float x, float y, float z, out float dist)
         {
             float p = PadGap(x, z, out float top);
