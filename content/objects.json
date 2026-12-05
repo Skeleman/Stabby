@@ -496,6 +496,11 @@
       "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 3 }
     },
     {
+      "id": "road-stair", "name": "Stair tread", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
+      "parts": [ { "id": "tread", "shape": "road-stair" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 5 }
+    },
+    {
       "id": "fallen-tree", "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "fallen-tree" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "spacingM": 800, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 6, "floatM": 0.2 } }

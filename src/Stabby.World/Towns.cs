@@ -410,12 +410,42 @@ namespace Stabby.World
             return s.ToArray();
         }
 
+        public static bool LegsCross(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz, out float x, out float z)
+        {
+            x = z = 0;
+            float rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
+            if (Math.Abs(den) < 1e-6f) return false;
+            float qx = cx - ax, qz = cz - az, t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den;
+            const float end = 0.02f;
+            if (t <= end || t >= 1 - end || u <= end || u >= 1 - end) return false;
+            x = ax + t * rx; z = az + t * rz;
+            return true;
+        }
+
+        static bool CrossesAny(float[] pts, List<float> wound, float[] lanes, int from)
+        {
+            for (int i = 0; i + 3 < pts.Length; i += 2)
+            {
+                float ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+                bool Hit(float cx, float cz, float dx, float dz)
+                {
+                    if ((cx == ax && cz == az) || (cx == bx && cz == bz) || (dx == ax && dz == az) || (dx == bx && dz == bz)) return false;
+                    return LegsCross(ax, az, bx, bz, cx, cz, dx, dz, out _, out _);
+                }
+                if (wound != null)
+                    for (int k = 0; k + 3 < wound.Count; k += 4) if (Hit(wound[k], wound[k + 1], wound[k + 2], wound[k + 3])) return true;
+                for (int k = wound == null ? 0 : from; k + 3 < lanes.Length; k += 4)
+                    if (k != from - 4 && Hit(lanes[k], lanes[k + 1], lanes[k + 2], lanes[k + 3])) return true;
+            }
+            return false;
+        }
+
         float[] Wind(float[] lanes, float bx, float bz)
         {
             List<float> s = null;
             for (int k = 0; k + 3 < lanes.Length; k += 4)
             {
-                var path = WindLane(lanes[k], lanes[k + 1], lanes[k + 2], lanes[k + 3], bx, bz);
+                var path = WindLane(lanes[k], lanes[k + 1], lanes[k + 2], lanes[k + 3], bx, bz, s, lanes, k + 4);
                 if (path == null) { s?.AddRange(new[] { lanes[k], lanes[k + 1], lanes[k + 2], lanes[k + 3] }); continue; }
                 if (s == null) { s = new List<float>(); for (int i = 0; i < k; i++) s.Add(lanes[i]); }
                 for (int i = 0; i + 3 < path.Length; i += 2) { s.Add(path[i]); s.Add(path[i + 1]); s.Add(path[i + 2]); s.Add(path[i + 3]); }
@@ -423,7 +453,7 @@ namespace Stabby.World
             return s == null ? lanes : s.ToArray();
         }
 
-        float[] WindLane(float ax, float az, float cx, float cz, float bx, float bz)
+        float[] WindLane(float ax, float az, float cx, float cz, float bx, float bz, List<float> wound, float[] lanes, int from)
         {
             float dx = cx - ax, dz = cz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
             if (len < 2 * LaneStepM) return null;
@@ -445,7 +475,7 @@ namespace Stabby.World
                             inside = (qx - bx) * (qx - bx) + (qz - bz) * (qz - bz) <= far2;
                             pts[2 * i] = qx; pts[2 * i + 1] = qz;
                         }
-                        if (!inside) continue;
+                        if (!inside || CrossesAny(pts, wound, lanes, from)) continue;
                         float steep = 0, walk = 0;
                         for (int i = 0; i < legs && steep <= best; i++)
                         {
