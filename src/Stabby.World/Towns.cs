@@ -907,15 +907,14 @@ namespace Stabby.World
                 if (rad > lim) continue;
                 for (int k = 0; k < 16; k++)
                 {
-                    float x = bx + Structures.Cos16(k) * rad, z = bz + Structures.Sin16(k) * rad, gy = GroundAt(detail, cm, x, z), around = 0;
-                    for (int j = 0; j < 16; j += 2) around += GroundAt(detail, cm, x + Structures.Cos16(j) * TownProminenceM, z + Structures.Sin16(j) * TownProminenceM);
+                    float x = bx + Structures.Cos16(k) * rad, z = bz + Structures.Sin16(k) * rad, gy = GroundAt(detail, cm, x, z);
                     float top = gy + TownLandmarkSightM, blocked = 0;
                     for (int q = 1; q < TownSightSteps; q++)
                     {
                         float f = (float)q / TownSightSteps, line = eye + (top - eye) * f;
                         blocked = Math.Max(blocked, GroundAt(detail, cm, bx + (x - bx) * f, bz + (z - bz) * f) - line);
                     }
-                    spots.Add(gy - y0 + 0.5f * (gy - around / 8) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner));
+                    spots.Add(gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner));
                     spots.Add(x); spots.Add(z);
                 }
             }
@@ -950,6 +949,13 @@ namespace Stabby.World
         {
             LandmarkRings(lib.Towns[plan.Town], plan.Radius, d, out float inner, out float outer, out _);
             return LandmarkInnerM(inner, outer);
+        }
+
+        float Prominence(float x, float z, float gy)
+        {
+            float around = 0;
+            for (int j = 0; j < 16; j += 2) around += GroundAt(detail, cm, x + Structures.Cos16(j) * TownProminenceM, z + Structures.Sin16(j) * TownProminenceM);
+            return gy - around / 8;
         }
 
         void LaneLights(TownPlan plan, TownDef t, int d)
@@ -1089,7 +1095,7 @@ namespace Stabby.World
             {
                 float dx = x - p.X, dz = z - p.Z;
                 float reach = p.Radius + r;
-                if (p.Works.Count > 0 && WorkUnder(p, townMill, x, z, r)) return true;
+                if (p.Works.Count > 0 && WorkUnder(p, townQuay, x, z, r)) return true;
                 if (dx * dx + dz * dz >= reach * reach) continue;
                 if (whole || (canopy && p.Settled(x, z, r))) return true;
                 float pr = p.PlazaM + r;
