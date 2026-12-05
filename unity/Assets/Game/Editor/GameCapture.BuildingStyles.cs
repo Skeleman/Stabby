@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float StylesHour = 15f, StylesNearM = 15f, StylesNearUp = 3f, StylesNearSide = 0.35f, StylesMidM = 40f, StylesMidUp = 14f;
+        const float StylesHour = 15f, StylesNearM = 15f, StylesNearUp = 3f, StylesNearSide = 0.35f, StylesMidM = 40f, StylesMidUp = 14f, StylesCityBack = 1.15f, StylesCitySide = 0.35f, StylesCityUp = 0.55f;
 
         static System.Collections.IEnumerator BuildingStylesTour(Camera cam, string dir)
         {
@@ -60,6 +60,13 @@ namespace Stabby.Game.Editor
                 poses.Add(PoseLine("building-styles-" + name, at, Quaternion.LookRotation(mid + Vector3.up * 2f - at)));
                 GameStatus.Lines["~buildingstyles " + name] = $"{name}: town {town.X:F0},{town.Z:F0}, {town.Members.Count} sites, {town.Members.Count(m => m.Def == tb)} role buildings";
             }
+            var city = plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(Dist).First();
+            var cityMid = new Vector3(city.X, ground.HeightAt(city.X, city.Z), city.Z);
+            var cityU = new Vector3(city.Ux, 0, city.Uz).normalized;
+            var cityEye = cityMid - cityU * city.Radius * StylesCityBack + new Vector3(-cityU.z, 0, cityU.x) * city.Radius * StylesCitySide;
+            cityEye.y = Mathf.Max(ground.HeightAt(cityEye.x, cityEye.z), cityMid.y) + city.Radius * StylesCityUp;
+            poses.Add(PoseLine("building-styles-city", cityEye, Quaternion.LookRotation(cityMid - cityEye)));
+            GameStatus.Lines["~buildingstyles city"] = $"city: tier {city.Tier} at {city.X:F0},{city.Z:F0} style {StyleOf(city)}, {city.Members.Count} sites, {city.Members.Count(m => m.Def == tb)} role buildings, {city.Members.Count(m => m.Def == house)} houses";
             string path = System.IO.Path.Combine(dir, "building-poses.txt");
             System.IO.File.WriteAllLines(path, poses);
             for (var w = PoseReplay(cam, dir, path, StylesHour); w.MoveNext();) yield return null;
