@@ -713,6 +713,7 @@ namespace Stabby.Game
                     Parent = p.Parent, Role = p.Role, First = p.FirstSegment, Count = p.SegmentCount,
                     Rest = quaternion.EulerZXY(p.RestX, p.RestY, p.RestZ),
                     Phase = p.Phase, RunPhase = p.RunPhase, Side = p.Side,
+                    Curl = new float4(p.CurlBias, p.CurlSwing, p.CurlSpeed, p.CurlWave),
                 };
             }
             var segs = b.Allocate(ref rig.Segments, body.Segments.Count);

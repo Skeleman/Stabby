@@ -57,6 +57,7 @@ test RoadTests.RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads 15 loads the
 test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the default world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
+test TownTests.SlopedPlotsRetainTheirFill 5 counts filled and cut house pads in the cached default world
 test DiscoveryTests.FeaturePassDiscoveriesMatchTheFinalEdits 50 routes roads, reruns the feature pass and compares discoveries; pays the cached default world build when it runs first in a filtered run
 test WorldTests.MountainsCastRainShadows 20 generates twenty 256 worlds in parallel and compares windward and lee rain
 test WorldTests.SomeLargeRiversSplitIntoDeltas 5 generates twenty 256 worlds in parallel and checks their deltas; deltas form on only some seeds, so Default alone cannot cover them

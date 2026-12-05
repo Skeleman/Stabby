@@ -180,7 +180,7 @@ namespace Stabby.World
         readonly ulong[] key;
         readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
         readonly FeatureEdit[] edits;
-        readonly FeatureEdit[] solid, works;
+        readonly FeatureEdit[] solid, works, plots;
         readonly List<float> pax = new List<float>(), paz = new List<float>(), pbx = new List<float>(), pbz = new List<float>(), phw = new List<float>(), psurf = new List<float>();
         readonly PackedObjects[] chunks;
         byte[] pack;
@@ -197,7 +197,8 @@ namespace Stabby.World
         {
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad);
-            works = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && (e.PadCuts | e.PadFills) != 0);
+            plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve);
+            works = Array.FindAll(plots, e => (e.PadCuts | e.PadFills) != 0);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
             across = WorldChunks.Across(n);
@@ -329,6 +330,14 @@ namespace Stabby.World
         int Cell(float m) => Math.Min(n - 1, (int)(m / cm + 0.5f));
 
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
+
+        public bool OnPlot(float x, float z, out float top)
+        {
+            top = 0f;
+            foreach (var f in plots)
+                if (f.Under(x, z) && f.PadGap(x, z, out top) <= 0f) return true;
+            return false;
+        }
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
         public TerrainDetail GroundDetail => detail;
 
@@ -890,7 +899,7 @@ namespace Stabby.World
             var pl = lib.Objects[d].Placement;
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
-            if (!town && !bank && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
+            if (!town && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (RoadBarred(d, town) && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;

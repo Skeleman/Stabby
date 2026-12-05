@@ -112,6 +112,65 @@ namespace Stabby.Game.Editor
             else GameStatus.Lines["~townbatch inn"] = "inn: none in this world";
         }
 
+        static System.Collections.IEnumerator PadWallTour(Camera cam, string dir)
+        {
+            GameStatus.HoldCamera = true;
+            Ground ground = default;
+            bool found = false;
+            foreach (var w in Unity.Entities.World.All)
+            {
+                if (w.Name != GameSettings.ViewClient) continue;
+                var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
+                if (q.CalculateEntityCount() != 1) continue;
+                ground = q.GetSingleton<Ground>();
+                found = true;
+                break;
+            }
+            if (!found) { GameStatus.Lines["~padwalls"] = GameStatus.Failure = "padwalls: no ground"; yield break; }
+            float best = WallPad(ground, out FeatureEdit p, out int walls);
+            string tag = "padwalls-s" + (System.Environment.GetEnvironmentVariable("STABBY_SEED") ?? "x") + "-";
+            cam.fieldOfView = 60f;
+            for (var w = ShowHour(TownShotHour); w.MoveNext();) yield return null;
+            if (best == float.MinValue) { GameStatus.Lines["~padwalls"] = GameStatus.Failure = $"padwalls: no pad with both cut and fill, {walls} filled pads"; yield break; }
+            int fills = ((int)p.F >> 4) & 15, side = (fills & 1) != 0 ? 0 : (fills & 2) != 0 ? 1 : (fills & 4) != 0 ? 2 : 3;
+            var u = new Vector3(p.Bx - p.Ax, 0, p.Bz - p.Az);
+            float half = 0.5f * u.magnitude;
+            u /= Mathf.Max(half * 2f, 1e-3f);
+            var perp = new Vector3(-u.z, 0, u.x);
+            var n = side == 0 ? -perp : side == 1 ? perp : side == 2 ? -u : u;
+            var t = side < 2 ? u : perp;
+            float extent = side < 2 ? p.W : half, across = side < 2 ? half : p.W;
+            var c = new Vector3(0.5f * (p.Ax + p.Bx), p.Ay, 0.5f * (p.Az + p.Bz));
+            var face = c + n * extent + Vector3.up * -0.3f;
+            var eye = c + n * (extent + 6f) + t * 2.5f;
+            eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), p.Ay - 2f) + 1.8f;
+            GameStatus.Lines["~padwalls"] = $"padwalls: {walls} filled pads, mask {(int)p.F & 255} wall side {side}, at {c.x:F0},{c.y:F1},{c.z:F0} W {p.W:F1} half {half:F1}, GV {WorldConfig.GeneratorVersion}";
+            for (var w = Pose(cam, eye, face, dir, tag + "wall"); w.MoveNext();) yield return null;
+            var side2 = c + t * (across + 10f) + n * 2f;
+            side2.y = Mathf.Max(ground.HeightAt(side2.x, side2.z), p.Ay) + 3f;
+            for (var w = Pose(cam, side2, c + Vector3.up * 0.5f, dir, tag + "profile"); w.MoveNext();) yield return null;
+        }
+
+        static float WallPad(Ground ground, out FeatureEdit p, out int walls)
+        {
+            ref var g = ref ground.Blob.Value;
+            p = default;
+            float best = float.MinValue;
+            walls = 0;
+            for (int k = 0; k < g.Edits.Length; k++)
+            {
+                var e = g.Edits[k];
+                int mask = (int)e.F & 255;
+                if (e.Shape != FeatureEdit.Pad || e.Kind != FeatureEdit.Carve || (mask >> 4) == 0) continue;
+                walls++;
+                if ((mask & 15) == 0) continue;
+                float cx = 0.5f * (e.Ax + e.Bx), cz = 0.5f * (e.Az + e.Bz);
+                float score = System.Math.Abs(e.Ay - ground.HeightAt(cx + e.W + 1f, cz)) + System.Math.Abs(e.Ay - ground.HeightAt(cx - e.W - 1f, cz)) - 1e-4f * new Vector2(cx - home.x, cz - home.z).magnitude;
+                if (score > best) { best = score; p = e; }
+            }
+            return best;
+        }
+
         static System.Collections.IEnumerator Pose(Camera cam, Vector3 eye, Vector3 at, string dir, string name)
         {
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye));

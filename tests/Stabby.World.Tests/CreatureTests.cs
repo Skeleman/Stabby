@@ -146,7 +146,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     public void SlotBodiesBuildFromDataAndNeverSpawn()
     {
         Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
-        foreach (var id in new[] { "sixleg", "centaur" })
+        foreach (var id in new[] { "sixleg", "centaur", "biped" })
         {
             var def = Lib.Body(id)!;
             Assert.Equal(0, def.HerdChance);
@@ -169,7 +169,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(torso, centaur.Parts[neck].Parent);
         Assert.Equal(neck, centaur.Parts[centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Head)].Parent);
         Assert.Equal(4, centaur.Parts.Count(p => p.Role == CreaturePartDef.Leg));
-        foreach (var def in Lib.Bodies.Where(b => b.Id != "centaur"))
+        foreach (var def in Lib.Bodies.Where(b => b.Torso.Count == 0))
             Assert.DoesNotContain(CreatureBody.Assemble(def, Lib, 5).Parts, p => p.Role == CreaturePartDef.Torso);
         Assert.Contains(Lib.Body("ibex")!.Slots, s => s.Part == "ibex-horn");
         Assert.Contains(Lib.Body("gazelle")!.Slots, s => s.Part == "sweep-horn");
@@ -361,9 +361,28 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void FenWaderIsABipedWithTaperedCurlingTentacles()
+    {
+        Assert.Equal(2, CreatureBody.Assemble(Lib.Body("biped")!, Lib, 5).Parts.Count(p => p.Role == CreaturePartDef.Leg));
+        var def = Lib.Body("fenwader")!;
+        Assert.Contains("wetland", def.Biomes);
+        var body = CreatureBody.Assemble(def, Lib, 5);
+        var shapes = CreatureBody.Shapes(def, Lib);
+        Assert.Equal(2, body.Parts.Count(p => p.Role == CreaturePartDef.Leg));
+        var arms = body.Parts.Where(p => p.Role == CreaturePartDef.Tentacle && p.SegmentCount == 6).ToList();
+        Assert.Equal(2, arms.Count);
+        foreach (var arm in arms)
+        {
+            Assert.True(arm.CurlSwing > 0 && arm.CurlBias != 0);
+            for (int j = 1; j < arm.SegmentCount; j++)
+                Assert.True(shapes[body.Segments[arm.FirstSegment + j].Shape].RadiusStart < shapes[body.Segments[arm.FirstSegment + j - 1].Shape].RadiusStart);
+        }
+    }
+
+    [Fact]
     public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
     {
-        var missing = new HashSet<string>(SharedPartSpecies);
+        var missing = new HashSet<string>(SharedPartSpecies) { "fenwader" };
         foreach (ulong seed in new ulong[] { 1, 2, 3 })
         {
             var w = TestWorlds.World(seed);
