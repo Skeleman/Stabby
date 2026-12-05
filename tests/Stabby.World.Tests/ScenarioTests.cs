@@ -6,8 +6,6 @@ namespace Stabby.World.Tests;
 public class ScenarioTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
-    static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
 
     public static TheoryData<string> Names()
     {
@@ -22,8 +20,7 @@ public class ScenarioTests
     {
         var s = Scenarios.All.Single(x => x.Name == name);
         var c = new WorldConfig { Seed = s.Seed, Size = Scenarios.Size, CellMeters = WorldConfig.CellMetersFor(Scenarios.Size) };
-        var sketch = s.Sketch == null ? null : ContentLoader.LoadSketch(Root, s.Sketch, c);
-        var w = WorldGenerator.Generate(c, Biomes, Materials, sketch);
+        var w = TestWorlds.Cached($"scenario-{name}-{s.Seed}", () => WorldGenerator.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, s.Sketch == null ? null : ContentLoader.LoadSketch(Root, s.Sketch, c)));
         Assert.Empty(WorldChecks.Run(w));
         Assert.True(s.Find(w) >= 0, $"{name}: seed {s.Seed} no longer shows the scenario; rescan with `stabby scenarios --scan 100` and repin");
     }

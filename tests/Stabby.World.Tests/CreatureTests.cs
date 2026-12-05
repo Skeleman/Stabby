@@ -189,6 +189,8 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     static NearArrays PlanCells => TestWorlds.Default.Detail.Cells;
     static float[] PlanPools => PoolsOnce.Value;
     static readonly Lazy<float[]> PoolsOnce = new(() => Pools(TestWorlds.Default));
+    static readonly Lazy<NearArrays> BareCells = new(() => new TerrainDetail(PlanWorld).Cells);
+    static readonly Lazy<List<CreatureSpawn>> BarePlan = new(() => CreaturePlan.Build(PlanWorld, BareCells.Value, Lib, PlanPools));
 
     static float[] Pools(TestWorlds.Placed p) =>
         CreaturePlan.Pools(new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects, p.Sites), CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs));
@@ -274,8 +276,8 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [InlineData("boar")]
     public void EachSpeciesLivesInItsBiomesBelowItsMaxSlope(string id)
     {
-        var cells = new TerrainDetail(PlanWorld).Cells;
-        var plan = CreaturePlan.Build(PlanWorld, cells, Lib, PlanPools);
+        var cells = BareCells.Value;
+        var plan = BarePlan.Value;
         int body = Lib.Bodies.FindIndex(b => b.Id == id);
         var def = Lib.Bodies[body];
         var mine = plan.Where(s => s.Body == body).ToList();
@@ -307,11 +309,11 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void HerdsWakeAndGrazeBelowTheirMaxSlope()
     {
-        var cells = new TerrainDetail(PlanWorld).Cells;
+        var cells = BareCells.Value;
         var strict = ContentLoader.LoadCreatures(Root, BiomeIds);
         var deer = strict.Body("deer")!;
         deer.MaxSlope = 8;
-        var loose = CreaturePlan.Build(PlanWorld, cells, Lib, PlanPools);
+        var loose = BarePlan.Value;
         var tight = CreaturePlan.Build(PlanWorld, cells, strict, PlanPools);
         Assert.NotEmpty(tight);
         Assert.True(tight.Count < loose.Count, tight.Count + " herd members at 8 degrees, " + loose.Count + " at the content limit");
