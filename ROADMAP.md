@@ -8,6 +8,20 @@ Status words: done, now, next, later, idea. Finished rows move to ROADMAP-DONE.m
 |---|---|
 | Runtime check: the 4 Persistent allocations leaked at exit come from the Netcode package (GhostEntityMapping created by Netcode.Initialize via PrefabRegistryInitSystem), not Stabby; recheck on package updates | upstream |
 
+## Goal (Zach 12-04)
+
+A believable, massive procedural landscape that follows authored rules: stylised realism, long draw distances, and unique places to stumble upon, including very large NPC settlements and unique creatures built from reusable parts (reuse is what makes scale and speed affordable). Every card is judged against this.
+
+External audit 12-04 (shared by Zach, advice only). Already in place: one world in several representations (far shade and reach, tree impostors, screen-size LOD, instanced statics outside ECS, entities only for behaviour), own streams and generator versions per stage, property checks instead of screenshot tests, the structure kit and settlement tiers, sub-biome variants, the compact map idea. Not adopted: GPU placement (placement is baked, not a frame cost), a reordered pipeline or hierarchical terrain rewrite (no measured need; sub-biome variants already author biome identity).
+
+| Gap taken from the audit | Status |
+|---|---|
+| Far settlements (b/far-settlements): what a city shows at 0.5, 1.5 and 3 km (buildings, walls, lights at night); measure first, then a cheap far form from the kit if they vanish | now |
+| World composition (b/composition-measure): engine-free measures per seed for what a walker sees: landmarks and settlements visible from roads and hilltops, forest openness (clearings, sightlines). Measure first; rules only where numbers are poor | now |
+| Building styles: unparked, see Focus | now |
+| Biome reference patches: one authored sample scene per biome to compare generated output against | idea |
+| Creature variety: more species from the shared parts (deer, hare, boar today), per-individual variation | next |
+
 ## Focus (Zach 12-02)
 
 Priorities: biome diversity, town and city diversity, building diversity within towns, and a world that can keep adding detail cheaply. The three discovery lanes in flight finish; no new discovery cards.
@@ -16,7 +30,7 @@ Priorities: biome diversity, town and city diversity, building diversity within 
 |---|---|
 | Biome variety (b/biome-variety): content-defined sub-biome variants per biome (plant, object, coat and relief mix) picked by the biome stage from a low-frequency field plus local moisture, slope and height. Merged 12-03 (db2446e8, GV 233, Zach OK). Follow-up: separate fir and spruce looks | done |
 | Settlement tiers (b/town-tiers): hamlet, village, town and city by site quality (river, coast, crossroads), squares and markets, palisades or walls for larger tiers, size spread checked. Merged 12-03 (f66bee49, GV 237, Zach OK). Follow-ups: trees inside city walls fixed by b/town-clearing (GV 242); some villages place only 3 houses (sweep check: tier medians must rise with tier, b/sweep-checks 7a7ba6ab; fixed by b/town-tier-size a1a30856, GV 248: a plan must reach its full site minimum, else the landmark drops a tier; 256 seed 3 town 7 -> 31); hamlet shot under canopy | done |
-| Building styles (b/building-styles): regional styles per biome (stone, adobe flat roof, stilts, timber) and building roles (inn, smithy, granary, shrine, workshop) from the shared kit. Parked 12-03 for the density milestone | later |
+| Building styles (b/building-styles): regional styles per biome (stone, adobe flat roof, stilts, timber) and building roles (inn, smithy, granary, shrine, workshop) from the shared kit. Parked 12-03 for the density milestone; resumed 12-04 (milestone rows done) | now |
 | Detail headroom: per-instance and per-chunk data instead of per-vertex fields (b/pt-vertexsplit, b/pt-stains, material index). Material index merged 12-02 (a7658f42): terrain stride 52 to 44 B, vertex buffers -61 MB (about -15%), frame time unchanged in a 3-run A/B on seeds 3 and 14. Next: b/pt-stains GPU A/B assigned 12-04 (stain shot sent to Zach for OK) | now |
 
 ## Density milestone (Zach 12-03)
