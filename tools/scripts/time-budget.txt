@@ -127,3 +127,4 @@ test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement 
 test WaterQueryTests.SamplesEachLiquidKindOnDefault 6 builds cave brooks, river lines and pools on the cached default world and samples each liquid kind
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
+test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks

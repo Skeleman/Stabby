@@ -24,7 +24,7 @@ namespace Stabby.Viewer
         public Vector4[] Liquids;
         public Vector4 Tints;
         public Vector4[] Sinter;
-        public Vector4[] Kit, KitSrgb;
+        public Vector4[] Kit, KitSrgb, Stucco;
     }
 
     public sealed class FieldLook : IDisposable
@@ -156,6 +156,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyFertileDamp", s.Sinter[14]);
             Shader.SetGlobalVectorArray("_StabbyKit", s.Kit);
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
+            Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
         }
 
         public static float3 Bilinear(float3 a, float3 b, float3 c, float3 d, float tx, float ty) =>
@@ -452,6 +453,7 @@ namespace Stabby.Viewer
                 Sinter = SinterLook(lib.Sinter, lib.Mud, lib.Peat, lib.Find("ice"), lib.Find("dirt-road"), lib.Find("rut-dirt"), lib.Find("obsidian"), lib.Find("oasis-grass"), lib.Find("oasis-damp")),
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
+                Stucco = StuccoLook(d),
             };
         }
 
@@ -459,6 +461,17 @@ namespace Stabby.Viewer
         {
             Vector4 C(uint c, float w) { var l = ToLinear(Unpack(c)); return new Vector4(l.x, l.y, l.z, w); }
             return new[] { C(d.White, 0), C(d.Ochre, d.Roughness), C(d.Orange, 0), C(m.Surface, m.Roughness), C(m.Clay, 0), C(m.Grey, 0), C(p.Wet, p.Roughness), C(p.Dark, 0), C(p.Fibre, 0), C(ice?.Color ?? 0xcfe2ecu, ice?.Translucency ?? 0), C(road?.Color ?? 0x8a7860u, 0.85f), C(rut?.Color ?? 0x5e5040u, 0.7f), C(obsidian?.Color ?? 0x17141cu, 0), C(fert?.Color ?? 0x6c8440u, 0.85f), C(damp?.Color ?? 0x4e4a35u, 0.6f) };
+        }
+
+        static Vector4[] StuccoLook(SurfaceDetail d)
+        {
+            var v = new Vector4[d.Stucco.Length];
+            for (int k = 0; k < v.Length; k++)
+            {
+                var c = d.Stucco[k];
+                v[k] = new Vector4(c.StainAmp, c.GrainAmp, c.TrowelAmp, c.StrawAmp);
+            }
+            return v;
         }
 
         static Vector4[] KitLook(MaterialLibrary lib, bool linear)

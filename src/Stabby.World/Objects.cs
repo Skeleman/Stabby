@@ -631,6 +631,11 @@ namespace Stabby.World
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
                 return;
             }
+            if (d == TollDef() || d == BarrierDef())
+            {
+                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTolls(d, chunk, list, ref ordinal);
+                return;
+            }
             if (d == PadWorkDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitPadWorks(d, chunk, list, ref ordinal);
@@ -905,6 +910,7 @@ namespace Stabby.World
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
             if (!town && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
+            if (!town && NearToll(x, z, r)) return false;
             if (RoadBarred(d, town) && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;

@@ -143,38 +143,47 @@ namespace Stabby.World
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
 
+        public bool OnPad(int def) => IsHouse(def) || def == TollDef();
+
         FeatureEdit[] HousePlots(TownPlan plan)
         {
             var plots = new List<FeatureEdit>();
             foreach (var o in plan.Members)
             {
-                var seat = seats[o.Def];
-                if (seat == null || !IsHouse(o.Def)) continue;
-                SeatRange(detail, cm, seat, o, out float lo, out float hi);
-                if (hi - lo <= PadMinM) continue;
-                float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
-                for (int k = 0; k < seat.Length; k += 2)
-                {
-                    a0 = Math.Min(a0, seat[k]); a1 = Math.Max(a1, seat[k]);
-                    b0 = Math.Min(b0, seat[k + 1]); b1 = Math.Max(b1, seat[k + 1]);
-                }
-                Rotate(o, 0.5f * (a0 + a1) * o.Size, 0, 0.5f * (b0 + b1) * o.Size, out float mx, out _, out float mz);
-                Rotate(o, 1, 0, 0, out float ux, out _, out float uz);
-                float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
-                if (ul < 1e-4f) continue;
-                ux /= ul; uz /= ul;
-                float top = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, 0.5f * (lo + hi)));
-                var plot = new FeatureEdit
-                {
-                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = top, By = top, T = PadBatterM,
-                    Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
-                    W = 0.5f * (b1 - b0) * o.Size + PadApronM,
-                };
+                if (!IsHouse(o.Def) || !SeatPlot(o, out var plot)) continue;
                 foreach (var m in plan.Members)
                     if (m.X != o.X || m.Z != o.Z) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size);
                 if (plot.T >= PadWallM) plots.Add(plot);
             }
             return plots.ToArray();
+        }
+
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, bool always = false)
+        {
+            plot = default;
+            var seat = seats[o.Def];
+            if (seat == null) return false;
+            SeatRange(detail, cm, seat, o, out float lo, out float hi);
+            if (!always && hi - lo <= PadMinM) return false;
+            float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
+            for (int k = 0; k < seat.Length; k += 2)
+            {
+                a0 = Math.Min(a0, seat[k]); a1 = Math.Max(a1, seat[k]);
+                b0 = Math.Min(b0, seat[k + 1]); b1 = Math.Max(b1, seat[k + 1]);
+            }
+            Rotate(o, 0.5f * (a0 + a1) * o.Size, 0, 0.5f * (b0 + b1) * o.Size, out float mx, out _, out float mz);
+            Rotate(o, 1, 0, 0, out float ux, out _, out float uz);
+            float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
+            if (ul < 1e-4f) return false;
+            ux /= ul; uz /= ul;
+            float top = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, 0.5f * (lo + hi)));
+            plot = new FeatureEdit
+            {
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = top, By = top, T = PadBatterM,
+                Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
+                W = 0.5f * (b1 - b0) * o.Size + PadApronM,
+            };
+            return true;
         }
 
         public FeatureEdit[] PadEdits(FeatureEdit[] existing)
@@ -183,22 +192,26 @@ namespace Stabby.World
             var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad);
             foreach (var p in TownPlans())
                 foreach (var q in p.Plots)
-                {
-                    var plot = q;
-                    float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
-                    float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len, clear = Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM;
-                    for (int k = 0; k < 16; k++)
-                    {
-                        float s = (k & 3) / 3f * 2f - 1f, a = k < 8 ? s * half : (k < 12 ? -half : half), b = k < 4 ? -plot.W : k < 8 ? plot.W : s * plot.W;
-                        float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
-                        if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
-                    }
-                    if (plot.T < PadWallM) continue;
-                    int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
-                    if (work > 0) plot.F = work | TownStyle(p) << 8;
-                    Features.Pad(w, detail, plot, PadCapM, others, pads);
-                }
+                    FitPad(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);
+            foreach (var o in TollHouses())
+                if (TollPlot(o, out var plot)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
+        }
+
+        bool FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
+        {
+            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len;
+            for (int k = 0; k < 16; k++)
+            {
+                float s = (k & 3) / 3f * 2f - 1f, a = k < 8 ? s * half : (k < 12 ? -half : half), b = k < 4 ? -plot.W : k < 8 ? plot.W : s * plot.W;
+                float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
+                if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
+            }
+            if (plot.T < PadWallM) return false;
+            int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
+            if (work > 0) plot.F = work | style << 8;
+            return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }
 
         public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground)

@@ -155,7 +155,22 @@ public static class ContentLoader
         public float CoatPatchWavelengthM { get; set; }
         public RockEntry? Rock { get; set; }
         public CoatsEntry? Coats { get; set; }
+        public StuccosEntry? Stucco { get; set; }
         public List<ToneEntry> Tones { get; set; } = new();
+    }
+
+    sealed class StuccosEntry
+    {
+        public StuccoEntry? Plaster { get; set; }
+        public StuccoEntry? Adobe { get; set; }
+    }
+
+    sealed class StuccoEntry
+    {
+        public float StainAmp { get; set; }
+        public float GrainAmp { get; set; }
+        public float TrowelAmp { get; set; }
+        public float StrawAmp { get; set; }
     }
 
     sealed class RockEntry
@@ -382,6 +397,12 @@ public static class ContentLoader
                 FeatureAmp = c.FeatureAmp, FeatureWavelengthM = c.FeatureWavelengthM,
                 Parallax = c.Parallax, AlbedoVar = c.AlbedoVar ?? float.NaN, Roughness = c.Roughness ?? float.NaN,
             };
+        }
+        var stucco = new[] { e.Stucco?.Plaster, e.Stucco?.Adobe };
+        for (int k = 0; k < stucco.Length; k++)
+        {
+            var c = stucco[k];
+            d.Stucco[k] = c == null ? null! : new StuccoDef { Id = SurfaceDetail.StuccoKinds[k], StainAmp = c.StainAmp, GrainAmp = c.GrainAmp, TrowelAmp = c.TrowelAmp, StrawAmp = c.StrawAmp };
         }
         foreach (var t in e.Tones)
             d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle, Coat = t.Coat });
