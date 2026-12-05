@@ -9,6 +9,7 @@ namespace Stabby.World
         public int Town, Landmark, Layout, Tier;
         public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>();
+        public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
 
         public bool Settled(float x, float z, float r)
@@ -107,6 +108,7 @@ namespace Stabby.World
                     {
                         var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
                         if (plan == null) continue;
+                        plan.Plots = HousePlots(plan);
                         plans.Add(plan);
                         foreach (var o in plan.Members)
                         {
@@ -120,6 +122,64 @@ namespace Stabby.World
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
                 return townPlans = plans.ToArray();
             }
+        }
+
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f;
+
+        public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
+
+        FeatureEdit[] HousePlots(TownPlan plan)
+        {
+            var plots = new List<FeatureEdit>();
+            foreach (var o in plan.Members)
+            {
+                var seat = seats[o.Def];
+                if (seat == null || !IsHouse(o.Def)) continue;
+                SeatRange(detail, cm, seat, o, out float lo, out float hi);
+                if (hi - lo <= PadMinM) continue;
+                float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
+                for (int k = 0; k < seat.Length; k += 2)
+                {
+                    a0 = Math.Min(a0, seat[k]); a1 = Math.Max(a1, seat[k]);
+                    b0 = Math.Min(b0, seat[k + 1]); b1 = Math.Max(b1, seat[k + 1]);
+                }
+                Rotate(o, 0.5f * (a0 + a1) * o.Size, 0, 0.5f * (b0 + b1) * o.Size, out float mx, out _, out float mz);
+                Rotate(o, 1, 0, 0, out float ux, out _, out float uz);
+                float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
+                if (ul < 1e-4f) continue;
+                ux /= ul; uz /= ul;
+                var plot = new FeatureEdit
+                {
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = lo, By = lo, T = PadBatterM,
+                    Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
+                    W = 0.5f * (b1 - b0) * o.Size + PadApronM,
+                };
+                foreach (var m in plan.Members)
+                    if (m.X != o.X || m.Z != o.Z) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size);
+                if (plot.T >= PadWallM) plots.Add(plot);
+            }
+            return plots.ToArray();
+        }
+
+        public FeatureEdit[] PadEdits(FeatureEdit[] existing)
+        {
+            var pads = new List<FeatureEdit>();
+            var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad);
+            foreach (var p in TownPlans())
+                foreach (var q in p.Plots)
+                {
+                    var plot = q;
+                    float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+                    float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len, clear = Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM;
+                    for (int k = 0; k < 16; k++)
+                    {
+                        float s = (k & 3) / 3f * 2f - 1f, a = k < 8 ? s * half : (k < 12 ? -half : half), b = k < 4 ? -plot.W : k < 8 ? plot.W : s * plot.W;
+                        float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
+                        if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
+                    }
+                    if (plot.T >= PadWallM) Features.Pad(w, detail, plot, PadCapM, others, pads);
+                }
+            return pads.ToArray();
         }
 
         List<LandmarkSketch> LandmarkTowns()
@@ -823,6 +883,8 @@ namespace Stabby.World
                 float pr = p.PlazaM + r;
                 if (dx * dx + dz * dz < pr * pr) return true;
                 if (p.LaneGap(x, z, out _, out _) < 0.5f * p.LaneWidthM + r) return true;
+                foreach (var plot in p.Plots)
+                    if (plot.PadGap(x, z, out _) < plot.T + r) return true;
             }
             return false;
         }

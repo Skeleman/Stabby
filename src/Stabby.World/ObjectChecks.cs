@@ -106,7 +106,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
-                        ids.RemoveAll(f => edits[f].Link || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
+                        ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
                     }
                     for (int k = 0; k < bogs.Length && !seen[11]; k += ObjectField.BogStride)
@@ -380,6 +380,40 @@ namespace Stabby.World
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
         }
 
+        public const float PadFlatM = 0.1f;
+
+        static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
+        {
+            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad);
+            var want = field.PadEdits(grid.Edits);
+            if (want.Length != pads.Length) return $"town house plots want {want.Length} ground pad edits, the world holds {pads.Length}";
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var ground = new DetailGround { Detail = field.GroundDetail };
+            for (int k = 0; k < pads.Length; k++)
+            {
+                var f = pads[k];
+                var g = want[k];
+                string at = $"ground pad at {0.5f * (f.Ax + f.Bx):F0},{0.5f * (f.Az + f.Bz):F0}";
+                if (f.Kind != g.Kind || f.Ax != g.Ax || f.Az != g.Az || f.Bx != g.Bx || f.Bz != g.Bz || f.Ay != g.Ay || f.W != g.W || f.T != g.T || f.H != g.H) return at + " differs from its house plot";
+                if (f.Kind != FeatureEdit.Carve) continue;
+                for (int gz = (int)(f.MinZ / cm); gz <= (int)(f.MaxZ / cm); gz++)
+                    for (int gx = (int)(f.MinX / cm); gx <= (int)(f.MaxX / cm); gx++)
+                        if (!Features.Dry(w, gz * n + gx)) return at + " reaches water";
+                float ex = f.Bx - f.Ax, ez = f.Bz - f.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+                for (int j = 0; j < 9; j++)
+                {
+                    float a = (j % 3 - 1) * 0.5f * len, b = (j / 3 - 1) * f.W, x = 0.5f * (f.Ax + f.Bx) + ux * a - uz * b, z = 0.5f * (f.Az + f.Bz) + uz * a + ux * b;
+                    float y = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, f.MaxY, f.MinY);
+                    if (Math.Abs(y - f.Ay) > PadFlatM) return $"{at} leaves its plot {Math.Abs(y - f.Ay):F2} m off level";
+                }
+                foreach (var p in plans)
+                    foreach (var m in p.Members)
+                        if (f.Under(m.X, m.Z) && f.PadGap(m.X, m.Z, out _) > 0f) return $"{at} moves the ground under {w.Objects.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+            }
+            return null;
+        }
+
         public static void CheckTowns(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e)
         {
             var defs = w.Objects.Objects;
@@ -400,6 +434,8 @@ namespace Stabby.World
             var chunks = new List<int>(under);
             var decoded = new DecodedChunks(field);
             decoded.Warm(chunks);
+            string pad = PadFault(w, grid, field, plans);
+            if (pad != null) { e.Add(pad); return; }
             foreach (var p in plans)
             {
                 var t = w.Objects.Towns[p.Town];
@@ -493,6 +529,7 @@ namespace Stabby.World
                 if (water > t.WaterM) { e.Add($"{at} lies {water:F0} m from water, over {t.WaterM:F0}"); return; }
                 foreach (var f in grid.Edits)
                 {
+                    if (f.Shape == FeatureEdit.Pad) continue;
                     float fx = Math.Max(f.MinX, Math.Min(p.X, f.MaxX)), fz = Math.Max(f.MinZ, Math.Min(p.Z, f.MaxZ));
                     if ((fx - p.X) * (fx - p.X) + (fz - p.Z) * (fz - p.Z) >= p.Radius * p.Radius) continue;
                     if (f.Shape == FeatureEdit.Boulder ? field.InTownGround(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), f.R, true) : true) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }

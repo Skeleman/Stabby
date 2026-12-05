@@ -6,7 +6,8 @@ namespace Stabby.World
     public struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Shapes = 21;
+        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Pad = 22, Shapes = 23;
+        public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;
 
@@ -71,7 +72,7 @@ namespace Stabby.World
 
         public const float BoulderFoot = 2f;
 
-        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : W;
+        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : W;
 
         float SpringSpan => T < 0f ? W - 2f * H * T : W;
 
@@ -94,8 +95,8 @@ namespace Stabby.World
 
         public float MinX => Math.Min(Ax, Bx) - R - Spread;
         public float MaxX => Math.Max(Ax, Bx) + R + Spread;
-        public float MinY => Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H;
-        public float MaxY => Shape == Butte ? By + ButteCapM + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
+        public float MinY => Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H;
+        public float MaxY => Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
         public float MinZ => Math.Min(Az, Bz) - R - Spread;
         public float MaxZ => Math.Max(Az, Bz) + R + Spread;
 
@@ -119,6 +120,7 @@ namespace Stabby.World
             if (Shape == SeaStack) return Stack(x, y, z, out dist);
             if (Shape == Cenote) return Pit(x, y, z, out dist);
             if (Shape == SlotCanyon) return Slot(x, y, z, out dist);
+            if (Shape == Pad) return Plot(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
             float ex = Bx - Ax, ey = By - Ay, ez = Bz - Az, px = x - Ax, py = y - Ay, pz = z - Az;
             float ll = ex * ex + ey * ey + ez * ez;
@@ -519,6 +521,26 @@ namespace Stabby.World
             return Math.Max(0f, 1f - u * u);
         }
 
+        public float PadGap(float x, float z, out float top)
+        {
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+            float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
+            float px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz), half = 0.5f * len, along = px * ux + pz * uz;
+            float a = Math.Max(Math.Abs(along) - half, 0f), b = Math.Max(Math.Abs(pz * ux - px * uz) - W, 0f);
+            top = Ay + (By - Ay) * (len > 0 ? Math.Max(0f, Math.Min(1f, 0.5f + along / len)) : 0.5f);
+            return (float)Math.Sqrt(a * a + b * b);
+        }
+
+        bool Plot(float x, float y, float z, out float dist)
+        {
+            float p = PadGap(x, z, out float top);
+            dist = R;
+            if (p >= T) return false;
+            float rise = H * p / T;
+            dist = Kind == Carve ? top + rise - y + HoleR : R - (top - rise - y);
+            return true;
+        }
+
         bool Slab(float x, float y, float z, out float dist)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -624,6 +646,7 @@ namespace Stabby.World
 
         public bool Under(float x, float z)
         {
+            if (Shape == Pad) return PadGap(x, z, out _) <= T;
             if (Shape == Spring)
             {
                 float sx = x - Ax, sz = z - Az, rr = Spread + R, gx = Bx - Ax, gz = Bz - Az, gg = gx * gx + gz * gz;
@@ -815,12 +838,45 @@ namespace Stabby.World
             detail.Memoize = true;
             try
             {
-                return Placed(w, detail, out caves, out discoveries, out roads, out field);
+                var edits = Placed(w, detail, out caves, out discoveries, out roads, out field);
+                if (field == null) return edits;
+                var pads = field.PadEdits(edits);
+                if (pads.Length == 0) return edits;
+                var all = new FeatureEdit[edits.Length + pads.Length];
+                edits.CopyTo(all, 0);
+                pads.CopyTo(all, edits.Length);
+                return all;
             }
             finally
             {
                 detail.Memoize = memo;
             }
+        }
+
+        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, reach = 0f;
+            plot.Shape = FeatureEdit.Pad;
+            plot.Kind = FeatureEdit.Carve;
+            plot.R = 0.5f;
+            plot.H = capM + FeatureEdit.PadSlackM;
+            if (plot.T <= 0f || plot.MinX < cm || plot.MinZ < cm || plot.MaxX > (n - 2) * cm || plot.MaxZ > (n - 2) * cm) return false;
+            for (int gz = (int)(plot.MinZ / cm) - 1; gz <= (int)(plot.MaxZ / cm) + 1; gz++)
+                for (int gx = (int)(plot.MinX / cm) - 1; gx <= (int)(plot.MaxX / cm) + 1; gx++)
+                    if (!Dry(w, gz * n + gx)) return false;
+            if (existing != null)
+                foreach (var e in existing)
+                    if (e.MinX < plot.MaxX && e.MaxX > plot.MinX && e.MinZ < plot.MaxZ && e.MaxZ > plot.MinZ && e.MinY < plot.MaxY && e.MaxY > plot.MinY) return false;
+            for (float z = plot.MinZ; z <= plot.MaxZ; z += FeatureEdit.PadStepM)
+                for (float x = plot.MinX; x <= plot.MaxX; x += FeatureEdit.PadStepM)
+                    if (plot.PadGap(x, z, out float top) <= plot.T) reach = Math.Max(reach, Math.Abs(ObjectField.GroundAt(detail, cm, x, z) - top));
+            if (reach > capM) return false;
+            plot.H = reach + FeatureEdit.PadSlackM;
+            into.Add(plot);
+            plot.Kind = FeatureEdit.Add;
+            into.Add(plot);
+            return true;
         }
 
         static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
