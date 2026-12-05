@@ -2,7 +2,8 @@
 # Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
-# at 256 and 2 at 512 ending at TestWorlds.DefaultSeed (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
+# at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
+# check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Up to three checks run at once from different trees
 # (STABBY_CHECK_SLOTS); each extra one waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free, and a third until the
@@ -153,7 +154,8 @@ phase_unity() {
 }
 touch out/check/busy
 { phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
-read -r n256 n512 <<< "${STABBY_SEEDS:-6 2}"
+dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
+read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
 sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
 wait $ph $sp
