@@ -561,6 +561,9 @@ public static class ContentLoader
         public string Name { get; set; } = "";
         public string Stone { get; set; } = "";
         public string Trim { get; set; } = "";
+        public string Family { get; set; } = "";
+        public List<string> Biomes { get; set; } = new();
+        public bool Default { get; set; }
     }
 
     sealed class ObjectEntry
@@ -687,7 +690,7 @@ public static class ContentLoader
                 Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
             });
         foreach (var st in file.Styles)
-            lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone) });
+            lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone), Family = st.Family, Biomes = st.Biomes, Default = st.Default });
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);

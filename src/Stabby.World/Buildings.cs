@@ -72,6 +72,7 @@ namespace Stabby.World
 
         static void Inn(StructureLayout l, ulong key, in Frame f)
         {
+            int style = InnStyle(key), start = l.Pieces.Count;
             var rng = Rng.Stream(key, "inn");
             float hx = rng.Range(4.5f, 5.0f), hz = rng.Range(2.9f, 3.2f), rr = rng.Range(1.0f, 1.2f), e = 0.7f, verge = rng.Range(0.55f, 0.6f);
             float sc = rng.NextFloat() < 0.5f ? -1 : 1;
@@ -148,6 +149,7 @@ namespace Stabby.World
                 for (float z = -hz + 0.4f; z < hz; z += 0.8f)
                     Col(l, f, x, z, 0.5f, -0.35f, Fy);
             Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
+            Restyle(l, start, style);
         }
 
         public static string HouseSignature(StructureLayout l)

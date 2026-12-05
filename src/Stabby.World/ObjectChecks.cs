@@ -454,20 +454,22 @@ namespace Stabby.World
                 }
                 var houses = new List<string>();
                 int style = field.TownStyle(p);
+                string family = field.StyleFamily(style);
                 bool styled = style != Structures.StyleTemperate, smithy = false, civic = false;
                 var roles = new HashSet<int>();
                 foreach (var m in p.Members)
                 {
                     if (defs[m.Def].Parts.Count == 0) continue;
-                    int shape = defs[m.Def].Parts[0].Shape;
-                    if (shape == ObjectPart.House && Structures.StyleOfHouse(m.Variant) != style) { e.Add($"{at}: house style {Structures.StyleOfHouse(m.Variant)} differs from its biome style {style}"); return; }
+                    int shape = defs[m.Def].Parts[0].Shape, ms = Structures.StyleOf(shape, m.Variant);
+                    string mf = defs[m.Def].Style != null ? field.FamilyOfStyle(defs[m.Def].Style) : field.StyleFamily(ms);
+                    if (mf != null && mf != family) { e.Add($"{at}: {defs[m.Def].Id} is {mf} in a {family} town"); return; }
+                    if (ms >= 0 && ms != style) { e.Add($"{at}: {defs[m.Def].Id} style {ms} differs from its town style {style}"); return; }
                     if (shape != ObjectPart.TownBuilding) continue;
                     civic = true;
                     int role = m.Variant / Structures.Styles;
                     smithy |= role == Structures.Smithy;
                     if (!roles.Add(role)) { e.Add($"{at}: two town buildings share role {role}"); return; }
                     if (!Structures.RoleInTier(role, p.Tier)) { e.Add($"{at}: role {role} is above tier {p.Tier}"); return; }
-                    if (m.Variant % Structures.Styles != style) { e.Add($"{at}: town building style {m.Variant % Structures.Styles} differs from its biome style {style}"); return; }
                 }
                 if (civic && !smithy && Structures.RoleInTier(Structures.Smithy, p.Tier)) { e.Add($"{at}: has town buildings but no smithy"); return; }
                 foreach (var m in p.Members)

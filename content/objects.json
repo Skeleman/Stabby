@@ -15,7 +15,12 @@
     { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
   ],
   "styles": [
-    { "id": "crypt", "name": "Crypt", "stone": "ruin-stone", "trim": "iron" }
+    { "id": "crypt", "name": "Crypt", "family": "stone", "stone": "ruin-stone", "trim": "iron" },
+    { "id": "temperate", "name": "Temperate", "family": "timber", "default": true },
+    { "id": "alpine", "name": "Alpine", "family": "timber", "biomes": ["boreal", "tundra", "alpine"] },
+    { "id": "adobe", "name": "Adobe", "family": "adobe", "biomes": ["steppe", "savanna", "desert", "badlands"] },
+    { "id": "stilt", "name": "Stilt", "family": "timber", "biomes": ["temperate-rain", "wetland", "swamp", "mangrove"] },
+    { "id": "tropical", "name": "Tropical", "family": "timber", "biomes": ["tropical-forest"] }
   ],
   "towns": [
     {
@@ -238,7 +243,7 @@
         "biomeDensity": [ { "biome": "steppe", "scale": 0.3 } ] }
     },
     {
-      "id": "inn", "name": "Inn", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "inn", "name": "Inn", "kind": "structure", "material": "fieldstone-grey", "variants": 15,
       "parts": [ { "id": "inn", "shape": "inn", "offset": [0, 0, -0.12], "scale": [0.63, 0.63, 0.63] }, { "id": "yard", "shape": "inn-yard" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0.02, "slopeMax": 0.06, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.005, "alignToSlope": 0 }
     },

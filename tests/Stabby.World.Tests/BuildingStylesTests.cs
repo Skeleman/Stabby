@@ -1,9 +1,13 @@
+using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
 
 public class BuildingStylesTests
 {
+    static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+    static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, ContentLoader.LoadBiomes(Root).Select(b => b.Id).ToList());
+
     static void Sound(int shape, string id, int v)
     {
         ulong k = ObjectMeshes.Key(id, 0, v);
@@ -61,11 +65,13 @@ public class BuildingStylesTests
     [Fact]
     public void BiomesPickStylesAndVariantsRoundTrip()
     {
-        Assert.Equal(Structures.StyleAlpine, Structures.StyleFor("boreal"));
-        Assert.Equal(Structures.StyleAdobe, Structures.StyleFor("savanna"));
-        Assert.Equal(Structures.StyleStilt, Structures.StyleFor("wetland"));
-        Assert.Equal(Structures.StyleTropical, Structures.StyleFor("tropical-forest"));
-        Assert.Equal(Structures.StyleTemperate, Structures.StyleFor("temperate-forest"));
+        Assert.Equal(Structures.StyleAlpine, Objects.StyleFor("boreal"));
+        Assert.Equal(Structures.StyleAdobe, Objects.StyleFor("savanna"));
+        Assert.Equal(Structures.StyleStilt, Objects.StyleFor("wetland"));
+        Assert.Equal(Structures.StyleTropical, Objects.StyleFor("tropical-forest"));
+        Assert.Equal(Structures.StyleTemperate, Objects.StyleFor("temperate-forest"));
+        Assert.Equal("adobe", Objects.FamilyOf(Structures.StyleAdobe));
+        Assert.Equal("timber", Objects.FamilyOf(Structures.StyleAlpine));
         for (int s = 0; s < Structures.Styles; s++)
             for (int k = 0; k < 20; k++)
             {
@@ -73,6 +79,31 @@ public class BuildingStylesTests
                 Assert.InRange(v, 0, Structures.HouseVariants - 1);
                 Assert.Equal(s, Structures.StyleOfHouse(v));
             }
+    }
+
+    [Fact]
+    public void InnsTakeTheirStyle()
+    {
+        for (int s = 0; s < Structures.Styles; s++)
+            for (int k = 0; k < Structures.InnLooks; k++)
+            {
+                int v = Structures.InnVariant(s, k);
+                Assert.InRange(v, 0, Structures.InnVariants - 1);
+                Assert.Equal(s, Structures.StyleOf(ObjectPart.Inn, v));
+                if (s != Structures.StyleTemperate) Assert.NotEqual(Look(ObjectPart.Inn, "inn", k), Look(ObjectPart.Inn, "inn", v));
+            }
+    }
+
+    [Fact]
+    public void StyleDataRejectsSharedBiomesAndMissingKits()
+    {
+        Assert.Empty(ObjectLibrary.Validate(Objects));
+        var lib = ContentLoader.LoadObjects(Root, ContentLoader.LoadBiomes(Root).Select(b => b.Id).ToList());
+        lib.Styles.Find(s => s.Id == "alpine")!.Biomes.Add("savanna");
+        lib.Styles.RemoveAll(s => s.Id == "tropical");
+        var errors = ObjectLibrary.Validate(lib);
+        Assert.Contains(errors, e => e.Contains("savanna"));
+        Assert.Contains(errors, e => e.Contains("tropical"));
     }
 
     [Fact]

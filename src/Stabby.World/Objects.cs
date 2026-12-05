@@ -884,6 +884,7 @@ namespace Stabby.World
                 Y = y - pl.Sink * size - slope * r * 0.5f * (1 - pl.AlignToSlope),
                 Qx = tx * yw - tz * yy, Qy = tw * yy, Qz = tz * yw + tx * yy, Qw = tw * yw,
             };
+            if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
             if (seats[d] == null) return true;
             SeatRange(detail, cm, seats[d], o, out float lo, out float hi);
