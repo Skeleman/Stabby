@@ -8,25 +8,75 @@ namespace Stabby.World
         public const float WorkStepM = 8f, WorkReachM = 150f, MillSetM = 3.4f, MillInsetM = 1f, MillLiftM = 0.6f, MillDipM = 1.5f, MillClearM = 7f;
         public const float QuayStepM = 4f, QuayBackM = 1f, QuayMinY = 0.6f, QuayMaxY = 3f, QuayHalfM = 3.5f, QuayClearM = 0.2f, QuayDepthM = 0.5f;
         public const int QuayRays = 16, QuaySide = 3;
-        public const float QuaySideM = 16f, QuayWalkM = 48f;
+        public const float QuaySideM = 16f, QuayWalkM = 48f, QuayTurnRad = 0.3927f;
+        public const int QuayTurns = 2;
 
-        int townMill = -1, townQuay = -1;
+        public const float WindmillRingM = 6f, WindmillOutM = 48f, WindmillFootM = 1.5f, WindmillPadM = 3.6f;
+        public const float GinRingM = 4f, GinInM = 10f, GinOutM = 24f, GinFootM = 0.5f, GinPadM = 9.4f;
+
+        int townMill = -1, townQuay = -1, townWindmill = -1, townGin = -1;
 
         public int TownMill => townMill;
         public int TownQuay => townQuay;
+        public int TownWindmill => townWindmill;
+        public int TownGin => townGin;
 
         void InitTownWorks()
         {
             townMill = lib.Objects.FindIndex(o => o.Id == "water-mill");
             townQuay = lib.Objects.FindIndex(o => o.Id == "quay");
+            townWindmill = lib.Objects.FindIndex(o => o.Id == "windmill");
+            townGin = lib.Objects.FindIndex(o => o.Id == "animal-gin");
             if (townMill >= 0) townMember[townMill] = true;
             if (townQuay >= 0) townMember[townQuay] = true;
+            if (townWindmill >= 0) townMember[townWindmill] = true;
+            if (townGin >= 0) townMember[townGin] = true;
         }
 
         void TownWorks(TownPlan plan)
         {
             if (plan.Resource == TownPlan.River && townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
             if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, out var quay)) plan.Works.Add(quay);
+            if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast) return;
+            if (TownStyle(plan) == Structures.StyleAdobe) { if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin); }
+            else if (plan.Resource == TownPlan.Farm && townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
+        }
+
+        bool TownRiseAt(TownPlan plan, int d, float from, float to, float step, float pad, float foot, bool exposed, out ObjectInstance work)
+        {
+            work = default;
+            var spots = new List<(float score, int k, float x, float z, float y)>();
+            float y0 = GroundAt(detail, cm, plan.X, plan.Z);
+            for (float t = from; t <= to; t += step)
+                for (int j = 0; j < 16; j++)
+                {
+                    float x = plan.X + Structures.Cos16(j) * t, z = plan.Z + Structures.Sin16(j) * t;
+                    if (x < pad || z < pad || x >= worldM - pad || z >= worldM - pad) continue;
+                    float along = (x - plan.X) * plan.Ux + (z - plan.Z) * plan.Uz, across = (x - plan.X) * plan.Uz - (z - plan.Z) * plan.Ux;
+                    if (Math.Abs(across) < pad + RoadHalfM + WorkStepM && Math.Abs(along) > plan.PlazaM) continue;
+                    int i = Cell(z) * n + Cell(x);
+                    if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverUnder(x, z, pad, out _, out _)) continue;
+                    float y = float.MinValue, low = float.MaxValue;
+                    for (int k = 0; k < 16; k++)
+                        for (float s = 0.5f; s <= 1f; s += 0.5f)
+                        {
+                            float g = GroundAt(detail, cm, x + Structures.Cos16(k) * pad * s, z + Structures.Sin16(k) * pad * s);
+                            y = Math.Max(y, g);
+                            low = Math.Min(low, g);
+                        }
+                    if (low < y - foot) continue;
+                    float score = exposed ? y - y0 + Prominence(x, z, y) : -t;
+                    spots.Add((score, spots.Count, x, z, y));
+                }
+            spots.Sort((a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.k.CompareTo(b.k));
+            foreach (var (_, _, x, z, y) in spots)
+            {
+                if (plan.LaneGap(x, z, out _, out _) < 0.5f * plan.LaneWidthM + pad || plan.GateGap(x, z) < 0.5f * plan.LaneWidthM + pad) continue;
+                if (!WorkClear(plan, x, z, pad)) continue;
+                work = WorkInstance(d, plan, x, y, z, plan.X - x, plan.Z - z);
+                return true;
+            }
+            return false;
         }
 
         bool WorkClear(TownPlan plan, float x, float z, float r)
@@ -139,7 +189,40 @@ namespace Stabby.World
                     if (d2 < best && QuayFits(plan, px, pz, ux, uz, out var q)) { quay = q; best = d2; found = true; }
                 }
             }
-            return found;
+            if (found) return true;
+            foreach (var (_, sx, sz, nx, nz) in QuayShores(plan))
+                for (int k = 0; k <= 2 * QuayTurns; k++)
+                {
+                    float a = (k + 1) / 2 * (k % 2 == 0 ? -QuayTurnRad : QuayTurnRad), c = (float)Math.Cos(a), si = (float)Math.Sin(a);
+                    float ux = nx * c - nz * si, uz = nx * si + nz * c;
+                    if (QuayLanding(sx, sz, ux, uz, out float px, out float pz) && QuayFits(plan, px, pz, ux, uz, out quay)) return true;
+                }
+            return false;
+        }
+
+        public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan)
+        {
+            var shores = new List<(float d2, float x, float z, float ux, float uz)>();
+            float reach = TownCoastM + WorkReachM;
+            int r = (int)(reach / cm) + 1, cx = Cell(plan.X), cz = Cell(plan.Z);
+            for (int j = Math.Max(1, cz - r); j <= Math.Min(n - 2, cz + r); j++)
+                for (int i = Math.Max(1, cx - r); i <= Math.Min(n - 2, cx + r); i++)
+                {
+                    int c = j * n + i;
+                    if (w.Sea[c] || w.Water.LakeId[c] >= 0) continue;
+                    float x = i * cm, z = j * cm, d2 = (x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z);
+                    if (d2 > reach * reach || GroundAt(detail, cm, x, z) > QuayMaxY) continue;
+                    float ux = 0, uz = 0;
+                    for (int b = -1; b <= 1; b++)
+                        for (int a = -1; a <= 1; a++)
+                            if (w.Sea[(j + b) * n + i + a]) { ux += a; uz += b; }
+                    float l = (float)Math.Sqrt(ux * ux + uz * uz);
+                    if (l == 0) continue;
+                    ux /= l; uz /= l;
+                    if (GroundAt(detail, cm, x - ux * Structures.QuayLandM, z - uz * Structures.QuayLandM) <= QuayMaxY) shores.Add((d2, x, z, ux, uz));
+                }
+            shores.Sort((a, b) => a.d2.CompareTo(b.d2));
+            return shores;
         }
 
         bool QuayLanding(float ox, float oz, float ux, float uz, out float px, out float pz)
@@ -199,14 +282,14 @@ namespace Stabby.World
             foreach (var o in b) yield return o;
         }
 
-        public static bool WorkUnder(TownPlan p, int mill, float x, float z, float r)
+        public static bool WorkUnder(TownPlan p, int quay, float x, float z, float r)
         {
             foreach (var o in p.Works)
             {
                 float dx = x - o.X, dz = z - o.Z;
-                if (o.Def == mill)
+                if (o.Def != quay)
                 {
-                    float g = MillClearM + r;
+                    float g = MillClearM / Structures.WaterMillM * o.Size + r;
                     if (dx * dx + dz * dz < g * g) return true;
                     continue;
                 }
