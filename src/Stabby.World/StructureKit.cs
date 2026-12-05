@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float ArrisM = 0.07f;
+        public const float ArrisM = 0.07f, FlushInsetM = 0.004f;
         public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14;
         const int GX = 0, GV = 1, GZ = 2;
         const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8;
@@ -31,12 +31,15 @@ namespace Stabby.World
                 if (!(nx || px || nz || pz || top)) return null;
             }
             else if (!Flush(p, all, tier, out nx, out px, out nz, out pz, out top)) return null;
+            float fi = Stucco(p) ? 0 : FlushInsetM * p.Unit;
+            float[] sc = new float[3], of = new float[3], fl = { nx ? fi : 0, 0, nz ? fi : 0 }, fh = { px ? fi : 0, top ? fi : 0, pz ? fi : 0 };
             int steps = tier == 0 ? 2 : 1;
             var gx = ArrisGrid(hx, nx ? r : 0, px ? r : 0, steps);
             var gy = ArrisGrid(hy, 0, top ? r : 0, steps);
             var gz = ArrisGrid(hz, nz ? r : 0, pz ? r : 0, steps);
             float[] lo = { -hx + (nx ? r : 0), -hy, -hz + (nz ? r : 0) }, hi = { hx - (px ? r : 0), hy - (top ? r : 0), hz - (pz ? r : 0) }, h = { hx, hy, hz };
             var g = new[] { gx, gy, gz };
+            for (int k = 0; k < 3; k++) { sc[k] = 1 - (fl[k] + fh[k]) / (2 * h[k]); of[k] = (fl[k] - fh[k]) / (2 * h[k]); }
             var pos = new List<float>();
             var ind = new List<int>();
             var weld = new Dictionary<long, int>();
@@ -62,7 +65,7 @@ namespace Stabby.World
                         if (bottom || !weld.TryGetValue(key, out int id))
                         {
                             id = pos.Count / 3;
-                            pos.Add(ux); pos.Add(uy); pos.Add(uz);
+                            pos.Add(ux * sc[0] + of[0]); pos.Add(uy * sc[1] + of[1]); pos.Add(uz * sc[2] + of[2]);
                             if (!bottom) weld[key] = id;
                         }
                         vid[i * gv.Length + j] = id;
