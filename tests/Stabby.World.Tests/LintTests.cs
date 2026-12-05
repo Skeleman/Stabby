@@ -125,6 +125,31 @@ public class LintTests
         Assert.Empty(Shared(null, ("Common.hlsl", body)));
     }
 
+    [Theory]
+    [InlineData("static const float SlopeRange = 0.1;")]
+    [InlineData("static const float SwStart = 12, Gravity = 9.8;")]
+    [InlineData("float4 _StabbyLiquid[160];")]
+    [InlineData("float FallTime(float d) { return d; }")]
+    [InlineData("bool IsSea(float k) { return k > 0.9; }")]
+    public void LiquidNameDeclaredOutsideLiquidIsAProblem(string body)
+    {
+        Assert.Single(Shared(null, ("Water.shader", body)));
+        Assert.Empty(Shared(null, ("Liquid.hlsl", body)));
+    }
+
+    [Fact]
+    public void LiquidNamesInUseAreFine() =>
+        Assert.Empty(Shared(null, ("Water.shader", "float t = FallTime(y) * Gravity;\nfloat4 c = Liquid(id, 9);\nfloat a = 19.81 + 0.981;")));
+
+    [Fact]
+    public void BareGravityIsAProblemOutsideTheGeneratedConstants()
+    {
+        Assert.Single(Shared(null, ("FallMist.shader", "float t = sqrt(2 * y / 9.81);")));
+        Assert.Single(Shared(null, ("Liquid.hlsl", "float t = sqrt(2 * y / 9.81);")));
+        Assert.Empty(Shared(null, ("LiquidConsts.hlsl", "static const float Gravity = 9.81;")));
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:FallMist.shader:9.81"] = "x" }, ("FallMist.shader", "float t = 9.81;")));
+    }
+
     [Fact]
     public void PrivateNoiseNeedsAReason()
     {

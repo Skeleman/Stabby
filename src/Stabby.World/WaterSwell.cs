@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Text;
 
 namespace Stabby.World
 {
@@ -130,5 +132,65 @@ namespace Stabby.World
         }
 
         static float Saturate(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
+
+        public static readonly float[] ShaderTrainX = { 0.799f, 0.156f, 0.966f, 0.515f, 0.999f, 0.669f, 0.899f };
+        public static readonly float[] ShaderTrainZ = { 0.602f, 0.988f, 0.259f, 0.857f, 0.052f, 0.743f, 0.438f };
+        public const float ShaderSharpDepth = 2.5f, ShaderShoreSlope = 0.05f;
+
+        public static string Hlsl()
+        {
+            var s = new StringBuilder();
+            s.Append("#ifndef STABBY_LIQUID_CONSTS\n#define STABBY_LIQUID_CONSTS\n");
+            s.Append("static const int SwTrains = ").Append(TrainLength.Length).Append(";\n");
+            Table(s, "SwTrainL", TrainLength, l => l);
+            s.Append("static const float2 SwTrainD[").Append(TrainLength.Length).Append("] = { ");
+            for (int i = 0; i < ShaderTrainX.Length; i++)
+                s.Append(i > 0 ? ", " : "").Append("float2(").Append(F(ShaderTrainX[i])).Append(", ").Append(F(ShaderTrainZ[i])).Append(')');
+            s.Append(" };\n");
+            Table(s, "SwTrainInvL", TrainLength, l => 1 / l);
+            Table(s, "SwTrainRate", TrainLength, l => (float)Math.Sqrt(1 / l));
+            Table(s, "SwTrainP", TrainPart, v => v);
+            Table(s, "SwTrainS", TrainSharp, v => v);
+            Table(s, "SwTrainPh", TrainPhase, v => v);
+            Pair(s, "SwGroupDir", GroupX, GroupZ);
+            Pair(s, "SwWarpA", WarpAX, WarpAZ);
+            Pair(s, "SwWarpB", WarpBX, WarpBZ);
+            Value(s, "SwGroupDepth", GroupDepth);
+            Value(s, "SwGroupL", GroupLength);
+            Value(s, "SwGroupSpeed", GroupSpeed);
+            Value(s, "SwWarpGain", WarpGain);
+            Value(s, "SwWarpAL", WarpALength);
+            Value(s, "SwWarpBL", WarpBLength);
+            Value(s, "SwPeak", OpenPeak);
+            Value(s, "SwStart", ShoreStart);
+            Value(s, "SwFull", ShoreFull);
+            Value(s, "SwRef", ShoreRef);
+            Value(s, "SwBreaking", Breaking);
+            Value(s, "SwSharp", ShaderSharpDepth);
+            Value(s, "SwEase", ShoreEase);
+            Value(s, "SwShoreSlope", ShaderShoreSlope);
+            Value(s, "SwShoreFade", ShoreFade);
+            Value(s, "SwPeakShare", PeakShare);
+            Value(s, "Gravity", Gravity);
+            Value(s, "SlopeRange", LiquidCodes.SlopeRange);
+            Value(s, "LiquidSea", LiquidCodes.Sea);
+            Value(s, "LiquidLake", LiquidCodes.Lake);
+            Value(s, "LiquidPool", LiquidCodes.Pool);
+            Value(s, "SeaGate", LiquidCodes.SeaGate);
+            Value(s, "LakeGate", LiquidCodes.LakeGate);
+            Value(s, "DischargeOctaves", LiquidCodes.DischargeOctaves);
+            s.Append("#endif\n");
+            return s.ToString();
+        }
+
+        static string F(float v) => v.ToString("0.######", CultureInfo.InvariantCulture);
+        static void Value(StringBuilder s, string name, float v) => s.Append("static const float ").Append(name).Append(" = ").Append(F(v)).Append(";\n");
+        static void Pair(StringBuilder s, string name, float x, float z) => s.Append("static const float2 ").Append(name).Append(" = float2(").Append(F(x)).Append(", ").Append(F(z)).Append(");\n");
+        static void Table(StringBuilder s, string name, float[] src, Func<float, float> f)
+        {
+            s.Append("static const float ").Append(name).Append('[').Append(src.Length).Append("] = { ");
+            for (int i = 0; i < src.Length; i++) s.Append(i > 0 ? ", " : "").Append(F(f(src[i])));
+            s.Append(" };\n");
+        }
     }
 }

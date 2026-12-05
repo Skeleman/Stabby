@@ -379,7 +379,7 @@ namespace Stabby.World
         public const float FallSheetMinM = 12f, FallThrowK = 1.5f;
         public const int FallCoastCells = 3;
         public static float SheetWidth(float width) => Math.Max(width, FallSheetMinM);
-        public static float FallThrow(float drop) => FallThrowK * (float)Math.Sqrt(2 * Math.Max(drop, 0) / 9.81f);
+        public static float FallThrow(float drop) => FallThrowK * LiquidCodes.FallTime(drop);
         const float FallSheetMarginM = 1f, FallPoolGrowM = 0.25f;
 
         static void SheetPool(float half, float drop, ref float r, out float centre)

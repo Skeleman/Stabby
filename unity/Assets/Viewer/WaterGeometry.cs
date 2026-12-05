@@ -39,7 +39,6 @@ namespace Stabby.Viewer
     {
         const int RiverPieceVertices = 16000, MistPieceVertices = 2048;
         public const float RiverLift = 0.1f, LakeLift = 0.5f;
-        const float SlopeRange = 0.1f;
         const int SlopeReach = 8, TurnReach = 6, PlungeReach = 16;
         const float MouthReachM = 60f, MouthReachWidths = 3f, MouthFlare = 1.8f, MouthStepM = 8f;
         public const float SeaStep = 2f, SeaNearHalf = 64f, SeaGrowth = 1.05f;
@@ -57,7 +56,7 @@ namespace Stabby.Viewer
         const float CurtainRowStep = 2f, CurtainColStep = 4f, HugClear = 0.4f, HugRamp = 2f, HugClearPerM = 0.04f, HugUnder = 0.3f, HugReach = 2f, HugReachPerM = 0.6f, HugStep = 0.5f, HugSteps = 12f, HugGap = 0.3f, HugBank = 0.3f, FootBendPerDrop = 0.25f, FootBendMin = 0.3f, FootBendMax = 1.5f, FootFade = 1f;
         const int FootBendRows = 4;
         static readonly Vector4 NoPool = new Vector4(-1e5f, 0, 0, 0);
-        static readonly Color SeaKind = new Color(0.5f, 0.5f, 0, 1), LakeKind = new Color(0.5f, 0.5f, 0, 0.5f), SpringKind = new Color(0.5f, 0.5f, 0, 0);
+        static readonly Color SeaKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Sea), LakeKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Lake), SpringKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Pool);
 
         public static Mesh ToMesh(MeshParts d)
         {
@@ -633,7 +632,7 @@ namespace Stabby.Viewer
 
             public void Foot(FallCurtain f, float along, float h, Vector3 push, Vector3 fwd, Vector3 side)
             {
-                float flowQ = Mathf.Clamp01(Mathf.Log(1 + f.Discharge, 2) / 9), seed = along * 0.0137f + f.Mid * 0.37f;
+                float flowQ = LiquidCodes.DischargeResponse(f.Discharge), seed = along * 0.0137f + f.Mid * 0.37f;
                 var basePos = new Vector3(f.BaseX, f.BaseY, f.BaseZ) + push;
                 float scale = MistFlowBase + flowQ;
                 float spray = Mathf.Clamp(SprayPerDrop * f.Drop * scale + SprayBase, SprayMin, SprayCap);
@@ -834,7 +833,7 @@ namespace Stabby.Viewer
                 var u = pts[Mathf.Max(k - SlopeReach, 0)];
                 var d = pts[Mathf.Min(k + SlopeReach, last)];
                 float run = new Vector2(d.x - u.x, d.z - u.z).magnitude;
-                slopes[k] = Mathf.Clamp01((run > 0 ? Mathf.Max(0, u.y - d.y) / run : 0) / SlopeRange);
+                slopes[k] = Mathf.Clamp01((run > 0 ? Mathf.Max(0, u.y - d.y) / run : 0) / LiquidCodes.SlopeRange);
                 currents[k] = Current(r.D[k], run > 0 ? (u.y - d.y) / run : 0);
             }
             int coast = pts.Count;
@@ -979,7 +978,7 @@ namespace Stabby.Viewer
                     float slope = run > 0 ? drop / run : 0, half = q[o + 3];
                     buf.Tint = Flowing(Tint(default), Current(Stabby.World.CaveBrooks.DepthM, slope));
                     if (k == b.Fall) { CaveFall(buf, b, k, sl, liquid); break; }
-                    buf.Row(new Vector3(q[o], q[o + 1], q[o + 2]), dir, half, q[o + 4], q[o + 5], Mathf.Clamp01(slope / SlopeRange), new Vector4(0, 0, s, liquid), NoPool, k > 0);
+                    buf.Row(new Vector3(q[o], q[o + 1], q[o + 2]), dir, half, q[o + 4], q[o + 5], Mathf.Clamp01(slope / LiquidCodes.SlopeRange), new Vector4(0, 0, s, liquid), NoPool, k > 0);
                 }
             }
             if (buf.Verts.Count > 0) pieces.Add(buf.Piece($"Cave brooks {pieces.Count}"));

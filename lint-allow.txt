@@ -73,7 +73,6 @@ ObjectViewSystem.TrimField re-trims after the eye moves a quarter of the fine ke
 ShadowViewSystem.spanTask yields a ShadowSpan value and a float; nothing to release
 WakePresenterSystem uploads the Burst-picked wake emitters to a managed GraphicsBuffer for the water shader
 unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise value-noise lattice cell, smoothed by quintic fade and domain-warped by the caller
-shared:unity/Assets/Viewer/Shaders/Water.shader:ScreenPx two-argument overload takes its focal length from the projection matrix times 540; the shared one takes it as an argument, and folding them would reorder the multiply
 shared:unity/Assets/Viewer/Shaders/Water.shader:luma light glint weighs colour by 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
 shared:unity/Assets/Viewer/Shaders/LocalLights.hlsl:luma dominant light direction weighs colour by 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
 shared:unity/Assets/Game/Resources/Object.shader:luma albedo brightness uses 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels

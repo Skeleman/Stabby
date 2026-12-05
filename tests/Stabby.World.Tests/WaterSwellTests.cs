@@ -208,4 +208,11 @@ public class WaterSwellTests
         Assert.Equal(TerrainViewDef.SwellGatePixels, float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
         Assert.InRange(new TerrainViewDef().SwellFinePixels, 0.01f, TerrainViewDef.SwellGatePixels);
     }
+
+    [Fact]
+    public void LiquidShaderConstantsMatchWaterSwell()
+    {
+        var path = Path.Combine(Linter.FindRepo(AppContext.BaseDirectory), "unity", "Assets", "Viewer", "Shaders", Linter.LiquidConstants);
+        Assert.True(File.Exists(path) && File.ReadAllText(path) == WaterSwell.Hlsl(), $"{path} is stale; write WaterSwell.Hlsl() to it");
+    }
 }

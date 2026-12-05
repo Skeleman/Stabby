@@ -464,6 +464,13 @@ public static class Linter
         ("bayer", new Regex(@"\b0\s*,\s*8\s*,\s*2\s*,\s*10\b")),
         ("ambient fallback", new Regex(@"0\.25\s*,\s*0\.24\s*,\s*0\.22|0\.45\s*,\s*0\.5\s*,\s*0\.58")),
     };
+    public const string LiquidShader = "Liquid.hlsl";
+    public const string LiquidConstants = "LiquidConsts.hlsl";
+    static readonly string[] LiquidNames = { "_StabbyLiquid", "Liquid", "SlopeRange", "Gravity", "DischargeResponse", "FallTime", "LiquidSea", "LiquidLake", "LiquidPool", "SeaGate", "LakeGate", "DischargeOctaves", "IsSea", "IsOpen" };
+    static readonly Regex BareGravity = new(@"(?<![\w.])9\.81(?![\d])");
+    static Regex LiquidDeclaration(string name) =>
+        new(@"\b(?:float|half|int|uint|bool)[1-4]?(?:x[1-4])?\s+(?:[^;{}()=,]*(?:=[^;{}(),]*)?,)*?\s*" + Regex.Escape(name) + @"\s*[\[=;,()]");
+    static readonly (string Name, Regex Pattern)[] LiquidDeclarations = LiquidNames.Select(n => (n, LiquidDeclaration(n))).ToArray();
 
     public static List<string> SharedShaderProblems(IEnumerable<(string File, string Text)> sources, Dictionary<string, string> allow) =>
         SharedShaderProblems(sources, allow, new HashSet<string>(StringComparer.Ordinal));
@@ -489,6 +496,13 @@ public static class Linter
                 if (PrivateNoise.IsMatch(name) && !NoiseHomes.Contains(Path.GetFileName(file)) && !Allowed(file, name))
                     problems.Add($"{file}: {name} is a private hash or noise; use {SharedShader} or Organic.hlsl, or list shared:{file}:{name} in {AllowFile} with a reason");
             }
+            string leaf = Path.GetFileName(file);
+            if (leaf != LiquidConstants && BareGravity.IsMatch(text) && !Allowed(file, "9.81"))
+                problems.Add($"{file}: bare 9.81; use Gravity or FallTime from {LiquidShader} or list shared:{file}:9.81 in {AllowFile} with a reason");
+            if (leaf != LiquidShader && leaf != LiquidConstants)
+                foreach (var (name, pattern) in LiquidDeclarations)
+                    if (pattern.IsMatch(text) && !Allowed(file, name))
+                        problems.Add($"{file}: {name} is declared locally; include {LiquidShader} or list shared:{file}:{name} in {AllowFile} with a reason");
             if (home) continue;
             foreach (var (name, pattern) in SharedConstants)
                 if (pattern.IsMatch(text) && !Allowed(file, name))
