@@ -602,7 +602,7 @@ namespace Stabby.Content
                     var lift = s.Floats("lift", idle);
                     part.Segments.Add(new CreatureSegmentDef
                     {
-                        Length = s.Float("length", 0), RadiusStart = radius[0], RadiusEnd = radius[1], Flatten = s.Float("flatten", 1),
+                        Length = s.Float("length", 0), RadiusStart = radius[0], RadiusEnd = radius[1], Flatten = s.Float("flatten", 1), Cap = s.Float("cap", 1),
                         Tone = Array.IndexOf(CreatureSegmentDef.ToneNames, tone),
                         Belly = s.Float("belly", 0), Rump = s.Float("rump", 0), Tip = s.Float("tip", 0),
                         Idle = idle, Reach = reach, Push = push, Lift = lift,
@@ -622,6 +622,19 @@ namespace Stabby.Content
                         Array.IndexOf(CreatureSegmentDef.ToneNames, chain.String("tone", "base")), chain.Floats("idle", zero));
                     chain.End();
                 }
+                var wing = p.Object("wing");
+                if (wing != null)
+                {
+                    var chord = wing.Floats("chord", null);
+                    if (chord == null || chord.Length != 2) { errors.Add(part.Id + ": wing chord needs 2 numbers"); chord = new float[] { 0, 0 }; }
+                    int count = (int)wing.Float("count", 0);
+                    int covering = Array.IndexOf(CreaturePartDef.CoveringNames, wing.String("covering", ""));
+                    if (covering < 0) errors.Add(part.Id + ": wing covering must be feather or membrane");
+                    else if (count < 2 || count > CreaturePartDef.WingMax) errors.Add(part.Id + ": wing count out of 2.." + CreaturePartDef.WingMax);
+                    else part.AddWing(count, wing.Float("span", 0), chord[0], chord[1], covering, wing.Float("thickness", covering == CreaturePartDef.Feather ? 0.18f : 0.06f),
+                        Array.IndexOf(CreatureSegmentDef.ToneNames, wing.String("tone", "base")), wing.Float("fold", 1), wing.Float("sweep", 0), wing.Float("open", 0.5f));
+                    wing.End();
+                }
                 var curl = p.Object("curl");
                 if (curl != null)
                 {
@@ -629,6 +642,7 @@ namespace Stabby.Content
                     part.CurlSwing = curl.Float("swing", 0) * CreatureBody.Radians;
                     part.CurlSpeed = curl.Float("speed", 0);
                     part.CurlWave = curl.Float("wave", 0);
+                    part.CurlRun = curl.Float("run", 0) * CreatureBody.Radians;
                     curl.End();
                 }
                 lib.Parts.Add(part);

@@ -20,12 +20,30 @@ namespace Stabby.World
     {
         public const float PoolStepM = 0.5f, PoolSlopeM = 1f, PoolPadM = 1f, PoolGapM = 0.04f, PoolMinDepthM = 0.05f;
         public const int BogPool = -1, OasisPool = -4;
-        readonly object liquidLock = new object();
-        LiquidPool[] liquidPools;
+        readonly object liquidLock = new object(), oasisLiquidLock = new object();
+        LiquidPool[] liquidPools, oasisLiquidPools;
 
         public LiquidPool[] LiquidPools()
         {
             lock (liquidLock) return liquidPools ??= BuildLiquidPools();
+        }
+
+        public LiquidPool[] OasisLiquidPools()
+        {
+            lock (oasisLiquidLock)
+            {
+                if (oasisLiquidPools != null) return oasisLiquidPools;
+                var oa = OasisPools();
+                int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water"));
+                var built = new LiquidPool[oa.Length / OasisStride];
+                Parallel.For(0, built.Length, e =>
+                {
+                    int at = e * OasisStride;
+                    float top = oa[at + 5] + OasisHeadM;
+                    built[e] = Pool(OasisPool, water, oa[at], oa[at + 1], OasisReach(oa[at + 2], oa[at + 3], top), oa[at + 3], oa[at + 4] - OasisHeadM, top);
+                });
+                return oasisLiquidPools = built;
+            }
         }
 
         LiquidPool[] BuildLiquidPools()
@@ -59,17 +77,10 @@ namespace Stabby.World
                 float top = q[k + 5] + BogHeadM;
                 jobs.Add(() => Pool(QuicksandPool, sand, q[at], q[at + 1], BogReach(q[at + 2], q[at + 3], top), q[at + 3], q[at + 4] - BogHeadM, top));
             }
-            var oa = OasisPools();
-            int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water"));
-            for (int k = 0; k < oa.Length; k += OasisStride)
-            {
-                int at = k;
-                float top = oa[k + 5] + OasisHeadM;
-                jobs.Add(() => Pool(OasisPool, water, oa[at], oa[at + 1], OasisReach(oa[at + 2], oa[at + 3], top), oa[at + 3], oa[at + 4] - OasisHeadM, top));
-            }
             var built = new LiquidPool[jobs.Count];
             Parallel.For(0, jobs.Count, k => built[k] = jobs[k]());
             var list = new List<LiquidPool>(built);
+            list.AddRange(OasisLiquidPools());
             list.AddRange(CavePools());
             list.AddRange(CenotePools());
             list.AddRange(VolcanoPools());

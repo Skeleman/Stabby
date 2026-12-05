@@ -1,0 +1,352 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+namespace Stabby.World
+{
+    public struct WaterSample
+    {
+        public int Kind, Liquid;
+        public float Surface, Depth, FlowX, FlowZ, Swell;
+
+        public bool Wet => Kind != WaterQuery.None;
+    }
+
+    public sealed class WaterQuery
+    {
+        public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f;
+        public const int SlopeReach = 8;
+        public const int LakeSwellSplit = 8, LakeSwellCells = 150;
+        public const float LakeSwellFullCells = 600f;
+        public const float CurrentPerManning = 28f, CurrentMinSlope = 0.0005f, CurrentMax = 6f;
+        public const float SeaStep = 2f, SwellLo = 4f, WayFloor = 0.002f, ViscousTime = 0.7f;
+        public const int FieldTexelsPerCell = 4, WayTexels = 16;
+        const float BucketM = 16f;
+
+        readonly GeneratedWorld w;
+        readonly TerrainDetail detail;
+        readonly List<RiverLine> rivers;
+        readonly CaveBrook[] brooks;
+        readonly LiquidPool[] pools;
+        readonly float[][] riverCurrent, brookCurrent;
+        readonly int brookLiquid, side;
+        readonly Dictionary<int, List<int>> riverCells = new Dictionary<int, List<int>>(), brookCells = new Dictionary<int, List<int>>(), poolCells = new Dictionary<int, List<int>>();
+
+        public WaterQuery(GeneratedWorld world, TerrainDetail detail, List<RiverLine> rivers, CaveBrook[] brooks, LiquidPool[] pools)
+        {
+            w = world;
+            this.detail = detail;
+            this.rivers = rivers;
+            this.brooks = brooks;
+            this.pools = pools;
+            side = (int)Math.Ceiling(world.Config.Size * world.Config.CellMeters / BucketM) + 2;
+            brookLiquid = world.Materials == null ? 0 : Math.Max(0, world.Materials.Liquid("water"));
+            if (rivers != null)
+            {
+                riverCurrent = new float[rivers.Count][];
+                for (int r = 0; r < rivers.Count; r++)
+                {
+                    var l = rivers[r];
+                    int last = l.X.Length - 1;
+                    var cur = riverCurrent[r] = new float[l.X.Length];
+                    for (int k = 0; k <= last; k++)
+                    {
+                        int u = Math.Max(k - SlopeReach, 0), d = Math.Min(k + SlopeReach, last);
+                        float run = Len(l.X[d] - l.X[u], l.Z[d] - l.Z[u]);
+                        cur[k] = Current(l.D[k], run > 0 ? (l.S[u] - l.S[d]) / run : 0);
+                    }
+                    for (int k = 0; k < last; k++)
+                    {
+                        float pad = Math.Max(l.W[k], l.W[k + 1]);
+                        Index(riverCells, Math.Min(l.X[k], l.X[k + 1]) - pad, Math.Min(l.Z[k], l.Z[k + 1]) - pad, Math.Max(l.X[k], l.X[k + 1]) + pad, Math.Max(l.Z[k], l.Z[k + 1]) + pad, r << 16 | k);
+                    }
+                }
+            }
+            if (brooks != null)
+            {
+                brookCurrent = new float[brooks.Length][];
+                for (int b = 0; b < brooks.Length; b++)
+                {
+                    var q = brooks[b].Points;
+                    int rows = brooks[b].Rows, st = CaveBrook.Stride, cut = brooks[b].Fall > 0 ? brooks[b].Fall : rows, end = Drawn(brooks[b]);
+                    var cur = brookCurrent[b] = new float[rows];
+                    for (int k = 0; k < end; k++)
+                    {
+                        int a = Math.Max(k - 1, k < cut ? 0 : cut) * st, z = Math.Min(k + 1, (k < cut ? cut : rows) - 1) * st;
+                        float run = Len(q[z] - q[a], q[z + 2] - q[a + 2]);
+                        cur[k] = Current(CaveBrooks.DepthM, run > 0 ? (q[a + 1] - q[z + 1]) / run : 0);
+                    }
+                    for (int k = 0; k + 1 < end; k++)
+                    {
+                        int o = k * st, p = o + st;
+                        float pad = Math.Max(q[o + 3], q[p + 3]);
+                        Index(brookCells, Math.Min(q[o], q[p]) - pad, Math.Min(q[o + 2], q[p + 2]) - pad, Math.Max(q[o], q[p]) + pad, Math.Max(q[o + 2], q[p + 2]) + pad, b << 16 | k);
+                    }
+                }
+            }
+            if (pools != null)
+                for (int i = 0; i < pools.Length; i++)
+                {
+                    var p = pools[i];
+                    Index(poolCells, p.NodeX(0), p.NodeZ(0), p.NodeX(p.Nx - 1), p.NodeZ(p.Nz - 1), i);
+                }
+        }
+
+        public static int Drawn(CaveBrook b) => b.Fall >= 0 ? Math.Min(b.Fall, b.Rows) : b.Rows;
+
+        public WaterSample Sample(float x, float z, float t) => Sample(x, z, t, float.PositiveInfinity);
+
+        public WaterSample Sample(float x, float z, float t, float y)
+        {
+            var best = default(WaterSample);
+            float score = float.MaxValue;
+            void Offer(in WaterSample s)
+            {
+                if (s.Depth <= 0) return;
+                float v = float.IsPositiveInfinity(y) ? -s.Surface : Math.Abs(s.Surface - y);
+                if (v < score) { score = v; best = s; }
+            }
+            Offer(SurfaceSheet(x, z, t));
+            int key = Key(x, z);
+            if (rivers != null && riverCells.TryGetValue(key, out var rs))
+                foreach (int id in rs) Offer(RiverAt(id >> 16, id & 0xffff, x, z));
+            if (brooks != null && brookCells.TryGetValue(key, out var bs))
+                foreach (int id in bs) Offer(BrookAt(id >> 16, id & 0xffff, x, z));
+            if (pools != null && poolCells.TryGetValue(key, out var ps))
+                foreach (int id in ps) Offer(PoolAt(pools[id], x, z));
+            return best;
+        }
+
+        WaterSample SurfaceSheet(float x, float z, float t)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, fx = x / cm, fz = z / cm;
+            int ix = (int)Math.Floor(fx + 0.5f), iz = (int)Math.Floor(fz + 0.5f);
+            bool inside = ix >= 0 && iz >= 0 && ix < n && iz < n;
+            var s = default(WaterSample);
+            float factor, spacing;
+            if (inside && LakeHeight(w, ix, iz) != float.MinValue)
+            {
+                float u = fx + 0.5f - ix, v = fz + 0.5f - iz;
+                Corner(ix, iz, out float h00, out float s00, out int l00);
+                Corner(ix + 1, iz, out float h10, out float s10, out _);
+                Corner(ix, iz + 1, out float h01, out float s01, out _);
+                Corner(ix + 1, iz + 1, out float h11, out float s11, out _);
+                s.Kind = Lake;
+                s.Liquid = Math.Max(l00, 0);
+                if (LakeSwell(w, ix, iz) > 0)
+                {
+                    s.Surface = Bilinear(h00, h10, h01, h11, u, v);
+                    factor = Bilinear(s00, s10, s01, s11, u, v);
+                    spacing = cm / LakeSwellSplit;
+                }
+                else
+                {
+                    s.Surface = u + v <= 1 ? h00 + u * (h10 - h00) + v * (h01 - h00) : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+                    factor = 0;
+                    spacing = 0;
+                }
+            }
+            else if (!inside || w.Sea[iz * n + ix])
+            {
+                s.Kind = Sea;
+                s.Liquid = 0;
+                s.Surface = SeaLevel;
+                factor = 1;
+                spacing = SeaStep;
+            }
+            else return s;
+            float bed = Bed(x, z);
+            s.Depth = s.Surface - bed;
+            if (s.Depth <= 0 || factor <= 0 || spacing <= 0) return s;
+            float visc = w.Materials != null && s.Liquid < w.Materials.Liquids.Count ? w.Materials.Liquids[s.Liquid].Viscosity : 0;
+            var p = s.Kind == Sea ? WaterSwell.Sea : WaterSwell.Lake;
+            p.Height *= factor * (1 - visc);
+            float tm = cm / FieldTexelsPerCell, wm = tm * WayTexels;
+            float gx = (Bed(x + tm, z) - Bed(x - tm, z)) / (2 * tm), gz = (Bed(x, z + tm) - Bed(x, z - tm)) / (2 * tm);
+            float gl = Math.Max(Len(gx, gz), 1e-4f);
+            float ax = (Bed(x + wm, z) - Bed(x - wm, z)) / (2 * wm) + WaterSwell.GroupX * WayFloor, az = (Bed(x, z + wm) - Bed(x, z - wm)) / (2 * wm) + WaterSwell.GroupZ * WayFloor;
+            float al = Math.Max(Len(ax, az), 1e-8f);
+            s.Swell = WaterSwell.Sample(p, x, z, t * (1 - ViscousTime * visc), s.Depth, s.Depth / WaterSwell.ShaderShoreSlope, gx / gl, gz / gl, ax / al, az / al, spacing, SwellLo, out _, out _, out _);
+            s.Surface += s.Swell;
+            s.Depth += s.Swell;
+            return s;
+        }
+
+        void Corner(int X, int Y, out float height, out float swell, out int liquid)
+        {
+            int n = w.Config.Size, count = 0;
+            float h = 0;
+            swell = 1;
+            liquid = -1;
+            for (int j = Y - 1; j <= Y; j++)
+                for (int i = X - 1; i <= X; i++)
+                {
+                    if (i < 0 || j < 0 || i >= n || j >= n) { swell = 0; continue; }
+                    float ch = LakeHeight(w, i, j);
+                    swell = Math.Min(swell, ch == float.MinValue ? 0 : LakeSwell(w, i, j));
+                    if (ch == float.MinValue) continue;
+                    int id = LakeAt(w, i, j);
+                    if (id < 0) continue;
+                    h += ch;
+                    count++;
+                    if (liquid < 0) liquid = w.Water.Lakes[id].Liquid;
+                }
+            height = h / Math.Max(count, 1);
+        }
+
+        WaterSample RiverAt(int r, int k, float x, float z)
+        {
+            var l = rivers[r];
+            float f = Project(l.X[k], l.Z[k], l.X[k + 1], l.Z[k + 1], x, z, out float dist, out float dx, out float dz);
+            var s = default(WaterSample);
+            if (dist > Lerp(l.W[k], l.W[k + 1], f)) return s;
+            float c = Lerp(riverCurrent[r][k], riverCurrent[r][k + 1], f);
+            s.Kind = River;
+            s.Liquid = l.Liquid;
+            s.Surface = Lerp(l.S[k], l.S[k + 1], f) + RiverLift;
+            s.Depth = s.Surface - Bed(x, z);
+            s.FlowX = dx * c;
+            s.FlowZ = dz * c;
+            return s;
+        }
+
+        WaterSample BrookAt(int b, int k, float x, float z)
+        {
+            var q = brooks[b].Points;
+            int o = k * CaveBrook.Stride, p = o + CaveBrook.Stride;
+            float f = Project(q[o], q[o + 2], q[p], q[p + 2], x, z, out float dist, out float dx, out float dz);
+            var s = default(WaterSample);
+            if (dist > Lerp(q[o + 3], q[p + 3], f)) return s;
+            float c = Lerp(brookCurrent[b][k], brookCurrent[b][k + 1], f);
+            s.Kind = Brook;
+            s.Liquid = brookLiquid;
+            s.Surface = Lerp(q[o + 1], q[p + 1], f);
+            s.Depth = CaveBrooks.DepthM;
+            s.FlowX = dx * c;
+            s.FlowZ = dz * c;
+            return s;
+        }
+
+        static WaterSample PoolAt(LiquidPool p, float x, float z)
+        {
+            var s = default(WaterSample);
+            int i = (int)Math.Round(x / ObjectField.PoolStepM) - p.I0, j = (int)Math.Round(z / ObjectField.PoolStepM) - p.J0;
+            if (i < 0 || j < 0 || i >= p.Nx || j >= p.Nz) return s;
+            int m = j * p.Nx + i;
+            if (!p.Wet[m]) return s;
+            s.Kind = Pool;
+            s.Liquid = p.Liquid;
+            s.Surface = p.Level;
+            s.Depth = p.Level - p.Ground[m];
+            return s;
+        }
+
+        float Bed(float x, float z)
+        {
+            if (detail != null) return detail.Sample(x, z);
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            int i = Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / cm))), j = Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / cm)));
+            return w.Height[j * n + i];
+        }
+
+        int Key(float x, float z)
+        {
+            int i = Math.Max(0, Math.Min(side - 1, (int)Math.Floor(x / BucketM) + 1)), j = Math.Max(0, Math.Min(side - 1, (int)Math.Floor(z / BucketM) + 1));
+            return j * side + i;
+        }
+
+        void Index(Dictionary<int, List<int>> cells, float x0, float z0, float x1, float z1, int id)
+        {
+            int a = Key(x0, z0), b = Key(x1, z1);
+            for (int j = a / side; j <= b / side; j++)
+                for (int i = a % side; i <= b % side; i++)
+                {
+                    if (!cells.TryGetValue(j * side + i, out var list)) cells[j * side + i] = list = new List<int>();
+                    list.Add(id);
+                }
+        }
+
+        static float Project(float ax, float az, float bx, float bz, float x, float z, out float dist, out float dx, out float dz)
+        {
+            float ex = bx - ax, ez = bz - az, ll = ex * ex + ez * ez;
+            float f = ll > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * ex + (z - az) * ez) / ll)) : 0;
+            dist = Len(ax + ex * f - x, az + ez * f - z);
+            float l = (float)Math.Sqrt(ll);
+            dx = l > 0 ? ex / l : 0;
+            dz = l > 0 ? ez / l : 0;
+            return f;
+        }
+
+        static float Len(float x, float z) => (float)Math.Sqrt(x * x + z * z);
+        static float Lerp(float a, float b, float f) => a + (b - a) * f;
+        static float Bilinear(float a00, float a10, float a01, float a11, float u, float v) => Lerp(Lerp(a00, a10, u), Lerp(a01, a11, u), v);
+
+        public static float Current(float depth, float slope) => Math.Min(CurrentPerManning * (float)FMath.Pow(Math.Max(depth, 0.05f), 2.0 / 3.0) * (float)Math.Sqrt(Math.Max(slope, CurrentMinSlope)), CurrentMax);
+
+        public static int LakeOf(Hydrology hy, int i) => hy.LakeId[i] >= 0 || hy.LakeCover == null ? hy.LakeId[i] : hy.LakeCover[i];
+
+        public static int LakeAt(GeneratedWorld world, int x, int y)
+        {
+            int n = world.Config.Size, id = LakeOf(world.Water, y * n + x);
+            for (int k = 0; k < 8 && id < 0; k++)
+            {
+                int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
+                if (nx >= 0 && ny >= 0 && nx < n && ny < n) id = LakeOf(world.Water, ny * n + nx);
+            }
+            return id;
+        }
+
+        public static float LakeSwell(GeneratedWorld world, int x, int y)
+        {
+            int id = LakeOf(world.Water, y * world.Config.Size + x);
+            if (id < 0) return 0;
+            int size = world.Water.Lakes[id].Cells.Count;
+            return size < LakeSwellCells ? 0 : Math.Min(1, (float)Math.Sqrt(size / LakeSwellFullCells));
+        }
+
+        public static float LakeHeight(GeneratedWorld world, int x, int y)
+        {
+            int n = world.Config.Size, c = y * n + x;
+            var hy = world.Water;
+            if (world.Sea[c]) return float.MinValue;
+            if (hy.LakeId[c] >= 0) return Math.Max(hy.WaterSurface[c], world.Height[c]) + LakeLift;
+            int own = LakeOf(hy, c);
+            if (own >= 0) return hy.Lakes[own].Level + LakeLift;
+            float h = float.MinValue;
+            for (int k = 0; k < 8; k++)
+            {
+                int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
+                if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                int o = ny * n + nx, id = LakeOf(hy, o);
+                if (!world.Sea[o] && id >= 0 && world.Height[c] >= hy.Lakes[id].Level) h = Math.Max(h, hy.Lakes[id].Level + LakeLift);
+            }
+            return h;
+        }
+
+        public static float[] LevelGrid(GeneratedWorld w)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var level = new float[n * n];
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                    level[y * n + x] = Math.Max(0, LakeHeight(w, x, y));
+            });
+            foreach (var r in w.Water.Rivers)
+                for (int k = 0; k < r.Cells.Count; k++)
+                {
+                    float s = Hydrology.Stage(w.Config, r, k) + RiverLift;
+                    int reach = (int)Math.Ceiling(Math.Max(r.Width[k] * 0.5f, LevelReachM) / cm);
+                    int cx = (int)Math.Round(r.X[k]), cy = (int)Math.Round(r.Y[k]);
+                    for (int y = Math.Max(cy - reach, 0); y <= Math.Min(cy + reach, n - 1); y++)
+                        for (int x = Math.Max(cx - reach, 0); x <= Math.Min(cx + reach, n - 1); x++)
+                            level[y * n + x] = Math.Max(level[y * n + x], s);
+                }
+            return level;
+        }
+    }
+}
