@@ -17,3 +17,7 @@ play/
 unity/Assets/Resources/BuildShaders/
 unity/Assets/Resources/BuildShaders.meta
 unity/Assets/Resources.meta
+src/Stabby.*/csc.rsp
+src/Stabby.*/csc.rsp.meta
+unity/Assets/*/csc.rsp
+unity/Assets/*/csc.rsp.meta
