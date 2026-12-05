@@ -34,7 +34,7 @@ namespace Stabby.Game.Editor
                 foreach (var m in p.Members)
                 {
                     if (m.Def == tb) return m.Variant % Structures.Styles;
-                    if (m.Def == house && m.Variant >= 16) return Structures.StyleOfHouse(m.Variant);
+                    if (m.Def == house) return Structures.StyleOfHouse(m.Variant);
                 }
                 return Structures.StyleTemperate;
             }
