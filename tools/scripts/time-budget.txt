@@ -91,7 +91,8 @@ sweep 512 sites 22000 40000 site footprints, sites, structures and discoveries p
 sweep 512 roads 7500 10000 road and trail routes, segments, tunnels and trail ends per seed
 sweep 512 objects 23846 45000 objects, landforms, arches and boulders per seed
 sweep 512 creatures 3100 5100 creature checks per seed
-test DiscoveryTests.OasesHoldWaterAmongPalms 5 checks oasis pools, ring and palms on the shared default world
+test DiscoveryTests.OasesHoldWaterAmongPalms 8 places seed 3 discoveries, builds only its oasis pools and places the chunks around them for the palm ring
+test StructureTests.GroundPartsExtendABuriedSkirt 5 builds the tier-0 mesh of every object part variant in parallel and checks ground skirts and burial
 test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 loads the cached seed 11 world with a forced plateau desert and runs every check, since no natural seed has hot desert; the feature re-placement in the checks is the inherent cost
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea stack clusters and the sea arch on the cached default world
 test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
