@@ -214,7 +214,7 @@ namespace Stabby.World
         {
             if (style == StyleAdobe) { FlatRoof(l, key, f, hx, hz, sc, plate); return; }
             bool hip = style == StyleTropical;
-            Pitched(l, key, f, hx, hz, rr, y0, y1, verge, nf, StyleRoofMat(style, key), hip);
+            Pitched(l, key, f, hx, hz, rr, y0, y1, verge, nf, StyleRoofMat(style, key), hip, plate);
             if (!hip && gables) Gables(l, key, f, hx, hz, rr, sc, plate);
             if (style == StyleAlpine) RoofStones(l, key, f, hx, hz, rr, plate);
         }
@@ -232,7 +232,7 @@ namespace Stabby.World
 
         static void FlatRoof(StructureLayout l, ulong key, in Frame f, float hx, float hz, float sc, float plate = Plate)
         {
-            Cover(l, f, hx, hz, (plate - 0.8f));
+            Cover(l, f, hx, hz, plate - 0.8f);
             var r = Rng.Stream(key, "flat-roof");
             Box(l, key, f, 0, plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 0, 2);
             float py = plate + 0.25f, ph = r.Range(0.35f, 0.55f);

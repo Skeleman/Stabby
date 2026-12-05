@@ -308,26 +308,26 @@ namespace Stabby.World
                     Col(l, a, x, z, 0.5f, -0.35f, Fy);
         }
 
-        static void Pitched(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf, int m, bool hip)
+        static void Pitched(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf, int m, bool hip, float plate = Plate)
         {
-            Cover(l, f, hx, hz, Eaves);
+            Cover(l, f, hx, hz, plate - 0.8f);
             var tr = Rng.Stream(key, "roof");
-            float e = (Plate - y0) / rr;
+            float e = (plate - y0) / rr;
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var fs = f.Child(0, 0, 0, sg, 0);
                 if (hip)
                 {
-                    Panel(l, key, ref tr, fs, hx + e, y0, y1, hz, rr, m, 1 / rr, 1);
-                    Panel(l, key, ref tr, f.Child(0, 0, 0, 0, -sg), hz + e, y0, y1, hx, rr, m, 1 / rr);
+                    Panel(l, key, ref tr, fs, hx + e, y0, y1, hz, rr, m, 1 / rr, 1, plate);
+                    Panel(l, key, ref tr, f.Child(0, 0, 0, 0, -sg), hz + e, y0, y1, hx, rr, m, 1 / rr, 0, plate);
                 }
                 else
                 {
-                    Panel(l, key, ref tr, fs, hx + verge, y0, y1, hz, rr, m, 0);
+                    Panel(l, key, ref tr, fs, hx + verge, y0, y1, hz, rr, m, 0, 0, plate);
                     for (int s = -1; s <= 1; s += 2)
-                        Box(l, key, fs, s * (hx + verge - 0.03f), y0, hz - 0.15f / rr - (0.5f * (y0 + y1) - Plate) / rr, 0.05f, y1 - y0, 0.3f / rr, Plank, GV, 0, 1, 1, 0, 0, -1 / rr);
+                        Box(l, key, fs, s * (hx + verge - 0.03f), y0, hz - 0.15f / rr - (0.5f * (y0 + y1) - plate) / rr, 0.05f, y1 - y0, 0.3f / rr, Plank, GV, 0, 1, 1, 0, 0, -1 / rr);
                 }
-                Box(l, key, f, 0, Plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * Under(hx, Plate + 0.5f * hz * rr - 0.15f), 0.18f, 0.18f, Timber, GX, 0, 0);
+                Box(l, key, f, 0, plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * Under(hx, plate + 0.5f * hz * rr - 0.15f), 0.18f, 0.18f, Timber, GX, 0, 0);
             }
             float rl = hip ? hx - hz + 0.15f : hx + verge + 0.05f;
             Box(l, key, f, 0, y1 - 0.12f, 0, 2 * rl, 0.26f, 0.5f, m, GX, 0, 2);
@@ -335,24 +335,24 @@ namespace Stabby.World
             for (int i = 1; i < nf; i++)
             {
                 float x = -hx + 2 * hx * i / nf;
-                float kt = hip ? Math.Min(y1 - 0.37f, Plate + rr * (hx - Math.Abs(x) - 0.09f)) : y1 - 0.37f;
-                Box(l, key, f, x, Plate, 0, 0.22f, 0.24f, 2 * hz + 0.1f, Timber, GZ, 0, 0);
-                if (kt > Plate + 0.24f) Box(l, key, f, x, Plate + 0.24f, 0, 0.18f, kt - Plate - 0.24f, 0.18f, Timber, GV, 0, 0);
+                float kt = hip ? Math.Min(y1 - 0.37f, plate + rr * (hx - Math.Abs(x) - 0.09f)) : y1 - 0.37f;
+                Box(l, key, f, x, plate, 0, 0.22f, 0.24f, 2 * hz + 0.1f, Timber, GZ, 0, 0);
+                if (kt > plate + 0.24f) Box(l, key, f, x, plate + 0.24f, 0, 0.18f, kt - plate - 0.24f, 0.18f, Timber, GV, 0, 0);
             }
 
-            float Under(float h, float top) => hip ? Math.Max(0.05f, Math.Min(h, hx - (top - Plate) / rr)) : h;
+            float Under(float h, float top) => hip ? Math.Max(0.05f, Math.Min(h, hx - (top - plate) / rr)) : h;
         }
 
-        static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t, float hl = 0)
+        static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t, float hl = 0, float plate = Plate)
         {
             float vt = m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f, th = vt / s, ym = 0.5f * (y0 + y1);
             int bands = m == Thatch ? 8 : m == Stone ? 11 : 14;
             float lap = m == Thatch ? 0.08f : 0.05f, cmin = m == Thatch ? 0.9f : m == Stone ? 0.45f : 0.5f, cmax = m == Thatch ? 1.6f : m == Stone ? 0.8f : 0.9f;
-            Box(l, key, f, 0, y0, zp - (ym - Plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0) + hl * (th + 0.01f)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
+            Box(l, key, f, 0, y0, zp - (ym - plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0) + hl * (th + 0.01f)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
             for (int k = 0; k < bands; k++)
             {
                 float a = y0 + (y1 - y0) * k / bands - (k == 0 ? 0 : lap) + tr.Range(-0.02f, 0.01f), b = y0 + (y1 - y0) * (k + 1) / bands, yk = 0.5f * (a + b);
-                float tk = th * tr.Range(1.0f, 1.15f) * (k == 0 ? 1.2f : 1), zk = zp - (yk - Plate) / s + 0.5f * tk;
+                float tk = th * tr.Range(1.0f, 1.15f) * (k == 0 ? 1.2f : 1), zk = zp - (yk - plate) / s + 0.5f * tk;
                 float wk = rw - t * (yk - y0);
                 if (wk <= 0.02f) break;
                 if (t > 0)
