@@ -151,7 +151,7 @@ namespace Stabby.Game.Editor
             Shot(cam, dir, "trails-climb");
         }
 
-        const float StairEyeBackM = 9f, StairEyeUp = 2.2f;
+        const float StairEyeBackM = 9f, StairEyeUp = 2.2f, StairWallEyeM = 8f;
 
         static System.Collections.IEnumerator StairsTour(Camera cam, string dir)
         {
@@ -195,6 +195,31 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~stairs"] = $"stairs: {stairs.Length} segments, {m:F0} m, GV {WorldConfig.GeneratorVersion}; shot climbs {high.y - low.y:F1} m over {new Vector2(high.x - low.x, high.z - low.z).magnitude:F1} m at {low.x:F0},{low.z:F0}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}";
             Shot(cam, null, "warmup");
             Shot(cam, dir, "trails-stairs");
+            var segs = job.Result;
+            var lanes = System.Threading.Tasks.Task.Run(() => Enumerable.Range(0, segs.Length).Where(k => segs[k].Kind != RoadSegment.Stairs && segs[k].Steps != 0)
+                .Select(k => (k, walls: field.StairWallsOf(k))).OrderByDescending(r => r.walls.Sum(o => o.Size)).FirstOrDefault());
+            while (!lanes.IsCompleted) yield return null;
+            if (lanes.IsFaulted || lanes.Result.walls == null || lanes.Result.walls.Count == 0) { GameStatus.Lines["~stairs-town"] = GameStatus.Failure = "stairs: no walled town stair " + lanes.Exception; yield break; }
+            var walls = lanes.Result.walls;
+            var lane = segs[lanes.Result.k];
+            var centre = new Vector3(walls.Average(o => o.X), walls.Average(o => o.Y), walls.Average(o => o.Z));
+            var o0 = walls[walls.Count / 2];
+            ObjectField.Rotate(o0, 0, 0, 1, out float nx, out _, out float nz);
+            var face = new Vector3(nx, 0, nz).normalized;
+            var along = new Vector3(lane.X1 - lane.X0, 0, lane.Z1 - lane.Z0).normalized;
+            look = centre - Vector3.up * 0.5f * o0.Size;
+            eye = look + face * StairWallEyeM + along * 0.4f * StairWallEyeM;
+            eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), look.y) + StairEyeUp;
+            for (int i = 1; i < 16; i++)
+            {
+                var p = Vector3.Lerp(eye, look, i / 16f);
+                float clear = ground.HeightAt(p.x, p.z) + 0.8f - p.y;
+                if (clear > 0) eye.y += clear * 16f / (16 - i);
+            }
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
+            for (var w = Settle(180); w.MoveNext();) yield return null;
+            GameStatus.Lines["~stairs-town"] = $"stairs town: lane {lanes.Result.k}, {walls.Count} wall pieces, at {centre.x:F0},{centre.z:F0}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}";
+            Shot(cam, dir, "town-stairs");
         }
 
         static Vector3 Chain(RoadSegment[] trails, Vector3 head, Ground ground, float stopM, out Vector3 stop)
