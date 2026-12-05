@@ -23,7 +23,7 @@ Shader "Stabby/VertexLit"
             #include "TerrainStitch.hlsl"
             #include "LocalLights.hlsl"
 
-            float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
+            float4 _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
             float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
             float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff, _StabbyTerrainOff;
             TEXTURE2D(_StabbyStrata);
@@ -332,7 +332,7 @@ Shader "Stabby/VertexLit"
                 l.shadowAttenuation = FarShade(float3(xv.x, h, xv.y), l.shadowAttenuation);
                 l.color *= l.shadowAttenuation;
                 float3 v = normalize(_WorldSpaceCameraPos - float3(xv.x, h, xv.y));
-                float3 ambient = lerp(_StabbyGround.rgb, _StabbySky.rgb, saturate(n.y * 0.5 + 0.5 + wrap));
+                float3 ambient = HemiAmbient(_StabbyGround.rgb, saturate(n.y * 0.5 + 0.5 + wrap));
                 float sky = saturate(i.sky.x);
                 float3 c = (LookColor(m.albedo, 1) * (sky * (l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + ambient) + LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap)) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
                 [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
