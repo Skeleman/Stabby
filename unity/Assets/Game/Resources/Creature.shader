@@ -13,6 +13,7 @@ Shader "Stabby/Creature"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Viewer/Shaders/Common.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
         float4 _Fade;
@@ -82,13 +83,6 @@ Shader "Stabby/Creature"
         #define CREATURE_VARY(n) UNITY_VERTEX_INPUT_INSTANCE_ID
         #endif
 
-        float Bayer(float2 p)
-        {
-            uint2 q = (uint2)p & 3u;
-            static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-            return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
-        }
-
         float Dither(float f, float2 p)
         {
             float d = Bayer(p);
@@ -124,8 +118,6 @@ Shader "Stabby/Creature"
             SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
-
-            float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 
             #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
             #include "Assets/Viewer/Shaders/Contact.hlsl"

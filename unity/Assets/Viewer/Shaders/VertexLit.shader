@@ -35,7 +35,7 @@ Shader "Stabby/VertexLit"
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
 
-            float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+            #include "Assets/Viewer/Shaders/Common.hlsl"
 
             #include "TerrainMaterials.hlsl"
             #include "Look.hlsl"
@@ -144,7 +144,7 @@ Shader "Stabby/VertexLit"
                 {
                     float4 ra = _StabbyRockA, rb = _StabbyRockB;
                     ra.y = OrgF(0);
-                    float3 q = float3(i.xz.x, h, i.xz.y), lw = float3(0.2126, 0.7152, 0.0722);
+                    float3 q = float3(i.xz.x, h, i.xz.y), lw = Luma;
                     float3 dx = ddx(q), dy = ddy(q);
                     float la = length(dx), lb = length(dy);
                     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
@@ -320,7 +320,7 @@ Shader "Stabby/VertexLit"
                     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                     float dr = distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / _StabbyGrassFar.x;
                     float far = smoothstep(0.7, 1, dr);
-                    float3 bt = lerp(dot(m.albedo, float3(0.2126, 0.7152, 0.0722)).xxx, m.albedo, 0.74) * float3(1.0, 0.96, 0.86);
+                    float3 bt = lerp(dot(m.albedo, Luma).xxx, m.albedo, 0.74) * float3(1.0, 0.96, 0.86);
                     m.albedo = lerp(m.albedo, bt, tmGrass * smoothstep(0.4, 1, dr));
                     float gust = WindGust(xa, StabbyTime);
                     m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
