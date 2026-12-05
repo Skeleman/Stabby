@@ -94,7 +94,7 @@ namespace Stabby.World
                 if (!seen[0] && (o.X < cx * span || o.X >= (cx + 1) * span || o.Z < cz * span || o.Z >= (cz + 1) * span)) Fail(0, " lies outside its chunk");
                 int gx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), gz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f)), i = gz * n + gx;
                 float ground = ObjectField.GroundAt(detail, cm, o.X, o.Z), cenoteFoot = 0f;
-                if (!ObjectField.IsCave(def) && !ObjectPart.OverWater(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork)
+                if (!ObjectField.IsCave(def) && !ObjectPart.OverWater(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork && def.Parts[0].Shape != ObjectPart.RoadStair)
                 {
                     if (!seen[1] && w.Sea[i]) Fail(1, " stands in the sea");
                     int lake = w.Water.LakeId[i], site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
@@ -374,7 +374,7 @@ namespace Stabby.World
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
-                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef()) continue;
+                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef()) continue;
                     if (field.OnRoad(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on a road"); return; }
                 }
             foreach (var s in field.Discoveries())
@@ -458,7 +458,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneStepFault(field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? LaneStepFault(field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -571,7 +571,7 @@ namespace Stabby.World
                     for (int cx = x0; cx <= x1; cx++)
                         foreach (var o in decoded.Get(cx, cz))
                         {
-                            if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef()) continue;
+                            if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef()) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                             if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
@@ -692,6 +692,51 @@ namespace Stabby.World
             for (int s = -1; s <= 1; s += 2)
                 if (p.LaneGap(p.X + s * p.Ux * p.LaneM, p.Z + s * p.Uz * p.LaneM, out _, out _) > 0.01f) return "has a road end off its lanes";
             return null;
+        }
+
+        public const float LanePlotMarginM = 0.5f;
+
+        public static string LaneCrossFault(TownPlan p)
+        {
+            var l = p.Lanes;
+            for (int a = 0; a + 3 < l.Length; a += 4)
+            {
+                for (int b = a + 4; b + 3 < l.Length; b += 4)
+                {
+                    if (Shares(l, a, b)) continue;
+                    if (ObjectField.LegsCross(l[a], l[a + 1], l[a + 2], l[a + 3], l[b], l[b + 1], l[b + 2], l[b + 3], out float x, out float z))
+                        return $"has lanes crossing at {x:F0},{z:F0}";
+                }
+                foreach (var plot in p.Plots)
+                    if (ThroughPlot(plot, l[a], l[a + 1], l[a + 2], l[a + 3], out float x, out float z))
+                        return $"has a lane through the plot at {x:F0},{z:F0}";
+            }
+            return null;
+        }
+
+        static bool Shares(float[] l, int a, int b)
+        {
+            for (int i = 0; i < 4; i += 2)
+                for (int j = 0; j < 4; j += 2)
+                    if (l[a + i] == l[b + j] && l[a + i + 1] == l[b + j + 1]) return true;
+            return false;
+        }
+
+        static bool ThroughPlot(FeatureEdit e, float ax, float az, float bx, float bz, out float x, out float z)
+        {
+            x = z = 0;
+            float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+            float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f, mx = 0.5f * (e.Ax + e.Bx), mz = 0.5f * (e.Az + e.Bz);
+            float half = 0.5f * len - LanePlotMarginM, wide = e.W - LanePlotMarginM;
+            if (half <= 0 || wide <= 0) return false;
+            float dx = bx - ax, dz = bz - az, leg = (float)Math.Sqrt(dx * dx + dz * dz);
+            int n = Math.Max(1, (int)(leg / (0.5f * LanePlotMarginM)));
+            for (int i = 0; i <= n; i++)
+            {
+                float px = ax + dx * i / n - mx, pz = az + dz * i / n - mz;
+                if (Math.Abs(px * ux + pz * uz) < half && Math.Abs(pz * ux - px * uz) < wide) { x = px + mx; z = pz + mz; return true; }
+            }
+            return false;
         }
 
         static string LaneStepFault(ObjectField field, TownPlan p)

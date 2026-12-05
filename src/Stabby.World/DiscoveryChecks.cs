@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -183,9 +184,16 @@ namespace Stabby.World
 
         static void CheckDiscoveries(GeneratedWorld w, ObjectField field, List<string> e)
         {
-            CheckBogs(w, field, e);
-            CheckOases(w, field, e);
-            CheckQuicksand(w, field, e);
+            var parts = new[] { new List<string>(), new List<string>(), new List<string>() };
+            Parallel.Invoke(
+                () => CheckBogs(w, field, parts[0]),
+                () => CheckOases(w, field, parts[1]),
+                () => CheckQuicksand(w, field, parts[2]),
+                () => field.CavePools(),
+                () => field.CenotePools(),
+                () => field.VolcanoPools(),
+                () => field.OasisLiquidPools());
+            foreach (var part in parts) e.AddRange(part);
             CheckPools(field, e);
             var found = field.Discoveries();
             var hot = field.Hotspots;

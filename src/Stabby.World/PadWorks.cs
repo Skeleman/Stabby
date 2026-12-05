@@ -21,14 +21,14 @@ namespace Stabby.World
 
         void EmitPadWorks(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
         {
-            var bin = PadWorkBins()[chunk];
-            if (bin == null) return;
-            foreach (var m in bin)
-            {
-                var o = m;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
-                list.Add(o);
-            }
+            foreach (var bin in new[] { PadWorkBins()[chunk], StairWalls(chunk) })
+                if (bin != null)
+                    foreach (var m in bin)
+                    {
+                        var o = m;
+                        o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                        list.Add(o);
+                    }
         }
 
         ObjectInstance[][] PadWorkBins()

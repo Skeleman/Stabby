@@ -51,6 +51,8 @@ src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
 src/Stabby.World/TownLandmark.cs objects,sites
 src/Stabby.World/PadWorks.cs objects,sites,roads
+src/Stabby.World/StairWorks.cs objects,sites,roads
+src/Stabby.World/StairKit.cs objects,sites,roads
 src/Stabby.World/PadWorkKit.cs objects
 src/Stabby.World/TownWorks.cs objects,sites,roads
 src/Stabby.World/Roads.cs objects,sites,roads
