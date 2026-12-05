@@ -71,7 +71,8 @@ namespace Stabby.World
         public const int TownLandmarkRadii = 4, TownLandmarkInnerRadii = 2, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
-        public const float TownMineM = 2000f;
+        public const float TownMineM = 2000f, TownWindM = 0.15f;
+        public const int TownWindLegs = 4, TownWindWidths = 4;
         public const int TownMineQ = 1;
         public const float TownRiverM = 250f, TownCoastM = 600f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
 
@@ -407,6 +408,57 @@ namespace Stabby.World
                 s.InsertRange(g, new[] { ax, az, mx, mz, mx, mz, mx + px * reach, mz + pz * reach, mx, mz, cx, cz });
             }
             return s.ToArray();
+        }
+
+        float[] Wind(float[] lanes, float bx, float bz)
+        {
+            List<float> s = null;
+            for (int k = 0; k + 3 < lanes.Length; k += 4)
+            {
+                var path = WindLane(lanes[k], lanes[k + 1], lanes[k + 2], lanes[k + 3], bx, bz);
+                if (path == null) { s?.AddRange(new[] { lanes[k], lanes[k + 1], lanes[k + 2], lanes[k + 3] }); continue; }
+                if (s == null) { s = new List<float>(); for (int i = 0; i < k; i++) s.Add(lanes[i]); }
+                for (int i = 0; i + 3 < path.Length; i += 2) { s.Add(path[i]); s.Add(path[i + 1]); s.Add(path[i + 2]); s.Add(path[i + 3]); }
+            }
+            return s == null ? lanes : s.ToArray();
+        }
+
+        float[] WindLane(float ax, float az, float cx, float cz, float bx, float bz)
+        {
+            float dx = cx - ax, dz = cz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len < 2 * LaneStepM) return null;
+            float best = LaneSteepM(ax, az, cx, cz), bestLen = len;
+            if (best <= 0) return null;
+            float nx = -dz / len, nz = dx / len, far2 = Math.Max((ax - bx) * (ax - bx) + (az - bz) * (az - bz), (cx - bx) * (cx - bx) + (cz - bz) * (cz - bz));
+            float[] pick = null;
+            for (int legs = 2; legs <= TownWindLegs; legs++)
+                for (int wi = 1; wi <= TownWindWidths; wi++)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var pts = new float[2 * (legs + 1)];
+                        pts[0] = ax; pts[1] = az; pts[2 * legs] = cx; pts[2 * legs + 1] = cz;
+                        bool inside = true;
+                        for (int i = 1; i < legs && inside; i++)
+                        {
+                            float off = (i % 2 == 1 ? side : -side) * wi * TownWindM * len, f = (float)i / legs;
+                            float qx = ax + dx * f + nx * off, qz = az + dz * f + nz * off;
+                            inside = (qx - bx) * (qx - bx) + (qz - bz) * (qz - bz) <= far2;
+                            pts[2 * i] = qx; pts[2 * i + 1] = qz;
+                        }
+                        if (!inside) continue;
+                        float steep = 0, walk = 0;
+                        for (int i = 0; i < legs && steep <= best; i++)
+                        {
+                            steep += LaneSteepM(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3]);
+                            float lx = pts[2 * i + 2] - pts[2 * i], lz = pts[2 * i + 3] - pts[2 * i + 1];
+                            walk += (float)Math.Sqrt(lx * lx + lz * lz);
+                        }
+                        if (steep < best - 0.01f || (pick != null && Math.Abs(steep - best) <= 0.01f && walk < bestLen))
+                        {
+                            best = steep; bestLen = walk; pick = pts;
+                        }
+                    }
+            return pick;
         }
 
         bool TryWall(TownPlan plan, int d, float x, float z, float size, float dx, float dz)
@@ -803,7 +855,7 @@ namespace Stabby.World
             Orient(bx, bz, 2 * core, ref ux, ref uz);
             bool walled = townWall[ti] >= 0 && t.GateM > 0;
             var plan = new TownPlan { Town = ti, Landmark = landmark, Layout = layout, Tier = t.Tier, X = bx, Z = bz, Ux = ux, Uz = uz, Radius = radius, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM, SquareM = t.SquareM, GateM = walled ? t.GateM : 0, WallM = walled ? core + t.WallGapM : 0 };
-            plan.Lanes = SideLanes(TownLanes(layout, t, bx, bz, ux, uz, laneRng), t, bx, bz, laneRng);
+            plan.Lanes = Wind(SideLanes(TownLanes(layout, t, bx, bz, ux, uz, laneRng), t, bx, bz, laneRng), bx, bz);
             float px = -uz, pz = ux;
             SiteLandmark(plan, t, bx, bz);
             foreach (var s in t.Sites)

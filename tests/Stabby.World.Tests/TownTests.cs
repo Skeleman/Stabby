@@ -178,4 +178,26 @@ public class TownTests
         }
         Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on the default seed");
     }
+
+    [Fact]
+    public void HillsideLanesWindAcrossTheSlope()
+    {
+        var (w, _, edits, field) = TestWorlds.Get(6);
+        var errors = new List<string>();
+        WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
+        Assert.True(errors.Count == 0, string.Join("; ", errors));
+        float worst = 0, len = 0, steep = 0;
+        foreach (var p in field.TownPlans())
+        {
+            var l = p.Lanes; float tl = 0, ts = 0;
+            for (int k = 0; k + 3 < l.Length; k += 4)
+            {
+                ts += field.LaneSteepM(l[k], l[k + 1], l[k + 2], l[k + 3]);
+                tl += MathF.Sqrt((l[k + 2] - l[k]) * (l[k + 2] - l[k]) + (l[k + 3] - l[k + 1]) * (l[k + 3] - l[k + 1]));
+            }
+            if (ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
+        }
+        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 6 should keep a stepped hillside lane");
+        Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
+    }
 }
