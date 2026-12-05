@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -33,15 +34,26 @@ namespace Stabby.World
             if (w.Sketch != null)
             {
                 int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water")), lava = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("lava"));
+                var found = new List<(VolcanoSketch v, FeatureEdit e)>();
                 foreach (var v in w.Sketch.Volcanoes)
                     foreach (var e in edits)
                     {
                         if (!Volcanoes.IsCrater(v, e)) continue;
-                        float bottom = e.Ay - e.H - e.R, top = e.Ay + e.H + e.R;
-                        var p = Pool(VolcanoPool, v.Active ? lava : water, v.X, v.Z, Volcanoes.CarveRadius(v) + Volcanoes.RingPadM, Math.Min(v.RimLow - Volcanoes.TopPadM, bottom + v.Fill * (top - Volcanoes.TopPadM - bottom)), bottom - PoolPadM, top + PoolPadM);
-                        if (!p.Leaks && p.WetCount > 0 && p.Level - p.Floor >= PoolMinDepthM) { list.Add(p); owners.Add(v); }
+                        found.Add((v, e));
                         break;
                     }
+                var built = new LiquidPool[found.Count];
+                Parallel.For(0, found.Count, k =>
+                {
+                    var (v, e) = found[k];
+                    float bottom = e.Ay - e.H - e.R, top = e.Ay + e.H + e.R;
+                    built[k] = Pool(VolcanoPool, v.Active ? lava : water, v.X, v.Z, Volcanoes.CarveRadius(v) + Volcanoes.RingPadM, Math.Min(v.RimLow - Volcanoes.TopPadM, bottom + v.Fill * (top - Volcanoes.TopPadM - bottom)), bottom - PoolPadM, top + PoolPadM);
+                });
+                for (int k = 0; k < found.Count; k++)
+                {
+                    var p = built[k];
+                    if (!p.Leaks && p.WetCount > 0 && p.Level - p.Floor >= PoolMinDepthM) { list.Add(p); owners.Add(found[k].v); }
+                }
             }
             volcanoOwners = owners.ToArray();
             volcanoPools = list.ToArray();
