@@ -935,8 +935,9 @@ namespace Stabby.World
         static void CheckRiverShape(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             float cm = w.Config.CellMeters;
-            var starts = new List<int>();
-            var pieces = NearField.Pieces(w, starts);
+            var starts = d.PieceStarts;
+            var pieces = new List<RiverPiece>(d.Arrays.Pieces);
+            var box = Boxes(pieces);
             int bends = 0, cut = 0, steep = 0, stepped = 0, falls = 0, plunged = 0;
             for (int p = 2; p + 2 < pieces.Count; p++)
             {
@@ -955,7 +956,7 @@ namespace Stabby.World
                 float ix = q.Ax + nx * 0.7f * hw, iz = q.Az + nz * 0.7f * hw, ox = q.Ax - nx * 0.7f * hw, oz = q.Az - nz * 0.7f * hw;
                 float bank = hw + CutBankAt * NearField.Bank(hw);
                 float jx = q.Ax + nx * bank, jz = q.Az + nz * bank, kx = q.Ax - nx * bank, kz = q.Az - nz * bank;
-                if (Foreign(pieces, p, jx, jz) || Foreign(pieces, p, kx, kz)) continue;
+                if (Foreign(pieces, box, p, jx, jz) || Foreign(pieces, box, p, kx, kz)) continue;
                 bends++;
                 if (d.Sample(ix, iz) - d.Sample(ox, oz) >= BarLead * depth && d.Sample(kx, kz) > d.Sample(jx, jz)) cut++;
             }
@@ -985,7 +986,7 @@ namespace Stabby.World
                 if (at > 0 && pieces[at - 1].Fr > 0) { falls++; plunged++; continue; }
                 var below = pieces[at + 1];
                 float drop = NearField.PoolDrop(pieces[at].Sa - pieces[at].Sb, pieces[at].Db), sb = below.Sb;
-                if (Foreign(pieces, at + 1, below.Bx, below.Bz)) continue;
+                if (Foreign(pieces, box, at + 1, below.Bx, below.Bz)) continue;
                 falls++;
                 if (d.Sample(below.Bx, below.Bz) <= sb - below.Db - PlungeFrac * drop) plunged++;
             }
@@ -995,10 +996,26 @@ namespace Stabby.World
                 e.Add($"river falls lack plunge pools: {plunged} of {falls}");
         }
 
-        static bool Foreign(List<RiverPiece> pieces, int self, float x, float z)
+        static float[] Boxes(List<RiverPiece> pieces)
+        {
+            var box = new float[pieces.Count * 4];
+            for (int r = 0; r < pieces.Count; r++)
+            {
+                var q = pieces[r];
+                float m = NearField.Reach(Math.Max(q.Wa, q.Wb), 0) + (q.Fs > 0 && q.Fr > 0 ? Math.Abs(q.Fb) * (float)Math.Sqrt(q.Ux * q.Ux + q.Uz * q.Uz) : 0) + 1f;
+                box[r * 4] = Math.Min(q.Ax, q.Bx) - m;
+                box[r * 4 + 1] = Math.Max(q.Ax, q.Bx) + m;
+                box[r * 4 + 2] = Math.Min(q.Az, q.Bz) - m;
+                box[r * 4 + 3] = Math.Max(q.Az, q.Bz) + m;
+            }
+            return box;
+        }
+
+        static bool Foreign(List<RiverPiece> pieces, float[] box, int self, float x, float z)
         {
             for (int r = 0; r < pieces.Count; r++)
             {
+                if (x < box[r * 4] || x > box[r * 4 + 1] || z < box[r * 4 + 2] || z > box[r * 4 + 3]) continue;
                 if (Math.Abs(r - self) <= 6 && Joined(pieces, Math.Min(r, self), Math.Max(r, self))) continue;
                 var q = pieces[r];
                 NearField.Project(q, x, z, out float d, out float t);
@@ -1008,10 +1025,11 @@ namespace Stabby.World
             return false;
         }
 
-        static bool Spans(List<int> starts, int a, int b)
+        static bool Spans(int[] starts, int a, int b)
         {
-            foreach (int s in starts) if (s >= a && s <= b) return true;
-            return false;
+            int i = Array.BinarySearch(starts, a);
+            if (i < 0) i = ~i;
+            return i < starts.Length && starts[i] <= b;
         }
 
         static bool Joined(List<RiverPiece> pieces, int a, int b)
