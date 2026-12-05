@@ -66,7 +66,7 @@ namespace Stabby.Game
             }
             if (!swelling) return part;
             fine = Detail.ScreenSize(amp, math.distance(eye, math.clamp(eye, lo, hi)), ppm) > finePx;
-            return fine ? WaterGeometry.Lakes(world, cell.x, cell.y, LakeCells, true, WaterGeometry.LakeSwellSplit) : part;
+            return fine ? WaterGeometry.Lakes(world, cell.x, cell.y, LakeCells, true, WaterQuery.LakeSwellSplit) : part;
         }
 
         void SwellSetup(StaticPack sp)
@@ -148,7 +148,7 @@ namespace Stabby.Game
             swelling = Task.Run(() => Pack(sp =>
             {
                 var parts = new MeshParts[n];
-                for (int k = 0; k < n; k++) parts[k] = WaterGeometry.Lakes(world, cells[k].x, cells[k].y, LakeCells, true, fines[k] ? WaterGeometry.LakeSwellSplit : 1);
+                for (int k = 0; k < n; k++) parts[k] = WaterGeometry.Lakes(world, cells[k].x, cells[k].y, LakeCells, true, fines[k] ? WaterQuery.LakeSwellSplit : 1);
                 WaterGeometry.ShareLakeConstants(parts);
                 for (int k = 0; k < n; k++)
                 {

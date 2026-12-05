@@ -124,3 +124,5 @@ test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebui
 test WorldTests.AuthoredEditsAreHonoured 15 generates a world with authored edits and checks they survive
 test WorldTests.DrySeedsRaiseMesasAndButtes 25 places several dry seeds and checks their mesas and buttes
 test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk
+test WaterQueryTests.SamplesEachLiquidKindOnDefault 6 builds cave brooks, river lines and pools on the cached default world and samples each liquid kind
+test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
