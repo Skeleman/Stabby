@@ -165,14 +165,13 @@ namespace Stabby.Game
     [BurstCompile(FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.Standard)]
     public struct ContactSplatJob : IJob
     {
-        public const int Res = ContactFieldSystem.Res;
 
         [ReadOnly] public NativeHashMap<int, ContactChunk> Chunks;
         [ReadOnly] public NativeHashSet<ulong> Gone;
         public NativeArray<byte> Data;
         public NativeReference<int> Columns;
         public ContactWindow Window;
-        public int Across;
+        public int Across, Res;
 
         public void Execute()
         {

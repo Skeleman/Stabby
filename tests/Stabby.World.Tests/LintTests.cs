@@ -56,6 +56,17 @@ public class LintTests
     [InlineData("if (a.x > 0) { a = a * float3(0.5, 0.47, 0.43); } return a;")]
     public void IgnoresKitColoursAndWeights(string body) => Assert.Empty(Colours(body));
 
+    [Theory]
+    [InlineData("unity/Assets/Game/Objects/ContactField.cs", "var a = new ContactSplatJob { Res = 1 };", 0)]
+    [InlineData("unity/Assets/Game/Objects/ContactField.cs", "var a = new ContactSplatJob { Res = 1 }; var b = new ContactSplatJob { Res = 2 };", 1)]
+    [InlineData("unity/Assets/Game/Grass/GrassViewSystem.cs", "var a = new ContactSplatJob { Res = 1 };", 1)]
+    [InlineData("unity/Assets/Viewer/Shaders/Contact.hlsl", "return SAMPLE_TEXTURE2D_LOD(_StabbyContactFine, sampler_StabbyContact, uv, 0);", 0)]
+    [InlineData("unity/Assets/Viewer/Shaders/VertexLit.shader", "float k = SAMPLE_TEXTURE2D_LOD(_StabbyContactFine, sampler_StabbyContact, uv, 0).r;", 1)]
+    [InlineData("unity/Assets/Game/Resources/GrassScatter.compute", "float k = _StabbyContact.SampleLevel(s, uv, 0).r;", 1)]
+    [InlineData("unity/Assets/Game/Resources/GrassScatter.compute", "float2 k = ContactAt(xz) * _StabbyContactUV.w;", 0)]
+    public void ContactLayersShareOneStampAndOneRead(string file, string text, int problems) =>
+        Assert.Equal(problems, Linter.ContactProblems(new[] { (file, text) }).Count);
+
     [Fact]
     public void MissingKitFunctionIsAProblem() => Assert.Single(Linter.ColourProblems(Linter.KitShader, "float3 Other() { return 0; }"));
 

@@ -78,7 +78,9 @@ namespace Stabby.Game.Editor
             try
             {
                 var field = Sys<ObjectColumnsSystem>(null).Field;
-                Live(contact, Sys<ObjectColumnsSystem>(GameSettings.ViewClient).Field);
+                var liveField = Sys<ObjectColumnsSystem>(GameSettings.ViewClient).Field;
+                Live(contact, liveField, "contact", contact.Window, contact.Data, contact.Columns);
+                Live(contact, liveField, "fine contact", contact.FineWindow, contact.FineData, contact.FineColumns);
                 Splats(field, p);
                 Deltas(field, p);
             }
@@ -86,14 +88,13 @@ namespace Stabby.Game.Editor
             Finish(failed ? 1 : 0);
         }
 
-        static void Live(ContactFieldSystem contact, ObjectField field)
+        static void Live(ContactFieldSystem contact, ObjectField field, string what, ContactWindow w, NativeArray<byte> data, int columns)
         {
-            var w = contact.Window;
             var reference = new byte[Res * Res * 4];
             int count = Make(field, new HashSet<ulong>(), reference, w.X0 + 0.5f * Res * w.TexelM, w.Z0 + 0.5f * Res * w.TexelM, w.TexelM, out var again);
-            Check(again.X0 == w.X0 && again.Z0 == w.Z0, $"live window rebuilt at ({again.X0}, {again.Z0}) vs ({w.X0}, {w.Z0})");
-            int diff = Differ(reference, contact.Data);
-            Check(diff == 0 && count == contact.Columns, $"live {GameSettings.ViewClient} contact field: {diff} bytes differ, columns {contact.Columns} vs reference {count}, {contact.Tables} chunk tables");
+            Check(again.X0 == w.X0 && again.Z0 == w.Z0, $"live {what} window rebuilt at ({again.X0}, {again.Z0}) vs ({w.X0}, {w.Z0})");
+            int diff = Differ(reference, data);
+            Check(diff == 0 && count == columns, $"live {GameSettings.ViewClient} {what} field at {w.TexelM} m: {diff} bytes differ, columns {columns} vs reference {count}, {contact.Tables} chunk tables");
         }
 
         static void Splats(ObjectField field, float3 p)
@@ -101,7 +102,7 @@ namespace Stabby.Game.Editor
             var data = new NativeArray<byte>(Res * Res * 4, Allocator.Persistent);
             var columns = new NativeReference<int>(Allocator.Persistent);
             var reference = new byte[Res * Res * 4];
-            var cases = new (float dx, float dz, float texel, int goneEvery)[] { (0, 0, 0.5f, 0), (0, 0, 0.5f, 5), (37.3f, -61.9f, 0.25f, 0), (-140.6f, 88.1f, 1f, 3), (12.7f, 5.2f, 0.37f, 7) };
+            var cases = new (float dx, float dz, float texel, int goneEvery)[] { (0, 0, 0.5f, 0), (0, 0, 0.5f, 5), (37.3f, -61.9f, 0.25f, 0), (-140.6f, 88.1f, 1f, 3), (12.7f, 5.2f, 0.37f, 7), (3.1f, -2.4f, TerrainViewDef.ContactFineTexel(0.5f), 0), (-9.6f, 14.3f, TerrainViewDef.ContactFineTexel(0.5f), 4) };
             int warm = 0;
             foreach (var (dx, dz, texel, goneEvery) in cases)
             {
@@ -126,7 +127,7 @@ namespace Stabby.Game.Editor
                         for (int kx = win.Ax; kx <= win.Bx; kx++)
                             foreach (var o in field.Chunk(kx, kz))
                                 if (k++ % goneEvery == 0) { gone.Add(o.Id); goneManaged.Add(o.Id); }
-                var job = new ContactSplatJob { Chunks = chunks, Gone = gone, Data = data, Columns = columns, Window = win, Across = n };
+                var job = new ContactSplatJob { Chunks = chunks, Gone = gone, Data = data, Columns = columns, Window = win, Across = n, Res = Res };
                 if (warm++ == 0) job.Run();
                 var splatTimes = new List<double>();
                 long splatAlloc = 0;

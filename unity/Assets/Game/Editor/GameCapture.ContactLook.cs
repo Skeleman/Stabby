@@ -77,6 +77,7 @@ namespace Stabby.Game.Editor
                 for (int i = ti - 4; i <= ti + 4; i++) row.Add(i < 0 || i >= ContactFieldSystem.Res || tj < 0 || tj >= ContactFieldSystem.Res ? "-" : data[4 * (tj * ContactFieldSystem.Res + i)].ToString());
                 var cols = new List<ObjectColumn>();
                 field.ContactsOf(rock, cols);
+                GameStatus.Lines["~contactlook band " + n] = string.Format(System.Globalization.CultureInfo.InvariantCulture, "contactlook {0}: ground band past the column edge along +x: coarse {1}, fine {2}; maps hold {3:F1} MB", n, Band(contact.Window, contact.Data, rock.X, rock.Z, cols.Count > 0 ? cols[0].R : 0), Band(contact.FineWindow, contact.FineData, rock.X, rock.Z, cols.Count > 0 ? cols[0].R : 0), contact.Bytes / 1048576.0);
                 GameStatus.Lines["~contactlook " + n] = string.Format(System.Globalization.CultureInfo.InvariantCulture, "contactlook {0}: {1} size {2:F2} at {3:F2},{4:F2}, {5:F1} m from geyser {6:F0},{7:F0}, column r {8}, eye {9:F2},{10:F2},{11:F2}, texel {12:F3} m, stamp bytes along x through the rock [{13}]", n, field.Library.Objects[rock.Def].Id, rock.Size, rock.X, rock.Z, best, vent.X, vent.Z, string.Join("/", cols.Select(c => c.R.ToString("F3", System.Globalization.CultureInfo.InvariantCulture))), eye.x, eye.y, eye.z, win.TexelM, string.Join(" ", row));
             }
             for (int n = 0; n < 2; n++)
@@ -88,6 +89,18 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, n == 0 ? "contact-camp-close" : "contact-camp-mid");
             }
+        }
+
+        static string Band(ContactWindow win, Unity.Collections.NativeArray<byte> data, float x, float z, float r)
+        {
+            const int Res = ContactFieldSystem.Res;
+            int tj = (int)((z - win.Z0) / win.TexelM), ti = (int)((x + r - win.X0) / win.TexelM);
+            if (tj < 0 || tj >= Res || ti < 0 || ti >= Res) return "outside";
+            int n = 0;
+            var bytes = new List<string>();
+            for (int i = ti; i < Res && data[4 * (tj * Res + i)] >= 13; i++, n++)
+                if (bytes.Count < 12) bytes.Add(data[4 * (tj * Res + i)].ToString());
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:F2} m at {1:F3} m texels [{2}]", n * win.TexelM, win.TexelM, string.Join(" ", bytes));
         }
     }
 }

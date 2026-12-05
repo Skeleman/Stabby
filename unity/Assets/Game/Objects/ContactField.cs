@@ -16,35 +16,92 @@ namespace Stabby.Game
         public const int Res = 1024;
         public const float RebuildShare = 0.15f;
 
+        sealed class Layer
+        {
+            public readonly string Name, Line;
+            public readonly int TextureId, UVId;
+            public NativeArray<byte> Data;
+            public NativeReference<int> Columns;
+            public ContactWindow Window, Next;
+            public Texture2D Texture;
+            public Vector2 Center = new Vector2(float.MaxValue, float.MaxValue);
+            public int Builds;
+            public bool Queued;
+
+            public Layer(string name, string line, string texture, string uv)
+            {
+                Name = name;
+                Line = line;
+                TextureId = Shader.PropertyToID(texture);
+                UVId = Shader.PropertyToID(uv);
+                Data = new NativeArray<byte>(Res * Res * 4, Allocator.Persistent);
+                Columns = new NativeReference<int>(Allocator.Persistent);
+            }
+
+            public float Span => Res * Window.TexelM;
+            public long Bytes => Data.Length + (Texture != null ? UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(Texture) : 0);
+
+            public void Queue(ContactWindow w, Vector2 at)
+            {
+                Next = w;
+                Center = at;
+                Queued = true;
+            }
+
+            public double Upload()
+            {
+                var sw = Stopwatch.StartNew();
+                if (Texture == null)
+                {
+                    Texture = new Texture2D(Res, Res, TextureFormat.RGBA32, false, true) { name = Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    Shader.SetGlobalTexture(TextureId, Texture);
+                }
+                Texture.LoadRawTextureData(Data);
+                Texture.Apply(false, false);
+                Shader.SetGlobalVector(UVId, new Vector4(1f / Span, -Window.X0 / Span, -Window.Z0 / Span, 1));
+                Queued = false;
+                Builds++;
+                return sw.Elapsed.TotalMilliseconds;
+            }
+
+            public void Dispose()
+            {
+                Data.Dispose();
+                Columns.Dispose();
+                Shader.SetGlobalVector(UVId, Vector4.zero);
+                if (Texture != null) UnityEngine.Object.Destroy(Texture);
+            }
+        }
+
         NativeHashMap<int, ContactChunk> chunks;
         NativeHashSet<ulong> gone;
-        NativeArray<byte> data;
-        NativeReference<int> columnCount;
+        Layer coarse, fine;
         Task<List<(int chunk, ContactChunk table)>> converting;
         JobSlot splat;
-        ContactWindow window, pending;
-        Texture2D texture;
         readonly List<int> missing = new List<int>(), evict = new List<int>();
         readonly Stopwatch clock = new Stopwatch();
-        Vector2 center = new Vector2(float.MaxValue, float.MaxValue);
         float radius;
-        int builds, removedSeen, across;
+        int removedSeen, across;
         long convertMs;
         readonly List<long> chunkMs = new List<long>();
         string firstLine;
 
-        public bool Built => builds > 0 && !splat.Busy && converting == null;
-        public ContactWindow Window => window;
-        public NativeArray<byte> Data => data;
-        public int Columns => columnCount.IsCreated ? columnCount.Value : 0;
+        public bool Built => coarse.Builds > 0 && fine.Builds > 0 && !splat.Busy && converting == null;
+        public ContactWindow Window => coarse.Window;
+        public NativeArray<byte> Data => coarse.Data;
+        public int Columns => coarse.Columns.Value;
+        public ContactWindow FineWindow => fine.Window;
+        public NativeArray<byte> FineData => fine.Data;
+        public int FineColumns => fine.Columns.Value;
+        public long Bytes => coarse.Bytes + fine.Bytes;
         public int Tables => chunks.IsCreated ? chunks.Count : 0;
 
         protected override void OnCreate()
         {
             chunks = new NativeHashMap<int, ContactChunk>(64, Allocator.Persistent);
             gone = new NativeHashSet<ulong>(64, Allocator.Persistent);
-            data = new NativeArray<byte>(Res * Res * 4, Allocator.Persistent);
-            columnCount = new NativeReference<int>(Allocator.Persistent);
+            coarse = new Layer("Contact", "ground contact", "_StabbyContact", "_StabbyContactUV");
+            fine = new Layer("ContactFine", "fine contact", "_StabbyContactFine", "_StabbyContactFineUV");
         }
 
         protected override void OnDestroy()
@@ -54,10 +111,8 @@ namespace Stabby.Game
             foreach (var kv in chunks) kv.Value.Dispose();
             chunks.Dispose();
             gone.Dispose();
-            data.Dispose();
-            columnCount.Dispose();
-            Shader.SetGlobalVector("_StabbyContactUV", Vector4.zero);
-            if (texture != null) UnityEngine.Object.Destroy(texture);
+            coarse.Dispose();
+            fine.Dispose();
         }
 
         protected override void OnUpdate()
@@ -78,7 +133,7 @@ namespace Stabby.Game
                 foreach (var (c, t) in converting.Result) chunks[c] = t;
                 converting = null;
                 convertMs = clock.ElapsedMilliseconds;
-                Schedule(pending);
+                Schedule();
                 return;
             }
             var cam = Camera.main;
@@ -90,14 +145,24 @@ namespace Stabby.Game
             var p = cam.transform.position;
             var at = new Vector2(p.x, p.z);
             float move = RebuildShare * radius;
-            bool moved = (at - center).sqrMagnitude >= move * move, rescaled = Mathf.Abs(r - radius) > RebuildShare * radius;
-            if (!moved && !rescaled && removedNow == removedSeen) return;
-            center = at;
+            bool moved = (at - coarse.Center).sqrMagnitude >= move * move, rescaled = Mathf.Abs(r - radius) > RebuildShare * radius;
+            if (!moved && !rescaled && removedNow == removedSeen)
+            {
+                float step = RebuildShare * 0.5f * fine.Span;
+                if (fine.Builds == 0 || (at - fine.Center).sqrMagnitude < step * step) return;
+                fine.Queue(ContactWindow.Around(field, Res, at.x, at.y, fine.Window.TexelM), at);
+                clock.Restart();
+                convertMs = 0;
+                Schedule();
+                return;
+            }
             radius = r;
             for (int k = removedSeen; k < removedNow; k++) gone.Add(tables.RemovedOrder[k]);
             removedSeen = removedNow;
             across = field.ChunksAcross;
             var next = ContactWindow.Around(field, Res, at.x, at.y, texel);
+            coarse.Queue(next, at);
+            fine.Queue(ContactWindow.Around(field, Res, at.x, at.y, TerrainViewDef.ContactFineTexel(texel)), at);
             evict.Clear();
             foreach (var kv in chunks)
                 if (!next.Holds(kv.Key, across)) evict.Add(kv.Key);
@@ -114,10 +179,9 @@ namespace Stabby.Game
             if (missing.Count == 0)
             {
                 convertMs = 0;
-                Schedule(next);
+                Schedule();
                 return;
             }
-            pending = next;
             converting = StartConvert(field, missing.ToArray(), across, chunkMs);
         }
 
@@ -144,28 +208,34 @@ namespace Stabby.Game
             return made;
         }
 
-        void Schedule(ContactWindow w)
+        public ContactSplatJob Job(ContactWindow w, NativeArray<byte> data, NativeReference<int> count) =>
+            new ContactSplatJob { Chunks = chunks, Gone = gone, Data = data, Columns = count, Window = w, Across = across, Res = Res };
+
+        JobHandle Stamp(Layer layer)
         {
-            window = w;
-            splat.Start(new ContactSplatJob { Chunks = chunks, Gone = gone, Data = data, Columns = columnCount, Window = w, Across = across }.Schedule());
+            if (!layer.Queued) return default;
+            layer.Window = layer.Next;
+            return Job(layer.Window, layer.Data, layer.Columns).Schedule();
         }
+
+        void Schedule() => splat.Start(JobHandle.CombineDependencies(Stamp(coarse), Stamp(fine)));
 
         void Upload()
         {
             long ms = clock.ElapsedMilliseconds;
-            var sw = Stopwatch.StartNew();
-            if (texture == null)
-            {
-                texture = new Texture2D(Res, Res, TextureFormat.RGBA32, false, true) { name = "Contact", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                Shader.SetGlobalTexture("_StabbyContact", texture);
-            }
-            texture.LoadRawTextureData(data);
-            texture.Apply(false, false);
-            float span = Res * window.TexelM;
-            Shader.SetGlobalVector("_StabbyContactUV", new Vector4(1f / span, -window.X0 / span, -window.Z0 / span, 1));
-            if (builds == 0) firstLine = $"{World.Name}: first contact build at {UnityEngine.Time.realtimeSinceStartup:F1} s: {ms} ms, {convertMs} ms converting, per chunk {string.Join("/", chunkMs)} ms";
+            if (coarse.Builds == 0) firstLine = $"{World.Name}: first contact build at {UnityEngine.Time.realtimeSinceStartup:F1} s: {ms} ms, {convertMs} ms converting, per chunk {string.Join("/", chunkMs)} ms";
             GameStatus.Lines[World.Name + "~contact0"] = firstLine;
-            GameStatus.Lines[World.Name + "~contact"] = $"{World.Name}: ground contact build {++builds}: {columnCount.Value} columns, {span:F0} m window at {window.TexelM:F2} m texels around {window.X0 + 0.5f * span:F0},{window.Z0 + 0.5f * span:F0} in {ms} ms ({chunks.Count} chunk tables, {convertMs} ms converting), upload {sw.Elapsed.TotalMilliseconds:F1} ms";
+            Report(coarse, "~contact", ms);
+            Report(fine, "~contactfine", ms);
+        }
+
+        void Report(Layer layer, string key, long ms)
+        {
+            if (!layer.Queued) return;
+            double upload = layer.Upload();
+            float span = layer.Span;
+            var w = layer.Window;
+            GameStatus.Lines[World.Name + key] = $"{World.Name}: {layer.Line} build {layer.Builds}: {layer.Columns.Value} columns, {span:F0} m window at {w.TexelM:F2} m texels around {w.X0 + 0.5f * span:F0},{w.Z0 + 0.5f * span:F0} in {ms} ms ({chunks.Count} chunk tables, {convertMs} ms converting), upload {upload:F1} ms, {layer.Bytes / 1048576.0:F1} MB";
         }
     }
 }

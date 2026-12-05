@@ -79,6 +79,7 @@ public static class Linter
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
         var kit = Path.Combine(repo, KitShader);
         if (File.Exists(kit)) problems.AddRange(ColourProblems(KitShader, File.ReadAllText(kit)));
+        problems.AddRange(ContactProblems(ContactFiles(repo).Select(f => (f, File.ReadAllText(Path.Combine(repo, f))))));
         foreach (var key in allow.Keys.Where(k => !used.Contains(k)))
             problems.Add($"{AllowFile}: '{key}' matches nothing; remove it");
         return problems;
@@ -414,6 +415,47 @@ public static class Linter
             }
             yield return $"{file}:{line}: {acc} calls native engine code, unsafe on worker threads; use a managed version or list {key} in {AllowFile} with a reason";
         }
+    }
+
+    public const string ContactShader = "Contact.hlsl", ContactSystem = "ContactField.cs";
+    static readonly Regex ContactMap = new(@"\b_StabbyContact(Fine)?\b"), ContactJob = new(@"\bnew\s+ContactSplatJob\b");
+
+    public static IEnumerable<string> ContactFiles(string repo)
+    {
+        var dir = Path.Combine(repo, UnityDir);
+        if (!Directory.Exists(dir)) return Enumerable.Empty<string>();
+        return Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".shader", StringComparison.Ordinal) || f.EndsWith(".hlsl", StringComparison.Ordinal) || f.EndsWith(".compute", StringComparison.Ordinal) || f.EndsWith(".cs", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(repo, f).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(f => !f.Contains("/Editor/", StringComparison.Ordinal))
+            .OrderBy(f => f, StringComparer.Ordinal);
+    }
+
+    public static List<string> ContactProblems(IEnumerable<(string File, string Text)> files)
+    {
+        var problems = new List<string>();
+        int jobs = 0;
+        foreach (var (file, text) in files)
+        {
+            string name = Path.GetFileName(file);
+            if (file.EndsWith(".cs", StringComparison.Ordinal))
+            {
+                foreach (Match m in ContactJob.Matches(text))
+                    if (name != ContactSystem || ++jobs > 1)
+                        problems.Add($"{file}:{LineOf(text, m.Index)}: second contact splat call site; every contact layer goes through the one job call in {ContactSystem}");
+            }
+            else if (name != ContactShader)
+                foreach (Match m in ContactMap.Matches(text))
+                    problems.Add($"{file}:{LineOf(text, m.Index)}: reads a contact map directly; call ContactAll, ContactAt or ContactGround in {ContactShader} so every layer blends the same way");
+        }
+        return problems;
+    }
+
+    static int LineOf(string text, int index)
+    {
+        int line = 1;
+        for (int i = 0; i < index; i++) if (text[i] == '\n') line++;
+        return line;
     }
 
     public static List<string> ColourProblems(string file, string text)

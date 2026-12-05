@@ -63,7 +63,7 @@ namespace Stabby.Game
 
         static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyCoat"), Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiome"), Shader.PropertyToID("_StabbyBiomeTint"), Shader.PropertyToID("_StabbyForest"), Shader.PropertyToID("_StabbyWaterLevel") };
         static readonly int[] VectorIds = { Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble") };
-        static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV");
+        static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV"), ContactFineId = Shader.PropertyToID("_StabbyContactFine"), ContactFineUVId = Shader.PropertyToID("_StabbyContactFineUV");
         static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar");
 
         public static bool Paused, Rescatter;
@@ -184,6 +184,9 @@ namespace Stabby.Game
             var contact = Shader.GetGlobalTexture(ContactId);
             cmd.SetComputeTextureParam(scatter, kernel, ContactId, contact != null ? contact : Texture2D.blackTexture);
             cmd.SetComputeVectorParam(scatter, ContactUVId, contact != null ? Shader.GetGlobalVector(ContactUVId) : Vector4.zero);
+            var contactFine = Shader.GetGlobalTexture(ContactFineId);
+            cmd.SetComputeTextureParam(scatter, kernel, ContactFineId, contactFine != null ? contactFine : Texture2D.blackTexture);
+            cmd.SetComputeVectorParam(scatter, ContactFineUVId, contactFine != null ? Shader.GetGlobalVector(ContactFineUVId) : Vector4.zero);
             CopyArray(CoatAId, coatA);
             CopyArray(CoatBId, coatB);
             cmd.SetComputeVectorArrayParam(scatter, CoatAId, coatA);

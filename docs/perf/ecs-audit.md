@@ -20,7 +20,7 @@ reasoned from code. GPU and frame timing belong to b/density-bench.
 | Placement (fine kinds) | Recomputed per sub-tile near the eye (`PlaceInto(..., fineLimit)`). Fine reach is the largest fine `spawnReach`. | src/Stabby.World/Objects.cs:248, 407-420 |
 | Collision columns | Native `UnsafeList<RegionColumns>` in an `ObjectColumns` singleton. A Burst `RegionBakeJob` builds one region per job. Converted `ObjectInstance` lists are cached per region and never dropped. | unity/Assets/Game/Objects/ObjectColumns.cs:23, 218, 262, 522, 593 |
 | Interaction reach rows | `NativeHashMap<int, UnsafeList<ReachRow>>`, built in a Task, never evicted | unity/Assets/Game/Objects/ObjectChunks.cs:357-388 |
-| Contact stamps | Native per-chunk `ContactChunk` tables kept inside a window. Chunks that leave the window are evicted. A Burst splat writes into one `Texture2D`. | unity/Assets/Game/Objects/ContactField.cs:101-121, 136-170 |
+| Contact stamps | Native per-chunk `ContactChunk` tables kept inside a window. Chunks that leave the window are evicted. One Burst splat (`ContactSplatJob`, one call site, texel size a parameter) writes two layers from the same tables: the coarse `_StabbyContact` window for distance and a fine `_StabbyContactFine` window around the camera at `TerrainViewDef.ContactFineStep` (8) finer texels. Each is a 1024 x 1024 RGBA32 `Texture2D` plus its native byte array. The fine layer is a second render resource: the coarse texel (0.5 m at default quality) is wider than the soft edge the stamp formula asks for, so near bands were as wide as a texel instead of the object's footprint; a finer texel under the same formula fixes that without a second formula or per-object rule. `ContactAll` in Contact.hlsl is the only reader and fades fine into coarse over the outer fifth of the fine window; terrain (`ContactGround`) and grass scatter (`ContactAt`) both go through it. The fine window restamps whole, off the main thread, when the camera has moved 15% of its radius, snapped to whole texels; the main thread only uploads. `tools/Stabby.Lint` (`ContactProblems`) rejects a second splat call site or a direct map read outside Contact.hlsl. | unity/Assets/Game/Objects/ContactField.cs:19-74, 118-186, 211-221 |
 | Grass | GPU only: compute scatter into structured buffers, then indirect draw. No entities. | unity/Assets/Game/Grass/GrassViewSystem.cs:119-136 |
 | Visible objects (static, animated, interactive, structure, foliage) | **One Entities Graphics entity per object part.** Made by `Instantiate` from 4 prefabs while streaming. | unity/Assets/Game/Objects/ObjectView.cs:693-701, 1039, 971 |
 | Object lights | One entity per emitter, created and destroyed one by one | unity/Assets/Game/Objects/ObjectView.cs:860-869, 805-808 |
@@ -103,7 +103,7 @@ Managed `SystemBase`, each with a reason in lint-allow.txt:
 | `Kill`/`Alive`: linear scan of a region's `Owners` for each delta | main | objects per region | ObjectColumns.cs:283-301 |
 | `ObjectInteract`: temp ECB created and played back every frame, even when empty | main | per frame (small) | ObjectInteract.cs:123, 146, 321, 352 |
 | `ReachTables.Ready`: `want.Contains` (O(n²)) plus `want.ToArray()` when chunks are missing | main | chunks asked for | ObjectChunks.cs:379-384 |
-| Contact window evict/missing loops; texture upload only when the window moves | main | window chunks | ContactField.cs:101-130 |
+| Contact window evict/missing loops; texture upload only when a layer's window moves (coarse and fine each on their own step) | main | window chunks | ContactField.cs:146-186, 223-239 |
 | Grass: one hash over the near mesh list, then GPU dispatch and indirect draw | main (thin) | near terrain meshes | GrassViewSystem.cs:164-172 |
 
 Only `LodJob` grows with object count every frame. The `LoadChunks` scans grow with world size even when nothing streams.
@@ -127,7 +127,7 @@ Streaming (moving):
   - `Collect` rents a pooled list (good). It allocates 5 Persistent NativeArrays per chunk collect (ObjectView.cs:743-765).
   - `LightsIn` allocates `List<LightEmitter>` (ObjectView.cs:798).
   - Columns `Convert` allocates through `field.SolidInto` (ObjectColumns.cs:616-631).
-  - The reach and contact builders allocate a `List<(int, ...)>` per batch (ObjectChunks.cs:387, ContactField.cs:140).
+  - The reach and contact builders allocate a `List<(int, ...)>` per batch (ObjectChunks.cs:387, ContactField.cs:204).
   - `ObjectField.ChunkWithFine` and `Chunk` return fresh arrays (Objects.cs:333-341). These are used by tooling and tests, not the view.
   - A full GC triggered by Task garbage still stops the main thread.
 - Creatures: `ECB.Instantiate`, `AddComponent` and `DestroyEntity` on retier (CreatureHost.cs:485, 670-678; CreatureBuildSystem.cs:312, 414, 433). These are bounded by the creature budget and do not scale with object density.

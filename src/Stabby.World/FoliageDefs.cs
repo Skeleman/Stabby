@@ -44,6 +44,10 @@ namespace Stabby.World
 
         public float Allowed(float pixelsPerMetre, float quality) => QuadPixels / (pixelsPerMetre * Math.Max(quality, 0.1f));
 
+        public const int ContactFineStep = 8;
+
+        public static float ContactFineTexel(float texelM) => texelM / ContactFineStep;
+
         public void ContactWindow(float pixelsPerMetre, float quality, int texels, out float radiusM, out float texelM)
         {
             float q = Math.Max(quality, 0.1f);
