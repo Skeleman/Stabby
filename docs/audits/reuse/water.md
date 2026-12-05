@@ -76,7 +76,7 @@ Visible symptom. None today, because `WaterSwell.Sample` has no runtime caller: 
 | Fall time `sqrt(2 y / 9.81)` | `Hydrology.FallThrow` (`src/Stabby.World/Hydrology.cs:382`) | `Water.shader:358`, `982`; literal 9.81 also at `445`, `526` | gravity typed in at least seven places across three files |
 | River slope encoding `SlopeRange = 0.1` | `WaterGeometry.cs:43` (encode, 837) | `Water.shader:~76` (decode) | hand mirror, no test |
 | Kind encoding in vertex alpha | `WaterGeometry.cs:60` (1, 0.5, 0) | thresholds `0.99`, `0.25`, `* 2` in `Water.shader` (`~556`, `Sheet`) | hand mirror, no test |
-| Swell screen-size gate | `TerrainViewDef.SwellGatePixels` (`unity/Assets/Viewer/FoliageDefs.cs:40`) | `SwellPxLo` (`Water.shader:~92`) | hand mirror, pinned by a test (`WaterSwellTests.cs:203`) |
+| Swell screen-size gate | `TerrainViewDef.SwellFadePixels` (content `terrain`), CPU fine switch must sit at or below it (validated) | `_StabbySwellPx` uploaded by `Terrain.Allowed`, with curtain and lip windows in `_StabbyCurtainPx` | one source in content (card 4) |
 | Flow direction and current | `Current` (`WaterGeometry.cs:408-409`), baked into vertex colour and tint | read only | one source, no duplication |
 | Shore foam and shore fade | none | `Sheet` only, from `_StabbyBed` and `_StabbySlope` | one source, GPU only |
 | Fall mist placement and size | `MistBuffers.Foot` (C# constants 40-58) | motion and density only (`FallMist.shader:22` constants) | split by role, not duplicated |

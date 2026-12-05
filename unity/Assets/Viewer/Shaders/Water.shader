@@ -11,6 +11,8 @@ Shader "Stabby/Water"
         #include "Assets/Viewer/Shaders/Clock.hlsl"
 
         float4 _StabbyShadowPx;
+        float4 _StabbyCurtainPx;
+        float4 _StabbySwellPx;
         float4 _StabbyShadowEye;
 
 
@@ -51,11 +53,10 @@ Shader "Stabby/Water"
             static const float FlowPeriod = 3;
             static const float ChannelWaves = 1.5, ChurnLo = 0.3, ChurnHi = 1.3;
             static const float MudFeather = 4, PoolFeather = 0.5, PoolShore = 1.2;
-            static const float CurtainPxLo = 6, CurtainPxHi = 24, LipPx = 1.5;
             static const float CurtainPath = 6, CurtainBend = 0.05, CurtainSpill = 1.5, CurtainFlutter = 0.07, CurtainRipple = 0.06, CurtainBulge = 0.05, CurtainSink = 0.5, CurtainFroth = 0.7, CurtainDrown = 0.3;
             static const float SwWayMip = 5, SwWayFloor = 0.002;
             static const float WakeTilt = 0.25, WakeCrest = 0.45;
-            static const float SeaSnap = 2, SwellPxLo = 0.75, SwellPxHi = 2.5, CrestShare = 0.06, CrestPxLo = 1, CrestPxHi = 3;
+            static const float SeaSnap = 2, CrestShare = 0.06, CrestPxLo = 1, CrestPxHi = 3;
             static const float2x2 Spin = float2x2(-0.737, -0.675, 0.675, -0.737);
             static const int ChopOctaves = 4;
             static const float ChopLacunarity = 1.93, ChopGain = 0.78, ChopPxLo = 2.5, ChopPxHi = 6, ChopWarp = 0.35, ChopStrength = 0.5, ChopBroad = 0.45, ChopFloorA2 = 0.0015, ChopLostBlur = 0.15;
@@ -372,7 +373,7 @@ Shader "Stabby/Water"
                 float3 froth = (l.color * lit * 0.85 + sky * 0.3 + lg.diffuse * 0.85) * lerp(float3(1, 1, 1), 0.6 + L1.rgb * 0.5, 0.25 * (1 - u)) * (0.88 + 0.12 * s2.x) * L9.rgb;
                 c = lerp(c, froth, white * (0.75 + 0.25 * u));
                 float lipW = 0.12 + 0.06 * Noise(float2(x * 0.7, 1.7)).x;
-                float lip = (1 - smoothstep(lipW * 0.5, lipW, y)) * saturate(ScreenPx(lipW, dist, abs(UNITY_MATRIX_P[1][1]) * 540) / LipPx);
+                float lip = (1 - smoothstep(lipW * 0.5, lipW, y)) * saturate(ScreenPx(lipW, dist, abs(UNITY_MATRIX_P[1][1]) * 540) / _StabbyCurtainPx.z);
                 c = lerp(c, skyR * 1.15 + l.color * 0.25, lip * 0.8 * fade);
                 float3 h3 = normalize(l.direction + v);
                 float glint = pow(saturate(dot(n, h3)), 400) * smoothstep(0.35, 0.75, s2.x + 0.5 * s3.x + 0.3 * warp.x);
@@ -483,7 +484,7 @@ Shader "Stabby/Water"
                 UNITY_BRANCH if (i.fall.w > 0.5)
                 {
                     float u = saturate(i.curt.y), h = i.curt.z, wd = 2 * i.chan.y;
-                    float move = smoothstep(CurtainPxLo, CurtainPxHi, ScreenPx(wd, length(_WorldSpaceCameraPos - wp), abs(UNITY_MATRIX_P[1][1]) * 540)) * saturate(i.curt.x);
+                    float move = smoothstep(_StabbyCurtainPx.x, _StabbyCurtainPx.y, ScreenPx(wd, length(_WorldSpaceCameraPos - wp), abs(UNITY_MATRIX_P[1][1]) * 540)) * saturate(i.curt.x);
                     UNITY_BRANCH if (move > 0)
                     {
                         float2 fd = normalize(i.color.rg * 2 - 1);
@@ -511,7 +512,7 @@ Shader "Stabby/Water"
                     float2 sl = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, fuv, 0).rg;
                     float sm = length(sl);
                     float amp = p.x * SwPeak + SwShoreAmp(p, d);
-                    float w = smoothstep(SwellPxLo, SwellPxHi, ScreenPx(amp, length(_WorldSpaceCameraPos - wp), abs(UNITY_MATRIX_P[1][1]) * 540));
+                    float w = smoothstep(_StabbySwellPx.x, _StabbySwellPx.y, ScreenPx(amp, length(_WorldSpaceCameraPos - wp), abs(UNITY_MATRIX_P[1][1]) * 540));
                     UNITY_BRANCH if (w > 0)
                     {
                         float2 gr;
