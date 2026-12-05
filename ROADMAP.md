@@ -12,13 +12,14 @@ Status words: done, now, next, later, idea. Finished rows move to ROADMAP-DONE.m
 
 A believable, massive procedural landscape that follows authored rules: stylised realism, long draw distances, and unique places to stumble upon, including very large NPC settlements and unique creatures built from reusable parts (reuse is what makes scale and speed affordable). Every card is judged against this.
 
-External audit 12-04 (shared by Zach, advice only). Already in place: one world in several representations (far shade and reach, tree impostors, screen-size LOD, instanced statics outside ECS, entities only for behaviour), own streams and generator versions per stage, property checks instead of screenshot tests, the structure kit and settlement tiers, sub-biome variants, the compact map idea. Not adopted: GPU placement (placement is baked, not a frame cost), a reordered pipeline or hierarchical terrain rewrite (no measured need; sub-biome variants already author biome identity).
+External audit 12-04 (shared by Zach, advice only). Already in place: one world in several representations (far shade and reach, tree impostors, screen-size LOD, instanced statics outside ECS, entities only for behaviour), own streams and generator versions per stage, property checks instead of screenshot tests, the structure kit and settlement tiers, sub-biome variants, the compact map idea. Second part of the audit: chunk states (known, generated, prepared, resident, visible, interactive) and owner boundaries match the residency work already merged; its target, twice the density without twice the cost, is the density bench's 1x/2x columns. Not adopted: GPU placement (placement is baked, not a frame cost), a reordered pipeline or hierarchical terrain rewrite (no measured need; sub-biome variants already author biome identity).
 
 | Gap taken from the audit | Status |
 |---|---|
 | Far settlements (b/far-settlements): what a city shows at 0.5, 1.5 and 3 km (buildings, walls, lights at night); measure first, then a cheap far form from the kit if they vanish | now |
 | World composition (b/composition-measure): engine-free measures per seed for what a walker sees: landmarks and settlements visible from roads and hilltops, forest openness (clearings, sightlines). Measure first; rules only where numbers are poor | now |
 | Building styles: unparked, see Focus | now |
+| Bench environments (b/bench-envs): the density bench covers the audit's four scenes (dense forest, settlement, canyon and river, mixed with a horizon view) at 1x/1.5x/2x, with unload hitches measured beside load hitches; add only the missing views and columns | now |
 | Biome reference patches: one authored sample scene per biome to compare generated output against | idea |
 | Creature variety: more species from the shared parts (deer, hare, boar today), per-individual variation | next |
 
