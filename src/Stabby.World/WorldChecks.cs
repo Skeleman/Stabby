@@ -189,12 +189,14 @@ namespace Stabby.World
                     e.Add($"lake {lake.Id} outflow has no river");
             }
 
-            CheckRiverMouths(w, e);
-            CheckLakeOutlets(w, e);
-            CheckLakeJoins(w, e);
-            CheckFalls(w, e);
-            CheckCoastSteps(w, e);
-            CheckRiverShape(w, e);
+            var d = new TerrainDetail(w) { Memoize = true };
+            var lines = NearField.Lines(w);
+            CheckRiverMouths(w, d, lines, e);
+            CheckLakeOutlets(w, d, lines, e);
+            CheckLakeJoins(w, d, e);
+            CheckFalls(w, d, e);
+            CheckCoastSteps(w, lines, e);
+            CheckRiverShape(w, d, e);
             CheckDeltas(w, e);
         }
 
@@ -444,9 +446,9 @@ namespace Stabby.World
         public const float FallPoolDepthM = 0.5f, FallEdgeM = 1f, FallEdgeShare = 0.5f, IsleTolerance = 0.05f, IsleProbe = 0.25f, IsleAboveM = 0.5f;
         public const int IsleRows = 4;
 
-        static void CheckCoastSteps(GeneratedWorld w, List<string> e)
+        static void CheckCoastSteps(GeneratedWorld w, List<RiverLine> lines, List<string> e)
         {
-            foreach (var l in NearField.Lines(w))
+            foreach (var l in lines)
                 for (int k = 0; k < l.X.Length; k++)
                     if (l.P[k] > 0 && Hydrology.NearSea(w.Config, w.Sea, l.X[k], l.Z[k]))
                     {
@@ -469,11 +471,10 @@ namespace Stabby.World
             return false;
         }
 
-        static void CheckFalls(GeneratedWorld w, List<string> e)
+        static void CheckFalls(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var d = new TerrainDetail(w);
             var hy = w.Water;
             bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false;
             foreach (var s in hy.Rivers)
@@ -676,12 +677,11 @@ namespace Stabby.World
                 }
         }
 
-        static void CheckRiverMouths(GeneratedWorld w, List<string> e)
+        static void CheckRiverMouths(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var d = new TerrainDetail(w);
-            foreach (var l in NearField.Lines(w))
+            foreach (var l in lines)
             {
                 int m = l.X.Length;
                 if (!w.Sea[NearField.CellOf(l.X[m - 1], l.Z[m - 1], cm, n)]) continue;
@@ -705,15 +705,13 @@ namespace Stabby.World
             }
         }
 
-        static void CheckLakeOutlets(GeneratedWorld w, List<string> e)
+        static void CheckLakeOutlets(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
         {
             var hy = w.Water;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var lines = NearField.Lines(w);
             var lineOf = new RiverLine[hy.Rivers.Count];
             for (int r = 0, l = 0; r < hy.Rivers.Count; r++) if (hy.Rivers[r].Cells.Count >= 2) lineOf[r] = lines[l++];
-            var d = new TerrainDetail(w);
             foreach (var lake in hy.Lakes)
             {
                 if (lake.Outlet < 0 || hy.DischargeM3s[lake.Outlet] < w.Config.RiverMinDischarge) continue;
@@ -785,12 +783,11 @@ namespace Stabby.World
             return false;
         }
 
-        public static void CheckLakeJoins(GeneratedWorld w, List<string> e)
+        public static void CheckLakeJoins(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             var hy = w.Water;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var d = new TerrainDetail(w);
             var open = new sbyte[n * n];
             var seen = new int[n * n];
             var queue = new List<int>();
@@ -886,10 +883,9 @@ namespace Stabby.World
         public const float SharpBend = 0.06f, BarLead = 0.15f, BendShare = 0.7f, SteepGradient = 0.04f, StepRatio = 2.5f, StepShare = 0.8f, PlungeFrac = 0.25f, CutBankAt = 0.3f;
         public const int MinBends = 6, MinSteep = 4, StepWindow = 16;
 
-        static void CheckRiverShape(GeneratedWorld w, List<string> e)
+        static void CheckRiverShape(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             float cm = w.Config.CellMeters;
-            var d = new TerrainDetail(w);
             var starts = new List<int>();
             var pieces = NearField.Pieces(w, starts);
             int bends = 0, cut = 0, steep = 0, stepped = 0, falls = 0, plunged = 0;
