@@ -593,7 +593,7 @@ namespace Stabby.World
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var pieces = NearField.Pieces(w);
+            var pieces = new List<RiverPiece>(d.Arrays.Pieces);
             var pools = pieces.FindAll(q => q.Fr > 0);
             var spots = new List<(float, float)>();
             for (int y = 1; y < n - 1; y += SeamStride)
@@ -644,22 +644,27 @@ namespace Stabby.World
                 return null;
             }
 
-            for (int p = 0; p < pieces.Count; p++)
+            var crowd = CrowdBounds(pieces);
+            var banks = new string[pieces.Count];
+            Parallel.For(0, pieces.Count, p => banks[p] = BankFault(p));
+            foreach (var fault in banks) if (fault != null) { e.Add(fault); return; }
+            string BankFault(int p)
             {
                 var q = pieces[p];
                 float mx = 0.5f * (q.Ax + q.Bx), mz = 0.5f * (q.Az + q.Bz), ex = q.Bx - q.Ax, ez = q.Bz - q.Az, l = (float)Math.Sqrt(ex * ex + ez * ez);
-                if (l < 1e-3f || w.Sea[NearField.CellOf(q.Ax, q.Az, cm, n)] || w.Sea[NearField.CellOf(q.Bx, q.Bz, cm, n)]) continue;
+                if (l < 1e-3f || w.Sea[NearField.CellOf(q.Ax, q.Az, cm, n)] || w.Sea[NearField.CellOf(q.Bx, q.Bz, cm, n)]) return null;
                 float s = 0.5f * (q.Sa + q.Sb), hw = 0.5f * (q.Wa + q.Wb), depth = 0.5f * (q.Da + q.Db), reach = hw + NearField.Bank(hw);
-                if (!Crowded(pieces, p, mx, mz, -1, float.MinValue) && depth > 0.2f && s > Erosion.MinLandHeight + depth && d.Sample(mx, mz) > s - 0.1f * depth)
-                { e.Add($"river bed at {mx:F0},{mz:F0} sits above its water {s:F1}"); return; }
+                if (!Crowded(pieces, crowd, p, mx, mz, -1, float.MinValue) && depth > 0.2f && s > Erosion.MinLandHeight + depth && d.Sample(mx, mz) > s - 0.1f * depth)
+                    return $"river bed at {mx:F0},{mz:F0} sits above its water {s:F1}";
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float bx = mx + side * ez / l * reach, bz = mz - side * ex / l * reach;
                     int bc = NearField.CellOf(bx, bz, cm, n);
-                    if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.LakeId[bc] >= 0 || Crowded(pieces, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
+                    if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.LakeId[bc] >= 0 || Crowded(pieces, crowd, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
                     float h = d.Sample(bx, bz), held = Math.Min(s, Math.Min(q.Sa, q.Sb) + NearField.Rise(hw));
-                    if (h < held - BankTolerance && !UnderLake(w, bx, bz, h) && !Ridge(d, mx, mz, bx, bz, hw, reach, held)) { e.Add($"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}"); return; }
+                    if (h < held - BankTolerance && !UnderLake(w, bx, bz, h) && !Ridge(d, mx, mz, bx, bz, hw, reach, held)) return $"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}";
                 }
+                return null;
             }
 
             CheckFallPools(w, pieces, lines, e);
@@ -869,17 +874,57 @@ namespace Stabby.World
             return Math.Abs(c - b) - 1.5f * Math.Max(Math.Abs(b - a), Math.Abs(f - c));
         }
 
-        static bool Crowded(List<RiverPiece> pieces, int self, float x, float z, float own, float stage)
+        const int CrowdBlock = 16;
+
+        static float[] CrowdBounds(List<RiverPiece> pieces)
         {
-            for (int r = 0; r < pieces.Count; r++)
+            int n = pieces.Count, blocks = (n + CrowdBlock - 1) / CrowdBlock;
+            var b = new float[6 * (n + blocks)];
+            for (int r = 0; r < n; r++)
             {
-                if (r == self) continue;
                 var q = pieces[r];
-                NearField.Project(q, x, z, out float d, out float t);
-                float hw = q.Wa + (q.Wb - q.Wa) * t, s = q.Sa + (q.Sb - q.Sa) * t;
-                float wb = hw + NearField.Bank(hw);
-                if (d < hw || d < wb - 0.5f && (own < 0 || d < own - 0.5f || s < stage + BankTolerance)) return true;
-                if (Math.Abs(r - self) > 2 && s < stage && d < wb + stage - s) return true;
+                float hw = Math.Max(q.Wa, q.Wb), wb = hw + NearField.Bank(hw), slack = Math.Abs(q.Fb) * (float)Math.Sqrt(q.Ux * q.Ux + q.Uz * q.Uz) + 1;
+                b[6 * r] = Math.Min(q.Ax, q.Bx); b[6 * r + 1] = Math.Max(q.Ax, q.Bx);
+                b[6 * r + 2] = Math.Min(q.Az, q.Bz); b[6 * r + 3] = Math.Max(q.Az, q.Bz);
+                b[6 * r + 4] = Math.Max(hw, wb) + slack; b[6 * r + 5] = wb + slack - Math.Min(q.Sa, q.Sb);
+            }
+            for (int k = 0; k < blocks; k++)
+            {
+                int o = 6 * (n + k);
+                b[o] = b[o + 2] = float.MaxValue;
+                b[o + 1] = b[o + 3] = b[o + 4] = b[o + 5] = float.MinValue;
+                for (int r = k * CrowdBlock; r < Math.Min(n, (k + 1) * CrowdBlock); r++)
+                {
+                    b[o] = Math.Min(b[o], b[6 * r]); b[o + 1] = Math.Max(b[o + 1], b[6 * r + 1]);
+                    b[o + 2] = Math.Min(b[o + 2], b[6 * r + 2]); b[o + 3] = Math.Max(b[o + 3], b[6 * r + 3]);
+                    b[o + 4] = Math.Max(b[o + 4], b[6 * r + 4]); b[o + 5] = Math.Max(b[o + 5], b[6 * r + 5]);
+                }
+            }
+            return b;
+        }
+
+        static bool Outside(float[] b, int o, float x, float z, float stage)
+        {
+            float bx = Math.Max(0, Math.Max(b[o] - x, x - b[o + 1])), bz = Math.Max(0, Math.Max(b[o + 2] - z, z - b[o + 3])), far = Math.Max(b[o + 4], b[o + 5] + stage);
+            return bx > far || bz > far || bx * bx + bz * bz > far * far;
+        }
+
+        static bool Crowded(List<RiverPiece> pieces, float[] bounds, int self, float x, float z, float own, float stage)
+        {
+            int n = pieces.Count;
+            for (int k = 0; k * CrowdBlock < n; k++)
+            {
+                if (Outside(bounds, 6 * (n + k), x, z, stage)) continue;
+                for (int r = k * CrowdBlock; r < Math.Min(n, (k + 1) * CrowdBlock); r++)
+                {
+                    if (r == self || Outside(bounds, 6 * r, x, z, stage)) continue;
+                    var q = pieces[r];
+                    NearField.Project(q, x, z, out float d, out float t);
+                    float hw = q.Wa + (q.Wb - q.Wa) * t, s = q.Sa + (q.Sb - q.Sa) * t;
+                    float wb = hw + NearField.Bank(hw);
+                    if (d < hw || d < wb - 0.5f && (own < 0 || d < own - 0.5f || s < stage + BankTolerance)) return true;
+                    if (Math.Abs(r - self) > 2 && s < stage && d < wb + stage - s) return true;
+                }
             }
             return false;
         }
@@ -1027,8 +1072,8 @@ namespace Stabby.World
             for (int i = 1; i < w.Height.Length; i++) if (w.Height[i] > w.Height[top]) top = i;
             spots.Add((top % n * cm, top / n * cm));
             if (placed.Length > 0) spots.Add((placed[0].Ax, placed[0].Az));
-            var pieces = NearField.Pieces(w);
-            if (pieces.Count > 0) spots.Add((pieces[pieces.Count / 2].Ax, pieces[pieces.Count / 2].Az));
+            var pieces = detail.Arrays.Pieces;
+            if (pieces.Length > 0) spots.Add((pieces[pieces.Length / 2].Ax, pieces[pieces.Length / 2].Az));
             int brook = Array.FindIndex(placed, CaveBrooks.Channel);
             if (brook >= 0)
             {
@@ -1055,7 +1100,7 @@ namespace Stabby.World
                     var f = new NetsBuffers();
                     var list = new EditArray { Items = meshed.ToArray() };
                     var mc = meshed.Count > 0 ? ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7) : default;
-                    if (meshed.Count > 0) SurfaceNets.Edited(mc, list, c, ref f);
+                    if (meshed.Count > 0) SurfaceNets.EditedRows(mc, list, c, ref f, 2);
                     else SurfaceNets.Heightfield(cols, c, ref f);
                     if (meshed.Count > 0 && !StitchTargetsMatch(mc, list, c, f))
                         return $"node {x0:F0},{z0:F0} at level {level} has border vertices a finer neighbour cannot stitch to";
@@ -1105,7 +1150,7 @@ namespace Stabby.World
                 var near = MeshedAt(grid, 2 * s, x0 - m * s, z0 - m * s, x1 + m * s, z1 + m * s, ids);
                 var c = new NetsChunk { X0 = nx * m, Z0 = nz * m, Cells = m, StepM = s };
                 var f = new NetsBuffers();
-                SurfaceNets.Edited(cols, list, c, ref f);
+                SurfaceNets.EditedRows(cols, list, c, ref f, 2);
                 var used = new bool[f.Verts.Count / 6];
                 foreach (int t in f.Tris) used[t] = true;
                 for (int k = 0; k < w; k++)
