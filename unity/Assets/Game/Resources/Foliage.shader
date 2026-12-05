@@ -192,7 +192,7 @@ Shader "Stabby/Foliage"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            float4 _StabbySky, _StabbyGround, _StabbySand, _StabbyFieldUV, _StabbyIce;
+            float4 _StabbySand, _StabbyFieldUV, _StabbyIce;
             TEXTURE2D(_StabbyBiome);
             SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
@@ -337,7 +337,7 @@ Shader "Stabby/Foliage"
                 ao *= groundAo;
                 float ndl = dot(n, l.direction);
                 float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), imp ? trans : leaf ? 1 : 0);
-                float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(_StabbyGround.rgb, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;
+                float3 ambient = HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5) * sky;
                 float vl = saturate(dot(-v, l.direction));
                 float back = vl * vl * vl * 0.8 + saturate(-ndl) * 0.35;
                 float self = imp ? lerp(0.45, 1, ao * ao) : 1;

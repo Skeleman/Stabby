@@ -48,7 +48,7 @@ Shader "Stabby/Object"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-            float4 _StabbySky, _StabbyGround, _StabbyFieldUV, _StabbySand, _StabbyIce;
+            float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
             float4 _StabbyKit[53], _StabbyKitSrgb[53];
             float _StabbyClock;
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
@@ -860,7 +860,7 @@ Shader "Stabby/Object"
                     bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above));
                 }
                 [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
-                float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(bounce, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;
+                float3 ambient = HemiAmbient(bounce, n.y * 0.5 + 0.5) * sky;
                 float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * ao + emberGlow;
                 return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.pof.w), i.positionWS, sky), 1);
             }

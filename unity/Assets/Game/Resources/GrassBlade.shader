@@ -27,7 +27,6 @@ Shader "Stabby/GrassBlade"
             StructuredBuffer<Blade> _Blades;
             uint _GrassMax, _GrassBase, _GrassTris;
             float4 _GrassLook;
-            float4 _StabbySky, _StabbyGround;
 
             struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 look : TEXCOORD2; float4 tint : TEXCOORD3; };
 
@@ -82,7 +81,7 @@ Shader "Stabby/GrassBlade"
                 float sky = CaveSky(i.positionWS);
                 l.color *= l.shadowAttenuation * sky;
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
-                float3 ambient = lerp(_StabbyGround.rgb, _StabbySky.rgb, n.y * 0.5 + 0.5) * sky;
+                float3 ambient = HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5) * sky;
                 float back = _GrassLook.z * saturate(dot(-l.direction, v)) * i.look.x * i.look.z;
                 float occ = 1 - i.color.a * (1 - smoothstep(0, 0.5, i.look.x));
                 float3 c = (LookColor(lerp(i.color.rgb, i.tint.rgb * (1 + 0.08 * l.shadowAttenuation), saturate(i.tint.a * lerp(0.3, 1.2, l.shadowAttenuation))), 1) * (l.color * (saturate(dot(n, l.direction)) + back) + ambient + LocalLights(i.positionWS, n, i.positionCS)) * occ + LookSheen(n, v, l.direction, l.color, LookRough())) * i.look.y;

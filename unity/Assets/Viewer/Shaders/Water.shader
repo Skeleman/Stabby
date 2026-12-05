@@ -40,7 +40,7 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
             #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
-            float4 _StabbySky, _StabbyFieldUV;
+            float4 _StabbyFieldUV;
             float4 _StabbyTintSlot;
             TEXTURE2D(_StabbySlope);
             SAMPLER(sampler_StabbySlope);
