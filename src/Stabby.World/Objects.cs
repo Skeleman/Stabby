@@ -195,7 +195,7 @@ namespace Stabby.World
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib)
         {
             this.w = w; this.detail = detail; this.lib = lib;
-            solid = edits ?? Array.Empty<FeatureEdit>();
+            solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
             across = WorldChunks.Across(n);
@@ -327,6 +327,7 @@ namespace Stabby.World
 
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
+        public TerrainDetail GroundDetail => detail;
 
         public int ChunksAcross => across;
         public ObjectLibrary Library => lib;
