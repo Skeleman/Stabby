@@ -514,9 +514,9 @@ namespace Stabby.Game.Editor
                 var offsets = new float[n];
                 for (int i = 1; i < n; i++)
                     offsets[i] = offsets[i - 1] + 0.75f * (BodyLength(lib, lineup[i - 1]) + BodyLength(lib, lineup[i])) + 0.8f;
-                float span = n > 0 ? offsets[n - 1] : 0, back = math.max(10f, span * 0.85f + 2f);
-                var lineEye = new Vector3(mid.x - fwd.x * back, 0, mid.y - fwd.z * back);
-                lineEye.y = math.max(GroundHeight(lineEye.x, lineEye.z), GroundHeight(mid.x, mid.y)) + 2.2f * back / 10f;
+                float span = n > 0 ? offsets[n - 1] : 0, lineBack = math.max(10f, span * 0.85f + 2f);
+                var lineEye = new Vector3(mid.x - fwd.x * lineBack, 0, mid.y - fwd.z * lineBack);
+                lineEye.y = math.max(GroundHeight(lineEye.x, lineEye.z), GroundHeight(mid.x, mid.y)) + 2.2f * lineBack / 10f;
                 for (int i = 0; i < n; i++)
                 {
                     int body = lib.Bodies.FindIndex(b => b.Id == lineup[i]);
