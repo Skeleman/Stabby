@@ -362,7 +362,7 @@ namespace Stabby.Game.Editor
 
         static void Stamp(byte[] data, float x0, float z0, float texelM, float x, float z, float r, int channel)
         {
-            float soft = (float)Math.Max(Math.Min(Math.Max((double)0.16f + 0.25 * r, (double)0.16f), (double)0.6f), (double)texelM);
+            float soft = (float)Math.Max(Math.Min(Math.Max((double)0.16f + 0.25 * r, (double)0.16f), (double)0.27f), (double)texelM);
             float outer = (float)((double)r + 0.5 * texelM + soft);
             int ia = Math.Max(0, (int)((x - outer - x0) / texelM)), ib = Math.Min(Res - 1, (int)((x + outer - x0) / texelM) + 1);
             int ja = Math.Max(0, (int)((z - outer - z0) / texelM)), jb = Math.Min(Res - 1, (int)((z + outer - z0) / texelM) + 1);

@@ -57,15 +57,17 @@ float3 BounceGround(float3 g, float2 xz, float h)
 
 float4 ContactAll(float2 xz)
 {
-    [branch] if (_StabbyContactUV.w <= 0) return 0;
-    float2 uv = xz * _StabbyContactUV.x + _StabbyContactUV.yz;
-    float edge = saturate(min(min(uv.x, uv.y), min(1 - uv.x, 1 - uv.y)) * 10);
-    float4 k = SAMPLE_TEXTURE2D_LOD(_StabbyContact, sampler_StabbyContact, uv, 0) * edge;
-    [branch] if (_StabbyContactFineUV.w <= 0) return k;
-    float2 fv = xz * _StabbyContactFineUV.x + _StabbyContactFineUV.yz;
-    float fine = saturate(min(min(fv.x, fv.y), min(1 - fv.x, 1 - fv.y)) * 5);
-    [branch] if (fine <= 0) return k;
-    return lerp(k, SAMPLE_TEXTURE2D_LOD(_StabbyContactFine, sampler_StabbyContact, fv, 0), fine);
+    float4 k = 0;
+    [branch] if (_StabbyContactUV.w > 0)
+    {
+        float2 uv = xz * _StabbyContactUV.x + _StabbyContactUV.yz;
+        float edge = saturate(min(min(uv.x, uv.y), min(1 - uv.x, 1 - uv.y)) * 10);
+        k = SAMPLE_TEXTURE2D_LOD(_StabbyContact, sampler_StabbyContact, uv, 0) * edge;
+        float2 fv = xz * _StabbyContactFineUV.x + _StabbyContactFineUV.yz;
+        float fine = _StabbyContactFineUV.w > 0 ? saturate(min(min(fv.x, fv.y), min(1 - fv.x, 1 - fv.y)) * 5) : 0;
+        [branch] if (fine > 0) k = lerp(k, SAMPLE_TEXTURE2D_LOD(_StabbyContactFine, sampler_StabbyContact, fv, 0), fine);
+    }
+    return k;
 }
 
 float2 ContactAt(float2 xz)

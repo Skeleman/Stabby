@@ -89,6 +89,38 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, n == 0 ? "contact-camp-close" : "contact-camp-mid");
             }
+            ObjectColumn wide = default;
+            string wideId = null;
+            var wideCols = new List<ObjectColumn>();
+            int vx = (int)(vent.X / field.ChunkMeters), vz = (int)(vent.Z / field.ChunkMeters);
+            for (int z = Mathf.Max(0, vz - 2); z <= Mathf.Min(across - 1, vz + 2); z++)
+                for (int x = Mathf.Max(0, vx - 2); x <= Mathf.Min(across - 1, vx + 2); x++)
+                    foreach (var o in field.Chunk(x, z))
+                    {
+                        wideCols.Clear();
+                        field.ContactsOf(o, wideCols);
+                        foreach (var c in wideCols)
+                            if (c.R > wide.R) { wide = c; wideId = field.Library.Objects[o.Def].Id; }
+                    }
+            if (wideId == null) { GameStatus.Lines["~contactlook large"] = "contactlook: no contact column near the geyser"; yield break; }
+            var wideFoot = new Vector3(wide.X, ground.HeightAt(wide.X, wide.Z), wide.Z);
+            var wideEye = wideFoot + (sun + side * 0.6f).normalized * (wide.R * 1.6f + 3f);
+            wideEye.y = ground.HeightAt(wideEye.x, wideEye.z) + 1.4f;
+            var edgeFoot = wideFoot + (wideEye - wideFoot).normalized * wide.R;
+            edgeFoot.y = ground.HeightAt(edgeFoot.x, edgeFoot.z);
+            cam.transform.SetPositionAndRotation(wideEye, Quaternion.LookRotation(edgeFoot + Vector3.up * 0.2f - wideEye));
+            for (var w = Settle(200); w.MoveNext();) yield return null;
+            for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || !contact.Built); k++) yield return null;
+            for (var w = Settle(30); w.MoveNext();) yield return null;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "contact-large");
+            GameStatus.Lines["~contactlook large"] = string.Format(System.Globalization.CultureInfo.InvariantCulture, "contactlook large: {0} column r {1:F2} at {2:F1},{3:F1}, ground band past the column edge along +x: coarse {4}, fine {5}", wideId, wide.R, wide.X, wide.Z, Band(contact.Window, contact.Data, wide.X, wide.Z, wide.R), Band(contact.FineWindow, contact.FineData, wide.X, wide.Z, wide.R));
+            var fineUV = Shader.GetGlobalVector("_StabbyContactFineUV");
+            Shader.SetGlobalVector("_StabbyContactFineUV", Vector4.zero);
+            for (var w = Settle(30); w.MoveNext();) yield return null;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "contact-large-coarse");
+            Shader.SetGlobalVector("_StabbyContactFineUV", fineUV);
         }
 
         static string Band(ContactWindow win, Unity.Collections.NativeArray<byte> data, float x, float z, float r)

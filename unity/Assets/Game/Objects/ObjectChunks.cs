@@ -200,7 +200,7 @@ namespace Stabby.Game
         void Stamp(float x, float z, float r, int channel)
         {
             double x0 = Window.X0, z0 = Window.Z0, texelM = Window.TexelM, xd = x, zd = z, rd = r;
-            float soft = (float)math.max(math.clamp((double)0.16f + 0.25 * rd, (double)0.16f, (double)0.6f), (double)texelM);
+            float soft = (float)math.max(math.clamp((double)0.16f + 0.25 * rd, (double)0.16f, (double)0.27f), (double)texelM);
             float outer = (float)(rd + 0.5 * texelM + soft);
             int ia = math.max(0, (int)((xd - outer - x0) / texelM)), ib = math.min(Res - 1, (int)((xd + outer - x0) / texelM) + 1);
             int ja = math.max(0, (int)((zd - outer - z0) / texelM)), jb = math.min(Res - 1, (int)((zd + outer - z0) / texelM) + 1);
