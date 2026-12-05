@@ -1,3 +1,4 @@
+using System.Linq;
 using Stabby.World;
 using Xunit.Abstractions;
 
@@ -41,6 +42,71 @@ public class StairTests(ITestOutputHelper output)
         }
         output.WriteLine($"seed {seed}: {runs} stepped runs");
         Assert.True(runs > 0);
+    }
+
+    [Theory]
+    [InlineData(6UL)]
+    [InlineData(12UL)]
+    public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat(ulong seed)
+    {
+        var (w, detail, _, field) = TestWorlds.Get(seed);
+        float cm = w.Config.CellMeters, margin = 0.15f, tol = 0.05f;
+        var segs = field.Roads();
+        int checkedTreads = 0, pieces = 0;
+        for (int k = 0; k < segs.Length; k++)
+        {
+            var s = segs[k];
+            if (!ObjectField.IsStepped(s)) continue;
+            var run = field.StairOf(s);
+            if (run.Tops == null) continue;
+            var walls = field.StairWallsOf(k);
+            float g = run.Going, px = -run.Uz, pz = run.Ux, probe = s.HalfWidth + ObjectField.PadWallProbeM;
+            float mx = run.Ax + run.Ux * 0.5f * run.Length, mz = run.Az + run.Uz * 0.5f * run.Length, reach = 0.5f * run.Length + 6f;
+            var near = segs.Where((o, j) => j != k && Dist(mx, mz, o) < reach + o.HalfWidth).ToArray();
+            foreach (var o in walls)
+            {
+                pieces++;
+                for (int e = -1; e <= 1; e++)
+                {
+                    ObjectField.Rotate(o, e * 0.75f * o.Size, -o.Size, 0, out float bx, out float by, out float bz);
+                    float x = o.X + bx, z = o.Z + bz, ground = ObjectField.GroundAt(detail, cm, x, z);
+                    Assert.True(o.Y + by <= ground + tol, $"seed {seed} seg {k}: wall bottom {o.Y + by:F2} above ground {ground:F2} at {x:F1},{z:F1}");
+                }
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float ox = side * px, oz = side * pz;
+                var spans = walls.Where(o => (o.X - run.Ax) * ox + (o.Z - run.Az) * oz > 0).Select(o =>
+                {
+                    ObjectField.Rotate(o, 1, 0, 0, out float ax, out _, out float az);
+                    float c = (o.X - run.Ax) * run.Ux + (o.Z - run.Az) * run.Uz, h = 0.75f * o.Size * MathF.Sqrt(ax * ax + az * az);
+                    return (c - h, c + h);
+                }).ToArray();
+                for (int i = 0; i < run.Tops.Length; i++)
+                {
+                    float t = (i + 0.5f) * g, x = run.Ax + run.Ux * t + ox * probe, z = run.Az + run.Uz * t + oz * probe;
+                    float bank = ObjectField.GroundAt(detail, cm, x, z);
+                    if (Math.Abs(bank - run.Tops[i]) <= FeatureEdit.PadSteepM + margin) continue;
+                    if (near.Any(o => Dist(x, z, o) < o.HalfWidth + 1f)) continue;
+                    checkedTreads++;
+                    foreach (float f in new[] { 0.1f, 0.5f, 0.9f })
+                    {
+                        float at = (i + f) * g;
+                        Assert.True(spans.Any(p => p.Item1 - tol <= at && at <= p.Item2 + tol), $"seed {seed} seg {k} side {side}: no wall at tread {i} ({at:F2} m), depth {bank - run.Tops[i]:F2}");
+                    }
+                }
+            }
+        }
+        output.WriteLine($"seed {seed}: {pieces} wall pieces, {checkedTreads} deep treads covered");
+        Assert.True(checkedTreads > 0);
+    }
+
+    static float Dist(float x, float z, in RoadSegment s)
+    {
+        float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, l2 = dx * dx + dz * dz;
+        float f = l2 > 0 ? Math.Clamp(((x - s.X0) * dx + (z - s.Z0) * dz) / l2, 0f, 1f) : 0f;
+        float ex = s.X0 + dx * f - x, ez = s.Z0 + dz * f - z;
+        return MathF.Sqrt(ex * ex + ez * ez);
     }
 
     [Fact]
