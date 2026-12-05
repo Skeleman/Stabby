@@ -176,18 +176,18 @@
     {
       "id": "stride-leg", "role": "leg",
       "segments": [
-        { "length": 0.42, "radius": [0.09, 0.05], "belly": 0.4, "rump": 0.5, "idle": [-4, 0, 0], "reach": [-30, 0, 0], "push": [18, 0, 0], "lift": [-30, 0, 0], "runReach": [-50, 0, 0], "runPush": [30, 0, 0], "runLift": [-45, 0, 0] },
-        { "length": 0.4, "radius": [0.048, 0.03], "idle": [6, 0, 0], "reach": [6, 0, 0], "push": [4, 0, 0], "lift": [55, 0, 0], "runReach": [10, 0, 0], "runPush": [6, 0, 0], "runLift": [85, 0, 0] },
-        { "length": 0.16, "radius": [0.034, 0.028], "tone": "dark", "idle": [-88, 0, 0], "reach": [-75, 0, 0], "push": [-100, 0, 0], "lift": [-60, 0, 0], "runReach": [-70, 0, 0], "runPush": [-110, 0, 0], "runLift": [-50, 0, 0] }
+        { "length": 0.42, "radius": [0.09, 0.05], "belly": 0.4, "rump": 0.5, "idle": [-4, 0, 0], "reach": [-28, 0, 0], "push": [18, 0, 0], "lift": [-34, 0, 0], "runReach": [-50, 0, 0], "runPush": [30, 0, 0], "runLift": [-45, 0, 0] },
+        { "length": 0.4, "radius": [0.048, 0.03], "idle": [8, 0, 0], "reach": [14, 0, 0], "push": [18, 0, 0], "lift": [70, 0, 0], "runReach": [16, 0, 0], "runPush": [24, 0, 0], "runLift": [85, 0, 0] },
+        { "length": 0.16, "radius": [0.034, 0.028], "tone": "dark", "idle": [-90, 0, 0], "reach": [-74, 0, 0], "push": [-112, 0, 0], "lift": [-25, 0, 0], "runReach": [-70, 0, 0], "runPush": [-110, 0, 0], "runLift": [-50, 0, 0] }
       ]
     },
     {
       "id": "wader-leg", "role": "leg",
       "segments": [
-        { "length": 0.3, "radius": [0.1, 0.05], "belly": 0.5, "rump": 0.6, "idle": [-30, 0, 0], "reach": [-52, 0, 0], "push": [-8, 0, 0], "lift": [-50, 0, 0], "runReach": [-62, 0, 0], "runPush": [4, 0, 0], "runLift": [-62, 0, 0] },
-        { "length": 0.55, "radius": [0.04, 0.026], "idle": [62, 0, 0], "reach": [62, 0, 0], "push": [58, 0, 0], "lift": [20, 0, 0], "runReach": [56, 0, 0], "runPush": [60, 0, 0], "runLift": [10, 0, 0] },
-        { "length": 0.45, "radius": [0.024, 0.02], "idle": [-34, 0, 0], "reach": [-30, 0, 0], "push": [-38, 0, 0], "lift": [-10, 0, 0], "runReach": [-26, 0, 0], "runPush": [-42, 0, 0], "runLift": [0, 0, 0] },
-        { "length": 0.14, "radius": [0.026, 0.012], "flatten": 0.45, "tone": "dark", "idle": [-88, 0, 0], "reach": [-80, 0, 0], "push": [-96, 0, 0], "lift": [-40, 0, 0], "runReach": [-80, 0, 0], "runPush": [-100, 0, 0], "runLift": [-30, 0, 0] }
+        { "length": 0.3, "radius": [0.1, 0.05], "belly": 0.5, "rump": 0.6, "idle": [-30, 0, 0], "reach": [-38, 0, 0], "push": [-18, 0, 0], "lift": [-12, 0, 0], "runReach": [-46, 0, 0], "runPush": [-8, 0, 0], "runLift": [-16, 0, 0] },
+        { "length": 0.55, "radius": [0.04, 0.026], "idle": [60, 0, 0], "reach": [54, 0, 0], "push": [57, 0, 0], "lift": [30, 0, 0], "runReach": [52, 0, 0], "runPush": [58, 0, 0], "runLift": [40, 0, 0] },
+        { "length": 0.45, "radius": [0.024, 0.02], "idle": [-45, 0, 0], "reach": [-52, 0, 0], "push": [-33, 0, 0], "lift": [-48, 0, 0], "runReach": [-58, 0, 0], "runPush": [-28, 0, 0], "runLift": [-62, 0, 0] },
+        { "length": 0.14, "radius": [0.026, 0.012], "flatten": 0.45, "tone": "dark", "idle": [-75, 0, 0], "reach": [-54, 0, 0], "push": [-92, 0, 0], "lift": [45, 0, 0], "runReach": [-48, 0, 0], "runPush": [-98, 0, 0], "runLift": [50, 0, 0] }
       ]
     },
     {
