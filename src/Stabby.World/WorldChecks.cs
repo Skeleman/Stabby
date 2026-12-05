@@ -81,12 +81,21 @@ namespace Stabby.World
         {
             var e = new List<string>();
             var clock = new GroupClock(groups, ms);
+            bool rivers = clock.Has("hydrology") || clock.Has("surface");
+            TerrainDetail detail = null;
+            List<RiverLine> lines = null;
+            if (rivers || clock.Has("meshing") || clock.Has("caves") || clock.Has("sites") || clock.Has("roads") || clock.Has("objects") || (creatures != null && clock.Has("creatures")))
+            {
+                clock.Time("features");
+                detail = new TerrainDetail(w) { Memoize = true };
+                if (rivers) lines = NearField.Lines(w);
+            }
             if (clock.Start("core")) CheckCore(w, e);
-            if (clock.Start("hydrology")) CheckHydrology(w, e);
+            if (clock.Start("hydrology")) CheckHydrology(w, detail, lines, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckMesas(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
-            if (clock.Start("surface")) { CheckDetail(w, e); CheckNearField(w, e); CheckGeometry(w, e); }
-            CheckFeatures(w, e, clock, creatures, tally, edits, caves, sites, roads);
+            if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
+            CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads);
             clock.Stop();
             return e;
         }
@@ -136,7 +145,7 @@ namespace Stabby.World
             if (rills > Erosion.RillCheckShare * land) e.Add($"{rills} of {land} gentle land cells are one-cell rills over {limit:F1} m");
         }
 
-        static void CheckHydrology(GeneratedWorld w, List<string> e)
+        static void CheckHydrology(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
         {
             int n = w.Config.Size;
             var hy = w.Water;
@@ -189,8 +198,6 @@ namespace Stabby.World
                     e.Add($"lake {lake.Id} outflow has no river");
             }
 
-            var d = new TerrainDetail(w) { Memoize = true };
-            var lines = NearField.Lines(w);
             CheckRiverMouths(w, d, lines, e);
             CheckLakeOutlets(w, d, lines, e);
             CheckLakeJoins(w, d, e);
@@ -354,12 +361,11 @@ namespace Stabby.World
             }
         }
 
-        static void CheckDetail(GeneratedWorld w, List<string> e)
+        static void CheckDetail(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
         {
             int n = w.Config.Size;
             var hy = w.Water;
-            var d = new TerrainDetail(w);
-            var mouth = MouthCells(w);
+            var mouth = MouthCells(w, lines);
             for (int y = 0; y < n - 1; y++)
                 for (int x = 0; x < n - 1; x++)
                 {
@@ -421,12 +427,12 @@ namespace Stabby.World
             return true;
         }
 
-        static HashSet<int> MouthCells(GeneratedWorld w)
+        static HashSet<int> MouthCells(GeneratedWorld w, List<RiverLine> lines)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var cells = new HashSet<int>();
-            foreach (var l in NearField.Lines(w))
+            foreach (var l in lines)
             {
                 int m = l.X.Length;
                 if (!w.Sea[NearField.CellOf(l.X[m - 1], l.Z[m - 1], cm, n)]) continue;
@@ -583,11 +589,10 @@ namespace Stabby.World
             return cz * n + cx;
         }
 
-        static void CheckNearField(GeneratedWorld w, List<string> e)
+        static void CheckNearField(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var d = new TerrainDetail(w);
             var pieces = NearField.Pieces(w);
             var pools = pieces.FindAll(q => q.Fr > 0);
             var spots = new List<(float, float)>();
@@ -657,7 +662,6 @@ namespace Stabby.World
                 }
             }
 
-            var lines = NearField.Lines(w);
             CheckFallPools(w, pieces, lines, e);
             foreach (var l in lines)
                 for (int f = 0; f < l.Lip.Length; f++)
@@ -996,12 +1000,12 @@ namespace Stabby.World
             }
         }
 
-        static void CheckGeometry(GeneratedWorld w, List<string> e)
+        static void CheckGeometry(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             int n = w.Config.Size, top = 0;
             for (int i = 1; i < w.Height.Length; i++) if (w.Height[i] > w.Height[top]) top = i;
             float cm = w.Config.CellMeters;
-            var cols = new DetailColumns { Detail = new TerrainDetail(w), StepM = LatticeStepM };
+            var cols = new DetailColumns { Detail = d, StepM = LatticeStepM };
             var c = new NetsChunk { X0 = (int)(top % n * cm / LatticeStepM) - 8, Z0 = (int)(top / n * cm / LatticeStepM) - 8, Cells = 16, StepM = LatticeStepM };
             SurfaceNets.HeightRange(cols, c, out int jMin, out int jMax);
             var g = new NetsBuffers();
@@ -1012,12 +1016,11 @@ namespace Stabby.World
             if (!f.SameAs(g)) e.Add($"heightfield mesher differs from the general mesher near cell {top}");
         }
 
-        static void CheckChunkBounds(GeneratedWorld w, EditGrid grid, List<string> e)
+        static void CheckChunkBounds(GeneratedWorld w, TerrainDetail detail, EditGrid grid, List<string> e)
         {
             var placed = grid.Edits;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var detail = new TerrainDetail(w);
             var all = new EditArray { Items = placed };
             var spots = new List<(float, float)>();
             int top = 0;
@@ -1274,12 +1277,11 @@ namespace Stabby.World
             if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
         }
 
-        static void CheckFeatures(GeneratedWorld w, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
+        static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
         {
             bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
             if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
             clock.Time("features");
-            var detail = new TerrainDetail(w) { Memoize = true };
             if (edits == null) edits = Features.Place(w, detail, out caves, out sites, out roads);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
@@ -1322,7 +1324,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
