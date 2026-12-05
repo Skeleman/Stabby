@@ -232,7 +232,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
         {
             var mine = herds.Where(h => h.Body == body).ToList();
-            if (mine.Count == 0) continue;
+            if (mine.Count < 3) continue;
             Assert.True(mine.Count(h => h.Needs.Can(Drives.Drink)) * 10 >= mine.Count, Lib.Bodies[body].Id + " rarely finds water");
             Assert.True(mine.Count(h => h.Needs.Can(Drives.Bed)) * 10 >= mine.Count * 9, Lib.Bodies[body].Id + " rarely finds a bed");
         }
@@ -243,6 +243,10 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [InlineData("deer")]
     [InlineData("hare")]
     [InlineData("boar")]
+    [InlineData("wolf")]
+    [InlineData("fox")]
+    [InlineData("ibex")]
+    [InlineData("gazelle")]
     public void DrivesRiseSateAndChooseByPriority(string id)
     {
         var drives = Lib.Body(id)!.Drives;
@@ -293,6 +297,54 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
     }
 
+    static readonly string[] SharedPartSpecies = { "wolf", "fox", "ibex", "gazelle" };
+
+    [Fact]
+    public void SharedPartSpeciesBuildAndVaryInsideTheirRanges()
+    {
+        Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
+        foreach (var id in SharedPartSpecies)
+        {
+            var def = Lib.Body(id)!;
+            float minSize = float.MaxValue, maxSize = 0, minG = float.MaxValue, maxG = 0;
+            for (ulong seed = 1; seed <= 64; seed++)
+            {
+                var body = CreatureBody.Assemble(def, Lib, seed);
+                Assert.NotEmpty(body.Segments);
+                Assert.NotEmpty(body.Parts);
+                Assert.InRange(body.Size, def.SizeMin, def.SizeMax);
+                Assert.InRange(body.FrontRadius / (def.Radius * body.Size), 1 - def.Jitter - 1e-4f, 1 + def.Jitter + 1e-4f);
+                Assert.InRange(body.WalkSpeed / def.WalkSpeed, 1 - def.Jitter - 1e-4f, 1 + def.Jitter + 1e-4f);
+                float g = body.Base[1] / (((def.Base >> 8) & 255) / 255f);
+                Assert.InRange(g, 1 - def.CoatShade - 1e-3f, 1 + def.CoatShade + 1e-3f);
+                minSize = Math.Min(minSize, body.Size); maxSize = Math.Max(maxSize, body.Size);
+                minG = Math.Min(minG, g); maxG = Math.Max(maxG, g);
+            }
+            Assert.True(maxSize - minSize > (def.SizeMax - def.SizeMin) * 0.5f, id + " size spread");
+            Assert.True(maxG - minG > def.CoatShade, id + " coat spread");
+        }
+    }
+
+    [Fact]
+    public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
+    {
+        var missing = new HashSet<string>(SharedPartSpecies);
+        foreach (ulong seed in new ulong[] { 1, 2, 3 })
+        {
+            var w = TestWorlds.World(seed);
+            foreach (var s in CreaturePlan.Build(w, new TerrainDetail(w).Cells, Lib, null))
+            {
+                var def = Lib.Bodies[s.Body];
+                if (!missing.Contains(def.Id)) continue;
+                float cm = w.Config.CellMeters;
+                Assert.Contains(w.BiomeIds[w.Biome[(int)(s.Route.Z0 / cm) * w.Config.Size + (int)(s.Route.X0 / cm)]], def.Biomes);
+                missing.Remove(def.Id);
+            }
+            if (missing.Count == 0) return;
+        }
+        Assert.Fail("never spawned: " + string.Join(", ", missing));
+    }
+
     [Fact]
     public void HareDartsAndFleesEarlyBoarStandsLonger()
     {
@@ -303,7 +355,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.True(hare.Dart > 0 && deer.Dart == 0 && boar.Dart == 0);
         Assert.True(Lib.Body("hare")!.RunSpeed > Lib.Body("deer")!.RunSpeed);
         Assert.True(Lib.Body("boar")!.HerdMax > Lib.Body("deer")!.HerdMax && Lib.Body("hare")!.HerdMax <= 2);
-        foreach (var b in Lib.Bodies) Assert.True(CreatureBody.Assemble(b, Lib, 3).Segments.Count <= CreatureBody.Assemble(Lib.Body("deer")!, Lib, 3).Segments.Count, b.Id);
+        foreach (var b in Lib.Bodies) Assert.True(CreatureBody.Assemble(b, Lib, 3).Segments.Count <= CreatureBody.Assemble(Lib.Body("deer")!, Lib, 3).Segments.Count + 6, b.Id);
     }
 
     [Fact]

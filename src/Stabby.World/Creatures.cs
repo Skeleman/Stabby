@@ -45,6 +45,7 @@ namespace Stabby.World
         public float SizeMin = 1, SizeMax = 1, WalkSpeed = 1, Jitter, MaxSlope = 30;
         public int HerdMin = 1, HerdMax = 1;
         public float HerdChance, YoungShare, YoungSize = 1;
+        public float CoatShade = 0.12f, CoatWarm = 0.05f, AccentShade = 0.05f, DarkShade = 0.1f;
         public float AlertPixels = 25.7f, FleePixels = 46.8f, CalmPixels = 14.7f, RunSpeed = 6.5f, RunStride = 2.4f, Dart;
         public float SpawnPixels = 4.32f, FadePixels = 6.48f, ShadowPixels = 32.4f, IkPixels = 64.8f, AnimPixels = 10.8f, ThinkPixels = 10.8f, LowPixels = 32.4f, SkinPixels = 48.6f, ShadowCascadePixels = 64.8f;
         public CreatureDrives Drives = new CreatureDrives { Hunger = DriveDef.Of(240, 0.6f, 30), Thirst = DriveDef.Of(600, 0.7f, 20), Rest = DriveDef.Of(900, 0.8f, 60) };
@@ -136,6 +137,9 @@ namespace Stabby.World
                 if (!(b.CalmPixels <= b.AlertPixels * (1f - Detail.Hysteresis))) errors.Add(b.Id + ": calmPixels must clear alertPixels by the hysteresis");
                 if (!(b.CalmPixels > b.SpawnPixels)) errors.Add(b.Id + ": calmPixels must stay above spawnPixels");
                 if (b.Jitter < 0 || b.Jitter > 0.25f) errors.Add(b.Id + ": jitter out of 0..0.25");
+                if (!(b.CoatShade >= 0 && b.CoatShade <= 0.3f && b.AccentShade >= 0 && b.AccentShade <= 0.3f && b.DarkShade >= 0 && b.DarkShade <= 0.3f))
+                    errors.Add(b.Id + ": coat shade out of 0..0.3");
+                if (!(b.CoatWarm >= 0 && b.CoatWarm <= 0.15f)) errors.Add(b.Id + ": coat warm out of 0..0.15");
                 if (!(b.FadePixels > 0 && b.AnimPixels > b.FadePixels && b.ShadowPixels > b.FadePixels && b.IkPixels > b.AnimPixels))
                     errors.Add(b.Id + ": detail pixels must rise fade < anim < ik and fade < shadow");
                 if (!(b.ShadowCascadePixels >= b.ShadowPixels)) errors.Add(b.Id + ": shadowCascadePixels must not sit below shadowPixels");
@@ -260,10 +264,10 @@ namespace Stabby.World
                 Size = size, Length = def.Length * size, RearRadius = def.Radius * def.Taper * size * thick, FrontRadius = def.Radius * size * thick,
                 Flatten = def.Flatten, WalkSpeed = walk,
             };
-            float shade = 1 + rng.Range(-0.12f, 0.12f), warm = rng.Range(-0.05f, 0.05f);
+            float shade = 1 + rng.Range(-def.CoatShade, def.CoatShade), warm = rng.Range(-def.CoatWarm, def.CoatWarm);
             Tint(def.Base, shade, warm, body.Base);
-            Tint(def.Accent, 1 + rng.Range(-0.05f, 0.05f), warm * 0.5f, body.Accent);
-            Tint(def.Dark, 1 + rng.Range(-0.1f, 0.1f), 0, body.Dark);
+            Tint(def.Accent, 1 + rng.Range(-def.AccentShade, def.AccentShade), warm * 0.5f, body.Accent);
+            Tint(def.Dark, 1 + rng.Range(-def.DarkShade, def.DarkShade), 0, body.Dark);
             body.Trunk = new CreatureSegmentInstance { Shape = 0, Length = Math.Max(0, body.Length - body.RearRadius - body.FrontRadius), Radius = size * thick, Flatten = def.Flatten };
 
             float half = body.Length * 0.5f;
@@ -465,6 +469,15 @@ namespace Stabby.World
                     if (x < n && z < n && Habitable(w, cells, def, x, z)) cell = z * n + x;
                 }
                 if (cell < 0) continue;
+                if (!DrinkNear(w, def, cell, drinks))
+                {
+                    var side = new Rng(Rng.Mix(root ^ (ulong)site * 0xD6E8FEB86659FD93UL ^ (ulong)(b + 1) * 0x9E3779B97F4A7C15UL));
+                    for (int t = 0; t < Tries; t++)
+                    {
+                        int x = sx + side.Range(0, SiteCells), z = sz + side.Range(0, SiteCells);
+                        if (x < n && z < n && Habitable(w, cells, def, x, z) && DrinkNear(w, def, z * n + x, drinks)) { cell = z * n + x; break; }
+                    }
+                }
                 float cx = (cell % n + 0.5f) * cm, cz = (cell / n + 0.5f) * cm;
                 int count = rng.Range(def.HerdMin, def.HerdMax + 1);
                 ulong herdSeed = HerdSeed(root, HerdOf(site << 8 | b << 4));
@@ -728,6 +741,14 @@ namespace Stabby.World
         {
             var surface = w.Materials?.Surface;
             return surface == null || w.Biome == null || surface.CoatOf(w.BiomeIds[w.Biome[i]]) == 0;
+        }
+
+        static bool DrinkNear(GeneratedWorld w, CreatureDef def, int cell, DrinkSpotList drinks)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var wet = new WorldWet { World = w };
+            return DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, (cell % n + 0.5f) * cm, (cell / n + 0.5f) * cm, Footing.Grade(def.MaxSlope), DrinkReach(cm)) >= 0;
         }
 
         public static HerdNeeds Needs(GeneratedWorld w, NearArrays cells, CreatureDef def, int cell, DrinkSpotList drinks)

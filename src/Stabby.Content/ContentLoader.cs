@@ -640,6 +640,15 @@ namespace Stabby.Content
                 def.HerdChance = b.Float("herdChance", -1);
                 def.YoungShare = b.Float("youngShare", 0);
                 def.YoungSize = b.Float("youngSize", 1);
+                var tint = b.Object("coat");
+                if (tint != null)
+                {
+                    def.CoatShade = tint.Float("shade", def.CoatShade);
+                    def.CoatWarm = tint.Float("warm", def.CoatWarm);
+                    def.AccentShade = tint.Float("accent", def.AccentShade);
+                    def.DarkShade = tint.Float("dark", def.DarkShade);
+                    tint.End();
+                }
                 var detail = b.Object("detail");
                 if (detail == null) errors.Add(id + ": detail missing");
                 else
