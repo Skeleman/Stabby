@@ -1574,7 +1574,7 @@ namespace Stabby.Game
                 t.Mark("lakes");
                 var rivers = WaterGeometry.Rivers(world, detail, mists);
                 t.Mark("rivers");
-                rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks));
+                rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks, mists));
                 var sea = WaterGeometry.Sea(n, world.Config.CellMeters);
                 if (!mist) mists.Clear();
                 t.Mark("brooks sea");

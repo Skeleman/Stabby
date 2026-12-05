@@ -467,6 +467,10 @@ public static class Linter
     public const string LiquidShader = "Liquid.hlsl";
     public const string LiquidConstants = "LiquidConsts.hlsl";
     static readonly string[] LiquidNames = { "_StabbyLiquid", "Liquid", "SlopeRange", "Gravity", "DischargeResponse", "FallTime", "LiquidSea", "LiquidLake", "LiquidPool", "SeaGate", "LakeGate", "DischargeOctaves", "IsSea", "IsOpen" };
+    public const string AirLiquidShader = "AirLiquid.hlsl";
+    static readonly Regex ReadsLiquid = new(@"#include\s+""[^""]*/Liquid\.hlsl""");
+    static readonly Regex[] AirHeaders = { new(@"#include\s+""[^""]*/CaveSky\.hlsl"""), new(@"#include\s+""[^""]*/(?:Sky|Clouds)\.hlsl""") };
+    static readonly Regex IncludesAir = new(@"#include\s+""[^""]*/AirLiquid\.hlsl""");
     static readonly Regex BareGravity = new(@"(?<![\w.])9\.81(?![\d])");
     static Regex LiquidDeclaration(string name) =>
         new(@"\b(?:float|half|int|uint|bool)[1-4]?(?:x[1-4])?\s+(?:[^;{}()=,]*(?:=[^;{}(),]*)?,)*?\s*" + Regex.Escape(name) + @"\s*[\[=;,()]");
@@ -499,6 +503,8 @@ public static class Linter
             string leaf = Path.GetFileName(file);
             if (leaf != LiquidConstants && BareGravity.IsMatch(text) && !Allowed(file, "9.81"))
                 problems.Add($"{file}: bare 9.81; use Gravity or FallTime from {LiquidShader} or list shared:{file}:9.81 in {AllowFile} with a reason");
+            if (ReadsLiquid.IsMatch(text) && !IncludesAir.IsMatch(text) && !AirHeaders.All(h => h.IsMatch(text)) && !Allowed(file, "air"))
+                problems.Add($"{file}: reads _StabbyLiquid without the cave and fog headers; include {AirLiquidShader} or list shared:{file}:air in {AllowFile} with a reason");
             if (leaf != LiquidShader && leaf != LiquidConstants)
                 foreach (var (name, pattern) in LiquidDeclarations)
                     if (pattern.IsMatch(text) && !Allowed(file, name))

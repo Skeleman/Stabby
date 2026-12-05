@@ -133,10 +133,13 @@ Shader "Stabby/FallMist"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
 
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float4 color : COLOR; float fog : TEXCOORD1; float4 screen : TEXCOORD2; float4 puff : TEXCOORD3; float4 corner : TEXCOORD4; };
 
@@ -174,14 +177,11 @@ Shader "Stabby/FallMist"
                 float soft = saturate((scene - surface) / min(rad * 0.35, 2.5));
                 float near = saturate((surface - _ProjectionParams.y - 0.5) / min(rad, 6));
                 float px = WindowPx(i.puff, dist, Focal());
-                Light l = GetMainLight();
-                float sun = saturate(l.direction.y * 2 + 0.1);
-                float fwd = pow(saturate(dot(-v, l.direction)), 4);
-                float3 c = _StabbySky.rgb * 0.9 + 0.12 + l.color * sun * (0.6 + 0.9 * fwd);
+                float3 c = AirLiquidLight(i.positionWS, v, i.positionCS);
                 c *= (0.88 + 0.12 * saturate(n * 0.5 + 0.5)) * (1 - 0.18 * dens);
                 c *= kind > 3.5 && flowQ < 0.5 ? 1.08 : 1;
                 c *= kind < 2.5 ? Liquid(i.corner.z, 9).rgb : 1;
-                return half4(MixFog(c, i.fog), dens * soft * near * px * op);
+                return half4(AirLiquidFog(c, i.positionWS, i.fog), dens * soft * near * px * op);
             }
             ENDHLSL
         }
