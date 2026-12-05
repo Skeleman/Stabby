@@ -67,7 +67,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var s = Gem.Value;
         var field = s.Field;
-        foreach (var o in CaveObjects(s, field)) if (s.W.Objects.Objects[o.Def].Placement.Cave == ObjectField.CaveCrystal) return (s, field, o);
+        int across = field.ChunksAcross;
+        foreach (var c in CaveChunks(s, field, x => x.Shape == FeatureEdit.CrystalCell).Concat(CaveChunks(s, field, x => true)))
+            foreach (var o in field.CaveChunk(c % across, c / across))
+                if (s.W.Objects.Objects[o.Def].Placement.Cave == ObjectField.CaveCrystal) return (s, field, o);
         throw new Xunit.Sdk.XunitException("no crystal");
     }
 
@@ -241,13 +244,24 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static List<ObjectInstance> CaveObjects(Sample s, ObjectField field)
     {
+        int across = field.ChunksAcross;
+        var order = CaveChunks(s, field, x => true);
+        var chunks = new ObjectInstance[order.Count][];
+        Parallel.For(0, order.Count, k => chunks[k] = field.Chunk(order[k] % across, order[k] / across));
+        var found = new List<ObjectInstance>();
+        foreach (var chunk in chunks) foreach (var o in chunk) if (ObjectField.IsCave(s.W.Objects.Objects[o.Def])) found.Add(o);
+        return found;
+    }
+
+    static List<int> CaveChunks(Sample s, ObjectField field, Func<FeatureEdit, bool> want)
+    {
         float span = field.ChunkMeters;
         int across = field.ChunksAcross;
         var seen = new HashSet<int>();
         var order = new List<int>();
         foreach (var x in s.Edits)
         {
-            if (!x.CaveCarve) continue;
+            if (!x.CaveCarve || !want(x)) continue;
             for (float t = 0f; t <= 1f; t += 0.25f)
             {
                 float px = x.Ax + (x.Bx - x.Ax) * t, pz = x.Az + (x.Bz - x.Az) * t;
@@ -255,11 +269,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
                 if (seen.Add(c)) order.Add(c);
             }
         }
-        var chunks = new ObjectInstance[order.Count][];
-        Parallel.For(0, order.Count, k => chunks[k] = field.Chunk(order[k] % across, order[k] / across));
-        var found = new List<ObjectInstance>();
-        foreach (var chunk in chunks) foreach (var o in chunk) if (ObjectField.IsCave(s.W.Objects.Objects[o.Def])) found.Add(o);
-        return found;
+        return order;
     }
 
     static (Sample, ObjectField, ObjectInstance) FindCave(int kind)
