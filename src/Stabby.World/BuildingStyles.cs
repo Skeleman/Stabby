@@ -424,7 +424,8 @@ namespace Stabby.World
             for (int i = 0; i < (kit == null || kit[KitPillars] == 0 ? 4 : 0); i++)
             {
                 float px = (i & 1) == 0 ? -hx : hx, pz = (i & 2) == 0 ? -hz : hz;
-                Box(l, key, f, px, 0.35f, pz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
+                float qx = Math.Min(tx, 0.25f), qz = Math.Min(tz, 0.25f);
+                Box(l, key, f, px - Math.Sign(px) * 0.5f * qx, 0.35f, pz - Math.Sign(pz) * 0.5f * qz, 0.3f - qx, Plate - 0.35f, 0.3f - qz, Timber, GV, 0, 1);
             }
             Box(l, key, f, 0, 0.5f, 0, 2 * hx - 0.3f, 0.05f, 2 * hz - 0.3f, Plank, GX, 0, 0);
 

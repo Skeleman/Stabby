@@ -800,7 +800,7 @@ namespace Stabby.World
 
         public const int StructureSweep = 16;
 
-        static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
+        public static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
         {
             var def = w.Objects.Objects[o.Def];
             var seat = ObjectField.Seats(def);
