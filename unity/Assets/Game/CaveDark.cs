@@ -96,7 +96,6 @@ namespace Stabby.Game
             const int n = CaveDarkSystem.Across, tall = CaveDarkSystem.Tall;
             const float texel = CaveDarkSystem.TexelM;
             int i = c % n, k = c / n, at = i + n * tall * k;
-            if (new object[c + 1].Length == 0) return;
             for (int j = 0; j < tall; j++) Voxels[at + n * j] = 0;
             ref var g = ref Ground.Blob.Value;
             float x = Min.x + (i + 0.5f) * texel, z = Min.z + (k + 0.5f) * texel;
