@@ -430,11 +430,14 @@ namespace Stabby.Game.Editor
             System.IO.File.WriteAllLines(System.IO.Path.Combine(dir, $"creature-bench-{path}.txt"), lines);
         }
 
-        static readonly (string Shot, string[] Bodies, int Close)[] SpeciesLineups =
+        static readonly (string Shot, string[] Bodies, int Close, int Move)[] SpeciesLineups =
         {
-            ("creature-species", new[] { "wolf", "fox", "ibex", "gazelle", "deer", "boar" }, 4),
-            ("creature-herd-gazelle", new[] { "gazelle", "gazelle", "gazelle", "gazelle", "gazelle", "gazelle", "gazelle" }, 0),
-            ("creature-herd-ibex", new[] { "ibex", "ibex", "ibex", "ibex", "ibex", "ibex", "ibex" }, 0),
+            ("creature-species", new[] { "wolf", "fox", "ibex", "gazelle", "deer", "boar" }, 4, 0),
+            ("creature-species-walk", new[] { "wolf", "fox", "ibex", "gazelle", "deer", "boar" }, 3, 1),
+            ("creature-herd-gazelle", new[] { "gazelle", "gazelle", "gazelle", "gazelle", "gazelle", "gazelle", "gazelle" }, 0, 0),
+            ("creature-herd-ibex", new[] { "ibex", "ibex", "ibex", "ibex", "ibex", "ibex", "ibex" }, 0, 0),
+            ("creature-slots", new[] { "sixleg", "centaur" }, 2, 0),
+            ("creature-slots-walk", new[] { "sixleg", "centaur" }, 2, 1),
         };
 
         static System.Collections.IEnumerator SpeciesShot(Camera cam, string dir)
@@ -480,10 +483,10 @@ namespace Stabby.Game.Editor
             var target = new Vector3(mid.x, GroundHeight(mid.x, mid.y) + 0.4f, mid.y);
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
             FreezeCreatures(true);
-            CreatureView.Current = new CreatureView { Override = 1, Move = 0, Phase = 0 };
             var report = new List<string>();
-            foreach (var (shotName, lineup, closeCount) in SpeciesLineups)
+            foreach (var (shotName, lineup, closeCount, move) in SpeciesLineups)
             {
+                CreatureView.Current = new CreatureView { Override = 1, Move = move, Phase = 0.3f * move };
                 int baseCount = CreatureBuildSystem.Count, n = lineup.Length;
                 var bench = em.CreateEntity(em.CreateArchetype(typeof(CreatureState)), n, Allocator.Persistent);
                 float yaw = math.atan2(fwd.x, fwd.z);
@@ -514,7 +517,7 @@ namespace Stabby.Game.Editor
                     close.y = math.max(GroundHeight(at.x, at.y), GroundHeight(close.x, close.z)) + 0.6f;
                     cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(new Vector3(at.x, GroundHeight(at.x, at.y) + 0.4f, at.y) - close));
                     yield return null;
-                    Shot(cam, dir, $"creature-{lineup[i]}-side");
+                    Shot(cam, dir, $"creature-{lineup[i]}-side{(move == 1 ? "-walk" : "")}");
                 }
                 report.Add($"{shotName} {string.Join(", ", names)}: {CreatureBuildSystem.Count - baseCount} built");
                 em.DestroyEntity(bench);

@@ -18,7 +18,7 @@ namespace Stabby.World
 
     public sealed class CreaturePartDef
     {
-        public const int Leg = 0, Neck = 1, Head = 2, Tail = 3, Ear = 4, Eye = 5, Rigid = 6;
+        public const int Leg = 0, Neck = 1, Head = 2, Tail = 3, Ear = 4, Eye = 5, Rigid = 6, Torso = 7;
         public static readonly string[] RoleNames = { "leg", "neck", "head", "tail", "ear", "eye", "rigid" };
 
         public string Id;
@@ -29,10 +29,18 @@ namespace Stabby.World
     public sealed class CreatureSlot
     {
         public string Part, Parent;
+        public int Segment;
         public float[] Socket = new float[3], Direction = new float[3];
         public bool Mirror;
         public float Phase, MirrorPhase, RunPhase, RunMirrorPhase, Scale = 1;
         public bool Adult;
+    }
+
+    public sealed class CreatureTorsoDef
+    {
+        public float Length = 1, Radius = 0.2f, Taper = 1, Flatten = 1;
+        public float Haunch, Waist, Hump;
+        public float[] Socket = new float[3], Direction = new float[3];
     }
 
     public sealed class CreatureDef
@@ -50,6 +58,7 @@ namespace Stabby.World
         public float SpawnPixels = 4.32f, FadePixels = 6.48f, ShadowPixels = 32.4f, IkPixels = 64.8f, AnimPixels = 10.8f, ThinkPixels = 10.8f, LowPixels = 32.4f, SkinPixels = 48.6f, ShadowCascadePixels = 64.8f;
         public CreatureDrives Drives = new CreatureDrives { Hunger = DriveDef.Of(240, 0.6f, 30), Thirst = DriveDef.Of(600, 0.7f, 20), Rest = DriveDef.Of(900, 0.8f, 60) };
         public List<CreatureSlot> Slots = new List<CreatureSlot>();
+        public List<CreatureTorsoDef> Torso = new List<CreatureTorsoDef>();
         public string HandParent;
         public float[] HandSocket;
 
@@ -63,6 +72,7 @@ namespace Stabby.World
         public int Tone;
         public float Belly, Rump, Tip;
         public float Haunch, Waist, Hump;
+        public bool Trunk;
         public bool Sphere => Length <= 0;
     }
 
@@ -119,8 +129,13 @@ namespace Stabby.World
                 if (string.IsNullOrEmpty(b.Id) || !bodyIds.Add(b.Id)) errors.Add("body id \"" + b.Id + "\" is empty or repeated");
                 foreach (var biome in b.Biomes)
                     if (biomeIds != null && !Contains(biomeIds, biome)) errors.Add(b.Id + ": unknown biome \"" + biome + "\"");
-                if (b.Length <= 0 || b.Radius <= 0 || b.Taper <= 0 || b.Flatten <= 0) errors.Add(b.Id + ": length, radius, taper and flatten must be positive");
-                if (b.Length < 2 * b.Radius * Math.Max(1, b.Taper)) errors.Add(b.Id + ": body shorter than its ends");
+                CheckTrunk(errors, b.Id + ": body", b.Length, b.Radius, b.Taper, b.Flatten, b.Haunch, b.Waist, b.Hump);
+                for (int t = 0; t < b.Torso.Count; t++)
+                {
+                    var td = b.Torso[t];
+                    CheckTrunk(errors, b.Id + ": torso " + t, td.Length, td.Radius, td.Taper, td.Flatten, td.Haunch, td.Waist, td.Hump);
+                    if (td.Socket.Length != 3 || td.Direction.Length != 3) errors.Add(b.Id + ": torso " + t + " socket/direction need 3 numbers");
+                }
                 if (b.SizeMin <= 0 || b.SizeMax < b.SizeMin) errors.Add(b.Id + ": size range is empty");
                 if (b.HerdMin < 1 || b.HerdMax < b.HerdMin) errors.Add(b.Id + ": herd range is empty");
                 if (b.HerdMax > CreaturePlan.MaxHerd) errors.Add(b.Id + ": herd above " + CreaturePlan.MaxHerd);
@@ -146,7 +161,6 @@ namespace Stabby.World
                 if (!(b.LowPixels >= 2 * b.FadePixels)) errors.Add(b.Id + ": lowPixels must be at least twice fadePixels");
                 if (!(b.SkinPixels > b.LowPixels)) errors.Add(b.Id + ": skinPixels must be above lowPixels");
                 if (!(b.ThinkPixels > b.SpawnPixels)) errors.Add(b.Id + ": thinkPixels must stay above spawnPixels");
-                if (b.Haunch < 0 || b.Haunch > 0.5f || b.Waist < 0 || b.Waist > 0.5f || b.Hump < 0 || b.Hump > 0.5f) errors.Add(b.Id + ": haunch, waist and hump out of 0..0.5");
                 for (int d = 0; d < Drives.Count; d++)
                 {
                     var drive = b.Drives[d];
@@ -161,6 +175,8 @@ namespace Stabby.World
                     if (s.Parent != null && !seen.Contains(s.Parent)) errors.Add(b.Id + ": slot " + s.Part + " hangs from \"" + s.Parent + "\", not an earlier slot");
                     if (s.Socket.Length != 3 || s.Direction.Length != 3) errors.Add(b.Id + ": slot " + s.Part + " socket/direction need 3 numbers");
                     if (s.Scale <= 0) errors.Add(b.Id + ": slot " + s.Part + " scale must be positive");
+                    if (s.Segment < 0 || s.Segment > b.Torso.Count) errors.Add(b.Id + ": slot " + s.Part + " segment out of 0.." + b.Torso.Count);
+                    if (s.Segment != 0 && s.Parent != null) errors.Add(b.Id + ": slot " + s.Part + " names both a segment and a parent");
                     if (part != null && part.Role == CreaturePartDef.Leg && s.Parent != null) errors.Add(b.Id + ": leg " + s.Part + " must hang from the body");
                     seen.Add(s.Part);
                 }
@@ -173,6 +189,13 @@ namespace Stabby.World
                 }
             }
             return errors;
+        }
+
+        static void CheckTrunk(List<string> errors, string at, float length, float radius, float taper, float flatten, float haunch, float waist, float hump)
+        {
+            if (length <= 0 || radius <= 0 || taper <= 0 || flatten <= 0) errors.Add(at + " length, radius, taper and flatten must be positive");
+            else if (length < 2 * radius * Math.Max(1, taper)) errors.Add(at + " shorter than its ends");
+            if (haunch < 0 || haunch > 0.5f || waist < 0 || waist > 0.5f || hump < 0 || hump > 0.5f) errors.Add(at + " haunch, waist and hump out of 0..0.5");
         }
 
         static bool Contains(IReadOnlyList<string> list, string s)
@@ -211,15 +234,18 @@ namespace Stabby.World
 
         public static List<CreatureShape> Shapes(CreatureDef def, CreatureLibrary lib)
         {
-            float rear = def.Radius * def.Taper, front = def.Radius;
-            var shapes = new List<CreatureShape>
-            {
-                new CreatureShape { Length = Math.Max(0, def.Length - rear - front), RadiusStart = rear, RadiusEnd = front, Flatten = def.Flatten, Belly = 1, Rump = 1, Haunch = def.Haunch, Waist = def.Waist, Hump = def.Hump },
-            };
+            var shapes = new List<CreatureShape> { TorsoShape(def.Length, def.Radius, def.Taper, def.Flatten, def.Haunch, def.Waist, def.Hump) };
             foreach (var id in UsedParts(def))
                 foreach (var s in lib.Part(id).Segments)
                     shapes.Add(new CreatureShape { Length = s.Length, RadiusStart = s.RadiusStart, RadiusEnd = s.RadiusEnd, Flatten = s.Flatten, Tone = s.Tone, Belly = s.Belly, Rump = s.Rump, Tip = s.Tip });
+            foreach (var t in def.Torso) shapes.Add(TorsoShape(t.Length, t.Radius, t.Taper, t.Flatten, t.Haunch, t.Waist, t.Hump));
             return shapes;
+        }
+
+        static CreatureShape TorsoShape(float length, float radius, float taper, float flatten, float haunch, float waist, float hump)
+        {
+            float rear = radius * taper;
+            return new CreatureShape { Length = Math.Max(0, length - rear - radius), RadiusStart = rear, RadiusEnd = radius, Flatten = flatten, Belly = 1, Rump = 1, Haunch = haunch, Waist = waist, Hump = hump, Trunk = true };
         }
 
         static List<string> UsedParts(CreatureDef def)
@@ -254,7 +280,8 @@ namespace Stabby.World
             var rng = Rng.Stream(seed, "creature-body");
             var used = UsedParts(def);
             var firstShape = new int[used.Count];
-            for (int i = 0, k = 1; i < used.Count; i++) { firstShape[i] = k; k += lib.Part(used[i]).Segments.Count; }
+            int nextShape = 1;
+            for (int i = 0; i < used.Count; i++) { firstShape[i] = nextShape; nextShape += lib.Part(used[i]).Segments.Count; }
 
             Gait(def, ref rng, out float size, out float thick, out float walk);
             float youth = Youth(age);
@@ -271,6 +298,24 @@ namespace Stabby.World
             body.Trunk = new CreatureSegmentInstance { Shape = 0, Length = Math.Max(0, body.Length - body.RearRadius - body.FrontRadius), Radius = size * thick, Flatten = def.Flatten };
 
             float half = body.Length * 0.5f;
+            var torso = new int[def.Torso.Count];
+            for (int t = 0; t < def.Torso.Count; t++)
+            {
+                var td = def.Torso[t];
+                float sx = td.Socket[0], sy = td.Socket[1], sz = td.Socket[2];
+                int parent = t == 0 ? -1 : torso[t - 1];
+                if (t == 0) RootSocket(body.RearRadius, body.FrontRadius, def.Flatten, half, ref sx, ref sy, ref sz);
+                else { var up = def.Torso[t - 1]; TorsoSocket(up, size * thick, up.Length * size, ref sx, ref sy, ref sz); }
+                float lt = td.Length * size, rear = td.Radius * td.Taper * size * thick, front = td.Radius * size * thick;
+                torso[t] = body.Parts.Count;
+                body.Parts.Add(new CreaturePartInstance
+                {
+                    Parent = parent, Role = CreaturePartDef.Torso, FirstSegment = body.Segments.Count, SegmentCount = 1,
+                    SocketX = sx, SocketY = sy, SocketZ = sz,
+                    RestX = td.Direction[0] * Radians, RestY = td.Direction[1] * Radians, RestZ = td.Direction[2] * Radians, Side = 1,
+                });
+                body.Segments.Add(new CreatureSegmentInstance { Shape = nextShape + t, Length = Math.Max(0, lt - rear - front), Radius = size * thick, Flatten = td.Flatten });
+            }
             var copies = new List<List<int>>();
             var grows = new float[def.Slots.Count];
             for (int si = 0; si < def.Slots.Count; si++)
@@ -280,7 +325,7 @@ namespace Stabby.World
                 float stretch = 1 + rng.Range(-def.Jitter, def.Jitter);
                 float inherited = 1;
                 var parents = new List<int>();
-                if (slot.Parent == null) parents.Add(-1);
+                if (slot.Parent == null) parents.Add(slot.Segment == 0 ? -1 : torso[slot.Segment - 1]);
                 else
                     for (int k = si - 1; k >= 0; k--)
                         if (def.Slots[k].Part == slot.Parent) { parents.AddRange(copies[k]); inherited = grows[k]; break; }
@@ -291,17 +336,15 @@ namespace Stabby.World
                 var made = new List<int>();
                 foreach (var parent in parents)
                 {
-                    float parentSide = parent < 0 ? 1 : body.Parts[parent].Side;
-                    int sides = slot.Mirror && parent < 0 ? 2 : 1;
+                    bool onTrunk = parent < 0 || body.Parts[parent].Role == CreaturePartDef.Torso;
+                    float parentSide = onTrunk ? 1 : body.Parts[parent].Side;
+                    int sides = slot.Mirror && onTrunk ? 2 : 1;
                     for (int m = 0; m < sides; m++)
                     {
-                        float side = parent < 0 ? (m == 0 ? 1 : -1) : parentSide;
+                        float side = onTrunk ? (m == 0 ? 1 : -1) : parentSide;
                         float sx = slot.Socket[0], sy = slot.Socket[1], sz = slot.Socket[2];
-                        if (parent < 0)
-                        {
-                            float r = Lerp(body.RearRadius, body.FrontRadius, sz * 0.5f + 0.5f);
-                            sx *= r; sy *= r * def.Flatten; sz *= half;
-                        }
+                        if (parent < 0) RootSocket(body.RearRadius, body.FrontRadius, def.Flatten, half, ref sx, ref sy, ref sz);
+                        else if (onTrunk) { var td = def.Torso[slot.Segment - 1]; TorsoSocket(td, size * thick, td.Length * size, ref sx, ref sy, ref sz); }
                         else { float g = size * inherited; sx *= g; sy *= g; sz *= g; }
                         var inst = new CreaturePartInstance
                         {
@@ -321,7 +364,7 @@ namespace Stabby.World
                         }
                         made.Add(body.Parts.Count);
                         body.Parts.Add(inst);
-                        if (slot.Mirror && parent >= 0)
+                        if (slot.Mirror && !onTrunk)
                         {
                             var twin = new CreaturePartInstance
                             {
@@ -346,6 +389,19 @@ namespace Stabby.World
                 copies.Add(made);
             }
             return body;
+        }
+
+        static void RootSocket(float rear, float front, float flatten, float half, ref float x, ref float y, ref float z)
+        {
+            float r = Lerp(rear, front, z * 0.5f + 0.5f);
+            x *= r; y *= r * flatten; z *= half;
+        }
+
+        static void TorsoSocket(CreatureTorsoDef td, float thick, float length, ref float x, ref float y, ref float z)
+        {
+            float rear = td.Radius * td.Taper * thick, front = td.Radius * thick;
+            float r = Lerp(rear, front, z * 0.5f + 0.5f);
+            x *= r; y *= r * td.Flatten; z = z * length * 0.5f + front - length * 0.5f;
         }
 
         static void Poses(CreatureSegmentInstance seg, CreatureSegmentDef s, float side)
