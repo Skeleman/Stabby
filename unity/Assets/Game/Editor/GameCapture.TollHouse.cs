@@ -6,7 +6,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float TollHour = 10.5f, TollMoon = 0.5f, TollEyeM = 16f, TollEyeUp = 3f, TollAimUp = 1.6f;
+        const float TollHour = 10.5f, TollMoon = 0.5f, TollEyeM = 16f, TollEyeUp = 3f, TollAimUp = 1.6f, TollHighUp = 22f, TollHighBack = 6f;
 
         static System.Collections.IEnumerator TollHouseTour(Camera cam, string dir)
         {
@@ -42,9 +42,12 @@ namespace Stabby.Game.Editor
             eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), baseY) + TollEyeUp;
             var aim = centre + Vector3.up * TollAimUp;
             for (int i = 0; i < 40 && !Clear(ground, eye, aim); i++) eye.y += 0.25f;
-            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
+            var high = centre + new Vector3(0, TollHighUp, -TollHighBack);
+            cam.transform.SetPositionAndRotation(high, Quaternion.LookRotation(centre - high));
             for (var w = Settle(240); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
+            for (var w = Settle(120); w.MoveNext();) yield return null;
             GameStatus.Lines["~tollhouse"] = $"tollhouse: {all.Length} placed, shown {s.X:F0},{s.Z:F0} size {s.Size:F1} variant {s.Variant}, ground {baseY:F2} y {s.Y:F2}, road {Mathf.Sqrt((rx - s.X) * (rx - s.X) + (rz - s.Z) * (rz - s.Z)):F1} m, GV {WorldConfig.GeneratorVersion}";
             Shot(cam, dir, "tollhouse");
         }
