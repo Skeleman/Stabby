@@ -142,6 +142,21 @@
         { "length": 0.3, "radius": [0.05, 0.04], "flatten": 1.8, "tone": "dark" },
         { "length": 0.5, "radius": [0.04, 0.02], "flatten": 1.8, "tone": "dark" }
       ]
+    },
+    {
+      "id": "brush-tail", "role": "tail",
+      "segments": [
+        { "length": 0.2, "radius": [0.045, 0.07], "belly": 0.6, "idle": [55, 0, 0], "reach": [52, 0, 0], "push": [58, 0, 0], "runReach": [35, 0, 0], "runPush": [42, 0, 0], "alert": [30, 0, 0] },
+        { "length": 0.22, "radius": [0.07, 0.02], "tip": 0.6, "idle": [15, 0, 0], "reach": [12, 0, 0], "push": [18, 0, 0], "runReach": [2, 0, 0], "runPush": [6, 0, 0], "alert": [5, 0, 0] }
+      ]
+    },
+    {
+      "id": "sweep-horn", "role": "rigid",
+      "segments": [
+        { "length": 0.21, "radius": [0.045, 0.036], "tone": "dark" },
+        { "length": 0.21, "radius": [0.036, 0.024], "tone": "dark", "idle": [-32, 0, 0] },
+        { "length": 0.21, "radius": [0.024, 0.008], "tone": "dark", "idle": [-32, 0, 0] }
+      ]
     }
   ],
   "bodies": [
@@ -167,7 +182,7 @@
       "id": "hare", "name": "Hare", "biomes": ["steppe", "shrubland", "temperate-forest", "boreal"],
       "length": 0.52, "radius": 0.085, "taper": 1.3, "flatten": 1.15, "haunch": 0.3, "waist": 0.12, "hump": 0.12,
       "materials": { "base": "agouti-fur", "accent": "pale-fur", "dark": "dark-horn" },
-      "size": [0.85, 1.1], "walkSpeed": 0.8, "maxSlope": 35, "herd": [1, 2], "herdChance": 0.5, "jitter": 0.05,
+      "size": [0.85, 1.1], "walkSpeed": 0.8, "maxSlope": 35, "herd": [1, 2], "herdChance": 0.3, "jitter": 0.05,
       "detail": { "spawnPixels": 4.32, "fadePixels": 6.48, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "animPixels": 10.8, "thinkPixels": 10.8, "ikPixels": 64.8, "lowPixels": 32.4, "skinPixels": 48.6 },
       "wary": { "alertPixels": 12, "fleePixels": 16, "calmPixels": 8, "runSpeed": 12, "runStride": 1.8, "dart": 35 },
       "drives": { "hunger": { "fillSeconds": 180, "threshold": 0.55, "sateSeconds": 30 }, "thirst": { "fillSeconds": 900, "threshold": 0.75, "sateSeconds": 15 }, "rest": { "fillSeconds": 600, "threshold": 0.8, "sateSeconds": 60 } },
@@ -201,6 +216,86 @@
         { "part": "boar-ear", "parent": "boar-head", "socket": [0.07, 0.2, -0.3], "direction": [-60, 35, 0], "mirror": true },
         { "part": "eye", "parent": "boar-head", "socket": [0.14, 0.07, -0.22], "mirror": true },
         { "part": "stub-tail", "socket": [0, 0.5, -1], "direction": [-40, 180, 0] }
+      ]
+    },
+    {
+      "id": "wolf", "name": "Wolf", "biomes": ["tundra", "boreal"],
+      "length": 1.15, "radius": 0.19, "taper": 0.85, "flatten": 1.25, "haunch": 0.05, "waist": 0.2, "hump": 0.08,
+      "materials": { "base": "grizzled-fur", "accent": "pale-fur", "dark": "sooty-fur" },
+      "size": [0.88, 1.12], "walkSpeed": 1.2, "maxSlope": 35, "herd": [2, 4], "herdChance": 0.1, "youngShare": 0.15, "youngSize": 0.5, "jitter": 0.05,
+      "coat": { "shade": 0.16, "warm": 0.04, "accent": 0.06, "dark": 0.12 },
+      "detail": { "spawnPixels": 4.32, "fadePixels": 6.48, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "animPixels": 10.8, "thinkPixels": 10.8, "ikPixels": 64.8, "lowPixels": 32.4, "skinPixels": 48.6 },
+      "wary": { "alertPixels": 30, "fleePixels": 55, "calmPixels": 18, "runSpeed": 9, "runStride": 2.2 },
+      "drives": { "hunger": { "fillSeconds": 420, "threshold": 0.65, "sateSeconds": 50 }, "thirst": { "fillSeconds": 700, "threshold": 0.7, "sateSeconds": 25 }, "rest": { "fillSeconds": 800, "threshold": 0.8, "sateSeconds": 120 } },
+      "slots": [
+        { "part": "hoof-hindleg", "socket": [0.5, 0.05, -0.72], "direction": [90, 0, 0], "mirror": true, "mirrorPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.72 },
+        { "part": "hoof-foreleg", "socket": [0.5, -0.1, 0.7], "direction": [90, 0, 0], "mirror": true, "phase": 0.25, "mirrorPhase": 0.5, "runPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.72 },
+        { "part": "deer-neck", "socket": [0, 0.35, 0.85], "direction": [-30, 0, 0], "scale": 0.85 },
+        { "part": "deer-head", "parent": "deer-neck", "socket": [0, 0, 0], "direction": [30, 0, 0], "scale": 1.1 },
+        { "part": "deer-ear", "parent": "deer-head", "socket": [0.04, 0.06, -0.21], "direction": [-80, 25, 0], "mirror": true, "scale": 0.6 },
+        { "part": "eye", "parent": "deer-head", "socket": [0.045, 0.035, -0.15], "mirror": true, "scale": 1.3 },
+        { "part": "eye", "parent": "deer-head", "socket": [0, 0.005, 0], "scale": 1.8 },
+        { "part": "brush-tail", "socket": [0, 0.55, -1], "direction": [-40, 180, 0], "scale": 1.1 }
+      ]
+    },
+    {
+      "id": "fox", "name": "Red fox", "biomes": ["steppe", "shrubland"],
+      "length": 0.62, "radius": 0.095, "taper": 0.9, "flatten": 1.15, "haunch": 0.06, "waist": 0.15, "hump": 0.05,
+      "materials": { "base": "rufous-fur", "accent": "pale-fur", "dark": "dark-horn" },
+      "size": [0.9, 1.1], "walkSpeed": 0.9, "maxSlope": 35, "herd": [1, 2], "herdChance": 0.2, "jitter": 0.05,
+      "coat": { "shade": 0.1, "warm": 0.08, "accent": 0.05, "dark": 0.08 },
+      "detail": { "spawnPixels": 4.32, "fadePixels": 6.48, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "animPixels": 10.8, "thinkPixels": 10.8, "ikPixels": 64.8, "lowPixels": 32.4, "skinPixels": 48.6 },
+      "wary": { "alertPixels": 16, "fleePixels": 26, "calmPixels": 9.6, "runSpeed": 10, "runStride": 1.5, "dart": 20 },
+      "drives": { "hunger": { "fillSeconds": 240, "threshold": 0.6, "sateSeconds": 35 }, "thirst": { "fillSeconds": 800, "threshold": 0.7, "sateSeconds": 15 }, "rest": { "fillSeconds": 700, "threshold": 0.8, "sateSeconds": 90 } },
+      "slots": [
+        { "part": "hoof-hindleg", "socket": [0.5, 0.05, -0.72], "direction": [90, 0, 0], "mirror": true, "mirrorPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.33 },
+        { "part": "hoof-foreleg", "socket": [0.5, -0.1, 0.7], "direction": [90, 0, 0], "mirror": true, "phase": 0.25, "mirrorPhase": 0.5, "runPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.33 },
+        { "part": "deer-neck", "socket": [0, 0.35, 0.85], "direction": [-35, 0, 0], "scale": 0.42 },
+        { "part": "deer-head", "parent": "deer-neck", "socket": [0, 0, 0], "direction": [35, 0, 0], "scale": 0.6 },
+        { "part": "deer-ear", "parent": "deer-head", "socket": [0.025, 0.035, -0.12], "direction": [-80, 25, 0], "mirror": true, "scale": 0.55 },
+        { "part": "eye", "parent": "deer-head", "socket": [0.026, 0.02, -0.085], "mirror": true, "scale": 0.8 },
+        { "part": "eye", "parent": "deer-head", "socket": [0, 0.003, 0], "scale": 1.0 },
+        { "part": "brush-tail", "socket": [0, 0.55, -1], "direction": [-40, 180, 0], "scale": 0.95 }
+      ]
+    },
+    {
+      "id": "ibex", "name": "Ibex", "biomes": ["alpine", "cold-desert"],
+      "length": 1.2, "radius": 0.22, "taper": 0.9, "flatten": 1.2, "haunch": 0.08, "waist": 0.06, "hump": 0.15,
+      "materials": { "base": "ibex-fur", "accent": "pale-fur", "dark": "dark-horn" },
+      "size": [0.85, 1.12], "walkSpeed": 1.0, "maxSlope": 50, "herd": [3, 8], "herdChance": 0.35, "youngShare": 0.25, "youngSize": 0.5, "jitter": 0.06,
+      "coat": { "shade": 0.14, "warm": 0.05, "accent": 0.05, "dark": 0.1 },
+      "detail": { "spawnPixels": 4.32, "fadePixels": 6.48, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "animPixels": 10.8, "thinkPixels": 10.8, "ikPixels": 64.8, "lowPixels": 32.4, "skinPixels": 48.6 },
+      "wary": { "alertPixels": 30, "fleePixels": 50, "calmPixels": 18, "runSpeed": 7, "runStride": 1.8 },
+      "drives": { "hunger": { "fillSeconds": 300, "threshold": 0.6, "sateSeconds": 40 }, "thirst": { "fillSeconds": 900, "threshold": 0.7, "sateSeconds": 25 }, "rest": { "fillSeconds": 900, "threshold": 0.8, "sateSeconds": 90 } },
+      "slots": [
+        { "part": "hoof-hindleg", "socket": [0.5, 0.05, -0.72], "direction": [90, 0, 0], "mirror": true, "mirrorPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.68 },
+        { "part": "hoof-foreleg", "socket": [0.5, -0.1, 0.7], "direction": [90, 0, 0], "mirror": true, "phase": 0.25, "mirrorPhase": 0.5, "runPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.68 },
+        { "part": "deer-neck", "socket": [0, 0.45, 0.8], "direction": [-45, 0, 0], "scale": 0.95 },
+        { "part": "deer-head", "parent": "deer-neck", "socket": [0, 0, 0], "direction": [55, 0, 0] },
+        { "part": "deer-ear", "parent": "deer-head", "socket": [0.05, 0.04, -0.21], "direction": [-20, 80, 0], "mirror": true, "scale": 0.55 },
+        { "part": "sweep-horn", "parent": "deer-head", "socket": [0.03, 0.06, -0.17], "direction": [-95, 10, 0], "mirror": true, "adult": true },
+        { "part": "eye", "parent": "deer-head", "socket": [0.052, 0.034, -0.13], "mirror": true, "scale": 1.5 },
+        { "part": "stub-tail", "socket": [0, 0.55, -1], "direction": [-40, 180, 0] }
+      ]
+    },
+    {
+      "id": "gazelle", "name": "Gazelle", "biomes": ["steppe", "desert", "savanna"],
+      "length": 0.95, "radius": 0.15, "taper": 0.9, "flatten": 1.2, "haunch": 0.12, "waist": 0.15, "hump": 0.1,
+      "materials": { "base": "sand-fawn", "accent": "pale-fur", "dark": "dark-horn" },
+      "size": [0.9, 1.08], "walkSpeed": 1.3, "maxSlope": 28, "herd": [3, 6], "herdChance": 0.3, "youngShare": 0.2, "youngSize": 0.55, "jitter": 0.04,
+      "coat": { "shade": 0.08, "warm": 0.05, "accent": 0.04, "dark": 0.08 },
+      "detail": { "spawnPixels": 4.32, "fadePixels": 6.48, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "animPixels": 10.8, "thinkPixels": 10.8, "ikPixels": 64.8, "lowPixels": 32.4, "skinPixels": 48.6 },
+      "wary": { "alertPixels": 30, "fleePixels": 60, "calmPixels": 18, "runSpeed": 13, "runStride": 2.6, "dart": 15 },
+      "drives": { "hunger": { "fillSeconds": 300, "threshold": 0.6, "sateSeconds": 40 }, "thirst": { "fillSeconds": 1500, "threshold": 0.75, "sateSeconds": 25 }, "rest": { "fillSeconds": 900, "threshold": 0.8, "sateSeconds": 90 } },
+      "slots": [
+        { "part": "hoof-hindleg", "socket": [0.5, 0.05, -0.72], "direction": [90, 0, 0], "mirror": true, "mirrorPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.62 },
+        { "part": "hoof-foreleg", "socket": [0.5, -0.1, 0.7], "direction": [90, 0, 0], "mirror": true, "phase": 0.25, "mirrorPhase": 0.5, "runPhase": 0.5, "runMirrorPhase": 0.1, "scale": 0.62 },
+        { "part": "deer-neck", "socket": [0, 0.45, 0.8], "direction": [-45, 0, 0], "scale": 0.8 },
+        { "part": "deer-head", "parent": "deer-neck", "socket": [0, 0, 0], "direction": [55, 0, 0], "scale": 0.75 },
+        { "part": "deer-ear", "parent": "deer-head", "socket": [0.045, 0.05, -0.2], "direction": [-45, 65, 0], "mirror": true, "scale": 0.85 },
+        { "part": "sweep-horn", "parent": "deer-head", "socket": [0.025, 0.06, -0.17], "direction": [-95, 8, 0], "mirror": true, "adult": true, "scale": 0.45 },
+        { "part": "eye", "parent": "deer-head", "socket": [0.052, 0.034, -0.13], "mirror": true, "scale": 1.5 },
+        { "part": "stub-tail", "socket": [0, 0.55, -1], "direction": [-40, 180, 0], "scale": 0.9 }
       ]
     }
   ]
