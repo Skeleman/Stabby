@@ -108,7 +108,7 @@ namespace Stabby.World
             {
                 var c = cols[i];
                 float dx = c.X - g.X, dz = c.Z - g.Z, reach = c.R - 0.5f * g.R;
-                if (c.Bottom <= GroundY && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
+                if (c.Bottom <= GroundY && c.Bottom >= g.Bottom - c.R && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
             }
             return false;
         }

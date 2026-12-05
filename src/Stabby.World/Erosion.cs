@@ -251,7 +251,8 @@ namespace Stabby.World
             erodibility = c.AridErodibility + (c.HumidErodibility - c.AridErodibility) * w;
             diffusion = c.AridDiffusion + (c.HumidDiffusion - c.AridDiffusion) * w;
             slope = c.AridSlope + (c.HumidSlope - c.AridSlope) * w;
-            thresholdM3 = c.AridThresholdM2 * c.ErosionRainMm / 1000f * (1 - w);
+            float dry = Math.Max(0, 1 - 2 * w);
+            thresholdM3 = c.AridThresholdM2 * c.ErosionRainMm / 1000f * dry * dry;
         }
 
         const int RillPasses = 4;
@@ -349,6 +350,7 @@ namespace Stabby.World
             var slope = new float[n * n];
             var erod = new float[n * n];
             var diffuse = new float[n * n];
+            var soft = new float[n * n];
             var threshold = new float[n * n];
             Parallel.For(0, n * n, i =>
             {
@@ -359,7 +361,8 @@ namespace Stabby.World
                 ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc);
                 slope[i] = c.MaxSlope * ks * (1 + c.CliffSlope * caprock);
                 erod[i] = c.Erodibility * ke * (1 - c.CaprockHardness * caprock) * (1 - c.SummitHardness * SummitCore(s, i % n, i / n));
-                diffuse[i] = kd * (1 - caprock);
+                diffuse[i] = kd;
+                soft[i] = 1 - caprock;
                 threshold[i] = qc;
             });
 
@@ -384,7 +387,7 @@ namespace Stabby.World
                         h[i] += s.Uplift[i] * c.MaxUplift * dt;
                         hard[i] = strata.Hardness(i, h[i]);
                         int r = recv[i];
-                        if (r != i) kf[i] = erod[i] * strata.Softness(hard[i]) * dt * (float)FMath.Pow(Math.Max(0, q[i] - threshold[i]), c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
+                        if (r != i) kf[i] = erod[i] * strata.Softness(hard[i]) * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
                 });
 
@@ -401,7 +404,7 @@ namespace Stabby.World
                     h[i] = Math.Min(h[i], hr + slope[i] * (1 + c.StrataSlope * hard[i]) * len);
                 }
 
-                Diffuse(c, s, diffuse, hard, h, sea, src);
+                Diffuse(c, s, diffuse, soft, hard, h, sea, src);
                 Parallel.For(0, n, y =>
                 {
                     for (int i = y * n, end = i + n; i < end; i++)
@@ -499,7 +502,7 @@ namespace Stabby.World
             return w;
         }
 
-        static void Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
+        static void Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] soft, float[] hard, float[] h, bool[] sea, float[] src)
         {
             int n = c.Size;
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
@@ -515,7 +518,7 @@ namespace Stabby.World
                     lap += (sea[i + 1] ? wall : src[i + 1]) - src[i];
                     lap += (sea[i - n] ? wall : src[i - n]) - src[i];
                     lap += (sea[i + n] ? wall : src[i + n]) - src[i];
-                    h[i] = src[i] + Math.Min(MaxDiffuseRate, k * diffuse[i]) * (1 - hard[i]) * lap;
+                    h[i] = src[i] + Math.Min(MaxDiffuseRate, k * diffuse[i]) * soft[i] * (1 - hard[i]) * lap;
                 }
             });
         }
