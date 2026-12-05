@@ -35,7 +35,7 @@ test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every fifth chun
 test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 runs the ground stage packing every fifth chunk, writes a world file and loads it back
 test GroundBakeTests.CorruptPackedChunkFallsBackToLivePlacement 5 corrupts one packed chunk and places it live from a fresh field
 test ChunkTests.StreamedChunksRebuildTheHostWorld 14 streams every chunk of a world and rebuilds it
-test ScenarioTests.ScenarioHolds 12 one case per authored scenario world
+test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run
 test ObjectRegionTests.RegionsHoldTheirChunkColumnsAndCollideOnlyWhileResident 25 streams object regions across a world
 test InnTests.InnsPlaceLevelInTheTestWorld 25 places and levels every inn site in the test world
 test DiscoveryTests.VolcanoHoldsACraterPoolBelowItsRim 20 places seed 16, the default seed has no volcano
@@ -90,7 +90,7 @@ sweep 512 roads 7500 10000 road and trail routes, segments, tunnels and trail en
 sweep 512 objects 23846 45000 objects, landforms, arches and boulders per seed
 sweep 512 creatures 3100 5100 creature checks per seed
 test DiscoveryTests.OasesHoldWaterAmongPalms 5 checks oasis pools, ring and palms on the shared default world
-test DuneTests.DesertGrowsDuneFieldsThatPassChecks 45 generates seed 11 with a forced plateau desert and runs every check, since no natural seed has hot desert
+test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 loads the cached seed 11 world with a forced plateau desert and runs every check, since no natural seed has hot desert; the feature re-placement in the checks is the inherent cost
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea stack clusters and the sea arch on the cached default world
 test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
 test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, along cave carves and compares them

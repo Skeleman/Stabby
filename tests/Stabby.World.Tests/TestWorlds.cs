@@ -49,6 +49,14 @@ static class TestWorlds
 
     static T OnPool<T>(Func<T> f) => Thread.CurrentThread.IsThreadPoolThread ? f() : Task.Run(f).GetAwaiter().GetResult();
 
+    public static GeneratedWorld Cached(string name, Func<GeneratedWorld> make)
+    {
+        if (WorldCache.Load(name) is [GeneratedWorld hit]) return hit;
+        var w = OnPool(make);
+        WorldCache.Save(name, [w]);
+        return w;
+    }
+
     public static GeneratedWorld World(ulong seed, int size = 256) =>
         Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value;
 

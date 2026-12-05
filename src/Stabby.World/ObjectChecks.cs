@@ -62,11 +62,11 @@ namespace Stabby.World
             }
             var kept = new ObjectInstance[chunks.Count][];
             var rebuilt = new ObjectInstance[chunks.Count][];
-            Parallel.For(0, chunks.Count, k =>
+            Parallel.For(0, 2 * chunks.Count, j =>
             {
-                int c = chunks[k];
-                kept[k] = field.Chunk(c % across, c / across);
-                rebuilt[k] = fresh.Place(c % across, c / across);
+                int k = j >> 1, c = chunks[k];
+                if ((j & 1) == 0) kept[k] = field.Chunk(c % across, c / across);
+                else rebuilt[k] = fresh.Place(c % across, c / across);
             });
             for (int k = 0; k < chunks.Count; k++)
                 if (!SameObjects(kept[k], rebuilt[k])) return $"rebuilt object field differs in dungeon link chunk {chunks[k] % across},{chunks[k] / across}";
