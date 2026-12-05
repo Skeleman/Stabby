@@ -24,7 +24,7 @@
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "districts": [
         { "role": "market", "plazaM": 6 },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [2, 4] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [2, 4] }, { "object": "town-building", "place": "lane", "count": [0, 1] } ] },
         { "role": "farm", "fence": "town-wall", "fields": [1, 2], "fieldM": 8, "gapM": 2 }
       ]
     },
@@ -34,7 +34,7 @@
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "districts": [
         { "role": "market", "plazaM": 13, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [5, 9] } ] }
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [5, 9] }, { "object": "town-building", "place": "lane", "count": [2, 3] } ] }
       ]
     },
     {
@@ -44,7 +44,7 @@
       "wall": { "object": "town-wall", "gateM": 4.5, "gapM": 2, "outM": 4 },
       "districts": [
         { "role": "market", "plazaM": 17, "squareM": 9, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] } ] }
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] }
       ]
     },
     {
@@ -54,7 +54,7 @@
       "wall": { "object": "town-wall", "gateM": 5, "gapM": 2, "outM": 4 },
       "districts": [
         { "role": "market", "plazaM": 21, "squareM": 12, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] } ] }
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] }
       ]
     }
   ],
@@ -262,8 +262,13 @@
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0.02, "slopeMax": 0.06, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 16,
+      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 48,
       "parts": [ { "id": "house", "shape": "house" } ],
+      "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "town-building", "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
+      "parts": [ { "id": "building", "shape": "town-building" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {

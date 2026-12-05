@@ -334,7 +334,7 @@ namespace Stabby.Game
                     if (!e.Coreless)
                     {
                         float px = View.ScreenSize(CoreM, e.Position), grow = px < CorePixels ? CorePixels / math.max(px, 1e-4f) : 1f;
-                        Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM * grow), Color = new float4(e.Color, CoreGain * intensity / grow) });
+                        Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM * grow), Color = new float4(e.Color, CoreGain * intensity / math.sqrt(grow)) });
                         r.Cores++;
                     }
                     float beam = math.max(s.RealWeight, s.GlowWeight) * Daylight;
