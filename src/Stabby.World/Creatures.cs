@@ -9,7 +9,7 @@ namespace Stabby.World
         public const int ToneBase = 0, ToneAccent = 1, ToneDark = 2;
         public static readonly string[] ToneNames = { "base", "accent", "dark" };
 
-        public float Length, RadiusStart, RadiusEnd, Flatten = 1;
+        public float Length, RadiusStart, RadiusEnd, Flatten = 1, Cap = 1;
         public int Tone;
         public float Belly, Rump, Tip;
         public float[] Idle = new float[3], Reach = new float[3], Push = new float[3], Lift = new float[3];
@@ -18,14 +18,39 @@ namespace Stabby.World
 
     public sealed class CreaturePartDef
     {
-        public const int Leg = 0, Neck = 1, Head = 2, Tail = 3, Ear = 4, Eye = 5, Rigid = 6, Tentacle = 7, Torso = 8;
-        public static readonly string[] RoleNames = { "leg", "neck", "head", "tail", "ear", "eye", "rigid", "tentacle" };
-        public const int ChainMax = 16;
+        public const int Leg = 0, Neck = 1, Head = 2, Tail = 3, Ear = 4, Eye = 5, Rigid = 6, Tentacle = 7, Wing = 8, Torso = 9;
+        public static readonly string[] RoleNames = { "leg", "neck", "head", "tail", "ear", "eye", "rigid", "tentacle", "wing" };
+        public static readonly string[] CoveringNames = { "feather", "membrane" };
+        public const int ChainMax = 16, WingMax = 4, Feather = 0, Membrane = 1;
 
         public string Id;
         public int Role;
         public List<CreatureSegmentDef> Segments = new List<CreatureSegmentDef>();
-        public float CurlBias, CurlSwing, CurlSpeed, CurlWave;
+        public float CurlBias, CurlSwing, CurlSpeed, CurlWave, CurlRun;
+
+        public void AddWing(int count, float span, float chordRoot, float chordTip, int covering, float thickness, int tone, float fold, float sweep, float open)
+        {
+            bool feather = covering == Feather;
+            var none = new float[3];
+            for (int i = 0; i < count; i++)
+            {
+                float a = (float)i / count, b = (float)(i + 1) / count;
+                bool tip = i == count - 1;
+                var folded = feather
+                    ? (i == 0 ? new[] { 0, 85 * fold, -70 * fold } : new[] { 0, (i % 2 == 1 ? -165 : 165) * fold, 0 })
+                    : (i == 0 ? new[] { 80 * fold, 0, 0 } : new[] { 10 * fold, 0, 0 });
+                var spread = i == 0 ? new float[] { -8, -5, 0 } : new[] { 0, sweep, 0 };
+                var alert = new float[3];
+                for (int k = 0; k < 3; k++) alert[k] = folded[k] + (spread[k] - folded[k]) * open;
+                Segments.Add(new CreatureSegmentDef
+                {
+                    Length = span / count, RadiusStart = 0.5f * (chordRoot + (chordTip - chordRoot) * a), RadiusEnd = 0.5f * (chordRoot + (chordTip - chordRoot) * b),
+                    Flatten = thickness, Tone = tone, Cap = tip ? 1 : 0.3f, Tip = feather && tip ? 1 : 0,
+                    Idle = folded, Reach = folded, Push = folded, Lift = none, Graze = folded, Alert = alert,
+                    RunReach = spread, RunPush = spread, RunLift = none,
+                });
+            }
+        }
 
         public void AddChain(int count, float length, float radiusStart, float radiusEnd, float flatten, int tone, float[] idle)
         {
@@ -85,7 +110,7 @@ namespace Stabby.World
 
     public sealed class CreatureShape
     {
-        public float Length, RadiusStart, RadiusEnd, Flatten = 1;
+        public float Length, RadiusStart, RadiusEnd, Flatten = 1, Cap = 1;
         public int Tone;
         public float Belly, Rump, Tip;
         public float Haunch, Waist, Hump;
@@ -126,9 +151,10 @@ namespace Stabby.World
                 if (p.Segments.Count == 0) errors.Add(p.Id + ": needs at least one segment");
                 if (p.Role == CreaturePartDef.Leg && p.Segments.Count < 2) errors.Add(p.Id + ": a leg needs two segments for its knee");
                 if (p.Role == CreaturePartDef.Tentacle && p.Segments.Count < 3) errors.Add(p.Id + ": a tentacle needs three segments to curl");
+                if (p.Role == CreaturePartDef.Wing && (p.Segments.Count < 2 || p.Segments.Count > CreaturePartDef.WingMax)) errors.Add(p.Id + ": a wing needs 2.." + CreaturePartDef.WingMax + " segments to fold");
                 if (p.Segments.Count > CreaturePartDef.ChainMax) errors.Add(p.Id + ": more than " + CreaturePartDef.ChainMax + " segments");
-                if (Math.Abs(p.CurlBias) > 1.6f || p.CurlSwing < 0 || p.CurlSwing > 1.6f || p.CurlSpeed < 0 || p.CurlSpeed > 6 || p.CurlWave < 0 || p.CurlWave > 3)
-                    errors.Add(p.Id + ": curl out of range (bias/swing within 90 degrees, speed 0..6, wave 0..3)");
+                if (Math.Abs(p.CurlBias) > 1.6f || p.CurlSwing < 0 || p.CurlSwing > 1.6f || p.CurlSpeed < 0 || p.CurlSpeed > 30 || p.CurlWave < 0 || p.CurlWave > 3 || p.CurlRun < 0 || p.CurlRun > 1.6f)
+                    errors.Add(p.Id + ": curl out of range (bias/swing/run within 90 degrees, speed 0..30, wave 0..3)");
                 for (int i = 0; i < p.Segments.Count; i++)
                 {
                     var s = p.Segments[i];
@@ -136,6 +162,7 @@ namespace Stabby.World
                     if (s.Length < 0 || s.Length > 3) errors.Add(at + ": length out of 0..3");
                     if (s.RadiusStart <= 0 || s.RadiusEnd <= 0 || s.RadiusStart > 1 || s.RadiusEnd > 1) errors.Add(at + ": radius out of (0, 1]");
                     if (s.Flatten <= 0 || s.Flatten > 3) errors.Add(at + ": flatten out of (0, 3]");
+                    if (s.Cap <= 0 || s.Cap > 1) errors.Add(at + ": cap out of (0, 1]");
                     if (s.Tone < 0) errors.Add(at + ": unknown tone");
                     if (s.Belly < 0 || s.Belly > 1 || s.Rump < 0 || s.Rump > 1 || s.Tip < 0 || s.Tip > 1) errors.Add(at + ": belly/rump/tip out of 0..1");
                     if (s.Idle.Length != 3 || s.Reach.Length != 3 || s.Push.Length != 3 || s.Lift.Length != 3
@@ -232,7 +259,7 @@ namespace Stabby.World
         public float SocketX, SocketY, SocketZ;
         public float RestX, RestY, RestZ;
         public float Phase, RunPhase, Side;
-        public float CurlBias, CurlSwing, CurlSpeed, CurlWave;
+        public float CurlBias, CurlSwing, CurlSpeed, CurlWave, CurlRun;
     }
 
     public sealed class CreatureSegmentInstance
@@ -259,7 +286,7 @@ namespace Stabby.World
             var shapes = new List<CreatureShape> { TorsoShape(def.Length, def.Radius, def.Taper, def.Flatten, def.Haunch, def.Waist, def.Hump) };
             foreach (var id in UsedParts(def))
                 foreach (var s in lib.Part(id).Segments)
-                    shapes.Add(new CreatureShape { Length = s.Length, RadiusStart = s.RadiusStart, RadiusEnd = s.RadiusEnd, Flatten = s.Flatten, Tone = s.Tone, Belly = s.Belly, Rump = s.Rump, Tip = s.Tip });
+                    shapes.Add(new CreatureShape { Length = s.Length, RadiusStart = s.RadiusStart, RadiusEnd = s.RadiusEnd, Flatten = s.Flatten, Cap = s.Cap, Tone = s.Tone, Belly = s.Belly, Rump = s.Rump, Tip = s.Tip });
             foreach (var t in def.Torso) shapes.Add(TorsoShape(t.Length, t.Radius, t.Taper, t.Flatten, t.Haunch, t.Waist, t.Hump));
             return shapes;
         }
@@ -375,7 +402,7 @@ namespace Stabby.World
                             RestX = slot.Direction[0] * Radians, RestY = slot.Direction[1] * Radians * side, RestZ = slot.Direction[2] * Radians * side,
                             Phase = Frac(slot.Phase + (side < 0 && slot.Mirror ? slot.MirrorPhase : 0)),
                             RunPhase = Frac(slot.RunPhase + (side < 0 && slot.Mirror ? slot.RunMirrorPhase : 0)), Side = side,
-                            CurlBias = part.CurlBias, CurlSwing = part.CurlSwing, CurlSpeed = part.CurlSpeed, CurlWave = part.CurlWave,
+                            CurlBias = part.CurlBias, CurlSwing = part.CurlSwing, CurlSpeed = part.CurlSpeed, CurlWave = part.CurlWave, CurlRun = part.CurlRun,
                         };
                         int shape = firstShape[used.IndexOf(slot.Part)];
                         for (int j = 0; j < part.Segments.Count; j++)
@@ -395,7 +422,7 @@ namespace Stabby.World
                                 SocketX = -inst.SocketX, SocketY = inst.SocketY, SocketZ = inst.SocketZ,
                                 RestX = inst.RestX, RestY = -inst.RestY, RestZ = -inst.RestZ,
                                 Phase = Frac(slot.Phase + slot.MirrorPhase), RunPhase = Frac(slot.RunPhase + slot.RunMirrorPhase), Side = -side,
-                                CurlBias = part.CurlBias, CurlSwing = part.CurlSwing, CurlSpeed = part.CurlSpeed, CurlWave = part.CurlWave,
+                                CurlBias = part.CurlBias, CurlSwing = part.CurlSwing, CurlSpeed = part.CurlSpeed, CurlWave = part.CurlWave, CurlRun = part.CurlRun,
                             };
                             for (int j = 0; j < part.Segments.Count; j++)
                             {
