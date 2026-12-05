@@ -864,14 +864,14 @@ namespace Stabby.World
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);
+            float hard = strata.Hardness(i, y) / contrast;
+            if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
+            if (!Clear(i, gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
             if (slope < pl.SlopeMin || slope > pl.SlopeMax) return false;
-            float hard = strata.Hardness(i, y) / contrast;
-            if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
-            if (!Clear(i, gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;
             float ny = 1f / nl;
