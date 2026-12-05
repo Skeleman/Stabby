@@ -495,12 +495,43 @@ namespace Stabby.World
                 (roles[i], roles[j]) = (roles[j], roles[i]);
             }
             var hr = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-house-styles");
-            int next = 0, homes = 0, offset = (int)(hr.NextU32() % Structures.StyledHouses);
+            int next = 0, homes = 0, offset = (int)(hr.NextU32() % Structures.StyledHouses), span = style == Structures.StyleTemperate ? 16 : Structures.StyledHouses;
+            uint used = 0;
+            var done = new List<int>();
+            int Clash(int v, int j)
+            {
+                if (j < 0) return 0;
+                int u = p.Members[j].Variant;
+                return (u == v ? 4 : 0) + (Structures.HousePlan(u) == Structures.HousePlan(v) ? 2 : 0) + (Structures.HouseRoof(u) == Structures.HouseRoof(v) ? 1 : 0);
+            }
             for (int i = 0; i < p.Members.Count; i++)
             {
                 var o = p.Members[i];
                 var shape = lib.Objects[o.Def].Parts[0].Shape;
-                if (shape == ObjectPart.House) o.Variant = Structures.HouseVariant(style, style == Structures.StyleTemperate ? o.Variant : offset + homes++);
+                if (shape == ObjectPart.House)
+                {
+                    if (homes == 0 && style == Structures.StyleTemperate) offset = o.Variant & 15;
+                    if (used == (1u << span) - 1) used = 0;
+                    int n1 = -1, n2 = -1, pick = 0, low = int.MaxValue;
+                    float d1 = float.MaxValue, d2 = float.MaxValue;
+                    foreach (int j in done)
+                    {
+                        float dx = p.Members[j].X - o.X, dz = p.Members[j].Z - o.Z, d = dx * dx + dz * dz;
+                        if (d < d1) { n2 = n1; d2 = d1; n1 = j; d1 = d; }
+                        else if (d < d2) { n2 = j; d2 = d; }
+                    }
+                    for (int k = 0; k < span; k++)
+                    {
+                        int c = (offset + 5 * (homes + k)) % span;
+                        if ((used >> c & 1) != 0) continue;
+                        int v = Structures.HouseVariant(style, c), cost = Clash(v, n1) + Clash(v, n2);
+                        if (cost < low) { low = cost; pick = c; }
+                    }
+                    used |= 1u << pick;
+                    homes++;
+                    o.Variant = Structures.HouseVariant(style, pick);
+                    done.Add(i);
+                }
                 else if (shape == ObjectPart.TownBuilding)
                 {
                     int role = !Structures.RoleInTier(Structures.Smithy, p.Tier) ? roles[next % roles.Count] : next == 0 ? Structures.Smithy : roles[(next - 1) % roles.Count];

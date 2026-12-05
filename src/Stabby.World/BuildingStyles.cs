@@ -28,6 +28,14 @@ namespace Stabby.World
 
         public static int StyleOfHouse(int variant) => variant < 16 ? StyleTemperate : 1 + (variant - 16) / StyledHouses;
 
+        public static int HousePlan(int variant)
+        {
+            int plan = variant < 16 ? variant & 3 : ((variant - 16) % StyledHouses) & 3;
+            return plan == 3 && StyleLift(StyleOfHouse(variant), -1) > 0 ? 0 : plan;
+        }
+
+        public static int HouseRoof(int variant) => variant < 16 ? variant >> 2 : 0;
+
         static int Deck(string id, ulong key, int n)
         {
             for (int v = 0; v < n; v++)
