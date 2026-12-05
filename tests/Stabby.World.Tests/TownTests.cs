@@ -24,6 +24,36 @@ public class TownTests
     }
 
     [Fact]
+    public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
+    {
+        var (w, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var mouths = field.MineMouths();
+        Assert.NotEmpty(mouths);
+        var (mx, mz, _, _) = mouths[0];
+        int mine = field.SiteQuality(mx, mz, 0, out int res, out float ax, out float az);
+        Assert.Equal(TownPlan.Mine, res);
+        Assert.True(ax == mx && az == mz, $"mine site recorded adit {ax:F0},{az:F0}, not {mx:F0},{mz:F0}");
+        float worldM = w.Config.Size * w.Config.CellMeters, poor = float.NaN;
+        for (float x = 250; x < worldM && float.IsNaN(poor); x += 500)
+            for (float z = 250; z < worldM; z += 500)
+            {
+                int q = field.SiteQuality(x, z, 0, out int r, out _, out _);
+                if (r != TownPlan.Mine && q == mine - ObjectField.TownMineQ) { poor = q; break; }
+            }
+        Assert.False(float.IsNaN(poor), "no resource-poor site of otherwise equal quality");
+        Assert.True(mine > poor, $"mine site {mine} vs poor site {poor}");
+        var plans = field.TownPlans();
+        Assert.All(plans, p => Assert.InRange(p.Resource, 0, TownPlan.Resources.Length - 1));
+        Assert.Contains(plans, p => p.Resource == TownPlan.Mine);
+        foreach (var p in plans)
+        {
+            bool near = mouths.Exists(a => (a.x - p.X) * (a.x - p.X) + (a.z - p.Z) * (a.z - p.Z) < ObjectField.TownMineM * ObjectField.TownMineM);
+            Assert.True(near == (p.Resource == TownPlan.Mine), $"town at {p.X:F0},{p.Z:F0} records {TownPlan.Resources[p.Resource]} with mine nearby {near}");
+            if (p.Resource == TownPlan.Mine) Assert.Contains(mouths, a => a.x == p.MineX && a.z == p.MineZ);
+        }
+    }
+
+    [Fact]
     public void HouseDoorsFaceTheLane()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);

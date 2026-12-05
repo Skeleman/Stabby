@@ -6,6 +6,10 @@ namespace Stabby.World
     public sealed class TownPlan
     {
         public const int Straight = 0, Bend = 1, Tee = 2, Fork = 3, Cross = 4, Layouts = 5;
+        public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4;
+        public static readonly string[] Resources = { "farm", "mine", "coast", "river", "crossroads" };
+        public int Resource;
+        public float MineX, MineZ;
         public int Town, Landmark, Layout, Tier;
         public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>();
@@ -63,11 +67,14 @@ namespace Stabby.World
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
+        public const float TownMineM = 2000f;
+        public const int TownMineQ = 1;
         public const float TownRiverM = 250f, TownCoastM = 600f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
 
         readonly object townLock = new object();
         TownPlan[] townPlans;
         Dictionary<int, List<ObjectInstance>> townChunks;
+        List<(float x, float z, float ux, float uz)> townMines;
         bool[] townMember;
         int[] townWall, townFence;
         int[][] townSites;
@@ -109,6 +116,7 @@ namespace Stabby.World
                         var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
                         if (plan == null) continue;
                         plan.Plots = HousePlots(plan);
+                        SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         plans.Add(plan);
                         foreach (var o in plan.Members)
                         {
@@ -235,11 +243,22 @@ namespace Stabby.World
 
         static float TownExtent(TownDef t) => TownRadius(t) + (t.GateM > 0 && !string.IsNullOrEmpty(t.Wall) ? t.WallGapM + t.WallOutM : 0) + (t.FieldsMax > 0 ? t.FieldM : 0);
 
-        int SiteQuality(float x, float z)
+        int SiteQuality(float x, float z) => SiteQuality(x, z, 0, out _, out _, out _);
+
+        public int SiteQuality(float x, float z, int hub, out int resource, out float mineX, out float mineZ)
         {
-            int q = 0;
+            int q = hub;
+            bool river = false, mine = false;
+            mineX = mineZ = 0;
+            float near = TownMineM * TownMineM;
+            foreach (var (mx, mz, _, _) in townMines ??= MineMouths())
+            {
+                float d2 = (mx - x) * (mx - x) + (mz - z) * (mz - z);
+                if (d2 < near) { near = d2; mineX = mx; mineZ = mz; mine = true; }
+            }
+            if (mine) q += TownMineQ;
             for (int p = 0; p < pax.Count; p++)
-                if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; break; }
+                if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; river = true; break; }
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0;
             bool coast = false;
             for (int k = 0; k < TownRing; k++)
@@ -256,6 +275,7 @@ namespace Stabby.World
             }
             if (coast) q++;
             if (hi - lo < TownFlatM) q++;
+            resource = mine ? TownPlan.Mine : coast ? TownPlan.Coast : river ? TownPlan.River : hub > 0 ? TownPlan.Crossroads : TownPlan.Farm;
             return q;
         }
 

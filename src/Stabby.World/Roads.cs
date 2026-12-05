@@ -415,8 +415,10 @@ namespace Stabby.World
                         }
                 }
                 heads.Sort((a, b) => a.d.CompareTo(b.d));
+                TownPlan own = null;
+                foreach (var p in plans) if (p.Resource == TownPlan.Mine && p.MineX == mx && p.MineZ == mz) { own = p; break; }
                 for (int k = 0; k < heads.Count && k < TrailMineTries; k++)
-                    if (MineTrail(hx, hz, heads[k].x, heads[k].z, plans, net, list)) break;
+                    if (MineTrail(hx, hz, heads[k].x, heads[k].z, plans, net, own, list)) break;
             }
             foreach (var o in found)
             {
@@ -489,10 +491,16 @@ namespace Stabby.World
             return false;
         }
 
-        bool MineTrail(float sx, float sz, float ax, float az, TownPlan[] plans, RoadSegment[] net, List<RoadSegment> list)
+        bool MineTrail(float sx, float sz, float ax, float az, TownPlan[] plans, RoadSegment[] net, TownPlan own, List<RoadSegment> list)
         {
             if (ax < 0 || az < 0 || ax >= worldM || az >= worldM) return false;
             var targets = TrailTargets(sx, sz, TrailMineReachM, plans, net, TrailMineTargets);
+            if (own != null)
+            {
+                var spur = TrailTargets(sx, sz, TrailMineReachM, new[] { own }, Array.Empty<RoadSegment>(), 2);
+                targets.RemoveAll(t => spur.Exists(g => g.tx == t.tx && g.tz == t.tz));
+                targets.InsertRange(0, spur);
+            }
             int head = Cell(az) * n + Cell(ax);
             for (int tries = 0; tries < TrailMineTargets && targets.Count > 0; tries++)
             {
