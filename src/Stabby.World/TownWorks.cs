@@ -165,6 +165,18 @@ namespace Stabby.World
             return false;
         }
 
+        float SeaRay(float x, float z, int k)
+        {
+            float ux = Structures.Cos16(k), uz = Structures.Sin16(k);
+            for (float t = QuayStepM; t <= TownCoastM + WorkReachM; t += QuayStepM)
+            {
+                float sx = x + ux * t, sz = z + uz * t;
+                if (sx < 0 || sz < 0 || sx >= worldM || sz >= worldM) break;
+                if (w.Sea[Cell(sz) * n + Cell(sx)]) return t;
+            }
+            return -1;
+        }
+
         bool TownQuayAt(TownPlan plan, out ObjectInstance quay)
         {
             quay = default;
@@ -172,14 +184,7 @@ namespace Stabby.World
             bool found = false;
             for (int k = 0; k < QuayRays; k++)
             {
-                float ux = Structures.Cos16(k), uz = Structures.Sin16(k);
-                float hit = -1;
-                for (float t = QuayStepM; t <= TownCoastM + WorkReachM; t += QuayStepM)
-                {
-                    float sx = plan.X + ux * t, sz = plan.Z + uz * t;
-                    if (sx < 0 || sz < 0 || sx >= worldM || sz >= worldM) break;
-                    if (w.Sea[Cell(sz) * n + Cell(sx)]) { hit = t; break; }
-                }
+                float ux = Structures.Cos16(k), uz = Structures.Sin16(k), hit = SeaRay(plan.X, plan.Z, k);
                 if (hit < 0) continue;
                 for (int j = -QuaySide; j <= QuaySide; j++)
                 {
