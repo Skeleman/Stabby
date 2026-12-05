@@ -399,10 +399,17 @@ namespace Stabby.World
                 for (int i = 0; i < ns; i++) { ke[i] = 0; kw[i] = 0; }
             }
 
-            InnWall(l, key, ref rng, front, 2 * hx, kf);
-            InnWall(l, key, ref rng, back, 2 * hx, kb);
-            InnWall(l, key, ref rng, east, 2 * hz, ke);
-            InnWall(l, key, ref rng, west, 2 * hz, kw);
+            int pm = -1;
+            bool ph = false;
+            if (kit != null) { if (kit[KitRoof] != 2 && kit[KitRoofing] != 0) { pm = kit[KitRoofing] == 1 ? Thatch : kit[KitRoofing] == 2 ? Plank : Stone; ph = kit[KitRoof] == 1; } }
+            else if (style != StyleAdobe && !(style == StyleTemperate && roofStyle == 0)) { pm = StyleRoofMat(style, key); ph = style == StyleTropical; }
+            float pt = Plate + 0.02f - dy - (pm < 0 ? 0 : RoofDepth(pm));
+            float tx = pm >= 0 && ph ? hx + 0.15f - Under(hx + 0.15f, pt, hx, rr) : 0, cx = pm >= 0 ? hz + 0.14f - Under(hz + 0.14f, pt, hr, rr) : 0;
+            float tz = pm >= 0 ? hz + 0.15f - Under(hz + 0.15f, pt, hr, rr) : 0, cz = pm >= 0 && ph ? hx + 0.14f - Under(hx + 0.14f, pt, hx, rr) : 0;
+            InnWall(l, key, ref rng, front, 2 * hx, kf, tx, cx);
+            InnWall(l, key, ref rng, back, 2 * hx, kb, tx, cx);
+            InnWall(l, key, ref rng, east, 2 * hz, ke, tz, cz);
+            InnWall(l, key, ref rng, west, 2 * hz, kw, tz, cz);
             float veranda = style == StyleStilt ? 1.3f : 0;
             if (lift > 0) Platform(l, key, f0, hx, hz, lift, veranda, granary);
             else
@@ -422,7 +429,7 @@ namespace Stabby.World
             Box(l, key, f, 0, 0.5f, 0, 2 * hx - 0.3f, 0.05f, 2 * hz - 0.3f, Plank, GX, 0, 0);
 
             var fr = f.Child(0, dy, 0);
-            if (plan == 2) Upper(l, key, ref rng, f, hx, hz, dy);
+            if (plan == 2) Upper(l, key, ref rng, f, hx, hz, dy, pm >= 0 && ph ? hx + 0.2f - Under(hx + 0.2f, pt + dy, hx, rr) : 0, pm >= 0 ? hz + 0.3f - Under(hz + 0.3f, pt + dy, hr, rr) : 0);
             bool chimney = !granary && (style == StyleTemperate || style == StyleAlpine);
             if (kit != null)
             {
