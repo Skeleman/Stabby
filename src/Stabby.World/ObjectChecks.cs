@@ -422,9 +422,11 @@ namespace Stabby.World
             {
                 if (defs[m.Def].Parts.Count == 0 || defs[m.Def].Parts[0].Shape != ObjectPart.TownLandmark) continue;
                 count++;
-                if (Structures.LandmarkKindOf(m.Variant) != Structures.LandmarkKind(p.Tier)) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match tier {p.Tier}";
+                int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
+                if (Structures.LandmarkKindOf(m.Variant) != kind) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match {kind} for resource {p.Resource} tier {p.Tier}";
+                if (!Structures.PlazaLandmark(kind)) continue;
                 float c = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), near = field.LandmarkInnerM(p, m.Def);
-                if (c > near) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m";
+                if (c > near && field.LandmarkInnerFits(p, m.Def)) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m where it fits";
             }
             return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
         }
