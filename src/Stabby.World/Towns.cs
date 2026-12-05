@@ -16,6 +16,7 @@ namespace Stabby.World
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
+        public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
 
         public bool Settled(float x, float z, float r)
         {
@@ -119,8 +120,9 @@ namespace Stabby.World
                         plan.Plots = HousePlots(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
+                        TownWorks(plan);
                         plans.Add(plan);
-                        foreach (var o in plan.Members)
+                        foreach (var o in Concat(plan.Members, plan.Works))
                         {
                             int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
                             if (!byChunk.TryGetValue(c, out var bin)) byChunk[c] = bin = new List<ObjectInstance>();
@@ -264,6 +266,7 @@ namespace Stabby.World
                 int lamp = string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight);
                 if (lamp >= 0) townMember[lamp] = true;
             }
+            InitTownWorks();
         }
 
         static float TownRadius(TownDef t) => Math.Max(t.PlazaM, t.LaneM) + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
@@ -1019,6 +1022,7 @@ namespace Stabby.World
             {
                 float dx = x - p.X, dz = z - p.Z;
                 float reach = p.Radius + r;
+                if (p.Works.Count > 0 && WorkUnder(p, townMill, x, z, r)) return true;
                 if (dx * dx + dz * dz >= reach * reach) continue;
                 if (whole || (canopy && p.Settled(x, z, r))) return true;
                 float pr = p.PlazaM + r;

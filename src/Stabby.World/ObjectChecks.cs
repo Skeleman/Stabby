@@ -94,7 +94,7 @@ namespace Stabby.World
                 if (!seen[0] && (o.X < cx * span || o.X >= (cx + 1) * span || o.Z < cz * span || o.Z >= (cz + 1) * span)) Fail(0, " lies outside its chunk");
                 int gx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), gz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f)), i = gz * n + gx;
                 float ground = ObjectField.GroundAt(detail, cm, o.X, o.Z), cenoteFoot = 0f;
-                if (!ObjectField.IsCave(def) && def.Parts[0].Shape != ObjectPart.Bridge && def.Parts[0].Shape != ObjectPart.PadWork)
+                if (!ObjectField.IsCave(def) && !ObjectPart.OverWater(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork)
                 {
                     if (!seen[1] && w.Sea[i]) Fail(1, " stands in the sea");
                     int lake = w.Water.LakeId[i], site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);

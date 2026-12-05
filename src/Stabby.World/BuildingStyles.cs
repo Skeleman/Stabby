@@ -111,7 +111,7 @@ namespace Stabby.World
 
         public static int InnVariant(int style, int k) => style * InnLooks + (int)((uint)k % InnLooks);
 
-        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
+        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.WaterMill || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
 
         static int InnStyle(ulong key)
         {
