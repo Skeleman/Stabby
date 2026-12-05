@@ -38,6 +38,7 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
             #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
 
             float4 _StabbyFieldUV;
             float4 _StabbyTintSlot;
@@ -378,7 +379,7 @@ Shader "Stabby/Water"
                 c += l.color * (glint * 3 * detail + pow(saturate(dot(n, h3)), 120) * 0.3) * (1 - white);
                 c += lg.spec * 0.3 * (1 - white);
                 float alpha = saturate(lerp(0.9, 1, white)) * edge * lerp(0.35, 1, gap) * lerp(0.6, 1, spill) * L7.y * smoothstep(-CurtainDrown, 0, wl);
-                return half4(StabbyDeckMix(StabbyMixFog(c, i.positionWS, i.fog), i.positionWS, 1), alpha);
+                return half4(AirLiquidFog(c, i.positionWS, i.fog), alpha);
             }
 
             StructuredBuffer<float4> _StabbyWakes;

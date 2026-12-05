@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float SiteInnZ = -0.12f, SiteInnScale = 0.63f;
         public const float InnU = 1 / 12f, HouseU = 1 / 8f, Fy = 0.55f;
-        const float YardU = 1 / 19f, Plate = 3.3f;
+        const float YardU = 1 / 19f, Plate = 3.3f, Eaves = Plate - 0.8f;
 
         static readonly float[] InnSeat = { 0, 0, 0.4f, 0.25f, -0.4f, 0.25f, 0.4f, -0.25f, -0.4f, -0.25f };
         static readonly float[] WatchSeat = { 0, 0, 0.3f, 0, -0.3f, 0, 0, 0.3f, 0, -0.3f, 0.21f, 0.21f, -0.21f, 0.21f, 0.21f, -0.21f, -0.21f, -0.21f };
@@ -15,57 +15,56 @@ namespace Stabby.World
         static readonly float[] HouseSeat = { 0, 0, 0.4f, 0.3f, -0.4f, 0.3f, 0.4f, -0.3f, -0.4f, -0.3f };
         static readonly float[] KitSeats = { 0, 0, 0.3f, 0.2f, -0.3f, 0.2f, 0.3f, -0.2f, -0.3f, -0.2f };
 
-        static float[] KitSeat(int shape) => shape == ObjectPart.Inn ? InnSeat : shape == ObjectPart.FumaroleField ? VentSeats : shape == ObjectPart.SunkenTemple ? TempleSeats : shape == ObjectPart.GreatMushroom ? GreatMushroomSeats : shape == ObjectPart.Lodestone ? LodestoneSeats : shape == ObjectPart.PetrifiedForest ? PetrifiedSeats : shape == ObjectPart.FallenTree ? TreeSeats : shape == ObjectPart.AncientTree ? AncientSeats : shape == ObjectPart.House || shape == ObjectPart.TownBuilding || shape == ObjectPart.TownLandmark ? HouseSeat : shape == ObjectPart.InnYard ? YardSeat : shape == ObjectPart.StoneRing ? RingSeat : shape == ObjectPart.Campsite || shape == ObjectPart.BurntCamp || shape == ObjectPart.Hermitage || shape == ObjectPart.Ruin || shape == ObjectPart.FairyRing || shape == ObjectPart.WolfDen || shape == ObjectPart.Overlook || shape == ObjectPart.SaltTower || shape == ObjectPart.Monument || shape == ObjectPart.Shipwreck ? YardSeat : shape == ObjectPart.Watchtower ? WatchSeat : shape == ObjectPart.Bones ? BonesSeat : shape == ObjectPart.Wayside ? WaysideSeats : shape == ObjectPart.HotSpring ? SpringSeats : shape == ObjectPart.Dungeon ? DungeonSeats : shape == ObjectPart.Geyser || shape == ObjectPart.MudPot ? VentSeats : shape == ObjectPart.InnRoadside ? RoadsideSeats : KitSeats;
 
         static void Built(int shape, ulong key, StructureLayout l)
         {
             switch (shape)
             {
-                case ObjectPart.Inn: Inn(l, key, Frame.Root(InnU)); break;
-                case ObjectPart.House: House(l, key, Frame.Root(HouseU)); break;
-                case ObjectPart.TownBuilding: TownBuilding(l, key, Frame.Root(HouseU)); break;
-                case ObjectPart.TownLandmark: TownLandmark(l, key, Frame.Root(1 / 12f)); break;
-                case ObjectPart.Bones: Bones(l, key, Frame.Root(BonesU)); break;
-                case ObjectPart.InnYard: Yard(l, key, Frame.Root(YardU)); break;
+                case ObjectPart.Inn: Inn(l, key, Frame.Root(InnU)); l.Seat = InnSeat; break;
+                case ObjectPart.House: House(l, key, Frame.Root(HouseU)); l.Seat = HouseSeat; break;
+                case ObjectPart.TownBuilding: TownBuilding(l, key, Frame.Root(HouseU)); l.Seat = HouseSeat; break;
+                case ObjectPart.TownLandmark: TownLandmark(l, key, Frame.Root(1 / 12f)); l.Seat = HouseSeat; break;
+                case ObjectPart.Bones: Bones(l, key, Frame.Root(BonesU)); l.Seat = BonesSeat; break;
+                case ObjectPart.InnYard: Yard(l, key, Frame.Root(YardU)); l.Seat = YardSeat; break;
                 case ObjectPart.Table: Table(l, key, Frame.Root(1 / 1.6f)); break;
                 case ObjectPart.Bench: Bench(l, key, Frame.Root(1 / 1.4f)); break;
                 case ObjectPart.Barrel: Barrel(l, key, Frame.Root(1 / 0.85f)); break;
                 case ObjectPart.Crate: Crate(l, key, Frame.Root(1 / 0.7f)); break;
                 case ObjectPart.Stall: Stall(l, key, Frame.Root(1 / 3f)); break;
                 case ObjectPart.Well: Well(l, key, Frame.Root(1 / 2.6f)); break;
-                case ObjectPart.StoneRing: StoneRing(l, key); break;
+                case ObjectPart.StoneRing: StoneRing(l, key); l.Seat = RingSeat; break;
                 case ObjectPart.Tent: Tent(l, key, Frame.Root(1 / 4.4f)); break;
                 case ObjectPart.FirePit: FirePit(l, key, Frame.Root(1 / 1.8f)); break;
                 case ObjectPart.LogSeat: LogSeat(l, key, Frame.Root(1 / 1.6f)); break;
-                case ObjectPart.Campsite: Campsite(l, key, Frame.Root(CampU)); break;
+                case ObjectPart.Campsite: Campsite(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
                 case ObjectPart.HermitHut: HermitHut(l, key, Frame.Root(HutU), out _, out _); break;
-                case ObjectPart.Hermitage: Hermitage(l, key, Frame.Root(HermitU)); break;
+                case ObjectPart.Hermitage: Hermitage(l, key, Frame.Root(HermitU)); l.Seat = YardSeat; break;
                 case ObjectPart.RoadShrine: RoadShrine(l, key, Frame.Root(ShrineU)); break;
-                case ObjectPart.Wayside: Wayside(l, key, Frame.Root(WaysideU)); break;
-                case ObjectPart.Ruin: Ruin(l, key, Frame.Root(RuinU)); break;
-                case ObjectPart.HotSpring: HotSpring(l, key, Frame.Root(SpringU)); break;
+                case ObjectPart.Wayside: Wayside(l, key, Frame.Root(WaysideU)); l.Seat = WaysideSeats; break;
+                case ObjectPart.Ruin: Ruin(l, key, Frame.Root(RuinU)); l.Seat = YardSeat; break;
+                case ObjectPart.HotSpring: HotSpring(l, key, Frame.Root(SpringU)); l.Seat = SpringSeats; break;
                 case ObjectPart.Mushroom: Mushroom(l, key, Frame.Root(MushroomU), key); break;
-                case ObjectPart.FairyRing: FairyRing(l, key, Frame.Root(FairyU)); break;
-                case ObjectPart.Geyser: Geyser(l, key, Frame.Root(SpringU)); break;
-                case ObjectPart.MudPot: MudPot(l, key, Frame.Root(SpringU)); break;
-                case ObjectPart.WolfDen: WolfDen(l, key, Frame.Root(WolfU)); break;
-                case ObjectPart.Overlook: Overlook(l, key, Frame.Root(OverlookU)); break;
-                case ObjectPart.InnRoadside: Roadside(l, key, Frame.Root(RoadsideU)); break;
-                case ObjectPart.SaltTower: SaltTower(l, key, Frame.Root(SaltU)); break;
-                case ObjectPart.Monument: Monument(l, key, Frame.Root(MonumentU)); break;
-                case ObjectPart.Watchtower: Watchtower(l, key, Frame.Root(WatchtowerU)); break;
-                case ObjectPart.SunkenTemple: SunkenTemple(l, key, Frame.Root(TempleU)); break;
-                case ObjectPart.FumaroleField: Fumarole(l, key, Frame.Root(FumaroleU)); break;
-                case ObjectPart.GreatMushroom: GreatMushroom(l, key, Frame.Root(GreatMushroomU)); break;
-                case ObjectPart.Lodestone: Lodestone(l, key, Frame.Root(LodestoneU)); break;
-                case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); break;
-                case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); break;
-                case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); break;
+                case ObjectPart.FairyRing: FairyRing(l, key, Frame.Root(FairyU)); l.Seat = YardSeat; break;
+                case ObjectPart.Geyser: Geyser(l, key, Frame.Root(SpringU)); l.Seat = VentSeats; break;
+                case ObjectPart.MudPot: MudPot(l, key, Frame.Root(SpringU)); l.Seat = VentSeats; break;
+                case ObjectPart.WolfDen: WolfDen(l, key, Frame.Root(WolfU)); l.Seat = YardSeat; break;
+                case ObjectPart.Overlook: Overlook(l, key, Frame.Root(OverlookU)); l.Seat = YardSeat; break;
+                case ObjectPart.InnRoadside: Roadside(l, key, Frame.Root(RoadsideU)); l.Seat = RoadsideSeats; break;
+                case ObjectPart.SaltTower: SaltTower(l, key, Frame.Root(SaltU)); l.Seat = YardSeat; break;
+                case ObjectPart.Monument: Monument(l, key, Frame.Root(MonumentU)); l.Seat = YardSeat; break;
+                case ObjectPart.Watchtower: Watchtower(l, key, Frame.Root(WatchtowerU)); l.Seat = WatchSeat; break;
+                case ObjectPart.SunkenTemple: SunkenTemple(l, key, Frame.Root(TempleU)); l.Seat = TempleSeats; break;
+                case ObjectPart.FumaroleField: Fumarole(l, key, Frame.Root(FumaroleU)); l.Seat = VentSeats; break;
+                case ObjectPart.GreatMushroom: GreatMushroom(l, key, Frame.Root(GreatMushroomU)); l.Seat = GreatMushroomSeats; break;
+                case ObjectPart.Lodestone: Lodestone(l, key, Frame.Root(LodestoneU)); l.Seat = LodestoneSeats; break;
+                case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); l.Seat = PetrifiedSeats; break;
+                case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
+                case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); l.Seat = YardSeat; break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
                 case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
                 case ObjectPart.Quay: Quay(l, key, Frame.Root(QuayU)); break;
-                case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); break;
-                case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); break;
+                case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); l.Seat = TreeSeats; break;
+                case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); l.Seat = AncientSeats; break;
                 case ObjectPart.WallTorch: WallTorch(l, key, Frame.Root(1 / 0.7f)); break;
                 case ObjectPart.HangingLantern: HangingLantern(l, key, Frame.Root(1 / HangingLanternM).Child(0, 0.5f, 0)); break;
                 case ObjectPart.PostLantern: PostLantern(l, key, Frame.Root(1 / PostLanternM)); break;
@@ -307,6 +306,7 @@ namespace Stabby.World
 
         static void Pitched(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf, int m, bool hip)
         {
+            Cover(l, f, hx, hz, Eaves);
             var tr = Rng.Stream(key, "roof");
             float e = (Plate - y0) / rr;
             for (int sg = -1; sg <= 1; sg += 2)
@@ -469,6 +469,7 @@ namespace Stabby.World
 
         static void Roof(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf)
         {
+            Cover(l, f, hx, hz, Eaves);
             var tr = Rng.Stream(key, "thatch");
             float rw = hx + verge, ym = 0.5f * (y0 + y1), sz = 0.45f / rr;
             const int bands = 8;

@@ -184,6 +184,7 @@ namespace Stabby.World
         static void Fit(StructureLayout l, Frame f, Action<Frame> build, float maxReach = FitReach, float maxTop = FitTop)
         {
             int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count;
+            var r0 = l.Roof;
             for (int pass = 0; pass < 3; pass++)
             {
                 build(f);
@@ -202,6 +203,7 @@ namespace Stabby.World
                 l.Contacts.RemoveRange(k0, l.Contacts.Count - k0);
                 l.Lush.RemoveRange(u0, l.Lush.Count - u0);
                 l.Lights.RemoveRange(g0, l.Lights.Count - g0);
+                l.Roof = r0;
                 f = new Frame(f.X, f.Y, f.Z, f.C, f.S, f.U * k * 0.99f, f.Lo, f.Hi);
             }
         }
@@ -229,6 +231,7 @@ namespace Stabby.World
 
         static void FlatRoof(StructureLayout l, ulong key, in Frame f, float hx, float hz, float sc)
         {
+            Cover(l, f, hx, hz, Eaves);
             var r = Rng.Stream(key, "flat-roof");
             Box(l, key, f, 0, Plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 0, 2);
             float py = Plate + 0.25f, ph = r.Range(0.35f, 0.55f);

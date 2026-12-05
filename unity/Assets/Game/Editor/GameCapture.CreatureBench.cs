@@ -438,7 +438,21 @@ namespace Stabby.Game.Editor
             ("creature-herd-ibex", new[] { "ibex", "ibex", "ibex", "ibex", "ibex", "ibex", "ibex" }, 0, 0),
             ("creature-slots", new[] { "sixleg", "centaur" }, 2, 0),
             ("creature-slots-walk", new[] { "sixleg", "centaur" }, 2, 1),
+            ("creature-fantasy", new[] { "fenwader", "centaur", "biped", "fenwader" }, 3, 0),
+            ("creature-fantasy-walk", new[] { "fenwader", "biped" }, 1, 1),
         };
+
+        static float StandTop(CreatureLibrary lib, int body)
+        {
+            if (body < 0) return 1f;
+            var b = CreatureBody.Assemble(lib.Bodies[body], lib, 1);
+            float leg = 0, torso = 0;
+            int legPart = b.Parts.FindIndex(p => p.Role == CreaturePartDef.Leg);
+            if (legPart >= 0) for (int j = 0; j < b.Parts[legPart].SegmentCount; j++) leg += b.Segments[b.Parts[legPart].FirstSegment + j].Length;
+            foreach (var p in b.Parts)
+                if (p.Role == CreaturePartDef.Torso) for (int j = 0; j < p.SegmentCount; j++) torso += b.Segments[p.FirstSegment + j].Length + 0.3f;
+            return torso > 0 ? leg + torso + 0.35f : leg + b.FrontRadius * 2 + 0.3f;
+        }
 
         static System.Collections.IEnumerator SpeciesShot(Camera cam, string dir)
         {
@@ -513,9 +527,10 @@ namespace Stabby.Game.Editor
                 for (int i = 0; i < closeCount; i++)
                 {
                     var at = em.GetComponentData<CreatureState>(bench[i]).Position;
-                    var close = new Vector3(at.x - fwd.x * 3.2f, 0, at.y - fwd.z * 3.2f);
-                    close.y = math.max(GroundHeight(at.x, at.y), GroundHeight(close.x, close.z)) + 0.6f;
-                    cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(new Vector3(at.x, GroundHeight(at.x, at.y) + 0.4f, at.y) - close));
+                    float top = StandTop(lib, lib.Bodies.FindIndex(b => b.Id == lineup[i])), back = math.max(3.2f, top * 2.2f);
+                    var close = new Vector3(at.x - fwd.x * back, 0, at.y - fwd.z * back);
+                    close.y = math.max(GroundHeight(at.x, at.y), GroundHeight(close.x, close.z)) + math.max(0.6f, top * 0.55f);
+                    cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(new Vector3(at.x, GroundHeight(at.x, at.y) + math.max(0.4f, top * 0.5f), at.y) - close));
                     yield return null;
                     Shot(cam, dir, $"creature-{lineup[i]}-side{(move == 1 ? "-walk" : "")}");
                 }

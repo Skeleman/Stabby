@@ -123,6 +123,7 @@ namespace Stabby.World
                     if (oasis) foot = field.OasisFoot(o.X, o.Z);
                     if (cenote) foot = cenoteFoot;
                     if (ObjectPart.IsDungeon(def.Parts[0].Shape)) ObjectField.SeatRange(detail, cm, ObjectField.Seats(def), o, out foot, out _);
+                    if (field.IsHouse(o.Def) && field.OnPlot(o.X, o.Z, out float plot)) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
                     if (!seen[8] && !oasis && !cenote)
                     {
@@ -132,7 +133,7 @@ namespace Stabby.World
                     }
                     if (!seen[7])
                     {
-                        string seat = SeatFault(w, detail, o);
+                        string seat = SeatFault(w, detail, field, o);
                         if (seat != null) Fail(7, seat);
                     }
                     if (!seen[12])
@@ -708,12 +709,13 @@ namespace Stabby.World
 
         public const int StructureSweep = 16;
 
-        static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectInstance o)
+        static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
         {
             var def = w.Objects.Objects[o.Def];
             var seat = ObjectField.Seats(def);
             if (seat == null) return null;
             ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
+            if (field.IsHouse(o.Def) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
             if (hi - o.Y > Structures.SeatM + sink + 0.05f) return $" is buried {hi - o.Y:F2} m at its highest seat";
@@ -730,7 +732,7 @@ namespace Stabby.World
                     found++;
                     int own = ObjectIds.Chunk(o.Id), ox = (int)Math.Floor(o.X / field.ChunkMeters), oz = (int)Math.Floor(o.Z / field.ChunkMeters);
                     if (own != c || ox != c % across || oz != c / across) { e.Add($"{w.Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0} leaves its object chunk"); return; }
-                    string seat = SeatFault(w, detail, o);
+                    string seat = SeatFault(w, detail, field, o);
                     if (seat != null) { e.Add($"{w.Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0}" + seat); return; }
                 }
         }
