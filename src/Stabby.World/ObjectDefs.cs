@@ -118,7 +118,13 @@ namespace Stabby.World
         public bool CaveIce;
         public string Liquid;
         public float SpacingM, Chance = 1f;
+        public SiteFit SiteFit;
         public List<BiomeDensity> BiomeDensity = new List<BiomeDensity>();
+    }
+
+    public sealed class SiteFit
+    {
+        public float ProbeM, ReliefM, FloatM, BuryM;
     }
 
     public sealed class BiomeDensity

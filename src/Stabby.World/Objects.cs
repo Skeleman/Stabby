@@ -189,6 +189,7 @@ namespace Stabby.World
         readonly object[] chunkGates;
         int chunkComputes;
         public bool Spread { get; set; }
+        readonly SiteFit[] siteFits = new SiteFit[DiscoveryNames.Length];
 
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectInstance[] discoveries) : this(w, detail, edits, lib) => this.discoveries = discoveries;
 
@@ -260,6 +261,7 @@ namespace Stabby.World
                 fine[d] = kind != null && kind.Fine;
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
+                if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
                 seats[d] = Seats(def);
                 canopy[d] = def.Parts.Exists(p => ObjectPart.IsCanopy(p.Shape));
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
@@ -329,11 +331,28 @@ namespace Stabby.World
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
         public TerrainDetail GroundDetail => detail;
 
-        public bool PieceOffGround(in StructurePiece p, ObjectInstance o, float foot, float x, float z, float floatM, float buryM)
+        public SiteFit SiteFitOf(int kind) => siteFits[kind];
+
+        public float Relief(float x, float z, float y, float r)
         {
-            float g = GroundAt(detail, cm, x, z) - foot;
-            return g < p.Y * o.Size - floatM || g > (p.Y + p.Sy) * o.Size - buryM;
+            float relief = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                FanDir(k, 0.70710678f, out float ux, out float uz);
+                float px = x + ux * r, pz = z + uz * r;
+                if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return float.MaxValue;
+                relief = Math.Max(relief, Math.Abs(GroundAt(detail, cm, px, pz) - y));
+            }
+            return relief;
         }
+
+        public bool PointOffGround(float x, float z, float foot, float lo, float hi, out float g)
+        {
+            g = GroundAt(detail, cm, x, z) - foot;
+            return g < lo || g > hi;
+        }
+
+        public bool PieceOffGround(in StructurePiece p, ObjectInstance o, float foot, float x, float z, SiteFit fit) => PointOffGround(x, z, foot, p.Y * o.Size - fit.FloatM, (p.Y + p.Sy) * o.Size - fit.BuryM, out _);
 
         public int ChunksAcross => across;
         public ObjectLibrary Library => lib;

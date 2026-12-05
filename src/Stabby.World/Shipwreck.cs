@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float ShipwreckU = 1 / 15f, ShipwreckBuryM = 0.3f;
+        public const float ShipwreckU = 1 / 15f, ShipwreckSinkM = 0.3f;
 
         static readonly float[] HullZ = { 0, 0.5f, 0.8f, 0.95f, 1 }, HullY = { 0, 0.1f, 0.3f, 0.6f, 1 };
 
@@ -23,7 +23,7 @@ namespace Stabby.World
                         Point(0, side, j, 0, out _, out float y);
                         low = Math.Min(low, y);
                     }
-                Lift = -low - ShipwreckBuryM;
+                Lift = -low - ShipwreckSinkM;
             }
 
             public float Spread(float x)
@@ -162,7 +162,7 @@ namespace Stabby.World
                 h.Point(x, -1, 4, 0, out float zt, out float yt);
                 h.Point(x, 1, 2, 0, out float zl, out float _);
                 float zc = 0.5f * (zt + zl), r = Math.Max(0.4f, 0.4f * h.Beam * h.Spread(x));
-                Col(l, f, x, zc, r, -ShipwreckBuryM, yt);
+                Col(l, f, x, zc, r, -ShipwreckSinkM, yt);
                 Touch(l, f, x, 0, zc, r + 0.3f);
             }
             Mossy(l, start);
@@ -220,7 +220,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float ShipwreckSeaM = 45f, ShipwreckStepM = 5f, ShipwreckProbeM = 8f, ShipwreckReliefM = 1.2f, ShipwreckMinY = 0.6f, ShipwreckMaxY = 3f, ShipwreckRiverM = 20f, ShipwreckSeekM = 25f, ShipwreckSeekMaxM = 1000f;
+        public const float ShipwreckSeaM = 45f, ShipwreckStepM = 5f, ShipwreckMinY = 0.6f, ShipwreckMaxY = 3f, ShipwreckRiverM = 20f, ShipwreckSeekM = 25f, ShipwreckSeekMaxM = 1000f;
         static readonly float[] ShipwreckBack = { 12f, 20f, 28f };
 
         float SeaReach(float x, float z, float max, out float ux, out float uz)
@@ -242,14 +242,11 @@ namespace Stabby.World
             if (x < ShipwreckSeaM || z < ShipwreckSeaM || x >= worldM - ShipwreckSeaM || z >= worldM - ShipwreckSeaM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
             if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverGap(x, z) < ShipwreckRiverM) return float.MinValue;
-            float y = GroundAt(detail, cm, x, z), relief = 0;
+            float y = GroundAt(detail, cm, x, z);
             if (y < ShipwreckMinY || y > ShipwreckMaxY) return float.MinValue;
-            for (int k = 0; k < 8; k++)
-            {
-                FanDir(k, 0.70710678f, out float ux, out float uz);
-                relief = Math.Max(relief, Math.Abs(GroundAt(detail, cm, x + ux * ShipwreckProbeM, z + uz * ShipwreckProbeM) - y));
-                if (relief > ShipwreckReliefM) return float.MinValue;
-            }
+            var fit = siteFits[Shipwreck];
+            float relief = Relief(x, z, y, fit.ProbeM);
+            if (relief > fit.ReliefM) return float.MinValue;
             float sea = SeaReach(x, z, ShipwreckSeaM, out _, out _);
             if (sea == float.MaxValue) return float.MinValue;
             return -relief - 0.02f * sea - 0.1f * y;

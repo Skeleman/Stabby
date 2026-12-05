@@ -87,3 +87,21 @@ shared:unity/Assets/Game/Resources/Sky.shader:StarHash integer cell hash on the 
 shared:unity/Assets/Game/Resources/GrassScatter.compute:Rand maps OrgHashU from Organic.hlsl to a unit float per cell and salt; no hash of its own
 unity/Assets/Viewer/Shaders/Common.hlsl:Noise gradient noise lattice floor shared by Water and FallMist, moved unchanged from those exempt files
 unity/Assets/Viewer/Shaders/Water.shader:Bubbles bubble cells are a structural lattice of rings jittered per cell by the shared gradient hash
+ButteReliefM relief scores a butte shape in terrain landforms, not an object site fit
+CampReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+ClearingReliefM debt: generic Fitness probe loop default for clearing discoveries; move to siteFit when that loop splits
+DenReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+DungeonReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+FairyReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+FumaroleReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+GreatFlatReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+LodeFlatReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+LoneInnReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+MonumentReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+OverlookReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+RuinReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+SaltPanReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+ShrineReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+SpringReliefM spring relief is shared with pooled vent placement, not one landmark's site fit
+VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's site fit
+WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out

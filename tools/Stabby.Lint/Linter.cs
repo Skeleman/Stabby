@@ -74,6 +74,8 @@ public static class Linter
                 foreach (var p in BlockingProblems(file, root, allow, used)) problems.Add(p);
             if (IsDetailCode(file))
                 foreach (var p in MetreProblems(file, root, allow, used)) problems.Add(p);
+            if (!file.StartsWith("tests/", StringComparison.Ordinal))
+                foreach (var p in SiteFitProblems(file, root, allow, used)) problems.Add(p);
         }
         foreach (var file in ShaderFiles(repo))
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
@@ -586,6 +588,24 @@ public static class Linter
 
     public static List<string> MetreProblems(string file, string text, Dictionary<string, string> allow) =>
         MetreProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    static readonly Regex SiteFitName = new(@".(ReliefM|BuryM|FloatM)$");
+
+    public static List<string> SiteFitProblems(string file, string text, Dictionary<string, string> allow) =>
+        SiteFitProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    static IEnumerable<string> SiteFitProblems(string file, SyntaxNode root, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        foreach (var field in root.DescendantNodes().OfType<FieldDeclarationSyntax>().Where(f => f.Modifiers.Any(SyntaxKind.ConstKeyword)))
+            foreach (var v in field.Declaration.Variables)
+            {
+                string name = v.Identifier.Text;
+                if (!SiteFitName.IsMatch(name)) continue;
+                if (allow.ContainsKey(name)) { used.Add(name); continue; }
+                int line = v.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                yield return $"{file}:{line}: {name} is a site-fit tolerance; put it in the landmark's placement.siteFit in content/objects.json or list {name} in {AllowFile} with a reason";
+            }
+    }
 
     static IEnumerable<string> MetreProblems(string file, SyntaxNode root, Dictionary<string, string> allow, HashSet<string> used)
     {
