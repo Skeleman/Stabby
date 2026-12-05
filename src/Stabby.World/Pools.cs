@@ -80,7 +80,7 @@ namespace Stabby.World
 
         LiquidPool Pool(int kind, int liquid, float x, float z, float reach, float designed, float bottom, float top, FeatureEdit[] own)
         {
-            float half = reach + PoolPadM;
+            float half = FeatureEdit.OutlineMax * reach + PoolPadM;
             int i0 = (int)Math.Floor((x - half) / PoolStepM), j0 = (int)Math.Floor((z - half) / PoolStepM);
             int nx = (int)Math.Ceiling((x + half) / PoolStepM) - i0 + 1, nz = (int)Math.Ceiling((z + half) / PoolStepM) - j0 + 1;
             var p = new LiquidPool { X = x, Z = z, Reach = reach, Designed = designed, Kind = kind, Liquid = liquid, I0 = i0, J0 = j0, Nx = nx, Nz = nz };

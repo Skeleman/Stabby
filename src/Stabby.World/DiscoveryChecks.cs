@@ -74,6 +74,45 @@ namespace Stabby.World
                 if (p.WetCount == 0 || !(p.Level - p.Floor >= ObjectField.PoolMinDepthM)) { e.Add(at + $" holds no water: level {p.Level:F2} m over floor {p.Floor:F2} m"); return; }
                 if (SheetFault(p, out float sx, out float sz, out float g)) { e.Add(at + $" spreads water at {p.Level:F2} m past its basin over ground at {g:F2} m ({sx:F1},{sz:F1})"); return; }
             }
+            var spreads = new List<float>();
+            foreach (var p in pools)
+                if (p.Kind != ObjectField.CenotePool) { float v = ShoreSpread(p, out float mean); if (mean >= ShoreMinRadiusM) spreads.Add(v); }
+            spreads.Sort();
+            if (spreads.Count >= ShoreMinPools && spreads[spreads.Count / 2] < ShoreSpreadMin) e.Add($"pool shores are near circles: the median radius of {spreads.Count} pools varies by {spreads[spreads.Count / 2]:F2} around the rim, under {ShoreSpreadMin:F2}");
+        }
+
+        public const float ShoreSpreadMin = 0.18f, ShoreMinRadiusM = 1.5f;
+        public const int ShoreMinPools = 8;
+
+        static readonly float[] ShoreRays = { 1f, 0f, 2f, 1f, 1f, 1f, 1f, 2f, 0f, 1f, -1f, 2f, -1f, 1f, -2f, 1f, -1f, 0f, -2f, -1f, -1f, -1f, -1f, -2f, 0f, -1f, 1f, -2f, 1f, -1f, 2f, -1f };
+
+        public static float ShoreSpread(LiquidPool p, out float mean)
+        {
+            mean = 0f;
+            if (p.WetCount == 0) return 0f;
+            double cx = 0, cz = 0;
+            for (int k = 0; k < p.Wet.Length; k++)
+                if (p.Wet[k]) { cx += k % p.Nx; cz += k / p.Nx; }
+            cx /= p.WetCount; cz /= p.WetCount;
+            float lo = float.MaxValue, hi = 0f, sum = 0f;
+            int rays = ShoreRays.Length / 2;
+            for (int r = 0; r < rays; r++)
+            {
+                float ux = ShoreRays[2 * r], uz = ShoreRays[2 * r + 1], inv = 1f / (float)Math.Sqrt(ux * ux + uz * uz), d = 0f;
+                ux *= inv; uz *= inv;
+                for (; ; d += 0.2f)
+                {
+                    float gx = (float)cx + d * ux, gz = (float)cz + d * uz;
+                    int i = (int)Math.Floor(gx), j = (int)Math.Floor(gz);
+                    if (i < 0 || j < 0 || i >= p.Nx - 1 || j >= p.Nz - 1) break;
+                    float fx = gx - i, fz = gz - j, a = p.Ground[j * p.Nx + i], b = p.Ground[j * p.Nx + i + 1], c = p.Ground[(j + 1) * p.Nx + i], e = p.Ground[(j + 1) * p.Nx + i + 1];
+                    if (a + (b - a) * fx + (c - a + (a - b - c + e) * fx) * fz >= p.Level) break;
+                }
+                d *= ObjectField.PoolStepM;
+                lo = Math.Min(lo, d); hi = Math.Max(hi, d); sum += d;
+            }
+            mean = sum / rays;
+            return mean > 0f ? (hi - lo) / mean : 0f;
         }
 
         static bool SheetFault(LiquidPool p, out float x, out float z, out float g)
