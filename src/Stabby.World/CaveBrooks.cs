@@ -39,14 +39,14 @@ namespace Stabby.World
                 var r = Rng.Stream(w.Config.Seed ^ Rng.Mix((ulong)s.Graph), "cave-brooks");
                 var keep = r;
                 int rows = s.Points.Length / Raw;
-                var pts = Shape(s.Points, s.End, s.Fall, rows, floor, ref r, out s.Tops);
+                var pts = Shape(s.Points, s.End, s.Fall, s.PoolR, rows, floor, ref r, out s.Tops);
                 bool walled = false;
                 var spilled = s.End == CaveBrook.Spring ? Spill(s.Points, caves[s.Graph].Nodes[s.Nodes[s.Nodes.Length - 1]], pts[pts.Length - CaveBrook.Stride + 1], floor, out walled) : null;
                 if (walled) continue;
                 if (spilled != null)
                 {
                     r = keep;
-                    pts = Shape(spilled, s.End, s.Fall, rows, floor, ref r, out s.Tops);
+                    pts = Shape(spilled, s.End, s.Fall, s.PoolR, rows, floor, ref r, out s.Tops);
                 }
                 s.Points = pts;
                 kept.Add(s);
@@ -199,7 +199,7 @@ namespace Stabby.World
             if (end == CaveBrook.Sink && !Drain(pts, g, g.Nodes[at], ref surface)) return null;
             return new CaveBrook
             {
-                Graph = gi, End = end, Flow = flow, Points = pts.ToArray(), Nodes = nodes.ToArray(), Fall = fall, PoolR = fall > 0 ? PlungeHoleM : 0f,
+                Graph = gi, End = end, Flow = flow, Points = pts.ToArray(), Nodes = nodes.ToArray(), Fall = fall, PoolR = fall > 0 ? Hydrology.PlungePool(pts[(fall - 1) * Raw + 1] - pts[fall * Raw + 1], flow, 2 * pts[(fall - 1) * Raw + 3], pts[(fall - 1) * Raw + 3], 0, PlungeHoleM, out _) : 0f,
                 Outlet = end == CaveBrook.Spring ? CellOf(w, g.Nodes[at].X, g.Nodes[at].Z) : -1,
                 BasinX = basin.Ax, BasinZ = basin.Az, BasinReach = pooled ? Underground.BasinReach(basin) : 0f,
             };
@@ -475,7 +475,7 @@ namespace Stabby.World
             return t * t * (3f - 2f * t);
         }
 
-        static float[] Shape(float[] raw, int end, int fall, int spill, Floor floor, ref Rng r, out float[] tops)
+        static float[] Shape(float[] raw, int end, int fall, float rim, int spill, Floor floor, ref Rng r, out float[] tops)
         {
             int rows = raw.Length / Raw;
             var along = new float[rows];
@@ -485,7 +485,7 @@ namespace Stabby.World
                 along[k] = along[k - 1] + (float)Math.Sqrt(dx * dx + dz * dz);
             }
             float total = along[Math.Min(spill, rows) - 1], last = raw[(rows - 1) * Raw + 1], stop = fall > 0 ? along[fall - 1] : total;
-            float cx = fall > 0 ? raw[fall * Raw] : 0f, cz = fall > 0 ? raw[fall * Raw + 2] : 0f, rim = PlungeHoleM;
+            float cx = fall > 0 ? raw[fall * Raw] : 0f, cz = fall > 0 ? raw[fall * Raw + 2] : 0f;
             int n = (int)(total / KnotM) + 2;
             var width = Knots(n, ref r);
             var wander = Knots(n, ref r);
@@ -504,7 +504,7 @@ namespace Stabby.World
                 if (fall > 0)
                 {
                     float dx = raw[o] - cx, dz = raw[o + 2] - cz;
-                    half = k < fall ? Math.Min(half, 0.5f * rim + 0.5f * (stop - along[k])) : (float)Math.Sqrt(Math.Max(0f, PlungeHoleM * PlungeHoleM - dx * dx - dz * dz));
+                    half = k < fall ? Math.Min(half, 0.5f * rim + 0.5f * (stop - along[k])) : (float)Math.Sqrt(Math.Max(0f, rim * rim - dx * dx - dz * dz));
                 }
                 int p = k * CaveBrook.Stride;
                 if (k >= spill) { shift = 0f; half = pts[p - CaveBrook.Stride + 3]; }

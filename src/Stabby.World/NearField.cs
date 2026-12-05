@@ -135,6 +135,22 @@ namespace Stabby.World
             return lines;
         }
 
+        public const float StepFallMinDrop = 0.3f, StepLipMargin = 0.3f, StepLipMin = 0.2f, StepLipMax = 0.75f, StepDischargePerArea = 2f;
+
+        public static bool StepFall(RiverLine l, int k, out float lipT, out float drop, out float half, out float discharge, out float radius)
+        {
+            lipT = half = discharge = radius = 0;
+            drop = k >= 1 && k < l.X.Length ? l.S[k - 1] - l.S[k] : 0;
+            if (k < 1 || k >= l.X.Length || l.P[k] <= 0 || drop < StepFallMinDrop) return false;
+            float dx = l.X[k] - l.X[k - 1], dz = l.Z[k] - l.Z[k - 1];
+            if (dx * dx + dz * dz < 1e-6f) return false;
+            lipT = Math.Max(StepLipMin, Math.Min(StepLipMax, (drop + StepLipMargin - l.D[k - 1] - l.P[k - 1]) / Math.Max(drop + l.P[k] - l.P[k - 1], 1e-3f)));
+            half = l.W[k - 1] + (l.W[k] - l.W[k - 1]) * lipT;
+            discharge = StepDischargePerArea * half * (l.D[k - 1] + (l.D[k] - l.D[k - 1]) * lipT);
+            radius = Hydrology.PlungePool(drop, discharge, 2 * half, 0, 0, half, out _);
+            return true;
+        }
+
         public const float FallDepthFrac = 0.5f, FallDepthBaseM = 0.8f, FallDepthPerDrop = 0.15f;
         public static float PoolReach(float c, float r) => c + (1 + FallRimFrac) * r + Math.Max(FallRingMinM, FallRingFrac * r) + 1f;
         public const float FallRadiusNoise = 0.25f, FallBowlNoise = 0.2f, FallBowlWaveM = 1.7f, FallRimWaveFrac = 0.7f, FallRimWaveM = 3f, FallRimHeight = 0.35f, FallRimCap = 0.15f, FallTalusWaveM = 2.5f, FallLowFrac = 1.3f;

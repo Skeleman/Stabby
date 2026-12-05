@@ -438,9 +438,15 @@ namespace Stabby.Game.Editor
             ("creature-herd-ibex", new[] { "ibex", "ibex", "ibex", "ibex", "ibex", "ibex", "ibex" }, 0, 0),
             ("creature-slots", new[] { "sixleg", "centaur" }, 2, 0),
             ("creature-slots-walk", new[] { "sixleg", "centaur" }, 2, 1),
-            ("creature-fantasy", new[] { "fenwader", "centaur", "biped", "fenwader" }, 3, 0),
-            ("creature-fantasy-walk", new[] { "fenwader", "biped" }, 1, 1),
+            ("creature-fantasy", new[] { "trundler", "highneck", "jackalope", "fenwader", "centaur" }, 3, 0),
+            ("creature-fantasy-walk", new[] { "trundler", "highneck", "jackalope", "fenwader" }, 3, 1),
         };
+
+        static float BodyLength(CreatureLibrary lib, string id)
+        {
+            var def = lib.Body(id);
+            return def == null ? 1f : def.Length * def.SizeMax;
+        }
 
         static float StandTop(CreatureLibrary lib, int body)
         {
@@ -505,11 +511,17 @@ namespace Stabby.Game.Editor
                 var bench = em.CreateEntity(em.CreateArchetype(typeof(CreatureState)), n, Allocator.Persistent);
                 float yaw = math.atan2(fwd.x, fwd.z);
                 var names = new List<string>();
+                var offsets = new float[n];
+                for (int i = 1; i < n; i++)
+                    offsets[i] = offsets[i - 1] + 0.75f * (BodyLength(lib, lineup[i - 1]) + BodyLength(lib, lineup[i])) + 0.8f;
+                float span = n > 0 ? offsets[n - 1] : 0, lineBack = math.max(10f, span * 0.85f + 2f);
+                var lineEye = new Vector3(mid.x - fwd.x * lineBack, 0, mid.y - fwd.z * lineBack);
+                lineEye.y = math.max(GroundHeight(lineEye.x, lineEye.z), GroundHeight(mid.x, mid.y)) + 2.2f * lineBack / 10f;
                 for (int i = 0; i < n; i++)
                 {
                     int body = lib.Bodies.FindIndex(b => b.Id == lineup[i]);
                     uint h = math.hash(new uint3((uint)i, 0x5BEC1u, (uint)shotName.Length));
-                    float lateral = (i - (n - 1) * 0.5f) * 1.7f, depth = (i % 2) * 1.6f - 0.8f;
+                    float lateral = offsets[i] - span * 0.5f, depth = (i % 2) * 1.6f - 0.8f;
                     float2 p = mid + new float2(side.x, side.z) * lateral + new float2(fwd.x, fwd.z) * depth;
                     em.SetComponentData(bench[i], new CreatureState
                     {
@@ -521,7 +533,7 @@ namespace Stabby.Game.Editor
                 for (int f = 0; f < 1800 && CreatureBuildSystem.Count < baseCount + n; f++) yield return null;
                 var settle = Settle(150);
                 while (settle.MoveNext()) yield return null;
-                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+                cam.transform.SetPositionAndRotation(lineEye, Quaternion.LookRotation(target - lineEye));
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, shotName);
                 for (int i = 0; i < closeCount; i++)
