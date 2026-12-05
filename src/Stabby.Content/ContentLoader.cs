@@ -414,6 +414,20 @@ namespace Stabby.Content
                 c.End();
             }
             coats?.End();
+            var stucco = e.Object("stucco");
+            for (int k = 0; k < SurfaceDetail.StuccoKinds.Length; k++)
+            {
+                var c = stucco?.Object(SurfaceDetail.StuccoKinds[k]);
+                if (c == null) { d.Stucco[k] = null; continue; }
+                d.Stucco[k] = new StuccoDef
+                {
+                    Id = SurfaceDetail.StuccoKinds[k],
+                    StainAmp = c.Float("stainAmp", 0), GrainAmp = c.Float("grainAmp", 0),
+                    TrowelAmp = c.Float("trowelAmp", 0), StrawAmp = c.Float("strawAmp", 0),
+                };
+                c.End();
+            }
+            stucco?.End();
             foreach (var t in e.Objects("tones"))
             {
                 string b = t.String("biome", "");

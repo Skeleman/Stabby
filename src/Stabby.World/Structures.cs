@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct StructurePiece
     {
         public ulong Key;
-        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base;
+        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base, Unit;
         public int Lo, Hi, M, G, R;
         public bool Coursed, Flat, Mossy, Drape;
     }
@@ -35,7 +35,7 @@ namespace Stabby.World
         public const float SeatM = 0.5f;
         public const float WallHeight = 0.2f, WallBase = 0.12f, WallBatter = 0.3f, WallColumnStep = 0.05f, Squareness = 0.45f;
         public const float WallSpan = 0.96f, WallOverlap = 0.012f, GateSpan = 0.55f, FootReach = 0.12f;
-        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f;
+        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f, GroundCoverDepth = 0.3f;
         static readonly int[] TierRock = { 1, 0, 0 };
         static readonly float[] Dir =
         {
@@ -108,7 +108,7 @@ namespace Stabby.World
             {
                 var c = cols[i];
                 float dx = c.X - g.X, dz = c.Z - g.Z, reach = c.R - 0.5f * g.R;
-                if (c.Bottom <= GroundY && c.Bottom >= g.Bottom - c.R && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
+                if (c.Bottom <= GroundY && g.Bottom - c.Bottom <= GroundCoverDepth && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
             }
             return false;
         }
@@ -127,7 +127,8 @@ namespace Stabby.World
             var used = buildUsed ??= new List<StructurePiece>();
             var starts = buildStarts ??= new List<int>();
             b.P.Clear(); b.I.Clear(); tones.Clear(); used.Clear(); starts.Clear();
-            foreach (var p in Layout(shape, key, trim).Pieces)
+            var all = Layout(shape, key, trim).Pieces;
+            foreach (var p in all)
             {
                 if (tier < p.Lo || tier > p.Hi) continue;
                 used.Add(p);
@@ -142,8 +143,8 @@ namespace Stabby.World
                     u = RoundMesh(p.Key, p.R, tier, out idx, out lift);
                 else if ((p.M > 0 && p.M != Soil) || p.Coursed)
                 {
-                    u = UnitBox;
-                    idx = UnitBoxIdx;
+                    u = Arrised(p, all, tier, out idx) ?? UnitBox;
+                    if (u == UnitBox) idx = UnitBoxIdx;
                 }
                 else if (cut)
                 {

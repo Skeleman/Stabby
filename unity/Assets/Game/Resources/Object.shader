@@ -49,7 +49,7 @@ Shader "Stabby/Object"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
-            float4 _StabbyKit[53], _StabbyKitSrgb[53];
+            float4 _StabbyKit[53], _StabbyKitSrgb[53], _StabbyStucco[2];
             float _StabbyClock;
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
@@ -337,6 +337,24 @@ Shader "Stabby/Object"
                 return h < 0.32 ? _StabbyKit[44].rgb : h < 0.6 ? _StabbyKit[43].rgb : h < 0.88 ? _StabbyKit[46].rgb : _StabbyKit[45].rgb;
             }
 
+            float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, float4 mid, float4 fib, float fm, float fs, float ff, float fp, float open, bool mud, out float3 grad)
+            {
+                float f3 = OrgRungW(3, fp), f4 = OrgRungW(4, fp);
+                float4 tw = OrgRP3(q + 0.12 * mid.yzw, OrgF(1), sd + 6.1, 2);
+                float4 g3 = OrgRP3(q + 0.02 * fib.yzw, OrgF(3), sd + 9.7, 3), g4 = OrgRP3(q, OrgF(4), sd + 4.3, 4);
+                float pit = smoothstep(0.55, 0.85, g3.x) * f3;
+                float3 a = c0 * (0.97 + 0.03 * mid.x * fm + 0.03 * fib.x * ff + 0.025 * g3.x * f3 - 0.05 * pit);
+                float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * k.x + (1 - open) * 0.3 + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
+                a = lerp(a, c1, saturate(stain));
+                float band = mud ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25;
+                float straw = mud ? smoothstep(0.62, 0.9, tw.x + 0.3 * fib.x * ff) * fs * k.w : 0;
+                a = lerp(a, c2 * (mud ? 1.1 : 1), band + 0.6 * straw);
+                float ridge = 1 - abs(tw.x);
+                float3 trowel = -sign(tw.x) * tw.yzw * smoothstep(0.3, 0.9, ridge);
+                grad = 0.05 * mid.yzw * fm + k.z * 0.14 * trowel * fs + k.y * (0.1 * fib.yzw * ff + 0.13 * g3.yzw * f3 + 0.1 * g4.yzw * f4) + 0.1 * pit * g3.yzw;
+                return a;
+            }
+
             float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float3 v, float3 wp, out float occ)
             {
                 int mat = (int)floor(tone.x * 0.5);
@@ -394,23 +412,10 @@ Shader "Stabby/Object"
                     grad = lerp(grad, st.yzw * 0.15 * fe, butt);
                     shade = 0.5 * lip;
                 }
-                else if (mat == 3)
+                else if (mat == 3 || mat == 14)
                 {
-                    a = _StabbyKit[7].rgb * (0.92 + 0.06 * mid.x * fm + 0.04 * fib.x * ff);
-                    float stain = smoothstep(0.2, 0.8, big.x + 0.5 * mid.x) * 0.45 + (1 - open) * 0.3;
-                    a = lerp(a, _StabbyKit[8].rgb, saturate(stain));
-                    a = lerp(a, _StabbyKit[9].rgb, smoothstep(0.35, 0.0, abs(q.y + 0.1 * big.x)) * 0.3);
-                    grad = 0.09 * mid.yzw * fm + 0.09 * fib.yzw * ff;
-                }
-                else if (mat == 14)
-                {
-                    float4 lp = OrgRP3(q, OrgF(1), sd + 2.3, 1);
-                    a = lerp(_StabbyKit[50].rgb, _StabbyKit[52].rgb, 0.3 + 0.25 * big.x) * (0.9 + 0.08 * mid.x * fm + 0.06 * fib.x * ff);
-                    float stain = smoothstep(0.25, 0.85, big.x + 0.4 * mid.x) * 0.35 + (1 - open) * 0.35 + smoothstep(0.35, 0.0, q.y) * 0.25;
-                    a = lerp(a, _StabbyKit[51].rgb, saturate(stain));
-                    float straw = smoothstep(0.6, 0.9, lp.x + 0.3 * fib.x * ff) * fs;
-                    a = lerp(a, _StabbyKit[52].rgb * 1.1, 0.45 * straw);
-                    grad = 0.14 * mid.yzw * fm + 0.1 * lp.yzw * fs + 0.07 * fib.yzw * ff;
+                    bool mud = mat == 14;
+                    a = Stucco(_StabbyStucco[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, sd, mid, fib, fm, fs, ff, fp, open, mud, grad);
                 }
                 else if (mat == 5)
                 {

@@ -9,6 +9,17 @@
     "amp": { "type": "number", "minimum": 0, "maximum": 1 },
     "length": { "type": "number", "minimum": 0.01, "maximum": 1000 },
     "depth": { "type": "number", "minimum": 0, "maximum": 2 },
+    "stucco": {
+      "type": "object",
+      "required": ["stainAmp", "grainAmp", "trowelAmp", "strawAmp"],
+      "additionalProperties": false,
+      "properties": {
+        "stainAmp": { "$ref": "#/$defs/amp" },
+        "grainAmp": { "$ref": "#/$defs/amp" },
+        "trowelAmp": { "$ref": "#/$defs/amp" },
+        "strawAmp": { "$ref": "#/$defs/amp" }
+      }
+    },
     "coat": {
       "type": "object",
       "required": ["biomes", "bumpAmp", "featureAmp", "featureWavelengthM", "parallax"],
@@ -160,7 +171,7 @@
     },
     "surface": {
       "type": "object",
-      "required": ["fadePixels", "parallaxFootprintM", "windDeg", "strataWobbleM", "strataWobbleWavelengthM", "coatPatchAmp", "coatPatchWavelengthM", "rock", "coats"],
+      "required": ["fadePixels", "parallaxFootprintM", "windDeg", "strataWobbleM", "strataWobbleWavelengthM", "coatPatchAmp", "coatPatchWavelengthM", "rock", "coats", "stucco"],
       "additionalProperties": false,
       "properties": {
         "fadePixels": { "type": "number", "minimum": 0.5, "maximum": 16 },
@@ -208,6 +219,15 @@
             "soil": { "$ref": "#/$defs/coat" },
             "sand": { "$ref": "#/$defs/coat" },
             "snow": { "$ref": "#/$defs/coat" }
+          }
+        },
+        "stucco": {
+          "type": "object",
+          "required": ["plaster", "adobe"],
+          "additionalProperties": false,
+          "properties": {
+            "plaster": { "$ref": "#/$defs/stucco" },
+            "adobe": { "$ref": "#/$defs/stucco" }
           }
         }
       }

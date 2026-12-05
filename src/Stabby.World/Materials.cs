@@ -32,6 +32,12 @@ namespace Stabby.World
         public float Parallax, AlbedoVar, Roughness = float.NaN;
     }
 
+    public sealed class StuccoDef
+    {
+        public string Id;
+        public float StainAmp, GrainAmp, TrowelAmp, StrawAmp;
+    }
+
     public sealed class BiomeTone
     {
         public string Biome;
@@ -75,6 +81,7 @@ namespace Stabby.World
     public sealed class SurfaceDetail
     {
         public static readonly string[] CoatKinds = { "grass", "soil", "sand", "snow" };
+        public static readonly string[] StuccoKinds = { "plaster", "adobe" };
         public const int Sand = 2;
 
         public float FadePixels, ParallaxFootprintM, WindDeg;
@@ -82,6 +89,7 @@ namespace Stabby.World
         public float CoatPatchAmp, CoatPatchWavelengthM;
         public RockSurface Rock = new RockSurface();
         public CoatDef[] Coats = new CoatDef[CoatKinds.Length];
+        public StuccoDef[] Stucco = new StuccoDef[StuccoKinds.Length];
         public List<BiomeTone> Tones = new List<BiomeTone>();
 
         public BiomeTone ToneOf(string biomeId)
@@ -544,6 +552,16 @@ namespace Stabby.World
                     Amp(errors, n + ".roughness", c.Roughness);
                     Len(errors, n + ".featureWavelengthM", c.FeatureWavelengthM);
                     if (!(c.Parallax >= 0 && c.Parallax <= 2)) errors.Add($"{n}.parallax {c.Parallax} outside 0..2");
+                }
+                for (int k = 0; k < SurfaceDetail.StuccoKinds.Length; k++)
+                {
+                    var c = d.Stucco == null || d.Stucco.Length <= k ? null : d.Stucco[k];
+                    string n = "surface.stucco." + SurfaceDetail.StuccoKinds[k];
+                    if (c == null) { errors.Add(n + ": required"); continue; }
+                    Amp(errors, n + ".stainAmp", c.StainAmp);
+                    Amp(errors, n + ".grainAmp", c.GrainAmp);
+                    Amp(errors, n + ".trowelAmp", c.TrowelAmp);
+                    Amp(errors, n + ".strawAmp", c.StrawAmp);
                 }
                 var toned = new HashSet<string>();
                 foreach (var t in d.Tones)
