@@ -41,8 +41,8 @@ namespace Stabby.World
 
     public static class Noise
     {
-        static readonly float[] GX = { 1, -1, 0, 0, 0.70710678f, -0.70710678f, 0.70710678f, -0.70710678f };
-        static readonly float[] GY = { 0, 0, 1, -1, 0.70710678f, 0.70710678f, -0.70710678f, -0.70710678f };
+        static ReadOnlySpan<float> GX => new float[] { 1, -1, 0, 0, 0.70710678f, -0.70710678f, 0.70710678f, -0.70710678f };
+        static ReadOnlySpan<float> GY => new float[] { 0, 0, 1, -1, 0.70710678f, 0.70710678f, -0.70710678f, -0.70710678f };
 
         public static uint Hash(uint seed, int x, int y)
         {
@@ -55,21 +55,25 @@ namespace Stabby.World
 
         static float Fade(float t) => t * t * t * (t * (t * 6 - 15) + 10);
 
-        static float Dot(uint seed, int ix, int iy, float dx, float dy)
+        static float Dot(uint h, float dx, float dy)
         {
-            uint g = Hash(seed, ix, iy) & 7;
+            h ^= h >> 16; h *= 0x7FEB352Du;
+            h ^= h >> 15; h *= 0x846CA68Bu;
+            int g = (int)((h ^ (h >> 16)) & 7);
             return GX[g] * dx + GY[g] * dy;
         }
 
         public static float Gradient(uint seed, float x, float y)
         {
-            int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
+            int x0 = (int)MathF.Floor(x), y0 = (int)MathF.Floor(y);
             float fx = x - x0, fy = y - y0;
             float u = Fade(fx), v = Fade(fy);
-            float a = Dot(seed, x0, y0, fx, fy);
-            float b = Dot(seed, x0 + 1, y0, fx - 1, fy);
-            float c = Dot(seed, x0, y0 + 1, fx, fy - 1);
-            float d = Dot(seed, x0 + 1, y0 + 1, fx - 1, fy - 1);
+            uint hx0 = (uint)x0 * 0x9E3779B1u, hx1 = hx0 + 0x9E3779B1u;
+            uint hy0 = seed ^ ((uint)y0 * 0x85EBCA77u), hy1 = seed ^ ((uint)y0 * 0x85EBCA77u + 0x85EBCA77u);
+            float a = Dot(hy0 ^ hx0, fx, fy);
+            float b = Dot(hy0 ^ hx1, fx - 1, fy);
+            float c = Dot(hy1 ^ hx0, fx, fy - 1);
+            float d = Dot(hy1 ^ hx1, fx - 1, fy - 1);
             float ab = a + (b - a) * u, cd = c + (d - c) * u;
             return (ab + (cd - ab) * v) * 1.4f;
         }
