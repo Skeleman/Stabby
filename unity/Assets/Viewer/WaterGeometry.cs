@@ -45,8 +45,7 @@ namespace Stabby.Viewer
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         const float LakeSwellFullCells = 600f;
         public const float CurrentPerManning = 28f, CurrentMinSlope = 0.0005f, CurrentMax = 6f;
-        public const float FallMinDrop = 0.3f;
-        const float FallMargin = 0.3f, FallLipMin = 0.2f, FallLipMax = 0.75f, FallScour = 1.9f, FallScourDrop = 0.225f, FallScourQ = 0.54f, FallPoolMin = 0.6f, FallPoolMax = 2f, FallDischargePerArea = 2f, FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistPhase = 0.618034f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
+        const float FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistPhase = 0.618034f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
         public const float MistPad = 40f;
         const float SteamRadius = 0.55f, SteamRise = 2.2f, ShoreOvershoot = 0.25f, ColumnRadius = 0.9f;
         public const float ColumnPerRadius = 14f;
@@ -98,29 +97,17 @@ namespace Stabby.Viewer
                 }
                 return true;
             }
-            if (r.P[k] <= 0) return false;
-            float drop = r.S[k - 1] - r.S[k];
-            var d = new Vector2(r.X[k] - r.X[k - 1], r.Z[k] - r.Z[k - 1]);
-            if (drop < FallMinDrop || d.sqrMagnitude < 1e-6f) return false;
-            lipT = Mathf.Clamp((drop + FallMargin - r.D[k - 1] - r.P[k - 1]) / Mathf.Max(drop + r.P[k] - r.P[k - 1], 1e-3f), FallLipMin, FallLipMax);
-            d.Normalize();
-            float lx = Mathf.Lerp(r.X[k - 1], r.X[k], lipT), lz = Mathf.Lerp(r.Z[k - 1], r.Z[k], lipT), th = FallThrowAt(drop), w = Mathf.Lerp(r.W[k - 1], r.W[k], lipT);
-            float width = Hydrology.SheetWidth(2 * w), discharge = FallDischargePerArea * w * Mathf.Lerp(r.D[k - 1], r.D[k], lipT);
+            if (!NearField.StepFall(r, k, out lipT, out float drop, out float w, out float discharge, out float radius)) return false;
+            var d = new Vector2(r.X[k] - r.X[k - 1], r.Z[k] - r.Z[k - 1]).normalized;
+            float lx = Mathf.Lerp(r.X[k - 1], r.X[k], lipT), lz = Mathf.Lerp(r.Z[k - 1], r.Z[k], lipT), th = FallThrowAt(drop);
             f = new FallCurtain
             {
                 K = k - 1, LipX = lx, LipZ = lz, LipY = r.S[k - 1] + RiverLift,
                 BaseX = lx + d.x * th, BaseZ = lz + d.y * th, BaseY = r.S[k] + RiverLift,
-                Width = width, DirX = d.x, DirZ = d.y,
-                PoolRadius = PoolRadiusOf(drop, width, discharge),
-                Discharge = discharge, Liquid = r.Liquid, U0 = -1, U1 = 1,
+                Width = Hydrology.SheetWidth(2 * w), DirX = d.x, DirZ = d.y,
+                PoolRadius = radius, Discharge = discharge, Liquid = r.Liquid, U0 = -1, U1 = 1,
             };
             return true;
-        }
-
-        public static float PoolRadiusOf(float drop, float width, float discharge)
-        {
-            float scour = FallScour * Mathf.Pow(Mathf.Max(drop, 0), FallScourDrop) * Mathf.Pow(Mathf.Max(discharge, 0) / width, FallScourQ);
-            return Mathf.Clamp(0.5f * width + scour, FallPoolMin * width, FallPoolMax * width);
         }
 
         public static FallCurtain[] Split(FallCurtain f)

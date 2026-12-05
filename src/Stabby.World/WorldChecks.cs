@@ -553,6 +553,29 @@ namespace Stabby.World
                 }
         }
 
+        static void CheckFallPools(GeneratedWorld w, List<RiverPiece> pieces, List<RiverLine> lines, List<string> e)
+        {
+            foreach (var q in pieces)
+            {
+                if (q.Fr <= 0) continue;
+                foreach (var s in w.Water.Rivers)
+                    foreach (var f in s.Falls)
+                        if (f.LipX == q.Lx && f.LipZ == q.Lz && (f.PoolRadius != q.Fr || f.PoolCentre != q.Fc))
+                        {
+                            e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} draws a {f.PoolRadius:F2} m pool at {f.PoolCentre:F2} m but carves {q.Fr:F2} m at {q.Fc:F2} m");
+                            return;
+                        }
+            }
+            foreach (var l in lines)
+                for (int k = 1; k < l.X.Length; k++)
+                {
+                    if (Array.IndexOf(l.Lip, k - 1) >= 0 || !NearField.StepFall(l, k, out _, out _, out float half, out _, out float r)) continue;
+                    if (r > 0 && r <= half + 1e-4f) continue;
+                    e.Add($"river step fall at {l.X[k]:F0},{l.Z[k]:F0} draws a {r:F2} m pool in a {half:F2} m carved channel");
+                    return;
+                }
+        }
+
         static int Cell(int n, float cm, float x, float z)
         {
             int cx = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(x / cm + 0.5f))), cz = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(z / cm + 0.5f)));
@@ -633,7 +656,9 @@ namespace Stabby.World
                 }
             }
 
-            foreach (var l in NearField.Lines(w))
+            var lines = NearField.Lines(w);
+            CheckFallPools(w, pieces, lines, e);
+            foreach (var l in lines)
                 for (int f = 0; f < l.Lip.Length; f++)
                 {
                     var fall = l.Falls[f];
@@ -1902,9 +1927,13 @@ namespace Stabby.World
                 bool floor = false;
                 for (float y = py - FallAirM; y >= py - CaveBrooks.PlungeHoleM - FallBasinM && !floor; y -= 0.25f) floor = !air.At(fx, y, fz);
                 bool rim = true;
-                for (int k = 0; k < ring.Length && rim; k += 2) rim = !air.At(cx + ring[k] * (s.PoolR + FallRimOutM), py - FallAirM, cz + ring[k + 1] * (s.PoolR + FallRimOutM));
+                for (int k = 0; k < ring.Length && rim; k += 2) rim = !air.At(cx + ring[k] * (CaveBrooks.PlungeHoleM + FallRimOutM), py - FallAirM, cz + ring[k + 1] * (CaveBrooks.PlungeHoleM + FallRimOutM));
                 if (!floor || !rim) { e.Add(at + $" at {lx:F0},{lz:F0} has no pool or basin under it"); return; }
                 if (pools != null && !Watered(pools, fx, fz, py)) { e.Add(at + $" at {lx:F0},{lz:F0} drops into no water"); return; }
+                float carved = -1f;
+                foreach (var ed in edits)
+                    if (CaveBrooks.PlungeShaft(ed) && Math.Abs(ed.Bx - cx) < 1e-2f && Math.Abs(ed.Bz - cz) < 1e-2f) carved = Math.Max(carved, ed.R * Features.CaveHollow);
+                if (s.PoolR <= 0f || s.PoolR > carved + 1e-3f) { e.Add(at + $" at {lx:F0},{lz:F0} draws a {s.PoolR:F2} m pool in a {carved:F2} m shaft"); return; }
             }
         }
 
