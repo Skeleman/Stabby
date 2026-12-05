@@ -286,6 +286,50 @@ namespace Stabby.World
             Quads(edits, c, ref sink, skip, 1, w);
         }
 
+        public static void EditedRows<TCols, TEdits>(TCols columns, TEdits edits, NetsChunk c, ref NetsBuffers sink, int rows)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            int w = c.Cells + 1, bands = (w + rows - 1) / rows;
+            var verts = new float[6 * Layout(columns, edits, c, ref sink)];
+            var tris = new List<int>[bands];
+            var shared = sink;
+            System.Threading.Tasks.Parallel.For(0, bands, p =>
+            {
+                int k0 = p * rows, k1 = Math.Min(k0 + rows, w);
+                var band = new BandSink { Layout = shared, Verts = verts, Tris = new List<int>(), Cursor = shared.GetInt(3 * k0 * w + 2) };
+                Vertices(columns, edits, c, ref band, true, k0, k1);
+                Quads(edits, c, ref band, true, k0, k1);
+                tris[p] = band.Tris;
+            });
+            sink.Verts.AddRange(verts);
+            foreach (var t in tris) sink.Tris.AddRange(t);
+        }
+
+        struct BandSink : INetsSink
+        {
+            public NetsBuffers Layout;
+            public float[] Verts;
+            public List<int> Tris;
+            public int Cursor;
+            public void Begin(int ints, int floats) { }
+            public int GetInt(int k) => Layout.GetInt(k);
+            public void SetInt(int k, int v) { }
+            public float GetFloat(int k) => Layout.GetFloat(k);
+            public void SetFloat(int k, float v) { }
+
+            public int AddVertex(float x, float y, float z, float nx, float ny, float nz)
+            {
+                int v = 6 * Cursor;
+                Verts[v] = x; Verts[v + 1] = y; Verts[v + 2] = z; Verts[v + 3] = nx; Verts[v + 4] = ny; Verts[v + 5] = nz;
+                return Cursor++;
+            }
+
+            public void AddTriangle(int a, int b, int c)
+            {
+                Tris.Add(a); Tris.Add(b); Tris.Add(c);
+            }
+        }
+
         public static int LayoutInts(NetsChunk c) => 3 * (c.Cells + 1) * (c.Cells + 1);
 
         public static int LayoutFloats(NetsChunk c)
