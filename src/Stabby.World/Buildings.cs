@@ -314,7 +314,7 @@ namespace Stabby.World
                 var fs = f.Child(0, 0, 0, sg, 0);
                 if (hip)
                 {
-                    Panel(l, key, ref tr, fs, hx + e, y0, y1, hz, rr, m, 1 / rr);
+                    Panel(l, key, ref tr, fs, hx + e, y0, y1, hz, rr, m, 1 / rr, 1);
                     Panel(l, key, ref tr, f.Child(0, 0, 0, 0, -sg), hz + e, y0, y1, hx, rr, m, 1 / rr);
                 }
                 else
@@ -336,12 +336,12 @@ namespace Stabby.World
             }
         }
 
-        static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t)
+        static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t, float hl = 0)
         {
             float vt = m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f, th = vt / s, ym = 0.5f * (y0 + y1);
             int bands = m == Thatch ? 8 : m == Stone ? 11 : 14;
             float lap = m == Thatch ? 0.08f : 0.05f, cmin = m == Thatch ? 0.9f : m == Stone ? 0.45f : 0.5f, cmax = m == Thatch ? 1.6f : m == Stone ? 0.8f : 0.9f;
-            Box(l, key, f, 0, y0, zp - (ym - Plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
+            Box(l, key, f, 0, y0, zp - (ym - Plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0) + hl * (th + 0.01f)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
             for (int k = 0; k < bands; k++)
             {
                 float a = y0 + (y1 - y0) * k / bands - (k == 0 ? 0 : lap) + tr.Range(-0.02f, 0.01f), b = y0 + (y1 - y0) * (k + 1) / bands, yk = 0.5f * (a + b);
@@ -350,7 +350,7 @@ namespace Stabby.World
                 if (wk <= 0.02f) break;
                 if (t > 0)
                 {
-                    Box(l, key, f, 0, a, zk, tk, b - a, 2 * wk, m, GV, 0, 0, 0, 1, -1 / s, 0, t);
+                    Box(l, key, f, 0, a, zk, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s, 0, t);
                     continue;
                 }
                 float x = -wk + (k & 1) * tr.Range(0, 0.5f * cmin);
