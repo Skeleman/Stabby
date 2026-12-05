@@ -691,12 +691,22 @@ namespace Stabby.Content
                     def.HandSocket = hand.Floats("socket", Array.Empty<float>());
                     hand.End();
                 }
+                foreach (var t in b.Objects("torso"))
+                {
+                    def.Torso.Add(new CreatureTorsoDef
+                    {
+                        Length = t.Float("length", 0), Radius = t.Float("radius", 0), Taper = t.Float("taper", 1), Flatten = t.Float("flatten", 1),
+                        Haunch = t.Float("haunch", 0), Waist = t.Float("waist", 0), Hump = t.Float("hump", 0),
+                        Socket = t.Floats("socket", zero), Direction = t.Floats("direction", zero),
+                    });
+                    t.End();
+                }
                 foreach (var s in b.Objects("slots", true))
                 {
                     float phase = s.Float("phase", 0), mirrorPhase = s.Float("mirrorPhase", 0);
                     def.Slots.Add(new CreatureSlot
                     {
-                        Part = s.String("part", ""), Parent = s.String("parent", null),
+                        Part = s.String("part", ""), Parent = s.String("parent", null), Segment = s.Int("segment", 0),
                         Socket = s.Floats("socket", Array.Empty<float>()), Direction = s.Floats("direction", zero),
                         Mirror = s.Bool("mirror", false), Phase = phase, MirrorPhase = mirrorPhase,
                         RunPhase = s.Float("runPhase", phase), RunMirrorPhase = s.Float("runMirrorPhase", mirrorPhase), Scale = s.Float("scale", 1),

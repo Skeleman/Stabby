@@ -138,6 +138,25 @@
               "socket": { "$ref": "#/$defs/vector" }
             }
           },
+          "torso": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["length", "radius"],
+              "additionalProperties": false,
+              "properties": {
+                "length": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+                "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                "taper": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                "flatten": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                "haunch": { "type": "number", "minimum": 0, "maximum": 0.5 },
+                "waist": { "type": "number", "minimum": 0, "maximum": 0.5 },
+                "hump": { "type": "number", "minimum": 0, "maximum": 0.5 },
+                "socket": { "$ref": "#/$defs/vector" },
+                "direction": { "$ref": "#/$defs/angles" }
+              }
+            }
+          },
           "slots": {
             "type": "array",
             "items": {
@@ -147,6 +166,7 @@
               "properties": {
                 "part": { "type": "string" },
                 "parent": { "type": "string" },
+                "segment": { "type": "integer", "minimum": 0 },
                 "socket": { "$ref": "#/$defs/vector" },
                 "direction": { "$ref": "#/$defs/angles" },
                 "mirror": { "type": "boolean" },

@@ -41,6 +41,8 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
             Matches(bp.GetProperty("detail"), b.GetProperty("detail"));
             Matches(bp.GetProperty("wary"), b.GetProperty("wary"));
             foreach (var s in b.GetProperty("slots").EnumerateArray()) Matches(bp.GetProperty("slots").GetProperty("items"), s);
+            if (b.TryGetProperty("torso", out var torso))
+                foreach (var t in torso.EnumerateArray()) Matches(bp.GetProperty("torso").GetProperty("items"), t);
         }
     }
 
@@ -138,6 +140,39 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         var mirror = body.Segments[legs[1].FirstSegment];
         Assert.Equal(first.Shape, mirror.Shape);
         Assert.Equal(first.Idle[0], mirror.Idle[0]);
+    }
+
+    [Fact]
+    public void SlotBodiesBuildFromDataAndNeverSpawn()
+    {
+        Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
+        foreach (var id in new[] { "sixleg", "centaur" })
+        {
+            var def = Lib.Body(id)!;
+            Assert.Equal(0, def.HerdChance);
+            Assert.Empty(def.Biomes);
+        }
+        var six = CreatureBody.Assemble(Lib.Body("sixleg")!, Lib, 5);
+        var legs = six.Parts.Where(p => p.Role == CreaturePartDef.Leg).ToList();
+        Assert.Equal(6, legs.Count);
+        Assert.Equal(3, legs.Select(l => l.SocketZ).Distinct().Count());
+        Assert.Equal(6, legs.Select(l => l.Phase).Distinct().Count());
+        var centaur = CreatureBody.Assemble(Lib.Body("centaur")!, Lib, 5);
+        int torso = centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Torso);
+        Assert.Equal(-1, centaur.Parts[torso].Parent);
+        Assert.True(CreatureBody.Shapes(Lib.Body("centaur")!, Lib)[centaur.Segments[centaur.Parts[torso].FirstSegment].Shape].Trunk);
+        var onTorso = centaur.Parts.Where(p => p.Parent == torso).ToList();
+        Assert.Equal(3, onTorso.Count);
+        Assert.Equal(onTorso[0].SocketX, -onTorso[1].SocketX, 5);
+        Assert.Equal(onTorso[0].RestZ, -onTorso[1].RestZ, 5);
+        int neck = centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Neck);
+        Assert.Equal(torso, centaur.Parts[neck].Parent);
+        Assert.Equal(neck, centaur.Parts[centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Head)].Parent);
+        Assert.Equal(4, centaur.Parts.Count(p => p.Role == CreaturePartDef.Leg));
+        foreach (var def in Lib.Bodies.Where(b => b.Id != "centaur"))
+            Assert.DoesNotContain(CreatureBody.Assemble(def, Lib, 5).Parts, p => p.Role == CreaturePartDef.Torso);
+        Assert.Contains(Lib.Body("ibex")!.Slots, s => s.Part == "ibex-horn");
+        Assert.Contains(Lib.Body("gazelle")!.Slots, s => s.Part == "sweep-horn");
     }
 
     [Fact]
@@ -355,7 +390,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.True(hare.Dart > 0 && deer.Dart == 0 && boar.Dart == 0);
         Assert.True(Lib.Body("hare")!.RunSpeed > Lib.Body("deer")!.RunSpeed);
         Assert.True(Lib.Body("boar")!.HerdMax > Lib.Body("deer")!.HerdMax && Lib.Body("hare")!.HerdMax <= 2);
-        foreach (var b in Lib.Bodies) Assert.True(CreatureBody.Assemble(b, Lib, 3).Segments.Count <= CreatureBody.Assemble(Lib.Body("deer")!, Lib, 3).Segments.Count + 6, b.Id);
+        foreach (var b in Lib.Bodies.Where(b => b.HerdChance > 0)) Assert.True(CreatureBody.Assemble(b, Lib, 3).Segments.Count <= CreatureBody.Assemble(Lib.Body("deer")!, Lib, 3).Segments.Count + 6, b.Id);
     }
 
     [Fact]
