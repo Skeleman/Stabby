@@ -207,11 +207,11 @@ public class WaterSwellTests
     [Fact]
     public void FineSwellThresholdSitsBelowShaderGate()
     {
-        var shader = File.ReadAllText(Path.Combine(Linter.FindRepo(AppContext.BaseDirectory), "unity", "Assets", "Viewer", "Shaders", "Water.shader"));
-        var m = System.Text.RegularExpressions.Regex.Match(shader, @"SwellPxLo\s*=\s*([0-9.]+)");
-        Assert.True(m.Success);
-        Assert.Equal(TerrainViewDef.SwellGatePixels, float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture));
-        Assert.InRange(new TerrainViewDef().SwellFinePixels, 0.01f, TerrainViewDef.SwellGatePixels);
+        var terrain = TestWorlds.Objects.Terrain;
+        Assert.InRange(terrain.SwellFinePixels, 0.01f, terrain.SwellFadePixels);
+        var errors = new List<string>();
+        new TerrainViewDef { SwellFinePixels = terrain.SwellFadePixels * 1.5f }.Validate(errors);
+        Assert.Contains(errors, e => e.Contains("swellFinePixels"));
     }
 
     [Fact]
