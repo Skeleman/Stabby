@@ -457,7 +457,7 @@ namespace Stabby.World
                     if (m.X != p.X || m.Z != p.Z)
                     {
                         float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
-                        if (gap < 0.5f * p.LaneWidthM + ObjectField.TownSetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
+                        if (gap < 0.5f * p.LaneWidthM + t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
                         if (defs[m.Def].Parts.Count > 0 && (defs[m.Def].Parts[0].Shape == ObjectPart.House || defs[m.Def].Parts[0].Shape == ObjectPart.TownBuilding))
                         {
                             float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
@@ -603,7 +603,8 @@ namespace Stabby.World
 
         static string TownRoadFault(ObjectField field, TownPlan p, List<ObjectDef> defs)
         {
-            float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + ObjectField.TownSetbackM + ObjectField.TownYardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
+            var t = field.Library.Towns[p.Town];
+            float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + t.SetbackM + t.YardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
             float vx = -p.Uz, vz = p.Ux;
             foreach (var r in field.Roads())
             {

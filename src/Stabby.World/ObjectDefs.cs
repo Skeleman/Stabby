@@ -191,18 +191,43 @@ namespace Stabby.World
         public int Place, Min, Max;
     }
 
+    public sealed class TownDistrict
+    {
+        public const int Market = 0, Residential = 1, Farm = 2;
+        public static readonly string[] RoleNames = { "market", "residential", "farm" };
+        public int Role, FieldsMin, FieldsMax;
+        public float PlazaM, SquareM, FieldM, FieldGapM;
+        public string Fence = "";
+        public List<TownSite> Pieces = new List<TownSite>();
+
+        public bool Fits(int place) => Role == Market ? place != TownSite.Lane : Role == Residential && place == TownSite.Lane;
+    }
+
     public sealed class TownDef
     {
         public string Id;
         public List<string> Biomes = new List<string>();
         public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
+        public float SetbackM, YardM, GapM, SlotM, JitterM, WallGapM, WallOutM, FieldM, FieldGapM;
+        public List<TownDistrict> Districts = new List<TownDistrict>();
         public List<TownSite> Sites = new List<TownSite>();
         public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };
         public static readonly string[] LayoutNames = { "straight", "bend", "tee", "fork", "cross" };
         public int Tier, Quality, SideLanes, FieldsMin, FieldsMax;
         public float Share = 1, SquareM, GateM, LaneLightM;
-        public string Wall = "", LaneLight = "";
+        public string Wall = "", LaneLight = "", Fence = "";
         public List<int> Layouts = new List<int>();
+
+        public void Resolve()
+        {
+            Sites.Clear();
+            foreach (var d in Districts)
+            {
+                Sites.AddRange(d.Pieces);
+                if (d.Role == TownDistrict.Market) { PlazaM = d.PlazaM; SquareM = d.SquareM; }
+                if (d.Role == TownDistrict.Farm) { Fence = d.Fence; FieldsMin = d.FieldsMin; FieldsMax = d.FieldsMax; FieldM = d.FieldM; FieldGapM = d.FieldGapM; }
+            }
+        }
     }
 
     public sealed class RoadDef
@@ -457,7 +482,21 @@ namespace Stabby.World
                 if (biomeIds != null)
                     foreach (var b in t.Biomes)
                         if (!Contains(biomeIds, b)) errors.Add("town " + t.Id + ": unknown biome " + b);
-                int centres = 0;
+                int centres = 0, markets = 0, farms = 0;
+                foreach (var d in t.Districts)
+                {
+                    if (d.Role < 0) { errors.Add("town " + t.Id + ": unknown district role"); continue; }
+                    string role = TownDistrict.RoleNames[d.Role];
+                    if (d.Role == TownDistrict.Market) markets++;
+                    if (d.Role == TownDistrict.Farm) farms++;
+                    if (d.Role != TownDistrict.Market && (d.PlazaM != 0 || d.SquareM != 0)) errors.Add("town " + t.Id + ": plazaM and squareM belong to the market district, not " + role);
+                    if (d.Role != TownDistrict.Farm && (d.Fence.Length > 0 || d.FieldsMax != 0 || d.FieldM != 0 || d.FieldGapM != 0)) errors.Add("town " + t.Id + ": fence and fields belong to the farm district, not " + role);
+                    foreach (var s in d.Pieces)
+                        if (s.Place >= 0 && !d.Fits(s.Place)) errors.Add("town " + t.Id + ": a " + role + " district cannot place " + s.ObjectId + " at " + TownSite.PlaceNames[s.Place]);
+                }
+                if (markets != 1) errors.Add("town " + t.Id + ": needs exactly one market district");
+                if (farms > 1) errors.Add("town " + t.Id + ": at most one farm district");
+                if (!(t.SetbackM >= 0 && t.YardM >= 0 && t.GapM >= 0 && t.SlotM >= 0 && t.JitterM >= 0)) errors.Add("town " + t.Id + ": plot spacing out of range");
                 foreach (var s in t.Sites)
                 {
                     var od = lib.Objects.Find(o => o.Id == s.ObjectId);
@@ -471,10 +510,17 @@ namespace Stabby.World
                 if (t.Tier < 0) errors.Add("town " + t.Id + ": unknown tier");
                 if (!(t.Quality >= 0 && t.Share > 0 && t.Share <= 1 && t.SideLanes >= 0 && t.SquareM >= 0 && t.SquareM < t.PlazaM && t.FieldsMin >= 0 && t.FieldsMax >= t.FieldsMin)) errors.Add("town " + t.Id + ": tier settings out of range");
                 foreach (var l in t.Layouts) if (l < 0) errors.Add("town " + t.Id + ": unknown layout");
-                if (!string.IsNullOrEmpty(t.Wall) || t.FieldsMax > 0 || t.GateM > 0)
+                if (!string.IsNullOrEmpty(t.Wall) || t.GateM > 0)
                 {
                     var wd = lib.Objects.Find(o => o.Id == t.Wall);
                     if (wd == null || wd.Kind != Structure || wd.Placement.PerHectare > 0) errors.Add("town " + t.Id + ": wall " + t.Wall + " must be a structure placed only by towns");
+                    if (!(t.GateM > 0 && t.WallGapM >= 0 && t.WallOutM >= 0)) errors.Add("town " + t.Id + ": wall needs gateM above 0, gapM and outM at least 0");
+                }
+                if (!string.IsNullOrEmpty(t.Fence) || t.FieldsMax > 0)
+                {
+                    var fd = lib.Objects.Find(o => o.Id == t.Fence);
+                    if (fd == null || fd.Kind != Structure || fd.Placement.PerHectare > 0) errors.Add("town " + t.Id + ": fence " + t.Fence + " must be a structure placed only by towns");
+                    if (!(t.FieldM > 0 && t.FieldGapM >= 0)) errors.Add("town " + t.Id + ": farm needs fieldM above 0, gapM at least 0");
                 }
                 if (!string.IsNullOrEmpty(t.LaneLight) || t.LaneLightM > 0)
                 {

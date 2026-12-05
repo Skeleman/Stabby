@@ -10,7 +10,7 @@ namespace Stabby.Content
     {
         public const int BiomeSchemaVersion = 1;
         public const int MaterialSchemaVersion = 6;
-        public const int ObjectSchemaVersion = 6;
+        public const int ObjectSchemaVersion = 7;
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
@@ -473,23 +473,53 @@ namespace Stabby.Content
             {
                 var town = new TownDef
                 {
-                    Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0),
-                    WaterM = t.Float("waterM", 0), PlazaM = t.Float("plazaM", 0), LaneM = t.Float("laneM", 0), LaneWidthM = t.Float("laneWidthM", 0),
-                    Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1), Wall = t.String("wall", ""),
-                    GateM = t.Float("gateM", 0), SideLanes = t.Int("sideLanes", 0), SquareM = t.Float("squareM", 0),
-                    LaneLight = t.String("laneLight", ""), LaneLightM = t.Float("laneLightM", 0),
+                    Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0), WaterM = t.Float("waterM", 0),
+                    Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1),
                 };
-                foreach (var l in t.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
-                var fields = t.Floats("fields", null);
-                if (fields != null && fields.Length == 2) { town.FieldsMin = (int)fields[0]; town.FieldsMax = (int)fields[1]; }
-                else if (fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
-                foreach (var s in t.Objects("sites"))
+                var streets = t.Object("streets");
+                if (streets == null) errors.Add("town " + town.Id + ": needs streets");
+                else
                 {
-                    var count = s.Floats("count", null);
-                    if (count == null || count.Length != 2) { errors.Add("town " + town.Id + ": count needs 2 numbers"); count = new float[] { 0, 0 }; }
-                    town.Sites.Add(new TownSite { ObjectId = s.String("object", ""), Place = Array.IndexOf(TownSite.PlaceNames, s.String("place", "")), Min = (int)count[0], Max = (int)count[1] });
-                    s.End();
+                    town.LaneM = streets.Float("laneM", 0); town.LaneWidthM = streets.Float("widthM", 0); town.SideLanes = streets.Int("sideLanes", 0);
+                    town.LaneLight = streets.String("light", ""); town.LaneLightM = streets.Float("lightM", 0);
+                    foreach (var l in streets.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+                    streets.End();
                 }
+                var plots = t.Object("plots");
+                if (plots == null) errors.Add("town " + town.Id + ": needs plots");
+                else
+                {
+                    town.SetbackM = plots.Float("setbackM", 0); town.YardM = plots.Float("yardM", 0); town.GapM = plots.Float("gapM", 0);
+                    town.SlotM = plots.Float("slotM", 0); town.JitterM = plots.Float("jitterM", 0);
+                    plots.End();
+                }
+                var wall = t.Object("wall");
+                if (wall != null)
+                {
+                    town.Wall = wall.String("object", ""); town.GateM = wall.Float("gateM", 0); town.WallGapM = wall.Float("gapM", 0); town.WallOutM = wall.Float("outM", 0);
+                    wall.End();
+                }
+                foreach (var d in t.Objects("districts"))
+                {
+                    var district = new TownDistrict
+                    {
+                        Role = Array.IndexOf(TownDistrict.RoleNames, d.String("role", "")), PlazaM = d.Float("plazaM", 0), SquareM = d.Float("squareM", 0),
+                        Fence = d.String("fence", ""), FieldM = d.Float("fieldM", 0), FieldGapM = d.Float("gapM", 0),
+                    };
+                    var fields = d.Floats("fields", null);
+                    if (fields != null && fields.Length == 2) { district.FieldsMin = (int)fields[0]; district.FieldsMax = (int)fields[1]; }
+                    else if (fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
+                    foreach (var s in d.Objects("pieces"))
+                    {
+                        var count = s.Floats("count", null);
+                        if (count == null || count.Length != 2) { errors.Add("town " + town.Id + ": count needs 2 numbers"); count = new float[] { 0, 0 }; }
+                        district.Pieces.Add(new TownSite { ObjectId = s.String("object", ""), Place = Array.IndexOf(TownSite.PlaceNames, s.String("place", "")), Min = (int)count[0], Max = (int)count[1] });
+                        s.End();
+                    }
+                    town.Districts.Add(district);
+                    d.End();
+                }
+                town.Resolve();
                 lib.Towns.Add(town);
                 t.End();
             }

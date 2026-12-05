@@ -5,7 +5,7 @@
   "required": ["schemaVersion", "lightBudget", "lights", "kinds", "objects", "terrain", "foliage"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 6 },
+    "schemaVersion": { "const": 7 },
     "lightBudget": {
       "type": "object",
       "required": ["shadowed", "unshadowed", "glow"],
@@ -181,7 +181,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "plazaM", "laneM", "laneWidthM", "sites"],
+        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "streets", "plots", "districts"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -189,31 +189,73 @@
           "seekM": { "type": "number", "minimum": 0 },
           "reliefM": { "type": "number", "exclusiveMinimum": 0 },
           "waterM": { "type": "number", "exclusiveMinimum": 0 },
-          "plazaM": { "type": "number", "exclusiveMinimum": 0 },
-          "laneM": { "type": "number", "minimum": 0 },
-          "laneWidthM": { "type": "number", "exclusiveMinimum": 0 },
           "tier": { "enum": ["hamlet", "village", "town", "city"] },
           "quality": { "type": "integer", "minimum": 0 },
           "share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-          "wall": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-          "gateM": { "type": "number", "exclusiveMinimum": 0 },
-          "sideLanes": { "type": "integer", "minimum": 0 },
-          "laneLight": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-          "laneLightM": { "type": "number", "minimum": 4 },
-          "squareM": { "type": "number", "minimum": 0 },
-          "layouts": { "type": "array", "items": { "enum": ["straight", "bend", "tee", "fork", "cross"] } },
-          "fields": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
-          "sites": {
+          "streets": {
+            "type": "object",
+            "required": ["laneM", "widthM"],
+            "additionalProperties": false,
+            "properties": {
+              "laneM": { "type": "number", "minimum": 0 },
+              "widthM": { "type": "number", "exclusiveMinimum": 0 },
+              "sideLanes": { "type": "integer", "minimum": 0 },
+              "layouts": { "type": "array", "items": { "enum": ["straight", "bend", "tee", "fork", "cross"] } },
+              "light": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "lightM": { "type": "number", "minimum": 4 }
+            }
+          },
+          "plots": {
+            "type": "object",
+            "required": ["setbackM", "yardM", "gapM", "slotM", "jitterM"],
+            "additionalProperties": false,
+            "properties": {
+              "setbackM": { "type": "number", "minimum": 0 },
+              "yardM": { "type": "number", "minimum": 0 },
+              "gapM": { "type": "number", "minimum": 0 },
+              "slotM": { "type": "number", "minimum": 0 },
+              "jitterM": { "type": "number", "minimum": 0 }
+            }
+          },
+          "wall": {
+            "type": "object",
+            "required": ["object", "gateM", "gapM", "outM"],
+            "additionalProperties": false,
+            "properties": {
+              "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "gateM": { "type": "number", "exclusiveMinimum": 0 },
+              "gapM": { "type": "number", "minimum": 0 },
+              "outM": { "type": "number", "minimum": 0 }
+            }
+          },
+          "districts": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["object", "place", "count"],
+              "required": ["role"],
               "additionalProperties": false,
               "properties": {
-                "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                "place": { "enum": ["centre", "plaza", "lane", "square"] },
-                "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
+                "role": { "enum": ["market", "residential", "farm"] },
+                "plazaM": { "type": "number", "exclusiveMinimum": 0 },
+                "squareM": { "type": "number", "minimum": 0 },
+                "fence": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                "fields": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
+                "fieldM": { "type": "number", "exclusiveMinimum": 0 },
+                "gapM": { "type": "number", "minimum": 0 },
+                "pieces": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["object", "place", "count"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                      "place": { "enum": ["centre", "plaza", "lane", "square"] },
+                      "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
+                    }
+                  }
+                }
               }
             }
           }
