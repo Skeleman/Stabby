@@ -541,11 +541,17 @@ namespace Stabby.World
             }
         }
 
-        public int TownStyle(TownPlan p)
+        public int TownStyle(TownPlan p) => StyleAt(p.X, p.Z);
+
+        public string StyleFamily(int style) => lib.FamilyOf(style);
+
+        public string FamilyOfStyle(string id) => lib.Styles.Find(s => s.Id == id)?.Family;
+
+        int StyleAt(float x, float z)
         {
-            if (w.Biome == null || w.BiomeIds == null) return Structures.StyleTemperate;
-            int b = w.Biome[Cell(p.Z) * n + Cell(p.X)];
-            return b >= 0 && b < w.BiomeIds.Length ? Structures.StyleFor(w.BiomeIds[b]) : Structures.StyleTemperate;
+            if (w.Biome == null || w.BiomeIds == null) return lib.StyleFor("");
+            int b = w.Biome[Cell(z) * n + Cell(x)];
+            return lib.StyleFor(b >= 0 && b < w.BiomeIds.Length ? w.BiomeIds[b] : "");
         }
 
         void StyleTown(TownPlan p)
@@ -603,6 +609,7 @@ namespace Stabby.World
                     next++;
                     o.Variant = Structures.TownBuildingVariant(role, style);
                 }
+                else if (shape == ObjectPart.Inn && lib.Objects[o.Def].Variants == Structures.InnVariants) o.Variant = Structures.InnVariant(style, o.Variant);
                 else continue;
                 p.Members[i] = o;
             }

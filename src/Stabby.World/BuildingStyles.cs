@@ -6,19 +6,8 @@ namespace Stabby.World
     {
         public const int StyleTemperate = 0, StyleAlpine = 1, StyleAdobe = 2, StyleStilt = 3, StyleTropical = 4, Styles = 5;
         public const int Smithy = 0, Granary = 1, Shrine = 2, Workshop = 3, Townhouse = 4, Market = 5, Roles = 6;
-        public const int StyledHouses = 8, HouseVariants = 16 + StyledHouses * (Styles - 1), TownBuildingVariants = Roles * Styles;
-
-        public static int StyleFor(string biome)
-        {
-            switch (biome)
-            {
-                case "boreal": case "tundra": case "alpine": return StyleAlpine;
-                case "steppe": case "savanna": case "desert": case "badlands": return StyleAdobe;
-                case "tropical-forest": return StyleTropical;
-                case "temperate-rain": case "wetland": case "swamp": case "mangrove": return StyleStilt;
-                default: return StyleTemperate;
-            }
-        }
+        public const int StyledHouses = 8, HouseVariants = 16 + StyledHouses * (Styles - 1), TownBuildingVariants = Roles * Styles, InnLooks = 3, InnVariants = InnLooks * Styles;
+        public static readonly string[] StyleIds = { "temperate", "alpine", "adobe", "stilt", "tropical" };
 
         public static bool RoleInTier(int role, int tier) => tier <= 0 ? role == Granary || role == Shrine : tier == 1 ? role <= Workshop : role < Roles;
 
@@ -27,6 +16,17 @@ namespace Stabby.World
         public static int TownBuildingVariant(int role, int style) => role * Styles + style;
 
         public static int StyleOfHouse(int variant) => variant < 16 ? StyleTemperate : 1 + (variant - 16) / StyledHouses;
+
+        public static int InnVariant(int style, int k) => style * InnLooks + (int)((uint)k % InnLooks);
+
+        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
+
+        static int InnStyle(ulong key)
+        {
+            for (int v = 0; v < InnVariants; v++)
+                if (ObjectMeshes.Key("inn", 0, v) == key) return v / InnLooks;
+            return StyleTemperate;
+        }
 
         public static int HousePlan(int variant)
         {

@@ -73,7 +73,9 @@ namespace Stabby.World
 
     public sealed class ArchStyle
     {
-        public string Id, Name, Stone, Trim;
+        public string Id, Name, Stone, Trim, Family;
+        public List<string> Biomes = new List<string>();
+        public bool Default;
         public uint StoneColor;
     }
 
@@ -249,6 +251,21 @@ namespace Stabby.World
         public List<TownDef> Towns = new List<TownDef>();
         public RoadDef Roads = new RoadDef();
 
+        public int StyleFor(string biome)
+        {
+            int fallback = Structures.StyleTemperate;
+            for (int k = 0; k < Structures.Styles; k++)
+            {
+                var st = Styles.Find(s => s.Id == Structures.StyleIds[k]);
+                if (st == null) continue;
+                if (st.Biomes.Contains(biome)) return k;
+                if (st.Default) fallback = k;
+            }
+            return fallback;
+        }
+
+        public string FamilyOf(int style) => style < 0 ? null : Styles.Find(s => s.Id == Structures.StyleIds[style])?.Family;
+
         public ObjectLibrary ScaleDensity(float k)
         {
             if (k != 1f)
@@ -383,8 +400,21 @@ namespace Stabby.World
             {
                 if (string.IsNullOrEmpty(st.Id)) errors.Add("style without id");
                 else if (!styles.Add(st.Id)) errors.Add("duplicate style " + st.Id);
-                if (Array.IndexOf(MaterialLibrary.KitNames, st.Trim ?? "") < 0) errors.Add("style " + st.Id + ": trim " + st.Trim + " is not a kit material");
+                if (!string.IsNullOrEmpty(st.Trim) && Array.IndexOf(MaterialLibrary.KitNames, st.Trim) < 0) errors.Add("style " + st.Id + ": trim " + st.Trim + " is not a kit material");
+                if (string.IsNullOrEmpty(st.Family)) errors.Add("style " + st.Id + ": needs a family");
             }
+            var styleBiomes = new HashSet<string>();
+            int defaults = 0;
+            foreach (var id in lib.Styles.Count == 0 ? Array.Empty<string>() : Structures.StyleIds)
+            {
+                var st = lib.Styles.Find(s => s.Id == id);
+                if (st == null) { errors.Add("style " + id + " is missing; every building kit needs one"); continue; }
+                if (st.Default) defaults++;
+                foreach (var b in st.Biomes) if (!styleBiomes.Add(b)) errors.Add("style " + id + ": biome " + b + " already has a style");
+            }
+            foreach (var st in lib.Styles)
+                if (Array.IndexOf(Structures.StyleIds, st.Id) < 0 && (st.Default || st.Biomes.Count > 0)) errors.Add("style " + st.Id + ": only building kit styles take biomes or default");
+            if (lib.Styles.Count > 0 && defaults != 1) errors.Add("exactly one building style must be the default");
             var ids = new HashSet<string>();
             foreach (var d in lib.Objects)
             {
@@ -396,7 +426,7 @@ namespace Stabby.World
                 if (d.Kind == Interactive && (Array.IndexOf(Verbs, d.Verb ?? "") < 0 || d.ReachM <= 0 || d.ReachM > 10))
                     errors.Add(d.Id + ": interactive objects need interact verb take/cut and reachM above 0, at most 10");
                 if (d.Kind != Interactive && !string.IsNullOrEmpty(d.Verb)) errors.Add(d.Id + ": only interactive objects take interact");
-                if (d.Style != null && (!styles.Contains(d.Style) || d.Kind != Structure)) errors.Add(d.Id + ": style " + d.Style + " must name a defined style on a structure");
+                if (d.Style != null && (!styles.Contains(d.Style) || d.Kind != Structure || string.IsNullOrEmpty(lib.Styles.Find(s => s.Id == d.Style).Stone))) errors.Add(d.Id + ": style " + d.Style + " must name a defined style on a structure");
                 foreach (var p in d.Parts)
                 {
                     if (p.Shape < 0 || p.Shape >= ObjectPart.Shapes) errors.Add(d.Id + ": part " + p.Id + " has an unknown shape");

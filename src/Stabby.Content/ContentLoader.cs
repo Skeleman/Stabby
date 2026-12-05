@@ -459,9 +459,13 @@ namespace Stabby.Content
             foreach (var st in root.Objects("styles"))
             {
                 string sid = st.String("id", ""), stone = st.String("stone", "");
-                var sm = materials?.Find(stone);
-                if (sm == null) errors.Add("styles." + sid + ".stone: unknown material \"" + stone + "\"");
-                lib.Styles.Add(new ArchStyle { Id = sid, Name = st.String("name", ""), Stone = stone, Trim = st.String("trim", ""), StoneColor = sm?.Color ?? 0 });
+                var sm = stone == "" ? null : materials?.Find(stone);
+                if (stone != "" && sm == null) errors.Add("styles." + sid + ".stone: unknown material \"" + stone + "\"");
+                lib.Styles.Add(new ArchStyle
+                {
+                    Id = sid, Name = st.String("name", ""), Stone = stone, Trim = st.String("trim", ""), StoneColor = sm?.Color ?? 0,
+                    Family = st.String("family", ""), Biomes = st.Strings("biomes", new List<string>()), Default = st.Bool("default", false),
+                });
                 st.End();
             }
             foreach (var o in root.Objects("objects"))
