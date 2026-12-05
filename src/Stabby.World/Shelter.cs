@@ -55,35 +55,56 @@ namespace Stabby.World
         public static bool Covered<TG, TE, TR>(TG g, TE e, TR roofs, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList where TR : struct, IRoofList
             => Floor(g, e, roofs, s, x, z, y + ReachM, y - ReachM) > y + MarginM;
 
-        public static RoofTemplate Template(ObjectDef d)
+        public static RoofTemplate Template(ObjectDef d, int variant)
         {
-            foreach (var p in d.Parts)
+            for (int i = 0; i < d.Parts.Count; i++)
             {
-                var t = Unit(p.Shape);
-                if (!t.Valid) continue;
-                float wide = System.Math.Max(p.ScaleX, p.ScaleZ);
-                t.OffsetX = p.OffsetX;
-                t.OffsetZ = p.OffsetZ;
-                t.Hx *= t.Round ? wide : p.ScaleX;
-                t.Hz *= t.Round ? wide : p.ScaleZ;
+                var p = d.Parts[i];
+                var t = Canopy(p.Shape);
+                if (t.Valid)
+                {
+                    float wide = System.Math.Max(p.ScaleX, p.ScaleZ);
+                    t.Hx *= wide;
+                    t.Hz *= wide;
+                }
+                else if (ObjectPart.IsStructure(p.Shape))
+                {
+                    t = Structures.Layout(p.Shape, ObjectMeshes.Key(d.Id, i, variant)).Roof;
+                    if (!t.Valid) continue;
+                    t.OffsetX *= p.ScaleX;
+                    t.OffsetZ *= p.ScaleZ;
+                    t.Hx *= p.ScaleX;
+                    t.Hz *= p.ScaleZ;
+                }
+                else continue;
+                t.OffsetX += p.OffsetX;
+                t.OffsetZ += p.OffsetZ;
                 t.Y = p.OffsetY + t.Y * p.ScaleY;
                 return t;
             }
             return default;
         }
 
-        static RoofTemplate Unit(int shape)
+        public static RoofTemplate[] Templates(System.Collections.Generic.IReadOnlyList<ObjectDef> defs, out int[] start)
+        {
+            var s = new int[defs.Count + 1];
+            for (int d = 0; d < defs.Count; d++) s[d + 1] = s[d] + System.Math.Max(1, defs[d].Variants);
+            var all = new RoofTemplate[s[defs.Count]];
+            System.Threading.Tasks.Parallel.For(0, defs.Count, d =>
+            {
+                for (int v = s[d]; v < s[d + 1]; v++) all[v] = Template(defs[d], v - s[d]);
+            });
+            start = s;
+            return all;
+        }
+
+        static RoofTemplate Canopy(int shape)
         {
             switch (shape)
             {
                 case ObjectPart.Broadleaf: return new RoofTemplate { Hx = 0.36f, Hz = 0.36f, Y = 0.45f, Round = true, Valid = true };
                 case ObjectPart.Conifer: return new RoofTemplate { Hx = 0.2f, Hz = 0.2f, Y = 0.3f, Round = true, Valid = true };
                 case ObjectPart.DatePalm: return new RoofTemplate { Hx = 0.28f, Hz = 0.28f, Y = 0.85f, Round = true, Valid = true };
-                case ObjectPart.House:
-                case ObjectPart.TownBuilding: return new RoofTemplate { Hx = 0.42f, Hz = 0.31f, Y = 2.5f * Structures.HouseU, Valid = true };
-                case ObjectPart.Inn: return new RoofTemplate { Hx = 0.41f, Hz = 0.27f, Y = 2.5f * Structures.InnU, Valid = true };
-                case ObjectPart.HermitHut: return new RoofTemplate { Hx = 0.3f, Hz = 0.23f, Y = 2.5f * Structures.HutU, Valid = true };
-                case ObjectPart.Stall: return new RoofTemplate { Hx = 0.5f, Hz = 0.33f, Y = 0.8f, Valid = true };
                 default: return default;
             }
         }

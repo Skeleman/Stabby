@@ -136,7 +136,7 @@ namespace Stabby.World
             }
         }
 
-        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.35f, PadProbeM = 0.25f;
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.2f, PadProbeM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
 
@@ -160,9 +160,10 @@ namespace Stabby.World
                 float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
                 if (ul < 1e-4f) continue;
                 ux /= ul; uz /= ul;
+                float top = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, 0.5f * (lo + hi)));
                 var plot = new FeatureEdit
                 {
-                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = lo, By = lo, T = PadBatterM,
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = top, By = top, T = PadBatterM,
                     Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
                     W = 0.5f * (b1 - b0) * o.Size + PadApronM,
                 };
@@ -1043,6 +1044,7 @@ namespace Stabby.World
                 if (m.Def != d) continue;
                 var o = m;
                 o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                if (seats[d] != null && IsHouse(d) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 list.Add(o);
             }
         }

@@ -21,6 +21,9 @@ namespace Stabby.Game
         Texture2D texture;
         NativeArray<float> floors;
         NativeArray<RoofTemplate> templates;
+        NativeArray<int> starts;
+        System.Threading.Tasks.Task<RoofTemplate[]> build;
+        int[] buildStarts;
         NativeList<Roof> roofs;
         NativeList<UnsafeList<ObjectInstance>> near;
         ObjectColumnsSystem objects;
@@ -38,10 +41,12 @@ namespace Stabby.Game
 
         protected override void OnDestroy()
         {
+            Owned.Release(build, _ => { });
             job.Complete();
             Shader.SetGlobalVector(MinId, Vector4.zero);
             if (floors.IsCreated) floors.Dispose();
             if (templates.IsCreated) templates.Dispose();
+            if (starts.IsCreated) starts.Dispose();
             if (roofs.IsCreated) roofs.Dispose();
             if (near.IsCreated) near.Dispose();
             if (texture != null) Object.Destroy(texture);
@@ -55,9 +60,16 @@ namespace Stabby.Game
             if (field == null) return;
             if (!templates.IsCreated)
             {
-                var defs = objects.Library.Objects;
-                templates = new NativeArray<RoofTemplate>(defs.Count, Allocator.Persistent);
-                for (int d = 0; d < defs.Count; d++) templates[d] = Shelter.Template(defs[d]);
+                if (build == null)
+                {
+                    var defs = objects.Library.Objects;
+                    build = System.Threading.Tasks.Task.Run(() => Shelter.Templates(defs, out buildStarts));
+                }
+                else if (build.IsCompletedSuccessfully)
+                {
+                    templates = new NativeArray<RoofTemplate>(build.Result, Allocator.Persistent);
+                    starts = new NativeArray<int>(buildStarts, Allocator.Persistent);
+                }
             }
             int across = field.ChunksAcross;
             float size = field.ChunkMeters;
@@ -100,7 +112,7 @@ namespace Stabby.Game
             pending = math.floor((p - 0.5f * TexelM * Across) / TexelM) * TexelM;
             Near(pending.xz);
             var gather = default(JobHandle);
-            if (templates.IsCreated) gather = new RoofGatherJob { Lists = near, Templates = templates, Min = pending.xz - RoofReachM, Max = pending.xz + Across * TexelM + RoofReachM, Roofs = roofs }.Schedule();
+            if (templates.IsCreated) gather = new RoofGatherJob { Lists = near, Templates = templates, Starts = starts, Min = pending.xz - RoofReachM, Max = pending.xz + Across * TexelM + RoofReachM, Roofs = roofs }.Schedule();
             else roofs.Clear();
             job = new ShelterJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending.xz, Eye = p.y, Roofs = roofs.AsDeferredJobArray(), Floors = floors }.Schedule(Across * Across, 32, gather);
             clock.Restart();
@@ -113,6 +125,7 @@ namespace Stabby.Game
     {
         [ReadOnly] public NativeList<UnsafeList<ObjectInstance>> Lists;
         [ReadOnly] public NativeArray<RoofTemplate> Templates;
+        [ReadOnly] public NativeArray<int> Starts;
         public float2 Min, Max;
         public NativeList<Roof> Roofs;
 
@@ -125,8 +138,9 @@ namespace Stabby.Game
                 for (int k = 0; k < list.Length; k++)
                 {
                     var o = list[k];
-                    if (o.Def < 0 || o.Def >= Templates.Length || o.X < Min.x || o.X > Max.x || o.Z < Min.y || o.Z > Max.y) continue;
-                    var t = Templates[o.Def];
+                    if (o.Def < 0 || o.Def >= Starts.Length - 1 || o.X < Min.x || o.X > Max.x || o.Z < Min.y || o.Z > Max.y) continue;
+                    int a = Starts[o.Def], n = Starts[o.Def + 1] - a;
+                    var t = Templates[a + math.clamp(o.Variant, 0, n - 1)];
                     if (t.Valid) Roofs.Add(Shelter.Place(t, o));
                 }
             }
