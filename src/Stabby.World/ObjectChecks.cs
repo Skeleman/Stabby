@@ -522,7 +522,7 @@ namespace Stabby.World
                 if (houses.Count >= 2)
                 {
                     var seen = new HashSet<string>(houses);
-                    int kinds = Math.Min(houses.Count, styled ? Structures.StyledHouses : 16);
+                    int kinds = Math.Min(houses.Count, Structures.StyledHouses);
                     if (seen.Count < kinds) { e.Add($"{at}: {houses.Count} houses show only {seen.Count} distinct builds"); return; }
                 }
                 string roadFault = TownRoadFault(field, p, defs);

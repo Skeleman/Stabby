@@ -24,6 +24,26 @@ public class TownTests
     }
 
     [Fact]
+    public void NeighbourHousesDrawDifferentKitsFromOneFamily()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        int house = Objects.Objects.FindIndex(o => o.Id == "house"), pairs = 0;
+        foreach (var p in field.TownPlans())
+        {
+            var homes = p.Members.Where(m => m.Def == house).ToList();
+            var family = Objects.FamilyOf(Structures.StyleOfHouse(homes[0].Variant));
+            foreach (var m in homes)
+            {
+                Assert.Equal(family, Objects.FamilyOf(Structures.StyleOfHouse(m.Variant)));
+                var n = homes.Where(o => o.X != m.X || o.Z != m.Z).OrderBy(o => (o.X - m.X) * (o.X - m.X) + (o.Z - m.Z) * (o.Z - m.Z)).First();
+                Assert.True(n.Variant != m.Variant, $"houses at {m.X:F0},{m.Z:F0} and {n.X:F0},{n.Z:F0} share kit {m.Variant}");
+                pairs++;
+            }
+        }
+        Assert.True(pairs >= 8, $"{pairs} neighbour pairs");
+    }
+
+    [Fact]
     public void HouseDoorsFaceTheLane()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
