@@ -1068,7 +1068,12 @@ namespace Stabby.World
             return (def.Placement.StampFoot >= 0 ? def.Placement.StampFoot : Structures.FootReach) * o.Size;
         }
 
-        public static bool Stamps(ObjectLibrary lib, ObjectInstance o, ObjectColumn c) => c.Bottom <= o.Y + (lib.Objects[o.Def].Placement.Sink + ContactReachPerM) * o.Size + ContactReach;
+        public static bool Stamps(ObjectLibrary lib, ObjectInstance o, ObjectColumn c)
+        {
+            Rotate(o, 0, 1, 0, out float ux, out float uy, out float uz);
+            float up = ux * (c.X - o.X) + uy * (c.Bottom - o.Y) + uz * (c.Z - o.Z);
+            return up <= (lib.Objects[o.Def].Placement.Sink + ContactReachPerM) * o.Size + ContactReach;
+        }
 
         public static int StampNeeds(ObjectLibrary lib, ObjectInstance o)
         {
@@ -1142,7 +1147,7 @@ namespace Stabby.World
             float foot = StampFoot(lib, o);
             foreach (var g in grounds[o.Variant])
             {
-                Rotate(o, (p.OffsetX + g.X * p.ScaleX) * o.Size, 0, (p.OffsetZ + g.Z * p.ScaleZ) * o.Size, out float gx, out _, out float gz);
+                Rotate(o, (p.OffsetX + g.X * p.ScaleX) * o.Size, (p.OffsetY + g.Bottom * p.ScaleY) * o.Size, (p.OffsetZ + g.Z * p.ScaleZ) * o.Size, out float gx, out _, out float gz);
                 gx += o.X;
                 gz += o.Z;
                 bool hit = false;
