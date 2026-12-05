@@ -36,6 +36,7 @@ Towns and cities are planned top down and fitted to their land; none should look
 | Resource-driven siting and design: towns are likelier near mines, rivers, coast and other resources, and the resource shapes the town (mining town with ore yards and a road to the adit, river town with mills and bridges, port with quays and warehouses). Site quality today reads river, coast and crossroads only | next |
 | Landmark per town: every town has at least one landmark building or structure (keep, temple, great hall, lighthouse, bridge, market hall), placed on a prominent plot and visible from afar | next |
 | Style per town from kit families: each town has its own architectural style. Families (timber and plank, adobe, carved stone, exoskeleton or bone) are mostly incompatible with each other; within a family the kit is modular enough that roofs, columns, arches, windows and trim swap, so towns sharing a family still differ. Continues b/building-styles | next |
+| Kit diversity within a style: each kit carries a handful of options per slot (doors, windows, pillars, floor plans, roof forms, roofing patterns, trim), drawn per building so a cluster of adjacent houses never reads as copy-pasted. Neighbours avoid repeating the same combination; options are kit data, not per-building special cases | next |
 
 ## Focus (Zach 12-02)
 
