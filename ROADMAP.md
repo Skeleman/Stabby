@@ -38,6 +38,15 @@ Towns and cities are planned top down and fitted to their land; none should look
 | Style per town from kit families: each town has its own architectural style. Families (timber and plank, adobe, carved stone, exoskeleton or bone) are mostly incompatible with each other; within a family the kit is modular enough that roofs, columns, arches, windows and trim swap, so towns sharing a family still differ. Continues b/building-styles | next |
 | Kit diversity within a style: each kit carries a handful of options per slot (doors, windows, pillars, floor plans, roof forms, roofing patterns, trim), drawn per building so a cluster of adjacent houses never reads as copy-pasted. Neighbours avoid repeating the same combination; options are kit data, not per-building special cases | next |
 
+## Shared methods (Zach 12-04)
+
+Reusable methods are an architectural requirement: one kind of problem has one implementation, so an improvement reaches all existing content and the world gets cheaper to extend. Not a broad rewrite, and nothing is merged just because it looks similar; specialised behaviour stays where it is justified. Each consolidation card shows the shared change reaching every relevant kind of content and adds a test or lint against future divergence.
+
+| Item | Status |
+|---|---|
+| Reuse audit (b/reuse-audit, docs/audits/reuse.md): six areas, each finding classed as shared, legitimately specialised, duplicated, fragile coupling, or missing shared method. Lighting (light selection and budgeting versus evaluation repeated across shader families); contact darkening and ambient occlusion (one method for every object category); materials (palette mappings, material ids, procedural detail, noise, normals, family logic; generated shared C# and HLSL definitions instead of magic numbers); geometry (object mesh generators, structure kit, landmarks, building pieces: unique silhouettes versus repeated generation, grounding, material, LOD and collision logic); water (lakes, rivers, waterfalls, cave brooks, springs and other liquids on one liquid definition and rendering convention; CPU WaterSwell against GPU Swell parity); object definitions (properties inferred from shape ids, numeric ranges or scattered special cases move to one descriptor) | now |
+| Consolidation cards from the audit, smallest and highest-leverage first | next |
+
 ## Focus (Zach 12-02)
 
 Priorities: biome diversity, town and city diversity, building diversity within towns, and a world that can keep adding detail cheaply. The three discovery lanes in flight finish; no new discovery cards.
@@ -180,6 +189,7 @@ architecture contract. The other steps fit the contract as it stands.
 
 | Item | Status |
 |---|---|
+| Cliff geometry (Zach 12-04): cliffs keep failing in generation and need one implementation fit for widespread use (canyons, sea cliffs, mesas, scarps, cliffside towns). Standing: the instanced slab kit (b/pt-canyonkit, 11-30, unmerged) read as a poor imitation of a cliff kit and is dropped; crags live in the heightfield and Zach dislikes their texture (b/pt-cragremove). Approach on b/cliff-geometry: the cliff face is unique generated geometry from the shared world form (heightfield plus solid field, meshed per chunk), shaped by rule into buttresses, ledges, gullies, overhangs and stepped strata; reused instanced pieces only for detached debris (fallen blocks, talus, pillars) under rule 11. Look change, shots need Zach's OK | now |
 | Cross-runtime erosion drift: Unity (Mono) and .NET generate seed 3 up to ~60 m apart before strata, ~180 m with them. The host map is authoritative and chunk sync corrects clients, so bake shipped maps on one runtime | later |
 
 ## Next: underground (Zach 11-24: caves, tunnels, mines, dungeons)
