@@ -179,7 +179,7 @@ namespace Stabby.World
                     }
                     if (plot.T < PadWallM) continue;
                     int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
-                    if (work > 0) { plot.T = Math.Min(plot.T, PadWallM); plot.F = work | TownStyle(p) << 8; }
+                    if (work > 0) plot.F = work | TownStyle(p) << 8;
                     Features.Pad(w, detail, plot, PadCapM, others, pads);
                 }
             return pads.ToArray();
