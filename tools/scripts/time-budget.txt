@@ -1,6 +1,6 @@
-test WorldTests.TwentySeedsPassEveryCheck 90 generates and checks twenty 256 worlds; Category=Sweep, skipped while sweeps run
-test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 50 checks the cached seed 3 world at game scale and its placed features
-test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 25 places features over a 4K-cell fine grid
+test WorldTests.TwentySeedsPassEveryCheck 80 checks twenty cached 256 placements; Category=Sweep, skipped while sweeps run
+test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 checks the cached seed 3 world at game scale and its placed features
+test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 12 checks twelve cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 50 places every bank object along all rivers of a world
 test DiscoveryTests.RuinsAppearOnSteadyGround 45 runs discovery placement on full worlds
 test DiscoveryTests.SaltTowersStandOnDryBasinFloors 10 runs discovery placement on the default world
@@ -29,7 +29,7 @@ test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 25 places 
 test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
-test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 25 places a world fresh and from the cache
+test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 18 places a world fresh and from the cache
 test WorldFileTests.BakedWorldLoadsBackStable 14 bakes a world file, loads it back and re-encodes it stable
 test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every fifth chunk of a world fresh and unpacks it from adopted caches
 test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 runs the ground stage packing every fifth chunk, writes a world file and loads it back
@@ -51,7 +51,7 @@ test DiscoveryTests.LodestonesCrownDryHighGround 5 checks lodestone sites on the
 test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 5 checks petrified forest sites on the cached default world
 test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp sites on the cached default world
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between towns in three test worlds
-test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 20 routes roads twice and reruns feature placement on one test world
+test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice and compares them with the cached placement's roads
 test RoadTests.RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads 40 builds a 1024 test world with road tunnels and checks them
 test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the default world
