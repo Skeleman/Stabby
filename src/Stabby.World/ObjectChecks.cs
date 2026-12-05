@@ -414,6 +414,18 @@ namespace Stabby.World
             return null;
         }
 
+        static string LandmarkFault(List<ObjectDef> defs, TownPlan p)
+        {
+            int count = 0;
+            foreach (var m in p.Members)
+            {
+                if (defs[m.Def].Parts.Count == 0 || defs[m.Def].Parts[0].Shape != ObjectPart.TownLandmark) continue;
+                count++;
+                if (Structures.LandmarkKindOf(m.Variant) != Structures.LandmarkKind(p.Tier)) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match tier {p.Tier}";
+            }
+            return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
+        }
+
         public static void CheckTowns(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e)
         {
             var defs = w.Objects.Objects;
@@ -443,6 +455,8 @@ namespace Stabby.World
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
                 string lanes = LaneFault(p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
+                string mark = LandmarkFault(defs, p);
+                if (mark != null) { e.Add($"{at} {mark}"); return; }
                 if (p.WallM > 0)
                 {
                     float far = p.SquareM;
