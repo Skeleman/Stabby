@@ -211,14 +211,14 @@ namespace Stabby.World
             }
         }
 
-        static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy)
+        static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy, float trim = 0, float cut = 0)
         {
             float jz = hz + 0.15f, top = Plate + dy, wy = Plate + 0.45f, wh = Math.Min(0.75f, dy - 0.85f);
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var w = f.Child(0, 0, sg * jz, sg, 0);
                 Box(l, key, w, 0, Plate, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
-                Box(l, key, w, 0, top - 0.2f, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
+                Box(l, key, w, 0, top - 0.2f, -0.5f * cut, 2 * hx + 0.4f - 2 * trim, 0.2f, 0.3f - cut, Timber, GX, 0, 1);
                 Box(l, key, w, 0, Plate + 0.2f, -0.02f, 2 * hx + 0.3f, dy - 0.4f, 0.2f, Plaster, GX, 1, 2);
                 for (float x = -hx + 0.25f; x < hx; x += 0.5f)
                     Box(l, key, w, x, Plate - 0.16f, -0.12f, 0.14f, 0.16f, 0.36f, Timber, GZ, 0, 0);
@@ -325,25 +325,27 @@ namespace Stabby.World
                     for (int s = -1; s <= 1; s += 2)
                         Box(l, key, fs, s * (hx + verge - 0.03f), y0, hz - 0.15f / rr - (0.5f * (y0 + y1) - Plate) / rr, 0.05f, y1 - y0, 0.3f / rr, Plank, GV, 0, 1, 1, 0, 0, -1 / rr);
                 }
-                Box(l, key, f, 0, Plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * Under(hx, Plate + 0.5f * hz * rr - 0.15f), 0.18f, 0.18f, Timber, GX, 0, 0);
+                Box(l, key, f, 0, Plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * (hip ? Under(hx, Plate + 0.5f * hz * rr - 0.15f, hx, rr) : hx), 0.18f, 0.18f, Timber, GX, 0, 0);
             }
             float rl = hip ? hx - hz + 0.15f : hx + verge + 0.05f;
             Box(l, key, f, 0, y1 - 0.12f, 0, 2 * rl, 0.26f, 0.5f, m, GX, 0, 2);
-            Box(l, key, f, 0, y1 - 0.37f, 0, 2 * Under(hx + 0.1f, y1 - 0.15f), 0.22f, 0.2f, Timber, GX, 0, 0);
+            Box(l, key, f, 0, y1 - 0.37f, 0, 2 * (hip ? Under(hx + 0.1f, y1 - 0.15f, hx, rr) : hx + 0.1f), 0.22f, 0.2f, Timber, GX, 0, 0);
             for (int i = 1; i < nf; i++)
             {
                 float x = -hx + 2 * hx * i / nf;
                 float kt = hip ? Math.Min(y1 - 0.37f, Plate + rr * (hx - Math.Abs(x) - 0.09f)) : y1 - 0.37f;
-                Box(l, key, f, x, Plate, 0, 0.22f, 0.24f, 2 * hz + 0.1f, Timber, GZ, 0, 0);
+                Box(l, key, f, x, Plate, 0, 0.22f, 0.24f, 2 * Under(hz + 0.05f, Plate + 0.26f - RoofDepth(m), hz, rr), Timber, GZ, 0, 0);
                 if (kt > Plate + 0.24f) Box(l, key, f, x, Plate + 0.24f, 0, 0.18f, kt - Plate - 0.24f, 0.18f, Timber, GV, 0, 0);
             }
-
-            float Under(float h, float top) => hip ? Math.Max(0.05f, Math.Min(h, hx - (top - Plate) / rr)) : h;
         }
+
+        static float Under(float h, float top, float edge, float rr) => Math.Max(0.05f, Math.Min(h, edge - (top - Plate) / rr));
+
+        static float RoofDepth(int m) => m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f;
 
         static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t, float hl = 0)
         {
-            float vt = m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f, th = vt / s, ym = 0.5f * (y0 + y1);
+            float vt = RoofDepth(m), th = vt / s, ym = 0.5f * (y0 + y1);
             int bands = m == Thatch ? 8 : m == Stone ? 11 : 14;
             float lap = m == Thatch ? 0.08f : 0.05f, cmin = m == Thatch ? 0.9f : m == Stone ? 0.45f : 0.5f, cmax = m == Thatch ? 1.6f : m == Stone ? 0.8f : 0.9f;
             Box(l, key, f, 0, y0, zp - (ym - Plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0) + hl * (th + 0.01f)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
@@ -377,12 +379,12 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
-        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind)
+        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0)
         {
             int n = kind.Length;
             float h = 0.5f * len;
             Box(l, key, w, 0, 0.35f, 0, len, 0.25f, 0.28f, Timber, GX, 0, 0);
-            Box(l, key, w, 0, 3.08f, 0, len + 0.3f, 0.22f, 0.28f, Timber, GX, 0, 1);
+            Box(l, key, w, 0, 3.08f, -0.5f * cut, len + 0.3f - 2 * trim, 0.22f, 0.28f - cut, Timber, GX, 0, 1);
             int door = -1;
             for (int i = 0; i < n; i++)
             {

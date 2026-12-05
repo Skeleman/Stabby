@@ -12,12 +12,9 @@ namespace Stabby.World
         public static int LandmarkKindFor(int resource, int tier)
         {
             int k = LandmarkKind(tier);
-            if (resource == TownPlan.Coast) return Lighthouse;
             if (k == 0 || k == 3 || resource == TownPlan.Mine) return k;
             return MarketHall;
         }
-
-        public static bool PlazaLandmark(int kind) => kind != Lighthouse;
 
         public static int LandmarkVariant(int kind, int style) => kind * Styles + style;
 

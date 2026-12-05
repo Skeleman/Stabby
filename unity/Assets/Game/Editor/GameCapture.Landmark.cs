@@ -39,6 +39,16 @@ namespace Stabby.Game.Editor
             for (var w = Pose(cam, near, at, dir, tag + "near"); w.MoveNext();) yield return null;
             var far = ClearEye(ground, at, town.Radius + 260f, mark.Y + 70f, out _);
             for (var w = Pose(cam, far, at, dir, tag + "far"); w.MoveNext();) yield return null;
+            var lights = plans.Result.Where(t => t.Works.Any(m => IsMark(m.Def))).Select(t => (t, m: t.Works.First(m => IsMark(m.Def)))).ToList();
+            GameStatus.Lines["~landmark shore"] = $"shore: {lights.Count} lighthouses";
+            if (lights.Count == 0) yield break;
+            var (port, light) = lights.OrderBy(p => new Vector2(p.m.X - home.x, p.m.Z - home.z).sqrMagnitude).First();
+            GameStatus.Lines["~landmark shore pick"] = $"shore pick: town {port.X:F0},{port.Z:F0}, lighthouse {light.X:F0},{light.Y:F1},{light.Z:F0}";
+            var top = new Vector3(light.X, light.Y + 10f, light.Z);
+            var shoreNear = ClearEye(ground, top, 40f, light.Y + 6f, out _);
+            for (var w = Pose(cam, shoreNear, top, dir, tag + "shore-near"); w.MoveNext();) yield return null;
+            var shoreFar = ClearEye(ground, new Vector3((light.X + port.X) * 0.5f, light.Y, (light.Z + port.Z) * 0.5f), port.Radius + 200f, light.Y + 60f, out _);
+            for (var w = Pose(cam, shoreFar, top, dir, tag + "shore-far"); w.MoveNext();) yield return null;
         }
     }
 }
