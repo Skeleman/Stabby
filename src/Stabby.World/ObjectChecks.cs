@@ -1062,5 +1062,13 @@ namespace Stabby.World
             }
             return true;
         }
+
+        public static string SiteFitFault(ObjectField field, ObjectInstance o)
+        {
+            var fit = field.Library.Objects[o.Def].Placement.SiteFit;
+            if (fit == null) return null;
+            float relief = field.Relief(o.X, o.Z, field.GroundAt(o.X, o.Z), fit.ProbeM);
+            return relief > fit.ReliefM ? $"stands on ground with {relief:F2} m relief over {fit.ProbeM:F0} m" : null;
+        }
     }
 }

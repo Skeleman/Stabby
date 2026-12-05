@@ -430,7 +430,12 @@ namespace Stabby.Game.Editor
             System.IO.File.WriteAllLines(System.IO.Path.Combine(dir, $"creature-bench-{path}.txt"), lines);
         }
 
-        static readonly string[] SpeciesLineup = { "boar", "boar", "deer", "hare", "boar", "hare" };
+        static readonly (string Shot, string[] Bodies, int Close)[] SpeciesLineups =
+        {
+            ("creature-species", new[] { "wolf", "fox", "ibex", "gazelle", "deer", "boar" }, 4),
+            ("creature-herd-gazelle", new[] { "gazelle", "gazelle", "gazelle", "gazelle", "gazelle", "gazelle", "gazelle" }, 0),
+            ("creature-herd-ibex", new[] { "ibex", "ibex", "ibex", "ibex", "ibex", "ibex", "ibex" }, 0),
+        };
 
         static System.Collections.IEnumerator SpeciesShot(Camera cam, string dir)
         {
@@ -476,37 +481,47 @@ namespace Stabby.Game.Editor
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
             FreezeCreatures(true);
             CreatureView.Current = new CreatureView { Override = 1, Move = 0, Phase = 0 };
-            int baseCount = CreatureBuildSystem.Count, n = SpeciesLineup.Length;
-            var bench = em.CreateEntity(em.CreateArchetype(typeof(CreatureState)), n, Allocator.Persistent);
-            float yaw = math.atan2(fwd.x, fwd.z);
-            var names = new List<string>();
-            for (int i = 0; i < n; i++)
+            var report = new List<string>();
+            foreach (var (shotName, lineup, closeCount) in SpeciesLineups)
             {
-                int body = lib.Bodies.FindIndex(b => b.Id == SpeciesLineup[i]);
-                uint h = math.hash(new uint2((uint)i, 0x5BEC1u));
-                float lateral = (i - (n - 1) * 0.5f) * 1.7f, depth = (i % 2) * 1.6f - 0.8f;
-                float2 p = mid + new float2(side.x, side.z) * lateral + new float2(fwd.x, fwd.z) * depth;
-                em.SetComponentData(bench[i], new CreatureState
+                int baseCount = CreatureBuildSystem.Count, n = lineup.Length;
+                var bench = em.CreateEntity(em.CreateArchetype(typeof(CreatureState)), n, Allocator.Persistent);
+                float yaw = math.atan2(fwd.x, fwd.z);
+                var names = new List<string>();
+                for (int i = 0; i < n; i++)
                 {
-                    Id = -1 - i - 900000, Body = math.max(0, body), BodySeed = ((ulong)h << 32) | math.hash(new uint2(h, 5u)), Seed = h, WalkSpeed = 1f, Age = CreatureBody.AdultAge,
-                    Position = p, Heading = yaw + math.PI * (i % 2 == 0 ? 0.5f : -0.5f) + 0.25f * ((h & 0xFF) / 255f - 0.5f),
-                });
-                names.Add(body < 0 ? SpeciesLineup[i] + " missing" : SpeciesLineup[i]);
+                    int body = lib.Bodies.FindIndex(b => b.Id == lineup[i]);
+                    uint h = math.hash(new uint3((uint)i, 0x5BEC1u, (uint)shotName.Length));
+                    float lateral = (i - (n - 1) * 0.5f) * 1.7f, depth = (i % 2) * 1.6f - 0.8f;
+                    float2 p = mid + new float2(side.x, side.z) * lateral + new float2(fwd.x, fwd.z) * depth;
+                    em.SetComponentData(bench[i], new CreatureState
+                    {
+                        Id = -1 - i - 900000, Body = math.max(0, body), BodySeed = ((ulong)h << 32) | math.hash(new uint2(h, 5u)), Seed = h, WalkSpeed = 1f, Age = CreatureBody.AdultAge,
+                        Position = p, Heading = yaw + math.PI * (i % 2 == 0 ? 0.5f : -0.5f) + 0.25f * ((h & 0xFF) / 255f - 0.5f),
+                    });
+                    names.Add(body < 0 ? lineup[i] + " missing" : lineup[i]);
+                }
+                for (int f = 0; f < 1800 && CreatureBuildSystem.Count < baseCount + n; f++) yield return null;
+                var settle = Settle(150);
+                while (settle.MoveNext()) yield return null;
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, shotName);
+                for (int i = 0; i < closeCount; i++)
+                {
+                    var at = em.GetComponentData<CreatureState>(bench[i]).Position;
+                    var close = new Vector3(at.x - fwd.x * 3.2f, 0, at.y - fwd.z * 3.2f);
+                    close.y = math.max(GroundHeight(at.x, at.y), GroundHeight(close.x, close.z)) + 0.6f;
+                    cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(new Vector3(at.x, GroundHeight(at.x, at.y) + 0.4f, at.y) - close));
+                    yield return null;
+                    Shot(cam, dir, $"creature-{lineup[i]}-side");
+                }
+                report.Add($"{shotName} {string.Join(", ", names)}: {CreatureBuildSystem.Count - baseCount} built");
+                em.DestroyEntity(bench);
+                bench.Dispose();
+                for (int f = 0; f < 30; f++) yield return null;
             }
-            for (int f = 0; f < 1800 && CreatureBuildSystem.Count < baseCount + n; f++) yield return null;
-            var settle = Settle(150);
-            while (settle.MoveNext()) yield return null;
-            Shot(cam, null, "warmup");
-            Shot(cam, dir, "creature-species");
-            var boar = em.GetComponentData<CreatureState>(bench[0]).Position;
-            var close = new Vector3(boar.x - fwd.x * 3.2f, 0, boar.y - fwd.z * 3.2f);
-            close.y = math.max(GroundHeight(boar.x, boar.y), GroundHeight(close.x, close.z)) + 0.6f;
-            cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(new Vector3(boar.x, GroundHeight(boar.x, boar.y) + 0.4f, boar.y) - close));
-            yield return null;
-            Shot(cam, dir, "creature-boar-side");
-            GameStatus.Lines["~species"] = $"species lineup {string.Join(", ", names)}: {CreatureBuildSystem.Count - baseCount} built";
-            em.DestroyEntity(bench);
-            bench.Dispose();
+            GameStatus.Lines["~species"] = string.Join("; ", report);
             CreatureView.Current = default;
             FreezeCreatures(false);
         }

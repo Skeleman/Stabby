@@ -80,6 +80,16 @@
           "youngShare": { "type": "number", "minimum": 0, "maximum": 0.5 },
           "youngSize": { "type": "number", "minimum": 0.3, "maximum": 1 },
           "jitter": { "type": "number", "minimum": 0, "maximum": 0.25 },
+          "coat": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "shade": { "type": "number", "minimum": 0, "maximum": 0.3 },
+              "warm": { "type": "number", "minimum": 0, "maximum": 0.15 },
+              "accent": { "type": "number", "minimum": 0, "maximum": 0.3 },
+              "dark": { "type": "number", "minimum": 0, "maximum": 0.3 }
+            }
+          },
           "detail": {
             "type": "object",
             "required": ["spawnPixels", "fadePixels", "shadowPixels", "shadowCascadePixels", "animPixels", "thinkPixels", "ikPixels", "lowPixels", "skinPixels"],
