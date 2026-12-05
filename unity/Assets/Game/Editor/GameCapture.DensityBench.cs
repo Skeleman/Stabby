@@ -12,11 +12,11 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const int DensityW = 1920, DensityH = 1080, DensityFrames = 120, DensityRounds = 3;
-        static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far" };
+        const int DensityW = 1920, DensityH = 1080, DensityFrames = 120, DensityRounds = 100;
+        static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far", "foresthigh", "cityhigh", "river", "landscape", "landscapehigh" };
         static readonly string[] DensityNightViews = { "settlement", "town" };
         const float DensityNightHour = 23f, DensityStreetEyeM = 2.2f;
-        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,object_instances,instance_draws,instances_visible,instance_upload_max_kb,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb";
+        const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,object_instances,instance_draws,instances_visible,instance_upload_max_kb,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb,frame_p99_ms,frame_max_ms,cpu_main_p99_ms,cpu_main_max_ms,render_p99_ms,render_max_ms,render_submit_p99_ms,render_submit_max_ms,render_gpu_wait_p99_ms,render_gpu_wait_max_ms,travel_unload_p99_ms,travel_unload_max_ms,travel_released_max,travel_chunks_unloaded,leave_m,leave_frame_p99_ms,leave_frame_max_ms,leave_load_max_ms,leave_unload_p99_ms,leave_unload_max_ms,leave_released_max,leave_released,leave_chunks_unloaded";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
         {
@@ -178,7 +178,8 @@ namespace Stabby.Game.Editor
                     lines.Add($"density {name} x{density} night: emitters {emitters}, shadowed {c.Shadowed}, unshadowed {c.Unshadowed}, glow {c.Glow}, emissive {c.Emissive}, real {real}, cores {cores}, light jobs {jobMs:F3} ms, presenter {presentMs:F3} ms");
                 }
                 var e = at.eulerAngles;
-                rows.Add(string.Join(",", new[]
+                string Tail(IEnumerable<double> xs, double p) { var a = xs.OrderBy(x => x).ToArray(); return a.Length == 0 ? "" : a[System.Math.Min(a.Length - 1, (int)System.Math.Ceiling(p * a.Length) - 1)].ToString("F3", inv); }
+                var cells = new[]
                 {
                     seed, density, name, GameSettings.GraphicsLevel, DensityW.ToString(), DensityH.ToString(), "1",
                     at.position.x.ToString("F1", inv), at.position.y.ToString("F1", inv), at.position.z.ToString("F1", inv), e.y.ToString("F1", inv), e.x.ToString("F1", inv),
@@ -194,7 +195,16 @@ namespace Stabby.Game.Editor
                     (ObjectViewSystem.Recollects - recollects0).ToString(), lodMs.ToString("F3", inv), (loadSum / DensityFrames).ToString("F3", inv),
                     (egs.RenderedInstanceCount - egs1.RenderedInstanceCount).ToString(), (egs.DrawCommandCount - egs1.DrawCommandCount).ToString(),
                     ObjectViewSystem.LiveInstances.ToString(), instDraws.ToString(), instVis.ToString(), (ObjectViewSystem.InstanceUploadPeak / 1024.0).ToString("F1", inv)
-                }.Concat(night)));
+                }.Concat(night).ToList();
+                var heads = DensityHeader.Split(',');
+                while (cells.Count < System.Array.IndexOf(heads, "frame_p99_ms")) cells.Add("");
+                cells.AddRange(new[]
+                {
+                    Tail(frame, 0.99), Tail(frame, 1), Tail(cpuMain, 0.99), Tail(cpuMain, 1),
+                    Tail(split.Select(s => s.total), 0.99), Tail(split.Select(s => s.total), 1), Tail(split.Select(s => s.render), 0.99), Tail(split.Select(s => s.render), 1), Tail(split.Select(s => s.read), 0.99), Tail(split.Select(s => s.read), 1)
+                });
+                rows.Add(string.Join(",", cells));
+                lines.Add($"density {name} x{density} tails: frame p99 {Tail(frame, 0.99)} max {Tail(frame, 1)} ms, submit p99 {Tail(split.Select(s => s.render), 0.99)} max {Tail(split.Select(s => s.render), 1)} ms, gpu wait p99 {Tail(split.Select(s => s.read), 0.99)} max {Tail(split.Select(s => s.read), 1)} ms over {DensityRounds} rounds");
                 lines.Add($"density {name} x{density}: render {mid.total:F2} ms (submit {mid.render:F2}, gpu wait {mid.read:F2}), frame {Med(frame)} ms, eg instances {egs.RenderedInstanceCount}, eg draws {egs.DrawCommandCount}, eg shadow instances {egs.RenderedInstanceCount - egs1.RenderedInstanceCount}, eg shadow draws {egs.DrawCommandCount - egs1.DrawCommandCount}, frustum {frustum}, resident {ObjectViewSystem.ObjectsHeld}, object entities {ObjectViewSystem.LiveEntities}, instances {ObjectViewSystem.LiveInstances} ({instVis} visible in {instDraws} draws, upload peak {ObjectViewSystem.InstanceUploadPeak / 1024} KB), chunks {ObjectViewSystem.ChunksHeld}, recollects {ObjectViewSystem.Recollects - recollects0}, eg chunks {egs.ChunkTotal}, lod {lodMs:F3} ms, load {loadSum / DensityFrames:F3} ms, entities {entities}, native {native:F0} MB, gfx {gfx:F0} MB");
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
@@ -202,7 +212,7 @@ namespace Stabby.Game.Editor
             if (DensityViewWanted("travel"))
             {
                 var trow = new Dictionary<string, string> { ["seed"] = seed, ["density"] = density, ["view"] = "travel", ["quality"] = GameSettings.GraphicsLevel.ToString(), ["width"] = DensityW.ToString(), ["height"] = DensityH.ToString(), ["aimed"] = "1" };
-                for (var w = DensityTravel(cam, trow, lines); w.MoveNext();) yield return null;
+                for (var w = DensityTravel(cam, trow, lines, DensityCity(plans) is TownPlan tp ? new Vector2(tp.X, tp.Z) : (Vector2?)null); w.MoveNext();) yield return null;
                 rows.Add(string.Join(",", DensityHeader.Split(',').Select(h => trow.TryGetValue(h, out var tv) ? tv : "")));
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
             }
@@ -243,7 +253,7 @@ namespace Stabby.Game.Editor
                     }
                     break;
                 case "town":
-                    var dense = plans.IsFaulted ? null : plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(p => p.Town).FirstOrDefault();
+                    var dense = DensityCity(plans);
                     aimed = dense != null;
                     if (aimed)
                     {
@@ -252,6 +262,32 @@ namespace Stabby.Game.Editor
                         var te = tc + tu * (0.8f * dense.LaneM);
                         te.y = ground.HeightAt(te.x, te.z) + DensityStreetEyeM;
                         cam.transform.SetPositionAndRotation(te, Quaternion.LookRotation(tc + Vector3.up * DensityStreetEyeM - te));
+                    }
+                    break;
+                case "foresthigh":
+                    aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 2);
+                    if (aimed) DensityHigh(cam, ground, cam.transform.position, cam.transform.forward, 60f, 10f);
+                    break;
+                case "cityhigh":
+                    var city = DensityCity(plans);
+                    aimed = city != null;
+                    if (aimed)
+                    {
+                        var cu = new Vector3(city.Ux, 0, city.Uz).normalized;
+                        DensityHigh(cam, ground, new Vector3(city.X, 0, city.Z) - cu * (city.Radius + 60f), cu, 70f, 12f);
+                    }
+                    break;
+                case "river":
+                    aimed = River(cam);
+                    break;
+                case "landscape":
+                case "landscapehigh":
+                    aimed = DensityLandscape(map, plans, out var lt, out var ld);
+                    if (aimed)
+                    {
+                        var behind = new Vector3(lt.X, 0, lt.Z) - ld * (lt.Radius + 50f);
+                        if (name == "landscapehigh") DensityHigh(cam, ground, behind, ld, 85f, 10f);
+                        else DensityHigh(cam, ground, behind, ld, TownEyeUp, 3f);
                     }
                     break;
                 case "canyon":
@@ -274,6 +310,54 @@ namespace Stabby.Game.Editor
                     break;
             }
             return aimed;
+        }
+
+        static TownPlan DensityCity(System.Threading.Tasks.Task<TownPlan[]> plans)
+        {
+            var city = plans.IsFaulted ? null : plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(p => p.Town).FirstOrDefault();
+            if (city != null) Debug.Log($"[density] top settlement town {city.Town} tier {TownDef.TierNames[city.Tier]} ({city.Members.Count} members, radius {city.Radius:F0} m) at {city.X:F0},{city.Z:F0}; tiers present: {string.Join(", ", plans.Result.GroupBy(p => p.Tier).OrderBy(g => g.Key).Select(g => $"{TownDef.TierNames[g.Key]} {g.Count()}"))}");
+            return city;
+        }
+
+        static void DensityHigh(Camera cam, Ground ground, Vector3 from, Vector3 forward, float up, float pitch)
+        {
+            var f = new Vector3(forward.x, 0, forward.z).normalized;
+            var eye = new Vector3(from.x, ground.HeightAt(from.x, from.z) + up, from.z);
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(f) * Quaternion.Euler(pitch, 0, 0));
+        }
+
+        static bool DensityLandscape(GeneratedWorld map, System.Threading.Tasks.Task<TownPlan[]> plans, out TownPlan town, out Vector3 dir)
+        {
+            town = null;
+            dir = Vector3.forward;
+            if (plans.IsFaulted || map.Biome == null) return false;
+            int n = map.Config.Size, best = 0;
+            float cm = map.Config.CellMeters;
+            var forest = map.BiomeIds.Select(id => id.Contains("forest")).ToArray();
+            foreach (var p in plans.Result.OrderBy(q => q.Town))
+                for (int a = 0; a < 16; a++)
+                {
+                    int water = 0, trees = 0;
+                    for (int s = -2; s <= 2; s++)
+                    {
+                        var d = Quaternion.Euler(0, a * 22.5f + s * 11f, 0) * Vector3.forward;
+                        for (float r = p.Radius + 50f; r <= p.Radius + 1250f; r += 50f)
+                        {
+                            int x = Mathf.RoundToInt((p.X + d.x * r) / cm), z = Mathf.RoundToInt((p.Z + d.z * r) / cm);
+                            if (x < 0 || z < 0 || x >= n || z >= n) continue;
+                            int i = z * n + x;
+                            if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Water.IsRiver[i]) water++;
+                            else if (forest[map.Biome[i]]) trees++;
+                        }
+                    }
+                    int score = Mathf.Min(water, 30) * Mathf.Min(trees, 60) * (p.Tier + 1);
+                    if (score <= best) continue;
+                    best = score;
+                    town = p;
+                    dir = Quaternion.Euler(0, a * 22.5f, 0) * Vector3.forward;
+                    Debug.Log($"[density] landscape candidate town {p.Town} tier {TownDef.TierNames[p.Tier]} heading {a * 22.5f:F1}: water {water}, forest {trees} of 125 samples");
+                }
+            return town != null;
         }
 
         static string StartupSeconds(string key)
