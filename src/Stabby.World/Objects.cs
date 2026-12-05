@@ -932,10 +932,16 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
-            if (seats[d] == null) return true;
-            SeatRange(detail, cm, seats[d], o, out float lo, out float hi);
+            return SeatOn(ref o);
+        }
+
+        bool SeatOn(ref ObjectInstance o)
+        {
+            var seat = seats[o.Def];
+            if (seat == null) return true;
+            SeatRange(detail, cm, seat, o, out float lo, out float hi);
             if (hi - lo > Structures.SeatM) return false;
-            o.Y = lo - pl.Sink * size;
+            o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
             return true;
         }
 

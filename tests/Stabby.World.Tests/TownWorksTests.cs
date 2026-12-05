@@ -47,7 +47,7 @@ public class TownWorksTests
     [Fact]
     public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
     {
-        var (w, _, _, field) = TestWorlds.Get(17);
+        var (w, detail, _, field) = TestWorlds.Get(17);
         var contacts = new List<ObjectColumn>();
         int windmills = 0, gins = 0;
         foreach (var p in field.TownPlans())
@@ -64,6 +64,7 @@ public class TownWorksTests
                 Assert.False(w.Sea[Cell(w, o.Z) * w.Config.Size + Cell(w, o.X)], $"{at}: mill stands in the sea");
                 Assert.Equal(field.TownStyle(p), o.Variant);
                 Assert.Null(field.ContactFault(o, contacts));
+                Assert.Null(WorldChecks.SeatFault(w, detail, field, o));
                 if (adobe) gins++; else windmills++;
             }
         }
