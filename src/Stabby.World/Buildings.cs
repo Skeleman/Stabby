@@ -130,8 +130,16 @@ namespace Stabby.World
                 Box(l, key, f, 0.5f * (hx - 0.15f + cut), 0.5f, z, hx - 0.15f - cut - 0.01f, 0.05f, w, Plank, GX, 0, 0);
             }
 
-            Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
-            Gables(l, key, f, hx, hz, rr, sc);
+            if (style == StyleAdobe)
+            {
+                FlatRoof(l, key, f, hx, hz, sc);
+                ytop = Plate + 1.3f;
+            }
+            else
+            {
+                Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
+                Gables(l, key, f, hx, hz, rr, sc);
+            }
             Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
