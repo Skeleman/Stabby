@@ -6,20 +6,112 @@ namespace Stabby.World
     {
         public const int StyleTemperate = 0, StyleAlpine = 1, StyleAdobe = 2, StyleStilt = 3, StyleTropical = 4, Styles = 5;
         public const int Smithy = 0, Granary = 1, Shrine = 2, Workshop = 3, Townhouse = 4, Market = 5, Roles = 6;
-        public const int StyledHouses = 8, HouseVariants = 16 + StyledHouses * (Styles - 1), TownBuildingVariants = Roles * Styles, InnLooks = 3, InnVariants = InnLooks * Styles;
+        public const int StyledHouses = 12, HouseVariants = StyledHouses * Styles, TownBuildingVariants = Roles * Styles, InnLooks = 3, InnVariants = InnLooks * Styles;
         public static readonly string[] StyleIds = { "temperate", "alpine", "adobe", "stilt", "tropical" };
+
+        public const int KitPlan = 0, KitRoof = 1, KitRoofing = 2, KitPitch = 3, KitDoor = 4, KitWindows = 5, KitPillars = 6, KitTrim = 7, KitSlots = 8;
+        public static readonly string[] KitSlotNames = { "plans", "roofs", "roofing", "pitch", "doors", "windows", "pillars", "trim" };
+        public static readonly string[][] KitOptionNames =
+        {
+            new[] { "square", "long", "storey", "annex" },
+            new[] { "gable", "hip", "flat" },
+            new[] { "straw", "thatch", "plank", "stone", "earth" },
+            new[] { "low", "mid", "steep" },
+            new[] { "centre", "offset", "back" },
+            new[] { "few", "many" },
+            new[] { "posts", "bare" },
+            new[] { "lantern", "plain" },
+        };
+        static readonly float[] KitPitches = { 0.6f, 1, 1.35f };
+
+        public static readonly string[][][] StyleKits =
+        {
+            new[] { new[] { "square", "long", "storey", "annex" }, new[] { "gable", "hip" }, new[] { "straw", "thatch", "plank", "stone" }, new[] { "mid", "steep" }, new[] { "centre", "offset", "back" }, new[] { "few", "many" }, new[] { "posts", "bare" }, new[] { "lantern", "plain" } },
+            new[] { new[] { "square", "long", "storey", "annex" }, new[] { "gable" }, new[] { "plank" }, new[] { "low" }, new[] { "centre", "offset", "back" }, new[] { "few", "many" }, new[] { "posts" }, new[] { "lantern", "plain" } },
+            new[] { new[] { "square", "long", "storey", "annex" }, new[] { "flat" }, new[] { "earth" }, new[] { "mid" }, new[] { "centre", "offset", "back" }, new[] { "few", "many" }, new[] { "posts", "bare" }, new[] { "lantern", "plain" } },
+            new[] { new[] { "square", "long", "storey" }, new[] { "gable", "hip" }, new[] { "thatch", "plank" }, new[] { "steep" }, new[] { "centre", "offset" }, new[] { "few", "many" }, new[] { "posts", "bare" }, new[] { "plain" } },
+            new[] { new[] { "square", "long", "storey" }, new[] { "hip", "gable" }, new[] { "thatch" }, new[] { "mid", "steep" }, new[] { "centre", "offset" }, new[] { "few", "many" }, new[] { "posts", "bare" }, new[] { "plain" } },
+        };
+
+        static readonly int[][] HouseKits = BuildHouseKits();
+
+        static int[][] BuildHouseKits()
+        {
+            var kits = new int[HouseVariants][];
+            for (int s = 0; s < Styles; s++)
+            {
+                var all = new System.Collections.Generic.List<int[]>();
+                var c = new int[KitSlots];
+                void Walk(int slot)
+                {
+                    if (slot == KitSlots)
+                    {
+                        bool flat = c[KitRoof] == 2, earth = c[KitRoofing] == 4;
+                        if (flat == earth && (c[KitRoofing] != 0 || c[KitRoof] == 0)) all.Add((int[])c.Clone());
+                        return;
+                    }
+                    foreach (var name in StyleKits[s][slot])
+                    {
+                        c[slot] = Array.IndexOf(KitOptionNames[slot], name);
+                        Walk(slot + 1);
+                    }
+                }
+                Walk(0);
+                var taken = new bool[all.Count];
+                for (int k = 0; k < StyledHouses; k++)
+                {
+                    int best = (int)(Rng.Mix((ulong)s + 1) % (ulong)all.Count), bestMin = -1, bestSum = -1;
+                    if (k > 0)
+                        for (int i = 0; i < all.Count; i++)
+                        {
+                            if (taken[i]) continue;
+                            int min = KitSlots, sum = 0;
+                            for (int j = 0; j < k; j++) { int d = KitDistance(all[i], kits[s * StyledHouses + j]); min = Math.Min(min, d); sum += d; }
+                            if (min > bestMin || (min == bestMin && sum > bestSum)) { best = i; bestMin = min; bestSum = sum; }
+                        }
+                    taken[best] = true;
+                    kits[s * StyledHouses + k] = all[best];
+                }
+            }
+            return kits;
+        }
+
+        static int KitDistance(int[] a, int[] b)
+        {
+            int d = 0;
+            for (int i = 0; i < KitSlots; i++) if (a[i] != b[i]) d++;
+            return d;
+        }
+
+        public static int HouseKit(int variant, int slot) => HouseKits[variant][slot];
+
+        public static int ChooseHouse(int style, ulong hash, uint used, System.Collections.Generic.List<int> near)
+        {
+            uint all = (1u << StyledHouses) - 1;
+            if ((used & all) == all) used = 0;
+            int start = (int)(Rng.Mix(hash) % StyledHouses), pick = start, low = int.MaxValue;
+            for (int i = 0; i < 2 * StyledHouses && (i < StyledHouses || low >= 64); i++)
+            {
+                int k = (start + i) % StyledHouses, v = HouseVariant(style, k), cost = 0;
+                if (i < StyledHouses && (used >> k & 1) != 0) continue;
+                for (int j = 0; j < near.Count; j++)
+                    cost += near[j] == v ? 64 : j < 2 ? KitSlots - KitDistance(HouseKits[near[j]], HouseKits[v]) : 0;
+                if (cost < low) { low = cost; pick = k; }
+            }
+            return HouseVariant(style, pick);
+        }
 
         public static bool RoleInTier(int role, int tier) => tier <= 0 ? role == Granary || role == Shrine : tier == 1 ? role <= Workshop : role < Roles;
 
-        public static int HouseVariant(int style, int k) => style == StyleTemperate ? k & 15 : 16 + (style - 1) * StyledHouses + (int)((uint)k % StyledHouses);
+        public static int HouseVariant(int style, int k) => style * StyledHouses + (int)((uint)k % StyledHouses);
 
         public static int TownBuildingVariant(int role, int style) => role * Styles + style;
 
-        public static int StyleOfHouse(int variant) => variant < 16 ? StyleTemperate : 1 + (variant - 16) / StyledHouses;
+        public static int StyleOfHouse(int variant) => variant / StyledHouses;
 
         public static int InnVariant(int style, int k) => style * InnLooks + (int)((uint)k % InnLooks);
 
-        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
+        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.WaterMill || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
 
         static int InnStyle(ulong key)
         {
@@ -27,14 +119,6 @@ namespace Stabby.World
                 if (ObjectMeshes.Key("inn", 0, v) == key) return v / InnLooks;
             return StyleTemperate;
         }
-
-        public static int HousePlan(int variant)
-        {
-            int plan = variant < 16 ? variant & 3 : ((variant - 16) % StyledHouses) & 3;
-            return plan == 3 && StyleLift(StyleOfHouse(variant), -1) > 0 ? 0 : plan;
-        }
-
-        public static int HouseRoof(int variant) => variant < 16 ? variant >> 2 : 0;
 
         static int Deck(string id, ulong key, int n)
         {
@@ -70,9 +154,9 @@ namespace Stabby.World
 
         static void House(StructureLayout l, ulong key, in Frame f)
         {
-            int v = Deck("house", key, HouseVariants);
-            if (v < 16) Home(l, key, f, v & 3, v >> 2, StyleTemperate, -1);
-            else Fit(l, f, g => Home(l, key, g, ((v - 16) % StyledHouses) & 3, 0, 1 + (v - 16) / StyledHouses, -1));
+            int v = Deck("house", key, HouseVariants), style = StyleOfHouse(v);
+            var kit = HouseKits[v];
+            Fit(l, f, g => Home(l, key, g, kit[KitPlan], 0, style, -1, kit));
         }
 
         static void TownBuilding(StructureLayout l, ulong key, in Frame f)
@@ -129,7 +213,11 @@ namespace Stabby.World
             int m = style == StyleAlpine ? Plank : style == StyleTemperate ? ((Rng.Mix(key) & 1) == 0 ? Thatch : Plank) : Thatch;
             Pitched(l, key, f, hx, hz, rr, y0, y1, verge, nf, m, hip);
             if (!hip && gables) Gables(l, key, f, hx, hz, rr, sc);
-            if (style != StyleAlpine) return;
+            if (style == StyleAlpine) RoofStones(l, key, f, hx, hz, rr);
+        }
+
+        static void RoofStones(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr)
+        {
             var sr = Rng.Stream(key, "roof-stones");
             for (int sg = -1; sg <= 1; sg += 2)
                 for (float x = -hx + 0.6f; x < hx; x += sr.Range(0.9f, 1.4f))
@@ -240,12 +328,12 @@ namespace Stabby.World
             Col(l, w, x, z, 0.1f, -0.2f, 2.6f);
         }
 
-        static Shell Home(StructureLayout l, ulong key, in Frame f0, int plan, int roofStyle, int style, int role)
+        static Shell Home(StructureLayout l, ulong key, in Frame f0, int plan, int roofStyle, int style, int role, int[] kit = null)
         {
             var rng = Rng.Stream(key, "house");
             var sr = Rng.Stream(key, "house-style");
             int start = l.Pieces.Count;
-            bool legacy = style == StyleTemperate && role < 0, granary = role == Granary;
+            bool granary = role == Granary;
             float lift = StyleLift(style, role);
             if (lift > 0 && plan == 3) plan = 0;
             float hx, hz, rr;
@@ -253,7 +341,7 @@ namespace Stabby.World
             else if (plan == 2) { hx = rng.Range(2.25f, 2.5f); hz = rng.Range(1.8f, 1.95f); rr = rng.Range(0.85f, 1.0f); }
             else if (plan == 3) { hx = rng.Range(2.2f, 2.45f); hz = rng.Range(1.8f, 1.9f); rr = rng.Range(1.0f, 1.2f); }
             else { hx = rng.Range(2.65f, 3.05f); hz = rng.Range(2.0f, 2.3f); rr = rng.Range(1.0f, 1.25f); }
-            rr *= StylePitch(style);
+            rr *= kit != null ? KitPitches[kit[KitPitch]] : StylePitch(style);
             float verge = rng.Range(0.45f, 0.55f), sc = rng.NextFloat() < 0.5f ? -1 : 1;
             if (style == StyleAlpine) verge = 0.95f;
             float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0, hr = plan == 2 ? hz + 0.15f : hz;
@@ -261,6 +349,15 @@ namespace Stabby.World
             int nf = Math.Max(2, (int)(2 * hx / rng.Range(1.7f, 2.4f))), ns = 2;
             float pf = rng.Range(0.35f, 0.95f), pb = rng.Range(0, 0.6f), ps = rng.Range(0.2f, 0.8f);
             int door = rng.Range(0, nf), bdoor = rng.NextFloat() < 0.3f ? (sc > 0 ? 0 : nf - 1) : -1;
+            if (kit != null)
+            {
+                bool many = kit[KitWindows] == 1;
+                pf = many ? Math.Max(pf, 0.8f) : Math.Min(pf, 0.45f);
+                pb = many ? Math.Max(pb, 0.45f) : Math.Min(pb, 0.15f);
+                ps = many ? Math.Max(ps, 0.65f) : Math.Min(ps, 0.3f);
+                if (kit[KitDoor] == 0) door = nf / 2;
+                bdoor = kit[KitDoor] == 2 ? (sc > 0 ? 0 : nf - 1) : -1;
+            }
             if (lift > 0) bdoor = -1;
             float dx = -hx + 2 * hx * (door + 0.5f) / nf;
             l.DoorX = f0.U * dx;
@@ -313,7 +410,7 @@ namespace Stabby.World
                 Box(l, key, f, 0, -0.35f, 0, 2 * hx + 0.35f, 0.7f, 2 * hz + 0.35f, Stone, GX, 1, 2);
             }
             Box(l, key, f, 0, 0.35f, 0, 2 * hx + 0.2f, Plate + dy - 0.35f, 2 * hr + 0.2f, Plaster, GX, 2, 2);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < (kit == null || kit[KitPillars] == 0 ? 4 : 0); i++)
             {
                 float px = (i & 1) == 0 ? -hx : hx, pz = (i & 2) == 0 ? -hz : hz;
                 Box(l, key, f, px, 0.35f, pz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
@@ -323,12 +420,15 @@ namespace Stabby.World
             var fr = f.Child(0, dy, 0);
             if (plan == 2) Upper(l, key, ref rng, f, hx, hz, dy);
             bool chimney = !granary && (style == StyleTemperate || style == StyleAlpine);
-            if (legacy)
+            if (kit != null)
             {
-                bool hip = roofStyle >= 2;
-                if (roofStyle == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
-                else Pitched(l, key, fr, hx, hr, rr, y0, y1, verge, nf, roofStyle == 1 ? Plank : roofStyle == 2 ? Stone : Thatch, hip);
-                if (!hip) Gables(l, key, fr, hx, hr, rr, sc);
+                int rf = kit[KitRoofing];
+                bool hip = kit[KitRoof] == 1;
+                if (kit[KitRoof] == 2) FlatRoof(l, key, fr, hx, hr, sc);
+                else if (rf == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
+                else Pitched(l, key, fr, hx, hr, rr, y0, y1, verge, nf, rf == 1 ? Thatch : rf == 2 ? Plank : Stone, hip);
+                if (kit[KitRoof] == 0) Gables(l, key, fr, hx, hr, rr, sc);
+                if (style == StyleAlpine) RoofStones(l, key, fr, hx, hr, rr);
             }
             else if (style == StyleTemperate && roofStyle == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
             else StyleRoof(l, key, fr, style, hx, hr, rr, y0, y1, verge, nf, sc, true);
@@ -355,7 +455,9 @@ namespace Stabby.World
             {
                 Steps(l, key, front, dx);
                 var lamp = Rng.Stream(key, "door-lantern");
-                if (lamp.NextFloat() < 0.55f) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, 0.14f), lamp.Range(0.36f, 0.46f));
+                bool lit = lamp.NextFloat() < 0.55f;
+                if (kit != null) lit = kit[KitTrim] == 0;
+                if (lit) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, 0.14f), lamp.Range(0.36f, 0.46f));
                 if (bdoor >= 0) Steps(l, key, back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
             }
             if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
@@ -371,7 +473,7 @@ namespace Stabby.World
                     for (float z = -hz + 0.4f; z < hz; z += 0.8f)
                         Col(l, f, x, z, 0.5f, -0.35f, Fy);
             if (chimney) Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
-            if (!legacy) Restyle(l, start, style);
+            Restyle(l, start, style);
             return new Shell { Hx = hx, Hz = hz, Sc = sc, Dx = dx, Lift = lift, Plan = plan };
         }
 

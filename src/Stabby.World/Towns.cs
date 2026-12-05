@@ -6,11 +6,17 @@ namespace Stabby.World
     public sealed class TownPlan
     {
         public const int Straight = 0, Bend = 1, Tee = 2, Fork = 3, Cross = 4, Layouts = 5;
+        public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4;
+        public static readonly string[] Resources = { "farm", "mine", "coast", "river", "crossroads" };
+        public int Resource;
+        public float MineX, MineZ;
         public int Town, Landmark, Layout, Tier;
         public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
+        public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
+        public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
 
         public bool Settled(float x, float z, float r)
         {
@@ -63,11 +69,14 @@ namespace Stabby.World
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
+        public const float TownMineM = 2000f;
+        public const int TownMineQ = 1;
         public const float TownRiverM = 250f, TownCoastM = 600f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
 
         readonly object townLock = new object();
         TownPlan[] townPlans;
         Dictionary<int, List<ObjectInstance>> townChunks;
+        List<(float x, float z, float ux, float uz)> townMines;
         bool[] townMember;
         int[] townWall, townFence;
         int[][] townSites;
@@ -109,8 +118,11 @@ namespace Stabby.World
                         var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
                         if (plan == null) continue;
                         plan.Plots = HousePlots(plan);
+                        SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
+                        TownDistricts(plan);
+                        TownWorks(plan);
                         plans.Add(plan);
-                        foreach (var o in plan.Members)
+                        foreach (var o in Concat(plan.Members, plan.Works))
                         {
                             int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
                             if (!byChunk.TryGetValue(c, out var bin)) byChunk[c] = bin = new List<ObjectInstance>();
@@ -124,7 +136,7 @@ namespace Stabby.World
             }
         }
 
-        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f;
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.35f, PadProbeM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
 
@@ -177,9 +189,34 @@ namespace Stabby.World
                         float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
                         if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
                     }
-                    if (plot.T >= PadWallM) Features.Pad(w, detail, plot, PadCapM, others, pads);
+                    if (plot.T < PadWallM) continue;
+                    int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
+                    if (work > 0) plot.F = work | TownStyle(p) << 8;
+                    Features.Pad(w, detail, plot, PadCapM, others, pads);
                 }
             return pads.ToArray();
+        }
+
+        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground)
+        {
+            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len, top = plot.Ay;
+            int mask = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                float cut = 0, fill = 0;
+                for (int k = 0; k < 5; k++)
+                {
+                    float s = k / 4f * 2f - 1f;
+                    float a = side < 2 ? s * half : (side == 2 ? -half - PadProbeM : half + PadProbeM), b = side < 2 ? (side == 0 ? -plot.W - PadProbeM : plot.W + PadProbeM) : s * plot.W;
+                    float g = ground(cx + ux * a - uz * b, cz + uz * a + ux * b);
+                    cut = Math.Max(cut, g - top);
+                    fill = Math.Max(fill, top - g);
+                }
+                if (cut > PadWorkM) mask |= 1 << side;
+                if (fill > PadWorkM) mask |= 16 << side;
+            }
+            return mask;
         }
 
         List<LandmarkSketch> LandmarkTowns()
@@ -229,17 +266,29 @@ namespace Stabby.World
                 int lamp = string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight);
                 if (lamp >= 0) townMember[lamp] = true;
             }
+            InitTownWorks();
         }
 
         static float TownRadius(TownDef t) => Math.Max(t.PlazaM, t.LaneM) + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
 
         static float TownExtent(TownDef t) => TownRadius(t) + (t.GateM > 0 && !string.IsNullOrEmpty(t.Wall) ? t.WallGapM + t.WallOutM : 0) + (t.FieldsMax > 0 ? t.FieldM : 0);
 
-        int SiteQuality(float x, float z)
+        int SiteQuality(float x, float z) => SiteQuality(x, z, 0, out _, out _, out _);
+
+        public int SiteQuality(float x, float z, int hub, out int resource, out float mineX, out float mineZ)
         {
-            int q = 0;
+            int q = hub;
+            bool river = false, mine = false;
+            mineX = mineZ = 0;
+            float near = TownMineM * TownMineM;
+            foreach (var (mx, mz, _, _) in townMines ??= MineMouths())
+            {
+                float d2 = (mx - x) * (mx - x) + (mz - z) * (mz - z);
+                if (d2 < near) { near = d2; mineX = mx; mineZ = mz; mine = true; }
+            }
+            if (mine) q += TownMineQ;
             for (int p = 0; p < pax.Count; p++)
-                if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; break; }
+                if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; river = true; break; }
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0;
             bool coast = false;
             for (int k = 0; k < TownRing; k++)
@@ -256,6 +305,7 @@ namespace Stabby.World
             }
             if (coast) q++;
             if (hi - lo < TownFlatM) q++;
+            resource = mine ? TownPlan.Mine : coast ? TownPlan.Coast : river ? TownPlan.River : hub > 0 ? TownPlan.Crossroads : TownPlan.Farm;
             return q;
         }
 
@@ -308,6 +358,7 @@ namespace Stabby.World
                 if (best == null) continue;
                 used[ti]++;
                 StyleTown(best);
+                SiteRoles(best);
                 return best;
             }
             return null;
@@ -566,41 +617,31 @@ namespace Stabby.World
                 (roles[i], roles[j]) = (roles[j], roles[i]);
             }
             var hr = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-house-styles");
-            int next = 0, homes = 0, offset = (int)(hr.NextU32() % Structures.StyledHouses), span = style == Structures.StyleTemperate ? 16 : Structures.StyledHouses;
+            int next = 0;
             uint used = 0;
             var done = new List<int>();
-            int Clash(int v, int j)
-            {
-                if (j < 0) return 0;
-                int u = p.Members[j].Variant;
-                return (u == v ? 4 : 0) + (Structures.HousePlan(u) == Structures.HousePlan(v) ? 2 : 0) + (Structures.HouseRoof(u) == Structures.HouseRoof(v) ? 1 : 0);
-            }
+            var near = new List<int>();
+            var dist = new List<float>();
             for (int i = 0; i < p.Members.Count; i++)
             {
                 var o = p.Members[i];
                 var shape = lib.Objects[o.Def].Parts[0].Shape;
                 if (shape == ObjectPart.House)
                 {
-                    if (homes == 0 && style == Structures.StyleTemperate) offset = o.Variant & 15;
-                    if (used == (1u << span) - 1) used = 0;
-                    int n1 = -1, n2 = -1, pick = 0, low = int.MaxValue;
-                    float d1 = float.MaxValue, d2 = float.MaxValue;
+                    near.Clear();
+                    dist.Clear();
                     foreach (int j in done)
                     {
                         float dx = p.Members[j].X - o.X, dz = p.Members[j].Z - o.Z, d = dx * dx + dz * dz;
-                        if (d < d1) { n2 = n1; d2 = d1; n1 = j; d1 = d; }
-                        else if (d < d2) { n2 = j; d2 = d; }
+                        int at = dist.Count;
+                        while (at > 0 && dist[at - 1] > d) at--;
+                        if (at >= 4) continue;
+                        dist.Insert(at, d);
+                        near.Insert(at, p.Members[j].Variant);
+                        if (near.Count > 4) { near.RemoveAt(4); dist.RemoveAt(4); }
                     }
-                    for (int k = 0; k < span; k++)
-                    {
-                        int c = (offset + 5 * (homes + k)) % span;
-                        if ((used >> c & 1) != 0) continue;
-                        int v = Structures.HouseVariant(style, c), cost = Clash(v, n1) + Clash(v, n2);
-                        if (cost < low) { low = cost; pick = c; }
-                    }
-                    used |= 1u << pick;
-                    homes++;
-                    o.Variant = Structures.HouseVariant(style, pick);
+                    o.Variant = Structures.ChooseHouse(style, hr.NextU64(), used, near);
+                    used = (used == (1u << Structures.StyledHouses) - 1 ? 0 : used) | 1u << o.Variant % Structures.StyledHouses;
                     done.Add(i);
                 }
                 else if (shape == ObjectPart.TownBuilding)
@@ -612,6 +653,96 @@ namespace Stabby.World
                 else if (shape == ObjectPart.Inn && lib.Objects[o.Def].Variants == Structures.InnVariants) o.Variant = Structures.InnVariant(style, o.Variant);
                 else continue;
                 p.Members[i] = o;
+            }
+        }
+
+        public static float MarketReachM(TownDef t) => t.PlazaM + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
+
+        int DistrictAt(TownPlan p, float x, float z, int place)
+        {
+            var t = lib.Towns[p.Town];
+            if (t.Districts.Count == 0) return -1;
+            float dx = x - p.X, dz = z - p.Z, d = (float)Math.Sqrt(dx * dx + dz * dz);
+            int want = d <= MarketReachM(t) ? TownDistrict.Market : d > TownRadius(t) ? TownDistrict.Farm : TownDistrict.Residential;
+            int fit = -1;
+            for (int k = 0; k < t.Districts.Count; k++)
+            {
+                var district = t.Districts[k];
+                bool fits = place < 0 ? district.Role == want : district.Fits(place);
+                if (!fits) continue;
+                if (district.Role == want) return k;
+                if (fit < 0) fit = k;
+            }
+            return fit >= 0 ? fit : place < 0 ? -1 : DistrictAt(p, x, z, -1);
+        }
+
+        void TownDistricts(TownPlan p)
+        {
+            var t = lib.Towns[p.Town];
+            p.MemberDistricts = new int[p.Members.Count];
+            for (int i = 0; i < p.Members.Count; i++)
+            {
+                var m = p.Members[i];
+                int place = -1;
+                foreach (var s in t.Sites)
+                    if (lib.Objects[m.Def].Id == s.ObjectId) { place = s.Place; break; }
+                if (place < 0 && townFence[p.Town] == m.Def) { p.MemberDistricts[i] = t.Districts.FindIndex(d => d.Role == TownDistrict.Farm); continue; }
+                if (place < 0 && townWall[p.Town] == m.Def) { p.MemberDistricts[i] = -1; continue; }
+                p.MemberDistricts[i] = DistrictAt(p, m.X, m.Z, place < 0 ? TownSite.Lane : place);
+            }
+            p.PlotDistricts = new int[p.Plots.Length];
+            for (int i = 0; i < p.Plots.Length; i++)
+                p.PlotDistricts[i] = DistrictAt(p, 0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz), TownSite.Lane);
+        }
+
+        static readonly int[] SiteRoleOrder = { Structures.Shrine, Structures.Market, Structures.Townhouse, Structures.Smithy, Structures.Workshop, Structures.Granary };
+
+        void SiteRoles(TownPlan p)
+        {
+            var t = lib.Towns[p.Town];
+            var sites = new List<int>();
+            var roles = new List<int>();
+            for (int i = 0; i < p.Members.Count; i++)
+                if (lib.Objects[p.Members[i].Def].Parts[0].Shape == ObjectPart.TownBuilding) { sites.Add(i); roles.Add(p.Members[i].Variant / Structures.Styles); }
+            if (sites.Count < 2) return;
+            var ground = new float[sites.Count];
+            var reach = new float[sites.Count];
+            var wet = new bool[sites.Count];
+            float lo = float.MaxValue, hi = float.MinValue, far = 1e-3f;
+            for (int k = 0; k < sites.Count; k++)
+            {
+                var m = p.Members[sites[k]];
+                ground[k] = GroundAt(detail, cm, m.X, m.Z);
+                reach[k] = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z));
+                wet[k] = TownWater(m.X, m.Z, t.WaterM) < t.WaterM;
+                lo = Math.Min(lo, ground[k]); hi = Math.Max(hi, ground[k]); far = Math.Max(far, reach[k]);
+            }
+            float relief = Math.Max(hi - lo, 1e-3f);
+            var taken = new bool[sites.Count];
+            var given = new int[sites.Count];
+            foreach (int role in SiteRoleOrder)
+            {
+                if (!roles.Contains(role)) continue;
+                int best = -1;
+                float top = float.MinValue;
+                for (int k = 0; k < sites.Count; k++)
+                {
+                    if (taken[k]) continue;
+                    float h = (ground[k] - lo) / relief, r = reach[k] / far;
+                    float score = role == Structures.Shrine ? h
+                        : role == Structures.Market || role == Structures.Townhouse ? -r
+                        : role == Structures.Granary ? r
+                        : r - h + (wet[k] ? 1 : 0);
+                    if (score > top) { top = score; best = k; }
+                }
+                taken[best] = true;
+                given[best] = role;
+            }
+            for (int k = 0; k < sites.Count; k++)
+            {
+                var m = p.Members[sites[k]];
+                m.Variant = Structures.TownBuildingVariant(given[k], m.Variant % Structures.Styles);
+                p.Members[sites[k]] = m;
             }
         }
 
@@ -891,6 +1022,7 @@ namespace Stabby.World
             {
                 float dx = x - p.X, dz = z - p.Z;
                 float reach = p.Radius + r;
+                if (p.Works.Count > 0 && WorkUnder(p, townMill, x, z, r)) return true;
                 if (dx * dx + dz * dz >= reach * reach) continue;
                 if (whole || (canopy && p.Settled(x, z, r))) return true;
                 float pr = p.PlazaM + r;

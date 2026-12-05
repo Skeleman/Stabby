@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 9, Sections = 6, Stored = 3;
+        public const int Format = 11, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -192,8 +192,8 @@ namespace Stabby.World
             foreach (var p in f.Plans)
             {
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
-                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM);
-                o.Raw(p.Lanes); o.Raw(p.Members.ToArray());
+                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Int(p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
+                o.Raw(p.Lanes); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
             }
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
@@ -231,16 +231,17 @@ namespace Stabby.World
                 };
             if (!i.Bool()) return;
             var f = Field = new FieldCaches { BogPools = i.Raw<float>(), QuicksandPools = i.Raw<float>(), Roads = i.Raw<RoadSegment>(), Sites = i.Raw<ObjectInstance>(), SiteChunks = i.Raw<int>() };
-            f.Plans = new TownPlan[i.Count(52)];
+            f.Plans = new TownPlan[i.Count(64)];
             for (int k = 0; k < f.Plans.Length; k++)
             {
                 var p = new TownPlan
                 {
                     Town = i.Int(), Landmark = i.Int(), Layout = i.Int(),
-                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(),
+                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(), Resource = i.Int(), MineX = i.Float(), MineZ = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));
+                p.Works.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no works"));
                 f.Plans[k] = p;
             }
             f.Towns = new LandmarkSketch[i.Count(12)];

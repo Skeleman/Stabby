@@ -21,6 +21,7 @@ tools/Stabby.Lint/* lint-allow.txt -> LintTests
 unity/* -> LintTests|ChunkZipTests|RuntimeParityTests|PoolSizeTests
 tools/scripts/* -> TestImpactTests
 src/Stabby.World/BiomeBorder.cs -> BiomeBorderTests|ObjectTests|DiscoveryTests
+src/Stabby.World/PadWorks.cs src/Stabby.World/PadWorkKit.cs src/Stabby.World/Works.cs src/Stabby.World/TownWorks.cs -> PadWorkTests|TownWorksTests|TownTests|StructureTests|ObjectTests
 fallback -> Feature|Object|Discover
 src/Stabby.World/DungeonLinks.cs -> DungeonLinkTests|DungeonTests|CaveTests|ObjectTests|DiscoveryTests
 src/Stabby.World/Dune*.cs tests/Stabby.World.Tests/DuneTests.cs -> DuneTests|DetailTests

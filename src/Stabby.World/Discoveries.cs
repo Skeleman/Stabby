@@ -55,7 +55,13 @@ namespace Stabby.World
             }
         }
 
-        public ObjectField Fresh() => Fresh(solid, Discoveries());
+        public ObjectField Fresh()
+        {
+            var placed = new FeatureEdit[solid.Length + works.Length];
+            solid.CopyTo(placed, 0);
+            works.CopyTo(placed, solid.Length);
+            return Fresh(placed, Discoveries());
+        }
 
         public ObjectField Fresh(FeatureEdit[] placed, ObjectInstance[] found)
         {

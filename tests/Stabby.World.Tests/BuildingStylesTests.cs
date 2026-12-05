@@ -38,7 +38,7 @@ public class BuildingStylesTests
     [Fact]
     public void EveryStyledHouseAndTownBuildingBuildsGroundedWithADoor()
     {
-        for (int v = 16; v < Structures.HouseVariants; v++) Sound(ObjectPart.House, "house", v);
+        for (int v = 0; v < Structures.HouseVariants; v++) Sound(ObjectPart.House, "house", v);
         for (int v = 0; v < Structures.TownBuildingVariants; v++) Sound(ObjectPart.TownBuilding, "town-building", v);
     }
 

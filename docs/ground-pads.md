@@ -43,9 +43,14 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 - Pads mesh at the finest terrain step only; coarser levels show the natural ground (at most `PadCapM` different).
 - Object placement and roads read the ground without pads, so pads never move objects.
 
-## What a wall piece would need
+## Pad works
 
-A retaining-wall object for the walled edge needs: a kit piece that runs along a pad side at the pad height, its height set from the pad's cut or fill at that side (up to `H`), a stone material index from the shared material list, and a footing sunk below the natural ground. `dry-stone-wall` is a free-standing field wall with fixed height and does not fit.
+`ObjectField.PadWork` probes the ground just past each pad side. A side that sits more than `PadWorkM` (0.35 m) below the ground is a cut; one more than that above it is a fill. Cuts go in bits 0-3 of `F`, fills in bits 4-7, and the town style (`TownStyle`) from bit 8 up. Sides are -across, +across, -along, +along.
+
+- Edge run: a cut or filled side keeps `PadSteepM` (0.3 m) of run, so the change is steep and the work carries it. Other sides keep the full run.
+- Fill sides get `pad-work` retaining walls (`PadWorks.cs`, kit in `PadWorkKit.cs`). Each wall is flush with the pad top at the steep run's foot, tall enough to reach the probed ground plus a buried footing. The variant is the town style: coursed stone (temperate, alpine), adobe on a stone footing, plank sheet piles (stilt), or log crib (tropical).
+- Cut sides get two spoil heaps (variant 5) inside the pad edge. The terrain shades the cut face as a scar through `PadScar`, which ramps from the cover at `PadScarFromM` to full at `PadScarToM`, outside the pad on cut sides only.
+- Pad works emit per chunk from the pad edits and are exempt from the seat and road checks, like bridges.
 
 ## Invariant
 

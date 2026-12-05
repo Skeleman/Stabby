@@ -521,14 +521,38 @@ namespace Stabby.World
             return Math.Max(0f, 1f - u * u);
         }
 
-        public float PadGap(float x, float z, out float top)
+        public float PadGap(float x, float z, out float top) => PadGap(x, z, out top, out _);
+
+        float PadGap(float x, float z, out float top, out int sides)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
             float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
-            float px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz), half = 0.5f * len, along = px * ux + pz * uz;
-            float a = Math.Max(Math.Abs(along) - half, 0f), b = Math.Max(Math.Abs(pz * ux - px * uz) - W, 0f);
+            float px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz), half = 0.5f * len, along = px * ux + pz * uz, across = pz * ux - px * uz;
+            float a = Math.Max(Math.Abs(along) - half, 0f), b = Math.Max(Math.Abs(across) - W, 0f);
             top = Ay + (By - Ay) * (len > 0 ? Math.Max(0f, Math.Min(1f, 0.5f + along / len)) : 0.5f);
+            sides = (a > 0 ? (along < 0 ? 4 : 8) : 0) | (b > 0 ? (across < 0 ? 1 : 2) : 0);
+            int steep = sides & (PadCuts | PadFills);
+            if (steep != 0 && T > PadSteepM)
+            {
+                if ((steep & 12) != 0) a *= T / PadSteepM;
+                if ((steep & 3) != 0) b *= T / PadSteepM;
+            }
             return (float)Math.Sqrt(a * a + b * b);
+        }
+
+        public const float PadSteepM = 0.3f, PadScarFromM = 0.15f, PadScarToM = 0.45f;
+
+        public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
+
+        public int PadFills => Shape == Pad ? ((int)F >> 4) & 15 : 0;
+
+        public int PadStyle => Shape == Pad ? (int)F >> 8 : 0;
+
+        public float PadScar(float x, float z, float cover)
+        {
+            if (Kind != Carve || PadCuts == 0 || cover <= PadScarFromM || PadGap(x, z, out _, out int sides) <= 0.02f || (sides & PadCuts) == 0) return 0f;
+            float t = Math.Min(1f, (cover - PadScarFromM) / (PadScarToM - PadScarFromM));
+            return t * t * (3f - 2f * t);
         }
 
         bool Plot(float x, float y, float z, out float dist)

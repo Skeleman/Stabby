@@ -43,7 +43,7 @@ public class InnTests : IClassFixture<DefaultWorldFixture>
     public void EveryHouseVariantStaysInBoundsAndDiffers()
     {
         var seen = new HashSet<string>();
-        for (int v = 0; v < 16; v++)
+        for (int v = 0; v < Structures.StyledHouses; v++)
         {
             ulong k = ObjectMeshes.Key("house", 0, v);
             int prev = int.MaxValue;
@@ -61,7 +61,7 @@ public class InnTests : IClassFixture<DefaultWorldFixture>
             }
             seen.Add(Structures.HouseSignature(Structures.Layout(ObjectPart.House, k)));
         }
-        Assert.True(seen.Count >= 12, $"{seen.Count} distinct house signatures over 16 variants");
+        Assert.True(seen.Count >= 12, $"{seen.Count} distinct house signatures over {Structures.StyledHouses} variants");
     }
 
     [Fact]

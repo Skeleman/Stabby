@@ -61,6 +61,8 @@ namespace Stabby.World
                 case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); break;
                 case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
+                case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
+                case ObjectPart.Quay: Quay(l, key, Frame.Root(QuayU)); break;
                 case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); break;
                 case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); break;
                 case ObjectPart.WallTorch: WallTorch(l, key, Frame.Root(1 / 0.7f)); break;
@@ -76,6 +78,9 @@ namespace Stabby.World
             var rng = Rng.Stream(key, "inn");
             float hx = rng.Range(4.5f, 5.0f), hz = rng.Range(2.9f, 3.2f), rr = rng.Range(1.0f, 1.2f), e = 0.7f, verge = rng.Range(0.55f, 0.6f);
             float sc = rng.NextFloat() < 0.5f ? -1 : 1;
+            rr *= StylePitch(style);
+            if (style == StyleAlpine) verge = 0.95f;
+            if (style == StyleTropical) e = 1.5f;
             float y0 = Plate - e * rr, y1 = Plate + hz * rr, ytop = y1 + 0.9f;
             int nf = Math.Max(3, (int)Math.Round(2 * hx / 2.2f)), ns = Math.Max(2, (int)Math.Round(2 * hz / 2.2f));
             int door = rng.Range(1, nf - 1);
@@ -130,16 +135,13 @@ namespace Stabby.World
                 Box(l, key, f, 0.5f * (hx - 0.15f + cut), 0.5f, z, hx - 0.15f - cut - 0.01f, 0.05f, w, Plank, GX, 0, 0);
             }
 
-            if (style == StyleAdobe)
-            {
-                FlatRoof(l, key, f, hx, hz, sc);
-                ytop = Plate + 1.3f;
-            }
-            else
+            if (style == StyleTemperate)
             {
                 Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
                 Gables(l, key, f, hx, hz, rr, sc);
             }
+            else StyleRoof(l, key, f, style, hx, hz, rr, y0, y1, verge, nf, sc, true);
+            if (style == StyleAdobe) ytop = Plate + 1.3f;
             Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
