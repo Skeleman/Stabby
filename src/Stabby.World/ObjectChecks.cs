@@ -460,6 +460,11 @@ namespace Stabby.World
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
                 string lanes = LaneFault(p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
+                if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
+                {
+                    var shores = field.QuayShores(p);
+                    if (shores.Count > 0) { e.Add($"{at} is coastal with no quay though shore at {shores[0].x:F0},{shores[0].z:F0} is low"); return; }
+                }
                 string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
                 if (p.WallM > 0)

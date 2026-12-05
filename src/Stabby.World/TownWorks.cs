@@ -8,7 +8,8 @@ namespace Stabby.World
         public const float WorkStepM = 8f, WorkReachM = 150f, MillSetM = 3.4f, MillInsetM = 1f, MillLiftM = 0.6f, MillDipM = 1.5f, MillClearM = 7f;
         public const float QuayStepM = 4f, QuayBackM = 1f, QuayMinY = 0.6f, QuayMaxY = 3f, QuayHalfM = 3.5f, QuayClearM = 0.2f, QuayDepthM = 0.5f;
         public const int QuayRays = 16, QuaySide = 3;
-        public const float QuaySideM = 16f, QuayWalkM = 48f;
+        public const float QuaySideM = 16f, QuayWalkM = 48f, QuayTurnRad = 0.3927f;
+        public const int QuayTurns = 2;
 
         public const float WindmillRingM = 6f, WindmillOutM = 48f, WindmillFootM = 1.5f, WindmillPadM = 3.6f;
         public const float GinRingM = 4f, GinInM = 10f, GinOutM = 24f, GinFootM = 0.5f, GinPadM = 9.4f;
@@ -193,7 +194,40 @@ namespace Stabby.World
                     if (d2 < best && QuayFits(plan, px, pz, ux, uz, out var q)) { quay = q; best = d2; found = true; }
                 }
             }
-            return found;
+            if (found) return true;
+            foreach (var (_, sx, sz, nx, nz) in QuayShores(plan))
+                for (int k = 0; k <= 2 * QuayTurns; k++)
+                {
+                    float a = (k + 1) / 2 * (k % 2 == 0 ? -QuayTurnRad : QuayTurnRad), c = (float)Math.Cos(a), si = (float)Math.Sin(a);
+                    float ux = nx * c - nz * si, uz = nx * si + nz * c;
+                    if (QuayLanding(sx, sz, ux, uz, out float px, out float pz) && QuayFits(plan, px, pz, ux, uz, out quay)) return true;
+                }
+            return false;
+        }
+
+        public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan)
+        {
+            var shores = new List<(float d2, float x, float z, float ux, float uz)>();
+            float reach = TownCoastM + WorkReachM;
+            int r = (int)(reach / cm) + 1, cx = Cell(plan.X), cz = Cell(plan.Z);
+            for (int j = Math.Max(1, cz - r); j <= Math.Min(n - 2, cz + r); j++)
+                for (int i = Math.Max(1, cx - r); i <= Math.Min(n - 2, cx + r); i++)
+                {
+                    int c = j * n + i;
+                    if (w.Sea[c] || w.Water.LakeId[c] >= 0) continue;
+                    float x = i * cm, z = j * cm, d2 = (x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z);
+                    if (d2 > reach * reach || GroundAt(detail, cm, x, z) > QuayMaxY) continue;
+                    float ux = 0, uz = 0;
+                    for (int b = -1; b <= 1; b++)
+                        for (int a = -1; a <= 1; a++)
+                            if (w.Sea[(j + b) * n + i + a]) { ux += a; uz += b; }
+                    float l = (float)Math.Sqrt(ux * ux + uz * uz);
+                    if (l == 0) continue;
+                    ux /= l; uz /= l;
+                    if (GroundAt(detail, cm, x - ux * Structures.QuayLandM, z - uz * Structures.QuayLandM) <= QuayMaxY) shores.Add((d2, x, z, ux, uz));
+                }
+            shores.Sort((a, b) => a.d2.CompareTo(b.d2));
+            return shores;
         }
 
         bool QuayLanding(float ox, float oz, float ux, float uz, out float px, out float pz)
