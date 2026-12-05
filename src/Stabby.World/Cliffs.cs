@@ -142,7 +142,8 @@ namespace Stabby.World
 
         static bool Fits(GeneratedWorld w, TerrainDetail detail, FeatureEdit e, List<FeatureEdit> list, int before)
         {
-            if (!Features.Inside(e, w.Config.CellMeters)) return false;
+            float edge = Features.MarginCells * w.Config.CellMeters, far = (w.Config.Size - 1) * w.Config.CellMeters - edge;
+            if (e.MinX < edge || e.MinZ < edge || e.MaxX > far || e.MaxZ > far) return false;
             for (int q = 0; q < before; q++)
             {
                 var o = list[q];

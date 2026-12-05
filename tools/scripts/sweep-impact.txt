@@ -43,6 +43,8 @@ src/Stabby.World/Landforms.cs objects,surface,meshing
 src/Stabby.World/Cenotes.cs objects,surface,meshing,sites,roads
 src/Stabby.World/SeaStacks.cs objects,surface,meshing
 src/Stabby.World/SlotCanyons.cs objects,surface,meshing,sites,roads
+src/Stabby.World/Cliffs.cs objects,surface,meshing,sites,roads
+src/Stabby.World/CliffChecks.cs objects
 src/Stabby.World/Object*.cs objects,sites,surface,roads
 src/Stabby.World/Objects.cs objects,sites,surface,roads
 src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
