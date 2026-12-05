@@ -151,6 +151,17 @@ public class LintTests
     }
 
     [Fact]
+    public void LiquidReaderNeedsTheCaveAndFogHeaders()
+    {
+        const string liquid = "#include \"Assets/Viewer/Shaders/Liquid.hlsl\"\n";
+        Assert.Single(Shared(null, ("FallMist.shader", liquid)));
+        Assert.Single(Shared(null, ("FallMist.shader", liquid + "#include \"Assets/Viewer/Shaders/CaveSky.hlsl\"\n")));
+        Assert.Empty(Shared(null, ("FallMist.shader", liquid + "#include \"Assets/Viewer/Shaders/AirLiquid.hlsl\"\n")));
+        Assert.Empty(Shared(null, ("Water.shader", liquid + "#include \"Assets/Viewer/Shaders/CaveSky.hlsl\"\n#include \"Assets/Viewer/Shaders/Clouds.hlsl\"\n")));
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:FallMist.shader:air"] = "x" }, ("FallMist.shader", liquid)));
+    }
+
+    [Fact]
     public void PrivateNoiseNeedsAReason()
     {
         const string text = "float StarHash(int3 q) { return 0; }";

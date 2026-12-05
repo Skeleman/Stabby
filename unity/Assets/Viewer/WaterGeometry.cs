@@ -952,12 +952,13 @@ namespace Stabby.Viewer
 
         static float MouthFade(float s, float from, float to) => to > from ? Mathf.SmoothStep(0, 1, (s - from) / (to - from)) : 1;
 
-        public static List<MeshParts> CaveBrooks(GeneratedWorld world, CaveBrook[] brooks)
+        public static List<MeshParts> CaveBrooks(GeneratedWorld world, CaveBrook[] brooks, List<MeshParts> mists)
         {
             var pieces = new List<MeshParts>();
             if (brooks == null || brooks.Length == 0) return pieces;
             var buf = new RiverBuffers();
             int liquid = world.Materials == null ? 0 : Mathf.Max(0, world.Materials.Liquid("water"));
+            var mist = mists != null && Sprays(world, liquid) ? new MistBuffers { Amount = SprayAmount(world, liquid), Liquid = liquid } : null;
             foreach (var b in brooks)
             {
                 if (buf.Verts.Count >= RiverPieceVertices)
@@ -965,6 +966,7 @@ namespace Stabby.Viewer
                     pieces.Add(buf.Piece($"Cave brooks {pieces.Count}"));
                     buf.Clear();
                 }
+                if (mist != null && mist.Verts.Count >= MistPieceVertices) mists.Add(mist.Piece($"Fall mist {mists.Count}"));
                 var q = b.Points;
                 int rows = b.Rows, st = CaveBrook.Stride, cut = b.Fall > 0 ? b.Fall : rows;
                 float s = 0;
@@ -977,15 +979,16 @@ namespace Stabby.Viewer
                     if (k > 0) s += new Vector2(q[o] - q[o - st], q[o + 2] - q[o - st + 2]).magnitude;
                     float slope = run > 0 ? drop / run : 0, half = q[o + 3];
                     buf.Tint = Flowing(Tint(default), Current(Stabby.World.CaveBrooks.DepthM, slope));
-                    if (k == b.Fall) { CaveFall(buf, b, k, sl, liquid); break; }
+                    if (k == b.Fall) { CaveFall(buf, b, k, sl, liquid, mist); break; }
                     buf.Row(new Vector3(q[o], q[o + 1], q[o + 2]), dir, half, q[o + 4], q[o + 5], Mathf.Clamp01(slope / LiquidCodes.SlopeRange), new Vector4(0, 0, s, liquid), NoPool, k > 0);
                 }
             }
             if (buf.Verts.Count > 0) pieces.Add(buf.Piece($"Cave brooks {pieces.Count}"));
+            if (mist != null && mist.Verts.Count > 0) mists.Add(mist.Piece($"Fall mist {mists.Count}"));
             return pieces;
         }
 
-        static void CaveFall(RiverBuffers buf, CaveBrook b, int k, float sl, int liquid)
+        static void CaveFall(RiverBuffers buf, CaveBrook b, int k, float sl, int liquid, MistBuffers mist)
         {
             var q = b.Points;
             int st = CaveBrook.Stride, l = (k - 1) * st, o = k * st, up = buf.Verts.Count - 3;
@@ -1002,7 +1005,7 @@ namespace Stabby.Viewer
             var lip = new List<int>();
             var foot = new List<int>();
             var bend = new List<int>();
-            th += buf.Curtain(f, 1, reach, NoPool, sl, null, null, lip, foot, bend);
+            th += buf.Curtain(f, 1, reach, NoPool, sl, null, mist, lip, foot, bend);
             buf.Fan(up, up + 2, lip, true);
             foreach (int v in foot) th = Mathf.Max(th, Vector3.Dot(buf.Verts[v] - new Vector3(f.LipX, buf.Verts[v].y, f.LipZ), fd));
             var pool = new Vector4(sl + th, drop, b.PoolR, 0);
