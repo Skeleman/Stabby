@@ -247,9 +247,9 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         int across = field.ChunksAcross;
         var order = CaveChunks(s, field, x => true);
         var chunks = new ObjectInstance[order.Count][];
-        Parallel.For(0, order.Count, k => chunks[k] = field.Chunk(order[k] % across, order[k] / across));
+        Parallel.For(0, order.Count, k => chunks[k] = field.CaveChunk(order[k] % across, order[k] / across));
         var found = new List<ObjectInstance>();
-        foreach (var chunk in chunks) foreach (var o in chunk) if (ObjectField.IsCave(s.W.Objects.Objects[o.Def])) found.Add(o);
+        foreach (var chunk in chunks) found.AddRange(chunk);
         return found;
     }
 
@@ -278,7 +278,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         {
             var s = At(seed);
             var field = s.Field;
-            foreach (var o in CaveObjects(s, field)) if (s.W.Objects.Objects[o.Def].Placement.Cave == kind) return (s, field, o);
+            int across = field.ChunksAcross;
+            foreach (var c in CaveChunks(s, field, x => true))
+                foreach (var o in field.CaveChunk(c % across, c / across))
+                    if (s.W.Objects.Objects[o.Def].Placement.Cave == kind) return (s, field, o);
         }
         throw new Xunit.Sdk.XunitException("no cave object of kind " + kind);
     }
@@ -512,7 +515,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
                 if (!field.CaveLightAt(i, out var o)) continue;
                 if (placed++ > 0) continue;
                 int cx = Math.Min(field.ChunksAcross - 1, (int)(o.X / field.ChunkMeters)), cz = Math.Min(field.ChunksAcross - 1, (int)(o.Z / field.ChunkMeters));
-                foreach (var c in field.Place(cx, cz)) if (ObjectField.IsCaveLight(s.W.Objects.Objects[c.Def].Placement.Cave)) emitted++;
+                foreach (var c in field.CaveChunk(cx, cz)) if (ObjectField.IsCaveLight(s.W.Objects.Objects[c.Def].Placement.Cave)) emitted++;
             }
             lit += litTiles.Count;
         }
@@ -686,7 +689,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             if (!x.Obsidian || !x.CaveCarve) continue;
             int c = (int)(0.5f * (x.Az + x.Bz) / cs) * field.ChunksAcross + (int)(0.5f * (x.Ax + x.Bx) / cs);
             if (!seen.Add(c)) continue;
-            foreach (var o in field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross))
+            foreach (var o in field.CaveChunk(c % field.ChunksAcross, c / field.ChunksAcross))
             {
                 int kind = s.W.Objects.Objects[o.Def].Placement.Cave;
                 if (kind != ObjectField.CaveStalactite && kind != ObjectField.CaveStalagmite && kind != ObjectField.CaveColumn) continue;
