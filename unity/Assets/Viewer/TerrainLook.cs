@@ -433,7 +433,7 @@ namespace Stabby.Viewer
                 () => coat = d.CoatWeights(w, edits),
                 () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
-                () => water = WaterLevel(w));
+                () => water = WaterQuery.LevelGrid(w));
             return new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
@@ -453,29 +453,6 @@ namespace Stabby.Viewer
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
             };
-        }
-
-        public static float[] WaterLevel(GeneratedWorld w)
-        {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
-            var level = new float[n * n];
-            Parallel.For(0, n, y =>
-            {
-                for (int x = 0; x < n; x++)
-                    level[y * n + x] = math.max(0, WaterGeometry.LakeHeight(w, x, y));
-            });
-            foreach (var r in w.Water.Rivers)
-                for (int k = 0; k < r.Cells.Count; k++)
-                {
-                    float s = Hydrology.Stage(w.Config, r, k) + WaterGeometry.RiverLift;
-                    int reach = (int)math.ceil(math.max(r.Width[k] * 0.5f, 6f) / cm);
-                    int cx = (int)math.round(r.X[k]), cy = (int)math.round(r.Y[k]);
-                    for (int y = math.max(cy - reach, 0); y <= math.min(cy + reach, n - 1); y++)
-                        for (int x = math.max(cx - reach, 0); x <= math.min(cx + reach, n - 1); x++)
-                            level[y * n + x] = math.max(level[y * n + x], s);
-                }
-            return level;
         }
 
         static Vector4[] SinterLook(SinterDef d, MudDef m, PeatDef p, LibraryMaterial ice, LibraryMaterial road, LibraryMaterial rut, LibraryMaterial obsidian, LibraryMaterial fert, LibraryMaterial damp)

@@ -48,7 +48,7 @@ namespace Stabby.Game
                 float p = math.frac(phase + math.lerp(part.Phase, part.RunPhase, run));
                 float3 sway = Sway(part.Role, part.Side, clock) * ((1 - 0.8f * alert) * swayScale);
                 float gait = math.min(move, 1);
-                float wave = clock * part.Curl.z + part.Phase * 2 * math.PI, curl = part.Curl.y * (1 - 0.5f * alert) * swayScale;
+                float wave = clock * part.Curl.z + part.Phase * 2 * math.PI, curl = part.Curl.y * (1 - 0.5f * alert) * swayScale + part.Flap * run;
                 for (int j = 0; j < part.Count; j++)
                 {
                     ref var seg = ref rig.Segments[part.First + j];

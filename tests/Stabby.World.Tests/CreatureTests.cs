@@ -282,6 +282,9 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [InlineData("fox")]
     [InlineData("ibex")]
     [InlineData("gazelle")]
+    [InlineData("trundler")]
+    [InlineData("highneck")]
+    [InlineData("jackalope")]
     public void DrivesRiseSateAndChooseByPriority(string id)
     {
         var drives = Lib.Body(id)!.Drives;
@@ -332,7 +335,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
     }
 
-    static readonly string[] SharedPartSpecies = { "wolf", "fox", "ibex", "gazelle" };
+    static readonly string[] SharedPartSpecies = { "wolf", "fox", "ibex", "gazelle", "trundler", "highneck", "jackalope", "pheasant", "flying-squirrel" };
 
     [Fact]
     public void SharedPartSpeciesBuildAndVaryInsideTheirRanges()
@@ -377,6 +380,37 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
             for (int j = 1; j < arm.SegmentCount; j++)
                 Assert.True(shapes[body.Segments[arm.FirstSegment + j].Shape].RadiusStart < shapes[body.Segments[arm.FirstSegment + j - 1].Shape].RadiusStart);
         }
+    }
+
+    [Fact]
+    public void WingPartFoldsAtRestSpreadsWhenAlertAndFlapsOnTheRun()
+    {
+        var shapes = new Dictionary<string, List<CreatureShape>>();
+        foreach (var (id, covering) in new[] { ("pheasant", CreaturePartDef.Feather), ("flying-squirrel", CreaturePartDef.Membrane) })
+        {
+            var def = Lib.Body(id)!;
+            var body = CreatureBody.Assemble(def, Lib, 3);
+            var wings = body.Parts.Where(p => p.Role == CreaturePartDef.Wing).ToList();
+            Assert.Equal(2, wings.Count);
+            Assert.All(wings, w => Assert.True(w.CurlRun > 0, id + " flaps"));
+            var part = Lib.Parts.First(p => p.Role == CreaturePartDef.Wing && def.Slots.Any(s => s.Part == p.Id));
+            Assert.InRange(part.Segments.Count, 2, CreaturePartDef.WingMax);
+            foreach (var seg in part.Segments)
+            {
+                Assert.NotEqual(seg.Idle, seg.RunReach);
+                Assert.NotEqual(seg.Idle, seg.Alert);
+                Assert.Equal(seg.Reach, seg.Idle);
+            }
+            var tip = part.Segments[^1];
+            float taper = tip.RadiusEnd / part.Segments[0].RadiusStart;
+            if (covering == CreaturePartDef.Feather) Assert.True(taper < 0.5f && tip.Tip > 0, id + " primaries taper to a point");
+            else Assert.True(taper > 0.75f && tip.Tip == 0, id + " membrane stays broad");
+        }
+        var bad = new CreaturePartDef { Id = "stub-wing", Role = CreaturePartDef.Wing };
+        bad.AddWing(1, 0.2f, 0.1f, 0.05f, CreaturePartDef.Feather, 0.2f, 0, 1, 0, 0.5f);
+        var lib = ContentLoader.LoadCreatures(Root, BiomeIds);
+        lib.Parts.Add(bad);
+        Assert.Contains(CreatureLibrary.Validate(lib, BiomeIds), e => e.StartsWith("stub-wing", StringComparison.Ordinal));
     }
 
     [Fact]

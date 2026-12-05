@@ -438,9 +438,17 @@ namespace Stabby.Game.Editor
             ("creature-herd-ibex", new[] { "ibex", "ibex", "ibex", "ibex", "ibex", "ibex", "ibex" }, 0, 0),
             ("creature-slots", new[] { "sixleg", "centaur" }, 2, 0),
             ("creature-slots-walk", new[] { "sixleg", "centaur" }, 2, 1),
-            ("creature-fantasy", new[] { "fenwader", "centaur", "biped", "fenwader" }, 3, 0),
-            ("creature-fantasy-walk", new[] { "fenwader", "biped" }, 1, 1),
+            ("creature-fantasy", new[] { "trundler", "highneck", "jackalope", "fenwader", "centaur" }, -1, 0),
+            ("creature-fantasy-walk", new[] { "trundler", "highneck", "jackalope", "fenwader" }, -1, 1),
+            ("creature-wing", new[] { "pheasant", "flying-squirrel", "jackalope" }, -1, 0),
+            ("creature-wing-walk", new[] { "pheasant", "flying-squirrel", "jackalope" }, -1, 1),
         };
+
+        static float BodyLength(CreatureLibrary lib, string id)
+        {
+            var def = lib.Body(id);
+            return def == null ? 1f : def.Length * def.SizeMax;
+        }
 
         static float StandTop(CreatureLibrary lib, int body)
         {
@@ -452,6 +460,68 @@ namespace Stabby.Game.Editor
             foreach (var p in b.Parts)
                 if (p.Role == CreaturePartDef.Torso) for (int j = 0; j < p.SegmentCount; j++) torso += b.Segments[p.FirstSegment + j].Length + 0.3f;
             return torso > 0 ? leg + torso + 0.35f : leg + b.FrontRadius * 2 + 0.3f;
+        }
+
+        static readonly float[] CloseSwings = { 0f, 25f, -25f, 45f, -45f };
+
+        static float[] LineupOffsets(CreatureLibrary lib, string[] lineup)
+        {
+            var offsets = new float[lineup.Length];
+            for (int i = 1; i < lineup.Length; i++)
+                offsets[i] = offsets[i - 1] + 0.75f * (BodyLength(lib, lineup[i - 1]) + BodyLength(lib, lineup[i])) + 0.8f;
+            return offsets;
+        }
+
+        static ClientMapSystem CoatMap(out GeneratedWorld map)
+        {
+            map = null;
+            foreach (var w in Unity.Entities.World.All)
+            {
+                var sys = w.GetExistingSystemManaged<ClientMapSystem>();
+                if (sys?.Map == null || sys.Map.Biome == null || sys.Materials?.Surface == null) continue;
+                map = sys.Map;
+                return sys;
+            }
+            return null;
+        }
+
+        static float GrassShare(ClientMapSystem sys, GeneratedWorld map, float2 c, Vector3 fwd, Vector3 side, float halfBand, float back)
+        {
+            if (sys == null) return 0;
+            int n = map.Config.Size, grass = 0, total = 0;
+            float cm = map.Config.CellMeters;
+            for (float l = -halfBand; l <= halfBand; l += 3f)
+                for (float d = -back; d <= 3f; d += 3f)
+                {
+                    float2 q = c + new float2(side.x, side.z) * l + new float2(fwd.x, fwd.z) * d;
+                    int i = NearField.CellOf(q.x, q.y, cm, n);
+                    total++;
+                    if (map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == 0) grass++;
+                }
+            return total > 0 ? grass / (float)total : 0;
+        }
+
+        static int BandObjects(ObjectField field, Dictionary<int, ObjectInstance[]> cache, float2 c, Vector3 fwd, Vector3 side, float halfBand, float back)
+        {
+            if (field == null) return 0;
+            float span = field.ChunkMeters, reach = math.sqrt(halfBand * halfBand + back * back) + 8f;
+            int across = field.ChunksAcross, count = 0;
+            int cx0 = math.max(0, (int)math.floor((c.x - reach) / span)), cx1 = math.min(across - 1, (int)math.floor((c.x + reach) / span));
+            int cz0 = math.max(0, (int)math.floor((c.y - reach) / span)), cz1 = math.min(across - 1, (int)math.floor((c.y + reach) / span));
+            for (int cz = cz0; cz <= cz1; cz++)
+                for (int cx = cx0; cx <= cx1; cx++)
+                {
+                    int key = cz * across + cx;
+                    if (!cache.TryGetValue(key, out var objs)) cache[key] = objs = field.Chunk(cx, cz);
+                    foreach (var o in objs)
+                    {
+                        float2 rel = new float2(o.X, o.Z) - c;
+                        float r = field.Footprint(o.Def) * o.Size + 1f;
+                        float l = math.dot(rel, new float2(side.x, side.z)), d = math.dot(rel, new float2(fwd.x, fwd.z));
+                        if (math.abs(l) < halfBand + r && d > -back - r && d < 3f + r) count++;
+                    }
+                }
+            return count;
         }
 
         static System.Collections.IEnumerator SpeciesShot(Camera cam, string dir)
@@ -468,9 +538,19 @@ namespace Stabby.Game.Editor
                 if (gq.CalculateEntityCount() == 1) { ground = gq.GetSingleton<Ground>(); break; }
             }
             var fwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+            var side = new Vector3(fwd.z, 0, -fwd.x);
             var start = cam.transform.position;
-            float2 mid = new float2(start.x, start.z);
-            float best = float.MaxValue;
+            float halfBand = 0, maxBack = 10f;
+            foreach (var l in SpeciesLineups)
+            {
+                var o = LineupOffsets(lib, l.Bodies);
+                float sp = o.Length > 0 ? o[o.Length - 1] : 0;
+                halfBand = math.max(halfBand, sp * 0.5f + 2f);
+                maxBack = math.max(maxBack, sp * 0.85f + 2f);
+            }
+            var field = ViewField();
+            var coats = CoatMap(out var coatMap);
+            var cands = new List<(float Score, float2 At, float Grass)>();
             for (int ring = 0; ring <= 30; ring++)
                 for (int k = 0; k < math.max(1, ring * 6); k++)
                 {
@@ -487,17 +567,30 @@ namespace Stabby.Game.Editor
                             lo = math.min(lo, s);
                             hi = math.max(hi, s);
                         }
-                    float score = (hi - lo) + r * 0.004f;
-                    if (dry && score < best) { best = score; mid = c; }
+                    if (!dry) continue;
+                    float grass = GrassShare(coats, coatMap, c, fwd, side, halfBand, maxBack);
+                    cands.Add(((hi - lo) + r * 0.004f + 4f * grass, c, grass));
                 }
-            var side = new Vector3(fwd.z, 0, -fwd.x);
+            cands.Sort((x, y) => x.Score.CompareTo(y.Score));
+            float2 mid = new float2(start.x, start.z);
+            float best = float.MaxValue, midGrass = 1;
+            int midObjects = -1;
+            var chunkCache = new Dictionary<int, ObjectInstance[]>();
+            foreach (var cand in cands)
+            {
+                if (cand.Score >= best) break;
+                int objects = BandObjects(field, chunkCache, cand.At, fwd, side, halfBand, maxBack);
+                float score = cand.Score + 2f * objects;
+                if (score < best) { best = score; mid = cand.At; midGrass = cand.Grass; midObjects = objects; }
+            }
             var eye = new Vector3(mid.x - fwd.x * 10f, 0, mid.y - fwd.z * 10f);
             eye.y = math.max(GroundHeight(eye.x, eye.z), GroundHeight(mid.x, mid.y)) + 2.2f;
             cam.fieldOfView = 40f;
             var target = new Vector3(mid.x, GroundHeight(mid.x, mid.y) + 0.4f, mid.y);
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
             FreezeCreatures(true);
-            var report = new List<string>();
+            var report = new List<string> { $"spot {mid.x:F0},{mid.y:F0} grass {midGrass:F2} band objects {midObjects}" };
+            var shotNames = new HashSet<string>();
             foreach (var (shotName, lineup, closeCount, move) in SpeciesLineups)
             {
                 CreatureView.Current = new CreatureView { Override = 1, Move = move, Phase = 0.3f * move };
@@ -505,11 +598,15 @@ namespace Stabby.Game.Editor
                 var bench = em.CreateEntity(em.CreateArchetype(typeof(CreatureState)), n, Allocator.Persistent);
                 float yaw = math.atan2(fwd.x, fwd.z);
                 var names = new List<string>();
+                var offsets = LineupOffsets(lib, lineup);
+                float span = n > 0 ? offsets[n - 1] : 0, lineBack = math.max(10f, span * 0.85f + 2f);
+                var lineEye = new Vector3(mid.x - fwd.x * lineBack, 0, mid.y - fwd.z * lineBack);
+                lineEye.y = math.max(GroundHeight(lineEye.x, lineEye.z), GroundHeight(mid.x, mid.y)) + 2.2f * lineBack / 10f;
                 for (int i = 0; i < n; i++)
                 {
                     int body = lib.Bodies.FindIndex(b => b.Id == lineup[i]);
                     uint h = math.hash(new uint3((uint)i, 0x5BEC1u, (uint)shotName.Length));
-                    float lateral = (i - (n - 1) * 0.5f) * 1.7f, depth = (i % 2) * 1.6f - 0.8f;
+                    float lateral = offsets[i] - span * 0.5f, depth = (i % 2) * 1.6f - 0.8f;
                     float2 p = mid + new float2(side.x, side.z) * lateral + new float2(fwd.x, fwd.z) * depth;
                     em.SetComponentData(bench[i], new CreatureState
                     {
@@ -521,20 +618,38 @@ namespace Stabby.Game.Editor
                 for (int f = 0; f < 1800 && CreatureBuildSystem.Count < baseCount + n; f++) yield return null;
                 var settle = Settle(150);
                 while (settle.MoveNext()) yield return null;
-                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+                cam.transform.SetPositionAndRotation(lineEye, Quaternion.LookRotation(target - lineEye));
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, shotName);
-                for (int i = 0; i < closeCount; i++)
+                var notes = new List<string> { $"view {Blockers(field, lineEye, target, cam.fieldOfView)}" };
+                for (int i = 0; i < (closeCount < 0 ? n : closeCount); i++)
                 {
+                    string closeName = $"creature-{lineup[i]}-side{(move == 1 ? "-walk" : "")}";
+                    if (!shotNames.Add(closeName)) continue;
                     var at = em.GetComponentData<CreatureState>(bench[i]).Position;
-                    float top = StandTop(lib, lib.Bodies.FindIndex(b => b.Id == lineup[i])), back = math.max(3.2f, top * 2.2f);
-                    var close = new Vector3(at.x - fwd.x * back, 0, at.y - fwd.z * back);
-                    close.y = math.max(GroundHeight(at.x, at.y), GroundHeight(close.x, close.z)) + math.max(0.6f, top * 0.55f);
-                    cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(new Vector3(at.x, GroundHeight(at.x, at.y) + math.max(0.4f, top * 0.5f), at.y) - close));
+                    float top = StandTop(lib, lib.Bodies.FindIndex(b => b.Id == lineup[i])), length = BodyLength(lib, lineup[i]);
+                    float tanHalf = math.tan(math.radians(cam.fieldOfView * 0.5f));
+                    float back = math.max(1.4f, math.max(top / (1.2f * tanHalf), length / (1.2f * tanHalf * cam.aspect)));
+                    float atY = GroundHeight(at.x, at.y);
+                    var look = new Vector3(at.x, atY + top * 0.5f, at.y);
+                    Vector3 close = default;
+                    int blocked = int.MaxValue;
+                    foreach (float swing in CloseSwings)
+                    {
+                        float c = math.cos(math.radians(swing)), sn = math.sin(math.radians(swing));
+                        var dirBack = new Vector3(fwd.x * c - fwd.z * sn, 0, fwd.z * c + fwd.x * sn);
+                        var e = new Vector3(at.x - dirBack.x * back, 0, at.y - dirBack.z * back);
+                        e.y = math.max(atY, GroundHeight(e.x, e.z)) + math.max(0.3f, top * 0.6f);
+                        int b = Blockers(field, e, look, cam.fieldOfView);
+                        if (b < blocked) { blocked = b; close = e; }
+                        if (b == 0) break;
+                    }
+                    cam.transform.SetPositionAndRotation(close, Quaternion.LookRotation(look - close));
+                    notes.Add($"{lineup[i]} {back:F1}m b{blocked}");
                     yield return null;
-                    Shot(cam, dir, $"creature-{lineup[i]}-side{(move == 1 ? "-walk" : "")}");
+                    Shot(cam, dir, closeName);
                 }
-                report.Add($"{shotName} {string.Join(", ", names)}: {CreatureBuildSystem.Count - baseCount} built");
+                report.Add($"{shotName} {string.Join(", ", names)}: {CreatureBuildSystem.Count - baseCount} built, {string.Join(" ", notes)}");
                 em.DestroyEntity(bench);
                 bench.Dispose();
                 for (int f = 0; f < 30; f++) yield return null;
