@@ -631,7 +631,7 @@ namespace Stabby.World
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
                 return;
             }
-            if (d == TollDef())
+            if (d == TollDef() || d == BarrierDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTolls(d, chunk, list, ref ordinal);
                 return;

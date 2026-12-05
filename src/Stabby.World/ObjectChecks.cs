@@ -385,7 +385,7 @@ namespace Stabby.World
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
-                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef()) continue;
+                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.BarrierDef() || o.Def == field.TollDef()) continue;
                     if (field.OnRoad(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on a road"); return; }
                 }
             foreach (var s in field.Discoveries())

@@ -194,7 +194,7 @@ namespace Stabby.World
                 foreach (var q in p.Plots)
                     FitPad(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);
             foreach (var o in TollHouses())
-                if (SeatPlot(o, out var plot, true)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
+                if (TollPlot(o, out var plot)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
         }
 
