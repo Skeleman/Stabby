@@ -13,9 +13,10 @@ dotnet test -c Release --no-build --filter SameSeedSameWorld
 ```
 
 `tests/Stabby.World.Tests/WorldTests.cs` covers:
-- **Seed sweep** - seeds 1-20 pass every `WorldChecks` invariant; `check.sh`
+- **Seed sweep** - seeds 1-20 pass every `WorldChecks` invariant; at merge `check.sh`
   sweeps 6 seeds at 256 and 2 at 512 ending at `TestWorlds.DefaultSeed`
-  with the same checks (daily.sh: 25 and 5); the game ships one landmass.
+  with the same checks; a lane check sweeps the default seed alone at each
+  size (daily.sh: 25 and 5); the game ships one landmass.
 - **Determinism** - same seed gives the same `Fingerprint()`, different seeds
   differ; an edited sketch saved and reloaded gives the same world.
 - **Authored edits** honoured; `--rain` terrain stage skips climate and biomes.

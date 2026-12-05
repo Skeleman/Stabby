@@ -15,7 +15,9 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    `dotnet test -c Release --filter <Class>` (no lock, no sweeps, no Unity).
    Run `bash tools/scripts/check.sh [filter]` once before hand-back, and
    again only after merging main or a review change: build, filtered
-   tests, sweeps, Unity compile, LF, comment count. Phases run in parallel
+   tests, sweeps, Unity compile, LF, comment count. A lane check sweeps two
+   worlds (the default seed at 256 and 512) with only the check groups your
+   diff maps to; the 6+2 sweep runs at merge and 25+5 in the daily. Phases run in parallel
    and the ones your diff cannot affect are skipped; up to three checks from
    different trees run at once, each extra one only with 12 GB RAM free and never beside a --merge check (others wait
    on a lock, a waiting --merge check first; the wait names each holder's tree, mode, pid and age every 5 min).
