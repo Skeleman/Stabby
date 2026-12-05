@@ -277,6 +277,16 @@
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
+      "id": "water-mill", "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "parts": [ { "id": "mill", "shape": "water-mill" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 10, "sizeMaxM": 10, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "quay", "name": "Quay", "kind": "structure", "material": "hewn-timber", "variants": 5,
+      "parts": [ { "id": "deck", "shape": "quay" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 24, "sizeMaxM": 24, "alignToSlope": 0 }
+    },
+    {
       "id": "table", "name": "Table", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "table", "shape": "table" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.6, "sizeMaxM": 1.6 }

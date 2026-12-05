@@ -61,6 +61,8 @@ namespace Stabby.World
                 case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); break;
                 case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
+                case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
+                case ObjectPart.Quay: Quay(l, key, Frame.Root(QuayU)); break;
                 case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); break;
                 case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); break;
                 case ObjectPart.WallTorch: WallTorch(l, key, Frame.Root(1 / 0.7f)); break;

@@ -48,6 +48,7 @@ src/Stabby.World/Objects.cs objects,sites,surface,roads
 src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
+src/Stabby.World/TownWorks.cs objects,sites,roads
 src/Stabby.World/Roads.cs objects,sites,roads
 src/Stabby.World/RoadBridges.cs objects,sites,roads
 src/Stabby.World/Bridge.cs objects
@@ -64,6 +65,7 @@ src/Stabby.World/Discover*.cs sites,roads
 src/Stabby.World/Geothermal.cs sites,roads
 src/Stabby.World/Buildings.cs sites,roads
 src/Stabby.World/BuildingStyles.cs sites,roads
+src/Stabby.World/Works.cs sites,roads
 src/Stabby.World/Campsite.cs sites,roads
 src/Stabby.World/FairyRing.cs sites,roads
 src/Stabby.World/Hermitage.cs sites,roads
