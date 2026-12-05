@@ -77,7 +77,7 @@ namespace Stabby.Game.Editor
             }
             else GameStatus.Lines["~townbatch street"] = "street: no lane with houses";
 
-            foreach (var (def, name, dist, up) in new[] { (field.TownQuay, "quay", 26f, 8f), (field.TownMill, "mill", 22f, 6f) })
+            foreach (var (def, name, dist, up) in new[] { (field.TownQuay, "quay", 26f, 8f), (field.TownMill, "mill", 22f, 6f), (field.TownWindmill, "windmill", 30f, 6f), (field.TownGin, "gin", 24f, 10f) })
             {
                 var works = plans.Result.SelectMany(t => t.Works).Where(o => def >= 0 && o.Def == def).OrderBy(o => Far(o.X, o.Z)).ToList();
                 if (works.Count == 0) { GameStatus.Lines["~townbatch " + name] = name + ": none in this world"; continue; }

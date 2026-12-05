@@ -68,7 +68,7 @@ namespace Stabby.World
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
         public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f;
-        public const int TownLandmarkRadii = 4, TownSightSteps = 8;
+        public const int TownLandmarkRadii = 4, TownLandmarkInnerRadii = 2, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
         public const float TownMineM = 2000f;
@@ -898,7 +898,7 @@ namespace Stabby.World
             if (d < 0) return;
             float size = lib.Objects[d].Placement.SizeMaxM, r = footprint[d] * size;
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * r;
-            float inner = t.PlazaM + r, lim = Math.Min(core, plan.Radius) - r - TownLandmarkEdgeM, outer = Math.Max(inner, lim);
+            LandmarkRings(t, plan.Radius, d, out float inner, out float outer, out float lim);
             float y0 = GroundAt(detail, cm, bx, bz), eye = y0 + TownEyeM;
             var spots = new List<float>();
             for (int ri = 0; ri < TownLandmarkRadii; ri++)
@@ -907,30 +907,55 @@ namespace Stabby.World
                 if (rad > lim) continue;
                 for (int k = 0; k < 16; k++)
                 {
-                    float x = bx + Structures.Cos16(k) * rad, z = bz + Structures.Sin16(k) * rad, gy = GroundAt(detail, cm, x, z), around = 0;
-                    for (int j = 0; j < 16; j += 2) around += GroundAt(detail, cm, x + Structures.Cos16(j) * TownProminenceM, z + Structures.Sin16(j) * TownProminenceM);
+                    float x = bx + Structures.Cos16(k) * rad, z = bz + Structures.Sin16(k) * rad, gy = GroundAt(detail, cm, x, z);
                     float top = gy + TownLandmarkSightM, blocked = 0;
                     for (int q = 1; q < TownSightSteps; q++)
                     {
                         float f = (float)q / TownSightSteps, line = eye + (top - eye) * f;
                         blocked = Math.Max(blocked, GroundAt(detail, cm, bx + (x - bx) * f, bz + (z - bz) * f) - line);
                     }
-                    spots.Add(gy - y0 + 0.5f * (gy - around / 8) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner));
+                    spots.Add(gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner));
                     spots.Add(x); spots.Add(z);
                 }
             }
             var order = new int[spots.Count / 3];
             for (int i = 0; i < order.Length; i++) order[i] = i;
             Array.Sort(order, (p, q) => { int c = spots[3 * q].CompareTo(spots[3 * p]); return c != 0 ? c : p.CompareTo(q); });
-            float least = lib.Objects[d].Placement.SizeMinM;
-            for (float fit = size; fit >= least; fit -= TownLandmarkStepM)
-                foreach (int i in order)
-                {
-                    float x = spots[3 * i + 1], z = spots[3 * i + 2];
-                    if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) continue;
-                    Facing(bx - x, bz - z, out float qa, out float qb);
-                    if (TryMember(plan, d, x, z, fit, qa, qb)) return;
-                }
+            float least = lib.Objects[d].Placement.SizeMinM, near = LandmarkInnerM(inner, outer);
+            for (int pass = 0; pass < 2; pass++)
+                for (float fit = size; fit >= least; fit -= TownLandmarkStepM)
+                    foreach (int i in order)
+                    {
+                        float x = spots[3 * i + 1], z = spots[3 * i + 2], dx = x - bx, dz = z - bz;
+                        bool inside = dx * dx + dz * dz <= near * near;
+                        if (inside != (pass == 0)) continue;
+                        if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) continue;
+                        Facing(bx - x, bz - z, out float qa, out float qb);
+                        if (TryMember(plan, d, x, z, fit, qa, qb)) return;
+                    }
+        }
+
+        void LandmarkRings(TownDef t, float radius, int d, out float inner, out float outer, out float lim)
+        {
+            float r = footprint[d] * lib.Objects[d].Placement.SizeMaxM;
+            inner = t.PlazaM + r;
+            lim = Math.Min(TownRadius(t), radius) - r - TownLandmarkEdgeM;
+            outer = Math.Max(inner, lim);
+        }
+
+        static float LandmarkInnerM(float inner, float outer) => inner + (outer - inner) * (TownLandmarkInnerRadii - 1) / (TownLandmarkRadii - 1) + TownLandmarkEdgeM;
+
+        public float LandmarkInnerM(TownPlan plan, int d)
+        {
+            LandmarkRings(lib.Towns[plan.Town], plan.Radius, d, out float inner, out float outer, out _);
+            return LandmarkInnerM(inner, outer);
+        }
+
+        float Prominence(float x, float z, float gy)
+        {
+            float around = 0;
+            for (int j = 0; j < 16; j += 2) around += GroundAt(detail, cm, x + Structures.Cos16(j) * TownProminenceM, z + Structures.Sin16(j) * TownProminenceM);
+            return gy - around / 8;
         }
 
         void LaneLights(TownPlan plan, TownDef t, int d)
@@ -1070,7 +1095,7 @@ namespace Stabby.World
             {
                 float dx = x - p.X, dz = z - p.Z;
                 float reach = p.Radius + r;
-                if (p.Works.Count > 0 && WorkUnder(p, townMill, x, z, r)) return true;
+                if (p.Works.Count > 0 && WorkUnder(p, townQuay, x, z, r)) return true;
                 if (dx * dx + dz * dz >= reach * reach) continue;
                 if (whole || (canopy && p.Settled(x, z, r))) return true;
                 float pr = p.PlazaM + r;

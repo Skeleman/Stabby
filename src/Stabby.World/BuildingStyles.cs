@@ -111,7 +111,7 @@ namespace Stabby.World
 
         public static int InnVariant(int style, int k) => style * InnLooks + (int)((uint)k % InnLooks);
 
-        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.TownLandmark || shape == ObjectPart.WaterMill || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
+        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.TownLandmark || shape == ObjectPart.WaterMill || shape == ObjectPart.Windmill || shape == ObjectPart.AnimalGin || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
 
         static int InnStyle(ulong key)
         {
@@ -208,12 +208,13 @@ namespace Stabby.World
             }
         }
 
+        static int StyleRoofMat(int style, ulong key) => style == StyleAlpine ? Plank : style == StyleTemperate ? ((Rng.Mix(key) & 1) == 0 ? Thatch : Plank) : Thatch;
+
         static void StyleRoof(StructureLayout l, ulong key, in Frame f, int style, float hx, float hz, float rr, float y0, float y1, float verge, int nf, float sc, bool gables)
         {
             if (style == StyleAdobe) { FlatRoof(l, key, f, hx, hz, sc); return; }
             bool hip = style == StyleTropical;
-            int m = style == StyleAlpine ? Plank : style == StyleTemperate ? ((Rng.Mix(key) & 1) == 0 ? Thatch : Plank) : Thatch;
-            Pitched(l, key, f, hx, hz, rr, y0, y1, verge, nf, m, hip);
+            Pitched(l, key, f, hx, hz, rr, y0, y1, verge, nf, StyleRoofMat(style, key), hip);
             if (!hip && gables) Gables(l, key, f, hx, hz, rr, sc);
             if (style == StyleAlpine) RoofStones(l, key, f, hx, hz, rr);
         }
