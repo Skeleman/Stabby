@@ -20,6 +20,7 @@ External audit 12-04 (shared by Zach, advice only). Already in place: one world 
 | World composition (b/composition-measure): engine-free measures per seed for what a walker sees: landmarks and settlements visible from roads and hilltops, forest openness (clearings, sightlines). Measure first; rules only where numbers are poor | now |
 | Building styles: unparked, see Focus | now |
 | Bench environments (b/bench-envs): the density bench covers the audit's four scenes (dense forest, settlement, canyon and river, mixed with a horizon view) at 1x/1.5x/2x, with unload hitches measured beside load hitches; add only the missing views and columns | now |
+| GPU clutter from baked maps (Zach 12-04): one placement rule in two forms. Objects that matter to play (trees, rocks with collision, buildings, discoveries) stay generated and checked in the engine-free world; decorative clutter (grass, pebbles, flowers, litter) is expanded on the GPU in-engine from density and type maps the world bakes, using an integer hash both sides share, so the sweep checks the maps and a small test compares a few chunks of GPU output to the C# rule | idea |
 | Biome reference patches: one authored sample scene per biome to compare generated output against | idea |
 | Creature variety: more species from the shared parts (deer, hare, boar today), per-individual variation | next |
 
