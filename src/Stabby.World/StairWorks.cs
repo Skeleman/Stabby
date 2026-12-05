@@ -70,10 +70,13 @@ namespace Stabby.World
             }
         }
 
+        public const float StairJitter = 0.08f, StairLandingSlots = 2.2f, StairShrink = 0.04f, StairLiftM = 0.03f, StairCourse = 0.9f, StairFitDepth = 0.97f;
+        public const int StairFlightMin = 5, StairFlightMax = 9, StairStackMax = 12;
+
         public struct StairRun
         {
             public float Ax, Az, Ux, Uz, Length, Going, Width;
-            public float[] Tops;
+            public float[] Tops, Starts, Sizes, Offsets;
         }
 
         public StairRun StairOf(in RoadSegment s)
@@ -88,24 +91,107 @@ namespace Stabby.World
             int n = Math.Max(1, (int)Math.Ceiling(Math.Abs(h1 - h0) / StairRiseM));
             n = Math.Min(n, Math.Max(1, (int)(len / StairGoingM)));
             n = Math.Max(n, (int)Math.Ceiling(len / width));
-            float g = len / n, px = -run.Uz, pz = run.Ux, prev = float.NegativeInfinity;
-            run.Going = g;
-            run.Tops = new float[n];
-            for (int i = 0; i < n; i++)
+            var rng = new Rng(Rng.Mix(stairStream ^ (uint)BitConverter.SingleToInt32Bits(ax) ^ ((ulong)(uint)BitConverter.SingleToInt32Bits(az) << 32)));
+            var weights = StairWeights(ref rng, n, len, width);
+            int m = weights.Count;
+            float sum = 0;
+            foreach (var wt in weights) sum += wt;
+            run.Starts = new float[m + 1];
+            run.Sizes = new float[m];
+            run.Offsets = new float[m];
+            bool fits = true;
+            for (int i = 0; i < m; i++)
             {
-                float top = prev;
+                run.Starts[i + 1] = run.Starts[i] + weights[i] * len / sum;
+                run.Sizes[i] = width * (1 - rng.Range(0f, StairShrink));
+                run.Offsets[i] = rng.Range(-0.5f, 0.5f) * (width - run.Sizes[i]);
+                fits &= run.Starts[i + 1] - run.Starts[i] <= StairFitDepth * Structures.StairDepth[Structures.StairDepths - 1] * run.Sizes[i];
+            }
+            if (!fits)
+            {
+                m = Math.Max(n, (int)Math.Ceiling(len / (StairFitDepth * width)));
+                run.Starts = new float[m + 1];
+                run.Sizes = new float[m];
+                run.Offsets = new float[m];
+                for (int i = 0; i < m; i++) { run.Starts[i + 1] = (i + 1) * len / m; run.Sizes[i] = width; }
+            }
+            run.Starts[m] = len;
+            run.Going = len / m;
+            run.Tops = new float[m];
+            float px = -run.Uz, pz = run.Ux, prev = float.NegativeInfinity;
+            for (int i = 0; i < m; i++)
+            {
+                float top = float.NegativeInfinity, t0 = run.Starts[i], g = run.Starts[i + 1] - t0;
                 for (int a = 0; a < 3; a++)
                 {
-                    float t = i * g + (a == 0 ? StairEdgeM : a == 1 ? 0.5f * g : g - StairEdgeM);
+                    float t = t0 + (a == 0 ? StairEdgeM : a == 1 ? 0.5f * g : g - StairEdgeM);
                     for (int b = -1; b <= 1; b++)
                     {
                         float off = b * (s.HalfWidth - StairEdgeM);
                         top = Math.Max(top, GroundAt(detail, cm, ax + run.Ux * t + px * off, az + run.Uz * t + pz * off));
                     }
                 }
-                run.Tops[i] = prev = top;
+                run.Tops[i] = prev = Math.Max(prev, top + rng.Range(0f, StairLiftM));
             }
             return run;
+        }
+
+        static List<float> StairWeights(ref Rng rng, int n, float len, float width)
+        {
+            var weights = new List<float>(n + 1);
+            float landing = Math.Min(StairLandingSlots + rng.Range(0f, 0.6f), 0.85f * width * n / len), slots = 0;
+            int flight = 0, f = rng.Range(StairFlightMin, StairFlightMax + 1);
+            while (slots < n - 0.5f)
+            {
+                if (landing >= 1.5f && flight >= f && n - slots > landing + 2)
+                {
+                    weights.Add(landing);
+                    slots += landing;
+                    flight = 0;
+                    f = rng.Range(StairFlightMin, StairFlightMax + 1);
+                    continue;
+                }
+                weights.Add(1 + rng.Range(-StairJitter, StairJitter));
+                slots += 1;
+                flight++;
+            }
+            return weights;
+        }
+
+        public static int StepIndex(in StairRun run, float t)
+        {
+            int lo = 0, hi = run.Tops.Length - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) >> 1;
+                if (run.Starts[mid] <= t) lo = mid; else hi = mid - 1;
+            }
+            return lo;
+        }
+
+        public static int StairDepthOf(in StairRun run, int i)
+        {
+            float g = run.Starts[i + 1] - run.Starts[i];
+            for (int c = 0; c < Structures.StairDepths; c++) if (Structures.StairDepth[c] * run.Sizes[i] >= g) return c;
+            return Structures.StairDepths - 1;
+        }
+
+        public float StairFloor(in StairRun run, int i)
+        {
+            float px = -run.Uz, pz = run.Ux, t0 = run.Starts[i], deep = Structures.StairDepth[StairDepthOf(run, i)] * run.Sizes[i], half = 0.5f * run.Sizes[i] - StairEdgeM, lo = float.PositiveInfinity;
+            for (int a = 0; a <= 2; a++)
+                for (int b = -1; b <= 1; b++)
+                {
+                    float t = t0 + Math.Max(StairEdgeM, Math.Min(deep - StairEdgeM, 0.5f * a * deep)), off = run.Offsets[i] + b * half;
+                    lo = Math.Min(lo, GroundAt(detail, cm, run.Ax + run.Ux * t + px * off, run.Az + run.Uz * t + pz * off));
+                }
+            return lo;
+        }
+
+        public static int StairCourses(in StairRun run, int i, float floor)
+        {
+            float h = Structures.StairBury * run.Sizes[i], course = StairCourse * h;
+            return Math.Max(0, Math.Min(StairStackMax, (int)Math.Ceiling((run.Tops[i] - h - floor + StairEdgeM) / course)));
         }
 
         void Stair(RoadSegment[] segs, int k, int d, int wall, Action<ObjectInstance> tread, Action<ObjectInstance> work)
@@ -114,14 +200,19 @@ namespace Stabby.World
             var run = StairOf(s);
             if (run.Tops == null) return;
             int n = run.Tops.Length;
-            float g = run.Going, ux = run.Ux, uz = run.Uz;
+            float ux = run.Ux, uz = run.Uz, px = -uz, pz = ux;
             int style = StairStyle(run);
-            int depth = Structures.StairDepths - 1;
-            for (int c = 0; c < Structures.StairDepths; c++) if (Structures.StairDepth[c] * run.Width >= g) { depth = c; break; }
             float qw = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + uz))), qy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - uz)));
             if (ux < 0) qy = -qy;
             for (int i = 0; i < n; i++)
-                tread(new ObjectInstance { Def = d, Variant = style * Structures.StairDepths + depth, Size = run.Width, X = run.Ax + ux * i * g, Y = run.Tops[i], Z = run.Az + uz * i * g, Qy = qy, Qw = qw });
+            {
+                int variant = style * Structures.StairDepths + StairDepthOf(run, i);
+                float size = run.Sizes[i], x = run.Ax + ux * run.Starts[i] + px * run.Offsets[i], z = run.Az + uz * run.Starts[i] + pz * run.Offsets[i];
+                tread(new ObjectInstance { Def = d, Variant = variant, Size = size, X = x, Y = run.Tops[i], Z = z, Qy = qy, Qw = qw });
+                float course = StairCourse * Structures.StairBury * size;
+                for (int c = StairCourses(run, i, StairFloor(run, i)); c > 0; c--)
+                    tread(new ObjectInstance { Def = d, Variant = variant, Size = size, X = x, Y = run.Tops[i] - c * course, Z = z, Qy = qy, Qw = qw });
+            }
             if (wall < 0) return;
             for (int side = -1; side <= 1; side += 2) StairSide(segs, k, run, s.HalfWidth, side, wall, Math.Min(PadSpoilVariant - 1, style), work);
         }
@@ -147,21 +238,21 @@ namespace Stabby.World
         void StairSide(RoadSegment[] segs, int k, in StairRun run, float half, int side, int wall, int variant, Action<ObjectInstance> work)
         {
             int n = run.Tops.Length;
-            float g = run.Going, ox = -side * run.Uz, oz = side * run.Ux, steep = FeatureEdit.PadSteepM, probe = half + PadWallProbeM;
+            float ox = -side * run.Uz, oz = side * run.Ux, steep = FeatureEdit.PadSteepM, probe = half + PadWallProbeM;
             var kind = new int[n];
             var joint = new bool[n];
             for (int i = 0; i < n; i++)
             {
-                float hi = float.NegativeInfinity, lo = float.PositiveInfinity;
+                float hi = float.NegativeInfinity, lo = float.PositiveInfinity, t0 = run.Starts[i], g = run.Starts[i + 1] - t0;
                 for (int a = 0; a < 3; a++)
                 {
-                    float t = i * g + (a == 0 ? StairEdgeM : a == 1 ? 0.5f * g : g - StairEdgeM);
+                    float t = t0 + (a == 0 ? StairEdgeM : a == 1 ? 0.5f * g : g - StairEdgeM);
                     float h0 = Bank(run, ox, oz, half, t), h1 = Bank(run, ox, oz, probe, t);
                     hi = Math.Max(hi, Math.Max(h0, h1));
                     lo = Math.Min(lo, Math.Min(h0, h1));
                 }
                 float cut = hi - run.Tops[i], fill = run.Tops[i] - lo;
-                joint[i] = Junction(segs, k, run, ox, oz, half + steep, i * g, (i + 1) * g);
+                joint[i] = Junction(segs, k, run, ox, oz, half + steep, t0, run.Starts[i + 1]);
                 kind[i] = joint[i] ? 0 : cut > steep && cut >= fill ? 1 : fill > steep ? 2 : 0;
             }
             for (int i = 1; i < n; i++)
@@ -178,16 +269,15 @@ namespace Stabby.World
                 if (kind[i] == 0) { i++; continue; }
                 int j = i + 1;
                 while (j < n && kind[j] == kind[i]) j++;
-                StairSpan(run, half, ox, oz, kind[i] == 1, i * g, j * g, wall, variant, work);
+                StairSpan(run, half, ox, oz, kind[i] == 1, run.Starts[i], run.Starts[j], wall, variant, work);
                 i = j;
             }
         }
 
         static float StepAt(in StairRun run, float t, bool below)
         {
-            int n = run.Tops.Length;
-            int i = below ? (int)Math.Ceiling(t / run.Going - 1e-4f) - 1 : (int)Math.Floor(t / run.Going + 1e-4f);
-            return run.Tops[Math.Max(0, Math.Min(n - 1, i))];
+            int i = StepIndex(run, below ? t - 1e-4f : t + 1e-4f);
+            return run.Tops[i];
         }
 
         float SpanTop(in StairRun run, float half, float ox, float oz, bool cut, float t) =>
@@ -216,8 +306,8 @@ namespace Stabby.World
                         for (float t = ta + step; t < ta + piece; t += step)
                             worst = Math.Max(worst, SpanTop(run, half, ox, oz, true, t) - Lerp(knot[p], knot[p + 1], (t - ta) / piece));
                     else
-                        for (int i = (int)Math.Floor(ta / g) + 1; i * g < ta + piece; i++)
-                            worst = Math.Max(worst, Lerp(knot[p], knot[p + 1], (i * g - ta) / piece) - run.Tops[i - 1]);
+                        for (int i = StepIndex(run, ta) + 1; i < run.Tops.Length && run.Starts[i] < ta + piece; i++)
+                            worst = Math.Max(worst, Lerp(knot[p], knot[p + 1], (run.Starts[i] - ta) / piece) - run.Tops[i - 1]);
                     float shift = cut ? worst : -worst;
                     knot[p] += shift;
                     knot[p + 1] += shift;

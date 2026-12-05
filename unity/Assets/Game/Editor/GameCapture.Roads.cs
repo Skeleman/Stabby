@@ -153,6 +153,21 @@ namespace Stabby.Game.Editor
 
         const float StairEyeBackM = 9f, StairEyeUp = 2.2f, StairWallEyeM = 8f;
 
+        static System.Collections.IEnumerator StairSideShot(Camera cam, string dir, Ground ground, RoadSegment seg, string name)
+        {
+            var mid = new Vector3((seg.X0 + seg.X1) * 0.5f, 0, (seg.Z0 + seg.Z1) * 0.5f);
+            mid.y = ground.HeightAt(mid.x, mid.z);
+            var side = new Vector3(seg.Z1 - seg.Z0, 0, seg.X0 - seg.X1).normalized;
+            float len = new Vector2(seg.X1 - seg.X0, seg.Z1 - seg.Z0).magnitude, back = Mathf.Max(StairEyeBackM, len * 0.9f);
+            if (ground.HeightAt(mid.x - side.x * back, mid.z - side.z * back) < ground.HeightAt(mid.x + side.x * back, mid.z + side.z * back)) side = -side;
+            var eye = mid + side * back;
+            eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), mid.y) + StairEyeUp;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(mid + Vector3.up * 0.3f - eye));
+            for (var w = Settle(120); w.MoveNext();) yield return null;
+            GameStatus.Lines["~" + name] = $"{name}: {len:F1} m at {mid.x:F0},{mid.z:F0}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}";
+            Shot(cam, dir, name);
+        }
+
         static System.Collections.IEnumerator StairsTour(Camera cam, string dir)
         {
             GameStatus.HoldCamera = true;
@@ -198,6 +213,9 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~stairs"] = $"stairs: {stairs.Length} segments, {m:F0} m, GV {WorldConfig.GeneratorVersion}; shot climbs {high.y - low.y:F1} m over {new Vector2(high.x - low.x, high.z - low.z).magnitude:F1} m at {low.x:F0},{low.z:F0}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}";
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, "trails-stairs");
+                for (var w = StairSideShot(cam, dir, ground, pick, "stairs-cliff-side"); w.MoveNext();) yield return null;
+                var trail = stairs.OrderByDescending(s => (s.X1 - s.X0) * (s.X1 - s.X0) + (s.Z1 - s.Z0) * (s.Z1 - s.Z0)).First();
+                for (var w = StairSideShot(cam, dir, ground, trail, "stairs-trail-side"); w.MoveNext();) yield return null;
             }
             var segs = job.Result;
             var lanes = System.Threading.Tasks.Task.Run(() => Enumerable.Range(0, segs.Length).Where(k => segs[k].Kind != RoadSegment.Stairs && segs[k].Steps != 0)

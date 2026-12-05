@@ -19,7 +19,7 @@ public class StairTests(ITestOutputHelper output)
     public void SteppedSegmentsGetTreadsThatSitOnTheGround(ulong seed)
     {
         var (w, detail, _, field) = TestWorlds.Get(seed);
-        int d = field.StairDef(), runs = 0;
+        int d = field.StairDef(), runs = 0, landings = 0;
         Assert.True(d >= 0);
         var cache = new Dictionary<(int, int), ObjectInstance[]>();
         foreach (var s in field.Roads())
@@ -28,19 +28,31 @@ public class StairTests(ITestOutputHelper output)
             var run = field.StairOf(s);
             if (run.Tops == null) continue;
             runs++;
-            Assert.Equal(run.Length, run.Going * run.Tops.Length, 2);
+            Assert.Equal(run.Length, run.Starts[run.Tops.Length], 3);
+            float px = -run.Uz, pz = run.Ux;
             for (int i = 0; i < run.Tops.Length; i++)
             {
                 if (i > 0) Assert.True(run.Tops[i] >= run.Tops[i - 1]);
-                float x = run.Ax + run.Ux * (i + 0.5f) * run.Going, z = run.Az + run.Uz * (i + 0.5f) * run.Going;
+                float g = run.Starts[i + 1] - run.Starts[i];
+                Assert.True(g > 0 && g <= Structures.StairDepth[Structures.StairDepths - 1] * run.Sizes[i]);
+                Assert.True(Math.Abs(run.Offsets[i]) <= 0.5f * (run.Width - run.Sizes[i]) + 1e-4f);
+                float x = run.Ax + run.Ux * (run.Starts[i] + 0.5f * g), z = run.Az + run.Uz * (run.Starts[i] + 0.5f * g);
                 Assert.True(run.Tops[i] >= ObjectField.GroundAt(detail, w.Config.CellMeters, x, z) - 1e-3f);
-                float tx = run.Ax + run.Ux * i * run.Going, tz = run.Az + run.Uz * i * run.Going;
+                float tx = run.Ax + run.Ux * run.Starts[i] + px * run.Offsets[i], tz = run.Az + run.Uz * run.Starts[i] + pz * run.Offsets[i];
                 var key = ((int)(tx / field.ChunkMeters), (int)(tz / field.ChunkMeters));
                 if (!cache.TryGetValue(key, out var objs)) cache[key] = objs = field.ChunkOf(key.Item1, key.Item2, d);
-                Assert.Contains(objs, o => Math.Abs(o.X - tx) < 1e-3f && Math.Abs(o.Z - tz) < 1e-3f && o.Y == run.Tops[i]);
+                var stack = objs.Where(o => Math.Abs(o.X - tx) < 1e-3f && Math.Abs(o.Z - tz) < 1e-3f && o.Y <= run.Tops[i]).ToArray();
+                Assert.Contains(stack, o => o.Y == run.Tops[i]);
+                int courses = ObjectField.StairCourses(run, i, field.StairFloor(run, i));
+                if (courses < ObjectField.StairStackMax)
+                {
+                    float bottom = stack.Min(o => o.Y) - Structures.StairBury * run.Sizes[i];
+                    Assert.True(bottom <= field.StairFloor(run, i) + ObjectField.StairEdgeM + 1e-3f, $"seed {seed}: tread {i} support bottom {bottom:F2} above floor {field.StairFloor(run, i):F2}");
+                }
+                if (run.Starts[i + 1] - run.Starts[i] > 1.4f * run.Going) landings++;
             }
         }
-        output.WriteLine($"seed {seed}: {runs} stepped runs");
+        output.WriteLine($"seed {seed}: {runs} stepped runs, {landings} landings");
         Assert.True(runs > 0);
     }
 
@@ -60,7 +72,7 @@ public class StairTests(ITestOutputHelper output)
             var run = field.StairOf(s);
             if (run.Tops == null) continue;
             var walls = field.StairWallsOf(k);
-            float g = run.Going, px = -run.Uz, pz = run.Ux, probe = s.HalfWidth + ObjectField.PadWallProbeM;
+            float px = -run.Uz, pz = run.Ux, probe = s.HalfWidth + ObjectField.PadWallProbeM;
             float mx = run.Ax + run.Ux * 0.5f * run.Length, mz = run.Az + run.Uz * 0.5f * run.Length, reach = 0.5f * run.Length + 6f;
             var near = segs.Where((o, j) => j != k && Dist(mx, mz, o) < reach + o.HalfWidth).ToArray();
             foreach (var o in walls)
@@ -84,14 +96,14 @@ public class StairTests(ITestOutputHelper output)
                 }).ToArray();
                 for (int i = 0; i < run.Tops.Length; i++)
                 {
-                    float t = (i + 0.5f) * g, x = run.Ax + run.Ux * t + ox * probe, z = run.Az + run.Uz * t + oz * probe;
+                    float t0 = run.Starts[i], g = run.Starts[i + 1] - t0, t = t0 + 0.5f * g, x = run.Ax + run.Ux * t + ox * probe, z = run.Az + run.Uz * t + oz * probe;
                     float bank = ObjectField.GroundAt(detail, cm, x, z);
                     if (Math.Abs(bank - run.Tops[i]) <= FeatureEdit.PadSteepM + margin) continue;
                     if (near.Any(o => Dist(x, z, o) < o.HalfWidth + 1f)) continue;
                     checkedTreads++;
                     foreach (float f in new[] { 0.1f, 0.5f, 0.9f })
                     {
-                        float at = (i + f) * g;
+                        float at = t0 + f * g;
                         Assert.True(spans.Any(p => p.Item1 - tol <= at && at <= p.Item2 + tol), $"seed {seed} seg {k} side {side}: no wall at tread {i} ({at:F2} m), depth {bank - run.Tops[i]:F2}");
                     }
                 }
