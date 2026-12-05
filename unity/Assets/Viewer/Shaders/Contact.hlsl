@@ -82,8 +82,8 @@ float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice)
     float n = OrgNoise2(xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(xz * 6.3 - 11.2).x;
     float g = saturate(kg.y * (0.8 + 0.5 * n));
     albedo = lerp(albedo, LushTint(albedo), 0.8 * g * g * (3 - 2 * g));
-    float k = saturate(kg.x * (1.05 + 0.8 * n));
-    return lerp(albedo, ContactTint(albedo, ice), 0.75 * k * k * (3 - 2 * k));
+    float k = saturate(kg.x * (1.05 + 0.5 * n));
+    return lerp(albedo, ContactTint(albedo, ice), 0.85 * k * k);
 }
 
 float3 ContactGround(float3 albedo, float2 xz, float h, float ny)

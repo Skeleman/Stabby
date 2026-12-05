@@ -344,13 +344,12 @@ namespace Stabby.Game.Editor
                         if (gone.Contains(o.Id)) continue;
                         columnList.Clear();
                         field.ContactsOf(o, columnList);
-                        bool built = field.Library.Objects[o.Def].Kind == ObjectLibrary.Structure;
                         float foot = ObjectField.StampFoot(field.Library, o);
                         foreach (var c in columnList)
                         {
                             int sides = ObjectField.StampSides(field.Library, o, c);
-                            if ((sides & ObjectField.StampFloor) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, Math.Max(c.R, foot), built, ObjectField.StampChannel(field.Library, o, c)); count++; }
-                            if ((sides & ObjectField.StampCeiling) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, c.R, false, 3); count++; }
+                            if ((sides & ObjectField.StampFloor) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, Math.Max(c.R, foot), ObjectField.StampChannel(field.Library, o, c)); count++; }
+                            if ((sides & ObjectField.StampCeiling) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, c.R, 3); count++; }
                         }
                         lushList.Clear();
                         field.LushOf(o, lushList);
@@ -360,10 +359,10 @@ namespace Stabby.Game.Editor
             return count;
         }
 
-        static void Stamp(byte[] data, float x0, float z0, float texelM, float x, float z, float r, bool built, int channel)
+        static void Stamp(byte[] data, float x0, float z0, float texelM, float x, float z, float r, int channel)
         {
-            float pad = built ? Mathf.Clamp(0.25f + 0.35f * r, 0.25f, 0.9f) : Mathf.Clamp(0.12f + 0.12f * r, 0.12f, 0.35f);
-            float outer = r + pad, soft = pad + (built ? 0.3f : 0.25f) * r;
+            float soft = (float)Math.Max(Math.Min(Math.Max((double)0.16f + 0.25 * r, (double)0.16f), (double)0.6f), (double)texelM);
+            float outer = (float)((double)r + 0.5 * texelM + soft);
             int ia = Math.Max(0, (int)((x - outer - x0) / texelM)), ib = Math.Min(Res - 1, (int)((x + outer - x0) / texelM) + 1);
             int ja = Math.Max(0, (int)((z - outer - z0) / texelM)), jb = Math.Min(Res - 1, (int)((z + outer - z0) / texelM) + 1);
             for (int j = ja; j <= jb; j++)
@@ -375,7 +374,7 @@ namespace Stabby.Game.Editor
                     float dx = x0 + (i + 0.5f) * texelM - x;
                     float t = (outer - Mathf.Sqrt(dx * dx + dz * dz)) / soft;
                     if (t <= 0) continue;
-                    t = t >= 1 ? 1 : t * t * (3 - 2 * t);
+                    if (t > 1) t = 1;
                     byte v = (byte)(t * 255f);
                     int k = 4 * (row + i) + channel;
                     if (v > data[k]) data[k] = v;

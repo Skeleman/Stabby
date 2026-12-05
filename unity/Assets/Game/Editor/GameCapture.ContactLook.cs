@@ -1,0 +1,93 @@
+using System.Collections.Generic;
+using System.Linq;
+using Stabby.World;
+using UnityEngine;
+
+namespace Stabby.Game.Editor
+{
+    public static partial class GameCapture
+    {
+        static System.Collections.IEnumerator ContactLookTour(Camera cam, string dir)
+        {
+            GameStatus.HoldCamera = true;
+            cam.fieldOfView = 60f;
+            PrecipSystem.PinnedPrecip = 0f;
+            PrecipSystem.PinnedCover = 0.2f;
+            ObjectField field = null;
+            Ground ground = default;
+            ContactFieldSystem contact = null;
+            foreach (var w in Unity.Entities.World.All)
+            {
+                var f = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
+                var q = f == null ? default : w.EntityManager.CreateEntityQuery(typeof(Ground));
+                if (f == null || q.CalculateEntityCount() != 1) continue;
+                field = f;
+                ground = q.GetSingleton<Ground>();
+                contact = w.GetExistingSystemManaged<ContactFieldSystem>();
+                break;
+            }
+            if (field == null) { GameStatus.Lines["~contactlook"] = GameStatus.Failure = "contactlook: no object field"; yield break; }
+            var find = System.Threading.Tasks.Task.Run(() => field.Discoveries());
+            while (!find.IsCompleted) yield return null;
+            if (find.IsFaulted) { GameStatus.Lines["~contactlook"] = GameStatus.Failure = "contactlook: " + find.Exception; yield break; }
+            var vents = find.Result.Where(o => field.IsVent(o) && field.VentKind(o) == ObjectField.Geyser).OrderBy(o => new Vector2(o.X - home.x, o.Z - home.z).sqrMagnitude).ToArray();
+            if (vents.Length == 0) { GameStatus.Lines["~contactlook"] = GameStatus.Failure = "contactlook: no geyser in this world"; yield break; }
+            for (var w = ShowHour(10f, 0.5f); w.MoveNext();) yield return null;
+            var sky = DayNightSystem.Shown;
+            var sun = new Vector3(sky.SunX, 0, sky.SunZ);
+            if (sun.sqrMagnitude < 1e-6f) sun = Vector3.forward;
+            sun.Normalize();
+            var side = new Vector3(sun.z, 0, -sun.x);
+            int across = field.ChunksAcross;
+            ObjectInstance rock = default;
+            ObjectInstance vent = default;
+            float best = float.MaxValue;
+            foreach (var v in vents.Take(4))
+            {
+                int cx = (int)(v.X / field.ChunkMeters), cz = (int)(v.Z / field.ChunkMeters);
+                for (int z = Mathf.Max(0, cz - 1); z <= Mathf.Min(across - 1, cz + 1); z++)
+                    for (int x = Mathf.Max(0, cx - 1); x <= Mathf.Min(across - 1, cx + 1); x++)
+                        foreach (var o in field.Chunk(x, z))
+                        {
+                            var d = field.Library.Objects[o.Def];
+                            if (d.Parts[0].Shape != ObjectPart.Rock || o.Size > 0.8f || o.Size < 0.25f) continue;
+                            float dist = new Vector2(o.X - v.X, o.Z - v.Z).magnitude;
+                            if (dist < 3f || dist >= best) continue;
+                            best = dist; rock = o; vent = v;
+                        }
+                if (best < 14f) break;
+            }
+            if (best == float.MaxValue) { GameStatus.Lines["~contactlook"] = GameStatus.Failure = "contactlook: no small rock near a geyser"; yield break; }
+            var foot = new Vector3(rock.X, ground.HeightAt(rock.X, rock.Z), rock.Z);
+            for (int n = 0; n < 2; n++)
+            {
+                float reach = n == 0 ? 1.5f : 3.2f;
+                var eye = foot + (sun + side * 0.6f).normalized * reach;
+                eye.y = ground.HeightAt(eye.x, eye.z) + (n == 0 ? 0.55f : 1.3f);
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(foot + Vector3.up * 0.1f - eye));
+                for (var w = Settle(200); w.MoveNext();) yield return null;
+                for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || contact == null || !contact.Built); k++) yield return null;
+                for (var w = Settle(30); w.MoveNext();) yield return null;
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, n == 0 ? "contact-rock-close" : "contact-rock-near");
+                var win = contact.Window;
+                var data = contact.Data;
+                int ti = (int)((rock.X - win.X0) / win.TexelM), tj = (int)((rock.Z - win.Z0) / win.TexelM);
+                var row = new List<string>();
+                for (int i = ti - 4; i <= ti + 4; i++) row.Add(i < 0 || i >= ContactFieldSystem.Res || tj < 0 || tj >= ContactFieldSystem.Res ? "-" : data[4 * (tj * ContactFieldSystem.Res + i)].ToString());
+                var cols = new List<ObjectColumn>();
+                field.ContactsOf(rock, cols);
+                GameStatus.Lines["~contactlook " + n] = string.Format(System.Globalization.CultureInfo.InvariantCulture, "contactlook {0}: {1} size {2:F2} at {3:F2},{4:F2}, {5:F1} m from geyser {6:F0},{7:F0}, column r {8}, eye {9:F2},{10:F2},{11:F2}, texel {12:F3} m, stamp bytes along x through the rock [{13}]", n, field.Library.Objects[rock.Def].Id, rock.Size, rock.X, rock.Z, best, vent.X, vent.Z, string.Join("/", cols.Select(c => c.R.ToString("F3", System.Globalization.CultureInfo.InvariantCulture))), eye.x, eye.y, eye.z, win.TexelM, string.Join(" ", row));
+            }
+            for (int n = 0; n < 2; n++)
+            {
+                if (!AimCamp(cam, n)) { GameStatus.Lines["~contactlook camp"] = "contactlook: no campsite"; break; }
+                for (var w = Settle(200); w.MoveNext();) yield return null;
+                for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || !contact.Built); k++) yield return null;
+                for (var w = Settle(30); w.MoveNext();) yield return null;
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, n == 0 ? "contact-camp-close" : "contact-camp-mid");
+            }
+        }
+    }
+}
