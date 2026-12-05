@@ -836,6 +836,12 @@ namespace Stabby.Content
                     def.Placement.BiomeDensity.Add(new BiomeDensity { Biome = b.String("biome", ""), Scale = b.Float("scale", 1f) });
                     b.End();
                 }
+                var sf = pl.Object("siteFit");
+                if (sf != null)
+                {
+                    def.Placement.SiteFit = new SiteFit { ProbeM = sf.Float("probeM", 0), ReliefM = sf.Float("reliefM", 0), FloatM = sf.Float("floatM", 0), BuryM = sf.Float("buryM", 0) };
+                    sf.End();
+                }
                 pl.End();
             }
             return def;

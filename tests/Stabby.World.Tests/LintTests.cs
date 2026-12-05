@@ -33,6 +33,14 @@ public class LintTests
         Assert.Empty(Metres("if (math.distance(a, b) < 80f) return;", new Dictionary<string, string> { ["Grass.Draw"] = "reason" }));
 
     [Fact]
+    public void FlagsSiteFitConstantsOutsideContent()
+    {
+        const string src = "class F { public const float BonesReliefM = 1f, BonesRiverM = 40f; const float HullBuryM = 0.1f, LegFloatM = 0.2f; float WetFloatM = 1f; }";
+        Assert.Equal(3, Linter.SiteFitProblems("src/Stabby.World/F.cs", src, new Dictionary<string, string>()).Count);
+        Assert.Equal(2, Linter.SiteFitProblems("src/Stabby.World/F.cs", src, new Dictionary<string, string> { ["BonesReliefM"] = "reason" }).Count);
+    }
+
+    [Fact]
     public void OnlyDetailCodeIsChecked()
     {
         Assert.True(Linter.IsDetailCode(GameFile));

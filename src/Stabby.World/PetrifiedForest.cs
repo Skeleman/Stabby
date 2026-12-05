@@ -62,21 +62,22 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float PetrifiedProbeM = 24f, PetrifiedFlatM = 10f, PetrifiedReliefM = 1.2f, PetrifiedRimMaxM = 4f, PetrifiedRainMm = 1000f, PetrifiedWoods = 0.15f, PetrifiedRiverM = 60f, PetrifiedSeatM = 0.6f, PetrifiedSeekM = 40f, PetrifiedFloatM = 0.12f, PetrifiedBuryM = 0.15f, PetrifiedChipM = 0.4f;
+        public const float PetrifiedRimM = 24f, PetrifiedRimMaxM = 4f, PetrifiedRainMm = 1000f, PetrifiedWoods = 0.15f, PetrifiedRiverM = 60f, PetrifiedSeatM = 0.6f, PetrifiedSeekM = 40f, PetrifiedChipM = 0.4f;
         public const int PetrifiedSeekSteps = 2;
 
         public float PetrifiedFit(float x, float z)
         {
-            if (x < PetrifiedProbeM || z < PetrifiedProbeM || x >= worldM - PetrifiedProbeM || z >= worldM - PetrifiedProbeM) return float.MinValue;
+            if (x < PetrifiedRimM || z < PetrifiedRimM || x >= worldM - PetrifiedRimM || z >= worldM - PetrifiedRimM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
             if (w.Sea[i] || w.Water.LakeId[i] >= 0) return float.MinValue;
             if (!(Woods(x, z) <= PetrifiedWoods) || RiverGap(x, z) < PetrifiedRiverM) return float.MinValue;
+            var fit = siteFits[PetrifiedForest];
             float y = GroundAt(detail, cm, x, z), rim = 0;
+            if (Relief(x, z, y, fit.ProbeM) > fit.ReliefM) return float.MinValue;
             for (int k = 0; k < 8; k++)
             {
                 FanDir(k, 0.70710678f, out float ux, out float uz);
-                if (Math.Abs(GroundAt(detail, cm, x + ux * PetrifiedFlatM, z + uz * PetrifiedFlatM) - y) > PetrifiedReliefM) return float.MinValue;
-                float dy = GroundAt(detail, cm, x + ux * PetrifiedProbeM, z + uz * PetrifiedProbeM) - y;
+                float dy = GroundAt(detail, cm, x + ux * PetrifiedRimM, z + uz * PetrifiedRimM) - y;
                 if (dy > PetrifiedRimMaxM) return float.MinValue;
                 rim += 0.125f * dy;
             }
@@ -114,7 +115,7 @@ namespace Stabby.World
                     float px = o.X + rx, pz = o.Z + rz;
                     int i = Cell(pz) * n + Cell(px);
                     if (w.Sea[i] || w.Water.LakeId[i] >= 0) return "has a log in water";
-                    if (PieceOffGround(p, o, foot, px, pz, PetrifiedFloatM, PetrifiedBuryM)) return "has a log floating or buried";
+                    if (PieceOffGround(p, o, foot, px, pz, def.Placement.SiteFit)) return "has a log floating or buried";
                 }
             }
             foreach (var t in TownPlans())

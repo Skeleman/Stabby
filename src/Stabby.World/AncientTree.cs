@@ -157,19 +157,18 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float AncientWoods = 0.5f, AncientReliefM = 5f, AncientFloatM = 0.45f, AncientBuryM = 1.2f;
+        public const float AncientWoods = 0.5f;
 
         public string AncientFault(ObjectInstance o)
         {
             float u = o.Size * Structures.AncientU;
-            float centre = GroundAt(detail, cm, o.X, o.Z) - o.Y;
-            if (centre > AncientBuryM * u) return $"trunk is buried {centre:F2} m";
+            var fit = lib.Objects[o.Def].Placement.SiteFit;
+            if (PointOffGround(o.X, o.Z, o.Y, float.NegativeInfinity, fit.BuryM * u, out float centre)) return $"trunk is buried {centre:F2} m";
             for (int k = 0; k < 12; k++)
             {
                 float a = 6.2832f * k / 12;
                 Rotate(o, Structures.AncientFootM * u * Structures.TurnCos(a), 0, Structures.AncientFootM * u * Structures.TurnSin(a), out float wx, out _, out float wz);
-                float gap = o.Y - GroundAt(detail, cm, o.X + wx, o.Z + wz);
-                if (gap > AncientFloatM) return $"roots float {gap:F2} m";
+                if (PointOffGround(o.X + wx, o.Z + wz, o.Y, -fit.FloatM, float.PositiveInfinity, out float g)) return $"roots float {-g:F2} m";
             }
             int cx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), cz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f));
             if (w.Sea[cz * n + cx] || w.Water.LakeId[cz * n + cx] >= 0) return "stands in water";

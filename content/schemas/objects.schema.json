@@ -364,6 +364,17 @@
               "liquid": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "spacingM": { "type": "number", "minimum": 200, "maximum": 5000 },
               "chance": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "siteFit": {
+                "type": "object",
+                "required": ["probeM", "reliefM"],
+                "additionalProperties": false,
+                "properties": {
+                  "probeM": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+                  "reliefM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
+                  "floatM": { "type": "number", "minimum": 0, "maximum": 2 },
+                  "buryM": { "type": "number", "minimum": 0, "maximum": 2 }
+                }
+              },
               "biomeDensity": {
                 "type": "array",
                 "items": {

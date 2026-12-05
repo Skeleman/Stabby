@@ -967,12 +967,13 @@ namespace Stabby.World
         public float Fitness(int kind, float x, float z)
         {
             if (kind == Overlook) return OverlookFit(x, z, out _, out _);
-            if (kind == FallenTree)
+            if (kind == FallenTree || kind == AncientTree)
             {
-                float wd = Woods(x, z);
-                if (!(wd >= TreeWoods)) return float.MinValue;
+                if (!(Woods(x, z) >= (kind == FallenTree ? TreeWoods : AncientWoods))) return float.MinValue;
+                var fit = siteFits[kind];
+                float rel = Relief(x, z, GroundAt(detail, cm, x, z), fit.ProbeM);
+                return rel <= fit.ReliefM ? Woods(x, z) - 0.1f * rel : float.MinValue;
             }
-            if (kind == AncientTree && !(Woods(x, z) >= AncientWoods)) return float.MinValue;
             if (kind == Bones) return BonesFit(x, z);
             if (kind == SaltTower) return SaltFit(x, z);
             if (kind == FumaroleField) return FumaroleFit(x, z);
@@ -997,8 +998,6 @@ namespace Stabby.World
                 if (kind == WolfDen && relief > DenReliefM) return float.MinValue;
             }
             rise *= 0.125f;
-            if (kind == FallenTree) return relief <= TreeReliefM ? Woods(x, z) - 0.1f * relief : float.MinValue;
-            if (kind == AncientTree) return relief <= AncientReliefM ? Woods(x, z) - 0.1f * relief : float.MinValue;
             if (kind == Camp)
             {
                 if (relief > CampReliefM) return float.MinValue;
