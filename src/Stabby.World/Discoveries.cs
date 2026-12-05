@@ -107,10 +107,10 @@ namespace Stabby.World
             var kindOf = new List<int>();
             for (int c = 0; c < drawn.Length; c++)
                 if (drawn[c] != null) { all.Add(drawn[c]); kindOf.Add(owner[c]); }
-            Parallel.For(0, all.Count * DiscoveryTries, q =>
+            Parallel.For(0, all.Count, c =>
             {
-                int i = kindOf[q / DiscoveryTries];
-                EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref all[q / DiscoveryTries][q % DiscoveryTries]);
+                int i = kindOf[c];
+                for (int t = 0; t < DiscoveryTries; t++) EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref all[c][t]);
             });
             int next = 0;
             for (int i = 0; i < k; i++)
@@ -308,12 +308,12 @@ namespace Stabby.World
                 if ((site.Mask & bit) == 0 || cx * cx + cz * cz > VentFieldRadiusM * VentFieldRadiusM || !ApartFromKin(d, px, pz, VentGapM, list)) continue;
                 tries[count++] = new DiscoveryTry { X = px, Z = pz, Size = size, Qa = qa, Qb = qb, Variant = variant };
             }
-            Parallel.For(0, count, q =>
+            for (int q = 0; q < count; q++)
             {
                 ref var r = ref tries[q];
                 FaceDownhill(r.X, r.Z, ref r.Qa, ref r.Qb);
                 r.Fit = Fitness(pl.Discovery, r.X, r.Z);
-            });
+            }
             var order = new List<int>(count);
             bool nan = false;
             for (int q = 0; q < count; q++)
@@ -323,11 +323,11 @@ namespace Stabby.World
             }
             if (nan)
             {
-                Parallel.For(0, count, q =>
+                for (int q = 0; q < count; q++)
                 {
                     ref var r = ref tries[q];
                     r.Pass = ApartFromOthers(d, r.X, r.Z, list) && SiteFits(d, r.Variant, r.X, r.Z, r.Size, r.Qa, r.Qb, out r.O);
-                });
+                }
                 for (int q = 0; q < count; q++)
                 {
                     if (tries[q].Fit <= best || !tries[q].Pass) continue;
@@ -337,20 +337,12 @@ namespace Stabby.World
                 return any;
             }
             order.Sort((a, b) => tries[a].Fit != tries[b].Fit ? tries[b].Fit.CompareTo(tries[a].Fit) : a.CompareTo(b));
-            for (int start = 0; start < order.Count && !any; start += FitBatch)
+            foreach (int q in order)
             {
-                int end = Math.Min(order.Count, start + FitBatch);
-                Parallel.For(start, end, k =>
-                {
-                    ref var r = ref tries[order[k]];
-                    r.Pass = ApartFromOthers(d, r.X, r.Z, list) && SiteFits(d, r.Variant, r.X, r.Z, r.Size, r.Qa, r.Qb, out r.O);
-                });
-                for (int k = start; k < end; k++)
-                {
-                    if (!tries[order[k]].Pass) continue;
-                    pick = tries[order[k]].O; any = true;
-                    break;
-                }
+                ref var r = ref tries[q];
+                if (!ApartFromOthers(d, r.X, r.Z, list) || !SiteFits(d, r.Variant, r.X, r.Z, r.Size, r.Qa, r.Qb, out r.O)) continue;
+                pick = r.O; any = true;
+                break;
             }
             if (any) list.Add(pick);
             return any;

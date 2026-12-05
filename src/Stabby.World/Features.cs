@@ -791,6 +791,20 @@ namespace Stabby.World
 
         public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
         {
+            bool memo = detail.Memoize;
+            detail.Memoize = true;
+            try
+            {
+                return Placed(w, detail, out caves, out discoveries, out roads, out field);
+            }
+            finally
+            {
+                detail.Memoize = memo;
+            }
+        }
+
+        static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        {
             roads = Array.Empty<RoadSegment>();
             field = null;
             var graphs = new List<CaveGraph>();
