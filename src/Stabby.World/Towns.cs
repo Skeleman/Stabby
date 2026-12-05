@@ -10,6 +10,7 @@ namespace Stabby.World
         public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
+        public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
 
         public bool Settled(float x, float z, float r)
@@ -109,6 +110,7 @@ namespace Stabby.World
                         var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
                         if (plan == null) continue;
                         plan.Plots = HousePlots(plan);
+                        TownDistricts(plan);
                         plans.Add(plan);
                         foreach (var o in plan.Members)
                         {
@@ -308,6 +310,7 @@ namespace Stabby.World
                 if (best == null) continue;
                 used[ti]++;
                 StyleTown(best);
+                SiteRoles(best);
                 return best;
             }
             return null;
@@ -612,6 +615,96 @@ namespace Stabby.World
                 else if (shape == ObjectPart.Inn && lib.Objects[o.Def].Variants == Structures.InnVariants) o.Variant = Structures.InnVariant(style, o.Variant);
                 else continue;
                 p.Members[i] = o;
+            }
+        }
+
+        public static float MarketReachM(TownDef t) => t.PlazaM + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
+
+        int DistrictAt(TownPlan p, float x, float z, int place)
+        {
+            var t = lib.Towns[p.Town];
+            if (t.Districts.Count == 0) return -1;
+            float dx = x - p.X, dz = z - p.Z, d = (float)Math.Sqrt(dx * dx + dz * dz);
+            int want = d <= MarketReachM(t) ? TownDistrict.Market : d > TownRadius(t) ? TownDistrict.Farm : TownDistrict.Residential;
+            int fit = -1;
+            for (int k = 0; k < t.Districts.Count; k++)
+            {
+                var district = t.Districts[k];
+                bool fits = place < 0 ? district.Role == want : district.Fits(place);
+                if (!fits) continue;
+                if (district.Role == want) return k;
+                if (fit < 0) fit = k;
+            }
+            return fit >= 0 ? fit : place < 0 ? -1 : DistrictAt(p, x, z, -1);
+        }
+
+        void TownDistricts(TownPlan p)
+        {
+            var t = lib.Towns[p.Town];
+            p.MemberDistricts = new int[p.Members.Count];
+            for (int i = 0; i < p.Members.Count; i++)
+            {
+                var m = p.Members[i];
+                int place = -1;
+                foreach (var s in t.Sites)
+                    if (lib.Objects[m.Def].Id == s.ObjectId) { place = s.Place; break; }
+                if (place < 0 && townFence[p.Town] == m.Def) { p.MemberDistricts[i] = t.Districts.FindIndex(d => d.Role == TownDistrict.Farm); continue; }
+                if (place < 0 && townWall[p.Town] == m.Def) { p.MemberDistricts[i] = -1; continue; }
+                p.MemberDistricts[i] = DistrictAt(p, m.X, m.Z, place < 0 ? TownSite.Lane : place);
+            }
+            p.PlotDistricts = new int[p.Plots.Length];
+            for (int i = 0; i < p.Plots.Length; i++)
+                p.PlotDistricts[i] = DistrictAt(p, 0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz), TownSite.Lane);
+        }
+
+        static readonly int[] SiteRoleOrder = { Structures.Shrine, Structures.Market, Structures.Townhouse, Structures.Smithy, Structures.Workshop, Structures.Granary };
+
+        void SiteRoles(TownPlan p)
+        {
+            var t = lib.Towns[p.Town];
+            var sites = new List<int>();
+            var roles = new List<int>();
+            for (int i = 0; i < p.Members.Count; i++)
+                if (lib.Objects[p.Members[i].Def].Parts[0].Shape == ObjectPart.TownBuilding) { sites.Add(i); roles.Add(p.Members[i].Variant / Structures.Styles); }
+            if (sites.Count < 2) return;
+            var ground = new float[sites.Count];
+            var reach = new float[sites.Count];
+            var wet = new bool[sites.Count];
+            float lo = float.MaxValue, hi = float.MinValue, far = 1e-3f;
+            for (int k = 0; k < sites.Count; k++)
+            {
+                var m = p.Members[sites[k]];
+                ground[k] = GroundAt(detail, cm, m.X, m.Z);
+                reach[k] = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z));
+                wet[k] = TownWater(m.X, m.Z, t.WaterM) < t.WaterM;
+                lo = Math.Min(lo, ground[k]); hi = Math.Max(hi, ground[k]); far = Math.Max(far, reach[k]);
+            }
+            float relief = Math.Max(hi - lo, 1e-3f);
+            var taken = new bool[sites.Count];
+            var given = new int[sites.Count];
+            foreach (int role in SiteRoleOrder)
+            {
+                if (!roles.Contains(role)) continue;
+                int best = -1;
+                float top = float.MinValue;
+                for (int k = 0; k < sites.Count; k++)
+                {
+                    if (taken[k]) continue;
+                    float h = (ground[k] - lo) / relief, r = reach[k] / far;
+                    float score = role == Structures.Shrine ? h
+                        : role == Structures.Market || role == Structures.Townhouse ? -r
+                        : role == Structures.Granary ? r
+                        : r - h + (wet[k] ? 1 : 0);
+                    if (score > top) { top = score; best = k; }
+                }
+                taken[best] = true;
+                given[best] = role;
+            }
+            for (int k = 0; k < sites.Count; k++)
+            {
+                var m = p.Members[sites[k]];
+                m.Variant = Structures.TownBuildingVariant(given[k], m.Variant % Structures.Styles);
+                p.Members[sites[k]] = m;
             }
         }
 
