@@ -24,6 +24,12 @@ static float tmRough;
 static float tmCurv;
 static float tmRoof;
 static float4 tmShore;
+static float tmSteep;
+
+float TmCliff(float2 q)
+{
+    return smoothstep(1.3, 1.7, tmSteep + 0.16 * OrgNoise2(q * (1.0 / 53) + 17.3).x + 0.07 * OrgNoise2(q * (1.0 / 13) + 61.1).x);
+}
 
 struct TmOut { float3 albedo; float3 grad; };
 
@@ -250,7 +256,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float hard = lerp(0.82, st.a, sed);
     float sf = smoothstep(-0.35, 0.45, OrgNoise2(float2(dot(wp.xz + orgO.xz, float2(0.8, 0.6)) * (1.0 / 240), level * (1.0 / 38)) + 71.3).x);
     float2 cq = wp.xz + orgO.xz;
-    float cg = smoothstep(0.7, 0.56, n.y + 0.05 * OrgNoise2(cq * (1.0 / 37) + 93.7).x + 0.03 * OrgNoise2(cq * (1.0 / 9) + 41.9).x);
+    float cf = TmCliff(cq);
+    float cg = cf * smoothstep(0.7, 0.56, n.y + 0.05 * OrgNoise2(cq * (1.0 / 37) + 93.7).x + 0.03 * OrgNoise2(cq * (1.0 / 9) + 41.9).x);
     float bk = layered * lerp(0.08, 1, sed) * lerp(0.3, 1, sf) * cg;
     float3 g;
     float bed, bedF;
@@ -259,7 +266,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float2 ja = float2(dot(n.xz, tmJ1), dot(n.xz, tmJ2));
     float2 jc = abs(n.y * ja) / (max(nl, 1e-3) * sqrt(max(1 - ja * ja, 1e-4)));
     float2 jw = lerp(1, smoothstep(0.85, 0.6, jc), smoothstep(0.1, 0.3, nl)) * smoothstep(0.35, 0.7, nl);
-    float wall = layered * smoothstep(0.64, 0.5, n.y) * (1 - _StabbyWallStrataOff);
+    float wall = layered * cf * smoothstep(0.64, 0.5, n.y) * (1 - _StabbyWallStrataOff);
     bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
     float pk = _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
     if (pk > 0)
