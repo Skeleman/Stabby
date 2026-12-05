@@ -16,10 +16,12 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    Run `bash tools/scripts/check.sh [filter]` once before hand-back, and
    again only after merging main or a review change: build, filtered
    tests, sweeps, Unity compile, LF, comment count. Phases run in parallel
-   and the ones your diff cannot affect are skipped; two checks from different
-   trees run at once, the second only with 12 GB RAM free and never beside a --merge check (others wait on a lock, a
-   waiting --merge check first, and every run is logged with its wait
-   in stabby-checks.csv beside the git dir). WIP commits need no check. Optionally,
+   and the ones your diff cannot affect are skipped; up to three checks from
+   different trees run at once, each extra one only with 12 GB RAM free and never beside a --merge check (others wait
+   on a lock, a waiting --merge check first; the wait names each holder's tree, mode, pid and age every 5 min).
+   A holder whose job died, whose heartbeat stops for 3 min or whose processes use no CPU for 10 min loses
+   its slot. Every run is logged with its wait in stabby-checks.csv, and slot takes, frees and cuts in
+   stabby-slot.log, beside the git dir). WIP commits need no check. Optionally,
    before hand-back, `check.sh "" --full` on the merged-up branch records the tree,
    so merge.sh skips its rerun. It finds the user-profile .NET SDK itself (or set DOTNET_HOME).
    Run ad-hoc heavy commands (dotnet test beyond the tests you touch, CLI sweeps, batch Unity
