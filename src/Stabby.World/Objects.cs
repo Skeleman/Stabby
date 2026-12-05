@@ -329,6 +329,12 @@ namespace Stabby.World
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
         public TerrainDetail GroundDetail => detail;
 
+        public bool PieceOffGround(in StructurePiece p, ObjectInstance o, float foot, float x, float z, float floatM, float buryM)
+        {
+            float g = GroundAt(detail, cm, x, z) - foot;
+            return g < p.Y * o.Size - floatM || g > (p.Y + p.Sy) * o.Size - buryM;
+        }
+
         public int ChunksAcross => across;
         public ObjectLibrary Library => lib;
         public PartShapes Shapes => shapes;
