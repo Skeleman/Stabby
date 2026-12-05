@@ -356,18 +356,20 @@ namespace Stabby.World
                 float tk = th * tr.Range(1.0f, 1.15f) * (k == 0 ? 1.2f : 1), zk = zp - (yk - Plate) / s + 0.5f * tk;
                 float wk = rw - t * (yk - y0);
                 if (wk <= 0.02f) break;
+                float lift = m == Plank ? tk * tr.Range(0.35f, 0.7f) : 0;
                 if (t > 0)
                 {
-                    Box(l, key, f, 0, a, zk, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s, 0, t);
+                    Box(l, key, f, 0, a, zk + 0.5f * lift, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a), 0, t);
                     continue;
                 }
                 float x = -wk + (k & 1) * tr.Range(0, 0.5f * cmin);
-                if (x > -wk) Box(l, key, f, 0.5f * (x - wk), a, zk, tk, b - a, x + wk + 0.02f, m, GV, 0, 0, 0, 1, -1 / s);
+                if (x > -wk) Box(l, key, f, 0.5f * (x - wk), a, zk + 0.5f * lift, tk, b - a, x + wk + 0.02f, m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a));
                 while (x < wk)
                 {
                     float x1 = Math.Min(x + tr.Range(cmin, cmax), wk);
                     if (wk - x1 < 0.5f * cmin) x1 = wk;
-                    Box(l, key, f, 0.5f * (x + x1), a, zk, tk * tr.Range(0.95f, 1.05f), b - a, x1 - x + 0.01f, m, GV, 0, 0, 0, 1, -1 / s);
+                    float lj = lift > 0 ? lift * tr.Range(0.75f, 1.25f) : 0;
+                    Box(l, key, f, 0.5f * (x + x1), a, zk + 0.5f * lj, tk * tr.Range(0.95f, 1.05f), b - a, x1 - x + 0.01f, m, GV, 0, 0, 0, 1, -1 / s - lj / (b - a));
                     x = x1;
                 }
             }

@@ -641,6 +641,22 @@ Shader "Stabby/Object"
                     a = lerp(a, a * float3(0.95, 1.05, 0.9) + 0.03, 0.4 * saturate(n.y) * fm);
                     a *= 1 - 0.45 * smoothstep(0.88, 0.97, 1 - abs(str.x)) * fs;
                     grad = 0.054 * str.yzw * fs + 0.06 * fib.yzw * ff + 0.043 * mid.yzw * fm;
+                    float lw = mat == 2 ? smoothstep(0.15, 0.3, abs(g.y)) * smoothstep(0.98, 0.9, abs(g.y)) : 0;
+                    [branch] if (lw > 0)
+                    {
+                        float up = lw * smoothstep(0.15, 0.4, n.y), dg = dot(n, g);
+                        float3 ac = cross(g, n);
+                        ac *= rsqrt(max(dot(ac, ac), 1e-8));
+                        float su = dot(q, ac), sv = dot(q, g), sk = th.w * 977;
+                        float bu = su * OrgF(0) + sk + 0.18 * OrgNoise2(float2(sv * 1.7, su * 0.9) + sk).x;
+                        float bf = frac(bu), h = OrgHash(int3((int)floor(bu), (int)(th.w * 65536), 5));
+                        float jd = min(bf, 1 - bf), joint = smoothstep(0.06, 0.01, jd + 0.015 * mid.x) * fm * up;
+                        float course = smoothstep(0.45, 0.92, th.x + 0.1 * mid.x + 0.05 * fib.x * ff) * fm * up;
+                        float endg = smoothstep(-0.45, -0.75, dg) * lw;
+                        a *= lerp(1, 0.88 + 0.24 * h, up * fm) * (1 - 0.35 * endg);
+                        shade = max(shade, max(0.6 * course, max(0.6 * joint, 0.5 * endg)));
+                        grad += up * (ac * (sign(0.5 - bf) * 0.3 * smoothstep(0.08, 0.0, jd) + (h - 0.5) * 0.14) * fm - g * 0.25 * course);
+                    }
                 }
                 grad -= n * dot(grad, n);
                 n = normalize(n - grad);
