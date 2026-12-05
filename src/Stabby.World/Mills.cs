@@ -89,8 +89,22 @@ namespace Stabby.World
             Box(l, key, f, sc * (rt + 1.7f), 0, -2f, 0.9f, 0.6f, 0.7f, Thatch, GX, 0, 1, Cos16(1), Sin16(1));
 
             var h = f.Child(0, 0, hc);
+            Lodge(l, key, h, style, hx, hz, rr, sc, GinFootM);
+            var ir = h.Child(0, 0.25f, 0, 1, 0, 0, 0);
+            for (int k = 0; k < 3; k++)
+                Box(l, key, ir, -sc * (hx - 0.55f), 0, -hz + 0.6f + 0.55f * k, 0.5f, r.Range(0.5f, 0.7f), 0.45f, Cloth, GV, 0, 0);
+            Barrel(l, r.NextU64(), ir.Child(sc * (hx - 0.6f), 0, hz - 0.6f));
+            Restyle(l, start, style);
+
+            Col(l, f, 0, 0, 0.6f, -GinFootM, 3.4f);
+            Touch(l, f, 0, -GinFootM, 0, 1.2f);
+            LodgeCols(l, h, hx, hz, GinFootM);
+        }
+
+        static void Lodge(StructureLayout l, ulong key, in Frame h, int style, float hx, float hz, float rr, float sc, float foot)
+        {
             float y0 = Plate - 0.7f * rr, y1 = Plate + hz * rr, wh = Plate - 0.25f, door = 1.1f;
-            Box(l, key, h, 0, -GinFootM, 0, 2 * hx + 0.4f, GinFootM + 0.25f, 2 * hz + 0.4f, Stone, GX, 0, 2);
+            Box(l, key, h, 0, -foot, 0, 2 * hx + 0.4f, foot + 0.25f, 2 * hz + 0.4f, Stone, GX, 0, 2);
             for (int i = 0; i < 4; i++)
             {
                 float px = (i & 1) == 0 ? -hx : hx, pz = (i & 2) == 0 ? -hz : hz;
@@ -106,21 +120,17 @@ namespace Stabby.World
             Box(l, key, h, 0, 0.25f, -hz - 0.02f, door, 2.05f, 0.08f, Plank, GV, 0, 1);
             Box(l, key, h, 0, Plate - 0.2f, 0, 2 * hx + 0.3f, 0.2f, 0.2f, Timber, GX, 0, 1);
             StyleRoof(l, key, h, style, hx, hz, rr, y0, y1, 0.4f, 3, sc, true);
-            var ir = h.Child(0, 0.25f, 0, 1, 0, 0, 0);
-            for (int k = 0; k < 3; k++)
-                Box(l, key, ir, -sc * (hx - 0.55f), 0, -hz + 0.6f + 0.55f * k, 0.5f, r.Range(0.5f, 0.7f), 0.45f, Cloth, GV, 0, 0);
-            Barrel(l, r.NextU64(), ir.Child(sc * (hx - 0.6f), 0, hz - 0.6f));
-            Restyle(l, start, style);
+        }
 
-            Col(l, f, 0, 0, 0.6f, -GinFootM, 3.4f);
-            Touch(l, f, 0, -GinFootM, 0, 1.2f);
+        static void LodgeCols(StructureLayout l, in Frame h, float hx, float hz, float foot)
+        {
             for (float x = -hx; x <= hx + 0.01f; x += 0.4f)
-                for (int k = -1; k <= 1; k += 2) Col(l, h, x, k * hz, 0.2f, -GinFootM, Plate);
+                for (int k = -1; k <= 1; k += 2) Col(l, h, x, k * hz, 0.2f, -foot, Plate);
             for (float z = -hz; z <= hz + 0.01f; z += 0.4f)
-                for (int k = -1; k <= 1; k += 2) Col(l, h, k * hx, z, 0.2f, -GinFootM, Plate);
+                for (int k = -1; k <= 1; k += 2) Col(l, h, k * hx, z, 0.2f, -foot, Plate);
             for (float x = -hx + 0.4f; x < hx; x += 0.8f)
                 for (float z = -hz + 0.4f; z < hz; z += 0.8f)
-                    Col(l, h, x, z, 0.5f, -GinFootM, 0.25f);
+                    Col(l, h, x, z, 0.5f, -foot, 0.25f);
         }
     }
 }

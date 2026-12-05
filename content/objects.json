@@ -306,6 +306,16 @@
       "placement": { "perHectare": 0, "sizeMinM": 14, "sizeMaxM": 14, "sink": 0.005, "alignToSlope": 0 }
     },
     {
+      "id": "toll-house", "name": "Toll house", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "parts": [ { "id": "toll", "shape": "toll-house" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 7, "sizeMaxM": 7, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "barrier-pole", "name": "Barrier pole", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "parts": [ { "id": "pole", "shape": "barrier-pole" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
       "id": "table", "name": "Table", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "table", "shape": "table" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.6, "sizeMaxM": 1.6 }
