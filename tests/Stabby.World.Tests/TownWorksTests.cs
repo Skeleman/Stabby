@@ -16,7 +16,7 @@ public class TownWorksTests
         foreach (var p in plans)
         {
             string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
-            if (p.Resource != TownPlan.River && p.Resource != TownPlan.Coast) { Assert.Empty(p.Works); continue; }
+            if (p.Resource != TownPlan.River && p.Resource != TownPlan.Coast) continue;
             var o = Assert.Single(p.Works);
             float fx = 2 * o.Qw * o.Qy, fz = 1 - 2 * o.Qy * o.Qy;
             if (p.Resource == TownPlan.River)
@@ -39,6 +39,35 @@ public class TownWorksTests
             Assert.Null(field.ContactFault(o, contacts));
         }
         foreach (var (id, shape) in new[] { ("water-mill", ObjectPart.WaterMill), ("quay", ObjectPart.Quay) })
+            for (int v = 0; v < Structures.Styles; v++)
+                Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
+    }
+
+    [Fact]
+    public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
+    {
+        var (w, _, _, field) = TestWorlds.Get(17);
+        var contacts = new List<ObjectColumn>();
+        int windmills = 0, gins = 0;
+        foreach (var p in field.TownPlans())
+        {
+            if (p.Resource == TownPlan.River || p.Resource == TownPlan.Coast) continue;
+            string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
+            bool adobe = field.TownStyle(p) == Structures.StyleAdobe;
+            if (!adobe && p.Resource != TownPlan.Farm) { Assert.Empty(p.Works); continue; }
+            Assert.True(p.Works.Count <= 1, at);
+            foreach (var o in p.Works)
+            {
+                Assert.Equal(adobe ? field.TownGin : field.TownWindmill, o.Def);
+                Assert.False(field.RiverSurface(o.X, o.Z, out _), $"{at}: mill stands in a river");
+                Assert.False(w.Sea[Cell(w, o.Z) * w.Config.Size + Cell(w, o.X)], $"{at}: mill stands in the sea");
+                Assert.Equal(field.TownStyle(p), o.Variant);
+                Assert.Null(field.ContactFault(o, contacts));
+                if (adobe) gins++; else windmills++;
+            }
+        }
+        Assert.True(windmills > 0 && gins > 0, $"{windmills} windmills, {gins} gins");
+        foreach (var (id, shape) in new[] { ("windmill", ObjectPart.Windmill), ("animal-gin", ObjectPart.AnimalGin) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
     }
