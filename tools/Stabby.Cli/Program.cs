@@ -18,10 +18,26 @@ switch (args.FirstOrDefault())
     case "gen": return Gen();
     case "sweep": return Sweep();
     case "bake": return Bake();
+    case "compose": return Compose();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int Compose()
+{
+    int size = int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture), count = int.Parse(Opt("count", "1"), CultureInfo.InvariantCulture);
+    ulong from = ulong.Parse(Opt("from", "1"), CultureInfo.InvariantCulture);
+    var par = new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Opt("jobs", "2"), CultureInfo.InvariantCulture) };
+    var rows = new CompositionRow[count];
+    Parallel.For(0, count, par, i =>
+    {
+        var w = WorldGenerator.Generate(Config(from + (ulong)i, size), biomes, materials, null, null, objects, caves);
+        rows[i] = Composition.Measure(w);
+    });
+    Composition.Print(rows, Console.WriteLine);
+    return 0;
 }
 
 int Gen()
