@@ -119,7 +119,7 @@ namespace Stabby.World
             Box(l, key, h, 0, 2.3f, -hz, door, wh - 2.05f, 0.24f, Plaster, GX, 0, 2);
             Box(l, key, h, 0, 0.25f, -hz - 0.02f, door, 2.05f, 0.08f, Plank, GV, 0, 1);
             Box(l, key, h, 0, plate - 0.2f, 0, 2 * hx + 0.3f, 0.2f, 0.2f, Timber, GX, 0, 1);
-            StyleRoof(l, key, h, style, hx, hz, rr, y0, y1, 0.4f, 3, sc, true);
+            StyleRoof(l, key, h, style, hx, hz, rr, y0, y1, 0.4f, 3, sc, true, plate);
         }
 
         static void LodgeCols(StructureLayout l, in Frame h, float hx, float hz, float foot, float plate = Plate)

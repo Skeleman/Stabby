@@ -524,19 +524,19 @@ namespace Stabby.World
             }
         }
 
-        static void Gables(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float sc)
+        static void Gables(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float sc, float plate = Plate)
         {
             float gh = hz * rr;
             for (int sx = -1; sx <= 1; sx += 2)
             {
-                Box(l, key, f, sx * hx, Plate, 0, 0.2f, gh, hz + 0.05f, Plaster, GV, 0, 2, 1, 0, 0, 0, (hz - 0.05f) / gh);
+                Box(l, key, f, sx * hx, plate, 0, 0.2f, gh, hz + 0.05f, Plaster, GV, 0, 2, 1, 0, 0, 0, (hz - 0.05f) / gh);
                 float xg = sx * (hx + 0.03f);
-                Box(l, key, f, xg, Plate, 0, 0.16f, gh - 0.15f, 0.18f, Timber, GV, 0, 0);
-                Box(l, key, f, xg, Plate + 0.45f * gh, 0, 0.16f, 0.16f, 1.05f * hz, Timber, GZ, 0, 0);
+                Box(l, key, f, xg, plate, 0, 0.16f, gh - 0.15f, 0.18f, Timber, GV, 0, 0);
+                Box(l, key, f, xg, plate + 0.45f * gh, 0, 0.16f, 0.16f, 1.05f * hz, Timber, GZ, 0, 0);
                 for (int sg = -1; sg <= 1; sg += 2)
-                    Box(l, key, f, xg, Plate, sg * (0.5f * hz - 0.08f), 0.16f, gh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
+                    Box(l, key, f, xg, plate, sg * (0.5f * hz - 0.08f), 0.16f, gh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
             }
-            Box(l, key, f, -sc * (hx + 0.105f), Plate + 0.55f * gh, 0, 0.02f, 0.3f, 0.35f, Iron, GX, 0, 1);
+            Box(l, key, f, -sc * (hx + 0.105f), plate + 0.55f * gh, 0, 0.02f, 0.3f, 0.35f, Iron, GX, 0, 1);
         }
 
         static void Chimney(StructureLayout l, ulong key, ref Rng rng, in Frame f, float cx, float y1, float ytop)

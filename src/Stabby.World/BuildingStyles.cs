@@ -210,32 +210,32 @@ namespace Stabby.World
 
         static int StyleRoofMat(int style, ulong key) => style == StyleAlpine ? Plank : style == StyleTemperate ? ((Rng.Mix(key) & 1) == 0 ? Thatch : Plank) : Thatch;
 
-        static void StyleRoof(StructureLayout l, ulong key, in Frame f, int style, float hx, float hz, float rr, float y0, float y1, float verge, int nf, float sc, bool gables)
+        static void StyleRoof(StructureLayout l, ulong key, in Frame f, int style, float hx, float hz, float rr, float y0, float y1, float verge, int nf, float sc, bool gables, float plate = Plate)
         {
-            if (style == StyleAdobe) { FlatRoof(l, key, f, hx, hz, sc); return; }
+            if (style == StyleAdobe) { FlatRoof(l, key, f, hx, hz, sc, plate); return; }
             bool hip = style == StyleTropical;
             Pitched(l, key, f, hx, hz, rr, y0, y1, verge, nf, StyleRoofMat(style, key), hip);
-            if (!hip && gables) Gables(l, key, f, hx, hz, rr, sc);
-            if (style == StyleAlpine) RoofStones(l, key, f, hx, hz, rr);
+            if (!hip && gables) Gables(l, key, f, hx, hz, rr, sc, plate);
+            if (style == StyleAlpine) RoofStones(l, key, f, hx, hz, rr, plate);
         }
 
-        static void RoofStones(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr)
+        static void RoofStones(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float plate = Plate)
         {
             var sr = Rng.Stream(key, "roof-stones");
             for (int sg = -1; sg <= 1; sg += 2)
                 for (float x = -hx + 0.6f; x < hx; x += sr.Range(0.9f, 1.4f))
                 {
                     float z = sg * hz * sr.Range(0.35f, 0.65f), w = sr.Range(0.25f, 0.4f);
-                    Box(l, key, f, x, Plate + (hz - Math.Abs(z)) * rr + 0.12f, z, w, sr.Range(0.14f, 0.22f), w * sr.Range(0.8f, 1.2f), Stone, GX, 0, 1);
+                    Box(l, key, f, x, plate + (hz - Math.Abs(z)) * rr + 0.12f, z, w, sr.Range(0.14f, 0.22f), w * sr.Range(0.8f, 1.2f), Stone, GX, 0, 1);
                 }
         }
 
-        static void FlatRoof(StructureLayout l, ulong key, in Frame f, float hx, float hz, float sc)
+        static void FlatRoof(StructureLayout l, ulong key, in Frame f, float hx, float hz, float sc, float plate = Plate)
         {
-            Cover(l, f, hx, hz, Eaves);
+            Cover(l, f, hx, hz, (plate - 0.8f));
             var r = Rng.Stream(key, "flat-roof");
-            Box(l, key, f, 0, Plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 0, 2);
-            float py = Plate + 0.25f, ph = r.Range(0.35f, 0.55f);
+            Box(l, key, f, 0, plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 0, 2);
+            float py = plate + 0.25f, ph = r.Range(0.35f, 0.55f);
             for (int s = -1; s <= 1; s += 2)
             {
                 Box(l, key, f, 0, py, s * (hz + 0.05f), 2 * hx + 0.3f, ph, 0.22f, Adobe, GX, 0, 1);
@@ -243,7 +243,7 @@ namespace Stabby.World
             }
             for (float x = -hx + 0.35f; x < hx; x += 0.62f)
                 for (int s = -1; s <= 1; s += 2)
-                    Box(l, key, f, x + r.Range(-0.04f, 0.04f), Plate - 0.25f, s * (hz + 0.3f), 0.16f, 0.16f, r.Range(0.4f, 0.6f), Timber, GZ, 0, 0);
+                    Box(l, key, f, x + r.Range(-0.04f, 0.04f), plate - 0.25f, s * (hz + 0.3f), 0.16f, 0.16f, r.Range(0.4f, 0.6f), Timber, GZ, 0, 0);
             for (int i = 0; i < 2; i++)
                 Box(l, key, f, (i == 0 ? -0.5f : 0.5f) * hx, py + 0.05f, -(hz + 0.35f), 0.16f, 0.1f, 0.6f, Plank, GZ, 0, 0);
             if (r.NextFloat() < 0.6f)
