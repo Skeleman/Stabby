@@ -213,14 +213,14 @@ namespace Stabby.World
             }
         }
 
-        static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy)
+        static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy, float trim = 0, float cut = 0)
         {
             float jz = hz + 0.15f, top = Plate + dy, wy = Plate + 0.45f, wh = Math.Min(0.75f, dy - 0.85f);
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var w = f.Child(0, 0, sg * jz, sg, 0);
                 Box(l, key, w, 0, Plate, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
-                Box(l, key, w, 0, top - 0.2f, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
+                Box(l, key, w, 0, top - 0.2f, -0.5f * cut, 2 * hx + 0.4f - 2 * trim, 0.2f, 0.3f - cut, Timber, GX, 0, 1);
                 Box(l, key, w, 0, Plate + 0.2f, -0.02f, 2 * hx + 0.3f, dy - 0.4f, 0.2f, Plaster, GX, 1, 2);
                 for (float x = -hx + 0.25f; x < hx; x += 0.5f)
                     Box(l, key, w, x, Plate - 0.16f, -0.12f, 0.14f, 0.16f, 0.36f, Timber, GZ, 0, 0);
@@ -257,7 +257,8 @@ namespace Stabby.World
                 var w = f.Child(sx * hx, 0, 0, 0, -sx);
                 Box(l, key, w, 0, Plate, -0.02f, 2 * jz, dy, 0.2f, Plaster, GX, 0, 2);
                 Box(l, key, w, 0, top - 0.2f, 0, 2 * jz + 0.1f, 0.2f, 0.26f, Timber, GX, 0, 1);
-                for (int s = -1; s <= 1; s += 2) Box(l, key, w, s * jz, Plate, 0, 0.26f, dy, 0.26f, Timber, GV, 0, 1);
+                float qc = Math.Min(cut, 0.21f), qt = Math.Min(trim, 0.21f);
+                for (int s = -1; s <= 1; s += 2) Box(l, key, w, s * (jz - 0.5f * qc), Plate, -0.5f * qt, 0.26f - qc, dy, 0.26f - qt, Timber, GV, 0, 1);
                 Box(l, key, w, 0, Plate + 0.5f * dy, 0.02f, 2 * jz, 0.14f, 0.22f, Timber, GX, 0, 0);
             }
             Box(l, key, f, 0, Plate - 0.04f, 0, 2 * hx - 0.1f, 0.06f, 2 * hz - 0.1f, Plank, GX, 0, 1);
@@ -327,25 +328,27 @@ namespace Stabby.World
                     for (int s = -1; s <= 1; s += 2)
                         Box(l, key, fs, s * (hx + verge - 0.03f), y0, hz - 0.15f / rr - (0.5f * (y0 + y1) - plate) / rr, 0.05f, y1 - y0, 0.3f / rr, Plank, GV, 0, 1, 1, 0, 0, -1 / rr);
                 }
-                Box(l, key, f, 0, plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * Under(hx, plate + 0.5f * hz * rr - 0.15f), 0.18f, 0.18f, Timber, GX, 0, 0);
+                Box(l, key, f, 0, plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * (hip ? Under(hx, plate + 0.5f * hz * rr - 0.15f, hx, rr, plate) : hx), 0.18f, 0.18f, Timber, GX, 0, 0);
             }
             float rl = hip ? hx - hz + 0.15f : hx + verge + 0.05f;
             Box(l, key, f, 0, y1 - 0.12f, 0, 2 * rl, 0.26f, 0.5f, m, GX, 0, 2);
-            Box(l, key, f, 0, y1 - 0.37f, 0, 2 * Under(hx + 0.1f, y1 - 0.15f), 0.22f, 0.2f, Timber, GX, 0, 0);
+            Box(l, key, f, 0, y1 - 0.37f, 0, 2 * (hip ? Under(hx + 0.1f, y1 - 0.15f, hx, rr, plate) : hx + 0.1f), 0.22f, 0.2f, Timber, GX, 0, 0);
             for (int i = 1; i < nf; i++)
             {
                 float x = -hx + 2 * hx * i / nf;
                 float kt = hip ? Math.Min(y1 - 0.37f, plate + rr * (hx - Math.Abs(x) - 0.09f)) : y1 - 0.37f;
-                Box(l, key, f, x, plate, 0, 0.22f, 0.24f, 2 * hz + 0.1f, Timber, GZ, 0, 0);
+                Box(l, key, f, x, plate, 0, 0.22f, 0.24f, 2 * Under(hz + 0.05f, plate + 0.26f - RoofDepth(m), hz, rr, plate), Timber, GZ, 0, 0);
                 if (kt > plate + 0.24f) Box(l, key, f, x, plate + 0.24f, 0, 0.18f, kt - plate - 0.24f, 0.18f, Timber, GV, 0, 0);
             }
-
-            float Under(float h, float top) => hip ? Math.Max(0.05f, Math.Min(h, hx - (top - plate) / rr)) : h;
         }
+
+        static float Under(float h, float top, float edge, float rr, float plate = Plate) => Math.Max(0.05f, Math.Min(h, edge - (top - plate) / rr));
+
+        static float RoofDepth(int m) => m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f;
 
         static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t, float hl = 0, float plate = Plate)
         {
-            float vt = m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f, th = vt / s, ym = 0.5f * (y0 + y1);
+            float vt = RoofDepth(m), th = vt / s, ym = 0.5f * (y0 + y1);
             int bands = m == Thatch ? 8 : m == Stone ? 11 : 14;
             float lap = m == Thatch ? 0.08f : 0.05f, cmin = m == Thatch ? 0.9f : m == Stone ? 0.45f : 0.5f, cmax = m == Thatch ? 1.6f : m == Stone ? 0.8f : 0.9f;
             Box(l, key, f, 0, y0, zp - (ym - plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0) + hl * (th + 0.01f)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
@@ -355,18 +358,20 @@ namespace Stabby.World
                 float tk = th * tr.Range(1.0f, 1.15f) * (k == 0 ? 1.2f : 1), zk = zp - (yk - plate) / s + 0.5f * tk;
                 float wk = rw - t * (yk - y0);
                 if (wk <= 0.02f) break;
+                float lift = m == Plank ? tk * tr.Range(0.35f, 0.7f) : 0;
                 if (t > 0)
                 {
-                    Box(l, key, f, 0, a, zk, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s, 0, t);
+                    Box(l, key, f, 0, a, zk + 0.5f * lift, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a), 0, t);
                     continue;
                 }
                 float x = -wk + (k & 1) * tr.Range(0, 0.5f * cmin);
-                if (x > -wk) Box(l, key, f, 0.5f * (x - wk), a, zk, tk, b - a, x + wk + 0.02f, m, GV, 0, 0, 0, 1, -1 / s);
+                if (x > -wk) Box(l, key, f, 0.5f * (x - wk), a, zk + 0.5f * lift, tk, b - a, x + wk + 0.02f, m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a));
                 while (x < wk)
                 {
                     float x1 = Math.Min(x + tr.Range(cmin, cmax), wk);
                     if (wk - x1 < 0.5f * cmin) x1 = wk;
-                    Box(l, key, f, 0.5f * (x + x1), a, zk, tk * tr.Range(0.95f, 1.05f), b - a, x1 - x + 0.01f, m, GV, 0, 0, 0, 1, -1 / s);
+                    float lj = lift > 0 ? lift * tr.Range(0.75f, 1.25f) : 0;
+                    Box(l, key, f, 0.5f * (x + x1), a, zk + 0.5f * lj, tk * tr.Range(0.95f, 1.05f), b - a, x1 - x + 0.01f, m, GV, 0, 0, 0, 1, -1 / s - lj / (b - a));
                     x = x1;
                 }
             }
@@ -379,12 +384,12 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
-        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind)
+        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0)
         {
             int n = kind.Length;
             float h = 0.5f * len;
             Box(l, key, w, 0, 0.35f, 0, len, 0.25f, 0.28f, Timber, GX, 0, 0);
-            Box(l, key, w, 0, 3.08f, 0, len + 0.3f, 0.22f, 0.28f, Timber, GX, 0, 1);
+            Box(l, key, w, 0, 3.08f, -0.5f * cut, len + 0.3f - 2 * trim, 0.22f, 0.28f - cut, Timber, GX, 0, 1);
             int door = -1;
             for (int i = 0; i < n; i++)
             {
@@ -523,7 +528,7 @@ namespace Stabby.World
 
         static void Gables(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float sc, float plate = Plate)
         {
-            float gh = hz * rr;
+            float gh = hz * rr, bh = Under(hz - 0.2f, plate, hz, rr, plate) * rr;
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 Box(l, key, f, sx * hx, plate, 0, 0.2f, gh, hz + 0.05f, Plaster, GV, 0, 2, 1, 0, 0, 0, (hz - 0.05f) / gh);
@@ -531,7 +536,7 @@ namespace Stabby.World
                 Box(l, key, f, xg, plate, 0, 0.16f, gh - 0.15f, 0.18f, Timber, GV, 0, 0);
                 Box(l, key, f, xg, plate + 0.45f * gh, 0, 0.16f, 0.16f, 1.05f * hz, Timber, GZ, 0, 0);
                 for (int sg = -1; sg <= 1; sg += 2)
-                    Box(l, key, f, xg, plate, sg * (0.5f * hz - 0.08f), 0.16f, gh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
+                    Box(l, key, f, xg, plate, sg * (hz - 0.08f - 0.5f * bh / rr), 0.16f, bh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
             }
             Box(l, key, f, -sc * (hx + 0.105f), plate + 0.55f * gh, 0, 0.02f, 0.3f, 0.35f, Iron, GX, 0, 1);
         }

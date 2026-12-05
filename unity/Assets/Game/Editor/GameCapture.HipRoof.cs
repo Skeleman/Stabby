@@ -25,12 +25,14 @@ namespace Stabby.Game.Editor
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
                 if (q.CalculateEntityCount() == 1) { ground = q.GetSingleton<Ground>(); found = true; }
             }
-            int di = lib == null ? -1 : lib.Objects.FindIndex(o => o.Id == "town-building");
-            if (di < 0 || map == null || !found) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no town-building, map or ground"; yield break; }
+            var pick = variantOnly?.Split(':');
+            string id = pick != null && pick.Length == 2 ? pick[0] : "town-building";
+            int di = lib == null ? -1 : lib.Objects.FindIndex(o => o.Id == id);
+            if (di < 0 || map == null || !found) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no " + id + ", map or ground"; yield break; }
             var colorOf = typeof(ObjectViewSystem).GetMethod("ColorBase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             var def = lib.Objects[di];
             string tag = "gv" + WorldConfig.GeneratorVersion;
-            int[] variants = { 10, 11 };
+            int[] variants = pick != null && pick.Length == 2 ? System.Array.ConvertAll(pick[1].Split(','), int.Parse) : new[] { 10, 11 };
             float size = 0.5f * (def.Placement.SizeMinM + def.Placement.SizeMaxM);
             if (!KitSite(ground, map, 60f, out var start)) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no dry flat strip"; yield break; }
             cam.fieldOfView = HipFov;
@@ -67,7 +69,7 @@ namespace Stabby.Game.Editor
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
                 for (var w = Settle(60); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
-                Shot(cam, dir, $"hiproof-v{v}-{tag}", 1280, 720);
+                Shot(cam, dir, $"hiproof-{id}-v{v}-{tag}", 1280, 720);
                 lines.Append($"v{v} bounds {b.size.x:F1}x{b.size.y:F1}x{b.size.z:F1} at {gx:F0},{gz:F0}; ");
                 Object.Destroy(go);
                 yield return null;

@@ -124,11 +124,11 @@ public class BuildingStylesTests
     }
 
     [Fact]
-    public void HipRoofBeamsStayUnderTheRoof()
+    public void RoofTimbersStayUnderTheRoof()
     {
         int[] shapes = { ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.Inn, ObjectPart.InnRoadside, ObjectPart.TownLandmark };
         var bad = new List<string>();
-        int hips = 0;
+        int hips = 0, gables = 0, slopes = 0;
         foreach (var d in Objects.Objects)
             for (int i = 0; i < d.Parts.Count; i++)
             {
@@ -138,38 +138,46 @@ public class BuildingStylesTests
                     var lay = Structures.Layout(d.Parts[i].Shape, ObjectMeshes.Key(d.Id, i, v));
                     var ps = lay.Pieces;
                     var wall = lay.Roof;
-                    var roofs = ps.Where(p => p.L != 0 && p.T != 0 && p.Lo == 1 && p.M != Structures.Timber).ToList();
+                    var roofs = ps.Where(p => (p.L != 0 || p.B != 0) && p.Lo == 1 && p.M != Structures.Timber && p.M != Structures.Cloth).ToList();
                     if (roofs.Count == 0) continue;
-                    hips++;
+                    bool hip = roofs.Any(p => p.T != 0);
+                    if (hip) hips++; else gables++;
                     float worst = 0, wx = 0, wy = 0, wz = 0;
-                    foreach (var b in ps.Where(p => p.M == Structures.Timber && p.L == 0 && p.B == 0))
+                    foreach (var b in ps.Where(p => p.M == Structures.Timber && p.Lo == 0))
+                    {
+                        if (!hip && (b.L != 0 || b.B != 0)) slopes++;
+                        float t = 0.5f * b.Sy;
                         for (int c = 0; c < 4; c++)
                         {
-                            float a = ((c & 1) - 0.5f) * b.Sx, e = ((c >> 1) - 0.5f) * b.Sz;
+                            float a = ((c & 1) - 0.5f) * b.Sx + b.L * t, e = ((c >> 1) - 0.5f) * (b.Sz - 2 * b.T * t) + b.B * t;
                             float x = b.X + b.C * a - b.S * e, y = b.Y + b.Sy, z = b.Z + b.S * a + b.C * e;
-                            if (Math.Abs(x - wall.OffsetX) > wall.Hx || Math.Abs(z - wall.OffsetZ) > wall.Hz) continue;
+                            if (Math.Abs(x - wall.OffsetX) > wall.Hx + Reach || Math.Abs(z - wall.OffsetZ) > wall.Hz + Reach) continue;
                             foreach (var r in roofs)
                             {
                                 float h = Above(r, x, y, z);
                                 if (h > worst) (worst, wx, wy, wz) = (h, x, y, z);
                             }
                         }
+                    }
                     if (worst > Eps) bad.Add($"{d.Id} {v}: timber top {wx:F3},{wy:F3},{wz:F3} {worst:F3} out of the roof");
                 }
             }
-        Assert.True(hips > 0, "no hip roofs found");
-        Assert.True(bad.Count == 0, $"{bad.Count} of {hips} hip roofs: " + string.Join("; ", bad));
+        Assert.True(hips > 0 && gables > 0 && slopes > 0, $"{hips} hip and {gables} gable roofs, {slopes} gable slope timbers");
+        Assert.True(bad.Count == 0, $"{bad.Count} of {hips + gables} roofs: " + string.Join("; ", bad));
     }
 
-    const float Eps = 0.003f;
+    const float Eps = 0.003f, Reach = 0.05f;
 
     static float Above(in StructurePiece r, float px, float py, float pz)
     {
         float y = py - r.Y;
         if (y <= 0 || y >= r.Sy) return 0;
         float dx = px - r.X, dz = pz - r.Z, dy = y - 0.5f * r.Sy;
-        float u = -Math.Sign(r.L) * (r.C * dx + r.S * dz - r.L * dy), w = r.C * dz - r.S * dx;
-        if (Math.Abs(w) >= 0.5f * (r.Sz - 2 * r.T * dy)) return 0;
-        return (u - 0.5f * r.Sx) / Math.Abs(r.L);
+        float lx = r.C * dx + r.S * dz, lz = r.C * dz - r.S * dx;
+        bool alongX = r.L != 0;
+        float k = alongX ? r.L : r.B, sn = alongX ? r.Sx : r.Sz, sw = alongX ? r.Sz - 2 * r.T * dy : r.Sx;
+        float u = -Math.Sign(k) * ((alongX ? lx : lz) - k * dy), w = alongX ? lz : lx;
+        if (Math.Abs(w) >= 0.5f * sw) return 0;
+        return (u - 0.5f * sn) / Math.Abs(k);
     }
 }

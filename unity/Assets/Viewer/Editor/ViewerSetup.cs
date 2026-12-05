@@ -113,6 +113,13 @@ namespace Stabby.Viewer.Editor
             Directory.CreateDirectory(outDir);
             var log = new StringBuilder();
 
+            for (int i = Array.IndexOf(args, "-stabbyShot"); i >= 0 && i + 7 < args.Length; i = Array.IndexOf(args, "-stabbyShot", i + 1))
+            {
+                var v = args.Skip(i + 2).Take(6).Select(a => float.Parse(a, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                Shot(view, cam, outDir, log, args[i + 1], new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]));
+            }
+            if (log.Length > 0) { File.WriteAllText(Path.Combine(outDir, "stats.txt"), log.ToString()); return; }
+
             var main = w.Sketch.Landmasses[0];
             var mainPos = new Vector3(main.X * cm, 0, main.Y * cm);
             var river = w.Water.Rivers.OrderByDescending(r => r.Cells.Count).First();

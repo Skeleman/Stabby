@@ -35,7 +35,7 @@ namespace Stabby.World
         public const float SeatM = 0.5f;
         public const float WallHeight = 0.2f, WallBase = 0.12f, WallBatter = 0.3f, WallColumnStep = 0.05f, Squareness = 0.45f;
         public const float WallSpan = 0.96f, WallOverlap = 0.012f, GateSpan = 0.55f, FootReach = 0.12f;
-        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f;
+        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f, GroundCoverDepth = 0.3f;
         static readonly int[] TierRock = { 1, 0, 0 };
         static readonly float[] Dir =
         {
@@ -108,7 +108,7 @@ namespace Stabby.World
             {
                 var c = cols[i];
                 float dx = c.X - g.X, dz = c.Z - g.Z, reach = c.R - 0.5f * g.R;
-                if (c.Bottom <= GroundY && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
+                if (c.Bottom <= GroundY && g.Bottom - c.Bottom <= GroundCoverDepth && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
             }
             return false;
         }
@@ -181,7 +181,7 @@ namespace Stabby.World
                     foreach (int i in idx) b.I.Add(first + i);
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
-                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : p.M == Thatch || p.M == Turf ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
+                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : p.M == Thatch || p.M == Turf || p.M == Plank ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();

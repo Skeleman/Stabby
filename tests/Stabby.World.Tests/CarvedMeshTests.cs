@@ -6,6 +6,8 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
+    public const ulong MazeSeed = 2;
+
     readonly ITestOutputHelper output;
 
     public CarvedMeshTests(ITestOutputHelper output) => this.output = output;
@@ -13,7 +15,7 @@ public class CarvedMeshTests
     [Fact]
     public void SkipPathMatchesFullPathInLabyrinthChunks()
     {
-        var p = TestWorlds.Default;
+        var p = TestWorlds.Place(MazeSeed);
         var detail = p.Detail;
         var placed = p.Edits;
         var maze = Array.Find(p.Graphs, g => g.Class == "labyrinth")!;
@@ -78,7 +80,7 @@ public class CarvedMeshTests
     [Fact]
     public void RowSlabsMatchOneSequentialPassInLabyrinthChunks()
     {
-        var world = TestWorlds.Default;
+        var world = TestWorlds.Place(MazeSeed);
         var detail = world.Detail;
         var placed = world.Edits;
         var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
