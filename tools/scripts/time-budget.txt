@@ -1,15 +1,15 @@
 test WorldTests.TwentySeedsPassEveryCheck 80 checks twenty cached 256 placements; Category=Sweep, skipped while sweeps run
 test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 checks the cached seed 3 world at game scale and its placed features
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 12 checks twelve cached 4K-cell fine-grid worlds
-test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 50 places every bank object along all rivers of a world
-test DiscoveryTests.RuinsAppearOnSteadyGround 45 runs discovery placement on full worlds
+test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along all rivers of a world
+test DiscoveryTests.RuinsAppearOnSteadyGround 15 runs discovery placement on full worlds
 test DiscoveryTests.SaltTowersStandOnDryBasinFloors 10 runs discovery placement on the default world
-test ObjectTests.TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse 30 scans every cliff foot of a world for talus
+test ObjectTests.TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse 10 scans every cliff foot of a world for talus
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along cave carves on four worlds and runs their checks
 test CaveTests.SeedsGrowEveryClassAndPass 15 grows every cave class over several seeds and runs the cave checks
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 33 places one fresh object field in parallel and compares it with the shared default field
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes cave tunnels on full worlds
-test ObjectTests.ObjectsStayInTheirBiomes 40 checks every placed object against its biome
+test ObjectTests.ObjectsStayInTheirBiomes 10 checks every placed object against its biome
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and places TestWorlds.Default once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 15 generates and places the default world fresh and compares it byte for byte with the cached copy
@@ -25,7 +25,7 @@ test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pool
 test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds, checks their dungeon link caves and cave darkness
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
 test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 5 rebuilds the default world's object field and places up to two link chunks in both fields; the class fixture builds the world
-test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 25 places boulders over a world and splits large ones into solid edits
+test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
@@ -52,7 +52,7 @@ test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 5 checks petrified forest
 test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp sites on the cached default world
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between towns in three test worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice and compares them with the cached placement's roads
-test RoadTests.RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads 40 builds a 1024 test world with road tunnels and checks them
+test RoadTests.RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads 15 loads the cached seed 1 world at 1024 and checks its road tunnels
 test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the default world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
@@ -112,7 +112,7 @@ test DiscoveryTests.HotSpringsSitInHotspots 15 places discoveries on seeds 1-4 a
 test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads the default world and reruns discovery placement
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on the cached default world; pays the cached default world build when it runs first in a filtered run
-test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 25 places discoveries on seeds 1-4 and streams stone ring chunks
+test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 15 places discoveries on seeds 1-4 and streams stone ring chunks
 test ObjectTests.ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the cached seed 2 1024 world
 test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default object field and hammers its chunks from many threads
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
@@ -120,3 +120,4 @@ test ObjectTests.InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns 3
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds the default object field and filters every road chunk
 test WorldTests.AuthoredEditsAreHonoured 15 generates a world with authored edits and checks they survive
 test WorldTests.DrySeedsRaiseMesasAndButtes 25 places several dry seeds and checks their mesas and buttes
+test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk

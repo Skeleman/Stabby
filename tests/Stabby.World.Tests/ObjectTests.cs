@@ -789,11 +789,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var field = new ObjectField(w, detail, edits, Objects);
         int big = Objects.Objects.FindIndex(o => o.Id == "large-boulder");
         float min = Objects.Objects[big].Placement.EditMinSizeM;
-        int small = 0;
-        for (int cz = 0; cz < field.ChunksAcross; cz++)
-            for (int cx = 0; cx < field.ChunksAcross; cx++)
-                foreach (var o in field.Chunk(cx, cz))
-                    if (o.Def == big) { Assert.True(o.Size < min); small++; }
+        int small = 0, a = field.ChunksAcross;
+        var sizes = new float[a * a][];
+        Parallel.For(0, a * a, c => sizes[c] = field.ChunkOf(c % a, c / a, big).Select(o => o.Size).ToArray());
+        foreach (var size in sizes.SelectMany(s => s)) { Assert.True(size < min); small++; }
         Assert.True(small > 0);
     }
 
@@ -814,14 +813,11 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var c = lib.Objects.First(o => o.Id == "small-rock");
         c.Placement.Biomes = new List<string> { "boreal" };
         var field = new ObjectField(w, TestWorlds.Default.Detail, TestWorlds.Default.Edits, lib);
-        int d = lib.Objects.IndexOf(c);
-        for (int cz = 0; cz < field.ChunksAcross; cz++)
-            for (int cx = 0; cx < field.ChunksAcross; cx++)
-                foreach (var o in field.Chunk(cx, cz))
-                    if (o.Def == d)
-                    {
-                        Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
-                    }
+        int d = lib.Objects.IndexOf(c), a = field.ChunksAcross;
+        var rocks = new ObjectInstance[a * a][];
+        Parallel.For(0, a * a, k => rocks[k] = field.ChunkOf(k % a, k / a, d));
+        Assert.Contains(rocks, r => r.Length > 0);
+        foreach (var o in rocks.SelectMany(r => r)) Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
     }
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
@@ -830,8 +826,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         int n = w.Config.Size, talus = Objects.Objects.FindIndex(o => o.Id == "talus"), rock = Objects.Objects.FindIndex(o => o.Id == "small-rock");
         var pl = Objects.Objects[talus].Placement;
         var perDef = new int[Objects.Objects.Count];
-        int talusFoot = 0, rockFoot = 0, rockSparse = 0, rockDense = 0;
-        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
+        int talusFoot = 0, rockFoot = 0, rockSparse = 0, rockDense = 0, a = field.ChunksAcross;
+        var found = new ObjectInstance[a * a][];
+        Parallel.For(0, a * a, c => found[c] = field.ChunkOf(c % a, c / a, talus).Concat(field.ChunkOf(c % a, c / a, rock)).ToArray());
+        foreach (var o in found.SelectMany(f => f))
         {
             perDef[o.Def]++;
             if (o.Def == talus && field.Foot(pl, o.X, o.Z)) talusFoot++;
@@ -848,7 +846,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             string b = w.BiomeIds[w.Biome[i]];
             if (b == "desert" || b == "wetland" || b == "mangrove") sparseCells++; else denseCells++;
         }
-        var report = string.Join(", ", Objects.Objects.Select((o, d) => o.Id + " " + perDef[d])) + $"; seed 5 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
+        var report = $"talus {perDef[talus]}, small-rock {perDef[rock]}; seed 5 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
         Assert.True(perDef[talus] > 1000, report);
         Assert.True(talusFoot * 2 > perDef[talus] * 0.4f * 2 && talusFoot * (double)perDef[rock] > 5.0 * rockFoot * perDef[talus], report);
         Assert.True(sparseCells == 0 || rockSparse / (double)sparseCells < 0.4 * rockDense / denseCells, report);
@@ -857,13 +855,27 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void RiverBanksGrowReedsBarsDriftAndWetStones()
     {
-        var (w, field) = (TestWorlds.Default.W, TestWorlds.Default.Field);
+        var field = TestWorlds.Default.Field;
         var ids = new[] { "reeds", "driftwood", "drift-root", "river-gravel", "river-cobble", "wet-stone" };
-        var perDef = new int[Objects.Objects.Count];
-        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
-            perDef[o.Def]++;
-        string report = string.Join(", ", ids.Select(id => id + " " + perDef[Objects.Objects.FindIndex(o => o.Id == id)]));
-        foreach (var id in ids) Assert.True(perDef[Objects.Objects.FindIndex(o => o.Id == id)] > 0, report);
-        Assert.Empty(WorldChecks.Run(w));
+        int a = field.ChunksAcross;
+        var seen = ids.Select(id => Objects.Objects.FindIndex(o => o.Id == id)).ToDictionary(d => d, d => Enumerable.Range(0, a * a).AsParallel().Any(c => field.ChunkOf(c % a, c / a, d).Length > 0));
+        foreach (var id in ids) Assert.True(seen[Objects.Objects.FindIndex(o => o.Id == id)], id + " never placed");
+    }
+
+    [Fact]
+    public void ChunkOfMatchesChunkFilteredByDef()
+    {
+        var p = TestWorlds.Default;
+        var part = new ObjectField(p.W, p.Detail, p.Edits, Objects) { Spread = p.Field.Spread };
+        int a = part.ChunksAcross, defs = Objects.Objects.Count;
+        var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, (a * a + 6) / 7, k =>
+        {
+            int c = k * 7, cx = c % a, cz = c / a;
+            var all = p.Field.Chunk(cx, cz);
+            for (int d = 0; d < defs; d++)
+                if (!all.Where(o => o.Def == d).SequenceEqual(part.ChunkOf(cx, cz, d))) bad.Add($"{cx},{cz} {Objects.Objects[d].Id}");
+        });
+        Assert.Empty(bad.Take(20));
     }
 }

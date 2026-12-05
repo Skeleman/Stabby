@@ -356,6 +356,19 @@ namespace Stabby.World
 
         public ObjectInstance[] Chunk(int cx, int cz) => Packed(cx, cz).ToArray();
 
+        public ObjectInstance[] ChunkOf(int cx, int cz, int def)
+        {
+            var list = new List<ObjectInstance>();
+            if (Volatile.Read(ref chunks[cz * across + cx]) != null || HasBake(cx, cz) || lib.Objects[def].Placement.ChainMax > 1 || Array.IndexOf(chainHead, def) >= 0)
+            {
+                foreach (var o in Packed(cx, cz).ToArray()) if (o.Def == def) list.Add(o);
+                return list.ToArray();
+            }
+            PlaceInto(cx, cz, false, list, null, onlyDef: def);
+            list.RemoveAll(o => o.Def != def);
+            return list.ToArray();
+        }
+
         public ObjectInstance[] ChunkWithFine(int cx, int cz)
         {
             var list = new List<ObjectInstance>();
@@ -496,7 +509,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1, bool spread = false)
+        void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1, bool spread = false, int onlyDef = -1)
         {
             if (part == FinePart && (fineReach <= 0 || solidOnly || boulders != null || sitesOnly || builtOnly || nearRoads)) return;
             if (sub < 0 && part == FinePart)
@@ -518,6 +531,12 @@ namespace Stabby.World
             ulong chunkKey = Rng.Mix((ulong)chunk + 1);
             if (sub >= 0) chunkKey = Rng.Mix(chunkKey ^ ((ulong)(sub + 1) << 32));
             var near = sitesOnly || stageDef >= 0 ? null : SitesNear(cx, cz);
+            if (onlyDef >= 0)
+            {
+                int h = 0;
+                PlaceDef(onlyDef, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref h);
+                return;
+            }
             if (spread)
             {
                 var parts = new List<ObjectInstance>[lib.Objects.Count];
