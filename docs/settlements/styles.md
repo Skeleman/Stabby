@@ -73,26 +73,27 @@ Today's houses. Forested and wet lands; anywhere wood is the cheap material.
 
 ## Adobe
 
-Dry lands where timber is scarce and earth is free. Thick walls, small openings, flat roofs used as floors.
+Dry lands where timber is scarce and earth is free. A light-fantasy earth style: soft, swollen plaster masses with heavily rounded edges, timber used sparingly as outriggers, brackets and galleries. Morrowind's Hlaalu towns are a mood reference only; no shapes are copied.
 
 | | |
 |---|---|
-| Materials | mud brick and earth plaster (to add), palm or pole beams (`palm-frond` exists for cover), limewash |
+| Materials | `adobe` and `plaster` (restyled to adobe), `timber`, `plank`, `iron` panes, `stone` thresholds |
 | Biomes | desert, shrubland, savanna, cold desert |
 | Resources | oasis or river in dry land, caravan road, salt |
-| Kit reused | box walls, plinth, parapet from wall coping, cloth awnings from the stall, `dry-stone-wall` yards |
+| Kit reused | `Box` with the shared arris radius, battered slabs (batter + taper), `Round` discs and domes, `DoorLeaf` shared with timber houses, `Railing`, `Steps` |
 
 | Slot | Options |
 |---|---|
-| Plan | single cell; courtyard house; stepped two-storey with roof terrace; row of shared-wall cells; tower house |
-| Wall | smooth earth plaster; exposed mud brick; battered base; limewashed upper band |
-| Door | low plank door in deep reveal; pointed recess; cloth-hung opening; studded double door |
-| Window | small square deep-set; vertical slot; lattice screen; row of vent holes |
-| Pillar | thick square pier; round mud column; palm trunk post |
-| Arch | pole lintel; pointed mud arch; round arch; corbelled notch |
-| Roof form | flat with parapet; flat with stepped parapet; low dome; barrel vault |
-| Roofing | packed earth; pole ends showing at the eaves; limewashed dome; reed mat shade frame |
-| Trim | protruding beam ends; parapet crenels; painted door surround; roof-edge water spouts; awning poles |
+| Plan | single cell; two-storey with front gallery; cell with annex |
+| Wall | battered earth slabs that thin upward, rounded edges; fat rounded corner piers that rise past the roof and hide every timber end |
+| Door | short plank leaf under a stepped rounded head, stone threshold |
+| Window | round porthole with timber cross and sill; arched window; small upper oculi on two storeys |
+| Pillar | rounded corner pier; curved buttress fins on side and back walls |
+| Roof form | flat deck behind the soft wall tops; rounded roof room or plaster dome with a porch; tapered round chimney |
+| Roofing | packed earth |
+| Trim | swept plank canopy over the door on timber outriggers with curved brackets; wooden gallery with railing on two storeys; lantern bracket |
+
+Rules: timber never pokes past a rounded plaster corner, and there are no beam ends or water spouts.
 
 ## Carved stone
 

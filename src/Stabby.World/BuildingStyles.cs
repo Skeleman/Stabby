@@ -230,33 +230,45 @@ namespace Stabby.World
                 }
         }
 
-        static void FlatRoof(StructureLayout l, ulong key, in Frame f, float hx, float hz, float sc, float plate = Plate)
+        static void FlatRoof(StructureLayout l, ulong key, in Frame f, float hx, float hz, float sc, float plate = Plate, bool piers = false)
         {
             Cover(l, f, hx, hz, plate - 0.8f);
             var r = Rng.Stream(key, "flat-roof");
-            Box(l, key, f, 0, plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 0, 2);
             float py = plate + 0.25f, ph = r.Range(0.35f, 0.55f);
-            for (int s = -1; s <= 1; s += 2)
+            if (piers)
             {
-                Box(l, key, f, 0, py, s * (hz + 0.05f), 2 * hx + 0.3f, ph, 0.22f, Adobe, GX, 0, 1);
-                Box(l, key, f, s * (hx + 0.05f), py, 0, 0.22f, ph, 2 * hz + 0.1f, Adobe, GZ, 0, 1);
+                Box(l, key, f, 0, plate - 0.05f, 0, 2 * hx - 0.2f, 0.3f, 2 * hz - 0.2f, Adobe, GX, 0, 1);
+                Box(l, key, f, 0, plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 2, 2);
             }
-            for (float x = -hx + 0.35f; x < hx; x += 0.62f)
+            else
+            {
+                Box(l, key, f, 0, plate - 0.05f, 0, 2 * hx + 0.3f, 0.3f, 2 * hz + 0.3f, Adobe, GX, 0, 2);
                 for (int s = -1; s <= 1; s += 2)
-                    Box(l, key, f, x + r.Range(-0.04f, 0.04f), plate - 0.25f, s * (hz + 0.3f), 0.16f, 0.16f, r.Range(0.4f, 0.6f), Timber, GZ, 0, 0);
-            for (int i = 0; i < 2; i++)
-                Box(l, key, f, (i == 0 ? -0.5f : 0.5f) * hx, py + 0.05f, -(hz + 0.35f), 0.16f, 0.1f, 0.6f, Plank, GZ, 0, 0);
+                {
+                    Box(l, key, f, 0, py, s * (hz + 0.05f), 2 * hx + 0.3f, ph, 0.32f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0, 0.16f);
+                    Box(l, key, f, s * (hx + 0.05f), py, 0, 0.32f, ph, 2 * hz - 0.34f, Adobe, GZ, 0, 1, 1, 0, 0, 0, 0, 0.16f);
+                }
+            }
             if (r.NextFloat() < 0.6f)
             {
-                float bx = -sc * 0.45f * hx, bw = hx * r.Range(0.7f, 0.9f), bd = hz * r.Range(0.8f, 1.1f), bh = r.Range(1.6f, 1.9f);
-                Box(l, key, f, bx, py, -0.25f * hz, bw, bh, bd, Adobe, GX, 0, 2);
-                Box(l, key, f, bx, py + bh, -0.25f * hz, bw + 0.2f, 0.2f, bd + 0.2f, Adobe, GX, 0, 1);
-                Box(l, key, f, bx, py + 0.6f, -0.25f * hz + 0.5f * bd, 0.5f, 0.6f, 0.04f, Iron, GX, 0, 1);
-                for (float x = bx - 0.5f * bw + 0.3f; x < bx + 0.5f * bw; x += 0.6f)
-                    Box(l, key, f, x, py + bh - 0.2f, -0.25f * hz + 0.5f * bd + 0.2f, 0.14f, 0.14f, 0.4f, Timber, GZ, 0, 0);
+                float bx = -sc * 0.45f * hx, bw = hx * r.Range(0.7f, 0.9f), bd = hz * r.Range(0.8f, 1.1f), bh = r.Range(1.6f, 1.9f), bz = -0.25f * hz, fz = bz + 0.5f * bd;
+                if (piers && r.NextFloat() < 0.4f)
+                {
+                    Round(l, key, f, bx, py - 0.05f, bz, bw, bh + 0.1f, bd, Plaster, GV, RoundDome, 0, 1);
+                    Box(l, key, f, bx, py, fz - 0.1f, 0.8f, 1.1f, 0.6f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0, 0.3f);
+                    Box(l, key, f, bx, py + 0.05f, fz + 0.2f, 0.5f, 0.6f, 0.03f, Iron, GX, 0, 1);
+                    Round(l, key, f, bx, py + 0.4f, fz + 0.2f, 0.03f, 0.5f, 0.5f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                }
+                else
+                {
+                    Box(l, key, f, bx, py, bz, bw, bh, bd, Adobe, GX, 0, 2, 1, 0, 0, 0, 0, piers ? 0.5f : 0);
+                    Box(l, key, f, bx, py + bh, bz, bw + 0.2f, 0.2f, bd + 0.2f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0, 0.16f);
+                    Box(l, key, f, bx, py + 0.05f, fz, 0.5f, 0.75f, 0.04f, Iron, GX, 0, 1);
+                    Round(l, key, f, bx, py + 0.55f, fz, 0.04f, 0.5f, 0.5f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                }
             }
-            float cx = sc * (hx - 0.4f), cz = -hz + 0.4f;
-            Box(l, key, f, cx, py, cz, 0.5f, 1.0f, 0.5f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0.15f);
+            float cx = sc * (hx - (piers ? 0.9f : 0.4f)), cz = -hz + (piers ? 0.55f : 0.4f), ca = piers ? r.Range(0.2f, 0.25f) : 0;
+            Box(l, key, f, cx, py, cz, 0.5f, 1.0f, 0.5f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0.15f, ca);
             Box(l, key, f, cx, py + 1.0f, cz, 0.6f, 0.08f, 0.6f, Adobe, GX, 0, 0);
         }
 
@@ -348,7 +360,7 @@ namespace Stabby.World
             rr *= kit != null ? KitPitches[kit[KitPitch]] : StylePitch(style);
             float verge = rng.Range(0.45f, 0.55f), sc = rng.NextFloat() < 0.5f ? -1 : 1;
             if (style == StyleAlpine) verge = 0.95f;
-            float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0, hr = plan == 2 ? hz + 0.15f : hz;
+            float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0, hr = plan == 2 && style != StyleAdobe ? hz + 0.15f : hz;
             float y0 = Plate - (style == StyleTropical ? 1.5f : 0.7f) * rr, y1 = Plate + hr * rr, ytop = y1 + dy + (plan == 2 ? 0.6f : 0.8f);
             int nf = Math.Max(2, (int)(2 * hx / rng.Range(1.7f, 2.4f))), ns = 2;
             float pf = rng.Range(0.35f, 0.95f), pb = rng.Range(0, 0.6f), ps = rng.Range(0.2f, 0.8f);
@@ -399,12 +411,27 @@ namespace Stabby.World
                 for (int i = 0; i < ns; i++) { ke[i] = 0; kw[i] = 0; }
             }
 
-            InnWall(l, key, ref rng, front, 2 * hx, kf);
-            InnWall(l, key, ref rng, back, 2 * hx, kb);
-            InnWall(l, key, ref rng, east, 2 * hz, ke);
-            InnWall(l, key, ref rng, west, 2 * hz, kw);
+            bool adobe = style == StyleAdobe && lift == 0;
+            float wt = Plate + dy;
+            if (adobe)
+            {
+                var ar = Rng.Stream(key, "adobe-house");
+                AdobeWall(l, key, ref rng, ref ar, front, 2 * hx, kf, wt);
+                AdobeWall(l, key, ref rng, ref ar, back, 2 * hx, kb, wt);
+                AdobeWall(l, key, ref rng, ref ar, east, 2 * hz, ke, wt);
+                AdobeWall(l, key, ref rng, ref ar, west, 2 * hz, kw, wt);
+                AdobeTrim(l, key, f, front, back, east, west, hx, hz, dx, plan, sc, kb, bdoor, wt);
+            }
+            else
+            {
+                InnWall(l, key, ref rng, front, 2 * hx, kf);
+                InnWall(l, key, ref rng, back, 2 * hx, kb);
+                InnWall(l, key, ref rng, east, 2 * hz, ke);
+                InnWall(l, key, ref rng, west, 2 * hz, kw);
+            }
             float veranda = style == StyleStilt ? 1.3f : 0;
             if (lift > 0) Platform(l, key, f0, hx, hz, lift, veranda, granary);
+            else if (adobe) Box(l, key, f, 0, -0.35f, 0, 2 * hx + 0.35f, 0.7f, 2 * hz + 0.35f, Stone, GX, 1, 2);
             else
             {
                 Plinth(l, key, ref rng, front, 2 * hx);
@@ -422,9 +449,10 @@ namespace Stabby.World
             Box(l, key, f, 0, 0.5f, 0, 2 * hx - 0.3f, 0.05f, 2 * hz - 0.3f, Plank, GX, 0, 0);
 
             var fr = f.Child(0, dy, 0);
-            if (plan == 2) Upper(l, key, ref rng, f, hx, hz, dy);
+            if (plan == 2 && !adobe) Upper(l, key, ref rng, f, hx, hz, dy);
             bool chimney = !granary && (style == StyleTemperate || style == StyleAlpine);
-            if (kit != null)
+            if (adobe) FlatRoof(l, key, fr, hx, hr, sc, Plate, true);
+            else if (kit != null)
             {
                 int rf = kit[KitRoofing];
                 bool hip = kit[KitRoof] == 1;
@@ -457,17 +485,16 @@ namespace Stabby.World
             }
             else
             {
-                Steps(l, key, front, dx);
+                Steps(l, key, adobe ? front.Child(0, 0, 0.1f) : front, dx);
                 var lamp = Rng.Stream(key, "door-lantern");
                 bool lit = lamp.NextFloat() < 0.55f;
                 if (kit != null) lit = kit[KitTrim] == 0;
-                if (lit) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, 0.14f), lamp.Range(0.36f, 0.46f));
-                if (bdoor >= 0) Steps(l, key, back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
+                if (lit) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, adobe ? 0.2f : 0.14f), lamp.Range(0.36f, 0.46f));
+                if (bdoor >= 0) Steps(l, key, adobe ? back.Child(0, 0, 0.1f) : back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
             }
             if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
             if (style == StyleAlpine && lift == 0) Woodpile(l, key, back, -sc * 0.4f * hx, ref sr);
 
-            float wt = Plate + dy;
             WallCols(l, front, 2 * hx, kf, wt);
             WallCols(l, back, 2 * hx, kb, wt);
             WallCols(l, east, 2 * hz, ke, wt);

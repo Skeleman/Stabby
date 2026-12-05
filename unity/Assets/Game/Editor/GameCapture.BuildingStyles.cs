@@ -59,6 +59,16 @@ namespace Stabby.Game.Editor
                 at.y = Mathf.Max(ground.HeightAt(at.x, at.z), mid.y) + StylesMidUp;
                 poses.Add(PoseLine("building-styles-" + name, at, Quaternion.LookRotation(mid + Vector3.up * 2f - at)));
                 GameStatus.Lines["~buildingstyles " + name] = $"{name}: town {town.X:F0},{town.Z:F0}, {town.Members.Count} sites, {town.Members.Count(m => m.Def == tb)} role buildings";
+                if (style != Structures.StyleAdobe) continue;
+                var homes = town.Members.Where(m => m.Def == house && Structures.StyleOfHouse(m.Variant) == style).OrderBy(m => (m.X - town.X) * (m.X - town.X) + (m.Z - town.Z) * (m.Z - town.Z)).ToArray();
+                if (homes.Length == 0) continue;
+                var near = homes[0];
+                var hc = new Vector3(near.X, ground.HeightAt(near.X, near.Z), near.Z);
+                var hf = new Vector3(2f * (near.Qx * near.Qz + near.Qw * near.Qy), 0, 1f - 2f * (near.Qx * near.Qx + near.Qy * near.Qy)).normalized;
+                var he = hc + (hf + new Vector3(-hf.z, 0, hf.x) * 0.6f).normalized * 11f;
+                he.y = Mathf.Max(ground.HeightAt(he.x, he.z), hc.y) + 2.2f;
+                poses.Add(PoseLine("building-styles-" + name + "-house", he, Quaternion.LookRotation(hc + Vector3.up * 2.4f - he)));
+                GameStatus.Lines["~buildingstyles " + name + " house"] = $"{name} house: {near.X:F0},{near.Z:F0} variant {near.Variant}";
             }
             var city = plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(Dist).First();
             var cityMid = new Vector3(city.X, ground.HeightAt(city.X, city.Z), city.Z);
