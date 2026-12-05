@@ -21,22 +21,22 @@
     {
       "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
       "plazaM": 6, "laneM": 24, "laneWidthM": 4, "layouts": ["bend"], "wall": "town-wall", "fields": [1, 2],
-      "sites": [ { "object": "house", "place": "lane", "count": [2, 4] } ]
+      "sites": [ { "object": "house", "place": "lane", "count": [2, 4] }, { "object": "town-building", "place": "lane", "count": [0, 1] } ]
     },
     {
       "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
       "plazaM": 13, "laneM": 40, "laneWidthM": 5, "laneLight": "post-lantern", "laneLightM": 18,
-      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [5, 9] } ]
+      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [5, 9] }, { "object": "town-building", "place": "lane", "count": [2, 3] } ]
     },
     {
       "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
       "plazaM": 17, "laneM": 55, "laneWidthM": 6, "sideLanes": 2, "laneLight": "post-lantern", "laneLightM": 14, "squareM": 9, "wall": "town-wall", "gateM": 4.5,
-      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [10, 16] } ]
+      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "town-building", "place": "lane", "count": [3, 5] }, { "object": "house", "place": "lane", "count": [10, 16] } ]
     },
     {
       "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
       "plazaM": 21, "laneM": 72, "laneWidthM": 6, "sideLanes": 4, "laneLight": "post-lantern", "laneLightM": 12, "squareM": 12, "wall": "town-wall", "gateM": 5,
-      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] }, { "object": "house", "place": "lane", "count": [16, 26] } ]
+      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] }, { "object": "town-building", "place": "lane", "count": [6, 6] }, { "object": "house", "place": "lane", "count": [16, 26] } ]
     }
   ],
   "roads": {
@@ -243,8 +243,13 @@
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0.02, "slopeMax": 0.06, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 16,
+      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 48,
       "parts": [ { "id": "house", "shape": "house" } ],
+      "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "town-building", "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
+      "parts": [ { "id": "building", "shape": "town-building" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
