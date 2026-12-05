@@ -73,3 +73,35 @@ ObjectViewSystem.TrimField re-trims after the eye moves a quarter of the fine ke
 ShadowViewSystem.spanTask yields a ShadowSpan value and a float; nothing to release
 WakePresenterSystem uploads the Burst-picked wake emitters to a managed GraphicsBuffer for the water shader
 unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise value-noise lattice cell, smoothed by quintic fade and domain-warped by the caller
+shared:unity/Assets/Viewer/Shaders/Water.shader:luma light glint weighs colour by 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
+shared:unity/Assets/Viewer/Shaders/LocalLights.hlsl:luma dominant light direction weighs colour by 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
+shared:unity/Assets/Game/Resources/Object.shader:luma albedo brightness uses 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
+shared:unity/Assets/Game/Grass/Wind.hlsl:WindHash unsigned lattice hash tuned for gust cells, called from vertex stages and the grass compute
+shared:unity/Assets/Game/Grass/Wind.hlsl:WindNoise cubic value noise over WindHash; gust fields must match between grass, foliage and water
+shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudHash masked lattice hash that wraps at the cloud map period
+shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise quintic value noise over CloudHash, tileable through the mask
+shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:StratusNoise adds one CloudNoise octave to the stratus base; no hash of its own
+shared:unity/Assets/Game/Resources/Precip.shader:PrecipHash integer hash of the particle index, returns uint bits for several draws
+shared:unity/Assets/Game/Resources/Sky.shader:StarHash integer cell hash on the star lattice
+shared:unity/Assets/Game/Resources/GrassScatter.compute:Rand maps OrgHashU from Organic.hlsl to a unit float per cell and salt; no hash of its own
+unity/Assets/Viewer/Shaders/Common.hlsl:Noise gradient noise lattice floor shared by Water and FallMist, moved unchanged from those exempt files
+unity/Assets/Viewer/Shaders/Water.shader:Bubbles bubble cells are a structural lattice of rings jittered per cell by the shared gradient hash
+ButteReliefM relief scores a butte shape in terrain landforms, not an object site fit
+CampReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+ClearingReliefM debt: generic Fitness probe loop default for clearing discoveries; move to siteFit when that loop splits
+DenReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+DungeonReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+FairyReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+FumaroleReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+GreatFlatReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+LodeFlatReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+LoneInnReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+MonumentReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+OverlookReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+PadWallBuryM sinks a town pad retaining wall below its cut toe, not a landmark site fit
+RuinReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+SaltPanReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+ShrineReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
+SpringReliefM spring relief is shared with pooled vent placement, not one landmark's site fit
+VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's site fit
+WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out

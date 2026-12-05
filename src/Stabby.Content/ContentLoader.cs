@@ -10,7 +10,7 @@ namespace Stabby.Content
     {
         public const int BiomeSchemaVersion = 1;
         public const int MaterialSchemaVersion = 6;
-        public const int ObjectSchemaVersion = 6;
+        public const int ObjectSchemaVersion = 7;
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
@@ -459,9 +459,13 @@ namespace Stabby.Content
             foreach (var st in root.Objects("styles"))
             {
                 string sid = st.String("id", ""), stone = st.String("stone", "");
-                var sm = materials?.Find(stone);
-                if (sm == null) errors.Add("styles." + sid + ".stone: unknown material \"" + stone + "\"");
-                lib.Styles.Add(new ArchStyle { Id = sid, Name = st.String("name", ""), Stone = stone, Trim = st.String("trim", ""), StoneColor = sm?.Color ?? 0 });
+                var sm = stone == "" ? null : materials?.Find(stone);
+                if (stone != "" && sm == null) errors.Add("styles." + sid + ".stone: unknown material \"" + stone + "\"");
+                lib.Styles.Add(new ArchStyle
+                {
+                    Id = sid, Name = st.String("name", ""), Stone = stone, Trim = st.String("trim", ""), StoneColor = sm?.Color ?? 0,
+                    Family = st.String("family", ""), Biomes = st.Strings("biomes", new List<string>()), Default = st.Bool("default", false),
+                });
                 st.End();
             }
             foreach (var o in root.Objects("objects"))
@@ -473,23 +477,53 @@ namespace Stabby.Content
             {
                 var town = new TownDef
                 {
-                    Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0),
-                    WaterM = t.Float("waterM", 0), PlazaM = t.Float("plazaM", 0), LaneM = t.Float("laneM", 0), LaneWidthM = t.Float("laneWidthM", 0),
-                    Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1), Wall = t.String("wall", ""),
-                    GateM = t.Float("gateM", 0), SideLanes = t.Int("sideLanes", 0), SquareM = t.Float("squareM", 0),
-                    LaneLight = t.String("laneLight", ""), LaneLightM = t.Float("laneLightM", 0),
+                    Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0), WaterM = t.Float("waterM", 0),
+                    Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1),
                 };
-                foreach (var l in t.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
-                var fields = t.Floats("fields", null);
-                if (fields != null && fields.Length == 2) { town.FieldsMin = (int)fields[0]; town.FieldsMax = (int)fields[1]; }
-                else if (fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
-                foreach (var s in t.Objects("sites"))
+                var streets = t.Object("streets");
+                if (streets == null) errors.Add("town " + town.Id + ": needs streets");
+                else
                 {
-                    var count = s.Floats("count", null);
-                    if (count == null || count.Length != 2) { errors.Add("town " + town.Id + ": count needs 2 numbers"); count = new float[] { 0, 0 }; }
-                    town.Sites.Add(new TownSite { ObjectId = s.String("object", ""), Place = Array.IndexOf(TownSite.PlaceNames, s.String("place", "")), Min = (int)count[0], Max = (int)count[1] });
-                    s.End();
+                    town.LaneM = streets.Float("laneM", 0); town.LaneWidthM = streets.Float("widthM", 0); town.SideLanes = streets.Int("sideLanes", 0);
+                    town.LaneLight = streets.String("light", ""); town.LaneLightM = streets.Float("lightM", 0);
+                    foreach (var l in streets.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+                    streets.End();
                 }
+                var plots = t.Object("plots");
+                if (plots == null) errors.Add("town " + town.Id + ": needs plots");
+                else
+                {
+                    town.SetbackM = plots.Float("setbackM", 0); town.YardM = plots.Float("yardM", 0); town.GapM = plots.Float("gapM", 0);
+                    town.SlotM = plots.Float("slotM", 0); town.JitterM = plots.Float("jitterM", 0);
+                    plots.End();
+                }
+                var wall = t.Object("wall");
+                if (wall != null)
+                {
+                    town.Wall = wall.String("object", ""); town.GateM = wall.Float("gateM", 0); town.WallGapM = wall.Float("gapM", 0); town.WallOutM = wall.Float("outM", 0);
+                    wall.End();
+                }
+                foreach (var d in t.Objects("districts"))
+                {
+                    var district = new TownDistrict
+                    {
+                        Role = Array.IndexOf(TownDistrict.RoleNames, d.String("role", "")), PlazaM = d.Float("plazaM", 0), SquareM = d.Float("squareM", 0),
+                        Fence = d.String("fence", ""), FieldM = d.Float("fieldM", 0), FieldGapM = d.Float("gapM", 0),
+                    };
+                    var fields = d.Floats("fields", null);
+                    if (fields != null && fields.Length == 2) { district.FieldsMin = (int)fields[0]; district.FieldsMax = (int)fields[1]; }
+                    else if (fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
+                    foreach (var s in d.Objects("pieces"))
+                    {
+                        var count = s.Floats("count", null);
+                        if (count == null || count.Length != 2) { errors.Add("town " + town.Id + ": count needs 2 numbers"); count = new float[] { 0, 0 }; }
+                        district.Pieces.Add(new TownSite { ObjectId = s.String("object", ""), Place = Array.IndexOf(TownSite.PlaceNames, s.String("place", "")), Min = (int)count[0], Max = (int)count[1] });
+                        s.End();
+                    }
+                    town.Districts.Add(district);
+                    d.End();
+                }
+                town.Resolve();
                 lib.Towns.Add(town);
                 t.End();
             }
@@ -517,6 +551,8 @@ namespace Stabby.Content
                     ColumnFadePixels = terrain.Float("columnFadePixels", t0.ColumnFadePixels), ColumnFullPixels = terrain.Float("columnFullPixels", t0.ColumnFullPixels),
                     ShadowTexels = terrain.Float("shadowTexels", t0.ShadowTexels), FarShadePixels = terrain.Float("farShadePixels", t0.FarShadePixels),
                     SwellFinePixels = terrain.Float("swellFinePixels", t0.SwellFinePixels),
+                    CurtainFadePixels = terrain.Float("curtainFadePixels", t0.CurtainFadePixels), CurtainFullPixels = terrain.Float("curtainFullPixels", t0.CurtainFullPixels),
+                    LipPixels = terrain.Float("lipPixels", t0.LipPixels), SwellFadePixels = terrain.Float("swellFadePixels", t0.SwellFadePixels), SwellFullPixels = terrain.Float("swellFullPixels", t0.SwellFullPixels),
                 };
                 terrain.End();
             }
@@ -566,7 +602,7 @@ namespace Stabby.Content
                     var lift = s.Floats("lift", idle);
                     part.Segments.Add(new CreatureSegmentDef
                     {
-                        Length = s.Float("length", 0), RadiusStart = radius[0], RadiusEnd = radius[1], Flatten = s.Float("flatten", 1),
+                        Length = s.Float("length", 0), RadiusStart = radius[0], RadiusEnd = radius[1], Flatten = s.Float("flatten", 1), Cap = s.Float("cap", 1),
                         Tone = Array.IndexOf(CreatureSegmentDef.ToneNames, tone),
                         Belly = s.Float("belly", 0), Rump = s.Float("rump", 0), Tip = s.Float("tip", 0),
                         Idle = idle, Reach = reach, Push = push, Lift = lift,
@@ -574,6 +610,40 @@ namespace Stabby.Content
                         Alert = s.Floats("alert", idle), Graze = s.Floats("graze", idle),
                     });
                     s.End();
+                }
+                var chain = p.Object("chain");
+                if (chain != null)
+                {
+                    var radius = chain.Floats("radius", null);
+                    if (radius == null || radius.Length != 2) { errors.Add(part.Id + ": chain radius needs 2 numbers"); radius = new float[] { 0, 0 }; }
+                    int count = (int)chain.Float("count", 0);
+                    if (count < 1 || count > CreaturePartDef.ChainMax) errors.Add(part.Id + ": chain count out of 1.." + CreaturePartDef.ChainMax);
+                    else part.AddChain(count, chain.Float("length", 0), radius[0], radius[1], chain.Float("flatten", 1),
+                        Array.IndexOf(CreatureSegmentDef.ToneNames, chain.String("tone", "base")), chain.Floats("idle", zero));
+                    chain.End();
+                }
+                var wing = p.Object("wing");
+                if (wing != null)
+                {
+                    var chord = wing.Floats("chord", null);
+                    if (chord == null || chord.Length != 2) { errors.Add(part.Id + ": wing chord needs 2 numbers"); chord = new float[] { 0, 0 }; }
+                    int count = (int)wing.Float("count", 0);
+                    int covering = Array.IndexOf(CreaturePartDef.CoveringNames, wing.String("covering", ""));
+                    if (covering < 0) errors.Add(part.Id + ": wing covering must be feather or membrane");
+                    else if (count < 2 || count > CreaturePartDef.WingMax) errors.Add(part.Id + ": wing count out of 2.." + CreaturePartDef.WingMax);
+                    else part.AddWing(count, wing.Float("span", 0), chord[0], chord[1], covering, wing.Float("thickness", covering == CreaturePartDef.Feather ? 0.18f : 0.06f),
+                        Array.IndexOf(CreatureSegmentDef.ToneNames, wing.String("tone", "base")), wing.Float("fold", 1), wing.Float("sweep", 0), wing.Float("open", 0.5f));
+                    wing.End();
+                }
+                var curl = p.Object("curl");
+                if (curl != null)
+                {
+                    part.CurlBias = curl.Float("bias", 0) * CreatureBody.Radians;
+                    part.CurlSwing = curl.Float("swing", 0) * CreatureBody.Radians;
+                    part.CurlSpeed = curl.Float("speed", 0);
+                    part.CurlWave = curl.Float("wave", 0);
+                    part.CurlRun = curl.Float("run", 0) * CreatureBody.Radians;
+                    curl.End();
                 }
                 lib.Parts.Add(part);
                 p.End();
@@ -606,6 +676,15 @@ namespace Stabby.Content
                 def.HerdChance = b.Float("herdChance", -1);
                 def.YoungShare = b.Float("youngShare", 0);
                 def.YoungSize = b.Float("youngSize", 1);
+                var tint = b.Object("coat");
+                if (tint != null)
+                {
+                    def.CoatShade = tint.Float("shade", def.CoatShade);
+                    def.CoatWarm = tint.Float("warm", def.CoatWarm);
+                    def.AccentShade = tint.Float("accent", def.AccentShade);
+                    def.DarkShade = tint.Float("dark", def.DarkShade);
+                    tint.End();
+                }
                 var detail = b.Object("detail");
                 if (detail == null) errors.Add(id + ": detail missing");
                 else
@@ -648,12 +727,22 @@ namespace Stabby.Content
                     def.HandSocket = hand.Floats("socket", Array.Empty<float>());
                     hand.End();
                 }
+                foreach (var t in b.Objects("torso"))
+                {
+                    def.Torso.Add(new CreatureTorsoDef
+                    {
+                        Length = t.Float("length", 0), Radius = t.Float("radius", 0), Taper = t.Float("taper", 1), Flatten = t.Float("flatten", 1),
+                        Haunch = t.Float("haunch", 0), Waist = t.Float("waist", 0), Hump = t.Float("hump", 0),
+                        Socket = t.Floats("socket", zero), Direction = t.Floats("direction", zero),
+                    });
+                    t.End();
+                }
                 foreach (var s in b.Objects("slots", true))
                 {
                     float phase = s.Float("phase", 0), mirrorPhase = s.Float("mirrorPhase", 0);
                     def.Slots.Add(new CreatureSlot
                     {
-                        Part = s.String("part", ""), Parent = s.String("parent", null),
+                        Part = s.String("part", ""), Parent = s.String("parent", null), Segment = s.Int("segment", 0),
                         Socket = s.Floats("socket", Array.Empty<float>()), Direction = s.Floats("direction", zero),
                         Mirror = s.Bool("mirror", false), Phase = phase, MirrorPhase = mirrorPhase,
                         RunPhase = s.Float("runPhase", phase), RunMirrorPhase = s.Float("runMirrorPhase", mirrorPhase), Scale = s.Float("scale", 1),
@@ -795,12 +884,18 @@ namespace Stabby.Content
                     ChainMin = pl.Int("chainMin", 1), ChainMax = pl.Int("chainMax", 1),
                     ChainCorner = pl.Float("chainCorner", 0), ChainGate = pl.Float("chainGate", 0), ChainHead = pl.String("chainHead", null),
                     Bank = pl.String("bank", null), Oasis = pl.String("oasis", null), PerCenote = pl.Int("perCenote", 0), PerHundredM = pl.Float("perHundredM", 0),
-                    Discovery = Array.IndexOf(ObjectField.DiscoveryNames, pl.String("discovery", "")), Cave = Array.IndexOf(ObjectField.CaveNames, pl.String("cave", "")), CaveIce = pl.Bool("caveIce", false), Liquid = pl.String("liquid", null), SpacingM = pl.Float("spacingM", 0), Chance = pl.Float("chance", 1f),
+                    Discovery = Landmarks.IdOf(pl.String("discovery", "")), Cave = Array.IndexOf(ObjectField.CaveNames, pl.String("cave", "")), CaveIce = pl.Bool("caveIce", false), Liquid = pl.String("liquid", null), SpacingM = pl.Float("spacingM", 0), Chance = pl.Float("chance", 1f),
                 };
                 foreach (var b in pl.Objects("biomeDensity"))
                 {
                     def.Placement.BiomeDensity.Add(new BiomeDensity { Biome = b.String("biome", ""), Scale = b.Float("scale", 1f) });
                     b.End();
+                }
+                var sf = pl.Object("siteFit");
+                if (sf != null)
+                {
+                    def.Placement.SiteFit = new SiteFit { ProbeM = sf.Float("probeM", 0), ReliefM = sf.Float("reliefM", 0), FloatM = sf.Float("floatM", 0), BuryM = sf.Float("buryM", 0) };
+                    sf.End();
                 }
                 pl.End();
             }

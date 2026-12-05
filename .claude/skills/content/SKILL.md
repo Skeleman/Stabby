@@ -23,6 +23,26 @@ Every change touches four places in one go:
    every property in the data is allowed by the schema, required fields exist,
    counts match (`BiomeContentLoads`). New file = new schema test.
 
+## Adding a town type
+
+A town type is one entry in `towns` of `content/objects.json`; no code change
+is needed while it uses the existing roles and places.
+
+- Top level: `id`, `tier` (hamlet, village, town, city), `biomes`, siting
+  (`seekM`, `reliefM`, `waterM`), and `quality` plus `share` when it should
+  win sites from smaller tiers.
+- `streets`: lane length and width, side lane count, layouts, lane light.
+- `plots`: setback, yard, gap, slot and jitter spacing of lane plots.
+- `wall` (optional): ring object, gate width, gap and outward margin.
+- `districts`: exactly one `market` (plaza, square, pieces at `centre`,
+  `square` or `plaza`), any `residential` (pieces at `lane`), at most one
+  `farm` (fence object, field count and size). A piece is an object id, a
+  place and a `[min, max]` count; pieces are placed in listed order.
+
+`ObjectLibrary.Validate` names the town and the fault. A new role or place is
+a code change in `TownDistrict` and `Towns`. New or edited towns alter
+generated worlds.
+
 If the change alters generated worlds, follow the worldgen skill (version
 bump, sweeps, sheet).
 

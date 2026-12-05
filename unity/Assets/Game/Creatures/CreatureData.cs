@@ -11,7 +11,8 @@ namespace Stabby.Game
     {
         public int Parent, Role, First, Count;
         public quaternion Rest;
-        public float Phase, RunPhase, Side;
+        public float4 Curl;
+        public float Phase, RunPhase, Side, Flap;
     }
 
     public struct CreatureSegmentRig

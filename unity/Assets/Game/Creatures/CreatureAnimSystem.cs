@@ -48,12 +48,18 @@ namespace Stabby.Game
                 float p = math.frac(phase + math.lerp(part.Phase, part.RunPhase, run));
                 float3 sway = Sway(part.Role, part.Side, clock) * ((1 - 0.8f * alert) * swayScale);
                 float gait = math.min(move, 1);
+                float wave = clock * part.Curl.z + part.Phase * 2 * math.PI, curl = part.Curl.y * (1 - 0.5f * alert) * swayScale + part.Flap * run;
                 for (int j = 0; j < part.Count; j++)
                 {
                     ref var seg = ref rig.Segments[part.First + j];
                     float3 stand = math.lerp(math.lerp(seg.Idle, seg.Graze, down), seg.Alert, alert);
                     float3 cycle = math.lerp(Cycle(seg.Forward, seg.Back, seg.Lift, p), Cycle(seg.RunForward, seg.RunBack, seg.RunLift, p), run);
                     float3 a = math.lerp(stand, cycle, gait) + sway;
+                    if (part.Curl.x != 0 || curl != 0)
+                    {
+                        float w = (j + 1f) / part.Count, t = wave - j * part.Curl.w;
+                        a += w * new float3(part.Curl.x + curl * math.sin(t), part.Side * 0.35f * curl * math.sin(0.7f * t + 1), 0);
+                    }
                     r = math.mul(r, quaternion.EulerZXY(a));
                     pos[part.First + j] = start;
                     rot[part.First + j] = r;

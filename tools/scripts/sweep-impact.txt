@@ -5,6 +5,7 @@ src/Stabby.World/Glacial.cs all
 src/Stabby.World/Erosion.cs all
 src/Stabby.World/Drainage.cs all
 src/Stabby.World/Climate.cs all
+src/Stabby.World/LiquidCodes.cs all
 src/Stabby.World/Hydrology.cs all
 src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
@@ -50,6 +51,12 @@ src/Stabby.World/Objects.cs objects,sites,surface,roads
 src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
+src/Stabby.World/TownLandmark.cs objects,sites
+src/Stabby.World/PadWorks.cs objects,sites,roads
+src/Stabby.World/StairWorks.cs objects,sites,roads
+src/Stabby.World/StairKit.cs objects,sites,roads
+src/Stabby.World/PadWorkKit.cs objects
+src/Stabby.World/TownWorks.cs objects,sites,roads
 src/Stabby.World/Roads.cs objects,sites,roads
 src/Stabby.World/RoadBridges.cs objects,sites,roads
 src/Stabby.World/Bridge.cs objects
@@ -63,8 +70,12 @@ src/Stabby.World/OasisChecks.cs sites,roads
 src/Stabby.World/Quicksand.cs sites,surface,roads
 src/Stabby.World/Pools.cs sites,roads
 src/Stabby.World/Discover*.cs sites,roads
+src/Stabby.World/Landmarks.cs sites,roads
 src/Stabby.World/Geothermal.cs sites,roads
 src/Stabby.World/Buildings.cs sites,roads
+src/Stabby.World/BuildingStyles.cs sites,roads
+src/Stabby.World/Works.cs sites,roads
+src/Stabby.World/Mills.cs sites,roads
 src/Stabby.World/Campsite.cs sites,roads
 src/Stabby.World/FairyRing.cs sites,roads
 src/Stabby.World/Hermitage.cs sites,roads
@@ -99,6 +110,7 @@ src/Stabby.World/WaterTint.cs biomes
 src/Stabby.World/Creature*.cs creatures
 content/creatures.json creatures
 src/Stabby.World/WaterSwell.cs core
+src/Stabby.World/WaterQuery.cs core
 src/Stabby.World/WorldFile.cs core
 src/Stabby.World/LoadTimes.cs core
 src/Stabby.World/ChunkZip.cs core

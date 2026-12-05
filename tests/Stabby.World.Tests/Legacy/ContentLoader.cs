@@ -388,7 +388,7 @@ public static class ContentLoader
         return d;
     }
 
-    public const int ObjectSchemaVersion = 6;
+    public const int ObjectSchemaVersion = 7;
 
     sealed class ObjectFile
     {
@@ -425,21 +425,52 @@ public static class ContentLoader
         public float SeekM { get; set; }
         public float ReliefM { get; set; }
         public float WaterM { get; set; }
-        public float PlazaM { get; set; }
-        public float LaneM { get; set; }
-        public float LaneWidthM { get; set; }
-        public List<TownSiteEntry> Sites { get; set; } = new();
         public string Tier { get; set; } = "village";
         public int Quality { get; set; }
         public float Share { get; set; } = 1;
-        public string Wall { get; set; } = "";
-        public float GateM { get; set; }
+        public TownStreetsEntry? Streets { get; set; }
+        public TownPlotsEntry? Plots { get; set; }
+        public TownWallEntry? Wall { get; set; }
+        public List<TownDistrictEntry> Districts { get; set; } = new();
+    }
+
+    sealed class TownStreetsEntry
+    {
+        public float LaneM { get; set; }
+        public float WidthM { get; set; }
         public int SideLanes { get; set; }
-        public float SquareM { get; set; }
-        public string LaneLight { get; set; } = "";
-        public float LaneLightM { get; set; }
         public List<string> Layouts { get; set; } = new();
+        public string Light { get; set; } = "";
+        public float LightM { get; set; }
+    }
+
+    sealed class TownPlotsEntry
+    {
+        public float SetbackM { get; set; }
+        public float YardM { get; set; }
+        public float GapM { get; set; }
+        public float SlotM { get; set; }
+        public float JitterM { get; set; }
+    }
+
+    sealed class TownWallEntry
+    {
+        public string Object { get; set; } = "";
+        public float GateM { get; set; }
+        public float GapM { get; set; }
+        public float OutM { get; set; }
+    }
+
+    sealed class TownDistrictEntry
+    {
+        public string Role { get; set; } = "";
+        public float PlazaM { get; set; }
+        public float SquareM { get; set; }
+        public string Fence { get; set; } = "";
         public float[]? Fields { get; set; }
+        public float FieldM { get; set; }
+        public float GapM { get; set; }
+        public List<TownSiteEntry> Pieces { get; set; } = new();
     }
 
     sealed class TownSiteEntry
@@ -475,6 +506,11 @@ public static class ContentLoader
         public float ShadowTexels { get; set; } = new TerrainViewDef().ShadowTexels;
         public float FarShadePixels { get; set; } = new TerrainViewDef().FarShadePixels;
         public float SwellFinePixels { get; set; } = new TerrainViewDef().SwellFinePixels;
+        public float CurtainFadePixels { get; set; } = new TerrainViewDef().CurtainFadePixels;
+        public float CurtainFullPixels { get; set; } = new TerrainViewDef().CurtainFullPixels;
+        public float LipPixels { get; set; } = new TerrainViewDef().LipPixels;
+        public float SwellFadePixels { get; set; } = new TerrainViewDef().SwellFadePixels;
+        public float SwellFullPixels { get; set; } = new TerrainViewDef().SwellFullPixels;
     }
 
     sealed class FoliageEntry
@@ -561,6 +597,9 @@ public static class ContentLoader
         public string Name { get; set; } = "";
         public string Stone { get; set; } = "";
         public string Trim { get; set; } = "";
+        public string Family { get; set; } = "";
+        public List<string> Biomes { get; set; } = new();
+        public bool Default { get; set; }
     }
 
     sealed class ObjectEntry
@@ -651,6 +690,15 @@ public static class ContentLoader
         public float SpacingM { get; set; }
         public float Chance { get; set; } = 1f;
         public List<BiomeDensityEntry> BiomeDensity { get; set; } = new();
+        public SiteFitEntry? SiteFit { get; set; }
+    }
+
+    sealed class SiteFitEntry
+    {
+        public float ProbeM { get; set; }
+        public float ReliefM { get; set; }
+        public float FloatM { get; set; }
+        public float BuryM { get; set; }
     }
 
     sealed class BiomeDensityEntry
@@ -687,7 +735,7 @@ public static class ContentLoader
                 Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
             });
         foreach (var st in file.Styles)
-            lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone) });
+            lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone), Family = st.Family, Biomes = st.Biomes, Default = st.Default });
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
@@ -722,28 +770,42 @@ public static class ContentLoader
                 ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
                 FootRiseM = pl.FootRiseM, FootReachM = pl.FootReachM, StampFoot = pl.StampFoot, FanM = pl.FanM, EditMinSizeM = pl.EditMinSizeM,
                 ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM,
-                Discovery = Array.IndexOf(ObjectField.DiscoveryNames, pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
+                Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
+                SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
             };
             lib.Objects.Add(def);
         }
         foreach (var t in file.Towns)
         {
-            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM,
-                Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share, Wall = t.Wall, GateM = t.GateM, SideLanes = t.SideLanes, SquareM = t.SquareM, LaneLight = t.LaneLight, LaneLightM = t.LaneLightM };
-            foreach (var l in t.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
-            if (t.Fields is { Length: 2 }) { town.FieldsMin = (int)t.Fields[0]; town.FieldsMax = (int)t.Fields[1]; }
-            else if (t.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
-            foreach (var st in t.Sites)
+            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share };
+            if (t.Streets is { } st)
             {
-                var count = st.Count is { Length: 2 } ? st.Count : new float[] { 0, 0 };
-                if (st.Count is not { Length: 2 }) errors.Add("town " + town.Id + ": count needs 2 numbers");
-                town.Sites.Add(new TownSite { ObjectId = st.Object, Place = Array.IndexOf(TownSite.PlaceNames, st.Place), Min = (int)count[0], Max = (int)count[1] });
+                town.LaneM = st.LaneM; town.LaneWidthM = st.WidthM; town.SideLanes = st.SideLanes; town.LaneLight = st.Light; town.LaneLightM = st.LightM;
+                foreach (var l in st.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
             }
+            else errors.Add("town " + town.Id + ": needs streets");
+            if (t.Plots is { } pl) { town.SetbackM = pl.SetbackM; town.YardM = pl.YardM; town.GapM = pl.GapM; town.SlotM = pl.SlotM; town.JitterM = pl.JitterM; }
+            else errors.Add("town " + town.Id + ": needs plots");
+            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }
+            foreach (var d in t.Districts)
+            {
+                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), PlazaM = d.PlazaM, SquareM = d.SquareM, Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM };
+                if (d.Fields is { Length: 2 }) { district.FieldsMin = (int)d.Fields[0]; district.FieldsMax = (int)d.Fields[1]; }
+                else if (d.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
+                foreach (var p in d.Pieces)
+                {
+                    var count = p.Count is { Length: 2 } ? p.Count : new float[] { 0, 0 };
+                    if (p.Count is not { Length: 2 }) errors.Add("town " + town.Id + ": count needs 2 numbers");
+                    district.Pieces.Add(new TownSite { ObjectId = p.Object, Place = Array.IndexOf(TownSite.PlaceNames, p.Place), Min = (int)count[0], Max = (int)count[1] });
+                }
+                town.Districts.Add(district);
+            }
+            town.Resolve();
             lib.Towns.Add(town);
         }
         if (file.Roads?.Bridge is { } rb) lib.Roads = new RoadDef { BridgeObject = rb.Object, SpanM = rb.SpanM, RiverM = rb.RiverWidthM, ClearM = rb.ClearM };
-        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, SwellFinePixels = file.Terrain.SwellFinePixels };
+        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, SwellFinePixels = file.Terrain.SwellFinePixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };
         if (file.Foliage != null)
         {
             var g = file.Foliage.Grass;

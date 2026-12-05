@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "lightBudget": { "shadowed": 2, "unshadowed": 12, "glow": 48 },
   "lights": [
     { "id": "point", "shadowedPixels": 432, "unshadowedPixels": 108, "glowPixels": 10.8, "importance": 1 },
@@ -15,28 +15,56 @@
     { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
   ],
   "styles": [
-    { "id": "crypt", "name": "Crypt", "stone": "ruin-stone", "trim": "iron" }
+    { "id": "crypt", "name": "Crypt", "family": "stone", "stone": "ruin-stone", "trim": "iron" },
+    { "id": "temperate", "name": "Temperate", "family": "timber", "default": true },
+    { "id": "alpine", "name": "Alpine", "family": "timber", "biomes": ["boreal", "tundra", "alpine"] },
+    { "id": "adobe", "name": "Adobe", "family": "adobe", "biomes": ["steppe", "savanna", "desert", "badlands"] },
+    { "id": "stilt", "name": "Stilt", "family": "timber", "biomes": ["temperate-rain", "wetland", "swamp", "mangrove"] },
+    { "id": "tropical", "name": "Tropical", "family": "timber", "biomes": ["tropical-forest"] }
   ],
   "towns": [
     {
       "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "plazaM": 6, "laneM": 24, "laneWidthM": 4, "layouts": ["bend"], "wall": "town-wall", "fields": [1, 2],
-      "sites": [ { "object": "house", "place": "lane", "count": [2, 4] } ]
+      "streets": { "laneM": 24, "widthM": 4, "layouts": ["bend"] },
+      "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
+      "districts": [
+        { "role": "market", "plazaM": 6 },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [2, 4] }, { "object": "town-building", "place": "lane", "count": [0, 1] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] },
+        { "role": "farm", "fence": "town-wall", "fields": [1, 2], "fieldM": 8, "gapM": 2 }
+      ]
     },
     {
       "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "plazaM": 13, "laneM": 40, "laneWidthM": 5, "laneLight": "post-lantern", "laneLightM": 18,
-      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [5, 9] } ]
+      "streets": { "laneM": 40, "widthM": 5, "light": "post-lantern", "lightM": 18 },
+      "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
+      "districts": [
+        { "role": "market", "plazaM": 13, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [5, 9] }, { "object": "town-building", "place": "lane", "count": [2, 3] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
+      ]
     },
     {
       "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "plazaM": 17, "laneM": 55, "laneWidthM": 6, "sideLanes": 2, "laneLight": "post-lantern", "laneLightM": 14, "squareM": 9, "wall": "town-wall", "gateM": 4.5,
-      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] }, { "object": "house", "place": "lane", "count": [10, 16] } ]
+      "streets": { "laneM": 55, "widthM": 6, "sideLanes": 2, "light": "post-lantern", "lightM": 14 },
+      "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
+      "wall": { "object": "town-wall", "gateM": 4.5, "gapM": 2, "outM": 4 },
+      "districts": [
+        { "role": "market", "plazaM": 17, "squareM": 9, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
+      ]
     },
     {
       "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
-      "plazaM": 21, "laneM": 72, "laneWidthM": 6, "sideLanes": 4, "laneLight": "post-lantern", "laneLightM": 12, "squareM": 12, "wall": "town-wall", "gateM": 5,
-      "sites": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] }, { "object": "house", "place": "lane", "count": [16, 26] } ]
+      "streets": { "laneM": 72, "widthM": 6, "sideLanes": 4, "light": "post-lantern", "lightM": 12 },
+      "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
+      "wall": { "object": "town-wall", "gateM": 5, "gapM": 2, "outM": 4 },
+      "districts": [
+        { "role": "market", "plazaM": 21, "squareM": 12, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
+        { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
+      ]
     }
   ],
   "roads": {
@@ -238,14 +266,44 @@
         "biomeDensity": [ { "biome": "steppe", "scale": 0.3 } ] }
     },
     {
-      "id": "inn", "name": "Inn", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "inn", "name": "Inn", "kind": "structure", "material": "fieldstone-grey", "variants": 15,
       "parts": [ { "id": "inn", "shape": "inn", "offset": [0, 0, -0.12], "scale": [0.63, 0.63, 0.63] }, { "id": "yard", "shape": "inn-yard" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0.02, "slopeMax": 0.06, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 16,
+      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 60,
       "parts": [ { "id": "house", "shape": "house" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "town-building", "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
+      "parts": [ { "id": "building", "shape": "town-building" } ],
+      "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "town-landmark", "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
+      "parts": [ { "id": "landmark", "shape": "town-landmark" } ],
+      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 8, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "water-mill", "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "parts": [ { "id": "mill", "shape": "water-mill" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 10, "sizeMaxM": 10, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "quay", "name": "Quay", "kind": "structure", "material": "hewn-timber", "variants": 5,
+      "parts": [ { "id": "deck", "shape": "quay" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 24, "sizeMaxM": 24, "alignToSlope": 0 }
+    },
+    {
+      "id": "windmill", "name": "Windmill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "parts": [ { "id": "mill", "shape": "windmill" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 12, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "animal-gin", "name": "Animal gin", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "parts": [ { "id": "gin", "shape": "animal-gin" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 14, "sizeMaxM": 14, "sink": 0.005, "alignToSlope": 0 }
     },
     {
       "id": "table", "name": "Table", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
@@ -385,7 +443,7 @@
     {
       "id": "ruin", "name": "Ruin", "kind": "structure", "material": "ruin-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "ruin" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "ruin", "spacingM": 900, "chance": 0.6, "slopeMax": 0.25, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "ruin", "spacingM": 900, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
       "id": "hot-spring", "name": "Hot spring", "kind": "structure", "material": "sinter-crust", "variants": 8,
@@ -433,9 +491,19 @@
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
+      "id": "pad-work", "name": "Pad retaining wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "parts": [ { "id": "work", "shape": "pad-work" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 3 }
+    },
+    {
+      "id": "road-stair", "name": "Stair tread", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
+      "parts": [ { "id": "tread", "shape": "road-stair" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 5 }
+    },
+    {
       "id": "fallen-tree", "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "fallen-tree" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "spacingM": 800, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "spacingM": 800, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 6, "floatM": 0.2 } }
     },
     {
       "id": "stalactite", "name": "Stalactite", "kind": "static", "material": "dripstone", "variants": 8,
@@ -575,7 +643,7 @@
     {
       "id": "bones", "name": "Giant bones", "kind": "structure", "material": "aged-bone", "variants": 6,
       "parts": [ { "id": "site", "shape": "bones" } ],
-      "placement": { "biomes": ["steppe", "savanna", "shrubland", "desert", "cold-desert"], "perHectare": 0, "discovery": "bones", "spacingM": 1000, "chance": 1, "slopeMax": 0.25, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.002 }
+      "placement": { "biomes": ["steppe", "savanna", "shrubland", "desert", "cold-desert"], "perHectare": 0, "discovery": "bones", "spacingM": 1000, "chance": 1, "slopeMax": 0.25, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 16, "reliefM": 1, "floatM": 0.15, "buryM": 0.1 } }
     },
     {
       "id": "lone-inn", "name": "Roadside inn", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
@@ -590,7 +658,7 @@
     {
       "id": "shipwreck", "name": "Shipwreck", "kind": "structure", "material": "wet-timber", "variants": 6,
       "parts": [ { "id": "site", "shape": "shipwreck" } ],
-      "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "shipwreck", "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 14, "sizeMaxM": 16, "sink": 0.002 }
+      "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "shipwreck", "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 14, "sizeMaxM": 16, "sink": 0.002, "siteFit": { "probeM": 8, "reliefM": 1.2 } }
     },
     {
       "id": "watchtower", "name": "Watchtower", "kind": "structure", "material": "ruin-stone", "variants": 6,
@@ -608,7 +676,7 @@
         { "id": "site", "shape": "ancient-tree", "scale": [1.4, 1.4, 1.4] },
         { "id": "crown", "shape": "broadleaf", "scale": [1.9, 1.4, 1.9], "solid": "off", "leafMaterial": "oak-leaf" }
       ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "ancient-tree", "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "ancient-tree", "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 5, "floatM": 0.45, "buryM": 1.2 } }
     },
     {
       "id": "fumarole-field", "name": "Fumarole field", "kind": "structure", "material": "sulphur-crust", "variants": 6,
@@ -628,7 +696,7 @@
     {
       "id": "petrified-forest", "name": "Petrified forest", "kind": "structure", "material": "petrified-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "petrified-forest" } ],
-      "placement": { "biomes": ["desert", "savanna", "cold-desert", "steppe", "shrubland"], "perHectare": 0, "discovery": "petrified-forest", "spacingM": 1500, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002 }
+      "placement": { "biomes": ["desert", "savanna", "cold-desert", "steppe", "shrubland"], "perHectare": 0, "discovery": "petrified-forest", "spacingM": 1500, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 10, "reliefM": 1.2, "floatM": 0.12, "buryM": 0.15 } }
     },
     {
       "id": "town-wall", "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
@@ -636,7 +704,7 @@
       "placement": { "perHectare": 0, "slopeMax": 0.4, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
     }
   ],
-  "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "shadowTexels": 1, "farShadePixels": 4, "swellFinePixels": 0.5 },
+  "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "shadowTexels": 1, "farShadePixels": 4, "swellFinePixels": 0.5 },
   "quality": { "default": "high", "levels": [ { "id": "standard", "scale": 1 }, { "id": "high", "scale": 2 } ] },
   "foliage": {
     "wind": { "directionDeg": 60, "strength": 0.35, "gustStrength": 0.5, "gustScaleM": 24, "gustSpeed": 6, "swayHz": 0.9 },

@@ -186,6 +186,15 @@
     { "id": "bristle-hide", "name": "Bristle hide", "color": "#4e4339" },
     { "id": "grizzled-fur", "name": "Grizzled fur", "color": "#7a7064" },
     { "id": "dusky-fur",    "name": "Dusky fur",    "color": "#635749" },
+    { "id": "sooty-fur",    "name": "Sooty fur",    "color": "#3f3a34" },
+    { "id": "rufous-fur",   "name": "Rufous fur",   "color": "#a8562c" },
+    { "id": "ibex-fur",     "name": "Ibex fur",     "color": "#86765f" },
+    { "id": "sand-fawn",    "name": "Sand fawn",    "color": "#b98b5c" },
+    { "id": "fen-hide",     "name": "Fen hide",     "color": "#5c5a41" },
+    { "id": "fen-belly",    "name": "Fen belly",    "color": "#a39a78" },
+    { "id": "pheasant-copper", "name": "Pheasant copper", "color": "#9a5a2c" },
+    { "id": "pheasant-buff",   "name": "Pheasant buff",   "color": "#c9a46a" },
+    { "id": "pheasant-bronze", "name": "Pheasant bronze", "color": "#3d2c1e" },
     { "id": "fieldstone-grey",  "name": "Fieldstone grey",  "color": "#8a857c" },
     { "id": "scree-grey",       "name": "Scree grey",       "color": "#7d7a74" },
     { "id": "talus-grey",       "name": "Talus grey",       "color": "#7f7b74" },
@@ -302,7 +311,10 @@
     { "id": "agate-rust",       "name": "Agate rust",       "color": "#8c3d25", "keepHue": true },
     { "id": "agate-ochre",      "name": "Agate ochre",      "color": "#b98436", "keepHue": true },
     { "id": "agate-violet",     "name": "Agate grey-violet", "color": "#6f6170", "keepHue": true },
-    { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true }
+    { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true },
+    { "id": "sun-mud",          "name": "Sun-dried mud",    "color": "#ad8862" },
+    { "id": "mud-stain",        "name": "Mud stain",        "color": "#7a5f45" },
+    { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" }
   ],
   "kit": {
     "timber": ["dark-bark", "heartwood", "sapwood", "bark-rim", "hewn-timber", "wet-timber"],
@@ -317,7 +329,8 @@
     "ember": ["ember-glow", "ember-core"],
     "soil": ["loam", "wet-loam", "loam-grit"],
     "petrified": ["petrified-bark", "agate-rust", "agate-ochre", "agate-violet", "agate-cream"],
-    "char": ["burnt-wood", "scorch-ash", "char-crack"]
+    "char": ["burnt-wood", "scorch-ash", "char-crack"],
+    "adobe": ["sun-mud", "mud-stain", "mud-straw"]
   },
   "strata": [
     { "id": "grey-limestone", "name": "Grey limestone",  "color": "#8f8b82", "thicknessM": 14, "hardness": 0.85 },

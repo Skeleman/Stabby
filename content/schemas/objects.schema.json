@@ -5,7 +5,7 @@
   "required": ["schemaVersion", "lightBudget", "lights", "kinds", "objects", "terrain", "foliage"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 6 },
+    "schemaVersion": { "const": 7 },
     "lightBudget": {
       "type": "object",
       "required": ["shadowed", "unshadowed", "glow"],
@@ -51,9 +51,14 @@
         "steamFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
         "columnFadePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
         "columnFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+        "curtainFadePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "curtainFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+        "lipPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
+        "swellFadePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+        "swellFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
         "shadowTexels": { "type": "number", "minimum": 0.25, "maximum": 8 },
         "farShadePixels": { "type": "number", "minimum": 1, "maximum": 100 },
-        "swellFinePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.75 }
+        "swellFinePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 }
       }
     },
     "foliage": {
@@ -181,7 +186,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "plazaM", "laneM", "laneWidthM", "sites"],
+        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "streets", "plots", "districts"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -189,31 +194,73 @@
           "seekM": { "type": "number", "minimum": 0 },
           "reliefM": { "type": "number", "exclusiveMinimum": 0 },
           "waterM": { "type": "number", "exclusiveMinimum": 0 },
-          "plazaM": { "type": "number", "exclusiveMinimum": 0 },
-          "laneM": { "type": "number", "minimum": 0 },
-          "laneWidthM": { "type": "number", "exclusiveMinimum": 0 },
           "tier": { "enum": ["hamlet", "village", "town", "city"] },
           "quality": { "type": "integer", "minimum": 0 },
           "share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-          "wall": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-          "gateM": { "type": "number", "exclusiveMinimum": 0 },
-          "sideLanes": { "type": "integer", "minimum": 0 },
-          "laneLight": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-          "laneLightM": { "type": "number", "minimum": 4 },
-          "squareM": { "type": "number", "minimum": 0 },
-          "layouts": { "type": "array", "items": { "enum": ["straight", "bend", "tee", "fork", "cross"] } },
-          "fields": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
-          "sites": {
+          "streets": {
+            "type": "object",
+            "required": ["laneM", "widthM"],
+            "additionalProperties": false,
+            "properties": {
+              "laneM": { "type": "number", "minimum": 0 },
+              "widthM": { "type": "number", "exclusiveMinimum": 0 },
+              "sideLanes": { "type": "integer", "minimum": 0 },
+              "layouts": { "type": "array", "items": { "enum": ["straight", "bend", "tee", "fork", "cross"] } },
+              "light": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "lightM": { "type": "number", "minimum": 4 }
+            }
+          },
+          "plots": {
+            "type": "object",
+            "required": ["setbackM", "yardM", "gapM", "slotM", "jitterM"],
+            "additionalProperties": false,
+            "properties": {
+              "setbackM": { "type": "number", "minimum": 0 },
+              "yardM": { "type": "number", "minimum": 0 },
+              "gapM": { "type": "number", "minimum": 0 },
+              "slotM": { "type": "number", "minimum": 0 },
+              "jitterM": { "type": "number", "minimum": 0 }
+            }
+          },
+          "wall": {
+            "type": "object",
+            "required": ["object", "gateM", "gapM", "outM"],
+            "additionalProperties": false,
+            "properties": {
+              "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "gateM": { "type": "number", "exclusiveMinimum": 0 },
+              "gapM": { "type": "number", "minimum": 0 },
+              "outM": { "type": "number", "minimum": 0 }
+            }
+          },
+          "districts": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
-              "required": ["object", "place", "count"],
+              "required": ["role"],
               "additionalProperties": false,
               "properties": {
-                "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                "place": { "enum": ["centre", "plaza", "lane", "square"] },
-                "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
+                "role": { "enum": ["market", "residential", "farm"] },
+                "plazaM": { "type": "number", "exclusiveMinimum": 0 },
+                "squareM": { "type": "number", "minimum": 0 },
+                "fence": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                "fields": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
+                "fieldM": { "type": "number", "exclusiveMinimum": 0 },
+                "gapM": { "type": "number", "minimum": 0 },
+                "pieces": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["object", "place", "count"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                      "place": { "enum": ["centre", "plaza", "lane", "square"] },
+                      "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
+                    }
+                  }
+                }
               }
             }
           }
@@ -232,7 +279,7 @@
           "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "style": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-          "variants": { "type": "integer", "minimum": 1, "maximum": 16 },
+          "variants": { "type": "integer", "minimum": 1, "maximum": 64 },
           "grip": { "type": "array", "items": { "type": "number", "minimum": -2, "maximum": 2 }, "minItems": 3, "maxItems": 3 },
           "interact": {
             "type": "object",
@@ -270,7 +317,7 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
-                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch"] },
+                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair"] },
                 "offset": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "scale": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 3, "maxItems": 3 },
                 "solid": { "enum": ["", "on", "off"] },
@@ -316,12 +363,23 @@
               "oasis": { "enum": ["palm", "reeds", "grass", "shrub"] },
               "perCenote": { "type": "integer", "minimum": 0, "maximum": 40 },
               "perHundredM": { "type": "number", "minimum": 0, "maximum": 800 },
-              "discovery": { "enum": ["hilltop", "clearing", "camp", "hermit", "shrine", "ruin", "spring", "fairy-ring", "geyser", "mud-pot", "wolf-den", "dungeon", "overlook", "bones", "salt-tower", "fallen-tree", "lone-inn", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "burnt-camp"] },
+              "discovery": { "enum": ["hilltop", "clearing", "camp", "hermit", "shrine", "ruin", "spring", "fairy-ring", "geyser", "mud-pot", "wolf-den", "dungeon", "overlook", "bones", "salt-tower", "fallen-tree", "lone-inn", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "burnt-camp", "petrified-forest"] },
               "cave": { "enum": ["stalactite", "stalagmite", "rubble", "column", "crystal", "fungus", "crystal-light", "skylight", "mine-timber", "mine-rail", "mine-cart", "lava-glow"] },
               "caveIce": { "type": "boolean" },
               "liquid": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "spacingM": { "type": "number", "minimum": 200, "maximum": 5000 },
               "chance": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "siteFit": {
+                "type": "object",
+                "required": ["probeM", "reliefM"],
+                "additionalProperties": false,
+                "properties": {
+                  "probeM": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+                  "reliefM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
+                  "floatM": { "type": "number", "minimum": 0, "maximum": 2 },
+                  "buryM": { "type": "number", "minimum": 0, "maximum": 2 }
+                }
+              },
               "biomeDensity": {
                 "type": "array",
                 "items": {

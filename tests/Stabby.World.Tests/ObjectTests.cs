@@ -142,6 +142,25 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void MalformedTownBlueprintsAreRejected()
+    {
+        var path = Path.Combine(Root, "objects.json");
+        var json = File.ReadAllText(path);
+        var ids = Biomes.Select(b => b.Id).ToList();
+        string Fault(string from, string to)
+        {
+            Assert.Contains(from, json);
+            return Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace(from, to), ids, path, Materials)).Message;
+        }
+        Assert.Contains("town hamlet: needs exactly one market district", Fault("{ \"role\": \"market\", \"plazaM\": 6 },", ""));
+        Assert.Contains("town hamlet: unknown district role", Fault("\"role\": \"farm\"", "\"role\": \"harbour\""));
+        Assert.Contains("town hamlet: fence and fields belong to the farm district, not residential", Fault("\"role\": \"farm\"", "\"role\": \"residential\""));
+        Assert.Contains("town village: a residential district cannot place house at plaza", Fault("\"place\": \"lane\", \"count\": [5, 9]", "\"place\": \"plaza\", \"count\": [5, 9]"));
+        Assert.Contains("town city: wall needs gateM above 0", Fault("\"gateM\": 5,", "\"gateM\": 0,"));
+        Assert.Contains("yardsM", Fault("\"yardM\"", "\"yardsM\""));
+    }
+
+    [Fact]
     public void ObjectColorsComeFromTheMaterialLibrary()
     {
         var path = Path.Combine(Root, "objects.json");

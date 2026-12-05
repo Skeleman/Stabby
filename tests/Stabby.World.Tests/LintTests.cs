@@ -33,6 +33,14 @@ public class LintTests
         Assert.Empty(Metres("if (math.distance(a, b) < 80f) return;", new Dictionary<string, string> { ["Grass.Draw"] = "reason" }));
 
     [Fact]
+    public void FlagsSiteFitConstantsOutsideContent()
+    {
+        const string src = "class F { public const float BonesReliefM = 1f, BonesRiverM = 40f; const float HullBuryM = 0.1f, LegFloatM = 0.2f; float WetFloatM = 1f; }";
+        Assert.Equal(3, Linter.SiteFitProblems("src/Stabby.World/F.cs", src, new Dictionary<string, string>()).Count);
+        Assert.Equal(2, Linter.SiteFitProblems("src/Stabby.World/F.cs", src, new Dictionary<string, string> { ["BonesReliefM"] = "reason" }).Count);
+    }
+
+    [Fact]
     public void OnlyDetailCodeIsChecked()
     {
         Assert.True(Linter.IsDetailCode(GameFile));
@@ -86,6 +94,86 @@ public class LintTests
     [Fact]
     public void ShadowPassIsSkipped() =>
         Assert.Empty(Linter.ShaderProblems("S.shader", "Pass { Name \"ShadowCaster\"\nfloat3 F(float3 wp) { return frac(wp); }\n}", new Dictionary<string, string>()));
+
+    static List<string> Shared(Dictionary<string, string>? allow, params (string, string)[] sources) =>
+        Linter.SharedShaderProblems(sources, allow ?? new Dictionary<string, string>());
+
+    [Fact]
+    public void FunctionDefinedInTwoShaderFilesIsAProblem() =>
+        Assert.Equal(2, Shared(null, ("A.shader", "float Fold(float x) { return x; }"), ("B.hlsl", "float Fold(float x) { return x; }")).Count);
+
+    [Fact]
+    public void CopyOfASharedHelperIsAProblemOnlyInTheCopy() =>
+        Assert.Equal("A.compute", Assert.Single(Shared(null, ("Common.hlsl", "float3 ToLinear(float3 c) { return c; }"), ("A.compute", "float3 ToLinear(float3 c) { return c; }")))[..9]);
+
+    [Fact]
+    public void ShadowPassCopyIsAProblem() =>
+        Assert.Single(Shared(null, ("Common.hlsl", "float Bayer(float2 p) { return 0; }"), ("A.shader", "Pass { Name \"ShadowCaster\"\nfloat Bayer(float2 p) { return 0; }\n}")));
+
+    [Fact]
+    public void EntryPointsAndOverloadsInOneFileAreFine() =>
+        Assert.Empty(Shared(null, ("A.shader", "float4 frag(float4 p) { return p; }\nfloat Px(float a) { return a; }\nfloat Px(float a, float b) { return a; }"), ("B.shader", "float4 frag(float4 p) { return p; }")));
+
+    [Theory]
+    [InlineData("float l = dot(c, float3(0.2126, 0.7152, 0.0722));")]
+    [InlineData("float l = dot(c, float3(0.3, 0.59, 0.11));")]
+    [InlineData("static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };")]
+    [InlineData("float3 amb = lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), up);")]
+    public void SharedConstantOutsideCommonIsAProblem(string body)
+    {
+        Assert.Single(Shared(null, ("A.shader", body)));
+        Assert.Empty(Shared(null, ("Common.hlsl", body)));
+    }
+
+    [Theory]
+    [InlineData("static const float SlopeRange = 0.1;")]
+    [InlineData("static const float SwStart = 12, Gravity = 9.8;")]
+    [InlineData("float4 _StabbyLiquid[160];")]
+    [InlineData("float FallTime(float d) { return d; }")]
+    [InlineData("bool IsSea(float k) { return k > 0.9; }")]
+    public void LiquidNameDeclaredOutsideLiquidIsAProblem(string body)
+    {
+        Assert.Single(Shared(null, ("Water.shader", body)));
+        Assert.Empty(Shared(null, ("Liquid.hlsl", body)));
+    }
+
+    [Fact]
+    public void LiquidNamesInUseAreFine() =>
+        Assert.Empty(Shared(null, ("Water.shader", "float t = FallTime(y) * Gravity;\nfloat4 c = Liquid(id, 9);\nfloat a = 19.81 + 0.981;")));
+
+    [Fact]
+    public void BareGravityIsAProblemOutsideTheGeneratedConstants()
+    {
+        Assert.Single(Shared(null, ("FallMist.shader", "float t = sqrt(2 * y / 9.81);")));
+        Assert.Single(Shared(null, ("Liquid.hlsl", "float t = sqrt(2 * y / 9.81);")));
+        Assert.Empty(Shared(null, ("LiquidConsts.hlsl", "static const float Gravity = 9.81;")));
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:FallMist.shader:9.81"] = "x" }, ("FallMist.shader", "float t = 9.81;")));
+    }
+
+    [Fact]
+    public void LiquidReaderNeedsTheCaveAndFogHeaders()
+    {
+        const string liquid = "#include \"Assets/Viewer/Shaders/Liquid.hlsl\"\n";
+        Assert.Single(Shared(null, ("FallMist.shader", liquid)));
+        Assert.Single(Shared(null, ("FallMist.shader", liquid + "#include \"Assets/Viewer/Shaders/CaveSky.hlsl\"\n")));
+        Assert.Empty(Shared(null, ("FallMist.shader", liquid + "#include \"Assets/Viewer/Shaders/AirLiquid.hlsl\"\n")));
+        Assert.Empty(Shared(null, ("Water.shader", liquid + "#include \"Assets/Viewer/Shaders/CaveSky.hlsl\"\n#include \"Assets/Viewer/Shaders/Clouds.hlsl\"\n")));
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:FallMist.shader:air"] = "x" }, ("FallMist.shader", liquid)));
+    }
+
+    [Fact]
+    public void PrivateNoiseNeedsAReason()
+    {
+        const string text = "float StarHash(int3 q) { return 0; }";
+        Assert.Single(Shared(null, ("Sky.shader", text)));
+        Assert.Empty(Shared(null, ("Organic.hlsl", text)));
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:Sky.shader:StarHash"] = "integer star lattice" }, ("Sky.shader", text)));
+    }
+
+    [Fact]
+    public void SharedAllowListSilencesADuplicate() =>
+        Assert.Empty(Shared(new Dictionary<string, string> { ["shared:B.shader:ScreenPx"] = "own focal" },
+            ("Common.hlsl", "float ScreenPx(float a, float b, float c) { return a; }"), ("B.shader", "float ScreenPx(float a, float b) { return a; }")));
 
     static List<string> Ecs(string code, Dictionary<string, string>? allow = null) =>
         Linter.EcsProblems(GameFile, code, allow ?? new Dictionary<string, string>());

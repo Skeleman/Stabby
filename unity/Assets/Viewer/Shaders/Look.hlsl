@@ -1,6 +1,8 @@
 #ifndef STABBY_LOOK_INCLUDED
 #define STABBY_LOOK_INCLUDED
 
+#include "Assets/Viewer/Shaders/Common.hlsl"
+
 float4 _StabbyLook;
 
 float LookRough() { return _StabbyLook.y; }
@@ -13,7 +15,7 @@ float3 LookColor(float3 c, float allow)
     if (t <= 0 || s <= t) return c;
     float o = s - t;
     float k = (t + o / (1 + 2.5 * o)) / s;
-    float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
+    float lum = dot(c, Luma);
     return lum + (c - lum) * k;
 }
 

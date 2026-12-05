@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12;
+        public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14;
         const int GX = 0, GV = 1, GZ = 2;
         const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8;
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
@@ -340,6 +340,16 @@ namespace Stabby.World
                 new Frame(X + U * (C * x - S * z), Y + U * y, Z + U * (S * x + C * z), C * c - S * s, S * c + C * s, U * scale, Math.Max(Lo, lo), Math.Min(Hi, hi));
         }
 
+        static void Cover(StructureLayout l, in Frame f, float hx, float hz, float y)
+        {
+            float c = Math.Abs(f.C), s = Math.Abs(f.S), ax, az;
+            if (Math.Min(c, s) < 1e-3f) { ax = s > c ? hz : hx; az = s > c ? hx : hz; }
+            else ax = az = Math.Min(hx, hz) / (c + s);
+            ax *= f.U; az *= f.U;
+            if (l.Roof.Valid && ax * az <= l.Roof.Hx * l.Roof.Hz) return;
+            l.Roof = new RoofTemplate { OffsetX = f.X, OffsetZ = f.Z, Hx = ax, Hz = az, Y = f.Y + f.U * y, Valid = true };
+        }
+
         static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0)
         {
             int a = Math.Max(f.Lo, lo), b = Math.Min(f.Hi, hi);
@@ -491,6 +501,7 @@ namespace Stabby.World
                 Box(l, key, f, x, 0.95f, rng.Range(0.45f, 0.75f), w, w * rng.Range(0.6f, 1.2f), w * rng.Range(0.8f, 1.1f), rng.NextFloat() < 0.5f ? Cloth : Plank, GX, 0, 0);
             }
             for (float x = -1.3f; x <= 1.31f; x += 0.52f) Col(l, f, x, 0.6f, 0.32f, 0, 0.95f);
+            Cover(l, f, 1.4f, 0.9f, 2.2f);
             var lamp = Rng.Stream(key, "stall-lantern");
             if (lamp.NextFloat() < 0.75f) HangingLantern(l, lamp.NextU64(), f.Child((lamp.NextFloat() < 0.5f ? -1 : 1) * 1.15f, 2.1f, 1.02f));
         }

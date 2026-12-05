@@ -592,6 +592,7 @@ namespace Stabby.Game
                     float cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
+                    else if (e.Shape == FeatureEdit.Pad) { stone = e.PadScar(p.x, p.z, cover); boulderBase = p.y; }
                     return cover;
                 }
             }
@@ -671,7 +672,7 @@ namespace Stabby.Game
             {
                 var s = roads[q];
                 float d = s.Distance(p.x, p.z) - s.HalfWidth + edge, w = 1 - math.smoothstep(-RoadFadeM, RoadFadeM, d);
-                if (s.Kind == RoadSegment.Stairs) stair = math.max(stair, w);
+                if (s.Kind == RoadSegment.Stairs || s.Steps != 0) stair = math.max(stair, w);
                 else road = math.max(road, w);
             }
             road *= math.smoothstep(RoadUp, RoadUp + 0.15f, up);
@@ -1481,6 +1482,7 @@ namespace Stabby.Game
 
         static readonly int MistPxId = Shader.PropertyToID("_StabbyMistPx"), ColumnPxId = Shader.PropertyToID("_StabbyColumnPx"), ClockId = Shader.PropertyToID("_StabbyClock");
         static readonly int ShadowPxId = Shader.PropertyToID("_StabbyShadowPx"), ShadowEyeId = Shader.PropertyToID("_StabbyShadowEye");
+        static readonly int CurtainPxId = Shader.PropertyToID("_StabbyCurtainPx"), SwellPxId = Shader.PropertyToID("_StabbySwellPx");
         const double ClockWrap = 86400;
         public static double? ClockOverride;
 
@@ -1497,6 +1499,8 @@ namespace Stabby.Game
             Shader.SetGlobalVector(MistPxId, new Vector4(mistFade, mistFull, steamFade, steamFull));
             quads.ColumnWindow(view.Quality, out float columnFade, out float columnFull);
             Shader.SetGlobalVector(ColumnPxId, new Vector4(columnFade, columnFull, 0, 0));
+            Shader.SetGlobalVector(CurtainPxId, new Vector4(quads.CurtainFadePixels, quads.CurtainFullPixels, quads.LipPixels, 0));
+            Shader.SetGlobalVector(SwellPxId, new Vector4(quads.SwellFadePixels, quads.SwellFullPixels, 0, 0));
             viewPpm = view.PixelsPerMetre;
             viewQuality = view.Quality;
             Shader.SetGlobalVector(ShadowPxId, new Vector4(viewPpm, 0, 0, SprayShadows ? 1 : 0));
@@ -1573,7 +1577,7 @@ namespace Stabby.Game
                 t.Mark("lakes");
                 var rivers = WaterGeometry.Rivers(world, detail, mists);
                 t.Mark("rivers");
-                rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks));
+                rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks, mists));
                 var sea = WaterGeometry.Sea(n, world.Config.CellMeters);
                 if (!mist) mists.Clear();
                 t.Mark("brooks sea");
@@ -1608,7 +1612,7 @@ namespace Stabby.Game
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
             var lake = p.Look.Allocate(ref root.Lake, n * n);
             for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++) lake[y * n + x] = WaterGeometry.LakeHeight(world, x, y);
+                for (int x = 0; x < n; x++) lake[y * n + x] = WaterQuery.LakeHeight(world, x, y);
             t.Mark("lake heights");
             p.Field = TerrainLook.Field(detail, world, defs, lib, p.Strata.Offsets);
             t.Mark("field");
