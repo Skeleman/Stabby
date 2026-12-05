@@ -14,7 +14,7 @@
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "minLength": 1 },
-          "role": { "enum": ["leg", "neck", "head", "tail", "ear", "eye", "rigid", "tentacle"] },
+          "role": { "enum": ["leg", "neck", "head", "tail", "ear", "eye", "rigid", "tentacle", "wing"] },
           "segments": {
             "type": "array",
             "minItems": 0,
@@ -26,6 +26,7 @@
                 "length": { "type": "number", "minimum": 0, "maximum": 3 },
                 "radius": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 },
                 "flatten": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                "cap": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
                 "tone": { "enum": ["base", "accent", "dark"] },
                 "belly": { "type": "number", "minimum": 0, "maximum": 1 },
                 "rump": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -55,14 +56,31 @@
               "idle": { "$ref": "#/$defs/angles" }
             }
           },
+          "wing": {
+            "type": "object",
+            "required": ["count", "span", "chord", "covering"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": "integer", "minimum": 2, "maximum": 4 },
+              "span": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+              "chord": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 }, "minItems": 2, "maxItems": 2 },
+              "covering": { "enum": ["feather", "membrane"] },
+              "thickness": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "tone": { "enum": ["base", "accent", "dark"] },
+              "fold": { "type": "number", "minimum": 0, "maximum": 1 },
+              "sweep": { "type": "number", "minimum": -90, "maximum": 90 },
+              "open": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
           "curl": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
               "bias": { "type": "number", "minimum": -90, "maximum": 90 },
               "swing": { "type": "number", "minimum": 0, "maximum": 90 },
-              "speed": { "type": "number", "minimum": 0, "maximum": 6 },
-              "wave": { "type": "number", "minimum": 0, "maximum": 3 }
+              "speed": { "type": "number", "minimum": 0, "maximum": 30 },
+              "wave": { "type": "number", "minimum": 0, "maximum": 3 },
+              "run": { "type": "number", "minimum": 0, "maximum": 90 }
             }
           }
         }

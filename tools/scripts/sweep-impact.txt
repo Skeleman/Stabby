@@ -105,6 +105,7 @@ src/Stabby.World/WaterTint.cs biomes
 src/Stabby.World/Creature*.cs creatures
 content/creatures.json creatures
 src/Stabby.World/WaterSwell.cs core
+src/Stabby.World/WaterQuery.cs core
 src/Stabby.World/WorldFile.cs core
 src/Stabby.World/LoadTimes.cs core
 src/Stabby.World/ChunkZip.cs core

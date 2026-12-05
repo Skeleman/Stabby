@@ -40,39 +40,45 @@ public class StructureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void GroundPartsExtendABuriedSkirt()
     {
+        var jobs = new List<(ObjectDef Def, int Part, int Variant)>();
         foreach (var def in Objects.Objects)
             for (int pi = 0; pi < def.Parts.Count; pi++)
+                for (int v = 0; v < def.Variants; v++) jobs.Add((def, pi, v));
+        var faults = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, jobs.Count, j =>
+        {
+            var (def, pi, v) = jobs[j];
+            var part = def.Parts[pi];
+            ulong k = ObjectMeshes.Key(def.Id, pi, v);
+            var m = ObjectMeshes.Build(part, k, 0);
+            if (ObjectPart.IsStructure(part.Shape))
             {
-                var part = def.Parts[pi];
-                for (int v = 0; v < def.Variants; v++)
+                var low = new int[m.Positions.Length / 3];
+                var ys = new float[low.Length];
+                for (int i = 0; i < low.Length; i++) { low[i] = 3 * i; ys[i] = m.Positions[3 * i + 1]; }
+                Array.Sort(ys, low);
+                foreach (var p in Structures.Layout(part.Shape, k).Pieces)
                 {
-                    ulong k = ObjectMeshes.Key(def.Id, pi, v);
-                    var m = ObjectMeshes.Build(part, k, 0);
-                    if (ObjectPart.IsStructure(part.Shape))
+                    float skirt = Structures.Skirt(p);
+                    if (p.Lo > 0 || skirt <= 0) continue;
+                    float reach = 0.5f * (p.Sx + p.Sz) + (Math.Abs(p.L) + Math.Abs(p.B) + Math.Abs(p.T)) * p.Sy + 0.02f, floor = p.Y - 0.75f * skirt;
+                    bool deep = false;
+                    for (int i = 0; i < low.Length && ys[i] <= floor && !deep; i++)
                     {
-                        foreach (var p in Structures.Layout(part.Shape, k).Pieces)
-                        {
-                            float skirt = Structures.Skirt(p);
-                            if (p.Lo > 0 || skirt <= 0) continue;
-                            float reach = 0.5f * (p.Sx + p.Sz) + (Math.Abs(p.L) + Math.Abs(p.B) + Math.Abs(p.T)) * p.Sy + 0.02f;
-                            bool deep = false;
-                            for (int i = 0; i < m.Positions.Length && !deep; i += 3)
-                            {
-                                float dx = m.Positions[i] - p.X, dz = m.Positions[i + 2] - p.Z;
-                                deep = dx * dx + dz * dz <= reach * reach && m.Positions[i + 1] <= p.Y - 0.75f * skirt;
-                            }
-                            Assert.True(deep, $"{def.Id} part {part.Id} variant {v}: ground piece at {p.X:F2},{p.Y:F2},{p.Z:F2} has no skirt");
-                        }
-                        continue;
+                        float dx = m.Positions[low[i]] - p.X, dz = m.Positions[low[i] + 2] - p.Z;
+                        deep = dx * dx + dz * dz <= reach * reach;
                     }
-                    float lo = float.MaxValue, hi = float.MinValue;
-                    for (int i = 1; i < m.Positions.Length; i += 3) { lo = Math.Min(lo, m.Positions[i]); hi = Math.Max(hi, m.Positions[i]); }
-                    float size = def.Placement.SizeMinM, bottom = (part.OffsetY + lo * part.ScaleY) * size, tall = (hi - lo) * part.ScaleY * size;
-                    float buried = def.Placement.Sink * size - bottom;
-                    if (buried < -0.02f) continue;
-                    Assert.True(buried >= Math.Min(0.02f, 0.15f * tall) - 1e-4f, $"{def.Id} part {part.Id} variant {v} is buried {buried:F3} m of {tall:F3} m");
+                    if (!deep) faults.Add($"{def.Id} part {part.Id} variant {v}: ground piece at {p.X:F2},{p.Y:F2},{p.Z:F2} has no skirt");
                 }
+                return;
             }
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int i = 1; i < m.Positions.Length; i += 3) { lo = Math.Min(lo, m.Positions[i]); hi = Math.Max(hi, m.Positions[i]); }
+            float size = def.Placement.SizeMinM, bottom = (part.OffsetY + lo * part.ScaleY) * size, tall = (hi - lo) * part.ScaleY * size;
+            float buried = def.Placement.Sink * size - bottom;
+            if (buried >= -0.02f && buried < Math.Min(0.02f, 0.15f * tall) - 1e-4f) faults.Add($"{def.Id} part {part.Id} variant {v} is buried {buried:F3} m of {tall:F3} m");
+        });
+        Assert.Empty(faults);
     }
 
     [Fact]

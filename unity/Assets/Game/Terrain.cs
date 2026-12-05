@@ -1612,7 +1612,7 @@ namespace Stabby.Game
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
             var lake = p.Look.Allocate(ref root.Lake, n * n);
             for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++) lake[y * n + x] = WaterGeometry.LakeHeight(world, x, y);
+                for (int x = 0; x < n; x++) lake[y * n + x] = WaterQuery.LakeHeight(world, x, y);
             t.Mark("lake heights");
             p.Field = TerrainLook.Field(detail, world, defs, lib, p.Strata.Offsets);
             t.Mark("field");
