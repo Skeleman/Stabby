@@ -249,9 +249,17 @@ namespace Stabby.World
 
         public bool IsTownWall(int def) => townWall != null && (Array.IndexOf(townWall, def) >= 0 || Array.IndexOf(townFence, def) >= 0);
 
-        int Buildings(TownPlan p)
+        static int TownNeed(TownDef t)
         {
-            int n = 0, extra = 0;
+            int need = 0;
+            foreach (var st in t.Sites) need += st.Min;
+            return Math.Max(TownMinMembers, need);
+        }
+
+        int Buildings(TownPlan p, out int n)
+        {
+            int extra = 0;
+            n = 0;
             foreach (var m in p.Members)
                 if (Array.IndexOf(townSites[p.Town], m.Def) >= 0) n++;
                 else if (!IsTownWall(m.Def)) extra++;
@@ -345,9 +353,8 @@ namespace Stabby.World
                 var t = lib.Towns[ti];
                 if (used[ti] >= Math.Max(1, (int)Math.Round(t.Share * count))) continue;
                 float radius = TownExtent(t);
-                int need = 0;
-                foreach (var st in t.Sites) need += st.Min;
-                need = Math.Max(TownMinMembers, need);
+                int need = TownNeed(t), floor = 0;
+                foreach (var lower in lib.Towns) if (lower.Tier < t.Tier) floor = Math.Max(floor, TownNeed(lower));
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var spots = new List<(float score, int k)>();
                 for (int k = 0; k < offsets.Count; k++)
@@ -369,8 +376,7 @@ namespace Stabby.World
                     }
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, rng, lanes);
-                    int n = Buildings(plan);
-                    if (n >= need) { best = plan; break; }
+                    if (Buildings(plan, out int sited) >= need && sited >= floor) { best = plan; break; }
                 }
                 if (best == null) continue;
                 used[ti]++;

@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public const float TollM = 7f, TollU = 1 / TollM, TollFootM = 0.4f, TollPlateM = 2.5f, BarrierM = 8f, BarrierU = 1 / BarrierM, BarrierPostM = 2.4f;
         static readonly float[] TollSeat = { 0, 0, -0.35f, -0.24f, 0.35f, -0.24f, -0.35f, 0.3f, 0.35f, 0.3f, 0, -0.24f, 0, 0.3f, -0.35f, 0.03f, 0.35f, 0.03f };
-        static readonly float[] BarrierSeat = { 0.3f, 0, -0.3f, 0 };
+        static readonly float[] BarrierSeat = { 0.3f, 0, 0, 0, -0.3f, 0 };
 
         static void TollHouse(StructureLayout l, ulong key, in Frame f)
         {
@@ -186,10 +186,9 @@ namespace Stabby.World
                 float sa = RoadSide(bx + nx * post, bz + nz * post, out _, out _), sb = RoadSide(bx - nx * post, bz - nz * post, out _, out _);
                 if (sa < s.HalfWidth || sb < s.HalfWidth || sa > s.HalfWidth + 1 || sb > s.HalfWidth + 1) continue;
                 float size = Structures.BarrierM * post / Structures.BarrierPostM;
-                float y = Math.Min(GroundAt(detail, cm, bx + nx * post, bz + nz * post), GroundAt(detail, cm, bx - nx * post, bz - nz * post));
                 Facing(-nz, nx, out float qa, out float qb);
-                o = new ObjectInstance { Def = d, Size = size, X = bx, Y = y - pl.Sink * size, Z = bz, Qw = qa, Qy = qb };
-                return true;
+                o = new ObjectInstance { Def = d, Size = size, X = bx, Z = bz, Qw = qa, Qy = qb };
+                if (SeatOn(ref o)) return true;
             }
             return false;
         }

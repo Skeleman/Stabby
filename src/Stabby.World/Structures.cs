@@ -35,7 +35,7 @@ namespace Stabby.World
         public const float SeatM = 0.5f;
         public const float WallHeight = 0.2f, WallBase = 0.12f, WallBatter = 0.3f, WallColumnStep = 0.05f, Squareness = 0.45f;
         public const float WallSpan = 0.96f, WallOverlap = 0.012f, GateSpan = 0.55f, FootReach = 0.12f;
-        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f;
+        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f, GroundCoverDepth = 0.3f;
         static readonly int[] TierRock = { 1, 0, 0 };
         static readonly float[] Dir =
         {
@@ -108,7 +108,7 @@ namespace Stabby.World
             {
                 var c = cols[i];
                 float dx = c.X - g.X, dz = c.Z - g.Z, reach = c.R - 0.5f * g.R;
-                if (c.Bottom <= GroundY && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
+                if (c.Bottom <= GroundY && g.Bottom - c.Bottom <= GroundCoverDepth && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
             }
             return false;
         }
