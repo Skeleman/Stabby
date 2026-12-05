@@ -15,6 +15,14 @@ float Bayer(float2 p)
 
 float ScreenPx(float size, float dist, float focal) { return size / max(dist, 0.01) * focal; }
 
+float4 _StabbySky, _StabbyGround;
+
+float3 HemiAmbient(float3 ground, float up)
+{
+    bool set = _StabbySky.a > 0 || _StabbyGround.a > 0;
+    return lerp(set ? ground : float3(0.25, 0.24, 0.22), set ? _StabbySky.rgb : float3(0.45, 0.5, 0.58), up);
+}
+
 float2 Grad(int2 p)
 {
     uint2 q = asuint(p) * uint2(1597334673u, 3812015801u);

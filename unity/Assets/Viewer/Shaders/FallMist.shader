@@ -10,7 +10,6 @@ Shader "Stabby/FallMist"
         #include "Assets/Game/Grass/Wind.hlsl"
         #include "Assets/Viewer/Shaders/Clock.hlsl"
 
-        float4 _StabbySky;
         float _StabbyMistOff;
         float4 _StabbyMistPx;
         float4 _StabbyColumnPx;

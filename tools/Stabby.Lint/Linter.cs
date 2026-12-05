@@ -460,6 +460,7 @@ public static class Linter
     {
         ("luma", new Regex(@"0\.2126\s*,\s*0\.7152\s*,\s*0\.0722|0\.3\s*,\s*0\.59\s*,\s*0\.11|0\.299\s*,\s*0\.587\s*,\s*0\.114")),
         ("bayer", new Regex(@"\b0\s*,\s*8\s*,\s*2\s*,\s*10\b")),
+        ("ambient fallback", new Regex(@"0\.25\s*,\s*0\.24\s*,\s*0\.22|0\.45\s*,\s*0\.5\s*,\s*0\.58")),
     };
 
     public static List<string> SharedShaderProblems(IEnumerable<(string File, string Text)> sources, Dictionary<string, string> allow) =>

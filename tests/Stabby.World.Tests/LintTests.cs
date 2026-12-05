@@ -110,6 +110,7 @@ public class LintTests
     [InlineData("float l = dot(c, float3(0.2126, 0.7152, 0.0722));")]
     [InlineData("float l = dot(c, float3(0.3, 0.59, 0.11));")]
     [InlineData("static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };")]
+    [InlineData("float3 amb = lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), up);")]
     public void SharedConstantOutsideCommonIsAProblem(string body)
     {
         Assert.Single(Shared(null, ("A.shader", body)));
