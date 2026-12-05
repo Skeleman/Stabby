@@ -39,6 +39,8 @@ Priorities: biome diversity, town and city diversity, building diversity within 
 
 Far views hold many objects with screen-size rendering, shadows, animation and lights. No rewrite: ECS, chunking, Burst and instancing stay. Content is paused until the bench and budgets hold.
 
+Complete has two parts (12-04). Harness: the 1x/1.5x/2x bench, budgets and the rows below, done. Validation coverage: four representative scenes with stationary, traversal, fast-travel, load, unload and repeat-traversal views, costs recorded per subsystem, and budget rows for each (b/bench-envs), incomplete until that lane merges.
+
 | Item | Status |
 |---|---|
 | ECS audit (b/ecs-audit, bffacb61): findings carded below | done |
