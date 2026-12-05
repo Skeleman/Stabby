@@ -88,13 +88,8 @@ if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then
   failed=build; row $((t0 - t_wait)) $((SECONDS - t0)) 1; exit 1
 fi
 say "build: ok, $((SECONDS - t0)) s"
-if ! dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; then
-  errs=$(grep -v -E "^lint|lint problems$|^\s*$" out/check/lint.log)
-  say "lint: FAILED, $(grep -c . <<< "$errs") problems: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"
-  failed=lint; row $((t0 - t_wait)) $((SECONDS - t0)) 1; exit 1
-fi
-say "lint: ok, $((SECONDS - t0)) s"
 rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.log
+{ dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
   STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
@@ -150,7 +145,13 @@ read -r n256 n512 <<< "${STABBY_SEEDS:-6 2}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
 sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
 wait $ph $sp
+wait $lp
+if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
+  errs=$(grep -v -E "^lint|lint problems$|^\s*$" out/check/lint.log)
+  say "lint: FAILED, $(grep -c . <<< "$errs") problems: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"; lintfail=1
+else say "lint: ok"; fi
 fail=0
+[ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
