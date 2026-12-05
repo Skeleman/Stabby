@@ -255,7 +255,8 @@ namespace Stabby.World
                 var w = f.Child(sx * hx, 0, 0, 0, -sx);
                 Box(l, key, w, 0, Plate, -0.02f, 2 * jz, dy, 0.2f, Plaster, GX, 0, 2);
                 Box(l, key, w, 0, top - 0.2f, 0, 2 * jz + 0.1f, 0.2f, 0.26f, Timber, GX, 0, 1);
-                for (int s = -1; s <= 1; s += 2) Box(l, key, w, s * jz, Plate, 0, 0.26f, dy, 0.26f, Timber, GV, 0, 1);
+                float qc = Math.Min(cut, 0.21f), qt = Math.Min(trim, 0.21f);
+                for (int s = -1; s <= 1; s += 2) Box(l, key, w, s * (jz - 0.5f * qc), Plate, -0.5f * qt, 0.26f - qc, dy, 0.26f - qt, Timber, GV, 0, 1);
                 Box(l, key, w, 0, Plate + 0.5f * dy, 0.02f, 2 * jz, 0.14f, 0.22f, Timber, GX, 0, 0);
             }
             Box(l, key, f, 0, Plate - 0.04f, 0, 2 * hx - 0.1f, 0.06f, 2 * hz - 0.1f, Plank, GX, 0, 1);
@@ -526,7 +527,7 @@ namespace Stabby.World
 
         static void Gables(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float sc)
         {
-            float gh = hz * rr;
+            float gh = hz * rr, bh = Under(hz - 0.2f, Plate, hz, rr) * rr;
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 Box(l, key, f, sx * hx, Plate, 0, 0.2f, gh, hz + 0.05f, Plaster, GV, 0, 2, 1, 0, 0, 0, (hz - 0.05f) / gh);
@@ -534,7 +535,7 @@ namespace Stabby.World
                 Box(l, key, f, xg, Plate, 0, 0.16f, gh - 0.15f, 0.18f, Timber, GV, 0, 0);
                 Box(l, key, f, xg, Plate + 0.45f * gh, 0, 0.16f, 0.16f, 1.05f * hz, Timber, GZ, 0, 0);
                 for (int sg = -1; sg <= 1; sg += 2)
-                    Box(l, key, f, xg, Plate, sg * (0.5f * hz - 0.08f), 0.16f, gh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
+                    Box(l, key, f, xg, Plate, sg * (hz - 0.08f - 0.5f * bh / rr), 0.16f, bh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
             }
             Box(l, key, f, -sc * (hx + 0.105f), Plate + 0.55f * gh, 0, 0.02f, 0.3f, 0.35f, Iron, GX, 0, 1);
         }
