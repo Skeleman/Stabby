@@ -24,6 +24,15 @@ public class TownTests
     }
 
     [Fact]
+    public void SlopedPlotsRetainTheirFill()
+    {
+        var (_, _, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var pads = edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve).ToArray();
+        int fills = pads.Count(e => e.PadFills != 0), cuts = pads.Count(e => e.PadCuts != 0);
+        Assert.True(fills > 0 && cuts > 0, $"{pads.Length} pads, {fills} retained fills, {cuts} cuts");
+    }
+
+    [Fact]
     public void NeighbourHousesDrawDifferentKitsFromOneFamily()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
