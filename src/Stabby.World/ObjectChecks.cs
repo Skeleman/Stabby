@@ -415,7 +415,7 @@ namespace Stabby.World
             return null;
         }
 
-        static string LandmarkFault(List<ObjectDef> defs, TownPlan p)
+        static string LandmarkFault(List<ObjectDef> defs, ObjectField field, TownPlan p)
         {
             int count = 0;
             foreach (var m in p.Members)
@@ -423,6 +423,8 @@ namespace Stabby.World
                 if (defs[m.Def].Parts.Count == 0 || defs[m.Def].Parts[0].Shape != ObjectPart.TownLandmark) continue;
                 count++;
                 if (Structures.LandmarkKindOf(m.Variant) != Structures.LandmarkKind(p.Tier)) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match tier {p.Tier}";
+                float c = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), near = field.LandmarkInnerM(p, m.Def);
+                if (c > near) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m";
             }
             return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
         }
@@ -456,7 +458,7 @@ namespace Stabby.World
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
                 string lanes = LaneFault(p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
-                string mark = LandmarkFault(defs, p);
+                string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
                 if (p.WallM > 0)
                 {
