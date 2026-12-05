@@ -708,7 +708,7 @@ namespace Stabby.World
                     segs ??= field.Roads();
                     bool stepped = false;
                     foreach (var s in segs)
-                        if (s.Kind == RoadSegment.Lane && s.Steps && ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
+                        if (s.Kind == RoadSegment.Lane && s.Steps != 0 && ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
                     if (!stepped) return $"has a lane at {x:F0},{z:F0} climbing {g:F2} without steps";
                 }
             }

@@ -10,7 +10,7 @@ namespace Stabby.World
         public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4, Stairs = 5;
         public float X0, Z0, X1, Z1, HalfWidth;
         public int Kind;
-        public bool Steps;
+        public int Steps;
 
         public float Distance(float x, float z) => (float)Math.Sqrt(ObjectField.PointSegment2(x, z, X0, Z0, X1, Z1));
     }
@@ -715,12 +715,12 @@ namespace Stabby.World
                 if (k > 0 && steep != run)
                 {
                     float t = (float)k / pieces, ex = x0 + dx * t, ez = z0 + dz * t;
-                    list.Add(new RoadSegment { X0 = sx, Z0 = sz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run });
+                    list.Add(new RoadSegment { X0 = sx, Z0 = sz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run ? 1 : 0 });
                     sx = ex; sz = ez;
                 }
                 run = steep;
             }
-            list.Add(new RoadSegment { X0 = sx, Z0 = sz, X1 = x1, Z1 = z1, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run });
+            list.Add(new RoadSegment { X0 = sx, Z0 = sz, X1 = x1, Z1 = z1, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run ? 1 : 0 });
         }
 
         public string RoadFault(float x0, float z0, float x1, float z1, out bool ford, float most = 0)

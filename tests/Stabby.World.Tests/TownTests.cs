@@ -194,7 +194,7 @@ public class TownTests
             }
             if (ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps), "seed 6 should keep a stepped hillside lane");
+        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 6 should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
 }
