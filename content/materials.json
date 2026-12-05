@@ -190,6 +190,8 @@
     { "id": "rufous-fur",   "name": "Rufous fur",   "color": "#a8562c" },
     { "id": "ibex-fur",     "name": "Ibex fur",     "color": "#86765f" },
     { "id": "sand-fawn",    "name": "Sand fawn",    "color": "#b98b5c" },
+    { "id": "fen-hide",     "name": "Fen hide",     "color": "#5c5a41" },
+    { "id": "fen-belly",    "name": "Fen belly",    "color": "#a39a78" },
     { "id": "fieldstone-grey",  "name": "Fieldstone grey",  "color": "#8a857c" },
     { "id": "scree-grey",       "name": "Scree grey",       "color": "#7d7a74" },
     { "id": "talus-grey",       "name": "Talus grey",       "color": "#7f7b74" },
