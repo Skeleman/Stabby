@@ -422,9 +422,11 @@ namespace Stabby.World
             {
                 if (defs[m.Def].Parts.Count == 0 || defs[m.Def].Parts[0].Shape != ObjectPart.TownLandmark) continue;
                 count++;
-                if (Structures.LandmarkKindOf(m.Variant) != Structures.LandmarkKind(p.Tier)) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match tier {p.Tier}";
+                int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
+                if (Structures.LandmarkKindOf(m.Variant) != kind) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match {kind} for resource {p.Resource} tier {p.Tier}";
+                if (!Structures.PlazaLandmark(kind)) continue;
                 float c = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), near = field.LandmarkInnerM(p, m.Def);
-                if (c > near) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m";
+                if (c > near && field.LandmarkInnerFits(p, m.Def)) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m where it fits";
             }
             return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
         }
@@ -456,7 +458,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p);
+                string lanes = LaneFault(p) ?? LaneStepFault(field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -689,6 +691,29 @@ namespace Stabby.World
             }
             for (int s = -1; s <= 1; s += 2)
                 if (p.LaneGap(p.X + s * p.Ux * p.LaneM, p.Z + s * p.Uz * p.LaneM, out _, out _) > 0.01f) return "has a road end off its lanes";
+            return null;
+        }
+
+        static string LaneStepFault(ObjectField field, TownPlan p)
+        {
+            var l = p.Lanes;
+            RoadSegment[] segs = null;
+            for (int k = 0; k + 3 < l.Length; k += 4)
+            {
+                int pieces = ObjectField.LanePieces(l[k], l[k + 1], l[k + 2], l[k + 3]);
+                for (int i = 0; i < pieces; i++)
+                {
+                    float g = field.LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], i, pieces);
+                    if (g <= ObjectField.LaneGrade) continue;
+                    float t = (i + 0.5f) / pieces, x = l[k] + (l[k + 2] - l[k]) * t, z = l[k + 1] + (l[k + 3] - l[k + 1]) * t;
+                    if (g > ObjectField.StairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the stair grade";
+                    segs ??= field.Roads();
+                    bool stepped = false;
+                    foreach (var s in segs)
+                        if (s.Kind == RoadSegment.Lane && s.Steps != 0 && ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
+                    if (!stepped) return $"has a lane at {x:F0},{z:F0} climbing {g:F2} without steps";
+                }
+            }
             return null;
         }
 
