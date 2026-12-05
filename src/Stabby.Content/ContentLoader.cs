@@ -609,6 +609,26 @@ namespace Stabby.Content
                     });
                     s.End();
                 }
+                var chain = p.Object("chain");
+                if (chain != null)
+                {
+                    var radius = chain.Floats("radius", null);
+                    if (radius == null || radius.Length != 2) { errors.Add(part.Id + ": chain radius needs 2 numbers"); radius = new float[] { 0, 0 }; }
+                    int count = (int)chain.Float("count", 0);
+                    if (count < 1 || count > CreaturePartDef.ChainMax) errors.Add(part.Id + ": chain count out of 1.." + CreaturePartDef.ChainMax);
+                    else part.AddChain(count, chain.Float("length", 0), radius[0], radius[1], chain.Float("flatten", 1),
+                        Array.IndexOf(CreatureSegmentDef.ToneNames, chain.String("tone", "base")), chain.Floats("idle", zero));
+                    chain.End();
+                }
+                var curl = p.Object("curl");
+                if (curl != null)
+                {
+                    part.CurlBias = curl.Float("bias", 0) * CreatureBody.Radians;
+                    part.CurlSwing = curl.Float("swing", 0) * CreatureBody.Radians;
+                    part.CurlSpeed = curl.Float("speed", 0);
+                    part.CurlWave = curl.Float("wave", 0);
+                    curl.End();
+                }
                 lib.Parts.Add(part);
                 p.End();
             }

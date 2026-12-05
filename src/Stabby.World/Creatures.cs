@@ -18,12 +18,29 @@ namespace Stabby.World
 
     public sealed class CreaturePartDef
     {
-        public const int Leg = 0, Neck = 1, Head = 2, Tail = 3, Ear = 4, Eye = 5, Rigid = 6, Torso = 7;
-        public static readonly string[] RoleNames = { "leg", "neck", "head", "tail", "ear", "eye", "rigid" };
+        public const int Leg = 0, Neck = 1, Head = 2, Tail = 3, Ear = 4, Eye = 5, Rigid = 6, Tentacle = 7, Torso = 8;
+        public static readonly string[] RoleNames = { "leg", "neck", "head", "tail", "ear", "eye", "rigid", "tentacle" };
+        public const int ChainMax = 16;
 
         public string Id;
         public int Role;
         public List<CreatureSegmentDef> Segments = new List<CreatureSegmentDef>();
+        public float CurlBias, CurlSwing, CurlSpeed, CurlWave;
+
+        public void AddChain(int count, float length, float radiusStart, float radiusEnd, float flatten, int tone, float[] idle)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float a = (float)i / count, b = (float)(i + 1) / count;
+                var pose = idle ?? new float[3];
+                Segments.Add(new CreatureSegmentDef
+                {
+                    Length = length / count, RadiusStart = radiusStart + (radiusEnd - radiusStart) * a, RadiusEnd = radiusStart + (radiusEnd - radiusStart) * b,
+                    Flatten = flatten, Tone = tone, Tip = i == count - 1 ? 1 : 0,
+                    Idle = pose, Reach = pose, Push = pose, Lift = pose, RunReach = pose, RunPush = pose, RunLift = pose, Alert = pose, Graze = pose,
+                });
+            }
+        }
     }
 
     public sealed class CreatureSlot
@@ -108,6 +125,10 @@ namespace Stabby.World
                 if (p.Role < 0) errors.Add(p.Id + ": unknown role");
                 if (p.Segments.Count == 0) errors.Add(p.Id + ": needs at least one segment");
                 if (p.Role == CreaturePartDef.Leg && p.Segments.Count < 2) errors.Add(p.Id + ": a leg needs two segments for its knee");
+                if (p.Role == CreaturePartDef.Tentacle && p.Segments.Count < 3) errors.Add(p.Id + ": a tentacle needs three segments to curl");
+                if (p.Segments.Count > CreaturePartDef.ChainMax) errors.Add(p.Id + ": more than " + CreaturePartDef.ChainMax + " segments");
+                if (Math.Abs(p.CurlBias) > 1.6f || p.CurlSwing < 0 || p.CurlSwing > 1.6f || p.CurlSpeed < 0 || p.CurlSpeed > 6 || p.CurlWave < 0 || p.CurlWave > 3)
+                    errors.Add(p.Id + ": curl out of range (bias/swing within 90 degrees, speed 0..6, wave 0..3)");
                 for (int i = 0; i < p.Segments.Count; i++)
                 {
                     var s = p.Segments[i];
@@ -211,6 +232,7 @@ namespace Stabby.World
         public float SocketX, SocketY, SocketZ;
         public float RestX, RestY, RestZ;
         public float Phase, RunPhase, Side;
+        public float CurlBias, CurlSwing, CurlSpeed, CurlWave;
     }
 
     public sealed class CreatureSegmentInstance
@@ -353,6 +375,7 @@ namespace Stabby.World
                             RestX = slot.Direction[0] * Radians, RestY = slot.Direction[1] * Radians * side, RestZ = slot.Direction[2] * Radians * side,
                             Phase = Frac(slot.Phase + (side < 0 && slot.Mirror ? slot.MirrorPhase : 0)),
                             RunPhase = Frac(slot.RunPhase + (side < 0 && slot.Mirror ? slot.RunMirrorPhase : 0)), Side = side,
+                            CurlBias = part.CurlBias, CurlSwing = part.CurlSwing, CurlSpeed = part.CurlSpeed, CurlWave = part.CurlWave,
                         };
                         int shape = firstShape[used.IndexOf(slot.Part)];
                         for (int j = 0; j < part.Segments.Count; j++)
@@ -372,6 +395,7 @@ namespace Stabby.World
                                 SocketX = -inst.SocketX, SocketY = inst.SocketY, SocketZ = inst.SocketZ,
                                 RestX = inst.RestX, RestY = -inst.RestY, RestZ = -inst.RestZ,
                                 Phase = Frac(slot.Phase + slot.MirrorPhase), RunPhase = Frac(slot.RunPhase + slot.RunMirrorPhase), Side = -side,
+                                CurlBias = part.CurlBias, CurlSwing = part.CurlSwing, CurlSpeed = part.CurlSpeed, CurlWave = part.CurlWave,
                             };
                             for (int j = 0; j < part.Segments.Count; j++)
                             {
