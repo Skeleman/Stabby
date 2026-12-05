@@ -67,7 +67,7 @@ namespace Stabby.World
     {
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
-        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f;
+        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f;
         public const int TownLandmarkRadii = 4, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
@@ -897,12 +897,13 @@ namespace Stabby.World
             if (d < 0) return;
             float size = lib.Objects[d].Placement.SizeMaxM, r = footprint[d] * size;
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * r;
-            float inner = t.PlazaM + r, outer = Math.Max(inner, core - r);
+            float inner = t.PlazaM + r, lim = Math.Min(core, plan.Radius) - r - TownLandmarkEdgeM, outer = Math.Max(inner, lim);
             float y0 = GroundAt(detail, cm, bx, bz), eye = y0 + TownEyeM;
             var spots = new List<float>();
             for (int ri = 0; ri < TownLandmarkRadii; ri++)
             {
                 float rad = inner + (outer - inner) * ri / (TownLandmarkRadii - 1);
+                if (rad > lim) continue;
                 for (int k = 0; k < 16; k++)
                 {
                     float x = bx + Structures.Cos16(k) * rad, z = bz + Structures.Sin16(k) * rad, gy = GroundAt(detail, cm, x, z), around = 0;
@@ -920,13 +921,15 @@ namespace Stabby.World
             var order = new int[spots.Count / 3];
             for (int i = 0; i < order.Length; i++) order[i] = i;
             Array.Sort(order, (p, q) => { int c = spots[3 * q].CompareTo(spots[3 * p]); return c != 0 ? c : p.CompareTo(q); });
-            foreach (int i in order)
-            {
-                float x = spots[3 * i + 1], z = spots[3 * i + 2];
-                if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) continue;
-                Facing(bx - x, bz - z, out float qa, out float qb);
-                if (TryMember(plan, d, x, z, size, qa, qb)) return;
-            }
+            float least = lib.Objects[d].Placement.SizeMinM;
+            for (float fit = size; fit >= least; fit -= TownLandmarkStepM)
+                foreach (int i in order)
+                {
+                    float x = spots[3 * i + 1], z = spots[3 * i + 2];
+                    if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) continue;
+                    Facing(bx - x, bz - z, out float qa, out float qb);
+                    if (TryMember(plan, d, x, z, fit, qa, qb)) return;
+                }
         }
 
         void LaneLights(TownPlan plan, TownDef t, int d)

@@ -49,6 +49,7 @@ src/Stabby.World/Objects.cs objects,sites,surface,roads
 src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
+src/Stabby.World/TownLandmark.cs objects,sites
 src/Stabby.World/PadWorks.cs objects,sites,roads
 src/Stabby.World/PadWorkKit.cs objects
 src/Stabby.World/TownWorks.cs objects,sites,roads

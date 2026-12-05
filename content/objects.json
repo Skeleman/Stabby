@@ -283,7 +283,7 @@
     {
       "id": "town-landmark", "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
       "parts": [ { "id": "landmark", "shape": "town-landmark" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 12, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
+      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 8, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
     },
     {
       "id": "water-mill", "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
