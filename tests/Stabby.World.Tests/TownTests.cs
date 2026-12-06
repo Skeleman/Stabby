@@ -24,6 +24,20 @@ public class TownTests
     }
 
     [Fact]
+    public void OutlineFollowsShortenedRaysAndWallsSkipClosedSides()
+    {
+        var p = new TownPlan { X = 100, Z = 100, Ux = 1, Uz = 0, Radius = 50, WallM = 40, Edge = new float[TownPlan.Rays] };
+        for (int k = 0; k < TownPlan.Rays; k++) p.Edge[k] = k >= 3 && k <= 5 ? 20 : 50;
+        Assert.True(p.Inside(130, 100, 5));
+        Assert.False(p.Inside(100, 130, 0));
+        Assert.True(p.Inside(100, 115, 0));
+        Assert.True(p.Closed(4, 0) && !p.Closed(0, 0));
+        Assert.Equal(20, p.WallAt(4, 0));
+        Assert.Equal(40, p.WallAt(0, 0));
+        Assert.Equal(4, p.Sector(100 - 3, 100 + 15));
+    }
+
+    [Fact]
     public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
         var (w, detail, _, field) = TestWorlds.Get(8);

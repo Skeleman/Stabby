@@ -60,6 +60,7 @@ namespace Stabby.World
         {
             var l = new StructureLayout { Seat = KitSeats };
             if (shape == ObjectPart.Wall) { Wall(key, l); l.Seat = WallSeat; }
+            else if (shape == ObjectPart.TownWall) { TownWall(key, l); l.Seat = WallSeat; }
             else if (shape == ObjectPart.Cairn) { Cairn(key, l); l.Seat = CairnSeat; }
             else if (shape == ObjectPart.WallHead) { WallHead(key, l); l.Seat = HeadSeat; }
             else if (shape == ObjectPart.PadWork) PadWork(key, l);
@@ -136,19 +137,19 @@ namespace Stabby.World
                 var tr = ToneRng(p.Key);
                 float tv = tr.Range(-1f, 1f) * (1 - p.Calm), th = tr.Range(-1f, 1f) * (1 - p.Calm), tl = tr.NextFloat();
                 int before = b.P.Count / 3;
-                bool cut = p.R == 0 && p.Q >= Faceted && p.M == 0 && !p.Coursed;
+                bool cut = p.R == 0 && p.Q >= Faceted && (p.M == 0 || shape == ObjectPart.TownWall) && !p.Coursed;
                 float[] u, lift = null;
                 int[] idx;
                 if (p.R > 0)
                     u = RoundMesh(p.Key, p.R, tier, out idx, out lift);
-                else if ((p.M > 0 && p.M != Soil) || p.Coursed)
+                else if (!cut && ((p.M > 0 && p.M != Soil) || p.Coursed))
                 {
                     u = Arrised(p, all, tier, out idx) ?? UnitBox;
                     if (u == UnitBox) idx = UnitBoxIdx;
                 }
                 else if (cut)
                 {
-                    u = Block(p.Key, p.Q < StoneSquare, shape == ObjectPart.Wall && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz);
+                    u = Block(p.Key, p.Q < StoneSquare, (shape == ObjectPart.Wall || shape == ObjectPart.TownWall) && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz);
                 }
                 else
                 {
@@ -163,7 +164,7 @@ namespace Stabby.World
                         u[v] *= k; u[v + 1] *= k; u[v + 2] *= k;
                     }
                 }
-                if (p.M == 0) u = Bounds(u);
+                if (p.M == 0 || cut) u = Bounds(u);
                 var w = new float[u.Length];
                 float skirt = Skirt(p), band = SkirtBand * p.Sy, y0 = float.MaxValue;
                 for (int v = 1; v < u.Length; v += 3) y0 = Math.Min(y0, 0.5f * (u[v] + 1) * p.Sy);
@@ -181,7 +182,7 @@ namespace Stabby.World
                     foreach (int i in idx) b.I.Add(first + i);
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
-                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : p.M == Thatch || p.M == Turf || p.M == Plank ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
+                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
