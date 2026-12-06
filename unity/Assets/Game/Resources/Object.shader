@@ -903,7 +903,7 @@ Shader "Stabby/Object"
                     bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above));
                 }
                 [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
-                float3 ambient = HemiAmbient(bounce, n.y * 0.5 + 0.5) * sky;
+                float3 ambient = HemiAmbient(bounce, n.y * 0.5 + 0.5) * sky * lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5)) * (1 - 0.55 * occ);
                 float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * ao + emberGlow;
                 return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.pof.w), i.positionWS, sky), 1);
             }
