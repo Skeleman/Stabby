@@ -587,7 +587,7 @@ namespace Stabby.Game
             for (int q = 0; q < edits.Count; q++)
             {
                 var e = edits.Items[q];
-                if (p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
+                if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
                     float cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
