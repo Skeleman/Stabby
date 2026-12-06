@@ -343,7 +343,7 @@
     {
       "id": "well", "name": "Well", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "well", "shape": "well" } ],
-      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
+      "placement": { "perHectare": 0, "sizeMinM": 2.6, "sizeMaxM": 2.6 }
     },
     {
       "id": "stone-ring", "name": "Standing stones", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
