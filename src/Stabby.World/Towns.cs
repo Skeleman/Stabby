@@ -1408,18 +1408,22 @@ namespace Stabby.World
         public bool InTownGround(float x, float z, float r, bool whole, bool canopy = false)
         {
             foreach (var p in TownPlans())
-            {
-                float dx = x - p.X, dz = z - p.Z;
-                float reach = p.Radius + r;
-                if (p.Works.Count > 0 && WorkUnder(p, townQuay, x, z, r)) return true;
-                if (dx * dx + dz * dz >= reach * reach) continue;
-                if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
-                float pr = p.PlazaM + r;
-                if (dx * dx + dz * dz < pr * pr) return true;
-                if (p.LaneGap(x, z, out _, out _) < 0.5f * p.LaneWidthM + r) return true;
-                foreach (var plot in p.Plots)
-                    if (plot.PadGap(x, z, out _) < plot.T + r) return true;
-            }
+                if (OnTownGround(p, x, z, r, whole, canopy)) return true;
+            return false;
+        }
+
+        public bool OnTownGround(TownPlan p, float x, float z, float r, bool whole, bool canopy = false)
+        {
+            float dx = x - p.X, dz = z - p.Z;
+            float reach = p.Radius + r;
+            if (p.Works.Count > 0 && WorkUnder(p, townQuay, x, z, r)) return true;
+            if (dx * dx + dz * dz >= reach * reach) return false;
+            if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
+            float pr = p.PlazaM + r;
+            if (dx * dx + dz * dz < pr * pr) return true;
+            if (p.LaneGap(x, z, out _, out _) < 0.5f * p.LaneWidthM + r) return true;
+            foreach (var plot in p.Plots)
+                if (plot.PadGap(x, z, out _) < plot.T + r) return true;
             return false;
         }
 

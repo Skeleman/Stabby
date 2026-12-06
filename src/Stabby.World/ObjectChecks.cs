@@ -616,8 +616,7 @@ namespace Stabby.World
                 }
                 foreach (var s in field.Discoveries())
                 {
-                    float dx = s.X - p.X, dz = s.Z - p.Z, g = p.Radius + field.SiteRadius(s);
-                    if (dx * dx + dz * dz < g * g) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
+                    if (field.OnTownGround(p, s.X, s.Z, field.SiteRadius(s), true)) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
                 }
                 int x0 = Math.Max(0, (int)((p.X - p.Radius) / span)), x1 = Math.Min(across - 1, (int)((p.X + p.Radius) / span));
                 int z0 = Math.Max(0, (int)((p.Z - p.Radius) / span)), z1 = Math.Min(across - 1, (int)((p.Z + p.Radius) / span));
