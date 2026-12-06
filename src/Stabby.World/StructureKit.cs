@@ -15,8 +15,6 @@ namespace Stabby.World
         static readonly float[] UnitBox = MakeUnitBox();
         static readonly int[] UnitBoxIdx = MakeUnitBoxIdx();
 
-        static readonly float[] ArrisSteps = { 0, 0.41421356f };
-
         static float[] Arrised(in StructurePiece p, List<StructurePiece> all, int tier, out int[] idx)
         {
             idx = null;
@@ -33,7 +31,7 @@ namespace Stabby.World
             else if (!Flush(p, all, tier, out nx, out px, out nz, out pz, out top)) return null;
             float fi = Stucco(p) ? 0 : FlushInsetM * p.Unit;
             float[] sc = new float[3], of = new float[3], fl = { nx ? fi : 0, 0, nz ? fi : 0 }, fh = { px ? fi : 0, top ? fi : 0, pz ? fi : 0 };
-            int steps = tier == 0 ? 2 : 1;
+            int steps = (tier == 0 ? 2 : 1) * (p.Arris > 2 * ArrisM ? 2 : 1);
             var gx = ArrisGrid(hx, nx ? r : 0, px ? r : 0, steps);
             var gy = ArrisGrid(hy, 0, top ? r : 0, steps);
             var gz = ArrisGrid(hz, nz ? r : 0, pz ? r : 0, steps);
@@ -91,15 +89,15 @@ namespace Stabby.World
         static float[] ArrisGrid(float h, float rlo, float rhi, int steps)
         {
             var g = new List<float> { -h };
-            if (rlo > 0) { for (int s = 1; s < steps; s++) g.Add(-h + rlo * (1 - ArrisSteps[s])); g.Add(-h + rlo); }
-            if (rhi > 0) { g.Add(h - rhi); for (int s = steps - 1; s >= 1; s--) g.Add(h - rhi * (1 - ArrisSteps[s])); }
+            if (rlo > 0) { for (int s = 1; s < steps; s++) g.Add(-h + rlo * (1 - (float)Math.Tan(Math.PI / 4 * s / steps))); g.Add(-h + rlo); }
+            if (rhi > 0) { g.Add(h - rhi); for (int s = steps - 1; s >= 1; s--) g.Add(h - rhi * (1 - (float)Math.Tan(Math.PI / 4 * s / steps))); }
             g.Add(h);
             return g.ToArray();
         }
 
         static bool Stucco(in StructurePiece p) => !p.Coursed && p.R == 0 && p.Unit > 0 && (p.M == Plaster || p.M == Adobe);
 
-        static float ArrisR(in StructurePiece p) => Math.Min(ArrisM * p.Unit, 0.45f * Math.Min(Math.Min(p.Sx, p.Sz), p.Sy));
+        static float ArrisR(in StructurePiece p) => Math.Min((p.Arris > 0 ? p.Arris : ArrisM) * p.Unit, 0.45f * Math.Min(Math.Min(p.Sx, p.Sz), p.Sy));
 
         static bool Flush(in StructurePiece q, List<StructurePiece> all, int tier, out bool nx, out bool px, out bool nz, out bool pz, out bool top)
         {
@@ -511,7 +509,7 @@ namespace Stabby.World
             l.Roof = new RoofTemplate { OffsetX = f.X, OffsetZ = f.Z, Hx = ax, Hz = az, Y = f.Y + f.U * y, Valid = true };
         }
 
-        static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0)
+        static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0, float arris = 0)
         {
             int a = Math.Max(f.Lo, lo), b = Math.Min(f.Hi, hi);
             if (a > b || sx <= 0 || sy <= 0 || sz <= 0) return;
@@ -523,7 +521,7 @@ namespace Stabby.World
                 X = f.X + f.U * (f.C * x - f.S * z), Y = f.Y + f.U * y, Z = f.Z + f.U * (f.S * x + f.C * z),
                 Sx = f.U * sx, Sy = f.U * sy, Sz = f.U * sz,
                 C = f.C * c - f.S * s, S = f.S * c + f.C * s,
-                L = lean, B = batter, T = taper,
+                L = lean, B = batter, T = taper, Arris = arris,
                 Q = m == Stone ? StoneSquare : 1,
                 A = f.U * Math.Min(0.5f * mid, 0.5f),
                 Unit = f.U,

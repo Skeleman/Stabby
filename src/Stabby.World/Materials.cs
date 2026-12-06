@@ -336,7 +336,7 @@ namespace Stabby.World
     {
         public string Id, Name;
         public uint Color;
-        public float Glow, Translucency;
+        public float Glow, Translucency, Grime;
         public int GlowPattern;
         public bool KeepHue, Rust;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
@@ -386,6 +386,14 @@ namespace Stabby.World
             foreach (var m in Materials)
                 if (m.Id == id) return m;
             return null;
+        }
+
+        public float[] KitGrime()
+        {
+            var g = new float[KitNames.Length + 1];
+            for (int i = 0; i < KitNames.Length; i++)
+                if (Kit.TryGetValue(KitNames[i], out var ids) && ids.Count > 0) g[i + 1] = Find(ids[0])?.Grime ?? 0;
+            return g;
         }
 
         public uint[] KitPalette()
@@ -498,6 +506,7 @@ namespace Stabby.World
                 if (!(m.Translucency >= 0f && m.Translucency <= 1f) || (m.Glow > 0f && m.Translucency > 0f)) errors.Add($"materials {m.Id}: translucency {m.Translucency} outside 0..1 or set with glow");
                 if (m.KeepHue && (m.Glow > 0f || m.Translucency > 0f)) errors.Add($"materials {m.Id}: keepHue set with glow or translucency");
                 if (m.Rust && (m.Glow > 0f || m.Translucency > 0f)) errors.Add($"materials {m.Id}: rust set with glow or translucency");
+                if (!(m.Grime >= 0f && m.Grime <= 1f)) errors.Add($"materials {m.Id}: grime {m.Grime} outside 0..1");
                 if (m.GlowPattern < 0 || m.GlowPattern >= LibraryMaterial.GlowPatterns.Length) errors.Add($"materials {m.Id}: unknown glowPattern");
             }
             for (int i = 0; i < KitNames.Length; i++)

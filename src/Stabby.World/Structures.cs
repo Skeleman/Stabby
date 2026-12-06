@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct StructurePiece
     {
         public ulong Key;
-        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base, Unit;
+        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base, Unit, Arris;
         public int Lo, Hi, M, G, R;
         public bool Coursed, Flat, Mossy, Drape;
     }
@@ -246,7 +246,7 @@ namespace Stabby.World
                         for (int gz = (int)Math.Floor((pz - reach) / cell); gz <= (int)Math.Floor((pz + reach) / cell); gz++)
                             if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var list))
                                 foreach (int j in list)
-                                    if (j != k && !near.Contains(j) && px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2])
+                                    if (j != k && !near.Contains(j) && px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2] && !Inside(pieces[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz))
                                         near.Add(j);
                     float hit = 0, total = 0;
                     for (int d = 0; d < OccDirs.Length; d += 3)
