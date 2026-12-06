@@ -67,7 +67,7 @@ Shader "Stabby/Water"
             static const float SetFreq[8] = { 1, 1.29, 1.67, 2.15, 2.78, 3.59, 4.63, 5.97 };
             static const float SetSteep[8] = { 0.37, 0.31, 0.26, 0.21, 0.17, 0.135, 0.105, 0.08 };
             static const int SsrSteps = 8;
-            static const float SsrStart = 0.3, SsrGrow = 1.8, SsrFres = 0.05, ChromaSplit = 0.25, CausticDepth = 2.5;
+            static const float SsrStart = 0.3, SsrGrow = 1.8, SsrFres = 0.05, SsrRise = 10, ChromaSplit = 0.25, CausticDepth = 2.5;
 
             float4 _StabbySwellSea, _StabbySwellLake;
             float _StabbyWaterLookOff, _StabbyWaterOff;
@@ -760,10 +760,10 @@ Shader "Stabby/Water"
                 float3 r = reflect(-v, nf);
                 float3 skyR = lerp(sky * (river ? 1.35 : 1.02), sky * (river ? float3(0.8, 0.88, 1.05) : float3(0.62, 0.76, 0.98)), sqrt(saturate(r.y))) + l.color * pow(saturate(dot(r, l.direction)), 6) * 0.25;
                 float3 refl = skyR;
-                UNITY_BRANCH if (look && fres > SsrFres && opacity < 0.5)
+                UNITY_BRANCH if (look && fres > SsrFres && opacity < 0.5 && r.y > 0)
                 {
                     float4 hit = Ssr(i.positionWS, r, dist);
-                    refl = lerp(skyR, hit.rgb, hit.a);
+                    refl = lerp(skyR, hit.rgb, hit.a * saturate(r.y * SsrRise));
                 }
                 c = lerp(c, refl, fres);
                 c += (l.color * 0.2 + sky * 0.3) * (WakeCrest * smoothstep(0.005, 0.06, wk.z));

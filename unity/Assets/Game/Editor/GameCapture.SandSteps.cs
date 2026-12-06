@@ -10,9 +10,9 @@ namespace Stabby.Game.Editor
             if (server == null || ViewWorld() == null) { GameStatus.Lines["~sandsteps"] = GameStatus.Failure = "sandsteps: no worlds"; yield break; }
             GameStatus.HoldCamera = true;
             cam.fieldOfView = 60f;
-            var eye = new Vector3(15032f, 20.9f, 12242f);
-            var at = new Vector3(15013f, 0.8f, 12223f);
-            PlaceServerPlayers(server, new Vector2(at.x, at.z));
+            var eye = new Vector3(15032f, 60f, 12242f);
+            var at = new Vector3(13632f, 0f, 12942f);
+            PlaceServerPlayers(server, new Vector2(eye.x, eye.z));
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");

@@ -102,6 +102,7 @@ namespace Stabby.Game.Editor
 
         public static void Run()
         {
+            AssetDatabase.Refresh();
             var config = MapGen.Config(GameSettings.ActiveSeed);
             string map = Stabby.Viewer.MapFile.PathFor(GameSettings.ActiveSeed, GameSettings.Size);
             string unbaked = Stabby.Viewer.MapFile.Unbaked(map, config);
