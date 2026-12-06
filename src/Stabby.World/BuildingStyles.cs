@@ -256,15 +256,15 @@ namespace Stabby.World
                 {
                     Round(l, key, f, bx, py - 0.05f, bz, bw, bh + 0.1f, bd, Plaster, GV, RoundDome, 0, 1);
                     Box(l, key, f, bx, py, fz - 0.1f, 0.8f, 1.1f, 0.6f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0, 0.3f);
-                    Box(l, key, f, bx, py + 0.05f, fz + 0.2f, 0.5f, 0.6f, 0.03f, Iron, GX, 0, 1);
-                    Round(l, key, f, bx, py + 0.4f, fz + 0.2f, 0.03f, 0.5f, 0.5f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                    Fill(l, key, f, bx, py + 0.05f, fz + 0.2f, 0.5f, 0.6f, 0, 1);
+                    PaneArch(l, key, f, bx, py + 0.4f, fz + 0.2f, 0.5f, 0, 1, Plank);
                 }
                 else
                 {
                     Box(l, key, f, bx, py, bz, bw, bh, bd, Adobe, GX, 0, 2, 1, 0, 0, 0, 0, piers ? 0.5f : 0);
                     Box(l, key, f, bx, py + bh, bz, bw + 0.2f, 0.2f, bd + 0.2f, Adobe, GX, 0, 1, 1, 0, 0, 0, 0, 0.16f);
-                    Box(l, key, f, bx, py + 0.05f, fz, 0.5f, 0.75f, 0.04f, Iron, GX, 0, 1);
-                    Round(l, key, f, bx, py + 0.55f, fz, 0.04f, 0.5f, 0.5f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                    Fill(l, key, f, bx, py + 0.05f, fz, 0.5f, 0.75f, 0, 1);
+                    PaneArch(l, key, f, bx, py + 0.55f, fz, 0.5f, 0, 1, Plank);
                 }
             }
             float cx = sc * (hx - (piers ? 0.9f : 0.4f)), cz = -hz + (piers ? 0.55f : 0.4f), ca = piers ? r.Range(0.2f, 0.25f) : 0;

@@ -49,7 +49,7 @@ Shader "Stabby/Object"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
-            float4 _StabbyKit[53], _StabbyKitSrgb[53], _StabbyStucco[2], _StabbyGrime[15];
+            float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
             float _StabbyClock;
             float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
             static float3 emberGlow;
@@ -377,7 +377,7 @@ Shader "Stabby/Object"
             float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float3 v, float3 wp, out float occ)
             {
                 int mat = (int)floor(tone.x * 0.5);
-                grimeAmp = _StabbyGrime[min(mat, 14)].x;
+                grimeAmp = _StabbyGrime[min(mat, 15)].x;
                 float open = saturate((tone.x - 2 * mat) * 2 - 1);
                 float3 sd = float3(th.w * 37.1, th.w * 11.3, th.w * 23.7);
                 float3 pg = q - g * dot(q, g) * 0.9 + sd;
@@ -442,6 +442,20 @@ Shader "Stabby/Object"
                     a = _StabbyKit[14].rgb * (0.85 + 0.25 * mid.x);
                     a = lerp(a, _StabbyKit[15].rgb, smoothstep(0.2, 0.7, big.x + 0.4 * fib.x * ff) * 0.6);
                     grad = 0.12 * fib.yzw * ff;
+                }
+                else if (mat == 15)
+                {
+                    float3 t = normalize(float3(-n.z, 0, n.x) + float3(0, 0, 1e-4));
+                    float2 uv = float2(dot(wp, t), wp.y) + 0.03 * mid.xy * fm;
+                    float2 dl = abs(frac(float2(uv.x + uv.y, uv.x - uv.y) * 4.5) - 0.5);
+                    float came = smoothstep(0.075, 0.045, min(dl.x, dl.y) + 0.012 * fib.x * ff);
+                    float2 cell = frac(float2(uv.x + uv.y, uv.x - uv.y) * 4.5) - 0.5;
+                    float bull = smoothstep(0.5, 0.0, length(cell)) * (0.6 + 0.4 * big.x);
+                    a = _StabbyKit[53].rgb * (0.7 + 0.35 * bull + 0.12 * mid.x * fm);
+                    a = lerp(a, _StabbyKit[54].rgb * (0.85 + 0.2 * fib.x * ff), came);
+                    tmRough = lerp(tmRough * 0.3, tmRough, came);
+                    grad = lerp(0.16 * mid.yzw * fm + 0.05 * fib.yzw * ff, 0.1 * fib.yzw * ff, came);
+                    shade = 0.25 * came;
                 }
                 else if (mat == 6)
                 {
@@ -891,7 +905,7 @@ Shader "Stabby/Object"
                 float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
                 Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
                 l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
-                float sky = CaveSky(wp);
+                float sky = CaveSky(wp + n * 0.75);
                 l.color *= sky;
                 float3 bounce = _StabbyGround.rgb;
                 [branch] if (_StabbyFieldUV.z > 0)

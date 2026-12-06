@@ -6,7 +6,8 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const float ArrisM = 0.07f, FlushInsetM = 0.004f;
-        public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14;
+        public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14, Glass = 15;
+        const float PaneM = 0.03f, FillM = 0.05f;
         const int GX = 0, GV = 1, GZ = 2;
         const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8;
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
@@ -508,6 +509,12 @@ namespace Stabby.World
             if (l.Roof.Valid && ax * az <= l.Roof.Hx * l.Roof.Hz) return;
             l.Roof = new RoofTemplate { OffsetX = f.X, OffsetZ = f.Z, Hx = ax, Hz = az, Y = f.Y + f.U * y, Valid = true };
         }
+
+        static void Pane(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, int lo, int hi) => Box(l, key, f, x, y, z, sx, sy, PaneM, Glass, GX, lo, hi);
+
+        static void PaneArch(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float d, int lo, int hi, int m = Glass) => Round(l, key, f, x, y, z, m == Glass ? PaneM : FillM, d, d, m, GX, RoundLog, lo, hi, 0, 1);
+
+        static void Fill(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, int lo, int hi) => Box(l, key, f, x, y, z, sx, sy, FillM, Plank, GV, lo, hi);
 
         static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0, float arris = 0)
         {

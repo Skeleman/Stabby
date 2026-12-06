@@ -1,7 +1,6 @@
 using Stabby.World;
 using Unity.Burst;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -20,13 +19,7 @@ namespace Stabby.Game
 
         Texture2D texture;
         NativeArray<float> floors;
-        NativeArray<RoofTemplate> templates;
-        NativeArray<int> starts;
-        System.Threading.Tasks.Task<RoofTemplate[]> build;
-        int[] buildStarts;
-        NativeList<Roof> roofs;
-        NativeList<UnsafeList<ObjectInstance>> near;
-        ObjectColumnsSystem objects;
+        RoofSource roofs;
         JobHandle job;
         bool running;
         int builds;
@@ -41,42 +34,11 @@ namespace Stabby.Game
 
         protected override void OnDestroy()
         {
-            Owned.Release(build, _ => { });
             job.Complete();
             Shader.SetGlobalVector(MinId, Vector4.zero);
             if (floors.IsCreated) floors.Dispose();
-            if (templates.IsCreated) templates.Dispose();
-            if (starts.IsCreated) starts.Dispose();
-            if (roofs.IsCreated) roofs.Dispose();
-            if (near.IsCreated) near.Dispose();
+            roofs?.Dispose();
             if (texture != null) Object.Destroy(texture);
-        }
-
-        void Near(float2 min)
-        {
-            near.Clear();
-            objects ??= World.GetExistingSystemManaged<ObjectColumnsSystem>();
-            var field = objects?.Field;
-            if (field == null) return;
-            if (!templates.IsCreated)
-            {
-                if (build == null)
-                {
-                    var defs = objects.Library.Objects;
-                    build = System.Threading.Tasks.Task.Run(() => Shelter.Templates(defs, out buildStarts));
-                }
-                else if (build.IsCompletedSuccessfully)
-                {
-                    templates = new NativeArray<RoofTemplate>(build.Result, Allocator.Persistent);
-                    starts = new NativeArray<int>(buildStarts, Allocator.Persistent);
-                }
-            }
-            int across = field.ChunksAcross;
-            float size = field.ChunkMeters;
-            int2 lo = (int2)math.floor((min - RoofReachM) / size), hi = (int2)math.floor((min + Across * TexelM + RoofReachM) / size);
-            for (int cz = math.max(0, lo.y); cz <= math.min(across - 1, hi.y); cz++)
-                for (int cx = math.max(0, lo.x); cx <= math.min(across - 1, hi.x); cx++)
-                    if (objects.Objects(cx + cz * across, out var list)) near.Add(list);
         }
 
         protected override void OnUpdate()
@@ -95,7 +57,7 @@ namespace Stabby.Game
                 texture.Apply(false, false);
                 Shader.SetGlobalVector(MinId, new Vector4(pending.x, 0, pending.z, 1));
                 Shader.SetGlobalVector(InvId, new Vector4(1f / (Across * TexelM), 0, 1f / (Across * TexelM), 0));
-                GameStatus.Lines[World.Name + "~shelter"] = $"{World.Name}: shelter build {++builds}: {Across}x{Across} m around {center.x:F0},{center.y:F0},{center.z:F0}, {roofs.Length} roofs, in {clock.Elapsed.TotalMilliseconds:F1} ms";
+                GameStatus.Lines[World.Name + "~shelter"] = $"{World.Name}: shelter build {++builds}: {Across}x{Across} m around {center.x:F0},{center.y:F0},{center.z:F0}, {roofs.Roofs.Length} roofs, in {clock.Elapsed.TotalMilliseconds:F1} ms";
                 return;
             }
             var cam = Camera.main;
@@ -106,52 +68,14 @@ namespace Stabby.Game
             if (!floors.IsCreated)
             {
                 floors = new NativeArray<float>(Across * Across, Allocator.Persistent);
-                roofs = new NativeList<Roof>(256, Allocator.Persistent);
-                near = new NativeList<UnsafeList<ObjectInstance>>(4, Allocator.Persistent);
+                roofs = new RoofSource();
             }
             pending = math.floor((p - 0.5f * TexelM * Across) / TexelM) * TexelM;
-            Near(pending.xz);
-            var gather = default(JobHandle);
-            if (templates.IsCreated) gather = new RoofGatherJob { Lists = near, Templates = templates, Starts = starts, Min = pending.xz - RoofReachM, Max = pending.xz + Across * TexelM + RoofReachM, Roofs = roofs }.Schedule();
-            else roofs.Clear();
-            job = new ShelterJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending.xz, Eye = p.y, Roofs = roofs.AsDeferredJobArray(), Floors = floors }.Schedule(Across * Across, 32, gather);
+            var gather = roofs.Gather(World, pending.xz - RoofReachM, pending.xz + Across * TexelM + RoofReachM, default);
+            job = new ShelterJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending.xz, Eye = p.y, Roofs = roofs.Roofs.AsDeferredJobArray(), Floors = floors }.Schedule(Across * Across, 32, gather);
             clock.Restart();
             running = true;
         }
-    }
-
-    [BurstCompile]
-    struct RoofGatherJob : IJob
-    {
-        [ReadOnly] public NativeList<UnsafeList<ObjectInstance>> Lists;
-        [ReadOnly] public NativeArray<RoofTemplate> Templates;
-        [ReadOnly] public NativeArray<int> Starts;
-        public float2 Min, Max;
-        public NativeList<Roof> Roofs;
-
-        public void Execute()
-        {
-            Roofs.Clear();
-            for (int l = 0; l < Lists.Length; l++)
-            {
-                var list = Lists[l];
-                for (int k = 0; k < list.Length; k++)
-                {
-                    var o = list[k];
-                    if (o.Def < 0 || o.Def >= Starts.Length - 1 || o.X < Min.x || o.X > Max.x || o.Z < Min.y || o.Z > Max.y) continue;
-                    int a = Starts[o.Def], n = Starts[o.Def + 1] - a;
-                    var t = Templates[a + math.clamp(o.Variant, 0, n - 1)];
-                    if (t.Valid) Roofs.Add(Shelter.Place(t, o));
-                }
-            }
-        }
-    }
-
-    struct RoofSpan : IRoofList
-    {
-        public NativeArray<Roof> Items;
-        public int Count => Items.Length;
-        public Roof this[int k] => Items[k];
     }
 
     [BurstCompile]

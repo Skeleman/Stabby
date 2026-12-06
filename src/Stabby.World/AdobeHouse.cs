@@ -56,7 +56,7 @@ namespace Stabby.World
                 Box(l, key, w, mid + s * 0.33f, 2.42f, 0.02f, 0.12f, 0.15f, 0.26f, Plaster, GX, 0, 1);
             }
             DoorLeaf(l, key, ref rng, w.Child(mid - 0.55f, 0.55f, -0.05f, 0.383f, -0.924f, 0, 0), 1.68f);
-            Box(l, key, w, mid, 0.55f, 0, 1.1f, 2.02f, 0.02f, Iron, GX, 1, 1);
+            Fill(l, key, w, mid, 0.55f, 0, 1.1f, 2.02f, 1, 1);
         }
 
         static void AdobeWindow(StructureLayout l, ulong key, ref Rng ar, in Frame w, float mid, float wt)
@@ -65,15 +65,15 @@ namespace Stabby.World
             {
                 Box(l, key, w, mid, 1.5f, 0.17f, 0.9f, 0.6f, 0.12f, Adobe, GX, 0, 1);
                 Round(l, key, w, mid, 1.65f, 0.17f, 0.12f, 0.9f, 0.9f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                Box(l, key, w, mid, 1.6f, 0.235f, 0.62f, 0.5f, 0.02f, Iron, GX, 0, 1);
-                Round(l, key, w, mid, 1.79f, 0.235f, 0.02f, 0.62f, 0.62f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                Pane(l, key, w, mid, 1.6f, 0.235f, 0.62f, 0.5f, 0, 1);
+                PaneArch(l, key, w, mid, 1.79f, 0.235f, 0.62f, 0, 1);
                 Box(l, key, w, mid, 1.6f, 0.25f, 0.04f, 0.81f, 0.03f, Timber, GV, 0, 0);
                 Box(l, key, w, mid, 1.42f, 0.2f, 0.8f, 0.08f, 0.2f, Timber, GX, 0, 0);
             }
             else
             {
                 Round(l, key, w, mid, 1.525f, 0.17f, 0.12f, 0.95f, 0.95f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                Round(l, key, w, mid, 1.66f, 0.235f, 0.02f, 0.68f, 0.68f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                PaneArch(l, key, w, mid, 1.66f, 0.235f, 0.68f, 0, 1);
                 Box(l, key, w, mid, 1.66f, 0.25f, 0.04f, 0.68f, 0.03f, Timber, GV, 0, 0);
                 Box(l, key, w, mid, 1.98f, 0.25f, 0.68f, 0.04f, 0.03f, Timber, GX, 0, 0);
                 Box(l, key, w, mid, 1.49f, 0.2f, 0.8f, 0.08f, 0.16f, Timber, GX, 0, 0);
@@ -81,7 +81,7 @@ namespace Stabby.World
             if (wt > Plate + 0.5f)
             {
                 Round(l, key, w, mid, 3.35f, 0.15f, 0.1f, 0.7f, 0.7f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                Round(l, key, w, mid, 3.45f, 0.205f, 0.02f, 0.5f, 0.5f, Iron, GX, RoundLog, 0, 1, 0, 1);
+                PaneArch(l, key, w, mid, 3.45f, 0.205f, 0.5f, 0, 1);
             }
         }
 
@@ -149,8 +149,8 @@ namespace Stabby.World
             for (int i = 0; i < np; i++)
                 Box(l, key, w, -(a - 0.05f) + 2 * (a - 0.05f) * i / (np - 1), 3.3f, 1.02f, 0.08f, 0.8f, 0.08f, Timber, GV, 0, 1);
             Box(l, key, w, 0, 4.05f, 1.02f, 2 * a, 0.1f, 0.12f, Timber, GX, 0, 1);
-            Box(l, key, w, dx, 3.3f, 0.15f, 0.8f, 0.95f, 0.03f, Iron, GX, 0, 1);
-            Round(l, key, w, dx, 3.85f, 0.15f, 0.03f, 0.8f, 0.8f, Iron, GX, RoundLog, 0, 1, 0, 1);
+            Fill(l, key, w, dx, 3.3f, 0.15f, 0.8f, 0.95f, 0, 1);
+            PaneArch(l, key, w, dx, 3.85f, 0.15f, 0.8f, 0, 1, Plank);
         }
     }
 }
