@@ -430,6 +430,23 @@ public static class ContentLoader
     sealed class RoadsEntry
     {
         public BridgeEntry? Bridge { get; set; }
+        public List<RoadSurfaceEntry> Surfaces { get; set; } = new();
+        public Dictionary<string, string>? Classes { get; set; }
+    }
+
+    sealed class RoadSurfaceEntry
+    {
+        public string Id { get; set; } = "";
+        public string Pattern { get; set; } = "dirt";
+        public float Strength { get; set; }
+        public float Ruts { get; set; }
+        public float RutSpacingM { get; set; }
+        public float Centre { get; set; }
+        public float Fray { get; set; }
+        public float Wear { get; set; }
+        public string Ground { get; set; } = "";
+        public string Rut { get; set; } = "";
+        public string Stone { get; set; } = "";
     }
 
     sealed class BridgeEntry
@@ -827,6 +844,10 @@ public static class ContentLoader
             lib.Towns.Add(town);
         }
         if (file.Roads?.Bridge is { } rb) lib.Roads = new RoadDef { BridgeObject = rb.Object, SpanM = rb.SpanM, RiverM = rb.RiverWidthM, ClearM = rb.ClearM };
+        foreach (var e in file.Roads?.Surfaces ?? new())
+            lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = e.Id, Pattern = e.Pattern, Strength = e.Strength, Ruts = e.Ruts, RutSpacingM = e.RutSpacingM, Centre = e.Centre, Fray = e.Fray, Wear = e.Wear, Ground = e.Ground, Rut = e.Rut, Stone = e.Stone, GroundColor = Mat(e.Ground), RutColor = Mat(e.Rut), StoneColor = Mat(e.Stone) });
+        if (file.Roads?.Classes is { } rc)
+            for (int c = 0; c < RoadDef.ClassNames.Length; c++) lib.Roads.Classes[c] = rc.TryGetValue(RoadDef.ClassNames[c], out var v) ? v : "";
         if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, SwellFinePixels = file.Terrain.SwellFinePixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };
         if (file.Foliage != null)
         {

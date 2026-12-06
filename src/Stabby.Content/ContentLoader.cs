@@ -544,11 +544,37 @@ namespace Stabby.Content
             var roads = root.Object("roads");
             if (roads != null)
             {
+                var rd = lib.Roads = new RoadDef();
                 var bridge = roads.Object("bridge");
                 if (bridge != null)
                 {
-                    lib.Roads = new RoadDef { BridgeObject = bridge.String("object", ""), SpanM = bridge.Float("spanM", 0), RiverM = bridge.Float("riverWidthM", 0), ClearM = bridge.Float("clearM", 0) };
+                    rd.BridgeObject = bridge.String("object", "");
+                    rd.SpanM = bridge.Float("spanM", 0);
+                    rd.RiverM = bridge.Float("riverWidthM", 0);
+                    rd.ClearM = bridge.Float("clearM", 0);
                     bridge.End();
+                }
+                foreach (var sj in roads.Objects("surfaces"))
+                {
+                    var sd = new RoadSurfaceDef
+                    {
+                        Id = sj.String("id", ""), Pattern = sj.String("pattern", "dirt"),
+                        Strength = sj.Float("strength", 0), Ruts = sj.Float("ruts", 0), RutSpacingM = sj.Float("rutSpacingM", 0),
+                        Centre = sj.Float("centre", 0), Fray = sj.Float("fray", 0), Wear = sj.Float("wear", 0),
+                        Ground = sj.String("ground", ""), Rut = sj.String("rut", ""), Stone = sj.String("stone", ""),
+                    };
+                    string at = "roads.surfaces." + sd.Id;
+                    sd.GroundColor = Material(sj, "ground", at, materials, errors);
+                    sd.RutColor = Material(sj, "rut", at, materials, errors);
+                    sd.StoneColor = Material(sj, "stone", at, materials, errors);
+                    rd.Surfaces.Add(sd);
+                    sj.End();
+                }
+                var classes = roads.Object("classes");
+                if (classes != null)
+                {
+                    for (int c = 0; c < RoadDef.ClassNames.Length; c++) rd.Classes[c] = classes.String(RoadDef.ClassNames[c], "");
+                    classes.End();
                 }
                 roads.End();
             }

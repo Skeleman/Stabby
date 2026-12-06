@@ -37,7 +37,7 @@ namespace Stabby.Game
         public float4 Strata;
         public float4 Stitch;
         public half4 StitchNormal, StitchColor;
-        public half2 Dark;
+        public half2 Dark, Lane;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -46,7 +46,7 @@ namespace Stabby.Game
         public float3 Pos;
         public float2 Strata;
         public uint Normal, StitchNormal;
-        public half2 Cover;
+        public half4 Cover;
         public uint2 Offset;
         public uint Mix;
 
@@ -61,7 +61,7 @@ namespace Stabby.Game
                 Strata = new float2(v.Strata.x, v.Stitch.w),
                 Normal = Oct(v.Normal),
                 StitchNormal = Oct(sn.xyz),
-                Cover = new half2(v.Strata.zw),
+                Cover = new half4(new float4(v.Strata.zw, v.Lane)),
                 Offset = new uint2(o.x | o.y << 16, o.z | w << 16),
                 Mix = Unorm8(new float4(v.Strata.y, sn.w, new float2(v.Dark))),
             };
@@ -663,18 +663,29 @@ namespace Stabby.Game
 
         const float RoadFadeM = 0.8f, RoadUp = 0.6f, StairUp = 0.4f;
 
-        static float Road(NativeList<RoadSegment> roads, float3 p, float up, out bool stairs)
+        static float Road(NativeList<RoadSegment> roads, float3 p, float up, out bool stairs, out int cls, out float2 off)
         {
             stairs = false;
+            cls = 0;
+            off = 0;
             if (roads.Length == 0 || up < StairUp) return 0;
-            float road = 0, stair = 0, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
+            float road = 0, stair = 0, near = float.MaxValue, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
             for (int q = 0; q < roads.Length; q++)
             {
                 var s = roads[q];
                 float d = s.Distance(p.x, p.z) - s.HalfWidth + edge, w = 1 - math.smoothstep(-RoadFadeM, RoadFadeM, d);
-                if (s.Kind == RoadSegment.Stairs || s.Steps != 0) stair = math.max(stair, w);
+                bool st = s.Kind == RoadSegment.Stairs || s.Steps != 0;
+                if (st) stair = math.max(stair, w);
                 else road = math.max(road, w);
+                if (d >= near) continue;
+                near = d;
+                cls = st ? 4 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
+                float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
+                float t = math.saturate(math.dot(v, ab) / math.max(math.dot(ab, ab), 1e-6f));
+                off = v - ab * t;
             }
+            float len = math.length(off);
+            if (len > 64f) off *= 64f / len;
             road *= math.smoothstep(RoadUp, RoadUp + 0.15f, up);
             stair *= math.smoothstep(StairUp, StairUp + 0.15f, up);
             stairs = stair > road;
@@ -846,8 +857,11 @@ namespace Stabby.Game
                 float cover = Cover(edits, columns, p.Pos, out float stone, out float boulderBase, out bool boulder), lift = Lift(cover) * (1 - Sand(edits, p.Pos));
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
                 bool stairs = false;
-                float road = cover > 0.5f ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), math.max(col.w, math.max(lift, stone)), cover, road > 0.01f ? (stairs ? -3 : -1) - road : Sinter(edits, crusts, p.Pos));
+                int cls = 0;
+                float2 lane = 0;
+                float road = cover > 0.5f ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs, out cls, out lane);
+                p.Lane = new half2(lane);
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), math.max(col.w, math.max(lift, stone)), cover, road > 0.01f ? -1 - 2 * (stairs ? 4 : cls == 4 ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
@@ -2041,7 +2055,7 @@ namespace Stabby.Game
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.SNorm16, 4),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.UInt16, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord5, VertexAttributeFormat.UNorm8, 4),
         };

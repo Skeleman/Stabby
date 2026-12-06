@@ -239,10 +239,23 @@ namespace Stabby.World
         }
     }
 
+    public sealed class RoadSurfaceDef
+    {
+        public static readonly string[] Patterns = { "dirt", "ruts", "cobbles", "setts", "flagstones" };
+        public string Id = "", Pattern = "dirt", Ground = "", Rut = "", Stone = "";
+        public float Strength, Ruts, RutSpacingM, Centre, Fray, Wear;
+        public uint GroundColor, RutColor, StoneColor;
+        public int PatternIndex => Array.IndexOf(Patterns, Pattern);
+    }
+
     public sealed class RoadDef
     {
+        public static readonly string[] ClassNames = { "trail", "road", "lane", "square" };
         public string BridgeObject = "";
         public float SpanM, RiverM, ClearM;
+        public List<RoadSurfaceDef> Surfaces = new List<RoadSurfaceDef>();
+        public string[] Classes = { "", "", "", "" };
+        public RoadSurfaceDef SurfaceOf(int cls) => Surfaces.Find(s => s.Id == Classes[cls]);
     }
 
     public sealed class ObjectLibrary
@@ -569,6 +582,17 @@ namespace Stabby.World
                 }
             }
             var rd = lib.Roads;
+            for (int i = 0; i < rd.Surfaces.Count; i++)
+            {
+                var sd = rd.Surfaces[i];
+                string at = "roads.surfaces." + sd.Id;
+                if (string.IsNullOrEmpty(sd.Id) || rd.Surfaces.FindIndex(o => o.Id == sd.Id) != i) errors.Add(at + ": id missing or duplicated");
+                if (sd.PatternIndex < 0) errors.Add(at + ": unknown pattern " + sd.Pattern);
+                if (sd.Pattern == "ruts" && !(sd.RutSpacingM > 0 && sd.Ruts > 0)) errors.Add(at + ": ruts need rutSpacingM and ruts above 0");
+                if (!(sd.Strength >= 0 && sd.Strength <= 1 && sd.Ruts >= 0 && sd.Ruts <= 1 && sd.Centre >= 0 && sd.Centre <= 1 && sd.Fray >= 0 && sd.Fray <= 1 && sd.Wear >= 0 && sd.Wear <= 1 && sd.RutSpacingM >= 0 && sd.RutSpacingM < 4)) errors.Add(at + ": strengths must be in 0..1, rutSpacingM in 0..4");
+            }
+            for (int c = 0; c < RoadDef.ClassNames.Length; c++)
+                if (rd.Surfaces.Count > 0 && rd.SurfaceOf(c) == null) errors.Add("roads.classes." + RoadDef.ClassNames[c] + ": unknown surface '" + rd.Classes[c] + "'");
             if (!string.IsNullOrEmpty(rd.BridgeObject))
             {
                 var bd = lib.Objects.Find(o => o.Id == rd.BridgeObject);

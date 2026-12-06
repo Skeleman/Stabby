@@ -152,7 +152,7 @@ namespace Stabby.World
         public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f, TownFrameM = 1f, TownFrameTan = 0.1f, TownFrameLegM = 12f;
         public const int TownLandmarkRadii = 4, TownLandmarkInnerRadii = 2, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
-        public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
+        public const float TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
         public const float TownMineM = 2000f, TownWindM = 0.15f;
         public const int TownWindLegs = 4, TownWindWidths = 4;
         public const int TownMineQ = 1;

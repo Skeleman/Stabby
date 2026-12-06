@@ -68,7 +68,15 @@
     }
   ],
   "roads": {
-    "bridge": { "object": "road-bridge", "spanM": 320, "riverWidthM": 280, "clearM": 1.5 }
+    "bridge": { "object": "road-bridge", "spanM": 320, "riverWidthM": 280, "clearM": 1.5 },
+    "surfaces": [
+      { "id": "foot-trail", "pattern": "dirt", "strength": 0, "ruts": 0, "rutSpacingM": 0, "centre": 1, "fray": 1, "wear": 0.8, "ground": "dirt-road", "rut": "rut-dirt", "stone": "river-cobble" },
+      { "id": "cart-road", "pattern": "ruts", "strength": 0, "ruts": 1, "rutSpacingM": 1.5, "centre": 0.6, "fray": 0.6, "wear": 0.7, "ground": "dirt-road", "rut": "rut-dirt", "stone": "river-cobble" },
+      { "id": "town-lane", "pattern": "setts", "strength": 0.85, "ruts": 0, "rutSpacingM": 0, "centre": 0.5, "fray": 0.25, "wear": 0.5, "ground": "dirt-road", "rut": "rut-dirt", "stone": "fieldstone-grey" },
+      { "id": "town-square", "pattern": "cobbles", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.3, "wear": 0.45, "ground": "dirt-road", "rut": "rut-dirt", "stone": "river-cobble" },
+      { "id": "flagged-square", "pattern": "flagstones", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.2, "wear": 0.35, "ground": "dirt-road", "rut": "rut-dirt", "stone": "pale-stone" }
+    ],
+    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square" }
   },
   "objects": [
     {
