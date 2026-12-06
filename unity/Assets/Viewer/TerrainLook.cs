@@ -24,7 +24,7 @@ namespace Stabby.Viewer
         public Vector4[] Liquids;
         public Vector4 Tints;
         public Vector4[] Sinter;
-        public Vector4[] Kit, KitSrgb, Stucco;
+        public Vector4[] Kit, KitSrgb, Stucco, Grime;
     }
 
     public sealed class FieldLook : IDisposable
@@ -157,6 +157,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyKit", s.Kit);
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
             Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
+            Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
         }
 
         public static float3 Bilinear(float3 a, float3 b, float3 c, float3 d, float tx, float ty) =>
@@ -454,6 +455,7 @@ namespace Stabby.Viewer
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
                 Stucco = StuccoLook(d),
+                Grime = Array.ConvertAll(lib.KitGrime(), g => new Vector4(g, 0, 0, 0)),
             };
         }
 
