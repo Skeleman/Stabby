@@ -56,7 +56,7 @@ Shader "Stabby/Object"
             static float iceWrap;
             static float grimeAmp;
             static bool draped;
-            static const float GrimeFreq = 0.35;
+            static const float GrimeFreq = 0.5;
             float _StabbyStrataPeriod;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
@@ -365,7 +365,7 @@ Shader "Stabby/Object"
                 float a = OrgL3(l, GrimeFreq, float3(17.3, 5.1, 9.7)).x;
                 float b = OrgL3(l, GrimeFreq * 2.3, float3(3.9, 21.7, 13.1)).x * OrgFade(GrimeFreq * 2.3, fp);
                 float blot = smoothstep(-0.3, 0.35, a + 0.5 * b);
-                float k = grimeAmp * 0.3 * saturate(blot + 0.35 * smoothstep(1.5, 0, above) + 0.25 * saturate(-n.y));
+                float k = grimeAmp * 0.22 * saturate(blot + 0.35 * smoothstep(1.5, 0, above) + 0.25 * saturate(-n.y));
                 return albedo * (1 - k * float3(1, 1.04, 1.1));
             }
 
