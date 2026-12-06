@@ -54,7 +54,7 @@ Relief means height range on a 150 m ring, as `TownFlatM` / `TownFlatRingM` in `
 | No ground work | `FeatureEdit` in `Features.cs` has add and carve shapes for natural features only. There is no level, terrace or cut-and-fill edit. Buildings are rejected on slope instead of the ground being shaped |
 | Resource-blind siting | `SiteQuality` does not read mines, river size, harbour shelter, road crossings or slope class |
 | No town types | Every town is the same recipe at four sizes |
-| No landmark slot | Nothing reserves a plot for a keep, temple, mill or lighthouse |
+| Layout principles | Width tiers, alleys, junction squares and district edges are still missing; see `districts.md` Layout principles |
 | No quay, pier, in-town bridge, in-town stair, gatehouse or wall tower | Bridges exist only on roads over wide rivers; stairs only as a trail segment kind |
 | Styles are code | House parts are functions in `Buildings.cs`. Styles as data exist only for dungeons (`styles`: `crypt`) |
 | Missing materials | No adobe, roof tile, dressed stone or chitin in `content/materials.json` (`aged-bone` exists) |
