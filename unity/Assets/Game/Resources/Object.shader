@@ -351,7 +351,7 @@ Shader "Stabby/Object"
                 a = lerp(a, c2 * (mud ? 1.1 : 1), band + 0.6 * straw);
                 float ridge = 1 - abs(tw.x);
                 float3 trowel = -sign(tw.x) * tw.yzw * smoothstep(0.3, 0.9, ridge);
-                grad = 0.05 * mid.yzw * fm + k.z * 0.14 * trowel * fs + k.y * (0.1 * fib.yzw * ff + 0.13 * g3.yzw * f3 + 0.1 * g4.yzw * f4) + 0.1 * pit * g3.yzw;
+                grad = 0.05 * mid.yzw * fm + k.z * 0.14 * trowel * fs + k.y * (0.1 * fib.yzw * ff + 0.13 * g3.yzw * f3 + 0.1 * g4.yzw * f4) + k.w * (0.12 * fib.yzw * ff + 0.08 * tw.yzw * fs) + 0.1 * pit * g3.yzw;
                 return a;
             }
 

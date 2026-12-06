@@ -166,7 +166,7 @@
     },
     "stucco": {
       "plaster": { "stainAmp": 0.14, "grainAmp": 0.7, "trowelAmp": 0.45, "strawAmp": 0 },
-      "adobe": { "stainAmp": 0.16, "grainAmp": 0.85, "trowelAmp": 0.2, "strawAmp": 0.4 }
+      "adobe": { "stainAmp": 0.16, "grainAmp": 1.0, "trowelAmp": 0.5, "strawAmp": 0.4 }
     }
   },
   "materials": [
