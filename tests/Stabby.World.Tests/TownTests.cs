@@ -33,11 +33,11 @@ public class TownTests
         Assert.True(p.Inside(130, 100, 5));
         Assert.False(p.Inside(100, 130, 0));
         Assert.True(p.Inside(100, 115, 0));
-        Assert.True(p.Closed(4, 0) && !p.Closed(0, 0));
-        Assert.Equal(20, p.WallAt(4, 0));
-        Assert.Equal(40, p.WallAt(0, 0));
-        Assert.True(!p.Natural(12) && !p.Closed(12, 0));
-        Assert.Equal(35, p.WallAt(12, 0));
+        Assert.True(p.Closed(4) && !p.Closed(0));
+        Assert.Equal(20, p.WallAt(4));
+        Assert.Equal(50, p.WallAt(0));
+        Assert.True(!p.Natural(12) && !p.Closed(12));
+        Assert.Equal(35, p.WallAt(12));
         Assert.Equal(4, p.Sector(100 - 3, 100 + 15));
     }
 
