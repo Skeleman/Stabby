@@ -82,7 +82,7 @@
     {
       "id": "small-rock", "name": "Small rock", "kind": "static", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.8, 1], "solid": "off", "shadows": "off" } ],
-      "placement": { "perHectare": 14, "slopeMax": 1.2, "sizeMinM": 0.25, "sizeMaxM": 0.7, "sink": 0.2, "alignToSlope": 0.8,
+      "placement": { "perHectare": 14, "verge": 30, "slopeMax": 1.2, "sizeMinM": 0.25, "sizeMaxM": 0.7, "sink": 0.2, "alignToSlope": 0.8,
         "biomeDensity": [ { "biome": "desert", "scale": 0.15 }, { "biome": "cold-desert", "scale": 0.3 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.05 }, { "biome": "desert/reg", "scale": 0.8 }, { "biome": "desert/hamada", "scale": 1 } ] }
     },
     {
@@ -181,19 +181,19 @@
     {
       "id": "fern", "name": "Fern", "kind": "undergrowth", "material": "twig-brown", "variants": 8,
       "parts": [ { "id": "body", "shape": "fern", "leafMaterial": "fern-leaf" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest", "wetland"], "perHectare": 4500, "slopeMax": 0.6, "sizeMinM": 0.8, "sizeMaxM": 1.4, "clusterCount": 12, "clusterRadiusM": 2.4, "patchM": 22, "patchCover": 0.4, "rainMinMm": 900, "sink": 0.03, "alignToSlope": 0.35,
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest", "wetland"], "perHectare": 4500, "verge": 6, "slopeMax": 0.6, "sizeMinM": 0.8, "sizeMaxM": 1.4, "clusterCount": 12, "clusterRadiusM": 2.4, "patchM": 22, "patchCover": 0.4, "rainMinMm": 900, "sink": 0.03, "alignToSlope": 0.35,
         "biomeDensity": [ { "biome": "boreal", "scale": 0.6 }, { "biome": "wetland", "scale": 0.5 }, { "biome": "boreal/bog", "scale": 0.35 }, { "biome": "temperate-forest/meadow", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.15 }, { "biome": "temperate-forest/oak", "scale": 0.4 }, { "biome": "boreal/fir", "scale": 0.9 }, { "biome": "boreal/spruce", "scale": 0.45 } ] }
     },
     {
       "id": "wildflowers-yellow", "name": "Yellow wildflowers", "kind": "undergrowth", "material": "petal-yellow", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 5500, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 14, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 5500, "verge": 6, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 14, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.2 }, { "biome": "alpine", "scale": 0.7 }, { "biome": "temperate-forest/meadow", "scale": 1.3 }, { "biome": "savanna/open", "scale": 0.6 }, { "biome": "alpine/heath", "scale": 1 }, { "biome": "alpine/scree", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.05 }, { "biome": "temperate-forest/oak", "scale": 0.45 } ] }
     },
     {
       "id": "wildflowers-white", "name": "White wildflowers", "kind": "undergrowth", "material": "petal-white", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
-      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 3500, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 11, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 3500, "verge": 4, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 11, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.5 }, { "biome": "alpine", "scale": 0.7 }, { "biome": "temperate-forest/meadow", "scale": 1 }, { "biome": "savanna/open", "scale": 0.6 }, { "biome": "alpine/heath", "scale": 1 }, { "biome": "alpine/scree", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.05 }, { "biome": "temperate-forest/oak", "scale": 0.45 } ] }
     },
     {
@@ -205,7 +205,7 @@
     {
       "id": "sagebrush", "name": "Sagebrush", "kind": "animated", "material": "sage-wood", "variants": 6,
       "parts": [ { "id": "body", "shape": "shrub", "scale": [1.3, 1, 1.3], "leafMaterial": "sage-leaf" } ],
-      "placement": { "biomes": ["steppe", "cold-desert", "desert", "shrubland"], "perHectare": 50, "slopeMax": 0.7, "sizeMinM": 0.4, "sizeMaxM": 1.2, "clusterCount": 4, "clusterRadiusM": 5, "sink": 0.05, "alignToSlope": 0.3,
+      "placement": { "biomes": ["steppe", "cold-desert", "desert", "shrubland"], "perHectare": 50, "verge": 5, "slopeMax": 0.7, "sizeMinM": 0.4, "sizeMaxM": 1.2, "clusterCount": 4, "clusterRadiusM": 5, "sink": 0.05, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "steppe", "scale": 0.25 }, { "biome": "desert", "scale": 0.3 }, { "biome": "shrubland", "scale": 0.6 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/reg", "scale": 0.03 }, { "biome": "desert/hamada", "scale": 0.5 } ] }
     },
     {
@@ -228,7 +228,7 @@
         { "id": "b", "shape": "log", "offset": [0.05, 0.06, 0.12], "scale": [0.8, 0.06, 0.06], "solid": "off" },
         { "id": "c", "shape": "log", "offset": [-0.1, 0.05, -0.1], "scale": [0.7, 0.05, 0.05], "solid": "off", "material": "split-wood" }
       ],
-      "placement": { "biomes": ["boreal", "temperate-forest", "temperate-rain", "tropical-forest", "shrubland"], "perHectare": 2, "slopeMax": 0.7, "sizeMinM": 1.4, "sizeMaxM": 2.2, "sink": 0.02, "alignToSlope": 1 }
+      "placement": { "biomes": ["boreal", "temperate-forest", "temperate-rain", "tropical-forest", "shrubland"], "perHectare": 2, "verge": 3, "slopeMax": 0.7, "sizeMinM": 1.4, "sizeMaxM": 2.2, "sink": 0.02, "alignToSlope": 1 }
     },
     {
       "id": "oak", "name": "Oak", "kind": "animated", "material": "oak-bark", "variants": 8,

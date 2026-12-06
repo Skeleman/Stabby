@@ -313,10 +313,28 @@ Shader "Stabby/VertexLit"
                     float rut = (1 - smoothstep(0, 1, u)) * rs;
                     float2 grad2 = 0.03 * wear.yz + 0.05 * fine.yz + n2 * (0.6 * rs * u * (1 - u) * sign(abs(sw) - rd.y) * sign(sw));
                     float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
-                    float3 ground = ra.rgb * (0.9 + 0.12 * ra.w * wear.x + 0.06 * fine.x);
-                    ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, wear.x));
-                    float3 a = lerp(ground, rb.rgb * (0.92 + 0.08 * fine.x), rut) * (1 + 0.12 * cw);
-                    float rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
+                    float3 ground, a;
+                    float rough;
+                    [branch] if (pat < 0.5)
+                    {
+                        float worn = saturate(1.5 * tmGrass);
+                        float3 tone = lerp(tmCoat, TmSoilTone(tmCoat), worn);
+                        ground = lerp(m.albedo, tone, max(worn, 0.55)) * (0.86 + 0.035 * fine.x);
+                        a = ground;
+                        rough = tmRough - 0.1 - 0.04 * cw;
+                        float2 tq = float2(dot(i.xz, along) * 0.35, dot(i.xz, n2) * 1.8);
+                        float3 tr = OrgDetail2(tq, 1, 3, 9.7, fp * 1.8);
+                        float3 pr = OrgDetail2(OrgWarp2(i.xz, 0.6, 0.4, 5.3), 1, 2, 4.1, fp);
+                        float mid = 1 - smoothstep(0.2, 1, lat / max(hw, 0.3));
+                        grad2 = 0.08 * fine.yz + 0.06 * mid * (tr.y * 0.35 * along + tr.z * 1.8 * n2) + 0.05 * pr.yz * (0.4 + 0.6 * mid);
+                    }
+                    else
+                    {
+                        ground = ra.rgb * (0.9 + 0.12 * ra.w * wear.x + 0.06 * fine.x);
+                        ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, wear.x));
+                        a = lerp(ground, rb.rgb * (0.92 + 0.08 * fine.x), rut) * (1 + 0.12 * cw);
+                        rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
+                    }
                     [branch] if (pat > 1.5)
                     {
                         float sc = rc.w * OrgRungW(pat > 3.5 ? -1 : 0, fp) * smoothstep(-0.45, 0.05, wear.x + 0.25 - 0.5 * rut);

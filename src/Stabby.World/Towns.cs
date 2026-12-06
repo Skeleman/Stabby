@@ -276,7 +276,7 @@ namespace Stabby.World
         public FeatureEdit[] PadEdits(FeatureEdit[] existing)
         {
             var pads = new List<FeatureEdit>();
-            var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad);
+            var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             foreach (var p in TownPlans())
                 foreach (var q in p.Plots)
                     FitPad(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);

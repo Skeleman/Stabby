@@ -52,6 +52,37 @@ namespace Stabby.World
 
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;
 
+        public FeatureEdit[] TrailEdits()
+        {
+            var list = new List<FeatureEdit>();
+            var segs = Roads();
+            for (int i = 0; i < segs.Length; i++)
+            {
+                var r = segs[i];
+                if (r.Kind != RoadSegment.Dirt || r.Steps != 0 || !IsTrail(r)) continue;
+                float ex = r.X1 - r.X0, ez = r.Z1 - r.Z0, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                if (len < 1e-3f) continue;
+                int n = Math.Max(1, (int)Math.Ceiling(len / FeatureEdit.TrailPieceM));
+                float w = r.HalfWidth + RoadClearM, nx = -ez / len * w, nz = ex / len * w;
+                for (int k = 0; k < n; k++)
+                {
+                    float t0 = (float)k / n, t1 = (float)(k + 1) / n;
+                    float ax = r.X0 + ex * t0, az = r.Z0 + ez * t0, bx = r.X0 + ex * t1, bz = r.Z0 + ez * t1;
+                    float low = float.MaxValue, high = float.MinValue;
+                    for (int a = 0; a <= 4; a++)
+                        for (int b = -1; b <= 1; b++)
+                        {
+                            float u = a / 4f, x = ax + (bx - ax) * u + b * nx, z = az + (bz - az) * u + b * nz, h = GroundAt(detail, cm, x, z);
+                            low = Math.Min(low, h);
+                            high = Math.Max(high, h);
+                        }
+                    ulong h64 = (stream ^ ((ulong)i * 0x9E3779B97F4A7C15UL) ^ ((ulong)k * 0xC2B2AE3D27D4EB4FUL)) * 0x94D049BB133111EBUL;
+                    list.Add(FeatureEdit.TrailPiece(ax, az, bx, bz, r.HalfWidth, RoadClearM, low, high, (h64 >> 40) / 16777216f));
+                }
+            }
+            return list.ToArray();
+        }
+
         public FeatureEdit[] TunnelEdits(out CaveGraph[] graphs)
         {
             Roads();
