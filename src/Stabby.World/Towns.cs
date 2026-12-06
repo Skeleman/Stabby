@@ -100,6 +100,19 @@ namespace Stabby.World
             return best == float.MaxValue ? float.MaxValue : (float)Math.Sqrt(best);
         }
 
+        public bool Frames(float x, float z, float r)
+        {
+            for (int k = 0; k + 3 < Lanes.Length; k += 4)
+                for (int e = 0; e < 4; e += 2)
+                {
+                    float ax = Lanes[k + e], az = Lanes[k + e + 1], bx = Lanes[k + 2 - e], bz = Lanes[k + 3 - e], dx = bx - ax, dz = bz - az, l = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (l < ObjectField.TownFrameLegM) continue;
+                    float ahead = ((x - bx) * dx + (z - bz) * dz) / l, side = Math.Abs((x - bx) * dz - (z - bz) * dx) / l;
+                    if (ahead > 0 && side < r + ObjectField.TownFrameTan * (ahead + l)) return true;
+                }
+            return false;
+        }
+
         public bool StraightLanes()
         {
             for (int k = 0; k + 3 < Lanes.Length; k += 4)
@@ -116,7 +129,7 @@ namespace Stabby.World
     {
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f;
-        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f;
+        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f, TownFrameM = 1f, TownFrameTan = 0.1f, TownFrameLegM = 12f;
         public const int TownLandmarkRadii = 4, TownLandmarkInnerRadii = 2, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownPaveStepM = 3f, TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
@@ -1190,7 +1203,7 @@ namespace Stabby.World
                     float f = (float)q / TownSightSteps, line = eye + (top - eye) * f;
                     blocked = Math.Max(blocked, GroundAt(detail, cm, bx + (x - bx) * f, bz + (z - bz) * f) - line);
                 }
-                score[i] = gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner);
+                score[i] = gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner) + (plan.Frames(x, z, footprint[d] * lib.Objects[d].Placement.SizeMinM) ? TownFrameM : 0);
             }
             var order = new int[score.Length];
             for (int i = 0; i < order.Length; i++) order[i] = i;

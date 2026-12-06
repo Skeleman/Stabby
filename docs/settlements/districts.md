@@ -100,6 +100,22 @@ Roadmap row 38. Code: `SiteLandmark` in `Towns.cs`, the builder in `TownLandmark
 - Kind follows tier, style follows the town: a hamlet raises a belfry tower over a well-house, a village a hall with a bell tower, a town a hall with a crenellated tower, a city a keep with a corner turret and spire. Walls take the style's wall material; towers are stone, or adobe in the adobe style.
 - Its top part is one merged far block, so it reads at distance as a single element. It stands up to 24 m.
 - `WorldChecks.CheckTowns` fails a town with no landmark, with more than one, or with a kind that does not match its tier.
+- A candidate framed by a lane gets 1 m of score, a tiebreak that never outweighs high ground (`TownPlan.Frames`): it lies ahead of a lane piece at least 12 m long, within its footprint plus a 1-in-10 widening cone, so a walker on that lane looks straight at it. This applies in either walking direction.
+
+### Layout principles
+
+Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and where each rule lives.
+
+| Principle | Rule the code follows | Code | State |
+|---|---|---|---|
+| Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. All lanes share one width | `TownLanes`, `SideLanes`, `Wind` | Partial: no width tiers, no alleys |
+| Nodes | The centre is the main crossroads, with the plaza ring and market square ring around it | `LayTown` | Partial: no squares at other junctions |
+| Edges | The outline hugs the members; walls follow open sides; water and steep ground stop the town | `Outline`, `Hug`, `OutlineWall` | Edges do not split districts yet |
+| Districts | Market, residential, farm and civic by position; one style per town | `DistrictAt`, `StyleTown` | Partial: style does not vary by district |
+| Landmarks | One per town on high, visible ground, preferring a spot that ends a lane view | `SiteLandmark`, `TownPlan.Frames` | Done for this slice |
+| Trades | Smithy and workshop on outskirts, low ground and water; market and townhouse at the crossroads; granary at the fringe | `SiteRoles` | Done |
+| Compact | Lanes are clipped to the houses' reach and the outline hugs the members, so there is no empty filler | `Snug`, `Hug` | Done |
+
 
 ### Not yet
 
