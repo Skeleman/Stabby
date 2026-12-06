@@ -46,8 +46,31 @@ Shader "Stabby/VertexLit"
             #include "Clouds.hlsl"
             #include "FarShade.hlsl"
 
-            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float2 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; };
+            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; float3 lane : TEXCOORD9; };
+
+            float RoadStone(float2 l, float pat, float2 along, float4 basis, out float id)
+            {
+                float2 w = OrgWarp2(l, 1.3, 0.05, 5.3);
+                [branch] if (pat < 2.5)
+                {
+                    float3 c = OrgCells2(w, OrgF(0), 2.1, 0.85);
+                    id = c.z;
+                    return smoothstep(0, 0.32, c.y);
+                }
+                [branch] if (pat < 3.5)
+                {
+                    float ri, cj;
+                    float by = OrgBand(dot(w, along) * OrgF(0) + basis.x, 0.18, ri);
+                    ri += basis.z;
+                    float bx = OrgBand(dot(w, float2(along.y, -along.x)) * OrgF(0) * 0.7 + basis.y + 0.5 * (ri - 2 * floor(ri * 0.5)) + 0.2 * OrgHash(int3((int)ri, 0, 13)), 0.12, cj);
+                    id = OrgHash(int3((int)ri, (int)(cj + basis.w), 11));
+                    return by * bx;
+                }
+                float3 f = OrgCells2(w, OrgF(-1), 4.7, 0.7);
+                id = f.z;
+                return smoothstep(0, 0.07, f.y);
+            }
 
             Varyings vert(Attributes i)
             {
@@ -55,7 +78,7 @@ Shader "Stabby/VertexLit"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 sm = _StitchMask;
                 float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
-                float4 strata = float4(i.strata.x, i.mix.x, i.cover);
+                float4 strata = float4(i.strata.x, i.mix.x, i.cover.xy);
                 float4 color = float4(TmBiomeShade(TmBiomeRgb(i.positionOS.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), i.positionOS.y), (i.offset.w & 255u) / 127.0);
                 float4 stitchColor = float4(TmBiomeShade(TmBiomeRgb(stitch.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), stitch.y), (i.offset.w >> 8) / 127.0);
                 float lift = ((uint)stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
@@ -74,7 +97,9 @@ Shader "Stabby/VertexLit"
                 float pf = frac(stitch.w) * 2;
                 o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)stitch.w & 8192u) != 0 ? 1 : 0);
                 float dk = lerp(i.mix.z, i.mix.w, t);
-                o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, sw < -3 ? saturate(-sw - 3) : sw < -1 ? saturate(-sw - 1) : 0, sw < -3 ? 1 : 0);
+                float road = 0, rk = sw < -1 ? TmRoadCode(sw, road) : 0;
+                o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 3.5 ? 1 : 0);
+                o.lane = float3(i.cover.zw, rk * road);
                 o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
                 return o;
             }
@@ -267,29 +292,67 @@ Shader "Stabby/VertexLit"
                 {
                     float3 q = float3(i.xz.x, h, i.xz.y);
                     float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
-                    float4 big = OrgNoise3(q * 0.6 + 3.7, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 9.7, 0), fine = OrgRL3(q, OrgF(2), 6.3, 2);
-                    float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-                    float cover = smoothstep(0.2, 0.6, i.sky.z + 0.25 * big.x + 0.1 * mid.x * fm);
-                    float rut = smoothstep(0.15, 0.6, 0.7 * big.y + 0.4 * mid.x * fm);
-                    float pebble = smoothstep(0.55, 0.85, fine.x) * ff;
-                    float3 a = lerp(_StabbyRoad.rgb, _StabbyRut.rgb, 0.7 * rut) * (0.9 + 0.08 * mid.x * fm + 0.06 * fine.x * ff) * (1 - 0.12 * pebble);
-                    float3 grad = 0.05 * mid.yzw * fm + 0.05 * fine.yzw * ff + 0.04 * big.yzw;
+                    float road = i.sky.z;
+                    float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
+                    float3 fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
+                    float ci = clamp(floor(i.lane.z / max(road, 1e-3) + 0.5 + 0.45 * wear.x), 0, 4);
+                    int pi = ci > 3.5 ? 1 : (int)ci;
+                    float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
+                    float pat = ci > 3.5 ? 0 : rd.x;
+                    float lat = length(i.lane.xy);
+                    float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
+                    float frayed = (0.08 + 0.3 * rd.w) * wear.x + 0.1 * rd.w * fine.x;
+                    float cover = hw > 0 ? (1 - smoothstep(-0.45, 0.45, lat - hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
+                    float2 n2 = i.lane.xy / max(lat, 1e-4);
+                    n2 *= dot(n2, float2(0.83, 0.557)) < 0 ? -1 : 1;
+                    float2 along = float2(-n2.y, n2.x);
+                    float sw = dot(i.lane.xy, n2) + 0.12 * OrgL2(i.xz, 0.35, 7.7).x + 0.04 * OrgL2(i.xz, 1.5, 2.2).x;
+                    float fr = OrgRungW(-1, fp);
+                    float u = saturate(abs(abs(sw) - rd.y) / 0.22);
+                    float rs = pat > 0.5 && pat < 1.5 ? rb.w * fr * saturate(0.7 + 0.6 * wear.x) : 0;
+                    float rut = (1 - smoothstep(0, 1, u)) * rs;
+                    float2 grad2 = 0.03 * wear.yz + 0.05 * fine.yz + n2 * (0.6 * rs * u * (1 - u) * sign(abs(sw) - rd.y) * sign(sw));
+                    float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
+                    float3 ground = ra.rgb * (0.9 + 0.12 * ra.w * wear.x + 0.06 * fine.x);
+                    ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, wear.x));
+                    float3 a = lerp(ground, rb.rgb * (0.92 + 0.08 * fine.x), rut) * (1 + 0.12 * cw);
+                    float rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
+                    [branch] if (pat > 1.5)
+                    {
+                        float sc = rc.w * OrgRungW(pat > 3.5 ? -1 : 0, fp) * smoothstep(-0.45, 0.05, wear.x + 0.25 - 0.5 * rut);
+                        [branch] if (sc > 0.01)
+                        {
+                            float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
+                            float by = dot(o2, along) * OrgF(0), bx = dot(o2, float2(along.y, -along.x)) * OrgF(0) * 0.7;
+                            float4 basis = float4(by - floor(by), bx - floor(bx), floor(by), floor(bx));
+                            float id, idx, idz, e = 0.02;
+                            float h0 = RoadStone(i.xz, pat, along, basis, id);
+                            float hx = RoadStone(i.xz + float2(e, 0), pat, along, basis, idx);
+                            float hz = RoadStone(i.xz + float2(0, e), pat, along, basis, idz);
+                            float depth = pat > 3.5 ? 0.012 : 0.03;
+                            float3 stone = rc.rgb * (0.84 + 0.28 * id + 0.06 * fine.x);
+                            float3 joint = lerp(stone * 0.72, ground * 0.8, 0.5);
+                            a = lerp(a, lerp(joint, stone, smoothstep(0.05, 0.5, h0)), sc);
+                            grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
+                            rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
+                        }
+                    }
+                    float3 grad = float3(grad2.x, 0, grad2.y);
                     grad -= n * dot(grad, n);
-                    float rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut);
                     [branch] if (i.sky.w > 0.01)
                     {
-                        float k = h / 0.28 + 0.15 * big.z, fk = max(fwidth(k), 1e-3), s = frac(k);
+                        float k = h / 0.28 + 0.15 * wear.x, fk = max(fwidth(k), 1e-3), s = frac(k);
                         float riser = 1 - smoothstep(0.2 - fk, 0.2 + fk, s), lip = smoothstep(0.2, 0.24, s) * (1 - smoothstep(0.24, 0.34, s));
                         float2 down = n.xz / max(length(n.xz), 1e-3);
                         float3 sn = normalize(lerp(float3(0, 1, 0), float3(down.x, 0.25, down.y), riser));
-                        float3 stone = lerp(_StabbyRoad.rgb * float3(0.85, 0.88, 0.9) + 0.06, _StabbyRut.rgb, 0.25 * rut) * (0.88 + 0.12 * mid.x * fm) * (1 + 0.12 * lip);
+                        float3 stone = lerp(_StabbyRoad.rgb * float3(0.85, 0.88, 0.9) + 0.06, _StabbyRut.rgb, 0.25 * saturate(wear.x)) * (0.88 + 0.12 * fine.x) * (1 + 0.12 * lip);
                         float st = i.sky.w * (1 - smoothstep(0.3, 0.8, fk));
                         a = lerp(a, stone * (1 - 0.45 * riser), st);
                         n = normalize(lerp(n, sn, st * cover));
                         rough = lerp(rough, 0.8, st);
                     }
                     m.albedo = lerp(m.albedo, a, cover);
-                    tmRough = lerp(tmRough, rough, cover);
+                    tmRough = lerp(tmRough, saturate(rough), cover);
                     tmGrass *= 1 - cover;
                     n = normalize(n - grad * cover);
                 }

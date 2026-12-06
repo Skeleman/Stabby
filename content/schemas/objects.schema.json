@@ -179,6 +179,38 @@
             "riverWidthM": { "type": "number", "exclusiveMinimum": 0 },
             "clearM": { "type": "number", "minimum": 0 }
           }
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "pattern", "strength", "ruts", "rutSpacingM", "centre", "fray", "wear", "ground", "rut", "stone"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "pattern": { "enum": ["dirt", "ruts", "cobbles", "setts", "flagstones"] },
+              "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+              "ruts": { "type": "number", "minimum": 0, "maximum": 1 },
+              "rutSpacingM": { "type": "number", "minimum": 0, "exclusiveMaximum": 4 },
+              "centre": { "type": "number", "minimum": 0, "maximum": 1 },
+              "fray": { "type": "number", "minimum": 0, "maximum": 1 },
+              "wear": { "type": "number", "minimum": 0, "maximum": 1 },
+              "ground": { "type": "string" },
+              "rut": { "type": "string" },
+              "stone": { "type": "string" }
+            }
+          }
+        },
+        "classes": {
+          "type": "object",
+          "required": ["trail", "road", "lane", "square"],
+          "additionalProperties": false,
+          "properties": {
+            "trail": { "type": "string" },
+            "road": { "type": "string" },
+            "lane": { "type": "string" },
+            "square": { "type": "string" }
+          }
         }
       }
     },

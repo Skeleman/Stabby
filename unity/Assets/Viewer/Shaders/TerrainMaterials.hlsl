@@ -7,6 +7,7 @@
 
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC, _StabbyCoatUV;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
+float4 _StabbyRoadA[4], _StabbyRoadB[4], _StabbyRoadC[4], _StabbyRoadD[4], _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
 TEXTURE2D(_StabbyCoat);
 SAMPLER(sampler_StabbyCoat);
@@ -1104,6 +1105,14 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     o.grad = normalize(n - g);
     tmRough = saturate(tmRough);
     return o;
+}
+
+float TmRoadCode(float sw, out float road)
+{
+    float t = -sw - 1;
+    float k = floor(t * 0.5);
+    road = saturate(t - 2 * k);
+    return k;
 }
 
 #endif

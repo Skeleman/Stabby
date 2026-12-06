@@ -522,7 +522,7 @@ namespace Stabby.World
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
-                    if (m.X != p.X || m.Z != p.Z)
+                    if (!p.AtNode(m.X, m.Z))
                     {
                         float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
                         if (gap < 0.5f * p.LaneWidthM + t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
@@ -534,7 +534,7 @@ namespace Stabby.World
                     }
                     float ra = defs[m.Def].FootprintRadius() * m.Size;
                     bool wall = field.IsTownWall(m.Def);
-                    if (!wall && p.SquareM > 0 && (m.X != p.X || m.Z != p.Z) && Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) - ra < p.SquareM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on the square"); return; }
+                    if (!wall && !p.AtNode(m.X, m.Z) && p.SquareGap(m.X, m.Z) < ra) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on the square"); return; }
                     for (int b = a + 1; b < p.Members.Count; b++)
                     {
                         var o = p.Members[b];

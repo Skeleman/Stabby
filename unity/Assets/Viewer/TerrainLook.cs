@@ -25,6 +25,7 @@ namespace Stabby.Viewer
         public Vector4 Tints;
         public Vector4[] Sinter;
         public Vector4[] Kit, KitSrgb, Stucco, Grime;
+        public Vector4[] RoadA, RoadB, RoadC, RoadD;
     }
 
     public sealed class FieldLook : IDisposable
@@ -158,6 +159,11 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
             Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
             Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
+            Shader.SetGlobalVectorArray("_StabbyRoadA", s.RoadA);
+            Shader.SetGlobalVectorArray("_StabbyRoadB", s.RoadB);
+            Shader.SetGlobalVectorArray("_StabbyRoadC", s.RoadC);
+            Shader.SetGlobalVectorArray("_StabbyRoadD", s.RoadD);
+            Shader.SetGlobalVector("_StabbyRoadHalf", new Vector4(ObjectField.TrailHalfM, ObjectField.RoadHalfM, 0, 0));
         }
 
         public static float3 Bilinear(float3 a, float3 b, float3 c, float3 d, float tx, float ty) =>
@@ -436,7 +442,7 @@ namespace Stabby.Viewer
                 () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w));
-            return new StrataLook
+            var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
                 Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, N = w.Config.Size, CellM = w.Config.CellMeters,
@@ -457,6 +463,23 @@ namespace Stabby.Viewer
                 Stucco = StuccoLook(d),
                 Grime = Array.ConvertAll(lib.KitGrime(), g => new Vector4(g, 0, 0, 0)),
             };
+            RoadLook(w.Objects?.Roads, look);
+            return look;
+        }
+
+        static void RoadLook(RoadDef rd, StrataLook look)
+        {
+            Vector4 C(uint c, float w) { var l = ToLinear(Unpack(c)); return new Vector4(l.x, l.y, l.z, w); }
+            int n = RoadDef.ClassNames.Length;
+            look.RoadA = new Vector4[n]; look.RoadB = new Vector4[n]; look.RoadC = new Vector4[n]; look.RoadD = new Vector4[n];
+            for (int c = 0; c < n; c++)
+            {
+                var sd = rd?.SurfaceOf(c) ?? new RoadSurfaceDef { GroundColor = 0x8a7860u, RutColor = 0x5e5040u, StoneColor = 0x76716au, Wear = 0.6f, Centre = 0.5f, Fray = 0.5f };
+                look.RoadA[c] = C(sd.GroundColor, sd.Wear);
+                look.RoadB[c] = C(sd.RutColor, sd.Ruts);
+                look.RoadC[c] = C(sd.StoneColor, sd.Strength);
+                look.RoadD[c] = new Vector4(math.max(sd.PatternIndex, 0), sd.RutSpacingM * 0.5f, sd.Centre, sd.Fray);
+            }
         }
 
         static Vector4[] SinterLook(SinterDef d, MudDef m, PeatDef p, LibraryMaterial ice, LibraryMaterial road, LibraryMaterial rut, LibraryMaterial obsidian, LibraryMaterial fert, LibraryMaterial damp)

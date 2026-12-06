@@ -109,7 +109,7 @@ Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and wh
 | Principle | Rule the code follows | Code | State |
 |---|---|---|---|
 | Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. All lanes share one width | `TownLanes`, `SideLanes`, `Wind` | Partial: no width tiers, no alleys |
-| Nodes | The centre is the main crossroads, with the plaza ring and market square ring around it | `LayTown` | Partial: no squares at other junctions |
+| Nodes | The centre is the main crossroads, with the plaza ring and market square ring around it. Towns with a market square also pave a smaller square (`TownNodeM` of it) where three or more lanes meet away from the plaza; sites and lamps keep off every square, and about two in three hold a well or stall from the market kit | `LayTown`, `Junctions`, `NodeFeatures`, `TownPlan.SquareGap` | Done for towns and cities; hamlets and villages have none |
 | Edges | The outline hugs the members; walls follow open sides; water and steep ground stop the town | `Outline`, `Hug`, `OutlineWall` | Edges do not split districts yet |
 | Districts | Market, residential, farm and civic by position; one style per town | `DistrictAt`, `StyleTown` | Partial: style does not vary by district |
 | Landmarks | One per town on high, visible ground, preferring a spot that ends a lane view | `SiteLandmark`, `TownPlan.Frames` | Done for this slice |
