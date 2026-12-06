@@ -248,7 +248,7 @@ namespace Stabby.World
                     for (int s = -1; s <= 1; s += 2) Box(l, key, w, c + s * 0.4f, Plate + 0.2f, 0.03f, 0.1f, dy - 0.4f, 0.22f, Timber, GV, 0, 0);
                     Box(l, key, w, c, wy - 0.08f, 0.04f, 0.8f, 0.08f, 0.26f, Timber, GX, 0, 0);
                     Box(l, key, w, c, wy + wh, 0.03f, 0.7f, 0.08f, 0.22f, Timber, GX, 0, 0);
-                    Box(l, key, w, c, wy, 0, 0.7f, wh, 0.02f, Iron, GX, 0, 1);
+                    Pane(l, key, w, c, wy, 0, 0.7f, wh, 0, 1);
                     Box(l, key, w, c, wy, 0.06f, 0.04f, wh, 0.06f, Timber, GV, 0, 0);
                 }
             }
@@ -284,7 +284,7 @@ namespace Stabby.World
                 for (int sx = -1; sx <= 1; sx += 2) Box(l, key, outer, sx * 0.55f * ha, 0.35f, 0, 0.9f * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
                 Box(l, key, outer, 0, 0.35f, 0, 0.2f * ha, 1.0f, 0.18f, Plank, GV, 0, 1);
                 Box(l, key, outer, 0, 1.75f, 0, 0.2f * ha, e2 - 1.75f, 0.18f, Plank, GV, 0, 1);
-                Box(l, key, outer, 0, 1.35f, -0.02f, 0.2f * ha, 0.4f, 0.02f, Iron, GX, 0, 1);
+                Pane(l, key, outer, 0, 1.35f, -0.02f, 0.2f * ha, 0.4f, 0, 1);
                 Box(l, key, outer, 0, 1.3f, 0.04f, 0.2f * ha + 0.16f, 0.06f, 0.22f, Timber, GX, 0, 0);
             }
             else Box(l, key, outer, 0, 0.35f, 0, 2 * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
@@ -408,7 +408,7 @@ namespace Stabby.World
                     Box(l, key, w, mid, 2.7f, 0, 1.46f, 0.18f, 0.28f, Timber, GX, 0, 0);
                     var leaf = w.Child(mid - 0.55f, 0.6f, -0.05f, 0.383f, -0.924f, 0, 0);
                     DoorLeaf(l, key, ref rng, leaf, 2.08f);
-                    Box(l, key, w, mid, 0.6f, 0.115f, 1.1f, 2.1f, 0.02f, Iron, GX, 1, 1);
+                    Fill(l, key, w, mid, 0.6f, 0.115f, 1.1f, 2.1f, 1, 1);
                 }
                 else if (kind[i] == 2)
                 {
@@ -421,14 +421,14 @@ namespace Stabby.World
                     Box(l, key, w, mid, 2.7f, 0, 1.01f, 0.1f, 0.26f, Timber, GX, 0, 0);
                     Box(l, key, w, mid, 1.6f, 0.05f, 1.15f, 0.06f, 0.34f, Timber, GX, 0, 0);
                     Box(l, key, w, mid, 1.65f, -0.01f, 0.06f, 1.05f, 0.1f, Timber, GV, 0, 0);
-                    Box(l, key, w, mid, 1.65f, -0.03f, 0.85f, 1.05f, 0.02f, Iron, GX, 0, 0);
+                    Pane(l, key, w, mid, 1.65f, -0.03f, 0.85f, 1.05f, 0, 0);
                     for (int s = -1; s <= 1; s += 2)
                     {
                         float sx = mid + s * (0.715f + rng.Range(0, 0.03f));
                         Box(l, key, w, sx, 1.65f, 0.15f, 0.42f, 1.05f, 0.04f, Plank, GV, 0, 0, 1, 0, rng.Range(-0.01f, 0.01f));
                         for (int p = 0; p < 2; p++) Box(l, key, w, sx, 1.8f + 0.6f * p, 0.18f, 0.38f, 0.07f, 0.025f, Timber, GX, 0, 0);
                     }
-                    Box(l, key, w, mid, 1.65f, 0.12f, 0.85f, 1.05f, 0.02f, Iron, GX, 1, 1);
+                    Pane(l, key, w, mid, 1.65f, 0.12f, 0.85f, 1.05f, 1, 1);
                 }
                 else Cell(l, key, w, a, b, brace, lean);
             }
@@ -538,7 +538,7 @@ namespace Stabby.World
                 for (int sg = -1; sg <= 1; sg += 2)
                     Box(l, key, f, xg, plate, sg * (hz - 0.08f - 0.5f * bh / rr), 0.16f, bh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
             }
-            Box(l, key, f, -sc * (hx + 0.105f), plate + 0.55f * gh, 0, 0.02f, 0.3f, 0.35f, Iron, GX, 0, 1);
+            Box(l, key, f, -sc * (hx + 0.105f), plate + 0.55f * gh, 0, FillM, 0.3f, 0.35f, Plank, GZ, 0, 1);
         }
 
         static void Chimney(StructureLayout l, ulong key, ref Rng rng, in Frame f, float cx, float y1, float ytop)

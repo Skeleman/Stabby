@@ -47,6 +47,8 @@ namespace Stabby.Game.Editor
             var eye = centre + (front + side * StylesNearSide).normalized * StylesNearM;
             eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), centre.y) + StylesNearUp;
             var poses = new System.Collections.Generic.List<string> { PoseLine("building-styles-close", eye, Quaternion.LookRotation(centre + Vector3.up * 2.5f - eye)) };
+            var inside = centre - front + Vector3.up * 1.7f;
+            poses.Add(PoseLine("building-styles-inside", inside, Quaternion.LookRotation(centre + front * 5f + Vector3.up * 1.3f - inside)));
             var roles = string.Join(",", civic.Members.Where(m => m.Def == tb).Select(m => $"{m.Variant / Structures.Styles}/{m.Variant % Structures.Styles}"));
             GameStatus.Lines["~buildingstyles"] = $"buildingstyles: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\nclose: town {civic.X:F0},{civic.Z:F0} style {StyleOf(civic)} role/style {roles}, focus variant {focus.Variant}";
             foreach (var (style, name) in new[] { (Structures.StyleAdobe, "adobe"), (Structures.StyleAlpine, "alpine"), (Structures.StyleStilt, "stilt"), (Structures.StyleTemperate, "temperate") })
@@ -68,6 +70,8 @@ namespace Stabby.Game.Editor
                 var he = hc + (hf + new Vector3(-hf.z, 0, hf.x) * 0.6f).normalized * 11f;
                 he.y = Mathf.Max(ground.HeightAt(he.x, he.z), hc.y) + 2.2f;
                 poses.Add(PoseLine("building-styles-" + name + "-house", he, Quaternion.LookRotation(hc + Vector3.up * 2.4f - he)));
+                var hi = hc - hf + Vector3.up * 1.7f;
+                poses.Add(PoseLine("building-styles-" + name + "-inside", hi, Quaternion.LookRotation(hc + hf * 5f + Vector3.up * 1.3f - hi)));
                 GameStatus.Lines["~buildingstyles " + name + " house"] = $"{name} house: {near.X:F0},{near.Z:F0} variant {near.Variant}";
             }
             var city = plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(Dist).First();

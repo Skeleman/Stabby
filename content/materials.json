@@ -318,7 +318,9 @@
     { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true },
     { "id": "sun-mud",          "name": "Sun-dried mud",    "color": "#ad8862", "grime": 1 },
     { "id": "mud-stain",        "name": "Mud stain",        "color": "#7a5f45" },
-    { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" }
+    { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" },
+    { "id": "crown-glass",      "name": "Crown glass",      "color": "#5d6b63", "grime": 0.5 },
+    { "id": "glass-came",       "name": "Lead came",        "color": "#3a3a3c" }
   ],
   "kit": {
     "timber": ["dark-bark", "heartwood", "sapwood", "bark-rim", "hewn-timber", "wet-timber"],
@@ -334,7 +336,8 @@
     "soil": ["loam", "wet-loam", "loam-grit"],
     "petrified": ["petrified-bark", "agate-rust", "agate-ochre", "agate-violet", "agate-cream"],
     "char": ["burnt-wood", "scorch-ash", "char-crack"],
-    "adobe": ["sun-mud", "mud-stain", "mud-straw"]
+    "adobe": ["sun-mud", "mud-stain", "mud-straw"],
+    "glass": ["crown-glass", "glass-came"]
   },
   "strata": [
     { "id": "grey-limestone", "name": "Grey limestone",  "color": "#8f8b82", "thicknessM": 14, "hardness": 0.85 },
