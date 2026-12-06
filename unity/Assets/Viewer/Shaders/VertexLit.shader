@@ -319,14 +319,14 @@ Shader "Stabby/VertexLit"
                     {
                         float worn = saturate(1.5 * tmGrass);
                         float3 tone = lerp(tmCoat, TmSoilTone(tmCoat), worn);
-                        ground = lerp(m.albedo, tone, max(worn, 0.55)) * (0.86 + 0.03 * wear.x + 0.02 * fine.x);
+                        ground = lerp(m.albedo, tone, max(worn, 0.55)) * (0.86 + 0.035 * fine.x);
                         a = ground;
                         rough = tmRough - 0.1 - 0.04 * cw;
                         float2 tq = float2(dot(i.xz, along) * 0.35, dot(i.xz, n2) * 1.8);
-                        float3 tr = OrgDetail2(tq, 0, 2, 9.7, fp * 1.8);
+                        float3 tr = OrgDetail2(tq, 1, 3, 9.7, fp * 1.8);
                         float3 pr = OrgDetail2(OrgWarp2(i.xz, 0.6, 0.4, 5.3), 1, 2, 4.1, fp);
                         float mid = 1 - smoothstep(0.2, 1, lat / max(hw, 0.3));
-                        grad2 = 0.05 * wear.yz + 0.06 * fine.yz + 0.07 * mid * (tr.y * 0.35 * along + tr.z * 1.8 * n2) + 0.05 * pr.yz * (0.4 + 0.6 * mid);
+                        grad2 = 0.08 * fine.yz + 0.06 * mid * (tr.y * 0.35 * along + tr.z * 1.8 * n2) + 0.05 * pr.yz * (0.4 + 0.6 * mid);
                     }
                     else
                     {
