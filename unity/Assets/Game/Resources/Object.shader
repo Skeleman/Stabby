@@ -364,7 +364,7 @@ Shader "Stabby/Object"
                 float3 l = wp - orgO;
                 float a = OrgL3(l, GrimeFreq, float3(17.3, 5.1, 9.7)).x;
                 float b = OrgL3(l, GrimeFreq * 2.3, float3(3.9, 21.7, 13.1)).x * OrgFade(GrimeFreq * 2.3, fp);
-                float blot = smoothstep(-0.3, 0.35, a + 0.5 * b);
+                float v = a + 0.5 * b; float w = max(0.04, fwidth(v)); float blot = smoothstep(0.05 - w, 0.05 + w, v);
                 float k = grimeAmp * 0.22 * saturate(blot + 0.35 * smoothstep(1.5, 0, above) + 0.25 * saturate(-n.y));
                 return albedo * (1 - k * float3(1, 1.04, 1.1));
             }
