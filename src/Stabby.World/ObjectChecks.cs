@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -230,6 +231,7 @@ namespace Stabby.World
                 for (int k = 0; k < TownPlan.Rays; k++) { if (p.Natural(k)) natural++; if (p.Closed(k, w.Objects.Towns[p.Town].WallOutM)) closed++; }
                 Add("towns", 1);
                 Add("towns shaped by terrain", natural > 0 ? 1 : 0);
+                Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add(p.WallM <= 0 ? "towns unwalled" : closed > 0 ? "towns part walled" : "towns ring walled", 1);
             }
         }
@@ -398,7 +400,7 @@ namespace Stabby.World
         }
 
         public const float PadFlatM = 0.1f;
-        public const float TownOutlineSlackM = 0.01f, TownWallSlackM = 0.5f;
+        public const float TownOutlineSlackM = 0.01f, TownWallSlackM = 0.5f, TownIrregular = 0.1f;
 
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {

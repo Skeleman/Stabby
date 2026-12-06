@@ -20,6 +20,7 @@ namespace Stabby.World
 
         public const int Rays = 16;
         public float[] Edge;
+        public int Stops;
 
         public bool Settled(float x, float z, float r)
         {
@@ -41,7 +42,7 @@ namespace Stabby.World
             }
             return best;
         }
-        public bool Natural(int k) => Edge != null && Edge[k & (Rays - 1)] < Radius - 1e-3f;
+        public bool Natural(int k) => (Stops >> (k & (Rays - 1)) & 1) != 0;
 
         public void Ray(int k, float d, out float x, out float z)
         {
@@ -125,6 +126,7 @@ namespace Stabby.World
         static readonly int[] TownTurns = { 0, 4, 2, 6 };
         public const int TownWallTier = 3, TownClipSteps = 32;
         public const float TownOutlineStepM = 2f, TownOutlineRelief = 0.5f, TownOutlineGrade = 0.5f;
+        public const float TownShapeMin = 0.7f, TownShapeLand = 0.35f, TownShapeGentle = 0.2f, TownShapeDrain = 0.25f, TownShapeRoad = 0.5f, TownShapeJitter = 0.15f;
         public const float TownRiverM = 250f, TownCoastM = 600f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
 
         readonly object townLock = new object();
@@ -677,16 +679,33 @@ namespace Stabby.World
 
         bool Outline(TownPlan plan, TownDef t)
         {
-            var edge = new float[TownPlan.Rays];
+            int rays = TownPlan.Rays;
+            var edge = new float[rays];
+            var shape = new float[rays];
             float r = plan.Radius, y0 = GroundAt(detail, cm, plan.X, plan.Z);
             int steps = Math.Max(1, (int)Math.Ceiling(r / TownOutlineStepM));
-            float stepM = r / steps, inner = Math.Max(plan.PlazaM, plan.SquareM) + plan.LaneWidthM;
+            float stepM = r / steps, inner = Math.Max(plan.PlazaM, plan.SquareM) + plan.LaneWidthM, relief = TownOutlineRelief * t.ReliefM, grade = TownOutlineGrade * stepM;
             var near = new List<int>();
             for (int p = 0; p < pax.Count; p++)
                 if (Distance(p, plan.X, plan.Z) < r + 2 * phw[p] + BankReachM + RiverClearM) near.Add(p);
-            for (int k = 0; k < TownPlan.Rays; k++)
+            float downX = 0, downZ = 0;
+            for (int i = Cell(plan.Z) * n + Cell(plan.X), hop = 0; hop < steps && !w.Sea[i] && w.Water.Receiver[i] != i; hop++)
             {
-                float good = 0, prev = y0;
+                i = w.Water.Receiver[i];
+                downX = (i % n) * cm - plan.X; downZ = (i / n) * cm - plan.Z;
+                if (downX * downX + downZ * downZ >= r * r) break;
+            }
+            float downL = (float)Math.Sqrt(downX * downX + downZ * downZ);
+            if (downL > 1e-3f) { downX /= downL; downZ /= downL; }
+            var rng = Rng.Stream(Rng.Mix(w.Config.Seed ^ ((ulong)(uint)(int)Math.Floor(plan.X) << 32) ^ (uint)(int)Math.Floor(plan.Z)), "town-outline");
+            var jit = new float[rays];
+            for (int k = 0; k < rays; k++) jit[k] = rng.Range(-1f, 1f);
+            plan.Stops = 0;
+            float top = 0;
+            for (int k = 0; k < rays; k++)
+            {
+                float good = 0, prev = y0, rise = 0, steep = 0;
+                int seen = 0;
                 edge[k] = r;
                 for (int q = 1; q <= steps; q++)
                 {
@@ -694,17 +713,26 @@ namespace Stabby.World
                     bool stop = x < 0 || z < 0 || x >= worldM || z >= worldM;
                     if (!stop) { int i = Cell(z) * n + Cell(x); stop = w.Sea[i] || w.Water.LakeId[i] >= 0; }
                     float g = stop ? y0 : GroundAt(detail, cm, x, z);
-                    if (!stop) stop = Math.Abs(g - y0) > TownOutlineRelief * t.ReliefM || Math.Abs(g - prev) > TownOutlineGrade * stepM;
+                    if (!stop) stop = Math.Abs(g - y0) > relief || Math.Abs(g - prev) > grade;
                     foreach (int p in near)
                     {
                         if (stop) break;
                         float d = Distance(p, x, z);
                         stop = d < phw[p] + RiverClearM || (d < 2 * phw[p] + BankReachM && g < psurf[p] + ShoreClearM);
                     }
-                    if (stop) { edge[k] = good; break; }
+                    if (stop) { edge[k] = good; plan.Stops |= 1 << k; break; }
+                    rise += g - y0; steep = Math.Max(steep, Math.Abs(g - prev) / grade); seen++;
                     good = q * stepM; prev = g;
                 }
+                float c = Structures.Cos16(k), sn = Structures.Sin16(k);
+                float dx = plan.Ux * c - plan.Uz * sn, dz = plan.Uz * c + plan.Ux * sn;
+                float land = seen > 0 ? Math.Max(-1f, Math.Min(1f, rise / (seen * relief))) : 0;
+                float smooth = 0.5f * jit[k] + 0.25f * (jit[(k + 1) % rays] + jit[(k + rays - 1) % rays]);
+                shape[k] = 1 - TownShapeLand * land + TownShapeGentle * (1 - steep) + TownShapeDrain * Math.Max(0f, dx * downX + dz * downZ) + TownShapeRoad * c * c + TownShapeJitter * smooth;
+                top = Math.Max(top, shape[k]);
             }
+            for (int k = 0; k < rays; k++)
+                edge[k] = Math.Min(edge[k], Math.Max(inner, r * Math.Max(TownShapeMin, shape[k] / top)));
             plan.Edge = edge;
             if (plan.Natural(0) || plan.Natural(TownPlan.Rays / 2)) return false;
             for (int k = 0; k < TownPlan.Rays; k++) if (plan.Natural(k) && edge[k] < inner) return false;
