@@ -105,13 +105,12 @@ Shader "Stabby/VertexLit"
                     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                     float2 sl = SAMPLE_TEXTURE2D(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y).rg;
                     float4 bo = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(xa, _StabbyFieldUV), 0);
-                    float3 fn = normalize(float3(-sl.x, 1, -sl.y)), fc;
+                    float3 fn = normalize(float3(-sl.x, 1, -sl.y));
                     float fr = 0;
-                    if (h <= 0) fc = ToLinear(_StabbySand.rgb) * lerp(0.62, 0.45, saturate(-h / 30));
-                    else
+                    float3 fc = TmBiomeShade(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV)), h);
+                    if (h > 0)
                     {
                         float slope = sqrt(max(0, 1 - fn.y * fn.y)) / max(fn.y, 0.05), shore = saturate(1 - h / 6);
-                        fc = ToLinear(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV)));
                         fr = saturate((slope - 0.25) / 0.35) * (1 - shore);
                     }
                     n = normalize(lerp(n, fn, f * i.field * (1 - foot)));
