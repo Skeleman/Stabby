@@ -26,8 +26,11 @@ namespace Stabby.Game.Editor
             while (!plans.IsCompleted) yield return null;
             if (plans.IsFaulted) { GameStatus.Lines["~townoutline"] = GameStatus.Failure = "townoutline: " + plans.Exception; yield break; }
             if (plans.Result.Length == 0) { GameStatus.Lines["~townoutline"] = GameStatus.Failure = "townoutline: no towns"; yield break; }
-            var t = plans.Result.OrderByDescending(p => p.Tier >= 2 ? 1 : 0).ThenBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).First();
-            string tag = "townoutline-s" + (System.Environment.GetEnvironmentVariable("STABBY_SEED") ?? "x") + "-";
+            var at = System.Environment.GetEnvironmentVariable("STABBY_TOWN_AT")?.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var t = at != null && at.Length == 2
+                ? plans.Result.OrderBy(p => new Vector2(p.X - at[0], p.Z - at[1]).sqrMagnitude).First()
+                : plans.Result.OrderByDescending(p => p.Tier >= 2 ? 1 : 0).ThenBy(p => new Vector2(p.X - home.x, p.Z - home.z).sqrMagnitude).First();
+            string tag = (System.Environment.GetEnvironmentVariable("STABBY_TOWN_TAG") ?? "townoutline") + "-s" + (System.Environment.GetEnvironmentVariable("STABBY_SEED") ?? "x") + "-";
             float y = ground.HeightAt(t.X, t.Z);
             var c = new Vector3(t.X, y, t.Z);
             var side = new Vector3(-t.Uz, 0, t.Ux);
