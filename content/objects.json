@@ -709,8 +709,8 @@
       "placement": { "biomes": ["desert", "savanna", "cold-desert", "steppe", "shrubland"], "perHectare": 0, "discovery": "petrified-forest", "spacingM": 1500, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 10, "reliefM": 1.2, "floatM": 0.12, "buryM": 0.15 } }
     },
     {
-      "id": "town-wall", "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
-      "parts": [ { "id": "wall", "shape": "dry-stone-wall", "scale": [1, 1.5, 1.2] } ],
+      "id": "town-wall", "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 10,
+      "parts": [ { "id": "wall", "shape": "town-wall", "scale": [1, 1.5, 1.2] } ],
       "placement": { "perHectare": 0, "slopeMax": 0.4, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
     }
   ],

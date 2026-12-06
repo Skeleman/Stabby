@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -226,6 +227,13 @@ namespace Stabby.World
             {
                 bool lit = p.Works.Exists(o => o.Def == mark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
                 if (p.Resource == TownPlan.Coast) { Add("lighthouse towns", 1); Add("lighthouses", lit ? 1 : 0); }
+                int natural = 0, closed = 0;
+                for (int k = 0; k < TownPlan.Rays; k++) { if (p.Natural(k)) natural++; if (p.Closed(k)) closed++; }
+                Add("towns", 1);
+                Add("towns shaped by terrain", natural > 0 ? 1 : 0);
+                Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
+                Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
+                Add(p.WallM <= 0 ? "towns unwalled" : closed > 0 ? "towns part walled" : "towns ring walled", 1);
             }
         }
 
@@ -393,6 +401,34 @@ namespace Stabby.World
         }
 
         public const float PadFlatM = 0.1f;
+        public const float TownOutlineSlackM = 0.01f, TownWallSlackM = 0.5f, TownIrregular = 0.1f, TownAreaRatioMax = 3f;
+
+        public static float TownAreaRatio(ObjectField field, TownPlan p)
+        {
+            float outline = 0;
+            for (int k = 0; k < TownPlan.Rays; k++) outline += p.Edge[k] * p.Edge[(k + 1) % TownPlan.Rays];
+            outline *= 0.5f * Structures.Sin16(1);
+            var pts = new List<(float x, float z)>();
+            foreach (var (x, z, r) in field.TownItems(p, TownWallSlackM))
+                for (int k = 0; k < TownPlan.Rays; k += 2) pts.Add((x + r * Structures.Cos16(k), z + r * Structures.Sin16(k)));
+            pts.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
+            var hull = new List<(float x, float z)>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = hull.Count;
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    var q = pts[pass == 0 ? i : pts.Count - 1 - i];
+                    while (hull.Count >= start + 2 && (hull[hull.Count - 1].x - hull[hull.Count - 2].x) * (q.z - hull[hull.Count - 2].z) - (hull[hull.Count - 1].z - hull[hull.Count - 2].z) * (q.x - hull[hull.Count - 2].x) <= 0) hull.RemoveAt(hull.Count - 1);
+                    hull.Add(q);
+                }
+                hull.RemoveAt(hull.Count - 1);
+            }
+            float area = 0;
+            for (int i = 0; i < hull.Count; i++) area += hull[i].x * hull[(i + 1) % hull.Count].z - hull[(i + 1) % hull.Count].x * hull[i].z;
+            area = 0.5f * Math.Abs(area);
+            return area > 1e-3f ? outline / area : float.MaxValue;
+        }
 
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {
@@ -481,14 +517,8 @@ namespace Stabby.World
                 }
                 string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
-                if (p.WallM > 0)
-                {
-                    float far = p.SquareM;
-                    foreach (var m in p.Members)
-                        if (!field.IsTownWall(m.Def))
-                            far = Math.Max(far, (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + defs[m.Def].FootprintRadius() * m.Size);
-                    if (far < 0.7f * p.WallM) { e.Add($"{at}: wall at {p.WallM:F1} m encloses sites only to {far:F1} m"); return; }
-                }
+                float ratio = TownAreaRatio(field, p);
+                if (ratio > TownAreaRatioMax) { e.Add($"{at}: outline area is {ratio:F2}x the hull of its sites"); return; }
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
@@ -525,6 +555,15 @@ namespace Stabby.World
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
                     if (Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + ra > p.Radius) { e.Add($"{at}: {defs[m.Def].Id} lies outside the town"); return; }
+                    if (!wall && !p.Inside(m.X, m.Z, ra - TownOutlineSlackM)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} crosses the town outline"); return; }
+                    if (wall)
+                    {
+                        if (p.InsideGap(m.X, m.Z) < -TownWallSlackM) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands outside the outline"); return; }
+                        int k = p.Sector(m.X, m.Z);
+                        if (p.InsideGap(m.X, m.Z) <= TownWallSlackM && p.Closed(k) && p.Closed(k + 1)) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} closes a side its terrain already closes"); return; }
+                        int gn = w.Config.Size, wi = Math.Min(gn - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * gn + Math.Min(gn - 1, (int)(m.X / w.Config.CellMeters + 0.5f));
+                        if (w.Sea[wi] || w.Water.LakeId[wi] >= 0) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands in water"); return; }
+                    }
                 }
                 var houses = new List<string>();
                 int style = field.TownStyle(p);
@@ -572,12 +611,12 @@ namespace Stabby.World
                     if (f.Shape == FeatureEdit.Pad) continue;
                     float fx = Math.Max(f.MinX, Math.Min(p.X, f.MaxX)), fz = Math.Max(f.MinZ, Math.Min(p.Z, f.MaxZ));
                     if ((fx - p.X) * (fx - p.X) + (fz - p.Z) * (fz - p.Z) >= p.Radius * p.Radius) continue;
+                    if (f.Shape != FeatureEdit.Boulder && !p.Inside(fx, fz, 0)) continue;
                     if (f.Shape == FeatureEdit.Boulder ? field.InTownGround(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), f.R, true) : true) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
                 }
                 foreach (var s in field.Discoveries())
                 {
-                    float dx = s.X - p.X, dz = s.Z - p.Z, g = p.Radius + field.SiteRadius(s);
-                    if (dx * dx + dz * dz < g * g) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
+                    if (field.OnTownGround(p, s.X, s.Z, field.SiteRadius(s), true)) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
                 }
                 int x0 = Math.Max(0, (int)((p.X - p.Radius) / span)), x1 = Math.Min(across - 1, (int)((p.X + p.Radius) / span));
                 int z0 = Math.Max(0, (int)((p.Z - p.Radius) / span)), z1 = Math.Min(across - 1, (int)((p.Z + p.Radius) / span));
@@ -645,28 +684,11 @@ namespace Stabby.World
         {
             var t = field.Library.Towns[p.Town];
             float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + t.SetbackM + t.YardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
-            float vx = -p.Uz, vz = p.Ux;
             foreach (var r in field.Roads())
             {
                 if (Math.Sqrt(ObjectField.PointSegment2(p.X, p.Z, r.X0, r.Z0, r.X1, r.Z1)) > reach) continue;
                 float a2 = (r.X0 - p.X) * (r.X0 - p.X) + (r.Z0 - p.Z) * (r.Z0 - p.Z), b2 = (r.X1 - p.X) * (r.X1 - p.X) + (r.Z1 - p.Z) * (r.Z1 - p.Z);
                 if (a2 <= core * core && b2 <= core * core) continue;
-                if (p.WallM > 0)
-                {
-                    float dx = r.X1 - r.X0, dz = r.Z1 - r.Z0, fx = r.X0 - p.X, fz = r.Z0 - p.Z;
-                    float qa = dx * dx + dz * dz, qb = 2 * (fx * dx + fz * dz), qc = fx * fx + fz * fz - p.WallM * p.WallM, disc = qb * qb - 4 * qa * qc;
-                    if (qa > 1e-9f && disc >= 0)
-                    {
-                        float sq = (float)Math.Sqrt(disc);
-                        for (int k = -1; k <= 1; k += 2)
-                        {
-                            float tt = (-qb + k * sq) / (2 * qa);
-                            if (tt < 0 || tt > 1) continue;
-                            float side = Math.Abs((fx + dx * tt) * vx + (fz + dz * tt) * vz);
-                            if (side > p.GateM - r.HalfWidth) return $"road crosses its wall {side:F1} m from a gate";
-                        }
-                    }
-                }
                 foreach (var m in p.Members)
                 {
                     float d = r.Distance(m.X, m.Z);

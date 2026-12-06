@@ -111,7 +111,7 @@ namespace Stabby.World
 
         public static int InnVariant(int style, int k) => style * InnLooks + (int)((uint)k % InnLooks);
 
-        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.TownLandmark || shape == ObjectPart.WaterMill || shape == ObjectPart.Windmill || shape == ObjectPart.AnimalGin || shape == ObjectPart.TollHouse || shape == ObjectPart.Quay ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
+        public static int StyleOf(int shape, int variant) => shape == ObjectPart.House ? StyleOfHouse(variant) : shape == ObjectPart.TownBuilding || shape == ObjectPart.TownLandmark || shape == ObjectPart.WaterMill || shape == ObjectPart.Windmill || shape == ObjectPart.AnimalGin || shape == ObjectPart.TollHouse || shape == ObjectPart.Quay || shape == ObjectPart.TownWall ? variant % Styles : shape == ObjectPart.Inn ? variant / InnLooks : -1;
 
         static int InnStyle(ulong key)
         {
@@ -125,6 +125,15 @@ namespace Stabby.World
             for (int v = 0; v < n; v++)
                 if (ObjectMeshes.Key(id, 0, v) == key) return v;
             return (int)(Rng.Mix(key) % (ulong)n);
+        }
+
+        public const int TownWallLooks = 2;
+
+        static void TownWall(ulong key, StructureLayout l)
+        {
+            int style = Deck("town-wall", key, TownWallLooks * Styles) % Styles, m = style == StyleTemperate ? Stone : style == StyleTropical ? Plank : StyleWall(style);
+            Wall(key, l);
+            for (int i = 0; i < l.Pieces.Count; i++) { var p = l.Pieces[i]; p.M = m; l.Pieces[i] = p; }
         }
 
         static int StyleWall(int style) => style == StyleAlpine ? Timber : style == StyleAdobe ? Adobe : style == StyleStilt ? Plank : style == StyleTropical ? Thatch : Plaster;
