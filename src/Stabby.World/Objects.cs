@@ -1141,6 +1141,7 @@ namespace Stabby.World
             int needs = StampNeeds(lib, o);
             for (int pi = 0; pi < def.Parts.Count; pi++)
             {
+                if (ObjectPart.Unfooted(def.Parts[pi].Shape)) continue;
                 scratch.Clear();
                 AddPart(lib, shapes, o, pi, scratch, true);
                 int sides = 0;

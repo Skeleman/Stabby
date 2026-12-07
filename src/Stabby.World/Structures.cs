@@ -78,7 +78,7 @@ namespace Stabby.World
 
         public static void GroundPoints(int shape, StructureLayout l, List<ObjectColumn> list)
         {
-            if (ObjectPart.IsDungeon(shape) || ObjectPart.IsMine(shape) || shape == ObjectPart.WallTorch || shape == ObjectPart.HangingLantern || shape == ObjectPart.HandTorch) return;
+            if (ObjectPart.IsDungeon(shape) || ObjectPart.IsMine(shape) || ObjectPart.Unfooted(shape)) return;
             foreach (var p in l.Pieces)
             {
                 if (!Grounded(p)) continue;

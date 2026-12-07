@@ -626,6 +626,7 @@ public static class ContentLoader
         public float SwayPixels { get; set; } = 16.2f;
         public float FlutterPixels { get; set; } = 54f;
         public float ImpostorPixels { get; set; }
+        public float SpinPixels { get; set; }
         public bool Animated { get; set; }
         public bool Solid { get; set; }
         public bool Fine { get; set; }
@@ -690,6 +691,8 @@ public static class ContentLoader
         public string? LeafMaterial { get; set; }
         public string Ends { get; set; } = "auto";
         public string Form { get; set; } = "auto";
+        public float[]? SpinAxis { get; set; }
+        public float SpinRpm { get; set; }
     }
 
     sealed class PlacementEntry
@@ -773,7 +776,7 @@ public static class ContentLoader
             lib.Kinds.Add(new ObjectKind
             {
                 Id = k.Id, Lods = k.Lods, LodPixels = k.LodPixels, ThinPixels = k.ThinPixels ?? Array.Empty<float>(), FadePixels = k.FadePixels,
-                Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
+                Shadows = k.Shadows, ShadowPixels = k.ShadowPixels, ShadowCascadePixels = k.ShadowCascadePixels, Light = k.Light, Wind = k.Wind, SwayPixels = k.SwayPixels, FlutterPixels = k.FlutterPixels, ImpostorPixels = k.ImpostorPixels, SpinPixels = k.SpinPixels, Animated = k.Animated, Solid = k.Solid, Fine = k.Fine,
             });
         foreach (var st in file.Styles)
             lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone), Family = st.Family, Biomes = st.Biomes, Default = st.Default });
@@ -801,6 +804,16 @@ public static class ContentLoader
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(o.Id + ": part " + p.Id + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (p.Offset is { Length: 3 }) { part.OffsetX = p.Offset[0]; part.OffsetY = p.Offset[1]; part.OffsetZ = p.Offset[2]; }
                 if (p.Scale is { Length: 3 }) { part.ScaleX = p.Scale[0]; part.ScaleY = p.Scale[1]; part.ScaleZ = p.Scale[2]; }
+                if (p.SpinRpm != 0 || p.SpinAxis != null)
+                {
+                    float len = p.SpinAxis is { Length: 3 } ? MathF.Sqrt(p.SpinAxis[0] * p.SpinAxis[0] + p.SpinAxis[1] * p.SpinAxis[1] + p.SpinAxis[2] * p.SpinAxis[2]) : 0;
+                    if (len < 1e-3f || p.SpinRpm <= 0 || p.SpinRpm > 60) errors.Add(o.Id + ": part " + p.Id + " spin needs a spinAxis of 3 numbers and spinRpm above 0, at most 60");
+                    else
+                    {
+                        float w = p.SpinRpm * 2 * MathF.PI / 60 / len;
+                        part.SpinX = p.SpinAxis![0] * w; part.SpinY = p.SpinAxis[1] * w; part.SpinZ = p.SpinAxis[2] * w;
+                    }
+                }
                 def.Parts.Add(part);
             }
             var pl = o.Placement;

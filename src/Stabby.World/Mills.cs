@@ -25,7 +25,7 @@ namespace Stabby.World
 
             Log(l, key, f, 0, ax - 0.22f, 0.5f * sz, sz, 0.45f, 0, 1, Timber, 0, 2);
 
-            Box(l, key, f, 0, 0.3f, -2.62f, 1f, 2f, 0.1f, Plank, GV, 0, 1);
+            Box(l, key, f, 0, 0.3f, -2.62f, 1f, 2f, 0.1f, Plank, GV, 0, 0);
             Box(l, key, f, 0, 2.3f, -2.64f, 1.3f, 0.2f, 0.14f, Timber, GX, 0, 1);
             for (int lv = 0; lv < 2; lv++)
             {
@@ -60,8 +60,8 @@ namespace Stabby.World
                 else Box(l, key, f, mid, oy - 0.65f, 0.2f, 4.8f, 1.3f, 0.04f, Cloth, GX, 0, 2);
                 for (float t = 1.2f; t <= 6.01f; t += 0.8f)
                 {
-                    if (up) Box(l, key, f, ox, sg * t - 0.03f, 0.25f, 1.4f, 0.06f, 0.06f, Plank, GX, 0, 1);
-                    else Box(l, key, f, sg * t, oy - 0.7f, 0.25f, 0.06f, 1.4f, 0.06f, Plank, GV, 0, 1);
+                    if (up) Box(l, key, f, ox, sg * t - 0.03f, 0.25f, 1.4f, 0.06f, 0.06f, Plank, GX, 0, 0);
+                    else Box(l, key, f, sg * t, oy - 0.7f, 0.25f, 0.06f, 1.4f, 0.06f, Plank, GV, 0, 0);
                 }
             }
         }
@@ -122,7 +122,7 @@ namespace Stabby.World
             for (int k = -1; k <= 1; k += 2)
                 Box(l, key, h, k * (0.5f * door + 0.5f * side), 0.25f, -hz, side, wh, 0.24f, Plaster, GX, 0, 2);
             Box(l, key, h, 0, 2.3f, -hz, door, wh - 2.05f, 0.24f, Plaster, GX, 0, 2);
-            Box(l, key, h, 0, 0.25f, -hz - 0.02f, door, 2.05f, 0.08f, Plank, GV, 0, 1);
+            Box(l, key, h, 0, 0.25f, -hz - 0.02f, door, 2.05f, 0.08f, Plank, GV, 0, 0);
             Box(l, key, h, 0, plate - 0.2f, 0, 2 * hx + 0.3f, 0.2f, 0.2f, Timber, GX, 0, 1);
             StyleRoof(l, key, h, style, hx, hz, rr, y0, y1, 0.4f, 3, sc, true, plate);
         }
