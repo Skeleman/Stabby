@@ -52,6 +52,7 @@
       "districts": [
         { "role": "market", "plazaM": 17, "squareM": 9, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
+        { "role": "craft", "arc": 4 },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     },
@@ -63,6 +64,7 @@
       "districts": [
         { "role": "market", "plazaM": 21, "squareM": 12, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] } ] },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
+        { "role": "craft", "arc": 5 },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     }

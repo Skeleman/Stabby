@@ -509,6 +509,7 @@ public static class ContentLoader
         public float[]? Fields { get; set; }
         public float FieldM { get; set; }
         public float GapM { get; set; }
+        public float Arc { get; set; }
         public List<TownSiteEntry> Pieces { get; set; } = new();
     }
 
@@ -830,7 +831,7 @@ public static class ContentLoader
             if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }
             foreach (var d in t.Districts)
             {
-                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), PlazaM = d.PlazaM, SquareM = d.SquareM, Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM };
+                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), PlazaM = d.PlazaM, SquareM = d.SquareM, Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM, Arc = (int)d.Arc };
                 if (d.Fields is { Length: 2 }) { district.FieldsMin = (int)d.Fields[0]; district.FieldsMax = (int)d.Fields[1]; }
                 else if (d.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
                 foreach (var p in d.Pieces)

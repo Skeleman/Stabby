@@ -197,6 +197,26 @@ public class TownTests
     }
 
     [Fact]
+    public void CraftQuarterTakesTheSmithyAndAWedgeOfPlots()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        int quarters = 0;
+        foreach (var p in field.TownPlans())
+        {
+            if (p.CraftArc == 0) continue;
+            quarters++;
+            var t = Objects.Towns[p.Town];
+            int craft = t.Districts.FindIndex(d => d.Role == TownDistrict.Craft);
+            Assert.Contains(craft, p.PlotDistricts);
+            int smithy = p.Members.FindIndex(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy);
+            Assert.Equal(craft, p.MemberDistricts[smithy]);
+            for (int i = 0; i < p.Plots.Length; i++)
+                if (p.PlotDistricts[i] == craft) Assert.True(p.InCraft(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
+        }
+        Assert.True(quarters > 0, "no craft quarter on the default seed");
+    }
+
+    [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
         var (w, _, edits, field) = TestWorlds.Get(19);
