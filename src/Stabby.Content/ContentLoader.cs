@@ -444,6 +444,7 @@ namespace Stabby.Content
                     BedSpacingM = r.Float("bedSpacingM", 0), BedDepthM = r.Float("bedDepthM", 0),
                     JointSpacingM = r.Float("jointSpacingM", 0), JointDepthM = r.Float("jointDepthM", 0),
                     Parallax = r.Float("parallax", 0),
+                    Crevice = r.Float("crevice", 0), Wear = r.Float("wear", 0),
                 };
                 r.End();
             }

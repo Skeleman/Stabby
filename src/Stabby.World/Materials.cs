@@ -20,6 +20,7 @@ namespace Stabby.World
         public float BedSpacingM, BedDepthM;
         public float JointSpacingM, JointDepthM;
         public float Parallax;
+        public float Crevice, Wear;
     }
 
     public sealed class CoatDef
@@ -544,6 +545,8 @@ namespace Stabby.World
                     Len(errors, "surface.rock.jointSpacingM", r.JointSpacingM);
                     Depth(errors, "surface.rock.bedDepthM", r.BedDepthM);
                     Depth(errors, "surface.rock.jointDepthM", r.JointDepthM);
+                    Amp(errors, "surface.rock.crevice", r.Crevice);
+                    Amp(errors, "surface.rock.wear", r.Wear);
                     if (!(r.Parallax >= 0 && r.Parallax <= 2)) errors.Add($"surface.rock.parallax {r.Parallax} outside 0..2");
                 }
                 var seen = new HashSet<string>();

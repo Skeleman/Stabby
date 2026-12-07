@@ -235,6 +235,12 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     return h - 0.04 * crack;
 }
 
+float TmConvexity(float hr, float bn, float gn)
+{
+    float k = clamp(-8 * tmCurv, -1, 1) + 0.7 * clamp(hr / (_StabbyRockB.y * 1.2 + 1e-4), -1, 1);
+    return k * (0.75 + 0.45 * bn) + 0.1 * gn;
+}
+
 float TmStrataWarp(float2 xz, float h)
 {
     float dip = 7 * OrgNoise2(xz * (1.0 / 420) + 3.1).x;
@@ -342,7 +348,10 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
 #else
     float litw = 1;
 #endif
-    c *= (1 - 0.22 * litw * wsh) * (1 - 0.4 * litw * saturate(wcr)) * (1 - (0.1 + 0.05 * wall) * saturate(-hr / (_StabbyRockB.y * 1.2 + 1e-4)));
+    c *= (1 - 0.22 * litw * wsh) * (1 - 0.4 * litw * saturate(wcr));
+    float kv = TmConvexity(hr, bump.x * ra.w / max(ra.z, 1e-4), gw * grain.x);
+    float wr = _StabbyRockC.w * smoothstep(0.15, 0.8, kv);
+    c = lerp(c, dot(c, lw), 0.3 * wr) * (1 + 0.6 * wr) * (1 - _StabbyRockC.z * smoothstep(0.15, 0.8, -kv));
     c *= 1 + 0.3 * (1 - 0.5 * stone) * bump.x * ra.w;
     float up = saturate(n.y), dn = saturate((0.05 - n.y) * 2.5);
     float cl = dot(c, lw);

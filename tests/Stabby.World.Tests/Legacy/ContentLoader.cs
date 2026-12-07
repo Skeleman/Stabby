@@ -184,6 +184,8 @@ public static class ContentLoader
         public float JointSpacingM { get; set; }
         public float JointDepthM { get; set; }
         public float Parallax { get; set; }
+        public float Crevice { get; set; }
+        public float Wear { get; set; }
     }
 
     sealed class CoatsEntry
@@ -384,6 +386,7 @@ public static class ContentLoader
                 BedSpacingM = e.Rock.BedSpacingM, BedDepthM = e.Rock.BedDepthM,
                 JointSpacingM = e.Rock.JointSpacingM, JointDepthM = e.Rock.JointDepthM,
                 Parallax = e.Rock.Parallax,
+                Crevice = e.Rock.Crevice, Wear = e.Rock.Wear,
             },
         };
         var coats = new[] { e.Coats?.Grass, e.Coats?.Soil, e.Coats?.Sand, e.Coats?.Snow };

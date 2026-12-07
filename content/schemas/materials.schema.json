@@ -197,7 +197,7 @@
         },
         "rock": {
           "type": "object",
-          "required": ["grainAmp", "bumpAmp", "bumpWavelengthM", "bedSpacingM", "bedDepthM", "jointSpacingM", "jointDepthM", "parallax"],
+          "required": ["grainAmp", "bumpAmp", "bumpWavelengthM", "bedSpacingM", "bedDepthM", "jointSpacingM", "jointDepthM", "parallax", "crevice", "wear"],
           "additionalProperties": false,
           "properties": {
             "grainAmp": { "$ref": "#/$defs/amp" },
@@ -207,7 +207,9 @@
             "bedDepthM": { "$ref": "#/$defs/depth" },
             "jointSpacingM": { "$ref": "#/$defs/length" },
             "jointDepthM": { "$ref": "#/$defs/depth" },
-            "parallax": { "type": "number", "minimum": 0, "maximum": 2 }
+            "parallax": { "type": "number", "minimum": 0, "maximum": 2 },
+            "crevice": { "$ref": "#/$defs/amp" },
+            "wear": { "$ref": "#/$defs/amp" }
           }
         },
         "coats": {
