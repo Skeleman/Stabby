@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 14, Sections = 6, Stored = 3;
+        public const int Format = 15, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -158,14 +158,7 @@ namespace Stabby.World
 
         void Rest(Out o)
         {
-            o.Int(Edits.Length);
-            foreach (var e in Edits)
-            {
-                o.Int(e.Kind); o.Int(e.Shape);
-                o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
-                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse);
-                o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
-            }
+            Write(o, Edits);
             o.Int(Caves.Length);
             foreach (var g in Caves)
             {
@@ -194,6 +187,7 @@ namespace Stabby.World
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
                 o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Int(p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
                 o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
+                Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.PlotDistricts);
             }
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
@@ -202,15 +196,7 @@ namespace Stabby.World
 
         void Rest(In i)
         {
-            Edits = new FeatureEdit[i.Count(8)];
-            for (int k = 0; k < Edits.Length; k++)
-                Edits[k] = new FeatureEdit
-                {
-                    Kind = i.Int(), Shape = i.Int(),
-                    Ax = i.Float(), Ay = i.Float(), Az = i.Float(), Bx = i.Float(), By = i.Float(), Bz = i.Float(), R = i.Float(),
-                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(),
-                    Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
-                };
+            Edits = ReadEdits(i);
             Caves = new CaveGraph[i.Count(4)];
             for (int k = 0; k < Caves.Length; k++)
             {
@@ -248,6 +234,10 @@ namespace Stabby.World
                 if (p.Edge == null || p.Edge.Length != TownPlan.Rays) throw new FormatException("ground bake town plan has no outline");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));
                 p.Works.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no works"));
+                p.Plots = ReadEdits(i);
+                p.MemberDistricts = i.Raw<int>();
+                p.PlotDistricts = i.Raw<int>();
+                if (p.MemberDistricts == null || p.PlotDistricts == null) throw new FormatException("ground bake town plan has no districts");
                 f.Plans[k] = p;
             }
             f.Towns = new LandmarkSketch[i.Count(12)];
@@ -255,6 +245,32 @@ namespace Stabby.World
             f.HotX = i.Raw<float>(); f.HotZ = i.Raw<float>(); f.HotR = i.Raw<float>();
             if (f.BogPools == null || f.QuicksandPools == null || f.Roads == null || f.Sites == null || f.SiteChunks == null || f.Sites.Length != f.SiteChunks.Length || f.HotX == null || f.HotZ == null || f.HotR == null || f.HotX.Length != f.HotZ.Length || f.HotX.Length != f.HotR.Length)
                 throw new FormatException("ground bake object caches do not fit together");
+        }
+
+        static void Write(Out o, FeatureEdit[] edits)
+        {
+            o.Int(edits.Length);
+            foreach (var e in edits)
+            {
+                o.Int(e.Kind); o.Int(e.Shape);
+                o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
+                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse);
+                o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
+            }
+        }
+
+        static FeatureEdit[] ReadEdits(In i)
+        {
+            var edits = new FeatureEdit[i.Count(8)];
+            for (int k = 0; k < edits.Length; k++)
+                edits[k] = new FeatureEdit
+                {
+                    Kind = i.Int(), Shape = i.Int(),
+                    Ax = i.Float(), Ay = i.Float(), Az = i.Float(), Bx = i.Float(), By = i.Float(), Bz = i.Float(), R = i.Float(),
+                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(),
+                    Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
+                };
+            return edits;
         }
 
         static bool Ascending(int[] start, int total)
