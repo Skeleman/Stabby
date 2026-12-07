@@ -11,6 +11,8 @@ public class PadWorkTests
     {
         var plot = Plot();
         Assert.Equal(0, ObjectField.PadWork(plot, (x, z) => 10f));
+        Assert.Equal(0, ObjectField.PadWork(plot, (x, z) => 10.4f));
+        Assert.Equal(0, ObjectField.PadWork(plot, (x, z) => 9.6f));
         Assert.Equal(15, ObjectField.PadWork(plot, (x, z) => 10.8f));
         Assert.Equal(240, ObjectField.PadWork(plot, (x, z) => 9.2f));
     }

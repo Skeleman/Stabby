@@ -95,7 +95,7 @@ namespace Stabby.World
         static bool PlotsClear(TownPlan plan, float x, float z, float r)
         {
             foreach (var q in plan.Plots)
-                if (q.PadGap(x, z, out _) < r + q.T + PadWorkM) return false;
+                if (q.PadGap(x, z, out _) < r + q.T + PadClearM) return false;
             return true;
         }
 
