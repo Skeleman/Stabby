@@ -129,7 +129,7 @@ List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     var files = new List<byte[]>();
-    foreach (var f in "biomes.json materials.json objects.json caves.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
+    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
     return files;
 }
 

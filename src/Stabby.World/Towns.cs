@@ -10,7 +10,10 @@ namespace Stabby.World
         public static readonly string[] Resources = { "farm", "mine", "coast", "river", "crossroads" };
         public int Resource;
         public float MineX, MineZ;
+        public const int Ordinary = 0, Primary = 1, Capital = 2;
         public int Town, Landmark, Layout, Tier;
+        public int People = -1, Rank;
+        public float[] Mix = Array.Empty<float>();
         public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>(), Nodes = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
@@ -224,6 +227,7 @@ namespace Stabby.World
                     }
                 }
                 townChunks = byChunk;
+                RankPeoples(plans);
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
                 return townPlans = plans.ToArray();
             }
@@ -933,18 +937,13 @@ namespace Stabby.World
             }
         }
 
-        public int TownStyle(TownPlan p) => StyleAt(p.X, p.Z);
+        public int TownStyle(TownPlan p) => lib.StyleFor(BiomeAt(p.X, p.Z), p.People >= 0 && p.People < lib.Peoples.Count ? lib.Peoples[p.People] : null);
 
         public string StyleFamily(int style) => lib.FamilyOf(style);
 
         public string FamilyOfStyle(string id) => lib.Styles.Find(s => s.Id == id)?.Family;
 
-        int StyleAt(float x, float z)
-        {
-            if (w.Biome == null || w.BiomeIds == null) return lib.StyleFor("");
-            int b = w.Biome[Cell(z) * n + Cell(x)];
-            return lib.StyleFor(b >= 0 && b < w.BiomeIds.Length ? w.BiomeIds[b] : "");
-        }
+        int StyleAt(float x, float z) => lib.StyleFor(BiomeAt(x, z));
 
         void StyleTown(TownPlan p)
         {
@@ -1245,11 +1244,12 @@ namespace Stabby.World
             bool walled = townWall[ti] >= 0 && t.GateM > 0;
             TownPlan plan = null;
             float ox = ux, oz = uz;
+            int people = TownPeople(landmark, bx, bz);
             foreach (int turn in TownTurns)
             {
                 float c = Structures.Cos16(turn), sn = Structures.Sin16(turn);
                 ux = ox * c - oz * sn; uz = oz * c + ox * sn;
-                plan = new TownPlan { Town = ti, Landmark = landmark, Layout = layout, Tier = t.Tier, X = bx, Z = bz, Ux = ux, Uz = uz, Radius = radius, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM, SquareM = t.SquareM, GateM = walled ? t.GateM : 0, WallM = walled ? core + t.WallGapM : 0 };
+                plan = new TownPlan { Town = ti, Landmark = landmark, People = people, Layout = layout, Tier = t.Tier, X = bx, Z = bz, Ux = ux, Uz = uz, Radius = radius, PlazaM = t.PlazaM, LaneM = t.LaneM, LaneWidthM = t.LaneWidthM, SquareM = t.SquareM, GateM = walled ? t.GateM : 0, WallM = walled ? core + t.WallGapM : 0 };
                 plan.Lanes = Wind(SideLanes(TownLanes(layout, t, bx, bz, ux, uz, laneRng), t, bx, bz, laneRng), bx, bz);
                 if (Outline(plan, t)) { plan.Nodes = Junctions(plan); break; }
                 plan = null;
