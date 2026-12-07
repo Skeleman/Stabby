@@ -494,7 +494,7 @@ float TmCoatF() { return OrgF(-2); }
 
 float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); }
 
-float GrassEdgeFade(float dr) { return smoothstep(1, 0.3, dr); }
+float GrassEdgeFade(float dr) { return smoothstep(1, 0, dr); }
 
 float3 TmBladeTone(float3 ground)
 {
