@@ -21,6 +21,7 @@ namespace Stabby.Game.Editor
         const float MinMove = 0.5f;
         static Dictionary<int, float3> first;
         static double firstAt;
+        static string last = "no view world synced";
 
         static LanCheck()
         {
@@ -54,13 +55,16 @@ namespace Stabby.Game.Editor
 
         static void Poll()
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) > TimeoutSeconds) { Finish(1, "timed out"); return; }
+            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) > TimeoutSeconds) { Finish(1, "timed out: " + last); return; }
             if (!EditorApplication.isPlaying) return;
             if (GameStatus.Failure != null) { Finish(1, GameStatus.Failure); return; }
-            if (!GameStatus.Synced.Contains(GameSettings.ViewClient)) return;
-            var w = Unity.Entities.World.All.FirstOrDefault(x => x.Name == GameSettings.ViewClient);
-            if (w == null) return;
+            if (!GameStatus.Synced.Contains(GameSettings.ViewClient)) { last = "view world not synced; synced: " + string.Join(",", GameStatus.Synced); return; }
+            Unity.Entities.World w = null;
+            var names = new List<string>();
+            foreach (var x in Unity.Entities.World.All) { names.Add(x.Name); if (x.Name == GameSettings.ViewClient) w = x; }
+            if (w == null) { last = "synced but no world " + GameSettings.ViewClient; return; }
             var now = RemotePlayers(w, out int total);
+            last = $"{total} players in {w.Name}, {now.Count} remote, worlds {string.Join(",", names)}";
             if (total < Players) return;
             if (first == null) { first = now; firstAt = EditorApplication.timeSinceStartup; return; }
             if (EditorApplication.timeSinceStartup - firstAt < SampleSeconds) return;
