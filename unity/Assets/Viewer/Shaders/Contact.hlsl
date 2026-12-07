@@ -20,11 +20,6 @@ float3 ContactTint(float3 g, float ice)
     return max(0, lerp(l.xxx, g, 1.2)) * lerp(0.36, 0.82, ice);
 }
 
-float3 ContactTint(float3 g)
-{
-    return ContactTint(g, 0);
-}
-
 float ContactBed(float2 xz)
 {
     return SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xz * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
@@ -38,7 +33,7 @@ float3 ContactRock()
 
 float3 ContactColor(float2 xz, float h, float ice)
 {
-    float3 g = ToLinear(TmBiomeRgb(TmBiomeUV(xz, _StabbyFieldUV)));
+    float3 g = TmSoilTone(ToLinear(TmBiomeRgb(TmBiomeUV(xz, _StabbyFieldUV))));
     g = lerp(g, ToLinear(_StabbySand.rgb), smoothstep(6, 2, h));
     g = lerp(g, ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));
     return ContactTint(lerp(g, _StabbyIce.rgb * float3(0.86, 0.94, 1.0), ice), ice);
@@ -47,6 +42,12 @@ float3 ContactColor(float2 xz, float h, float ice)
 float3 ContactColor(float2 xz, float h)
 {
     return ContactColor(xz, h, 0);
+}
+
+float3 ContactShade(float3 albedo, float2 xz, float h, float ice)
+{
+    float3 c = ContactColor(xz, h, ice);
+    return c * min(1, lerp(0.45, 0.85, ice) * dot(albedo, Luma) / max(dot(c, Luma), 1e-4));
 }
 
 float3 BounceGround(float3 g, float2 xz, float h)
@@ -94,7 +95,7 @@ float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice)
     float g = saturate(kg.y * (0.8 + 0.5 * n));
     albedo = lerp(albedo, LushTint(albedo), 0.8 * g * g * (3 - 2 * g));
     float k = saturate(kg.x * (1.05 + 0.5 * n));
-    return lerp(albedo, ContactTint(albedo, ice), 0.85 * k * k);
+    return lerp(albedo, ContactShade(albedo, xz, h, ice), 0.85 * k * k);
 }
 
 float3 ContactGround(float3 albedo, float2 xz, float h, float ny)
@@ -114,9 +115,7 @@ float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float t
     float n = OrgNoise2(wp.xz * 2.3 + wp.y * 1.7).x + 0.5 * OrgNoise2(float2(wp.x - wp.z, wp.y) * 7.1 + 5.3).x;
     float band = ContactBand(size, thick) * (1 + 0.4 * n);
     float k = 1 - smoothstep(-0.04, band, above);
-    float3 c = ContactColor(wp.xz, ground, ice), lw = Luma;
-    c *= min(1, lerp(0.45, 0.85, ice) * dot(albedo, lw) / max(dot(c, lw), 1e-4));
-    return lerp(albedo, c, 0.8 * k * k);
+    return lerp(albedo, ContactShade(albedo, wp.xz, ground, ice), 0.8 * k * k);
 }
 
 float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float thick, float dir)
