@@ -21,6 +21,7 @@ test CaveTests.LavaPoolOnAPassageFails 5 reuses the pinned seed-13 world and mov
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 builds seed 94 at 2048, whose valley-floor mouth walled in a spring runout; 256 worlds do not set mouths back that far
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 30 carves mines on full worlds, walks each from its entrance and places its timber
 test MineTests.FloatingTimberIsCaught 5 checks a lifted timber fails on the cached default world, built by the class fixture; pays the cached default world build when it runs first in a filtered run
+test MineTests.NpcSitesStandClearInMines 5 builds npc sites in mines and road-tunnel rooms on the cached default world and checks them; pays the cached default world build when it runs first in a filtered run
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on the cached default world, built by the class fixture
 test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds, checks their dungeon link caves and cave darkness
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail

@@ -1375,6 +1375,7 @@ namespace Stabby.World
                     f => CheckMines(w, detail, edits, caves, f),
                     f => CheckDungeonLinks(w, detail, edits, caves, sites, f),
                     f => CheckRoadTunnels(w, detail, edits, caves, roads, f),
+                    f => CheckNpcSites(w, detail, edits, caves, field, f),
                     f => CheckCaveIce(w, edits, caves, f),
                     f => CheckCaveObsidian(w, edits, caves, f),
                     f => CheckCaveNormals(w, detail, grid, caves, f));
@@ -2049,6 +2050,41 @@ namespace Stabby.World
             }
             foreach (var q in edits)
                 if (q.Shape == FeatureEdit.Mine && q.Kind != FeatureEdit.Carve) { e.Add($"mines: edit at {q.Ax:F0},{q.Az:F0} is not a carve"); return; }
+        }
+
+        public static void CheckNpcSites(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, ObjectField field, List<string> e)
+        {
+            var sites = NpcSites.Build(w, detail, edits, caves);
+            float cm = w.Config.CellMeters;
+            var ground = new DetailGround { Detail = detail };
+            var per = new Dictionary<int, int>();
+            var near = new List<ObjectInstance>();
+            var cols = new List<ObjectColumn>();
+            foreach (var s in sites)
+            {
+                var a = s.At;
+                string at = $"npc sites: {s.Kind} site at {a.X:F0},{a.Y:F0},{a.Z:F0}";
+                if (s.Graph < 0 || s.Graph >= caves.Length || !NpcSites.Hosts(caves[s.Graph])) { e.Add(at + " belongs to no mine or tunnel"); return; }
+                if (s.Kind < 0 || s.Kind >= NpcSite.Kinds) { e.Add(at + " has an unknown kind"); return; }
+                if (Math.Abs(a.Hx * a.Hx + a.Hz * a.Hz - 1f) > 0.01f) { e.Add(at + " has no unit facing"); return; }
+                per.TryGetValue(s.Graph, out int n);
+                if ((per[s.Graph] = n + 1) > NpcSite.Kinds) { e.Add(at + $" is one of more than {NpcSite.Kinds} in its graph"); return; }
+                for (int k = 0; k < sites.Length && sites[k] != s; k++)
+                    if (sites[k].Graph == s.Graph && NpcSites.Crowded(new[] { sites[k] }, 0, a.X, a.Z)) { e.Add(at + $" is within {NpcSites.SpaceM:F0} m of another site"); return; }
+                var fault = NpcSites.Fault(ground, NpcSites.Rock(edits, caves[s.Graph], cm), a.X, a.Y, a.Z);
+                if (fault != null) { e.Add(at + " " + fault); return; }
+                if (field == null) continue;
+                float chunk = field.ChunkMeters;
+                int cx = (int)(a.X / chunk), cz = (int)(a.Z / chunk);
+                near.Clear();
+                cols.Clear();
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross) field.SolidInto(cx + dx, cz + dz, near);
+                foreach (var o in near) field.ColumnsOf(o, cols);
+                float top = Obstacles.Top(ColumnRegions.Whole(cols), a.X, a.Z, Walk.Radius, a.Y + NpcSites.FloorM, a.Y + NpcSites.HeadM);
+                if (top > a.Y + NpcSites.FloorM) { e.Add(at + $" stands inside an object reaching {top - a.Y:F1} m"); return; }
+            }
         }
 
         public const float LinkSocketM = 0.5f, TunnelPortalM = 1f;
