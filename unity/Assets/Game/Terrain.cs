@@ -27,6 +27,7 @@ namespace Stabby.Game
         public BlobArray<float3> Colors;
         public BlobArray<float> Offsets;
         public BlobArray<float> Lake;
+        public BlobArray<float> Beach;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -853,7 +854,7 @@ namespace Stabby.Game
                 float gx = math.clamp(p.Pos.x / cm, 0, top), gy = math.clamp(p.Pos.z / cm, 0, top);
                 int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
                 float off = TerrainLook.Bilinear(look.Offsets[a], look.Offsets[a + 1], look.Offsets[a + n], look.Offsets[a + n + 1], gx - ax, gy - ay);
-                var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), p.Pos.y, p.Normal.y);
+                var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
                 float cover = Cover(edits, columns, p.Pos, out float stone, out float boulderBase, out bool boulder), lift = Lift(cover) * (1 - Sand(edits, p.Pos));
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
                 bool stairs = false;
@@ -872,7 +873,7 @@ namespace Stabby.Game
                     float3 sn = new float4(p.StitchNormal).xyz;
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
                     int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
-                    var sc = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[b], look.Colors[b + 1], look.Colors[b + n], look.Colors[b + n + 1], sx - bx, sz - bz), p.Stitch.y, sn.y);
+                    var sc = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[b], look.Colors[b + 1], look.Colors[b + n], look.Colors[b + n + 1], sx - bx, sz - bz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
                     float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, out float sStone, out _, out _), sLift = Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, math.max(sc.w, math.max(sLift, sStone))));
                     p.StitchColor = new half4(new float4(sc.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, sCover) + sStone));
@@ -1624,6 +1625,8 @@ namespace Stabby.Game
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
+            var beach = p.Look.Allocate(ref root.Beach, p.Strata.Beach.Length);
+            for (int i = 0; i < beach.Length; i++) beach[i] = p.Strata.Beach[i];
             var lake = p.Look.Allocate(ref root.Lake, n * n);
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++) lake[y * n + x] = WaterQuery.LakeHeight(world, x, y);
@@ -2140,7 +2143,7 @@ namespace Stabby.Game
             BiomeBorder.Warp(x / cm, z / cm, out float wx, out float wz);
             float top = n - 1, gx = math.clamp(x / cm + wx, 0, top), gy = math.clamp(z / cm + wz, 0, top);
             int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
-            var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), h, 1);
+            var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), h, 1, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
             return new Vector3(col.x, col.y, col.z);
         }
 

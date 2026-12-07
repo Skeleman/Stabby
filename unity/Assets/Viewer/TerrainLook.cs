@@ -16,7 +16,7 @@ namespace Stabby.Viewer
         public float[] Hardness;
         public float PeriodM;
         public byte[] Coat, Forest, Tone;
-        public float[] WaterLevel;
+        public float[] WaterLevel, Beach;
         public int N;
         public float CellM;
         public Vector4 Surface, Detail, Wobble, RockA, RockB, RockC, Look, CoatRough;
@@ -67,10 +67,24 @@ namespace Stabby.Viewer
 
         public static float3 Unpack(uint u) => new float3((u >> 16) & 255, (u >> 8) & 255, u & 255) / 255f;
 
-        public static float4 Shade(float3 biome, float h, float ny)
+        public const float BeachNearM = 60, BeachFarM = 180;
+
+        public static float[] Beach(GeneratedWorld w)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var land = new bool[n * n];
+            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
+            var d = WorldSketch.CoastDistance(n, land);
+            var b = new float[d.Length];
+            for (int i = 0; i < b.Length; i++) b[i] = math.smoothstep(BeachFarM, BeachNearM, d[i] * cm);
+            return b;
+        }
+
+        public static float4 Shade(float3 biome, float h, float ny, float beach)
         {
             if (h <= 0) return new float4(ToLinear(math.lerp(Sand, Sand * 0.6f, math.saturate(-h / 30f))), 0);
-            float slope = math.sqrt(math.max(0, 1 - ny * ny)) / math.max(ny, 0.05f), shore = math.smoothstep(2.8f, 1.2f, h);
+            float slope = math.sqrt(math.max(0, 1 - ny * ny)) / math.max(ny, 0.05f), shore = math.smoothstep(2.8f, 1.2f, h) * beach;
             var c = math.lerp(biome, Sand, shore);
             return new float4(ToLinear(c), math.saturate((slope - 0.25f) / 0.35f) * (1 - shore));
         }
@@ -119,8 +133,10 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
             if (levelTexture != null) UnityEngine.Object.Destroy(levelTexture);
-            levelTexture = new Texture2D(s.N, s.N, TextureFormat.RFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            levelTexture.SetPixelData(s.WaterLevel, 0);
+            levelTexture = new Texture2D(s.N, s.N, TextureFormat.RGFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var lb = new float[2 * s.WaterLevel.Length];
+            for (int i = 0; i < s.WaterLevel.Length; i++) { lb[2 * i] = s.WaterLevel[i]; lb[2 * i + 1] = s.Beach[i]; }
+            levelTexture.SetPixelData(lb, 0);
             levelTexture.Apply(false, true);
             yield return "strata water level";
             Shader.SetGlobalTexture("_StabbyWaterLevel", levelTexture);
@@ -434,18 +450,19 @@ namespace Stabby.Viewer
                 coatB[k] = new Vector4(c.FeatureAmp, 1f / c.FeatureWavelengthM, c.Parallax, c.AlbedoVar);
                 coatR[k] = c.Roughness;
             }
-            float[] off = offsets, water = null;
+            float[] off = offsets, water = null, beach = null;
             byte[] coat = null, forest = null, tone = null;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => coat = d.CoatWeights(w, edits),
                 () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
-                () => water = WaterQuery.LevelGrid(w));
+                () => water = WaterQuery.LevelGrid(w),
+                () => beach = Beach(w));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),

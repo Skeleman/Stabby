@@ -73,7 +73,7 @@ namespace Stabby.Game.Editor
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
                 for (var w = Settle(180); w.MoveNext();) yield return null;
                 float depth = ground.HeightAt(mid.x + side.x * (seg.HalfWidth + 1.5f), mid.z + side.z * (seg.HalfWidth + 1.5f)) - ground.HeightAt(mid.x, mid.z);
-                lines.Add($"{name}: segment {seg.X0:F0},{seg.Z0:F0} to {seg.X1:F0},{seg.Z1:F0}, half width {seg.HalfWidth:F2} m, verge rise {depth:F2} m, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}");
+                lines.Add($"{name}: segment {seg.X0:F0},{seg.Z0:F0} to {seg.X1:F0},{seg.Z1:F0}, half width {seg.HalfWidth:F2} m, verge rise {depth:F2} m, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}, zone {map.Zones[BiomeBorder.ZoneAt(map, (int)(mid.z / map.Config.CellMeters) * map.Config.Size + (int)(mid.x / map.Config.CellMeters))]}");
                 if (!warm) { Shot(cam, null, "warmup"); warm = true; }
                 Shot(cam, dir, name);
             }
