@@ -48,7 +48,7 @@ bool Outside(float3 p, float r)
 float3 Pos(uint i) { return asfloat(_Verts.Load3(i * _Layout.x)); }
 float4 Unorm8(uint u) { return float4(u & 255u, (u >> 8) & 255u, (u >> 16) & 255u, u >> 24) / 255.0; }
 float4 Col(uint i) { float3 p = Pos(i); return float4(TmBiomeShade(TmBiomeRgb(p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), p.y), ((_Verts.Load(i * _Layout.x + _Layout.y) >> 16) & 255u) / 127.0); }
-float Sinter(float sw) { float road = 0; float k = sw < -1 ? TmRoadCode(sw, road) : 0; return sw < -1 ? (k >= 4 ? -3 : -1) - road : sw; }
+float Sinter(float sw) { float road = 0; float k = sw < -1 ? TmRoadCode(sw, road) : 0; return sw < -1 ? (k >= 4 ? -3 : k == 0 ? 0 : -1) - road : sw; }
 float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), Sinter(f16tof32(cv >> 16))); }
 
 [numthreads(64, 1, 1)]
@@ -89,7 +89,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float w = 1 - u - v;
         float3 p = a * w + b * u + c * v;
         float sinter = sa.w * w + sb.w * u + sc.w * v;
-        if (OrgHashU(uint3(cell.x, cell.y, cell.z ^ 0x5171u)) * (1.0 / 4294967296.0) < (sinter < 0 ? smoothstep(0.02, 0.5, -sinter) : 1.15 * sinter - 0.1)) continue;
+        if (OrgHashU(uint3(cell.x, cell.y, cell.z ^ 0x5171u)) * (1.0 / 4294967296.0) < (sinter < 0 ? smoothstep(0.1, 0.4, -sinter) : 1.15 * sinter - 0.1)) continue;
         float2 lv = SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, p.xz * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).rg;
         float hw = p.y - lv.x;
         if (hw < 0.3) continue;
