@@ -668,7 +668,7 @@ namespace Stabby.Game
         {
             stairs = false;
             cls = 0;
-            off = 0;
+            off = new float2(64f, 0);
             if (roads.Length == 0 || up < StairUp) return 0;
             float road = 0, stair = 0, near = float.MaxValue, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
             for (int q = 0; q < roads.Length; q++)
