@@ -221,6 +221,7 @@ namespace Stabby.World
             hx /= hl; hz /= hl;
             const float Diag = 0.70710678f;
             float[] ways = { hx, hz, Diag * (hx - hz), Diag * (hz + hx), Diag * (hx + hz), Diag * (hz - hx), -hz, hx, hz, -hx };
+            float wet = Math.Min(surface, Wet(rock, pts));
             float ring = PlungeHoleM + PlungeProbeM, lip = PlungeOffM - PlungeHoleM - PlungeLipM;
             for (int k = 0; k < ways.Length; k += 2)
             {
@@ -231,7 +232,7 @@ namespace Stabby.World
                     for (float y = n.Y + PlungeScanM; y >= n.Y - PlungeDeepM; y -= PlungeStepM)
                         if (rock.At(lx, y, lz)) { lf = y; break; }
                 if (float.IsNaN(lf)) continue;
-                float pool = Math.Min(lf, surface - DepthM) - RecessM - PlungeStepM - drop, low = pool - PlungeHoleM - PlungeProbeM;
+                float pool = Math.Min(lf, wet - DepthM) - RecessM - PlungeStepM - drop, low = pool - PlungeHoleM - PlungeProbeM;
                 var sh = Shaft(w, gi, cx, cz, pool);
                 if (!Features.Inside(sh, w.Config.CellMeters) || Crowded(edits, sh)) continue;
                 bool solid = true;
@@ -252,6 +253,24 @@ namespace Stabby.World
                 return true;
             }
             return false;
+        }
+
+        static float Wet(Rocks rock, List<float> pts)
+        {
+            var floor = new Floor { Ground = rock.Ground, Grid = rock.Grid };
+            float wet = float.MaxValue;
+            for (int o = 0, rows = pts.Count / Raw; o < rows * Raw; o += Raw)
+            {
+                int a = Math.Max(o - Raw, 0), b = Math.Min(o + Raw, (rows - 1) * Raw);
+                float tx = pts[b] - pts[a], tz = pts[b + 2] - pts[a + 2], tl = (float)Math.Sqrt(tx * tx + tz * tz);
+                float px = tl > 0f ? -tz / tl : 0f, pz = tl > 0f ? tx / tl : 0f, raised = pts[o + 1], reach = Spread * (1f + WidthSwing) * pts[o + 3] + BankOutM;
+                for (int j = -2; j <= 2; j++)
+                {
+                    float f = floor.At(pts[o] + 0.5f * j * reach * px, pts[o + 2] + 0.5f * j * reach * pz, raised, HugM);
+                    if (f > raised - HugM && f < raised + 1f) wet = Math.Min(wet, f + DepthM);
+                }
+            }
+            return wet;
         }
 
         struct Rocks
