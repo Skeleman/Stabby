@@ -304,7 +304,7 @@ One visual identity (Zach): every shader follows the same look budget, with shar
 - Towns and NPCs (Zach 11-24: later, but systems must leave room). Towns are the top blueprint tier
   (kit -> building -> site -> town, rule 11), after site streaming and collision are measured.
   Hooks to keep now: sites and discoveries keep town spacing; roads (R1) route between towns;
-  mines and tunnel settlement chambers reserve sockets for NPC sites (b/npc-sockets assigned 12-07); interactive objects keep
+  mines and tunnel settlement chambers reserve sockets for NPC sites (done 12-07, 5d45f6ac: NpcSites Work/Rest/Watch per mine and tunnel chamber, baked in GroundBake format 18; caves sweep budget over, 256 median 5.5 s vs 1.8 s); interactive objects keep
   stable ids so households can own them; NPCs join the one creature brain and population path
   (rule 13) as data, with think and path thresholds in the detail categories. ECS audit 11-24: no per-NPC
   MonoBehaviours or managed AI; one shared agent framework, data-driven types, Burst decisions, shared spatial
