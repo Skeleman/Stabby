@@ -289,7 +289,8 @@ namespace Stabby.Viewer
                 var bo = biome;
                 var to = tint;
                 var rgba = new uint[PaletteMax];
-                for (int k = 0; k < PaletteMax; k++) rgba[k] = (uint)math.round(math.saturate(palette[k].x) * 255) | (uint)math.round(math.saturate(palette[k].y) * 255) << 8 | (uint)math.round(math.saturate(palette[k].z) * 255) << 16 | 255u << 24;
+                var exposure = StrataField.Exposure(w);
+                for (int k = 0; k < PaletteMax; k++) rgba[k] = (uint)math.round(math.saturate(palette[k].x) * 255) | (uint)math.round(math.saturate(palette[k].y) * 255) << 8 | (uint)math.round(math.saturate(palette[k].z) * 255) << 16;
                 Parallel.For(0, n, y =>
                 {
                     var bs = bo.AsSpan();
@@ -297,7 +298,7 @@ namespace Stabby.Viewer
                     for (int q = y * n, end = q + n; q < end; q++)
                     {
                         int slot = PaletteSlot(w, q);
-                        ts[q] = rgba[slot];
+                        ts[q] = rgba[slot] | (uint)math.round(math.saturate(exposure[q]) * 255) << 24;
                         bs[2 * q] = (ushort)math.f32tof16(slot);
                         bs[2 * q + 1] = (ushort)math.f32tof16(offsets[q]);
                     }

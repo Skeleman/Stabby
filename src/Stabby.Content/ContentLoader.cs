@@ -310,6 +310,10 @@ namespace Stabby.Content
                 OffsetAmplitudeM = root.Float("offsetAmplitudeM", 0),
                 OffsetWavelengthM = root.Float("offsetWavelengthM", 0),
                 TiltPerKm = root.Float("tiltPerKm", 0),
+                FoldAmplitudeM = root.Float("foldAmplitudeM", 0),
+                FoldWavelengthM = root.Float("foldWavelengthM", 0),
+                FoldWarpM = root.Float("foldWarpM", 0),
+                FoldRegionM = root.Float("foldRegionM", 0),
             };
             var surface = root.Object("surface");
             lib.Surface = surface == null ? null : Surface(surface);

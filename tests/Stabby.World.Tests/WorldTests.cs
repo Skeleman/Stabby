@@ -382,6 +382,14 @@ public class WorldTests
         var a = lib.Offsets(w);
         Assert.Equal(a, lib.Offsets(w));
         Assert.Contains(a, v => Math.Abs(v) > 1f);
+        var flat = new MaterialLibrary { Strata = lib.Strata, OffsetAmplitudeM = lib.OffsetAmplitudeM, OffsetWavelengthM = lib.OffsetWavelengthM, TiltPerKm = lib.TiltPerKm, FoldWavelengthM = lib.FoldWavelengthM, FoldRegionM = lib.FoldRegionM };
+        var b = flat.Offsets(w);
+        Assert.True(Enumerable.Range(0, a.Length).Max(i => Math.Abs(a[i] - b[i])) > lib.FoldAmplitudeM * 0.5f);
+        var ex = StrataField.Exposure(w);
+        Assert.All(ex, e => Assert.InRange(e, 0f, 1f));
+        int river = Enumerable.Range(0, ex.Length).First(i => !w.Sea[i] && w.Water.DischargeM3s[i] > 1f);
+        Assert.True(ex[river] > 0.9f);
+        Assert.InRange(ex.Count(e => e > 0.5f), 1, ex.Length / 2);
         var coat = lib.Surface.CoatWeights(w);
         Assert.Equal(w.Height.Length * 4, coat.Length);
         for (int i = 0; i < w.Height.Length; i++)

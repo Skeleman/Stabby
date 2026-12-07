@@ -407,6 +407,10 @@ namespace Stabby.World
         public float OffsetAmplitudeM;
         public float OffsetWavelengthM;
         public float TiltPerKm;
+        public float FoldAmplitudeM;
+        public float FoldWavelengthM;
+        public float FoldWarpM;
+        public float FoldRegionM;
 
         public void FillCoats()
         {
@@ -452,11 +456,26 @@ namespace Stabby.World
             float norm = (float)Math.Sqrt(tx * tx + ty * ty) + 1e-6f;
             tx *= TiltPerKm * cm / 1000f / norm;
             ty *= TiltPerKm * cm / 1000f / norm;
+            var f = Rng.Stream(c.Seed, "strata-fold");
+            uint fseed = f.NextU32();
+            float ax = f.Range(-1f, 1f), ay = f.Range(-1f, 1f);
+            float an = (float)Math.Sqrt(ax * ax + ay * ay) + 1e-6f;
+            float fk = cm / Math.Max(1f, FoldWavelengthM), rk = cm / Math.Max(1f, FoldRegionM);
+            float wk = FoldWarpM / Math.Max(1f, FoldWavelengthM), wc = FoldWarpM / cm;
+            ax /= an; ay /= an;
             var off = new float[n * n];
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
-                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y;
+                {
+                    float wx = Noise.Fbm(fseed, x * rk, y * rk, 3), wy = Noise.Fbm(fseed + 7u, x * rk, y * rk, 3);
+                    float u = (ax * x + ay * y) * fk + wk * wx;
+                    float t = u - (float)Math.Floor(u), tri = 4f * Math.Abs(t - 0.5f) - 1f;
+                    float m = Grid.Smoothstep(-0.25f, 0.35f, Noise.Fbm(fseed + 13u, x * rk, y * rk, 2));
+                    float fold = FoldAmplitudeM * (0.2f + 0.8f * m) * tri * (1.5f - 0.5f * tri * tri);
+                    float bx = (x + wc * wx) * scale, by = (y + wc * wy) * scale;
+                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, bx, by, 3) + tx * x + ty * y + fold;
+                }
             });
             return off;
         }
@@ -522,6 +541,10 @@ namespace Stabby.World
             if (!(lib.OffsetAmplitudeM >= 0)) errors.Add("offsetAmplitudeM must be >= 0");
             if (!(lib.OffsetWavelengthM > 0)) errors.Add("offsetWavelengthM must be > 0");
             if (!(lib.TiltPerKm >= 0)) errors.Add("tiltPerKm must be >= 0");
+            if (!(lib.FoldAmplitudeM >= 0)) errors.Add("foldAmplitudeM must be >= 0");
+            if (!(lib.FoldWavelengthM > 0)) errors.Add("foldWavelengthM must be > 0");
+            if (!(lib.FoldWarpM >= 0)) errors.Add("foldWarpM must be >= 0");
+            if (!(lib.FoldRegionM > 0)) errors.Add("foldRegionM must be > 0");
             var d = lib.Surface;
             if (d == null) errors.Add("surface: required");
             else
@@ -649,6 +672,51 @@ namespace Stabby.World
         const float BandStepM = 0.5f, BandBlendM = 4f;
         readonly float[] off, band;
         readonly float period, norm;
+
+        public static float[] Exposure(GeneratedWorld w, int reach = 2, float cutM = 14f)
+        {
+            int n = w.Config.Size;
+            var h = w.Height;
+            var q = w.Water?.DischargeM3s;
+            float lo = (float)FMath.Log(0.004), hi = (float)FMath.Log(0.4);
+            var raw = new float[n * n];
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float sum = 0; int cnt = 0;
+                    for (int dy = -reach; dy <= reach; dy++)
+                    {
+                        int yy = y + dy; if (yy < 0 || yy >= n) continue;
+                        for (int dx = -reach; dx <= reach; dx++)
+                        {
+                            int xx = x + dx; if (xx < 0 || xx >= n) continue;
+                            sum += h[yy * n + xx]; cnt++;
+                        }
+                    }
+                    int i = y * n + x;
+                    float cut = Grid.Smoothstep(cutM * 0.15f, cutM, sum / cnt - h[i]);
+                    float flow = q == null ? 0 : Grid.Smoothstep(lo, hi, (float)FMath.Log(q[i] + 1e-6));
+                    raw[i] = Math.Max(cut, flow);
+                }
+            });
+            var e = new float[n * n];
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float m = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx >= 0 && yy >= 0 && xx < n && yy < n) m = Math.Max(m, raw[yy * n + xx] * (dx == 0 && dy == 0 ? 1f : 0.7f));
+                        }
+                    e[y * n + x] = m;
+                }
+            });
+            return e;
+        }
 
         public StrataField(WorldConfig c, MaterialLibrary lib)
         {

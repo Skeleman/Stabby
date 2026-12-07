@@ -1637,7 +1637,8 @@ namespace Stabby.Game
         }
 
         static bool SameOffsets(MaterialLibrary a, MaterialLibrary b) =>
-            a != null && a.Strata.Count > 0 && a.OffsetAmplitudeM == b.OffsetAmplitudeM && a.OffsetWavelengthM == b.OffsetWavelengthM && a.TiltPerKm == b.TiltPerKm;
+            a != null && a.Strata.Count > 0 && a.OffsetAmplitudeM == b.OffsetAmplitudeM && a.OffsetWavelengthM == b.OffsetWavelengthM && a.TiltPerKm == b.TiltPerKm
+            && a.FoldAmplitudeM == b.FoldAmplitudeM && a.FoldWavelengthM == b.FoldWavelengthM && a.FoldWarpM == b.FoldWarpM && a.FoldRegionM == b.FoldRegionM;
 
         static void Pyramid(GeneratedWorld world, TerrainDetail detail, FeatureEdit[] edits, Prepared p)
         {

@@ -15,6 +15,10 @@ public static class ContentLoader
         public float OffsetAmplitudeM { get; set; }
         public float OffsetWavelengthM { get; set; }
         public float TiltPerKm { get; set; }
+        public float FoldAmplitudeM { get; set; }
+        public float FoldWavelengthM { get; set; }
+        public float FoldWarpM { get; set; }
+        public float FoldRegionM { get; set; }
         public SurfaceEntry? Surface { get; set; }
         public List<LiquidEntry> Liquids { get; set; } = new();
         public SinterEntry? Sinter { get; set; }
@@ -302,6 +306,7 @@ public static class ContentLoader
         var lib = new MaterialLibrary
         {
             OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm,
+            FoldAmplitudeM = file.FoldAmplitudeM, FoldWavelengthM = file.FoldWavelengthM, FoldWarpM = file.FoldWarpM, FoldRegionM = file.FoldRegionM,
             Surface = file.Surface == null ? null! : Surface(file.Surface),
             Liquids = file.Liquids.Select(l => Liquid(l, path)).ToList(),
             Sinter = file.Sinter == null ? null! : new SinterDef
