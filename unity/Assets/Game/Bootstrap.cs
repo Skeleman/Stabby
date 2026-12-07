@@ -16,9 +16,23 @@ namespace Stabby.Game
                 return true;
             }
             UnityEngine.Application.runInBackground = true;
-            DefaultListenAddress = NetworkEndpoint.LoopbackIpv4;
-            AutoConnectPort = GameSettings.ActivePort;
             NetworkStreamReceiveSystem.DriverConstructor = new WideWindowDriver();
+            if (GameSettings.Joining)
+            {
+                if (!GameSettings.JoinEndpoint(out var host))
+                {
+                    UnityEngine.Debug.LogError($"{GameSettings.JoinVariable}={GameSettings.Join} is not an IPv4 address with an optional :port");
+                    return true;
+                }
+                AutoConnectPort = 0;
+                var client = CreateClientWorld(GameSettings.ViewClient);
+                var request = client.EntityManager.CreateEntity(typeof(NetworkStreamRequestConnect));
+                client.EntityManager.SetComponentData(request, new NetworkStreamRequestConnect { Endpoint = host });
+                UnityEngine.Debug.Log($"Stabby: joining {host.Address}");
+                return true;
+            }
+            DefaultListenAddress = NetworkEndpoint.AnyIpv4;
+            AutoConnectPort = GameSettings.ActivePort;
             CreateServerWorld("Server");
             foreach (var name in GameSettings.Clients) CreateClientWorld(name);
             return true;
@@ -73,7 +87,25 @@ namespace Stabby.Game
         {
             if (graphicsLevel != null) GraphicsQuality = graphicsLevel.ScaleAt(lines);
         }
-        public static readonly string[] Clients = { "Client1", "Client2" };
+        public const string JoinVariable = "STABBY_JOIN";
+        public static string Join => System.Environment.GetEnvironmentVariable(JoinVariable);
+        public static bool Joining => !string.IsNullOrWhiteSpace(Join);
+
+        public static bool JoinEndpoint(out NetworkEndpoint host)
+        {
+            string text = Join.Trim();
+            ushort port = ActivePort;
+            int colon = text.LastIndexOf(':');
+            if (colon >= 0)
+            {
+                if (!ushort.TryParse(text.Substring(colon + 1), out port) || port == 0) { host = default; return false; }
+                text = text.Substring(0, colon);
+            }
+            return NetworkEndpoint.TryParse(text, port, out host, NetworkFamily.Ipv4);
+        }
+
+        static readonly string[] HostClients = { "Client1", "Client2" }, JoinClients = { ViewClient };
+        public static string[] Clients => Joining ? JoinClients : HostClients;
         public const string FullStreamClient = "Client2";
         public const string ViewClient = "Client1";
     }
