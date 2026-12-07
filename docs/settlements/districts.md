@@ -2,7 +2,7 @@
 
 A district is a group of blocks with one job. Districts are what make a large settlement legible: from a hill you should be able to point at the harbour, the market and the keep.
 
-The first slice (market, residential and farm labels, civic roles by land) is described under Implemented below; everything else here is design.
+The first slices (market, residential, farm, craft and harbour labels, civic roles by land) are described under Implemented below; everything else here is design.
 
 ## Roles
 
@@ -77,10 +77,32 @@ Roadmap row 34, slice 1. Code: `Towns.cs` (`TownDistricts`, `DistrictAt`, `SiteR
 
 - Within the market reach of the centre: market. The reach is `PlazaM + LaneWidthM/2 + SetbackM + YardM`. All lanes start at the centre, so the centre is the main crossroads.
 - Outside `TownRadius`: farm, when the town has a farm district.
+- Inside the harbour quarter (below): harbour; else inside the craft quarter: craft.
 - Anywhere else: residential.
-- If the preferred district does not fit the member's site place (`TownDistrict.Fits`), the first district that does fit is used. So a house on a lane is always residential, and a well, inn or stall is always market.
+- If the preferred district does not fit the member's site place (`TownDistrict.Fits`), the first district that does fit is used. So a house on a lane is always residential, craft or harbour, and a well, inn or stall is always market.
 - Fences belong to the farm district. Walls belong to no district (-1).
 - A plot takes the district of the house it pads.
+
+### Craft quarter
+
+Roadmap row 35, slice 2. Code: `Quarters` and `InCraftQuarter` in `Towns.cs`, `TownPlan.CraftFrom`/`CraftArc`, data: the `craft` district with `arc` (sectors of 16) in town (4) and city (5).
+
+- `Quarters` runs after `StyleTown`, before `SiteRoles`. After the harbour (below) it picks one contiguous wedge of `arc` sectors of the town plan. No RNG.
+- Each sector is scored at the middle of the residential ring: +1 within `WaterM` of a river or lake, minus its height across the town's relief. The wedge with the best sum wins, so it is the low, wet side (low ground near water stands in for downstream).
+- The wedge must hold at least one town-building slot in the residential ring, and must not hold the landmark's sector.
+- Members and plots in the wedge, between market reach and `TownRadius`, are labelled craft.
+- When a town has a quarter, `SiteRoles` seats the smithy, then the workshop, first, with a strong bonus for slots in the quarter.
+- `CheckTowns` fails a town whose smithy stands outside its quarter, whose quarter covers the landmark, or that labels a member craft outside the wedge.
+
+### Harbour quarter
+
+Roadmap row 35, slice 3. Code: `Quarters`, `Wedge`, `InHarbourQuarter` and `HarbourGap` in `Towns.cs`, `TownPlan.HarbourFrom`/`HarbourArc`, data: the `harbour` district with `arc` in hamlet and village (2), town (3) and city (4).
+
+- `Quarters` picks the harbour wedge first, then the craft wedge from the sectors left, so the two never share a sector.
+- Each sector is measured at the outer edge of the residential ring: `HarbourGap` is the distance to the nearest sea or lake cell, from hydrology. Only sectors within `HarbourShoreM` of the shore may join; the wedge nearest the water wins. It must hold at least one house or town-building slot.
+- A town with no shore in reach gets no harbour. Across seeds 1-8 and 14 at size 256, 19 of 41 towns have one.
+- Members and plots in the wedge, between market reach and `TownRadius`, are labelled harbour. It uses the slots and kinds already there; the quay stays a coast work.
+- `CheckTowns` fails a town whose harbour and craft wedges overlap, a town with no harbour district that has a wedge, a harbour plot outside the wedge or farther than `HarbourShoreM` past the ring from the shore, and a member labelled harbour outside the wedge.
 
 ### Civic buildings by land
 
@@ -100,8 +122,23 @@ Roadmap row 38. Code: `SiteLandmark` in `Towns.cs`, the builder in `TownLandmark
 - Kind follows tier, style follows the town: a hamlet raises a belfry tower over a well-house, a village a hall with a bell tower, a town a hall with a crenellated tower, a city a keep with a corner turret and spire. Walls take the style's wall material; towers are stone, or adobe in the adobe style.
 - Its top part is one merged far block, so it reads at distance as a single element. It stands up to 24 m.
 - `WorldChecks.CheckTowns` fails a town with no landmark, with more than one, or with a kind that does not match its tier.
+- A candidate framed by a lane gets 1 m of score, a tiebreak that never outweighs high ground (`TownPlan.Frames`): it lies ahead of a lane piece at least 12 m long, within its footprint plus a 1-in-10 widening cone, so a walker on that lane looks straight at it. This applies in either walking direction.
+
+### Layout principles
+
+Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and where each rule lives.
+
+| Principle | Rule the code follows | Code | State |
+|---|---|---|---|
+| Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. All lanes share one width | `TownLanes`, `SideLanes`, `Wind` | Partial: no width tiers, no alleys |
+| Nodes | The centre is the main crossroads, with the plaza ring and market square ring around it. Towns with a market square also pave a smaller square (`TownNodeM` of it) where three or more lanes meet away from the plaza; sites and lamps keep off every square, and about two in three hold a well or stall from the market kit | `LayTown`, `Junctions`, `NodeFeatures`, `TownPlan.SquareGap` | Done for towns and cities; hamlets and villages have none |
+| Edges | The outline hugs the members; walls follow open sides; water and steep ground stop the town | `Outline`, `Hug`, `OutlineWall` | Edges do not split districts yet |
+| Districts | Market, residential, farm, craft, harbour and civic by position; one style per town | `DistrictAt`, `StyleTown` | Partial: style does not vary by district |
+| Landmarks | One per town on high, visible ground, preferring a spot that ends a lane view | `SiteLandmark`, `TownPlan.Frames` | Done for this slice |
+| Trades | Smithy and workshop on outskirts, low ground and water; market and townhouse at the crossroads; granary at the fringe | `SiteRoles` | Done |
+| Compact | Lanes are clipped to the houses' reach and the outline hugs the members, so there is no empty filler | `Snug`, `Hug` | Done |
+
 
 ### Not yet
 
-- Harbour: no district role or building kind in the data yet. When one is added, its rule is the coast or river edge, from `TownWater` and `w.Sea`.
-- Districts do not move slots or choose lanes yet. They only label places and pick kinds within the slots that `LayTown` already made.
+- Districts do not move slots or choose lanes yet. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.

@@ -158,7 +158,7 @@ namespace Stabby.World
         readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream;
+        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, vergeStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -196,7 +196,7 @@ namespace Stabby.World
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib)
         {
             this.w = w; this.detail = detail; this.lib = lib;
-            solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad);
+            solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve);
             works = Array.FindAll(plots, e => (e.PadCuts | e.PadFills) != 0);
             this.edits = Array.FindAll(solid, e => !e.Link);
@@ -219,6 +219,7 @@ namespace Stabby.World
             caveStream = Rng.Stream(w.Config.Seed, "objects-cave").NextU64();
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
+            vergeStream = Rng.Stream(w.Config.Seed, "objects-verge").NextU64();
             caveCarves = CaveCarves(solid);
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
             strata = new StrataField(w.Config, w.Materials);
@@ -631,6 +632,11 @@ namespace Stabby.World
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
                 return;
             }
+            if (d == TollDef() || d == BarrierDef())
+            {
+                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTolls(d, chunk, list, ref ordinal);
+                return;
+            }
             if (d == PadWorkDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitPadWorks(d, chunk, list, ref ordinal);
@@ -688,6 +694,7 @@ namespace Stabby.World
                     if (pl.ChainMax > 1 && boulders == null) Chain(d, o, chunk, chunkKey, x0, z0, sx, sz, ref ordinal, ref heads, list, builtOnly || sitesOnly || stageDef >= 0, builtOnly);
                 }
             }
+            if (pl.Verge > 0 && boulders == null && stageDef < 0 && !builtOnly && !sitesOnly && !nearRoads) EmitVerge(d, chunk, x0, z0, sx, sz, near, list, ref ordinal);
         }
 
         void Chain(int d, ObjectInstance o, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, ref int ordinal, ref int heads, List<ObjectInstance> list, bool built, bool shared)
@@ -905,6 +912,7 @@ namespace Stabby.World
             int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
             float r = footprint[d] * size;
             if (!town && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
+            if (!town && NearToll(x, z, r)) return false;
             if (RoadBarred(d, town) && OnRoad(x, z, r)) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
@@ -932,10 +940,16 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
-            if (seats[d] == null) return true;
-            SeatRange(detail, cm, seats[d], o, out float lo, out float hi);
+            return SeatOn(ref o);
+        }
+
+        bool SeatOn(ref ObjectInstance o)
+        {
+            var seat = seats[o.Def];
+            if (seat == null) return true;
+            SeatRange(detail, cm, seat, o, out float lo, out float hi);
             if (hi - lo > Structures.SeatM) return false;
-            o.Y = lo - pl.Sink * size;
+            o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
             return true;
         }
 

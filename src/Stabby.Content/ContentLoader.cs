@@ -14,6 +14,7 @@ namespace Stabby.Content
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
+        public const int PeopleSchemaVersion = 1;
 
         public static string FindContentRoot(string start)
         {
@@ -38,7 +39,56 @@ namespace Stabby.Content
         public static ObjectLibrary LoadObjects(string contentRoot, IReadOnlyList<string> biomeIds = null)
         {
             var path = Path.Combine(contentRoot, "objects.json");
-            return ParseObjects(File.ReadAllText(path), biomeIds, path, LoadMaterials(contentRoot));
+            var lib = ParseObjects(File.ReadAllText(path), biomeIds, path, LoadMaterials(contentRoot));
+            lib.Peoples = LoadPeoples(contentRoot, biomeIds, lib.Styles);
+            return lib;
+        }
+
+        public static List<PeopleDef> LoadPeoples(string contentRoot, IReadOnlyList<string> biomeIds, IReadOnlyList<ArchStyle> styles)
+        {
+            var path = Path.Combine(contentRoot, "peoples.json");
+            return ParsePeoples(File.ReadAllText(path), biomeIds, styles, path);
+        }
+
+        public static List<PeopleDef> ParsePeoples(string json, IReadOnlyList<string> biomeIds, IReadOnlyList<ArchStyle> styles, string source)
+        {
+            var root = Root(json, source, PeopleSchemaVersion);
+            var list = new List<PeopleDef>();
+            foreach (var k in root.Objects("peoples", true))
+            {
+                var d = new PeopleDef { Id = k.String("id", ""), Name = k.String("name", ""), About = k.String("about", ""), Habitat = k.String("habitat", PeopleDef.Surface), Family = k.String("family", "") };
+                foreach (var b in k.Objects("biomes", true))
+                {
+                    string id = b.String("id", "");
+                    if (d.Biomes.ContainsKey(id)) throw new InvalidDataException(source + ": " + d.Id + " lists biome " + id + " twice");
+                    d.Biomes[id] = b.Float("weight", 0);
+                    b.End();
+                }
+                d.Families = k.Strings("families", new List<string>());
+                var hh = k.Object("household");
+                if (hh != null)
+                {
+                    var size = hh.Floats("size", null);
+                    if (size != null && size.Length != 2) throw new InvalidDataException(source + ": " + d.Id + " household size needs 2 numbers");
+                    if (size != null) { d.HouseholdMin = (int)size[0]; d.HouseholdMax = (int)size[1]; }
+                    d.Partnered = hh.Float("partnered", d.Partnered);
+                    d.Elders = hh.Float("elders", d.Elders);
+                    hh.End();
+                }
+                var nm = k.Object("names");
+                if (nm != null)
+                {
+                    d.GivenNames = nm.Strings("given", new List<string>());
+                    d.FamilyNames = nm.Strings("family", new List<string>());
+                    d.KeepOwnName = nm.Float("keepOwn", 0);
+                    nm.End();
+                }
+                k.End();
+                list.Add(d);
+            }
+            root.End();
+            Check(PeopleDef.Validate(list, biomeIds, styles), source);
+            return list;
         }
 
         public static CreatureLibrary LoadCreatures(string contentRoot, IReadOnlyList<string> biomeIds = null)
@@ -326,7 +376,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), Translucency = m.Float("translucency", 0), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false) });
+                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -414,6 +464,20 @@ namespace Stabby.Content
                 c.End();
             }
             coats?.End();
+            var stucco = e.Object("stucco");
+            for (int k = 0; k < SurfaceDetail.StuccoKinds.Length; k++)
+            {
+                var c = stucco?.Object(SurfaceDetail.StuccoKinds[k]);
+                if (c == null) { d.Stucco[k] = null; continue; }
+                d.Stucco[k] = new StuccoDef
+                {
+                    Id = SurfaceDetail.StuccoKinds[k],
+                    StainAmp = c.Float("stainAmp", 0), GrainAmp = c.Float("grainAmp", 0),
+                    TrowelAmp = c.Float("trowelAmp", 0), StrawAmp = c.Float("strawAmp", 0),
+                };
+                c.End();
+            }
+            stucco?.End();
             foreach (var t in e.Objects("tones"))
             {
                 string b = t.String("biome", "");
@@ -508,7 +572,7 @@ namespace Stabby.Content
                     var district = new TownDistrict
                     {
                         Role = Array.IndexOf(TownDistrict.RoleNames, d.String("role", "")), PlazaM = d.Float("plazaM", 0), SquareM = d.Float("squareM", 0),
-                        Fence = d.String("fence", ""), FieldM = d.Float("fieldM", 0), FieldGapM = d.Float("gapM", 0),
+                        Fence = d.String("fence", ""), FieldM = d.Float("fieldM", 0), FieldGapM = d.Float("gapM", 0), Arc = (int)d.Float("arc", 0),
                     };
                     var fields = d.Floats("fields", null);
                     if (fields != null && fields.Length == 2) { district.FieldsMin = (int)fields[0]; district.FieldsMax = (int)fields[1]; }
@@ -530,11 +594,37 @@ namespace Stabby.Content
             var roads = root.Object("roads");
             if (roads != null)
             {
+                var rd = lib.Roads = new RoadDef();
                 var bridge = roads.Object("bridge");
                 if (bridge != null)
                 {
-                    lib.Roads = new RoadDef { BridgeObject = bridge.String("object", ""), SpanM = bridge.Float("spanM", 0), RiverM = bridge.Float("riverWidthM", 0), ClearM = bridge.Float("clearM", 0) };
+                    rd.BridgeObject = bridge.String("object", "");
+                    rd.SpanM = bridge.Float("spanM", 0);
+                    rd.RiverM = bridge.Float("riverWidthM", 0);
+                    rd.ClearM = bridge.Float("clearM", 0);
                     bridge.End();
+                }
+                foreach (var sj in roads.Objects("surfaces"))
+                {
+                    var sd = new RoadSurfaceDef
+                    {
+                        Id = sj.String("id", ""), Pattern = sj.String("pattern", "dirt"),
+                        Strength = sj.Float("strength", 0), Ruts = sj.Float("ruts", 0), RutSpacingM = sj.Float("rutSpacingM", 0),
+                        Centre = sj.Float("centre", 0), Fray = sj.Float("fray", 0), Wear = sj.Float("wear", 0),
+                        Ground = sj.String("ground", ""), Rut = sj.String("rut", ""), Stone = sj.String("stone", ""),
+                    };
+                    string at = "roads.surfaces." + sd.Id;
+                    sd.GroundColor = Material(sj, "ground", at, materials, errors);
+                    sd.RutColor = Material(sj, "rut", at, materials, errors);
+                    sd.StoneColor = Material(sj, "stone", at, materials, errors);
+                    rd.Surfaces.Add(sd);
+                    sj.End();
+                }
+                var classes = roads.Object("classes");
+                if (classes != null)
+                {
+                    for (int c = 0; c < RoadDef.ClassNames.Length; c++) rd.Classes[c] = classes.String(RoadDef.ClassNames[c], "");
+                    classes.End();
                 }
                 roads.End();
             }
@@ -883,7 +973,7 @@ namespace Stabby.Content
                     FootRiseM = pl.Float("footRiseM", 0), FootReachM = pl.Float("footReachM", 12f), StampFoot = pl.Float("stampFoot", -1f), FanM = pl.Float("fanM", 0), EditMinSizeM = pl.Float("editMinSizeM", 0),
                     ChainMin = pl.Int("chainMin", 1), ChainMax = pl.Int("chainMax", 1),
                     ChainCorner = pl.Float("chainCorner", 0), ChainGate = pl.Float("chainGate", 0), ChainHead = pl.String("chainHead", null),
-                    Bank = pl.String("bank", null), Oasis = pl.String("oasis", null), PerCenote = pl.Int("perCenote", 0), PerHundredM = pl.Float("perHundredM", 0),
+                    Bank = pl.String("bank", null), Oasis = pl.String("oasis", null), PerCenote = pl.Int("perCenote", 0), PerHundredM = pl.Float("perHundredM", 0), Verge = pl.Float("verge", 0),
                     Discovery = Landmarks.IdOf(pl.String("discovery", "")), Cave = Array.IndexOf(ObjectField.CaveNames, pl.String("cave", "")), CaveIce = pl.Bool("caveIce", false), Liquid = pl.String("liquid", null), SpacingM = pl.Float("spacingM", 0), Chance = pl.Float("chance", 1f),
                 };
                 foreach (var b in pl.Objects("biomeDensity"))

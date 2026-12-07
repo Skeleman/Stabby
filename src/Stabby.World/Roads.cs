@@ -47,9 +47,41 @@ namespace Stabby.World
 
         public static bool IsTunnel(CaveGraph g) => g.Class == TunnelClass;
 
+        public static bool IsSquare(RoadSegment s) => s.Kind == RoadSegment.Lane && s.X0 == s.X1 && s.Z0 == s.Z1;
         public static bool IsTrail(RoadSegment s) => s.Kind == RoadSegment.Stairs || ((s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford) && s.HalfWidth < RoadHalfM);
 
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;
+
+        public FeatureEdit[] TrailEdits()
+        {
+            var list = new List<FeatureEdit>();
+            var segs = Roads();
+            for (int i = 0; i < segs.Length; i++)
+            {
+                var r = segs[i];
+                if (r.Kind != RoadSegment.Dirt || r.Steps != 0 || !IsTrail(r)) continue;
+                float ex = r.X1 - r.X0, ez = r.Z1 - r.Z0, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                if (len < 1e-3f) continue;
+                int n = Math.Max(1, (int)Math.Ceiling(len / FeatureEdit.TrailPieceM));
+                float w = r.HalfWidth + RoadClearM, nx = -ez / len * w, nz = ex / len * w;
+                for (int k = 0; k < n; k++)
+                {
+                    float t0 = (float)k / n, t1 = (float)(k + 1) / n;
+                    float ax = r.X0 + ex * t0, az = r.Z0 + ez * t0, bx = r.X0 + ex * t1, bz = r.Z0 + ez * t1;
+                    float low = float.MaxValue, high = float.MinValue;
+                    for (int a = 0; a <= 4; a++)
+                        for (int b = -1; b <= 1; b++)
+                        {
+                            float u = a / 4f, x = ax + (bx - ax) * u + b * nx, z = az + (bz - az) * u + b * nz, h = GroundAt(detail, cm, x, z);
+                            low = Math.Min(low, h);
+                            high = Math.Max(high, h);
+                        }
+                    ulong h64 = (stream ^ ((ulong)i * 0x9E3779B97F4A7C15UL) ^ ((ulong)k * 0xC2B2AE3D27D4EB4FUL)) * 0x94D049BB133111EBUL;
+                    list.Add(FeatureEdit.TrailPiece(ax, az, bx, bz, r.HalfWidth, RoadClearM, low, high, (h64 >> 40) / 16777216f));
+                }
+            }
+            return list.ToArray();
+        }
 
         public FeatureEdit[] TunnelEdits(out CaveGraph[] graphs)
         {
@@ -219,7 +251,8 @@ namespace Stabby.World
                 {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
                         LaneRuns(p.Lanes[k], p.Lanes[k + 1], p.Lanes[k + 2], p.Lanes[k + 3], Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), list);
-                    if (p.SquareM > 0) Pave(p, list);
+                    if (p.SquareM > 0) Pave(p.X, p.Z, p.SquareM, list);
+                    for (int k = 0; k + 2 < p.Nodes.Length; k += 3) Pave(p.Nodes[k], p.Nodes[k + 1], p.Nodes[k + 2], list);
                 }
                 var linked = new HashSet<int>();
                 var order = new List<int>();
@@ -901,17 +934,7 @@ namespace Stabby.World
             list.Add(new RoadSegment { X0 = ox, Z0 = oz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane });
         }
 
-        static void Pave(TownPlan p, List<RoadSegment> list)
-        {
-            float s = p.SquareM, vx = -p.Uz, vz = p.Ux;
-            for (float o = -s + TownPaveStepM; o <= s - TownPaveStepM + 0.01f; o += TownPaveStepM)
-            {
-                float h = (float)Math.Sqrt(Math.Max(0, s * s - o * o)) - RoadHalfM;
-                if (h <= 0) continue;
-                float cx = p.X + vx * o, cz = p.Z + vz * o;
-                list.Add(new RoadSegment { X0 = cx - p.Ux * h, Z0 = cz - p.Uz * h, X1 = cx + p.Ux * h, Z1 = cz + p.Uz * h, HalfWidth = RoadHalfM, Kind = RoadSegment.Lane });
-            }
-        }
+        static void Pave(float x, float z, float s, List<RoadSegment> list) => list.Add(new RoadSegment { X0 = x, Z0 = z, X1 = x, Z1 = z, HalfWidth = s, Kind = RoadSegment.Lane });
 
         static float Side(TownPlan p, TownPlan to) => (to.X - p.X) * p.Ux + (to.Z - p.Z) * p.Uz >= 0 ? 1f : -1f;
 

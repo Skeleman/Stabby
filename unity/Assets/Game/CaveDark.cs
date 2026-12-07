@@ -11,7 +11,7 @@ namespace Stabby.Game
 {
     public static class CaveDark
     {
-        public const float SkyReach = 1.4f, SkyFall = 0.7f;
+        public const float SkyReach = 1.4f, SkyFall = 0.7f, RoofDark = 0.8f, RoofDepthM = 16f;
 
         public static void Add(in FeatureEdit e, float2 light, float3 p, ref float inside, ref float lit)
         {
@@ -24,6 +24,15 @@ namespace Stabby.Game
         }
 
         public static float Of(float inside, float lit, float cover) => inside * math.smoothstep(0.5f, 3f, cover) * (1 - lit);
+
+        public static float Under(in Roof r, float x, float z)
+        {
+            if (r.Round) return 0;
+            float dx = x - r.X, dz = z - r.Z, e = math.min(r.Hx - math.abs(dx * r.Cos + dz * r.Sin), r.Hz - math.abs(dz * r.Cos - dx * r.Sin));
+            return RoofDark * math.smoothstep(0.3f, 1.1f, e) * math.smoothstep(1f, 2f, math.min(r.Hx, r.Hz));
+        }
+
+        public static float Below(in Roof r, float y) => y < r.Y - RoofDepthM ? 0 : 1 - math.smoothstep(r.Y + 0.4f, r.Y + 1.4f, y);
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
@@ -36,6 +45,7 @@ namespace Stabby.Game
 
         Texture3D texture;
         NativeArray<byte> voxels;
+        RoofSource roofs;
         JobHandle job;
         bool running;
         int builds;
@@ -49,6 +59,7 @@ namespace Stabby.Game
             job.Complete();
             Shader.SetGlobalVector(MinId, Vector4.zero);
             if (voxels.IsCreated) voxels.Dispose();
+            roofs?.Dispose();
             if (texture != null) Object.Destroy(texture);
         }
 
@@ -76,9 +87,14 @@ namespace Stabby.Game
             float3 p = cam.transform.position, d = math.abs(p - center);
             if (d.x < MoveM && d.z < MoveM && d.y < 0.5f * MoveM) return;
             center = p;
-            if (!voxels.IsCreated) voxels = new NativeArray<byte>(Across * Tall * Across, Allocator.Persistent);
+            if (!voxels.IsCreated)
+            {
+                voxels = new NativeArray<byte>(Across * Tall * Across, Allocator.Persistent);
+                roofs = new RoofSource();
+            }
             pending = math.floor((p - 0.5f * TexelM * new float3(Across, Tall, Across)) / TexelM) * TexelM;
-            job = new CaveDarkJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending, Voxels = voxels }.Schedule(Across * Across, 16);
+            var gather = roofs.Gather(World, pending.xz - ShelterSystem.RoofReachM, pending.xz + Across * TexelM + ShelterSystem.RoofReachM, default);
+            job = new CaveDarkJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending, Roofs = roofs.Roofs.AsDeferredJobArray(), Voxels = voxels }.Schedule(Across * Across, 16, gather);
             clock.Restart();
             running = true;
         }
@@ -89,6 +105,7 @@ namespace Stabby.Game
     {
         public Ground Ground;
         public float3 Min;
+        [ReadOnly] public NativeArray<Roof> Roofs;
         [NativeDisableParallelForRestriction] public NativeArray<byte> Voxels;
 
         public void Execute(int c)
@@ -108,21 +125,36 @@ namespace Stabby.Game
                 lit |= CaveLight.Lit(e);
                 covered |= x >= e.MinX && x <= e.MaxX && z >= e.MinZ && z <= e.MaxZ;
             }
-            if (!covered || !lit) return;
-            float h = Ground.Surface(math.clamp(x, 0, g.Top), math.clamp(z, 0, g.Top));
-            for (int j = 0; j < tall; j++)
+            if (covered && lit)
             {
-                float y = Min.y + (j + 0.5f) * texel, cover = h - y;
-                if (cover <= 0.5f) break;
-                float inside = 0, sky = 0;
-                var p = new float3(x, y, z);
-                for (int s = s0; s < s1; s++)
+                float h = Ground.Surface(math.clamp(x, 0, g.Top), math.clamp(z, 0, g.Top));
+                for (int j = 0; j < tall; j++)
                 {
-                    int f = g.EditItems[s];
-                    var e = g.Edits[f];
-                    if (CaveLight.Lit(e)) CaveDark.Add(e, g.CaveLight[f], p, ref inside, ref sky);
+                    float y = Min.y + (j + 0.5f) * texel, cover = h - y;
+                    if (cover <= 0.5f) break;
+                    float inside = 0, sky = 0;
+                    var p = new float3(x, y, z);
+                    for (int s = s0; s < s1; s++)
+                    {
+                        int f = g.EditItems[s];
+                        var e = g.Edits[f];
+                        if (CaveLight.Lit(e)) CaveDark.Add(e, g.CaveLight[f], p, ref inside, ref sky);
+                    }
+                    Voxels[at + n * j] = (byte)math.round(255f * CaveDark.Of(inside, sky, cover));
                 }
-                Voxels[at + n * j] = (byte)math.round(255f * CaveDark.Of(inside, sky, cover));
+            }
+            for (int r = 0; r < Roofs.Length; r++)
+            {
+                var roof = Roofs[r];
+                float under = CaveDark.Under(roof, x, z);
+                if (under <= 0) continue;
+                int j0 = math.max(0, (int)math.floor((roof.Y - CaveDark.RoofDepthM - Min.y) / texel)), j1 = math.min(tall - 1, (int)math.ceil((roof.Y + 1.4f - Min.y) / texel));
+                for (int j = j0; j <= j1; j++)
+                {
+                    float y = Min.y + (j + 0.5f) * texel;
+                    byte v = (byte)math.round(255f * under * CaveDark.Below(roof, y));
+                    if (v > Voxels[at + n * j]) Voxels[at + n * j] = v;
+                }
             }
         }
     }

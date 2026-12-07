@@ -21,10 +21,11 @@ test CaveTests.LavaPoolOnAPassageFails 5 reuses the pinned seed-13 world and mov
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 builds seed 94 at 2048, whose valley-floor mouth walled in a spring runout; 256 worlds do not set mouths back that far
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 30 carves mines on full worlds, walks each from its entrance and places its timber
 test MineTests.FloatingTimberIsCaught 5 checks a lifted timber fails on the cached default world, built by the class fixture; pays the cached default world build when it runs first in a filtered run
+test MineTests.NpcSitesStandClearInMines 5 builds npc sites in mines and road-tunnel rooms on the cached default world and checks them; pays the cached default world build when it runs first in a filtered run
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on the cached default world, built by the class fixture
 test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds, checks their dungeon link caves and cave darkness
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
-test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 5 rebuilds the default world's object field and places up to two link chunks in both fields; the class fixture builds the world
+test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 5 rebuilds the default world's object field and places one link chunk in both fields; the class fixture builds the world
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
@@ -35,7 +36,7 @@ test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every fifth chun
 test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 runs the ground stage packing every fifth chunk, writes a world file and loads it back
 test GroundBakeTests.CorruptPackedChunkFallsBackToLivePlacement 5 corrupts one packed chunk and places it live from a fresh field
 test ChunkTests.StreamedChunksRebuildTheHostWorld 14 streams every chunk of a world and rebuilds it
-test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run
+test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run; runs the terrain check groups only
 test ObjectRegionTests.RegionsHoldTheirChunkColumnsAndCollideOnlyWhileResident 25 streams object regions across a world
 test InnTests.InnsPlaceLevelInTheTestWorld 25 places and levels every inn site in the test world
 test DiscoveryTests.VolcanoHoldsACraterPoolBelowItsRim 20 places seed 16, the default seed has no volcano
@@ -57,11 +58,15 @@ test RoadTests.RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads 15 loads the
 test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the default world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
-test TownTests.SlopedPlotsRetainTheirFill 5 counts filled and cut house pads in the cached default world
+test PeopleTests.PeoplesLoadWithEveryHabitatAndMatchTheSchema 2 loads peoples.json and its schema and validates one bad entry
+test PeopleTests.TownsGetOneCapitalOnePrimaryPerPeopleAndMixes 5 reads town ranks and mixes on the cached default world
+test HouseholdTests.EveryTownHomeHoldsOneConsistentHousehold 5 builds households on the cached default world and decodes town chunks in parallel for the fault check
+test HouseholdNameTests.HouseholdsCarryCultureNamesAndOwnedJobs 5 names and jobs on the cached default world and decodes town chunks for the job map
 test DiscoveryTests.FeaturePassDiscoveriesMatchTheFinalEdits 50 routes roads, reruns the feature pass and compares discoveries; pays the cached default world build when it runs first in a filtered run
 test WorldTests.MountainsCastRainShadows 20 generates twenty 256 worlds in parallel and compares windward and lee rain
 test WorldTests.SomeLargeRiversSplitIntoDeltas 5 generates twenty 256 worlds in parallel and checks their deltas; deltas form on only some seeds, so Default alone cannot cover them
 test CarvedMeshTests.SkipPathMatchesFullPathInLabyrinthChunks 20 meshes two labyrinth chunks on a 512 world both ways
+test CarvedMeshTests.RowSlabsMatchOneSequentialPassInLabyrinthChunks 6 meshes a quarter labyrinth node at fine step in one pass and in row slabs
 test CaveTests.CaveFallsDropIntoTheirShaftPools 35 checks cave falls over seeds 1-16
 test WorldTests.SplitFallsKeepOrderedLipRunsInsideTheirSheet 6 generates seed 12, the nearest seed with split falls, and checks its lip runs
 test WorldTests.TerrainStageSkipsClimateAndBiomes 5 runs every check on a terrain-only world
@@ -127,3 +132,4 @@ test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement 
 test WaterQueryTests.SamplesEachLiquidKindOnDefault 6 builds cave brooks, river lines and pools on the cached default world and samples each liquid kind
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
+test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks

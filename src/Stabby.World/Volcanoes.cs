@@ -187,20 +187,39 @@ namespace Stabby.World
             return low - RimSlackM;
         }
 
+        public readonly struct ConeRay
+        {
+            public readonly float Rd, Rcd, Rfd, Ad, Rim, Apron;
+            public ConeRay(float rd, float rcd, float rfd, float ad, float rim, float apron) { Rd = rd; Rcd = rcd; Rfd = rfd; Ad = ad; Rim = rim; Apron = apron; }
+        }
+
+        public static ConeRay Ray(VolcanoSketch v, float ux, float uz)
+        {
+            Radii(v, ux, uz, out float rd, out float rcd, out float rfd, out float ad, out float rim, out float apron);
+            return new ConeRay(rd, rcd, rfd, ad, rim, apron);
+        }
+
+        public static float Gully(VolcanoSketch v, float ux, float uz) => Math.Max(0f, Dir(v, 0x27D4EB2Fu, ux, uz, GullyK));
+
         public static float Profile(VolcanoSketch v, float x, float z)
         {
             float dx = x - v.X, dz = z - v.Z, rr = (float)Math.Sqrt(dx * dx + dz * dz), ux = 1f, uz = 0f;
             if (rr > 1e-3f) { ux = dx / rr; uz = dz / rr; }
-            Radii(v, ux, uz, out float rd, out float rcd, out float rfd, out float ad, out float rim, out float apron);
-            float top = v.Base + apron + rim;
-            if (rr <= rfd) return v.RimLow;
-            if (rr <= rcd) { float t = (rr - rfd) / (rcd - rfd); return v.RimLow + (top - v.RimLow) * t * t; }
-            if (rr <= rd)
+            var c = Ray(v, ux, uz);
+            return Profile(v, c, rr, rr > c.Rcd && rr <= c.Rd ? Gully(v, ux, uz) : 0f);
+        }
+
+        public static float Profile(VolcanoSketch v, in ConeRay c, float rr, float gully)
+        {
+            float top = v.Base + c.Apron + c.Rim;
+            if (rr <= c.Rfd) return v.RimLow;
+            if (rr <= c.Rcd) { float t = (rr - c.Rfd) / (c.Rcd - c.Rfd); return v.RimLow + (top - v.RimLow) * t * t; }
+            if (rr <= c.Rd)
             {
-                float u = (rd - rr) / (rd - rcd);
-                return v.Base + apron + rim * u * (A0 + (1f - A0) * u) - GullyM * 4f * u * (1f - u) * Math.Max(0f, Dir(v, 0x27D4EB2Fu, ux, uz, GullyK));
+                float u = (c.Rd - rr) / (c.Rd - c.Rcd);
+                return v.Base + c.Apron + c.Rim * u * (A0 + (1f - A0) * u) - GullyM * 4f * u * (1f - u) * gully;
             }
-            if (rr <= rd + ad) { float q = 1f - (rr - rd) / ad; return v.Base + apron * q * q; }
+            if (rr <= c.Rd + c.Ad) { float q = 1f - (rr - c.Rd) / c.Ad; return v.Base + c.Apron * q * q; }
             return float.MinValue;
         }
 

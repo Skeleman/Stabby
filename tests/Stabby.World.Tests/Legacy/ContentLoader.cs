@@ -34,6 +34,7 @@ public static class ContentLoader
         public string Color { get; set; } = "";
         public float Glow { get; set; }
         public float Translucency { get; set; }
+        public float Grime { get; set; }
         public string GlowPattern { get; set; } = "facet";
         public bool KeepHue { get; set; }
         public bool Rust { get; set; }
@@ -155,7 +156,22 @@ public static class ContentLoader
         public float CoatPatchWavelengthM { get; set; }
         public RockEntry? Rock { get; set; }
         public CoatsEntry? Coats { get; set; }
+        public StuccosEntry? Stucco { get; set; }
         public List<ToneEntry> Tones { get; set; } = new();
+    }
+
+    sealed class StuccosEntry
+    {
+        public StuccoEntry? Plaster { get; set; }
+        public StuccoEntry? Adobe { get; set; }
+    }
+
+    sealed class StuccoEntry
+    {
+        public float StainAmp { get; set; }
+        public float GrainAmp { get; set; }
+        public float TrowelAmp { get; set; }
+        public float StrawAmp { get; set; }
     }
 
     sealed class RockEntry
@@ -322,7 +338,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness,
                 Color = uint.Parse(s.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -383,6 +399,12 @@ public static class ContentLoader
                 Parallax = c.Parallax, AlbedoVar = c.AlbedoVar ?? float.NaN, Roughness = c.Roughness ?? float.NaN,
             };
         }
+        var stucco = new[] { e.Stucco?.Plaster, e.Stucco?.Adobe };
+        for (int k = 0; k < stucco.Length; k++)
+        {
+            var c = stucco[k];
+            d.Stucco[k] = c == null ? null! : new StuccoDef { Id = SurfaceDetail.StuccoKinds[k], StainAmp = c.StainAmp, GrainAmp = c.GrainAmp, TrowelAmp = c.TrowelAmp, StrawAmp = c.StrawAmp };
+        }
         foreach (var t in e.Tones)
             d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle, Coat = t.Coat });
         return d;
@@ -408,6 +430,23 @@ public static class ContentLoader
     sealed class RoadsEntry
     {
         public BridgeEntry? Bridge { get; set; }
+        public List<RoadSurfaceEntry> Surfaces { get; set; } = new();
+        public Dictionary<string, string>? Classes { get; set; }
+    }
+
+    sealed class RoadSurfaceEntry
+    {
+        public string Id { get; set; } = "";
+        public string Pattern { get; set; } = "dirt";
+        public float Strength { get; set; }
+        public float Ruts { get; set; }
+        public float RutSpacingM { get; set; }
+        public float Centre { get; set; }
+        public float Fray { get; set; }
+        public float Wear { get; set; }
+        public string Ground { get; set; } = "";
+        public string Rut { get; set; } = "";
+        public string Stone { get; set; } = "";
     }
 
     sealed class BridgeEntry
@@ -470,6 +509,7 @@ public static class ContentLoader
         public float[]? Fields { get; set; }
         public float FieldM { get; set; }
         public float GapM { get; set; }
+        public float Arc { get; set; }
         public List<TownSiteEntry> Pieces { get; set; } = new();
     }
 
@@ -681,6 +721,7 @@ public static class ContentLoader
         public string? ChainHead { get; set; }
         public string? Bank { get; set; }
         public float PerHundredM { get; set; }
+        public float Verge { get; set; }
         public string? Discovery { get; set; }
         public string? Cave { get; set; }
         public bool CaveIce { get; set; }
@@ -769,7 +810,7 @@ public static class ContentLoader
                 HardnessMin = pl.HardnessMin, HardnessMax = pl.HardnessMax, SizeMinM = pl.SizeMinM, SizeMaxM = pl.SizeMaxM,
                 ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
                 FootRiseM = pl.FootRiseM, FootReachM = pl.FootReachM, StampFoot = pl.StampFoot, FanM = pl.FanM, EditMinSizeM = pl.EditMinSizeM,
-                ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM,
+                ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM, Verge = pl.Verge,
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
@@ -790,7 +831,7 @@ public static class ContentLoader
             if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }
             foreach (var d in t.Districts)
             {
-                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), PlazaM = d.PlazaM, SquareM = d.SquareM, Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM };
+                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), PlazaM = d.PlazaM, SquareM = d.SquareM, Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM, Arc = (int)d.Arc };
                 if (d.Fields is { Length: 2 }) { district.FieldsMin = (int)d.Fields[0]; district.FieldsMax = (int)d.Fields[1]; }
                 else if (d.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
                 foreach (var p in d.Pieces)
@@ -805,6 +846,10 @@ public static class ContentLoader
             lib.Towns.Add(town);
         }
         if (file.Roads?.Bridge is { } rb) lib.Roads = new RoadDef { BridgeObject = rb.Object, SpanM = rb.SpanM, RiverM = rb.RiverWidthM, ClearM = rb.ClearM };
+        foreach (var e in file.Roads?.Surfaces ?? new())
+            lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = e.Id, Pattern = e.Pattern, Strength = e.Strength, Ruts = e.Ruts, RutSpacingM = e.RutSpacingM, Centre = e.Centre, Fray = e.Fray, Wear = e.Wear, Ground = e.Ground, Rut = e.Rut, Stone = e.Stone, GroundColor = Mat(e.Ground), RutColor = Mat(e.Rut), StoneColor = Mat(e.Stone) });
+        if (file.Roads?.Classes is { } rc)
+            for (int c = 0; c < RoadDef.ClassNames.Length; c++) lib.Roads.Classes[c] = rc.TryGetValue(RoadDef.ClassNames[c], out var v) ? v : "";
         if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, SwellFinePixels = file.Terrain.SwellFinePixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };
         if (file.Foliage != null)
         {
@@ -830,6 +875,7 @@ public static class ContentLoader
         if (file.Quality != null) lib.Quality = new QualityDef { Default = file.Quality.Default, Levels = file.Quality.Levels.Select(l => new QualityLevel { Id = l.Id, Scale = l.Scale }).ToList() };
         errors.AddRange(ObjectLibrary.Validate(lib, biomeIds));
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
+        lib.Peoples = Stabby.Content.ContentLoader.LoadPeoples(contentRoot, biomeIds, lib.Styles);
         return lib;
     }
 

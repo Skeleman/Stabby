@@ -40,7 +40,7 @@ Relief means height range on a 150 m ring, as `TownFlatM` / `TownFlatRingM` in `
 | Siting | Town landmarks are scattered on land by the sketch; quality adds a point each for river within 250 m, sea within 600 m, flat relief, and two neighbours within 6 km | `Sketch.cs` `RandomLandmark`, `Towns.cs` `SiteQuality` |
 | Layout | One centre, a main lane (straight, bend, tee, fork, cross) with side lanes, houses stepped along both sides, a plaza ring and a market square ring | `Towns.cs` `TownLanes`, `LayTown` |
 | Orientation | Main lane follows the nearest river, else the contour above 3% grade | `Towns.cs` `Orient` |
-| Wall | A circle of `town-wall` segments with one gate gap, on town and city tiers | `Towns.cs` `RingWall` |
+| Outline and wall | `TownRadius` and a 16-ray budget that stops at rivers, shore, cliffs and steep grade bound placement only. After buildings and plots are placed, the outline (`TownPlan.Edge`) hugs them: per ray the farthest member, lane or plaza plus a tier-scaled margin, smoothed against its neighbours; a ray within 10 m of a terrain stop runs to it and stays closed. The wall follows the outline on its open sides, in the style material, on town tier, mine towns, hubs and terrain-shaped towns; `CheckTowns` fails members across the outline, ring walls on closed sides or in water, and outlines over 3x the hull area of their members | `Towns.cs` `Outline`, `Hug`, `OutlineWall` |
 | Buildings | `house` (16 variants), `inn` (3), `market-stall`, `well`, paddock walls, post lanterns | `Buildings.cs`, `StructureKit.cs`, `Structures.cs` |
 | Roads | Dirt roads, fords, lanes, tunnels, bridges over wide rivers, trails with stair segments | `Roads.cs`, `RoadBridges.cs` |
 | Checks | `CheckTowns`, `CheckSites`, `CheckRoads` | `ObjectChecks.cs` |
@@ -54,7 +54,7 @@ Relief means height range on a 150 m ring, as `TownFlatM` / `TownFlatRingM` in `
 | No ground work | `FeatureEdit` in `Features.cs` has add and carve shapes for natural features only. There is no level, terrace or cut-and-fill edit. Buildings are rejected on slope instead of the ground being shaped |
 | Resource-blind siting | `SiteQuality` does not read mines, river size, harbour shelter, road crossings or slope class |
 | No town types | Every town is the same recipe at four sizes |
-| No landmark slot | Nothing reserves a plot for a keep, temple, mill or lighthouse |
+| Layout principles | Width tiers, alleys, junction squares and district edges are still missing; see `districts.md` Layout principles |
 | No quay, pier, in-town bridge, in-town stair, gatehouse or wall tower | Bridges exist only on roads over wide rivers; stairs only as a trail segment kind |
 | Styles are code | House parts are functions in `Buildings.cs`. Styles as data exist only for dungeons (`styles`: `crypt`) |
 | Missing materials | No adobe, roof tile, dressed stone or chitin in `content/materials.json` (`aged-bone` exists) |

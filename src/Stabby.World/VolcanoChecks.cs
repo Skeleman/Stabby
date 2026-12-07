@@ -67,10 +67,11 @@ namespace Stabby.World
 
         static float FlankSlope(VolcanoSketch v, float ux, float uz)
         {
-            float worst = 0f, from = v.Rc * (1f + Volcanoes.CraterNoise) + VolcanoStepM, prev = Volcanoes.Profile(v, v.X + ux * from, v.Z + uz * from);
+            var c = Volcanoes.Ray(v, ux, uz);
+            float gully = Volcanoes.Gully(v, ux, uz), worst = 0f, from = v.Rc * (1f + Volcanoes.CraterNoise) + VolcanoStepM, prev = Volcanoes.Profile(v, c, from, gully);
             for (float r = from + VolcanoStepM; r <= v.Ro; r += VolcanoStepM)
             {
-                float g = Volcanoes.Profile(v, v.X + ux * r, v.Z + uz * r);
+                float g = Volcanoes.Profile(v, c, r, gully);
                 if (g == float.MinValue) break;
                 worst = Math.Max(worst, Math.Abs(g - prev) / VolcanoStepM);
                 prev = g;

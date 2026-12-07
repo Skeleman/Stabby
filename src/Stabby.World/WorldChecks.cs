@@ -935,6 +935,7 @@ namespace Stabby.World
         static void CheckRiverShape(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             float cm = w.Config.CellMeters;
+            int n = w.Config.Size;
             var starts = d.PieceStarts;
             var pieces = new List<RiverPiece>(d.Arrays.Pieces);
             var box = Boxes(pieces);
@@ -957,6 +958,7 @@ namespace Stabby.World
                 float bank = hw + CutBankAt * NearField.Bank(hw);
                 float jx = q.Ax + nx * bank, jz = q.Az + nz * bank, kx = q.Ax - nx * bank, kz = q.Az - nz * bank;
                 if (Foreign(pieces, box, p, jx, jz) || Foreign(pieces, box, p, kx, kz)) continue;
+                if (w.Water.LakeId[NearField.CellOf(jx, jz, cm, n)] >= 0 || w.Water.LakeId[NearField.CellOf(kx, kz, cm, n)] >= 0) continue;
                 bends++;
                 if (d.Sample(ix, iz) - d.Sample(ox, oz) >= BarLead * depth && d.Sample(kx, kz) > d.Sample(jx, jz)) cut++;
             }
@@ -1376,6 +1378,7 @@ namespace Stabby.World
                     f => CheckMines(w, detail, edits, caves, f),
                     f => CheckDungeonLinks(w, detail, edits, caves, sites, f),
                     f => CheckRoadTunnels(w, detail, edits, caves, roads, f),
+                    f => CheckNpcSites(w, detail, edits, caves, field, f),
                     f => CheckCaveIce(w, edits, caves, f),
                     f => CheckCaveObsidian(w, edits, caves, f),
                     f => CheckCaveNormals(w, detail, grid, caves, f));
@@ -1390,7 +1393,7 @@ namespace Stabby.World
             {
                 Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
-                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
@@ -1400,7 +1403,7 @@ namespace Stabby.World
                 seen[x.Shape] = true;
                 float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
                 int tile = Features.TileOf(x, cm);
-                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad;
+                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
                 float s = cave || x.Shape == FeatureEdit.Shaft ? NearField.NodeStep(0) : LatticeStepM;
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)
@@ -1428,7 +1431,7 @@ namespace Stabby.World
                 SurfaceNets.General(new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s }, c, jMin, jMax, ref g);
                 var h = new NetsBuffers();
                 SurfaceNets.Heightfield(cols, c, ref h);
-                string kind = x.Shape == FeatureEdit.Arch ? "arch" : x.Shape == FeatureEdit.Cave ? "cave" : x.Shape == FeatureEdit.CaveRoom ? "cave room" : x.Shape == FeatureEdit.CrystalCell ? "crystal cell" : x.Shape == FeatureEdit.Lip ? "mesa lip" : x.Shape == FeatureEdit.Bridge ? "rock bridge" : x.Shape == FeatureEdit.Sink ? "brook sink" : x.Shape == FeatureEdit.Shaft ? "skylight shaft" : x.Shape == FeatureEdit.Vault ? "dungeon vault" : x.Shape == FeatureEdit.Mine ? "mine" : x.Shape == FeatureEdit.SeaStack ? "sea stack" : x.Shape == FeatureEdit.SlotCanyon ? "slot canyon" : x.Shape == FeatureEdit.Pad ? "ground pad" : x.Shape == FeatureEdit.Cliff ? "cliff" : Landforms.Of(x.Shape) ? Landforms.Name(x.Shape) : "overhang";
+                string kind = x.Shape == FeatureEdit.Arch ? "arch" : x.Shape == FeatureEdit.Cave ? "cave" : x.Shape == FeatureEdit.CaveRoom ? "cave room" : x.Shape == FeatureEdit.CrystalCell ? "crystal cell" : x.Shape == FeatureEdit.Lip ? "mesa lip" : x.Shape == FeatureEdit.Bridge ? "rock bridge" : x.Shape == FeatureEdit.Sink ? "brook sink" : x.Shape == FeatureEdit.Shaft ? "skylight shaft" : x.Shape == FeatureEdit.Vault ? "dungeon vault" : x.Shape == FeatureEdit.Mine ? "mine" : x.Shape == FeatureEdit.SeaStack ? "sea stack" : x.Shape == FeatureEdit.SlotCanyon ? "slot canyon" : x.Shape == FeatureEdit.Pad ? "ground pad" : x.Shape == FeatureEdit.Trail ? "trail groove" : x.Shape == FeatureEdit.Cliff ? "cliff" : Landforms.Of(x.Shape) ? Landforms.Name(x.Shape) : "overhang";
                 if (!f.SameSurfaceAs(g)) e.Add($"{kind} mesh at {x.Ax:F0},{x.Az:F0} differs from the general mesher");
                 if (f.SameSurfaceAs(h)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} leaves the ground unchanged");
                 if (!f.SameRimAs(h, cells)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} moves chunk rim vertices");
@@ -1464,7 +1467,7 @@ namespace Stabby.World
                         if (x.Under(i * cm, j * cm) && !Features.Dry(w, j * n + i)) { e.Add(at + " stands in water"); return; }
                 if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
-                    if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && Features.TileOf(y, cm) == tile
+                    if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && Features.TileOf(y, cm) == tile
                         && x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ) { e.Add(at + " overlaps a terrain feature"); return; }
             }
         }
@@ -1543,7 +1546,7 @@ namespace Stabby.World
                 {
                     if (c.MinX >= y.MaxX || c.MaxX <= y.MinX || c.MinZ >= y.MaxZ || c.MaxZ <= y.MinZ) continue;
                     if (y.CaveCarve || y.Shape == FeatureEdit.Shaft || y.Shape == FeatureEdit.Sink || y.Shape == FeatureEdit.Vault || CaveBrooks.Channel(y)) { e.Add($"{at} breaks into a carve of shape {y.Shape}"); return; }
-                    if (y.Shape != FeatureEdit.Boulder) near.Add(y);
+                    if (y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail) near.Add(y);
                 }
                 float rim = float.MaxValue, ring = c.CenoteWall + c.R + 1f, len = c.CenoteAxis(out float ux, out float uz);
                 for (int k = 0; k < 16; k++)
@@ -1610,7 +1613,7 @@ namespace Stabby.World
                 foreach (var y in edits)
                 {
                     if (minX >= y.MaxX || maxX <= y.MinX || minZ >= y.MaxZ || maxZ <= y.MinZ) continue;
-                    if (y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.SlotCanyon)
+                    if (y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.SlotCanyon && y.Shape != FeatureEdit.Trail)
                         foreach (var c in g)
                             if (c.MinX < y.MaxX && c.MaxX > y.MinX && c.MinZ < y.MaxZ && c.MaxZ > y.MinZ) { e.Add($"{at} overlaps a feature of shape {y.Shape}"); return; }
                     near.Add(y);
@@ -2050,6 +2053,41 @@ namespace Stabby.World
             }
             foreach (var q in edits)
                 if (q.Shape == FeatureEdit.Mine && q.Kind != FeatureEdit.Carve) { e.Add($"mines: edit at {q.Ax:F0},{q.Az:F0} is not a carve"); return; }
+        }
+
+        public static void CheckNpcSites(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, ObjectField field, List<string> e)
+        {
+            var sites = NpcSites.Build(w, detail, edits, caves);
+            float cm = w.Config.CellMeters;
+            var ground = new DetailGround { Detail = detail };
+            var per = new Dictionary<int, int>();
+            var near = new List<ObjectInstance>();
+            var cols = new List<ObjectColumn>();
+            foreach (var s in sites)
+            {
+                var a = s.At;
+                string at = $"npc sites: {s.Kind} site at {a.X:F0},{a.Y:F0},{a.Z:F0}";
+                if (s.Graph < 0 || s.Graph >= caves.Length || !NpcSites.Hosts(caves[s.Graph])) { e.Add(at + " belongs to no mine or tunnel"); return; }
+                if (s.Kind < 0 || s.Kind >= NpcSite.Kinds) { e.Add(at + " has an unknown kind"); return; }
+                if (Math.Abs(a.Hx * a.Hx + a.Hz * a.Hz - 1f) > 0.01f) { e.Add(at + " has no unit facing"); return; }
+                per.TryGetValue(s.Graph, out int n);
+                if ((per[s.Graph] = n + 1) > NpcSite.Kinds) { e.Add(at + $" is one of more than {NpcSite.Kinds} in its graph"); return; }
+                for (int k = 0; k < sites.Length && sites[k] != s; k++)
+                    if (sites[k].Graph == s.Graph && NpcSites.Crowded(new[] { sites[k] }, 0, a.X, a.Z)) { e.Add(at + $" is within {NpcSites.SpaceM:F0} m of another site"); return; }
+                var fault = NpcSites.Fault(ground, NpcSites.Rock(edits, caves[s.Graph], cm), a.X, a.Y, a.Z);
+                if (fault != null) { e.Add(at + " " + fault); return; }
+                if (field == null) continue;
+                float chunk = field.ChunkMeters;
+                int cx = (int)(a.X / chunk), cz = (int)(a.Z / chunk);
+                near.Clear();
+                cols.Clear();
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross) field.SolidInto(cx + dx, cz + dz, near);
+                foreach (var o in near) field.ColumnsOf(o, cols);
+                float top = Obstacles.Top(ColumnRegions.Whole(cols), a.X, a.Z, Walk.Radius, a.Y + NpcSites.FloorM, a.Y + NpcSites.HeadM);
+                if (top > a.Y + NpcSites.FloorM) { e.Add(at + $" stands inside an object reaching {top - a.Y:F1} m"); return; }
+            }
         }
 
         public const float LinkSocketM = 0.5f, TunnelPortalM = 1f;

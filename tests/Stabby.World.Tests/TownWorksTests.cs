@@ -7,7 +7,7 @@ public class TownWorksTests
     [Fact]
     public void RiverTownsGetAMillAndCoastTownsAQuay()
     {
-        var (w, _, _, field) = TestWorlds.Get(5);
+        var (w, _, _, field) = TestWorlds.Get(7);
         var defs = w.Objects.Objects;
         var plans = field.TownPlans();
         Assert.Contains(plans, p => p.Resource == TownPlan.River);
@@ -47,24 +47,28 @@ public class TownWorksTests
     [Fact]
     public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
     {
-        var (w, _, _, field) = TestWorlds.Get(17);
-        var contacts = new List<ObjectColumn>();
         int windmills = 0, gins = 0;
-        foreach (var p in field.TownPlans())
+        foreach (ulong seed in new ulong[] { 3, 4 })
         {
-            if (p.Resource == TownPlan.River || p.Resource == TownPlan.Coast) continue;
-            string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
-            bool adobe = field.TownStyle(p) == Structures.StyleAdobe;
-            if (!adobe && p.Resource != TownPlan.Farm) { Assert.Empty(p.Works); continue; }
-            Assert.True(p.Works.Count <= 1, at);
-            foreach (var o in p.Works)
+            var (w, detail, _, field) = TestWorlds.Get(seed);
+            var contacts = new List<ObjectColumn>();
+            foreach (var p in field.TownPlans())
             {
-                Assert.Equal(adobe ? field.TownGin : field.TownWindmill, o.Def);
-                Assert.False(field.RiverSurface(o.X, o.Z, out _), $"{at}: mill stands in a river");
-                Assert.False(w.Sea[Cell(w, o.Z) * w.Config.Size + Cell(w, o.X)], $"{at}: mill stands in the sea");
-                Assert.Equal(field.TownStyle(p), o.Variant);
-                Assert.Null(field.ContactFault(o, contacts));
-                if (adobe) gins++; else windmills++;
+                if (p.Resource == TownPlan.River || p.Resource == TownPlan.Coast) continue;
+                string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
+                bool adobe = field.TownStyle(p) == Structures.StyleAdobe;
+                if (!adobe && p.Resource != TownPlan.Farm) { Assert.Empty(p.Works); continue; }
+                Assert.True(p.Works.Count <= 1, at);
+                foreach (var o in p.Works)
+                {
+                    Assert.Equal(adobe ? field.TownGin : field.TownWindmill, o.Def);
+                    Assert.False(field.RiverSurface(o.X, o.Z, out _), $"{at}: mill stands in a river");
+                    Assert.False(w.Sea[Cell(w, o.Z) * w.Config.Size + Cell(w, o.X)], $"{at}: mill stands in the sea");
+                    Assert.Equal(field.TownStyle(p), o.Variant);
+                    Assert.Null(field.ContactFault(o, contacts));
+                    Assert.Null(WorldChecks.SeatFault(w, detail, field, o));
+                    if (adobe) gins++; else windmills++;
+                }
             }
         }
         Assert.True(windmills > 0 && gins > 0, $"{windmills} windmills, {gins} gins");

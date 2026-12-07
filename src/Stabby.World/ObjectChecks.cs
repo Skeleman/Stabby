@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -47,7 +48,7 @@ namespace Stabby.World
                     if (f.Key < 0 || seen.Add(f.Key)) e.Add(f.Value);
         }
 
-        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span)
+        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span, int limit = FreshLinkChunks)
         {
             int across = field.ChunksAcross;
             var fresh = field.Fresh();
@@ -58,7 +59,7 @@ namespace Stabby.World
                 int cx = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinX + f.MaxX) / span))), cz = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinZ + f.MaxZ) / span)));
                 if (chunks.Contains(cz * across + cx)) continue;
                 chunks.Add(cz * across + cx);
-                if (chunks.Count >= FreshLinkChunks) break;
+                if (chunks.Count >= limit) break;
             }
             var kept = new ObjectInstance[chunks.Count][];
             var rebuilt = new ObjectInstance[chunks.Count][];
@@ -106,7 +107,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
-                        ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
+                        ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
                     }
                     for (int k = 0; k < bogs.Length && !seen[11]; k += ObjectField.BogStride)
@@ -123,7 +124,7 @@ namespace Stabby.World
                     if (oasis) foot = field.OasisFoot(o.X, o.Z);
                     if (cenote) foot = cenoteFoot;
                     if (ObjectPart.IsDungeon(def.Parts[0].Shape)) ObjectField.SeatRange(detail, cm, ObjectField.Seats(def), o, out foot, out _);
-                    if (field.IsHouse(o.Def) && field.OnPlot(o.X, o.Z, out float plot)) foot = plot;
+                    if (field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out float plot)) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
                     if (!seen[8] && !oasis && !cenote)
                     {
@@ -226,6 +227,13 @@ namespace Stabby.World
             {
                 bool lit = p.Works.Exists(o => o.Def == mark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
                 if (p.Resource == TownPlan.Coast) { Add("lighthouse towns", 1); Add("lighthouses", lit ? 1 : 0); }
+                int natural = 0, closed = 0;
+                for (int k = 0; k < TownPlan.Rays; k++) { if (p.Natural(k)) natural++; if (p.Closed(k)) closed++; }
+                Add("towns", 1);
+                Add("towns shaped by terrain", natural > 0 ? 1 : 0);
+                Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
+                Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
+                Add(p.WallM <= 0 ? "towns unwalled" : closed > 0 ? "towns part walled" : "towns ring walled", 1);
             }
         }
 
@@ -385,7 +393,7 @@ namespace Stabby.World
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
-                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef()) continue;
+                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.BarrierDef() || o.Def == field.TollDef()) continue;
                     if (field.OnRoad(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on a road"); return; }
                 }
             foreach (var s in field.Discoveries())
@@ -393,6 +401,34 @@ namespace Stabby.World
         }
 
         public const float PadFlatM = 0.1f;
+        public const float TownOutlineSlackM = 0.01f, TownWallSlackM = 0.5f, TownIrregular = 0.1f, TownAreaRatioMax = 3f;
+
+        public static float TownAreaRatio(ObjectField field, TownPlan p)
+        {
+            float outline = 0;
+            for (int k = 0; k < TownPlan.Rays; k++) outline += p.Edge[k] * p.Edge[(k + 1) % TownPlan.Rays];
+            outline *= 0.5f * Structures.Sin16(1);
+            var pts = new List<(float x, float z)>();
+            foreach (var (x, z, r) in field.TownItems(p, TownWallSlackM))
+                for (int k = 0; k < TownPlan.Rays; k += 2) pts.Add((x + r * Structures.Cos16(k), z + r * Structures.Sin16(k)));
+            pts.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
+            var hull = new List<(float x, float z)>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = hull.Count;
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    var q = pts[pass == 0 ? i : pts.Count - 1 - i];
+                    while (hull.Count >= start + 2 && (hull[hull.Count - 1].x - hull[hull.Count - 2].x) * (q.z - hull[hull.Count - 2].z) - (hull[hull.Count - 1].z - hull[hull.Count - 2].z) * (q.x - hull[hull.Count - 2].x) <= 0) hull.RemoveAt(hull.Count - 1);
+                    hull.Add(q);
+                }
+                hull.RemoveAt(hull.Count - 1);
+            }
+            float area = 0;
+            for (int i = 0; i < hull.Count; i++) area += hull[i].x * hull[(i + 1) % hull.Count].z - hull[(i + 1) % hull.Count].x * hull[i].z;
+            area = 0.5f * Math.Abs(area);
+            return area > 1e-3f ? outline / area : float.MaxValue;
+        }
 
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {
@@ -451,6 +487,8 @@ namespace Stabby.World
             float span = field.ChunkMeters;
             int across = field.ChunksAcross;
             var plans = field.TownPlans();
+            string rank = ObjectField.PeopleRankFault(plans, w.Objects.Peoples.Count);
+            if (rank != null) e.Add("town ranks: " + rank);
             var under = new SortedSet<int>();
             foreach (var p in plans)
             {
@@ -461,10 +499,27 @@ namespace Stabby.World
                         under.Add(cz * across + cx);
                 foreach (var m in p.Members)
                     under.Add(Math.Min(across - 1, (int)(m.Z / span)) * across + Math.Min(across - 1, (int)(m.X / span)));
+                foreach (var m in p.Works)
+                    under.Add(Math.Min(across - 1, (int)(m.Z / span)) * across + Math.Min(across - 1, (int)(m.X / span)));
             }
             var chunks = new List<int>(under);
             var decoded = new DecodedChunks(field);
             decoded.Warm(chunks);
+            var placed = new Dictionary<ulong, (float X, float Z)>();
+            var homes = new HashSet<ulong>();
+            var jobOf = new Dictionary<ulong, int>();
+            foreach (int c in chunks)
+                foreach (var o in decoded.Get(c % across, c / across))
+                {
+                    placed[o.Id] = (o.X, o.Z);
+                    if (field.IsHouse(o.Def)) homes.Add(o.Id);
+                    int job = field.JobOf(o.Def, o.Variant);
+                    if (job != HouseholdJob.None) jobOf[o.Id] = job;
+                }
+            string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, placed, homes, jobOf);
+            if (kin != null) e.Add("households: " + kin);
+            string named = ObjectField.NameJobFault(field.Households(), w.Objects.Peoples, jobOf);
+            if (named != null) e.Add("household names: " + named);
             string pad = PadFault(w, grid, field, plans);
             if (pad != null) { e.Add(pad); return; }
             foreach (var p in plans)
@@ -481,18 +536,12 @@ namespace Stabby.World
                 }
                 string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
-                if (p.WallM > 0)
-                {
-                    float far = p.SquareM;
-                    foreach (var m in p.Members)
-                        if (!field.IsTownWall(m.Def))
-                            far = Math.Max(far, (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + defs[m.Def].FootprintRadius() * m.Size);
-                    if (far < 0.7f * p.WallM) { e.Add($"{at}: wall at {p.WallM:F1} m encloses sites only to {far:F1} m"); return; }
-                }
+                float ratio = TownAreaRatio(field, p);
+                if (ratio > TownAreaRatioMax) { e.Add($"{at}: outline area is {ratio:F2}x the hull of its sites"); return; }
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
-                    if (m.X != p.X || m.Z != p.Z)
+                    if (!p.AtNode(m.X, m.Z))
                     {
                         float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
                         if (gap < 0.5f * p.LaneWidthM + t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
@@ -504,7 +553,7 @@ namespace Stabby.World
                     }
                     float ra = defs[m.Def].FootprintRadius() * m.Size;
                     bool wall = field.IsTownWall(m.Def);
-                    if (!wall && p.SquareM > 0 && (m.X != p.X || m.Z != p.Z) && Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) - ra < p.SquareM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on the square"); return; }
+                    if (!wall && !p.AtNode(m.X, m.Z) && p.SquareGap(m.X, m.Z) < ra) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on the square"); return; }
                     for (int b = a + 1; b < p.Members.Count; b++)
                     {
                         var o = p.Members[b];
@@ -525,6 +574,15 @@ namespace Stabby.World
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
                     if (Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)) + ra > p.Radius) { e.Add($"{at}: {defs[m.Def].Id} lies outside the town"); return; }
+                    if (!wall && !p.Inside(m.X, m.Z, ra - TownOutlineSlackM)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} crosses the town outline"); return; }
+                    if (wall)
+                    {
+                        if (p.InsideGap(m.X, m.Z) < -TownWallSlackM) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands outside the outline"); return; }
+                        int k = p.Sector(m.X, m.Z);
+                        if (p.InsideGap(m.X, m.Z) <= TownWallSlackM && p.Closed(k) && p.Closed(k + 1)) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} closes a side its terrain already closes"); return; }
+                        int gn = w.Config.Size, wi = Math.Min(gn - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * gn + Math.Min(gn - 1, (int)(m.X / w.Config.CellMeters + 0.5f));
+                        if (w.Sea[wi] || w.Water.LakeId[wi] >= 0) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands in water"); return; }
+                    }
                 }
                 var houses = new List<string>();
                 int style = field.TownStyle(p);
@@ -546,6 +604,19 @@ namespace Stabby.World
                     if (!Structures.RoleInTier(role, p.Tier)) { e.Add($"{at}: role {role} is above tier {p.Tier}"); return; }
                 }
                 if (civic && !smithy && Structures.RoleInTier(Structures.Smithy, p.Tier)) { e.Add($"{at}: has town buildings but no smithy"); return; }
+                if (p.CraftArc > 0)
+                    for (int i = 0; i < p.Members.Count; i++)
+                    {
+                        var m = p.Members[i];
+                        if (defs[m.Def].Parts.Count == 0) continue;
+                        int shape = defs[m.Def].Parts[0].Shape;
+                        bool inside = field.InCraftQuarter(p, m.X, m.Z), crafted = i < p.MemberDistricts.Length && p.MemberDistricts[i] >= 0 && w.Objects.Towns[p.Town].Districts[p.MemberDistricts[i]].Role == TownDistrict.Craft;
+                        if (shape == ObjectPart.TownLandmark && p.InCraft(p.Sector(m.X, m.Z))) { e.Add($"{at}: craft quarter covers the landmark"); return; }
+                        if (shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy && !inside) { e.Add($"{at}: smithy at {m.X:F0},{m.Z:F0} outside the craft quarter"); return; }
+                        if (crafted && !inside) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} labelled craft outside the quarter"); return; }
+                    }
+                string harbourFault = HarbourFault(field, p, w.Objects.Towns[p.Town], w.Config.CellMeters);
+                if (harbourFault != null) { e.Add($"{at}: {harbourFault}"); return; }
                 foreach (var m in p.Members)
                     if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
                         houses.Add(m.Variant + "|" + Structures.HouseSignature(Structures.Layout(ObjectPart.House, ObjectMeshes.Key(defs[m.Def].Id, 0, m.Variant))));
@@ -569,15 +640,15 @@ namespace Stabby.World
                 if (water > t.WaterM) { e.Add($"{at} lies {water:F0} m from water, over {t.WaterM:F0}"); return; }
                 foreach (var f in grid.Edits)
                 {
-                    if (f.Shape == FeatureEdit.Pad) continue;
+                    if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail) continue;
                     float fx = Math.Max(f.MinX, Math.Min(p.X, f.MaxX)), fz = Math.Max(f.MinZ, Math.Min(p.Z, f.MaxZ));
                     if ((fx - p.X) * (fx - p.X) + (fz - p.Z) * (fz - p.Z) >= p.Radius * p.Radius) continue;
+                    if (f.Shape != FeatureEdit.Boulder && !p.Inside(fx, fz, 0)) continue;
                     if (f.Shape == FeatureEdit.Boulder ? field.InTownGround(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), f.R, true) : true) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
                 }
                 foreach (var s in field.Discoveries())
                 {
-                    float dx = s.X - p.X, dz = s.Z - p.Z, g = p.Radius + field.SiteRadius(s);
-                    if (dx * dx + dz * dz < g * g) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
+                    if (field.OnTownGround(p, s.X, s.Z, field.SiteRadius(s), true)) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
                 }
                 int x0 = Math.Max(0, (int)((p.X - p.Radius) / span)), x1 = Math.Min(across - 1, (int)((p.X + p.Radius) / span));
                 int z0 = Math.Max(0, (int)((p.Z - p.Radius) / span)), z1 = Math.Min(across - 1, (int)((p.Z + p.Radius) / span));
@@ -641,32 +712,35 @@ namespace Stabby.World
             return half;
         }
 
+        static string HarbourFault(ObjectField field, TownPlan p, TownDef t, float cm)
+        {
+            for (int k = 0; k < TownPlan.Rays; k++)
+                if (p.InHarbour(k) && p.InCraft(k)) return $"harbour and craft quarters share sector {k}";
+            int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
+            if (harbour < 0) return p.HarbourArc > 0 ? "has a harbour quarter but no harbour district" : null;
+            float reach = ObjectField.HarbourShoreM + ObjectField.TownRadius(t) + cm;
+            for (int i = 0; i < p.Plots.Length; i++)
+            {
+                if (p.PlotDistricts[i] != harbour) continue;
+                float x = 0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), z = 0.5f * (p.Plots[i].Az + p.Plots[i].Bz);
+                if (!field.InHarbourQuarter(p, x, z)) return $"plot at {x:F0},{z:F0} labelled harbour off the water side";
+                float gap = field.HarbourGap(x, z, reach);
+                if (gap > reach) return $"harbour plot at {x:F0},{z:F0} lies over {reach:F0} m from the shore";
+            }
+            for (int i = 0; i < p.Members.Count && i < p.MemberDistricts.Length; i++)
+                if (p.MemberDistricts[i] == harbour && !field.InHarbourQuarter(p, p.Members[i].X, p.Members[i].Z)) return $"member at {p.Members[i].X:F0},{p.Members[i].Z:F0} labelled harbour off the water side";
+            return null;
+        }
+
         static string TownRoadFault(ObjectField field, TownPlan p, List<ObjectDef> defs)
         {
             var t = field.Library.Towns[p.Town];
             float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + t.SetbackM + t.YardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
-            float vx = -p.Uz, vz = p.Ux;
             foreach (var r in field.Roads())
             {
                 if (Math.Sqrt(ObjectField.PointSegment2(p.X, p.Z, r.X0, r.Z0, r.X1, r.Z1)) > reach) continue;
                 float a2 = (r.X0 - p.X) * (r.X0 - p.X) + (r.Z0 - p.Z) * (r.Z0 - p.Z), b2 = (r.X1 - p.X) * (r.X1 - p.X) + (r.Z1 - p.Z) * (r.Z1 - p.Z);
                 if (a2 <= core * core && b2 <= core * core) continue;
-                if (p.WallM > 0)
-                {
-                    float dx = r.X1 - r.X0, dz = r.Z1 - r.Z0, fx = r.X0 - p.X, fz = r.Z0 - p.Z;
-                    float qa = dx * dx + dz * dz, qb = 2 * (fx * dx + fz * dz), qc = fx * fx + fz * fz - p.WallM * p.WallM, disc = qb * qb - 4 * qa * qc;
-                    if (qa > 1e-9f && disc >= 0)
-                    {
-                        float sq = (float)Math.Sqrt(disc);
-                        for (int k = -1; k <= 1; k += 2)
-                        {
-                            float tt = (-qb + k * sq) / (2 * qa);
-                            if (tt < 0 || tt > 1) continue;
-                            float side = Math.Abs((fx + dx * tt) * vx + (fz + dz * tt) * vz);
-                            if (side > p.GateM - r.HalfWidth) return $"road crosses its wall {side:F1} m from a gate";
-                        }
-                    }
-                }
                 foreach (var m in p.Members)
                 {
                     float d = r.Distance(m.X, m.Z);
@@ -800,13 +874,13 @@ namespace Stabby.World
 
         public const int StructureSweep = 16;
 
-        static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
+        public static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
         {
             var def = w.Objects.Objects[o.Def];
             var seat = ObjectField.Seats(def);
             if (seat == null) return null;
             ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
-            if (field.IsHouse(o.Def) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
+            if (field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
             if (hi - o.Y > Structures.SeatM + sink + 0.05f) return $" is buried {hi - o.Y:F2} m at its highest seat";
@@ -905,7 +979,7 @@ namespace Stabby.World
                 foreach (int f in ids)
                 {
                     if (edits[f].Shape == FeatureEdit.SlotCanyon) chock = true;
-                    else if (edits[f].Shape != FeatureEdit.Boulder && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
+                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
                 }
                 if (!chock) boulders.Add(q);
             }

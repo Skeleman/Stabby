@@ -95,6 +95,17 @@ static class TestWorlds
         return pass;
     }
 
+    public static Dictionary<int, ObjectInstance[]> Chunks(ObjectField field, IEnumerable<int> chunks)
+    {
+        var ids = chunks.Distinct().ToArray();
+        var got = new ObjectInstance[ids.Length][];
+        int across = field.ChunksAcross;
+        Parallel.For(0, ids.Length, i => got[i] = field.Chunk(ids[i] % across, ids[i] / across));
+        var map = new Dictionary<int, ObjectInstance[]>(ids.Length);
+        for (int i = 0; i < ids.Length; i++) map[ids[i]] = got[i];
+        return map;
+    }
+
     public static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) Get(ulong seed, int size = 256)
     {
         var p = Place(seed, size);

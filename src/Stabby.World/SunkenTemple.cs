@@ -267,6 +267,14 @@ namespace Stabby.World
             float floor = o.Y + Structures.TempleTop * Structures.TempleU * o.Size;
             if (level >= floor) return "is drowned above its floor";
             if (TempleBuriedStep(o.X, o.Y, o.Z, bx / bl, bz / bl, Structures.TempleU * o.Size, level) >= 0) return "has steps buried in the bank";
+            bool wet = false;
+            for (int k = 0; k < Structures.TempleSteps && !wet; k++)
+            {
+                Rotate(o, 0, 0, (Structures.TempleStepZ + (k + 0.5f) * Structures.TempleStepRun) * Structures.TempleU * o.Size, out float rx, out _, out float rz);
+                int lake = w.Water.LakeId[Cell(o.Z + rz) * n + Cell(o.X + rx)];
+                wet = lake >= 0 && o.Y + (Structures.TempleTop - Structures.TempleStepRise * (k + 1)) * Structures.TempleU * o.Size < w.Water.Lakes[lake].Level;
+            }
+            if (!wet) return "has no step over the lake";
             for (int k = 0; k < 9; k++)
             {
                 if (k == 4) continue;

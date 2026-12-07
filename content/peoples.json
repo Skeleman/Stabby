@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "peoples": [
+    {
+      "id": "human", "name": "Human", "habitat": "surface",
+      "about": "Grounded, adaptable farmers and traders of the temperate lowlands.",
+      "family": "timber", "families": ["timber", "adobe"],
+      "household": { "size": [2, 6], "partnered": 0.8, "elders": 0.25 },
+      "names": {
+        "given": ["Alfred", "Agnes", "Bram", "Cecily", "Edwin", "Edith", "Gareth", "Hilda", "Hugh", "Isolde", "Jasper", "Joan", "Martin", "Maud", "Oswin", "Rosamund", "Simon", "Tilda", "Walter", "Wenna", "Roger", "Ada", "Giles", "Beatrice"],
+        "family": ["Ashford", "Barrow", "Carter", "Cooper", "Fletcher", "Greenwood", "Hale", "Mercer", "Miller", "Thatcher", "Underhill", "Wainwright", "Brook", "Fairley", "Holt", "Weaver"],
+        "keepOwn": 0.1
+      },
+      "biomes": [
+        { "id": "temperate-forest", "weight": 1 }, { "id": "shrubland", "weight": 0.8 }, { "id": "steppe", "weight": 0.5 },
+        { "id": "temperate-rain", "weight": 0.5 }, { "id": "boreal", "weight": 0.3 }, { "id": "wetland", "weight": 0.3 }, { "id": "savanna", "weight": 0.2 }
+      ]
+    },
+    {
+      "id": "ochrem", "name": "Ochrem", "habitat": "surface",
+      "about": "Tall, sun-dark dry-land folk with amber eyes and mineral-banded skin; builders in packed earth.",
+      "family": "adobe", "families": ["adobe"],
+      "household": { "size": [3, 8], "partnered": 0.85, "elders": 0.45 },
+      "names": {
+        "given": ["Adzo", "Baraka", "Dakar", "Efua", "Haddu", "Imaru", "Jabari", "Kesi", "Lomari", "Makeda", "Nuru", "Oduya", "Saba", "Tahir", "Zuri", "Amani", "Kofa", "Yetu", "Nadif", "Sahle"],
+        "family": ["Ashkiri", "Benhadu", "Dunsar", "Kel Amru", "Maranke", "Oshoba", "Redsand", "Tashut", "Umbaru", "Zerqa", "Hamadi", "Sundrift"],
+        "keepOwn": 1
+      },
+      "biomes": [
+        { "id": "desert", "weight": 1 }, { "id": "savanna", "weight": 0.8 }, { "id": "cold-desert", "weight": 0.6 },
+        { "id": "steppe", "weight": 0.5 }, { "id": "shrubland", "weight": 0.3 }
+      ]
+    },
+    {
+      "id": "veldren", "name": "Veldren", "habitat": "surface",
+      "about": "Stocky, frost-pale highland folk flecked with lichen-grey markings; heavy-timbered halls against the cold.",
+      "family": "timber", "families": ["timber"],
+      "household": { "size": [2, 5], "partnered": 0.7, "elders": 0.3 },
+      "names": {
+        "given": ["Arnvid", "Brynja", "Eirik", "Frode", "Gunnhild", "Halvard", "Ingrid", "Kettil", "Liv", "Orm", "Ragna", "Sigrun", "Torvald", "Ulfhild", "Vigdis", "Yngve", "Asta", "Bjarke", "Hjordis", "Steinar"],
+        "family": ["Coldhearth", "Greyfell", "Iceholm", "Frostvale", "Stonehall", "Whitebeck", "Ravensgard", "Highmoor", "Snowmere", "Ironside", "Windscar", "Deepdal"],
+        "keepOwn": 0
+      },
+      "biomes": [
+        { "id": "tundra", "weight": 1 }, { "id": "alpine", "weight": 1 }, { "id": "boreal", "weight": 0.8 }, { "id": "cold-desert", "weight": 0.4 }
+      ]
+    },
+    {
+      "id": "lissari", "name": "Lissari", "habitat": "surface",
+      "about": "Slender forest folk with a faint green cast and leaf-vein freckles; raised timber homes over wet ground.",
+      "family": "timber", "families": ["timber"],
+      "household": { "size": [1, 4], "partnered": 0.6, "elders": 0.15 },
+      "names": {
+        "given": ["Aelith", "Caelin", "Elowen", "Ilyra", "Lirael", "Maelis", "Nimriel", "Saelin", "Thalia", "Vaelen", "Yseri", "Aerin", "Faelan", "Oriel", "Seren", "Liesse", "Ithil", "Calen"],
+        "family": ["Fernshade", "Mossveil", "Silverleaf", "Dewbough", "Vinecrest", "Willowmere", "Thornsong", "Rainglade", "Starbloom", "Mistwood", "Greenhollow", "Ambergrove"],
+        "keepOwn": 0.5
+      },
+      "biomes": [
+        { "id": "tropical-forest", "weight": 1 }, { "id": "mangrove", "weight": 0.9 }, { "id": "wetland", "weight": 0.7 }, { "id": "temperate-rain", "weight": 0.6 }
+      ]
+    },
+    {
+      "id": "vesh", "name": "Vesh", "habitat": "cave",
+      "about": "Pale, large-eared cave dwellers with membranes along the arms; they see by echo and shun the sun.",
+      "family": "stone", "families": ["stone"],
+      "household": { "size": [3, 9], "partnered": 0.9, "elders": 0.5 },
+      "names": {
+        "given": ["Kesk", "Tchal", "Vrikka", "Skit", "Ktara", "Zhek", "Tikri", "Chask", "Ssetka", "Krivv", "Teska", "Vhik", "Zitta", "Krell", "Ishk", "Tavik"],
+        "family": ["Echodeep", "Stillshaft", "Dripstone", "Hollowkin", "Blackvein", "Deepcall", "Glintcave", "Murkhallow", "Silentreach", "Stonewhisper", "Darkspring", "Lowmurmur"],
+        "keepOwn": 0
+      },
+      "biomes": [
+        { "id": "alpine", "weight": 1 }, { "id": "cold-desert", "weight": 0.6 }, { "id": "boreal", "weight": 0.4 }, { "id": "desert", "weight": 0.4 }
+      ]
+    },
+    {
+      "id": "thalun", "name": "Thalun", "habitat": "underwater",
+      "about": "Gill-necked, fin-crested folk of warm shallows and drowned forests.",
+      "family": "stone", "families": ["stone"],
+      "household": { "size": [2, 7], "partnered": 0.75, "elders": 0.2 },
+      "names": {
+        "given": ["Aolu", "Mireo", "Nalu", "Ouvai", "Pelea", "Remu", "Sialo", "Tuamo", "Eulani", "Ilio", "Kaumea", "Liwai", "Moana", "Waiola", "Halu", "Rua"],
+        "family": ["Reefborn", "Coralsong", "Tidebrook", "Kelpholm", "Saltwell", "Shoalmere", "Deepcurrent", "Pearlbed", "Wavecrest", "Driftweed", "Shellharbour", "Lagoonsend"],
+        "keepOwn": 0.3
+      },
+      "biomes": [
+        { "id": "mangrove", "weight": 1 }, { "id": "wetland", "weight": 0.6 }, { "id": "tropical-forest", "weight": 0.4 }
+      ]
+    }
+  ]
+}

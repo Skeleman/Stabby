@@ -179,6 +179,38 @@
             "riverWidthM": { "type": "number", "exclusiveMinimum": 0 },
             "clearM": { "type": "number", "minimum": 0 }
           }
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "pattern", "strength", "ruts", "rutSpacingM", "centre", "fray", "wear", "ground", "rut", "stone"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "pattern": { "enum": ["dirt", "ruts", "cobbles", "setts", "flagstones"] },
+              "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+              "ruts": { "type": "number", "minimum": 0, "maximum": 1 },
+              "rutSpacingM": { "type": "number", "minimum": 0, "exclusiveMaximum": 4 },
+              "centre": { "type": "number", "minimum": 0, "maximum": 1 },
+              "fray": { "type": "number", "minimum": 0, "maximum": 1 },
+              "wear": { "type": "number", "minimum": 0, "maximum": 1 },
+              "ground": { "type": "string" },
+              "rut": { "type": "string" },
+              "stone": { "type": "string" }
+            }
+          }
+        },
+        "classes": {
+          "type": "object",
+          "required": ["trail", "road", "lane", "square"],
+          "additionalProperties": false,
+          "properties": {
+            "trail": { "type": "string" },
+            "road": { "type": "string" },
+            "lane": { "type": "string" },
+            "square": { "type": "string" }
+          }
         }
       }
     },
@@ -241,7 +273,8 @@
               "required": ["role"],
               "additionalProperties": false,
               "properties": {
-                "role": { "enum": ["market", "residential", "farm"] },
+                "role": { "enum": ["market", "residential", "farm", "civic", "craft", "harbour"] },
+                "arc": { "type": "integer", "minimum": 0, "maximum": 8 },
                 "plazaM": { "type": "number", "exclusiveMinimum": 0 },
                 "squareM": { "type": "number", "minimum": 0 },
                 "fence": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -256,7 +289,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                      "place": { "enum": ["centre", "plaza", "lane", "square"] },
+                      "place": { "enum": ["centre", "plaza", "lane", "square", "landmark"] },
                       "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
                     }
                   }
@@ -317,7 +350,7 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
-                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair"] },
+                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair", "toll-house", "barrier-pole"] },
                 "offset": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "scale": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 3, "maxItems": 3 },
                 "solid": { "enum": ["", "on", "off"] },
@@ -363,6 +396,7 @@
               "oasis": { "enum": ["palm", "reeds", "grass", "shrub"] },
               "perCenote": { "type": "integer", "minimum": 0, "maximum": 40 },
               "perHundredM": { "type": "number", "minimum": 0, "maximum": 800 },
+              "verge": { "type": "number", "minimum": 0, "maximum": 400 },
               "discovery": { "enum": ["hilltop", "clearing", "camp", "hermit", "shrine", "ruin", "spring", "fairy-ring", "geyser", "mud-pot", "wolf-den", "dungeon", "overlook", "bones", "salt-tower", "fallen-tree", "lone-inn", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "burnt-camp", "petrified-forest"] },
               "cave": { "enum": ["stalactite", "stalagmite", "rubble", "column", "crystal", "fungus", "crystal-light", "skylight", "mine-timber", "mine-rail", "mine-cart", "lava-glow"] },
               "caveIce": { "type": "boolean" },

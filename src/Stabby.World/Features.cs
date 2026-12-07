@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Shapes = 23;
+        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Shapes = 24;
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;
@@ -123,7 +123,7 @@ namespace Stabby.World
         {
             dist = R;
             floor = float.MaxValue;
-            if (!Contains(x, y, z)) return false;
+            if (Shape == Trail || !Contains(x, y, z)) return false;
             if (Shape == Spring) return Basin(x, y, z, out dist);
             if (Shape == Butte) return Mesa(x, y, z, out dist);
             if (Shape == SeaStack) return Stack(x, y, z, out dist);
@@ -570,6 +570,26 @@ namespace Stabby.World
 
         uint Seed => (uint)(S * 16777216f) * 0x9E3779B1u + 0x632BE5ABu;
 
+        public const float TrailPieceM = 8f, TrailDepthMin = 0.06f, TrailDepthMax = 0.2f, TrailCore = 0.55f, TrailWobbleM = 0.3f, TrailBandM = 1f;
+
+        public static FeatureEdit TrailPiece(float ax, float az, float bx, float bz, float half, float clear, float low, float high, float seed) => new FeatureEdit
+        {
+            Kind = Carve, Shape = Trail, Ax = ax, Az = az, Bx = bx, Bz = bz, Ay = low - TrailBandM, By = high + TrailBandM,
+            W = half + clear, T = TrailCore * half, H = TrailBandM, D = TrailDepthMax, S = seed
+        };
+
+        public float Groove(float x, float z)
+        {
+            float ex = Bx - Ax, ez = Bz - Az, l2 = ex * ex + ez * ez;
+            float t = l2 > 1e-6f ? Math.Max(0f, Math.Min(1f, ((x - Ax) * ex + (z - Az) * ez) / l2)) : 0f;
+            float dx = x - Ax - t * ex, dz = z - Az - t * ez;
+            uint seed = Seed ^ 0x7A11D0E5u;
+            float lat = (float)Math.Sqrt(dx * dx + dz * dz) + TrailWobbleM * (Value(seed, 0.4f * x, 0f, 0.4f * z) - 0.5f);
+            if (lat >= W) return 0f;
+            float depth = TrailDepthMin + (D - TrailDepthMin) * Value(seed ^ 0x3C6EF372u, 0.08f * x, 1f, 0.08f * z);
+            return depth * (1f - Smooth(T, W, lat));
+        }
+
         float Lump(float x, float y, float z)
         {
             float k = 1f / (Wave * (Shape == Arch ? F : R));
@@ -866,10 +886,15 @@ namespace Stabby.World
 
         public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false) where TEdits : struct, IEditList
         {
-            float hole = float.MaxValue, low = float.MaxValue, k = 0f;
+            float hole = float.MaxValue, low = float.MaxValue, k = 0f, sink = 0f;
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
+                if (e.Shape == FeatureEdit.Trail)
+                {
+                    if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
+                    continue;
+                }
                 if (!e.Reach(x, y, z, out float dist, out float floor))
                 {
                     if (smooth && hole == float.MaxValue && e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder) d = Math.Max(d, e.R - e.BoulderDistance(x, y, z));
@@ -888,7 +913,7 @@ namespace Stabby.World
                     k = Math.Max(k, kc);
                 }
             }
-            return hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d;
+            return (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
         }
 
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField
@@ -906,7 +931,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
+                if (e.Shape != FeatureEdit.Trail && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
                     if (e.Fine && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
@@ -964,10 +989,12 @@ namespace Stabby.World
                 var edits = Placed(w, detail, out caves, out discoveries, out roads, out field);
                 if (field == null) return edits;
                 var pads = field.PadEdits(edits);
-                if (pads.Length == 0) return edits;
-                var all = new FeatureEdit[edits.Length + pads.Length];
+                var trails = field.TrailEdits();
+                if (pads.Length + trails.Length == 0) return edits;
+                var all = new FeatureEdit[edits.Length + pads.Length + trails.Length];
                 edits.CopyTo(all, 0);
                 pads.CopyTo(all, edits.Length);
+                trails.CopyTo(all, edits.Length + pads.Length);
                 return all;
             }
             finally
@@ -1044,6 +1071,24 @@ namespace Stabby.World
             return Brooked(w, detail, all, caves);
         }
 
+        static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)
+        {
+            var later = new HashSet<int>();
+            for (int i = from; i < all.Length; i++) if (all[i].Kind == FeatureEdit.Carve) later.Add(TileOf(all[i], cm));
+            var tiles = new Dictionary<int, List<FeatureEdit>>();
+            for (int i = 0; i < from; i++)
+                if (all[i].Shape == FeatureEdit.Speleothem && later.Contains(TileOf(all[i], cm))) tiles[TileOf(all[i], cm)] = new List<FeatureEdit>();
+            if (tiles.Count == 0) return all;
+            foreach (var q in all) if (q.Shape != FeatureEdit.Speleothem && tiles.TryGetValue(TileOf(q, cm), out var list)) list.Add(q);
+            var rocks = new Dictionary<int, FeatureEdit[]>();
+            foreach (var t in tiles) rocks[t.Key] = t.Value.ToArray();
+            var ground = new DetailGround { Detail = detail };
+            var kept = new List<FeatureEdit>(all.Length);
+            foreach (var q in all)
+                if (q.Shape != FeatureEdit.Speleothem || !rocks.TryGetValue(TileOf(q, cm), out var rock) || Underground.DripFault(ground, new EditArray { Items = rock }, LatticeStepM, q, rock, 0, rock.Length, Underground.PassM) == null) kept.Add(q);
+            return kept.Count == all.Length ? all : kept.ToArray();
+        }
+
         static FeatureEdit[] Brooked(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves)
         {
             var channels = CaveBrooks.Channels(w, CaveBrooks.Build(w, detail, edits, caves));
@@ -1051,7 +1096,7 @@ namespace Stabby.World
             var all = new FeatureEdit[edits.Length + channels.Length];
             edits.CopyTo(all, 0);
             channels.CopyTo(all, edits.Length);
-            return all;
+            return Rested(detail, all, edits.Length, w.Config.CellMeters);
         }
 
         static FeatureEdit[] Sunk(FeatureEdit[] terrain, FeatureEdit[] holes)

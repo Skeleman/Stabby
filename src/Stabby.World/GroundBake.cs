@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 11, Sections = 6, Stored = 3;
+        public const int Format = 18, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -30,6 +30,7 @@ namespace Stabby.World
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
+        public NpcSite[] NpcSites;
         public FieldCaches Field;
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1) => Run(w, key, caches, out detail, out _, every);
@@ -42,6 +43,7 @@ namespace Stabby.World
             {
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
+                NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
             };
             if (caches && w.Objects != null && w.Biome != null) bake.Field = new ObjectField(w, detail, edits, w.Objects, discoveries).Caches(every);
             return bake;
@@ -151,21 +153,14 @@ namespace Stabby.World
                 || placedAt != null && (bake.Field == null || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
                 throw new FormatException("ground bake placed objects do not fit their chunk table");
             if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; }
-            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Bands == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null)
+            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Bands == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null)
                 throw new FormatException("ground bake is missing a section");
             return bake;
         }
 
         void Rest(Out o)
         {
-            o.Int(Edits.Length);
-            foreach (var e in Edits)
-            {
-                o.Int(e.Kind); o.Int(e.Shape);
-                o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
-                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed);
-                o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
-            }
+            Write(o, Edits);
             o.Int(Caves.Length);
             foreach (var g in Caves)
             {
@@ -184,6 +179,8 @@ namespace Stabby.World
                 o.Float(b.Flow); o.Float(b.BasinX); o.Float(b.BasinZ); o.Float(b.BasinReach); o.Float(b.PoolR);
                 o.Raw(b.Points); o.Raw(b.Tops); o.Raw(b.Nodes);
             }
+            o.Int(NpcSites.Length);
+            foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
             var f = Field;
             o.Bool(f != null);
             if (f == null) return;
@@ -193,7 +190,8 @@ namespace Stabby.World
             {
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
                 o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Int(p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
-                o.Raw(p.Lanes); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
+                o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Int(p.HarbourFrom); o.Int(p.HarbourArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
+                Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.PlotDistricts); o.Int(p.People); o.Int(p.Rank); o.Raw(p.Mix);
             }
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
@@ -202,15 +200,7 @@ namespace Stabby.World
 
         void Rest(In i)
         {
-            Edits = new FeatureEdit[i.Count(8)];
-            for (int k = 0; k < Edits.Length; k++)
-                Edits[k] = new FeatureEdit
-                {
-                    Kind = i.Int(), Shape = i.Int(),
-                    Ax = i.Float(), Ay = i.Float(), Az = i.Float(), Bx = i.Float(), By = i.Float(), Bz = i.Float(), R = i.Float(),
-                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(),
-                    Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
-                };
+            Edits = ReadEdits(i);
             Caves = new CaveGraph[i.Count(4)];
             for (int k = 0; k < Caves.Length; k++)
             {
@@ -229,6 +219,9 @@ namespace Stabby.World
                     Flow = i.Float(), BasinX = i.Float(), BasinZ = i.Float(), BasinReach = i.Float(), PoolR = i.Float(),
                     Points = i.Raw<float>(), Tops = i.Raw<float>(), Nodes = i.Raw<int>(),
                 };
+            NpcSites = new NpcSite[i.Count(28)];
+            for (int k = 0; k < NpcSites.Length; k++)
+                NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };
             if (!i.Bool()) return;
             var f = Field = new FieldCaches { BogPools = i.Raw<float>(), QuicksandPools = i.Raw<float>(), Roads = i.Raw<RoadSegment>(), Sites = i.Raw<ObjectInstance>(), SiteChunks = i.Raw<int>() };
             f.Plans = new TownPlan[i.Count(64)];
@@ -240,8 +233,23 @@ namespace Stabby.World
                     X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(), Resource = i.Int(), MineX = i.Float(), MineZ = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
+                p.Nodes = i.Raw<float>() ?? Array.Empty<float>();
+                p.Edge = i.Raw<float>();
+                p.Stops = i.Int();
+                p.CraftFrom = i.Int();
+                p.CraftArc = i.Int();
+                p.HarbourFrom = i.Int();
+                p.HarbourArc = i.Int();
+                if (p.Edge == null || p.Edge.Length != TownPlan.Rays) throw new FormatException("ground bake town plan has no outline");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));
                 p.Works.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no works"));
+                p.Plots = ReadEdits(i);
+                p.MemberDistricts = i.Raw<int>();
+                p.PlotDistricts = i.Raw<int>();
+                if (p.MemberDistricts == null || p.PlotDistricts == null) throw new FormatException("ground bake town plan has no districts");
+                p.People = i.Int();
+                p.Rank = i.Int();
+                p.Mix = i.Raw<float>() ?? Array.Empty<float>();
                 f.Plans[k] = p;
             }
             f.Towns = new LandmarkSketch[i.Count(12)];
@@ -249,6 +257,32 @@ namespace Stabby.World
             f.HotX = i.Raw<float>(); f.HotZ = i.Raw<float>(); f.HotR = i.Raw<float>();
             if (f.BogPools == null || f.QuicksandPools == null || f.Roads == null || f.Sites == null || f.SiteChunks == null || f.Sites.Length != f.SiteChunks.Length || f.HotX == null || f.HotZ == null || f.HotR == null || f.HotX.Length != f.HotZ.Length || f.HotX.Length != f.HotR.Length)
                 throw new FormatException("ground bake object caches do not fit together");
+        }
+
+        static void Write(Out o, FeatureEdit[] edits)
+        {
+            o.Int(edits.Length);
+            foreach (var e in edits)
+            {
+                o.Int(e.Kind); o.Int(e.Shape);
+                o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
+                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed);
+                o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
+            }
+        }
+
+        static FeatureEdit[] ReadEdits(In i)
+        {
+            var edits = new FeatureEdit[i.Count(8)];
+            for (int k = 0; k < edits.Length; k++)
+                edits[k] = new FeatureEdit
+                {
+                    Kind = i.Int(), Shape = i.Int(),
+                    Ax = i.Float(), Ay = i.Float(), Az = i.Float(), Bx = i.Float(), By = i.Float(), Bz = i.Float(), R = i.Float(),
+                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(),
+                    Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
+                };
+            return edits;
         }
 
         static bool Ascending(int[] start, int total)
