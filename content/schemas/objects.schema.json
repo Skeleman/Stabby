@@ -273,7 +273,8 @@
               "required": ["role"],
               "additionalProperties": false,
               "properties": {
-                "role": { "enum": ["market", "residential", "farm"] },
+                "role": { "enum": ["market", "residential", "farm", "civic", "craft", "harbour"] },
+                "arc": { "type": "integer", "minimum": 0, "maximum": 8 },
                 "plazaM": { "type": "number", "exclusiveMinimum": 0 },
                 "squareM": { "type": "number", "minimum": 0 },
                 "fence": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -288,7 +289,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                      "place": { "enum": ["centre", "plaza", "lane", "square"] },
+                      "place": { "enum": ["centre", "plaza", "lane", "square", "landmark"] },
                       "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
                     }
                   }

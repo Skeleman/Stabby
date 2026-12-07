@@ -203,14 +203,14 @@ namespace Stabby.World
 
     public sealed class TownDistrict
     {
-        public const int Market = 0, Residential = 1, Farm = 2, Civic = 3, Craft = 4;
-        public static readonly string[] RoleNames = { "market", "residential", "farm", "civic", "craft" };
+        public const int Market = 0, Residential = 1, Farm = 2, Civic = 3, Craft = 4, Harbour = 5;
+        public static readonly string[] RoleNames = { "market", "residential", "farm", "civic", "craft", "harbour" };
         public int Role, FieldsMin, FieldsMax, Arc;
         public float PlazaM, SquareM, FieldM, FieldGapM;
         public string Fence = "";
         public List<TownSite> Pieces = new List<TownSite>();
 
-        public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : (Role == Residential || Role == Craft) && place == TownSite.Lane;
+        public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : (Role == Residential || Role == Craft || Role == Harbour) && place == TownSite.Lane;
     }
 
     public sealed class TownDef
@@ -534,7 +534,7 @@ namespace Stabby.World
                 if (biomeIds != null)
                     foreach (var b in t.Biomes)
                         if (!Contains(biomeIds, b)) errors.Add("town " + t.Id + ": unknown biome " + b);
-                int centres = 0, markets = 0, farms = 0, civics = 0;
+                int centres = 0, markets = 0, farms = 0, civics = 0, harbours = 0;
                 foreach (var d in t.Districts)
                 {
                     if (d.Role < 0) { errors.Add("town " + t.Id + ": unknown district role"); continue; }
@@ -542,6 +542,8 @@ namespace Stabby.World
                     if (d.Role == TownDistrict.Market) markets++;
                     if (d.Role == TownDistrict.Farm) farms++;
                     if (d.Role == TownDistrict.Civic) civics++;
+                    if (d.Role == TownDistrict.Harbour) harbours++;
+                    if (d.Arc != 0 && d.Role != TownDistrict.Craft && d.Role != TownDistrict.Harbour) errors.Add("town " + t.Id + ": arc belongs to the craft or harbour district, not " + role);
                     if (d.Role != TownDistrict.Market && (d.PlazaM != 0 || d.SquareM != 0)) errors.Add("town " + t.Id + ": plazaM and squareM belong to the market district, not " + role);
                     if (d.Role != TownDistrict.Farm && (d.Fence.Length > 0 || d.FieldsMax != 0 || d.FieldM != 0 || d.FieldGapM != 0)) errors.Add("town " + t.Id + ": fence and fields belong to the farm district, not " + role);
                     foreach (var s in d.Pieces)
@@ -550,6 +552,7 @@ namespace Stabby.World
                 if (markets != 1) errors.Add("town " + t.Id + ": needs exactly one market district");
                 if (farms > 1) errors.Add("town " + t.Id + ": at most one farm district");
                 if (civics > 1) errors.Add("town " + t.Id + ": at most one civic district");
+                if (harbours > 1) errors.Add("town " + t.Id + ": at most one harbour district");
                 if (!(t.SetbackM >= 0 && t.YardM >= 0 && t.GapM >= 0 && t.SlotM >= 0 && t.JitterM >= 0)) errors.Add("town " + t.Id + ": plot spacing out of range");
                 foreach (var s in t.Sites)
                 {
