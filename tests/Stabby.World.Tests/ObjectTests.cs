@@ -842,7 +842,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
     {
-        var (w, _, _, field) = TestWorlds.Get(5, 512);
+        var (w, _, _, field) = TestWorlds.Get(8, 512);
         int n = w.Config.Size, talus = Objects.Objects.FindIndex(o => o.Id == "talus"), rock = Objects.Objects.FindIndex(o => o.Id == "small-rock");
         var pl = Objects.Objects[talus].Placement;
         var perDef = new int[Objects.Objects.Count];
@@ -866,7 +866,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             string b = w.BiomeIds[w.Biome[i]];
             if (b == "desert" || b == "wetland" || b == "mangrove") sparseCells++; else denseCells++;
         }
-        var report = $"talus {perDef[talus]}, small-rock {perDef[rock]}; seed 5 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
+        var report = $"talus {perDef[talus]}, small-rock {perDef[rock]}; seed 8 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
         Assert.True(perDef[talus] > 1000, report);
         Assert.True(talusFoot * 2 > perDef[talus] * 0.4f * 2 && talusFoot * (double)perDef[rock] > 5.0 * rockFoot * perDef[talus], report);
         Assert.True(sparseCells == 0 || rockSparse / (double)sparseCells < 0.4 * rockDense / denseCells, report);
