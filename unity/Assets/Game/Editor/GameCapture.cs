@@ -2209,6 +2209,34 @@ namespace Stabby.Game.Editor
             return false;
         }
 
+        static bool OpenMeadowBoulder(Unity.Entities.World w, ObjectField field, string id, float x, float z, bool worth)
+        {
+            if (!worth || id != "boulder" && id != "large-boulder" && id != "erratic" && id != "boulder-cluster") return false;
+            var sys = w.GetExistingSystemManaged<ClientMapSystem>();
+            var map = sys?.Map;
+            if (map == null || map.Biome == null || sys.Materials?.Surface == null) return false;
+            int n = map.Config.Size;
+            float cm = map.Config.CellMeters;
+            int i = NearField.CellOf(x, z, cm, n);
+            if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Biome[i] < 0 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) return false;
+            var ground = w.EntityManager.CreateEntityQuery(typeof(Ground)).GetSingleton<Ground>();
+            const float r = 4f;
+            var normal = new Vector3(ground.HeightAt(x - r, z) - ground.HeightAt(x + r, z), 2f * r, ground.HeightAt(x, z - r) - ground.HeightAt(x, z + r)).normalized;
+            if (normal.y < 0.96f) return false;
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            if (sun != null && Vector3.Dot(normal, -sun.transform.forward) < 0.35f) return false;
+            float span = field.ChunkMeters;
+            int across = field.ChunksAcross, ccx = (int)(x / span), ccz = (int)(z / span);
+            for (int cz = Mathf.Max(0, ccz - 1); cz <= Mathf.Min(across - 1, ccz + 1); cz++)
+                for (int cx = Mathf.Max(0, ccx - 1); cx <= Mathf.Min(across - 1, ccx + 1); cx++)
+                    foreach (var t in field.Chunk(cx, cz))
+                    {
+                        var ts = field.Library.Objects[t.Def].Parts[0].Shape;
+                        if ((ts == ObjectPart.Broadleaf || ts == ObjectPart.Conifer) && new Vector2(t.X - x, t.Z - z).sqrMagnitude < 144f) return false;
+                    }
+            return true;
+        }
+
         static bool AimContact(Camera cam, int mode)
         {
             foreach (var w in Unity.Entities.World.All)
@@ -2257,7 +2285,7 @@ namespace Stabby.Game.Editor
                                 back = Mathf.Max(2.2f, 1.6f * o.Size); rise = 0.9f;
                                 what = def.Id;
                             }
-                            else if ((mode == 2 && (sh == ObjectPart.Broadleaf || sh == ObjectPart.Conifer) || mode == 3 && sh == ObjectPart.Rock && o.Size >= 1f) && dist < best)
+                            else if ((mode == 2 && (sh == ObjectPart.Broadleaf || sh == ObjectPart.Conifer) || mode == 3 && sh == ObjectPart.Rock && o.Size >= 1f && OpenMeadowBoulder(w, field, def.Id, o.X, o.Z, dist < best)) && dist < best)
                             {
                                 best = dist;
                                 target = new Vector3(o.X, o.Y + (mode == 3 ? 0.15f * o.Size : 0.5f), o.Z);
