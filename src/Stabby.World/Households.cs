@@ -107,6 +107,7 @@ namespace Stabby.World
                         int best = Nearest(o.x, o.z);
                         if (o.job != HouseholdJob.None && !Staffs(list[best], jobs[best - first], o.job))
                         {
+                            best = -1;
                             float bestD = float.MaxValue;
                             for (int i = 0; i < seats.Count; i++)
                             {
@@ -114,6 +115,7 @@ namespace Stabby.World
                                 if (d < bestD && Staffs(list[first + i], jobs[i], o.job)) { bestD = d; best = first + i; }
                             }
                         }
+                        if (best < 0) continue;
                         list[best].Owned.Add(o.id);
                         if (o.job == HouseholdJob.None) continue;
                         var js = jobs[best - first] ?? (jobs[best - first] = new List<int>());

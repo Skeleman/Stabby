@@ -972,6 +972,24 @@ namespace Stabby.World
             return Brooked(w, detail, all, caves);
         }
 
+        static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)
+        {
+            var later = new HashSet<int>();
+            for (int i = from; i < all.Length; i++) if (all[i].Kind == FeatureEdit.Carve) later.Add(TileOf(all[i], cm));
+            var tiles = new Dictionary<int, List<FeatureEdit>>();
+            for (int i = 0; i < from; i++)
+                if (all[i].Shape == FeatureEdit.Speleothem && later.Contains(TileOf(all[i], cm))) tiles[TileOf(all[i], cm)] = new List<FeatureEdit>();
+            if (tiles.Count == 0) return all;
+            foreach (var q in all) if (q.Shape != FeatureEdit.Speleothem && tiles.TryGetValue(TileOf(q, cm), out var list)) list.Add(q);
+            var rocks = new Dictionary<int, FeatureEdit[]>();
+            foreach (var t in tiles) rocks[t.Key] = t.Value.ToArray();
+            var ground = new DetailGround { Detail = detail };
+            var kept = new List<FeatureEdit>(all.Length);
+            foreach (var q in all)
+                if (q.Shape != FeatureEdit.Speleothem || !rocks.TryGetValue(TileOf(q, cm), out var rock) || Underground.DripFault(ground, new EditArray { Items = rock }, LatticeStepM, q, rock, 0, rock.Length, Underground.PassM) == null) kept.Add(q);
+            return kept.Count == all.Length ? all : kept.ToArray();
+        }
+
         static FeatureEdit[] Brooked(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves)
         {
             var channels = CaveBrooks.Channels(w, CaveBrooks.Build(w, detail, edits, caves));
@@ -979,7 +997,7 @@ namespace Stabby.World
             var all = new FeatureEdit[edits.Length + channels.Length];
             edits.CopyTo(all, 0);
             channels.CopyTo(all, edits.Length);
-            return all;
+            return Rested(detail, all, edits.Length, w.Config.CellMeters);
         }
 
         static FeatureEdit[] Sunk(FeatureEdit[] terrain, FeatureEdit[] holes)
