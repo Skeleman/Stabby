@@ -22,6 +22,7 @@ namespace Stabby.World
         public int[] Biome;
         public string[] BiomeIds;
         public byte[] Variant;
+        public float[] Sediment;
         public string[] ZoneIds;
         public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
@@ -143,7 +144,7 @@ namespace Stabby.World
             var sea = Erosion.SeaOf(sketch.Land);
             var h = Erosion.InitialHeight(c, sketch);
             bool terrainOnly = c.UniformRainMm > 0;
-            Erosion.Run(c, sketch, materials, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
+            var sediment = Erosion.Run(c, sketch, materials, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
             Erosion.FlattenTableland(c, sketch, h);
             Erosion.CarveLakes(c, sketch, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
@@ -158,7 +159,7 @@ namespace Stabby.World
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark);
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Sediment = sediment };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
@@ -167,7 +168,7 @@ namespace Stabby.World
             for (int b = 0; b < biomes.Count; b++) w.BiomeIds[b] = biomes[b].Id;
             Biomes.ApplyRegions(c, biomes, sketch, wet, w.Biome);
             WorldChunks.Quantise(w);
-            w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome);
+            w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome, sediment);
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
             stage?.Invoke("biomes");
             return w;

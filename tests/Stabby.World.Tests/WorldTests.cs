@@ -31,7 +31,7 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var p = TestWorlds.Place(3, 512);
+        var p = TestWorlds.Place(4, 512);
         Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
         var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);

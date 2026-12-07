@@ -241,7 +241,7 @@ namespace Stabby.Content
                     defs[defs.Count - 1].Variants.Add(new BiomeVariant
                     {
                         Id = v.String("id", ""), Name = v.String("name", ""), Weight = v.Float("weight", 0),
-                        Wet = v.Float("wet", 0), Slope = v.Float("slope", 0), High = v.Float("high", 0),
+                        Wet = v.Float("wet", 0), Slope = v.Float("slope", 0), High = v.Float("high", 0), Fill = v.Float("fill", 0),
                     });
                     v.End();
                 }

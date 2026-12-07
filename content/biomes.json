@@ -10,13 +10,13 @@
     { "id": "temperate-rain",   "name": "Temperate rainforest", "tempMinC": 6,   "tempMaxC": 18, "precipMinMm": 2000, "precipMaxMm": 5000, "color": "#2a6a38" },
     { "id": "shrubland",        "name": "Shrubland",            "tempMinC": 12,  "tempMaxC": 30, "precipMinMm": 300,  "precipMaxMm": 900,  "color": "#9a7a58" },
     { "id": "desert",           "name": "Desert",               "tempMinC": 10,  "tempMaxC": 38, "precipMinMm": 0,    "precipMaxMm": 300,  "color": "#e2c592",
-      "variants": [ { "id": "dunes", "name": "Dune sea", "weight": 0.05, "slope": -0.5, "high": -0.3 }, { "id": "reg", "name": "Gravel reg" }, { "id": "hamada", "name": "Rocky hamada", "slope": 0.8, "high": 0.4 } ] },
+      "variants": [ { "id": "dunes", "name": "Dune sea", "weight": 0.05, "slope": -0.5, "high": -0.3, "fill": 0.6 }, { "id": "reg", "name": "Gravel reg" }, { "id": "hamada", "name": "Rocky hamada", "slope": 0.8, "high": 0.4 } ] },
     { "id": "savanna",          "name": "Savanna",              "tempMinC": 20,  "tempMaxC": 35, "precipMinMm": 700,  "precipMaxMm": 1500, "color": "#c49a4e",
       "variants": [ { "id": "parkland", "name": "Wooded parkland", "wet": 0.4 }, { "id": "open", "name": "Open grassland", "wet": -0.4 } ] },
     { "id": "tropical-forest",  "name": "Tropical forest",      "tempMinC": 20,  "tempMaxC": 35, "precipMinMm": 1500, "precipMaxMm": 5000, "color": "#6f8f28" },
     { "id": "cold-desert",      "name": "Cold desert",          "tempMinC": -10, "tempMaxC": 10, "precipMinMm": 0,    "precipMaxMm": 250,  "color": "#b9b19c" },
     { "id": "alpine",           "name": "Alpine",               "tempMinC": -30, "tempMaxC": 6,  "precipMinMm": 0,    "precipMaxMm": 5000, "color": "#8c9180", "heightMinM": 600,
-      "variants": [ { "id": "heath", "name": "Alpine heath", "weight": 0.45, "wet": 0.3, "slope": -0.5, "high": -0.5 }, { "id": "scree", "name": "Scree field", "slope": 0.4, "high": 0.5 } ] },
+      "variants": [ { "id": "heath", "name": "Alpine heath", "weight": 0.45, "wet": 0.3, "slope": -0.5, "high": -0.5 }, { "id": "scree", "name": "Scree field", "slope": 0.4, "high": 0.5, "fill": 0.6 } ] },
     { "id": "wetland",          "name": "Wetland",              "tempMinC": 2,   "tempMaxC": 26, "precipMinMm": 600,  "precipMaxMm": 5000, "color": "#6f7444", "heightMaxM": 250, "waterWithinM": 90, "waterRiseM": 30 },
     { "id": "mangrove",         "name": "Mangrove",             "tempMinC": 20,  "tempMaxC": 38, "precipMinMm": 1000, "precipMaxMm": 5000, "color": "#5e5538", "heightMaxM": 8, "coastWithinM": 135 }
   ]

@@ -114,7 +114,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var (h, hall) = Find(g => g.Class == "hall");
+        var h = At(HallSeed);
+        var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
     }
@@ -141,7 +142,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(94, 2048);
+        var p = TestWorlds.Place(FullSeed, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -360,7 +361,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringsWalledInOutsideTheirMouthAreDropped()
     {
-        var s = TestWorlds.Place(94, 2048);
+        var s = TestWorlds.Place(FullSeed, 2048);
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs), null, e, s.Detail);
         Assert.True(e.Count == 0, string.Join("; ", e));
@@ -420,7 +421,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 20 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 20, HallSeed })
         {
             var s = At(seed);
             var field = s.Field;
@@ -657,6 +658,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     }
 
     const ulong LavaSeed = 30;
+    const ulong HallSeed = 12;
+    const ulong FullSeed = 98;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]

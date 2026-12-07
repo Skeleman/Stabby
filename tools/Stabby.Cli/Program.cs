@@ -74,6 +74,7 @@ int Gen()
     WriteFloats(Path.Combine(dir, "cliff.f32"), w.Sketch.Cliff);
     WriteFloats(Path.Combine(dir, "plateau.f32"), w.Sketch.Plateau);
     WriteFloats(Path.Combine(dir, "uplift.f32"), w.Sketch.Uplift);
+    if (w.Sediment != null) WriteFloats(Path.Combine(dir, "sediment.f32"), w.Sediment);
     var m = Metrics(w, biomes, ms, violations);
     File.WriteAllText(Path.Combine(dir, "metrics.json"), JsonSerializer.Serialize(m, json));
     Console.WriteLine($"seed {c.Seed}: {ms} ms, {m["lakes"]} lakes, {m["riverSegments"]} river reaches, {m["deltas"]} deltas ({m["distributaries"]} distributaries), {m["riverKm"]} km of river, peak {m["peakM"]} m, {violations.Count} violations -> {dir}");

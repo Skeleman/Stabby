@@ -257,6 +257,21 @@ namespace Stabby.World
             CheckLakeCover(w, e);
             CheckCoatContrast(w, w.Biomes, e);
             CheckVariants(w, e);
+            CheckSediment(w, e);
+        }
+
+        static void CheckSediment(GeneratedWorld w, List<string> e)
+        {
+            var d = w.Sediment;
+            if (d == null) return;
+            int n = w.Config.Size;
+            if (d.Length != n * n) { e.Add($"sediment has {d.Length} cells, not {n * n}"); return; }
+            for (int i = 0; i < d.Length; i++)
+            {
+                float v = d[i];
+                if (float.IsNaN(v) || float.IsInfinity(v) || v < 0) { e.Add($"sediment cell {i} is {v}"); return; }
+                if (w.Sea[i] && v > 0) { e.Add($"sea cell {i} holds {v:F2} m of sediment"); return; }
+            }
         }
 
         public const float VariantAreaM2 = 4e6f, VariantShareAreaM2 = 16e6f, VariantShareMax = 0.8f;

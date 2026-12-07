@@ -22,7 +22,7 @@ namespace Stabby.World
     {
         public string Id;
         public string Name;
-        public float Weight, Wet, Slope, High;
+        public float Weight, Wet, Slope, High, Fill;
     }
 
     public static class Biomes
@@ -152,7 +152,7 @@ namespace Stabby.World
             }
         }
 
-        public static byte[] Variants(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, int[] biome)
+        public static byte[] Variants(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, int[] biome, float[] cover = null)
         {
             int n = c.Size, nb = defs.Count;
             var variant = new byte[n * n];
@@ -192,12 +192,13 @@ namespace Stabby.World
                     float gz = (height[Math.Min(y + 1, n - 1) * n + x] - height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
                     float slope = Clamp((float)Math.Sqrt(gx * gx + gz * gz) / VariantSlopeFull);
                     float high = Math.Max(-1f, Math.Min(1f, (height[i] - mean[b]) / spread[b]));
+                    float fill = cover == null ? 0 : Grid.Smoothstep(0, c.CoverM, cover[i]);
                     int best = 0;
                     float top = float.MinValue;
                     for (int v = 0; v < vs.Count; v++)
                     {
                         var e = vs[v];
-                        float s = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high;
+                        float s = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high + e.Fill * fill;
                         if (s > top) { top = s; best = v; }
                     }
                     variant[i] = (byte)best;

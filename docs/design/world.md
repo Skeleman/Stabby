@@ -27,7 +27,7 @@ Each stage reads only what came before it (see CLAUDE.md rule 2).
 | Stage | Decides | State |
 |---|---|---|
 | Sketch | Continents, mountain spines, coasts | done |
-| Terrain + drainage | Heightfield, erosion, rivers, lakes, canyons, mesas | done; climate-shaped erosion now |
+| Terrain + drainage | Heightfield, erosion, rivers, lakes, canyons, mesas | done; climate-shaped and differential erosion now |
 | Climate | Temperature from latitude and altitude, rain from wind and rain shadow | done |
 | Biomes | 13 biomes plus sub-variants from climate, altitude and water | done |
 | Features | Trees, rocks, ground cover, special features | done, growing |
@@ -143,6 +143,7 @@ birds in flight, fish, cave fauna.
 | Water and flatness to town site and tier | done |
 | Biome to style family | now |
 | Rain to erosion shape | now |
+| Rock hardness to erosion shape and sand or scree fill | now |
 | Resources to town type | next |
 | Biome to creature habitat | later |
 | Culture to NPCs | later |

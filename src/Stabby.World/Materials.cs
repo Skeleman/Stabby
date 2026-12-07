@@ -648,7 +648,7 @@ namespace Stabby.World
     {
         const float BandStepM = 0.5f, BandBlendM = 4f;
         readonly float[] off, band;
-        readonly float period, norm;
+        readonly float period, norm, erode, inv;
 
         public StrataField(WorldConfig c, MaterialLibrary lib)
         {
@@ -663,9 +663,13 @@ namespace Stabby.World
                 for (int d = -reach; d <= reach; d++) sum += lib.Strata[ids[((k + d) % n + n) % n]].Hardness;
                 band[k] = sum / (2 * reach + 1) * c.StrataContrast;
             }
-            double soft = 0, total = 0;
-            foreach (var st in lib.Strata) { soft += (1 - st.Hardness * c.StrataContrast) * st.ThicknessM; total += st.ThicknessM; }
-            norm = (float)(total / soft);
+            float top = 0;
+            foreach (float b in band) top = Math.Max(top, b);
+            inv = top > 0 ? 1f / top : 0;
+            erode = c.StrataErode;
+            double soft = 0;
+            foreach (float b in band) soft += 1 - erode * b * inv;
+            norm = soft > 0 ? (float)(n / soft) : 1f;
         }
 
         public float Hardness(int i, float h)
@@ -677,6 +681,8 @@ namespace Stabby.World
             return band[k] + (band[(k + 1) % band.Length] - band[k]) * t;
         }
 
-        public float Softness(float hard) => (1 - hard) * norm;
+        public float Relative(float hard) => hard * inv;
+
+        public float Softness(float rel) => (1 - erode * rel) * norm;
     }
 }

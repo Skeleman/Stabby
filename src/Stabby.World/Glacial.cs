@@ -16,7 +16,7 @@ namespace Stabby.World
         public const int BreachPasses = 4, MaxMoraines = 10, Steps = 4, Tries = 6, MaxKettles = 4, MinKettles = 2;
         public const float MinRM = 550f, MaxRM = 950f, MinLShare = 0.8f, MaxLShare = 1.5f, MinHM = 5f, MaxHM = 15f, MinWM = 45f, MaxWM = 90f, MinWCells = 1.3f;
         public const float LateralTaper = 0.35f, RecessShare = 0.62f, RecessH = 0.5f, RecessChance = 0.6f, ReliefShare = 0.3f, MaxSlope = 0.3f, CliffSlope = 1f, CliffSpanM = 90f;
-        public const float MinKettleM = 100f, MaxKettleM = 160f, MinKettleCells = 1.7f, MinDepthM = 4f, MaxDepthM = 6f, BowlShare = 1.2f, RimInner = 1f, RimOuter = 1.6f, KettleGap = 2f, CutShare = 0.6f, BenchIn = 1.2f, BenchOut = 2.4f, CrestShare = 0.6f, CrestM = 1f, RecessW = 0.8f, BreachShare = 0.5f, NotchIn = 1.2f, NotchOut = 1.8f, NotchCells = 1.6f, KettleBack = -1f, KettleFront = 0f, KettleSide = 0.3f, WaterShare = 0.9f, RimCells = 1.5f;
+        public const float MinKettleM = 100f, MaxKettleM = 160f, MinKettleCells = 1.7f, MinDepthM = 4f, MaxDepthM = 6f, BowlShare = 1.2f, RimInner = 1f, RimOuter = 1.6f, KettleGap = 2f, CutShare = 0.6f, BenchIn = 1.2f, BenchOut = 2.4f, CrestShare = 0.6f, CrestM = 1f, RecessW = 0.8f, BreachShare = 0.5f, NotchIn = 1.2f, NotchOut = 1.8f, NotchCells = 1.6f, SlackCells = 2f, KettleBack = -1f, KettleFront = 0f, KettleSide = 0.3f, WaterShare = 0.9f, RimCells = 1.5f;
         static readonly float[] RingX = { 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f, 0f, 0.7071f }, RingZ = { 0f, 0.7071f, 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f };
         const int Picks = 3, KettleSpots = 3 * MaxKettles, Draws = Picks + 8 + 1 + 4 * KettleSpots;
 
@@ -81,15 +81,18 @@ namespace Stabby.World
                 int x0 = Math.Max(0, (int)Math.Floor((m.X - reach) / cm)), x1 = Math.Min(n - 1, (int)Math.Ceiling((m.X + reach) / cm));
                 int y0 = Math.Max(0, (int)Math.Floor((m.Z - reach) / cm)), y1 = Math.Min(n - 1, (int)Math.Ceiling((m.Z + reach) / cm));
                 int at = -1;
+                float span = 0f;
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
                     {
                         int i = y * n + x;
-                        if (flow[i] > most && Ridge(m, x * cm, y * cm) > CrestM) { most = flow[i]; at = i; }
+                        if (flow[i] <= most) continue;
+                        float r = Swing(c, flow[i]);
+                        if (Crest(m, x, y, r, cm, n) > CrestM) { most = flow[i]; at = i; span = r; }
                     }
                 if (at < 0) continue;
                 Stamp(c, sea, h, m, -1f);
-                m.Breaches.Add(at % n * cm); m.Breaches.Add(at / n * cm); m.Breaches.Add(Math.Max(NotchIn * m.W, NotchCells * cm));
+                m.Breaches.Add(at % n * cm); m.Breaches.Add(at / n * cm); m.Breaches.Add(Math.Max(Math.Max(NotchIn * m.W, NotchCells * cm), span * cm));
                 Stamp(c, sea, h, m, 1f);
                 any = true;
             }
@@ -188,6 +191,26 @@ namespace Stabby.World
             Frame(m, x, z, out float a, out float b);
             float d = Outer(m, a, b, out _);
             return m.Recess > 0f ? Math.Min(d, Arc(a, b, m.Recess * m.R)) : d;
+        }
+
+        static float Swing(WorldConfig c, float q)
+        {
+            float w = c.RiverWidthAtUnitFlow * (float)FMath.Pow(q, c.RiverWidthExponent) * (1f + c.RiverLowlandWiden);
+            return Hydrology.ReachCells(c, w) + 0.5f * w / c.CellMeters + SlackCells;
+        }
+
+        static float Crest(MoraineSketch m, int x, int y, float r, float cm, int n)
+        {
+            int k = (int)Math.Ceiling(r);
+            float top = 0f;
+            for (int dy = -k; dy <= k; dy++)
+                for (int dx = -k; dx <= k; dx++)
+                {
+                    int px = x + dx, py = y + dy;
+                    if (px < 0 || py < 0 || px >= n || py >= n || dx * dx + dy * dy > r * r) continue;
+                    top = Math.Max(top, Ridge(m, px * cm, py * cm));
+                }
+            return top;
         }
 
         public static float Ridge(MoraineSketch m, float x, float z)
