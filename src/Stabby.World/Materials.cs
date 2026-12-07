@@ -342,9 +342,19 @@ namespace Stabby.World
         public static readonly string[] GlowPatterns = { "facet", "cap" };
     }
 
+    public sealed class StainDef
+    {
+        public const int Radial = 0, Fan = 1, Ring = 2, Streak = 3;
+        public static readonly string[] Shapes = { "radial", "fan", "ring", "streak" };
+        public string Id, Material;
+        public int Shape;
+        public float RadiusM, Strength, Falloff, Noise;
+    }
+
     public sealed class MaterialLibrary
     {
         public const float RockTypePeriodM = 40f;
+        public const int MaxStains = 8;
 
         public static float Sedimentary(float offset)
         {
@@ -376,6 +386,14 @@ namespace Stabby.World
         public PeatDef Peat = new PeatDef();
         public List<StratumDef> Strata = new List<StratumDef>();
         public List<LibraryMaterial> Materials = new List<LibraryMaterial>();
+        public List<StainDef> Stains = new List<StainDef>();
+
+        public int Stain(string id)
+        {
+            for (int i = 0; Stains != null && i < Stains.Count; i++) if (Stains[i].Id == id) return i;
+            return -1;
+        }
+
         public static readonly string[] KitNames = { "timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil", "petrified", "char", "adobe", "glass" };
         public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3, 2 };
         public const int KitColors = 55;
@@ -508,6 +526,18 @@ namespace Stabby.World
                 if (m.Rust && (m.Glow > 0f || m.Translucency > 0f)) errors.Add($"materials {m.Id}: rust set with glow or translucency");
                 if (!(m.Grime >= 0f && m.Grime <= 1f)) errors.Add($"materials {m.Id}: grime {m.Grime} outside 0..1");
                 if (m.GlowPattern < 0 || m.GlowPattern >= LibraryMaterial.GlowPatterns.Length) errors.Add($"materials {m.Id}: unknown glowPattern");
+            }
+            var stains = new HashSet<string>();
+            if (lib.Stains.Count > MaxStains) errors.Add($"stains: at most {MaxStains}");
+            foreach (var t in lib.Stains)
+            {
+                if (string.IsNullOrEmpty(t.Id) || !stains.Add(t.Id)) errors.Add($"stains: id '{t.Id}' missing or repeated");
+                if (t.Shape < 0 || t.Shape >= StainDef.Shapes.Length) errors.Add($"stains {t.Id}: unknown shape");
+                if (!(t.RadiusM >= 0.5f && t.RadiusM <= 200f)) errors.Add($"stains {t.Id}: radiusM {t.RadiusM} outside 0.5..200");
+                Amp(errors, $"stains {t.Id}.strength", t.Strength);
+                Amp(errors, $"stains {t.Id}.falloff", t.Falloff);
+                Amp(errors, $"stains {t.Id}.noise", t.Noise);
+                if (!names.Contains(t.Material ?? "")) errors.Add($"stains {t.Id}: unknown material '{t.Material}'");
             }
             for (int i = 0; i < KitNames.Length; i++)
             {

@@ -24,7 +24,19 @@ public static class ContentLoader
         public LookEntry? Look { get; set; }
         public List<StratumEntry> Strata { get; set; } = new();
         public List<MaterialEntry> Materials { get; set; } = new();
+        public List<StainEntry> Stains { get; set; } = new();
         public Dictionary<string, List<string>> Kit { get; set; } = new();
+    }
+
+    sealed class StainEntry
+    {
+        public string Id { get; set; } = "";
+        public string Shape { get; set; } = "";
+        public float RadiusM { get; set; }
+        public float Strength { get; set; }
+        public float Falloff { get; set; }
+        public float Noise { get; set; }
+        public string Material { get; set; } = "";
     }
 
     sealed class MaterialEntry
@@ -339,6 +351,7 @@ public static class ContentLoader
                 Color = uint.Parse(s.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
             Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust }).ToList(),
+            Stains = file.Stains.Select(t => new StainDef { Id = t.Id, Shape = Array.IndexOf(StainDef.Shapes, t.Shape), RadiusM = t.RadiusM, Strength = t.Strength, Falloff = t.Falloff, Noise = t.Noise, Material = t.Material }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -732,6 +745,7 @@ public static class ContentLoader
         public float Chance { get; set; } = 1f;
         public List<BiomeDensityEntry> BiomeDensity { get; set; } = new();
         public SiteFitEntry? SiteFit { get; set; }
+        public List<string> Stains { get; set; } = new();
     }
 
     sealed class SiteFitEntry
@@ -814,6 +828,7 @@ public static class ContentLoader
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
+                Stains = pl.Stains,
             };
             lib.Objects.Add(def);
         }

@@ -3,13 +3,16 @@
 
 CBUFFER_START(UnityPerMaterial)
 float4 _StitchMask;
+float4 _StabbyChunkStains;
 CBUFFER_END
 
 #ifdef UNITY_DOTS_INSTANCING_ENABLED
 UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _StitchMask)
+    UNITY_DOTS_INSTANCED_PROP(float4, _StabbyChunkStains)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 #define _StitchMask UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _StitchMask)
+#define _StabbyChunkStains UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _StabbyChunkStains)
 #endif
 
 float3 StitchOct(float2 e)

@@ -59,6 +59,27 @@ namespace Stabby.World
                 if (p.Kind == ObjectField.QuicksandPool && p.Liquid != w.Materials.Liquid("quicksand")) { e.Add($"quicksand at {p.X:F0},{p.Z:F0} holds the wrong liquid"); return; }
         }
 
+        static void CheckStains(ObjectField field, List<string> e)
+        {
+            var s = field.Stains();
+            int types = field.Materials?.Stains.Count ?? 0;
+            if (s.Length % ObjectField.StainStride != 0) { e.Add($"stain records hold {s.Length} floats, not a multiple of {ObjectField.StainStride}"); return; }
+            float span = field.ChunkMeters;
+            long last = -1;
+            for (int k = 0; k < s.Length; k += ObjectField.StainStride)
+            {
+                bool finite = true;
+                for (int j = 0; j < ObjectField.StainStride; j++) finite &= !float.IsNaN(s[k + j]) && !float.IsInfinity(s[k + j]);
+                float dd = s[k + 2] * s[k + 2] + s[k + 3] * s[k + 3];
+                int type = (int)s[k + 7];
+                long chunk = (long)Math.Floor(s[k + 1] / span) * field.ChunksAcross + (long)Math.Floor(s[k] / span);
+                if (!finite || dd < 0.99f || dd > 1.01f || s[k + 4] <= 0 || type < 0 || type >= types || type >= MaterialLibrary.MaxStains)
+                    e.Add($"stain at {s[k]:F0},{s[k + 1]:F0} is malformed (type {type}, length {s[k + 4]:F1}, direction {dd:F3})");
+                else if (chunk < last) e.Add($"stain at {s[k]:F0},{s[k + 1]:F0} is out of chunk order");
+                last = Math.Max(last, chunk);
+            }
+        }
+
         static void CheckPools(ObjectField field, List<string> e)
         {
             int expected = field.BogPools().Length / ObjectField.BogStride + field.QuicksandPools().Length / ObjectField.BogStride + field.OasisPools().Length / ObjectField.OasisStride + field.CavePools().Length + field.CenotePools().Length + field.VolcanoPools().Length;
@@ -195,6 +216,7 @@ namespace Stabby.World
                 () => field.OasisLiquidPools());
             foreach (var part in parts) e.AddRange(part);
             CheckPools(field, e);
+            CheckStains(field, e);
             var found = field.Discoveries();
             var hot = field.Hotspots;
             for (int h = 0; h < hot.Count; h++)

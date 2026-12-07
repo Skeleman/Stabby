@@ -119,6 +119,7 @@ namespace Stabby.World
         public int Cave;
         public bool CaveIce;
         public string Liquid;
+        public List<string> Stains = new List<string>();
         public float SpacingM, Chance = 1f;
         public SiteFit SiteFit;
         public List<BiomeDensity> BiomeDensity = new List<BiomeDensity>();
@@ -512,6 +513,7 @@ namespace Stabby.World
                 if (pl.Discovery < 0 || (pl.Discovery > 0 && (d.Kind != Structure || pl.PerHectare > 0 || pl.Bank != null || pl.SpacingM < 200 || pl.SpacingM > 5000 || pl.Chance <= 0 || pl.Chance > 1)))
                     errors.Add(d.Id + ": discovery placement needs a known discovery, a structure, no perHectare or bank, spacingM 200-5000 and chance above 0, at most 1");
                 if (pl.Liquid != null && !ObjectField.Pooled(pl.Discovery)) errors.Add(d.Id + ": liquid belongs only to spring, geyser and mud-pot discoveries");
+                if (pl.Stains.Count > 4 || pl.Stains.Count != new HashSet<string>(pl.Stains).Count) errors.Add(d.Id + ": stains holds at most 4 distinct ids");
                 foreach (var bd in pl.BiomeDensity)
                 {
                     string bb = Biomes.BiomeOf(bd.Biome ?? "");

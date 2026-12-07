@@ -212,6 +212,7 @@
     { "id": "mossy-stone",      "name": "Mossy stone",      "color": "#6c7363" },
     { "id": "ruin-stone",       "name": "Ruin stone",       "color": "#7d786e" },
     { "id": "sinter-crust",     "name": "Sinter crust",     "color": "#d8d0bc" },
+    { "id": "runoff-ochre",     "name": "Runoff ochre",     "color": "#c99a4a" },
     { "id": "salt-crust",       "name": "Salt crust",       "color": "#e4ddd1" },
     { "id": "sulphur-crust",    "name": "Sulphur crust",    "color": "#e8d978", "keepHue": true },
     { "id": "lodestone",        "name": "Lodestone",        "color": "#2f2b28", "rust": true },
@@ -321,6 +322,9 @@
     { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" },
     { "id": "crown-glass",      "name": "Crown glass",      "color": "#5d6b63", "grime": 0.5 },
     { "id": "glass-came",       "name": "Lead came",        "color": "#3a3a3c" }
+  ],
+  "stains": [
+    { "id": "runoff", "shape": "fan", "radiusM": 40, "strength": 0.85, "falloff": 0.45, "noise": 0.25, "material": "runoff-ochre" }
   ],
   "kit": {
     "timber": ["dark-bark", "heartwood", "sapwood", "bark-rim", "hewn-timber", "wet-timber"],

@@ -7,7 +7,7 @@ namespace Stabby.World
     public sealed class LiquidPool
     {
         public float X, Z, Reach, Designed, Level, Rim, Floor;
-        public int Kind, Liquid, I0, J0, Nx, Nz, Centre, WetCount;
+        public int Kind, Liquid, I0, J0, Nx, Nz, Centre, WetCount, Outlet = -1, Def = -1;
         public bool Leaks;
         public float[] Ground;
         public bool[] Wet;
@@ -49,18 +49,7 @@ namespace Stabby.World
         LiquidPool[] BuildLiquidPools()
         {
             var jobs = new List<Func<LiquidPool>>();
-            foreach (var o in Discoveries())
-            {
-                if (!IsVent(o)) continue;
-                var pools = new List<float>();
-                SpringPoolsAt(o, pools);
-                int kind = VentKind(o), liquid = LiquidOf(o);
-                for (int k = 0; k < pools.Count; k += SpringStride)
-                {
-                    int at = k;
-                    jobs.Add(() => Pool(kind, liquid, pools[at], pools[at + 1], pools[at + 3], pools[at + 4], pools[at + 7], pools[at + 8]));
-                }
-            }
+            foreach (var p in VentPools()) jobs.Add(() => p);
             var b = BogPools();
             int peat = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("peat"));
             for (int k = 0; k < b.Length; k += BogStride)
@@ -87,6 +76,38 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        readonly object ventLock = new object();
+        LiquidPool[] ventPools;
+
+        public LiquidPool[] VentPools()
+        {
+            lock (ventLock)
+            {
+                if (ventPools != null) return ventPools;
+                var jobs = new List<Func<LiquidPool>>();
+                foreach (var o in Discoveries())
+                {
+                    if (!IsVent(o)) continue;
+                    var pools = new List<float>();
+                    SpringPoolsAt(o, pools);
+                    int kind = VentKind(o), liquid = LiquidOf(o);
+                    for (int k = 0; k < pools.Count; k += SpringStride)
+                    {
+                        int at = k, def = o.Def;
+                        jobs.Add(() =>
+                        {
+                            var p = Pool(kind, liquid, pools[at], pools[at + 1], pools[at + 3], pools[at + 4], pools[at + 7], pools[at + 8]);
+                            p.Def = def;
+                            return p;
+                        });
+                    }
+                }
+                var built = new LiquidPool[jobs.Count];
+                Parallel.For(0, jobs.Count, k => built[k] = jobs[k]());
+                return ventPools = built;
+            }
+        }
+
         LiquidPool Pool(int kind, int liquid, float x, float z, float reach, float designed, float bottom, float top) => Pool(kind, liquid, x, z, reach, designed, bottom, top, null);
 
         LiquidPool Pool(int kind, int liquid, float x, float z, float reach, float designed, float bottom, float top, FeatureEdit[] own)
@@ -108,14 +129,15 @@ namespace Stabby.World
                     p.Ground[j * nx + i] = Walk.Surface(g, list, PoolSlopeM, p.NodeX(i), p.NodeZ(j), top, bottom);
             int ci = Math.Max(0, Math.Min(nx - 1, (int)Math.Round(x / PoolStepM) - i0)), cj = Math.Max(0, Math.Min(nz - 1, (int)Math.Round(z / PoolStepM) - j0));
             p.Centre = cj * nx + ci;
-            p.Rim = Spill(p.Ground, nx, nz, p.Centre);
+            p.Rim = Spill(p.Ground, nx, nz, p.Centre, out p.Outlet);
             p.Level = Math.Min(designed, p.Rim - (kind == QuicksandPool ? QuicksandGapM : PoolGapM));
             Flood(p);
             return p;
         }
 
-        static float Spill(float[] ground, int nx, int nz, int start)
+        static float Spill(float[] ground, int nx, int nz, int start, out int saddle)
         {
+            saddle = -1;
             int count = nx * nz;
             var order = new int[count];
             var keys = new float[count];
@@ -149,7 +171,7 @@ namespace Stabby.World
                     parent[b] = a;
                     edge[a] |= edge[b];
                 }
-                if (parent[start] >= 0 && edge[Root(start)]) return keys[q];
+                if (parent[start] >= 0 && edge[Root(start)]) { saddle = k; return keys[q]; }
             }
             return float.PositiveInfinity;
         }

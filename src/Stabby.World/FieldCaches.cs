@@ -14,6 +14,7 @@ namespace Stabby.World
         public TownPlan[] Plans;
         public LandmarkSketch[] Towns;
         public float[] HotX, HotZ, HotR;
+        public float[] Stains;
         public byte[] PlacedPack;
         public int[] PlacedAt, PlacedRaw;
         public ulong[] PlacedSum;
@@ -37,6 +38,7 @@ namespace Stabby.World
                 HotX = hot.X.ToArray(),
                 HotZ = hot.Z.ToArray(),
                 HotR = hot.R.ToArray(),
+                Stains = Stains(),
             };
             int count = across * across;
             var packs = new byte[count][];
@@ -64,6 +66,7 @@ namespace Stabby.World
             var hot = new Geothermal();
             hot.X.AddRange(c.HotX); hot.Z.AddRange(c.HotZ); hot.R.AddRange(c.HotR);
             hotspots = hot;
+            lock (stainLock) stains = c.Stains;
             float span = WorldChunks.Size * cm;
             var byChunk = new Dictionary<int, List<ObjectInstance>>();
             foreach (var p in c.Plans)

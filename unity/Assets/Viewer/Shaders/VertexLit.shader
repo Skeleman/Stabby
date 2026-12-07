@@ -1,6 +1,6 @@
 Shader "Stabby/VertexLit"
 {
-    Properties { _StitchMask ("Stitch mask", Vector) = (0, 0, 0, 0) }
+    Properties { _StitchMask ("Stitch mask", Vector) = (0, 0, 0, 0) _StabbyChunkStains ("Chunk stains", Vector) = (0, 0, 0, 0) }
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -26,6 +26,8 @@ Shader "Stabby/VertexLit"
             float4 _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
             float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
             float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff, _StabbyTerrainOff;
+            StructuredBuffer<float4> _StabbyStains;
+            float4 _StabbyStainLook[8], _StabbyStainColor[8];
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
             TEXTURE2D(_StabbySlope);
@@ -47,7 +49,7 @@ Shader "Stabby/VertexLit"
             #include "FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; float3 lane : TEXCOORD9; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; float3 lane : TEXCOORD9; nointerpolation float4 stains : TEXCOORD10; };
 
             float RoadStone(float2 l, float pat, float2 along, float4 basis, out float id)
             {
@@ -94,6 +96,7 @@ Shader "Stabby/VertexLit"
                 o.field = sm.w > 0 ? lerp(saturate(sm.w / _StabbyCellMeters - 1), saturate(2 * sm.w / _StabbyCellMeters - 1), t) : 1;
                 float sw = strata.w;
                 o.sinter = sw < -1 ? 0 : sw;
+                o.stains = _StabbyChunkStains;
                 float pf = frac(stitch.w) * 2;
                 o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)stitch.w & 8192u) != 0 ? 1 : 0);
                 float dk = lerp(i.mix.z, i.mix.w, t);
@@ -106,6 +109,45 @@ Shader "Stabby/VertexLit"
 
             float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
             float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
+
+            float StainWeight(float2 p, float4 ids, out float3 tint)
+            {
+                float best = 0, sum = 0;
+                tint = 0;
+                [loop] for (int k = 0; k < 4; k++)
+                {
+                    uint id = (uint)ids[k];
+                    [branch] if (id == 0) break;
+                    uint at = 3 * (id - 1);
+                    float4 a = _StabbyStains[at], b = _StabbyStains[at + 1];
+                    float2 rel = p - a.xy;
+                    float len = b.x, r0 = b.y, reach = r0 + 1.6 * len, w;
+                    [branch] if (dot(rel, rel) >= reach * reach) continue;
+                    uint ty = (uint)b.w;
+                    float4 lk = _StabbyStainLook[ty];
+                    float4 c = _StabbyStains[at + 2];
+                    [branch] if (lk.x == 1 || lk.x == 3)
+                    {
+                        float al = dot(rel, a.zw), l = length(rel - al * a.zw);
+                        float along = smoothstep(-0.25 * r0, 0.1 * r0, al) * (1 - smoothstep((1 - lk.y) * len, len, al));
+                        float width = (lk.x == 1 ? 0.25 * r0 + 0.6 * max(al, 0) : 0.15 * r0 + 0.08 * len) * (0.85 + 0.3 * c.w);
+                        w = along * (1 - smoothstep(0.5 * width, width, l));
+                    }
+                    else
+                    {
+                        float d = length(rel);
+                        w = lk.x == 2 ? 1 - smoothstep(0.25 * lk.y * len, 0.5 * lk.y * len, abs(d - (1 - 0.5 * lk.y) * len)) : 1 - smoothstep((1 - lk.y) * len, len, d);
+                    }
+                    [branch] if (w <= 0) continue;
+                    [branch] if (c.x > 0) w *= smoothstep(-0.2 * c.y, 0.4 * c.y + 0.5, length(p - a.xy + a.zw * r0) - c.x);
+                    w = saturate(w * (1 + lk.z * OrgNoise2(p * 0.15 + 37 * c.z).x)) * b.z;
+                    tint += w * ToLinear(_StabbyStainColor[ty].rgb);
+                    sum += w;
+                    best = max(best, w);
+                }
+                tint /= max(sum, 1e-4);
+                return best;
+            }
 
             half4 frag(Varyings i) : SV_Target
             {
@@ -166,6 +208,13 @@ Shader "Stabby/VertexLit"
                 float3 ng = n;
                 TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
                 n = m.grad;
+                float stainW = 0;
+                float3 stainC = 0;
+                [branch] if (i.stains.x > 0)
+                {
+                    stainW = StainWeight(i.xz + OrgOrigin(_WorldSpaceCameraPos), i.stains, stainC);
+                    m.albedo = lerp(m.albedo, stainC, 0.45 * stainW);
+                }
                 [branch] if (i.sinter > 0.01)
                 {
                     float4 ra = _StabbyRockA, rb = _StabbyRockB;
@@ -200,7 +249,7 @@ Shader "Stabby/VertexLit"
                     float cj = 0.2 * gw * grain.x + 0.1 * fw2 * fine.x;
                     float chd = min(abs(chA.x + cj) / max(1 - afr, 1e-3), abs(chB.x + cj) / max(afr, 1e-3));
                     float chv = min(abs(chan.x + cj) / max(1 - sw, 1e-3), chd / max(sw, 1e-3));
-                    float runoff = smoothstep(cwid, 0.35 * cwid, chv) * near * smoothstep(-0.15, 0.25, sect.x) * smoothstep(-0.4, 0.0, spot.x) * crust;
+                    float runoff = smoothstep(cwid, 0.35 * cwid, chv) * smoothstep(0.15, 0.6, stainW + 0.25 * sect.x) * smoothstep(-0.6, 0.0, spot.x) * crust;
                     float core = smoothstep(0.6 * cwid, 0, chv), outlet = runoff * vent;
                     float tf = rb.x * 2, ftf = OrgFade(tf, fp), tr = smoothstep(0.15, 0.55, 1 - ng.y);
                     float w1 = (h + 0.06 * ma.x + 0.03 * wa.x + 0.01 * gw * grain.x) * tf;
@@ -221,7 +270,7 @@ Shader "Stabby/VertexLit"
                     float3 dead = lerp(dot(base, lw) * float3(1.08, 1.0, 0.84) * 1.2, _StabbyMudGrey.rgb, 0.4 + 0.2 * zone.x);
                     float pg = saturate(0.35 + 0.4 * zone.x - 0.2 * bv + 0.1 * sect.x);
                     float3 cream = lerp(_StabbySinterA.rgb, _StabbyMudGrey.rgb, 0.4 * pg) * (0.96 + 0.03 * bv + 0.02 * gw * grain.x - 0.05 * fw2 * saturate(-fine.x));
-                    float3 mineral = lerp(_StabbySinterB.rgb, _StabbySinterC.rgb, saturate(0.35 * core + 0.65 * vent)) * lerp(1, 0.6, outlet * core) * (0.94 + 0.04 * gw * grain.x);
+                    float3 mineral = lerp(stainW > 0 ? stainC : _StabbySinterB.rgb, _StabbySinterC.rgb, saturate(0.35 * core + 0.65 * vent)) * lerp(1, 0.6, outlet * core) * (0.94 + 0.04 * gw * grain.x);
                     float3 a = lerp(base, dead, bleach);
                     a = lerp(a, cream, crust);
                     a = lerp(a, mineral, 0.85 * runoff);
