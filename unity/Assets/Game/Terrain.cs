@@ -804,7 +804,7 @@ namespace Stabby.Game
                 used[best] = 1;
                 var crest = Verts[best].Pos;
                 for (int u = Ints[c + 2], e = u + Ints[c + 1] - Ints[c]; u < e; u++)
-                    if (used[u] != 0 && Verts[u].Normal.y < 0 && Verts[u].Pos.y < crest.y && Verts[u].Pos.y > crest.y - drop) rimGap[r] = float.MaxValue;
+                    if (used[u] != 0 && Verts[u].Pos.y < crest.y && Verts[u].Pos.y > crest.y - drop) rimGap[r] = float.MaxValue;
             }
 
             var meta = new NativeList<int3>(Verts.Length / 4 + 16, Allocator.Temp);
