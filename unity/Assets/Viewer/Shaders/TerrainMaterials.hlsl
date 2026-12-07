@@ -997,13 +997,14 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     coatColor = lerp(coatColor, tk.rgb, tk.a);
     grassColor = lerp(grassColor, tk.rgb, tk.a);
     float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
-    float hw = wp.y - SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).r;
+    float2 lv = SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).rg;
+    float hw = wp.y - lv.x;
     float sh = wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x;
-    float shore = smoothstep(2.1, 0.9, sh);
+    float shore = smoothstep(2.1, 0.9, sh) * lv.y;
     float fq = OrgFade(1.7, fp) * (TmP(512) ? 0 : 1);
     float ss = sh + 0.12 * fj * jn.x + 0.08 * OrgLN2(wa, 0.12, 29.7, OrgFade(0.12, fp)).x + 0.25 * fq * OrgLN2(wa, 1.7, 33.1, fq).x;
-    float sb = smoothstep(3.4, 0.9, ss);
-    coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss));
+    float sb = smoothstep(3.4, 0.9, ss) * lv.y;
+    coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss) * lv.y);
     tmCoat = coatColor;
     cw = saturate(cw * (1 + 0.2 * fj * (1 - shore) * float4(jn.x, -jn.x, jn.x * 0.3, -jn.x)));
     cw /= max(dot(cw, 1), 1e-3);

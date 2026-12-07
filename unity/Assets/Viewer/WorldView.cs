@@ -407,7 +407,8 @@ namespace Stabby.Viewer
             int n = s.Size, x0 = Mathf.Min((int)gx, n - 2), y0 = Mathf.Min((int)gy, n - 2), a = y0 * n + x0;
             var bc = s.Colors;
             var off = s.Strata.Offsets;
-            var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[a], bc[a + 1], bc[a + n], bc[a + n + 1], gx - x0, gy - y0), h, nrm.y);
+            var be = s.Strata.Beach;
+            var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[a], bc[a + 1], bc[a + n], bc[a + n + 1], gx - x0, gy - y0), h, nrm.y, TerrainLook.Bilinear(be[a], be[a + 1], be[a + n], be[a + n + 1], gx - x0, gy - y0));
             return (new Color(c.x, c.y, c.z), new Vector2(TerrainLook.Bilinear(off[a], off[a + 1], off[a + n], off[a + n + 1], gx - x0, gy - y0), c.w));
         }
 
