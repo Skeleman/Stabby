@@ -102,7 +102,7 @@ public class ShelterTests
     [Fact]
     public void ShelterVolumeLiesUnderRoofPiecesForEveryVariant()
     {
-        var must = new HashSet<int> { ObjectPart.House, ObjectPart.Inn, ObjectPart.HermitHut, ObjectPart.Stall, ObjectPart.TownBuilding };
+        var must = new HashSet<int> { ObjectPart.House, ObjectPart.Inn, ObjectPart.HermitHut, ObjectPart.Stall, ObjectPart.TownBuilding, ObjectPart.HarbourBuilding };
         var jobs = new List<(ObjectDef d, int i, int v)>();
         foreach (var d in Objects.Objects)
             for (int i = 0; i < d.Parts.Count; i++)

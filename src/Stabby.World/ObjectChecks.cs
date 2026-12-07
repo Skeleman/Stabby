@@ -526,7 +526,7 @@ namespace Stabby.World
                     {
                         float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
                         if (gap < 0.5f * p.LaneWidthM + t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
-                        if (defs[m.Def].Parts.Count > 0 && (defs[m.Def].Parts[0].Shape == ObjectPart.House || defs[m.Def].Parts[0].Shape == ObjectPart.TownBuilding))
+                        if (defs[m.Def].Parts.Count > 0 && (defs[m.Def].Parts[0].Shape == ObjectPart.House || defs[m.Def].Parts[0].Shape == ObjectPart.TownBuilding || defs[m.Def].Parts[0].Shape == ObjectPart.HarbourBuilding))
                         {
                             float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
                             if ((fx * (lx - m.X) + fz * (lz - m.Z)) < 0.9f * gap) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} turns from its lane"); return; }
@@ -698,7 +698,7 @@ namespace Stabby.World
             for (int k = 0; k < TownPlan.Rays; k++)
                 if (p.InHarbour(k) && p.InCraft(k)) return $"harbour and craft quarters share sector {k}";
             int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
-            if (harbour < 0) return p.HarbourArc > 0 ? "has a harbour quarter but no harbour district" : null;
+            if (harbour < 0) return p.HarbourArc > 0 ? "has a harbour quarter but no harbour district" : p.Members.Exists(m => m.Def == field.TownHarbour) ? "has harbour buildings but no harbour" : null;
             float reach = ObjectField.HarbourShoreM + ObjectField.TownRadius(t) + cm;
             for (int i = 0; i < p.Plots.Length; i++)
             {
@@ -708,6 +708,8 @@ namespace Stabby.World
                 float gap = field.HarbourGap(x, z, reach);
                 if (gap > reach) return $"harbour plot at {x:F0},{z:F0} lies over {reach:F0} m from the shore";
             }
+            foreach (var m in p.Members)
+                if (m.Def == field.TownHarbour && !field.InHarbourQuarter(p, m.X, m.Z)) return $"harbour building at {m.X:F0},{m.Z:F0} off the water side";
             for (int i = 0; i < p.Members.Count && i < p.MemberDistricts.Length; i++)
                 if (p.MemberDistricts[i] == harbour && !field.InHarbourQuarter(p, p.Members[i].X, p.Members[i].Z)) return $"member at {p.Members[i].X:F0},{p.Members[i].Z:F0} labelled harbour off the water side";
             return null;

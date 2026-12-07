@@ -231,7 +231,7 @@ namespace Stabby.World
 
         public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.2f, PadProbeM = 0.25f;
 
-        public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
+        public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && (lib.Objects[def].Parts[0].Shape == ObjectPart.House || lib.Objects[def].Parts[0].Shape == ObjectPart.HarbourBuilding);
 
         public bool OnPad(int def) => IsHouse(def) || def == TollDef();
 
@@ -471,8 +471,9 @@ namespace Stabby.World
                 }
                 if (best == null) continue;
                 used[ti]++;
-                StyleTown(best);
                 Quarters(best);
+                HarbourBuildings(best);
+                StyleTown(best);
                 SiteRoles(best);
                 return best;
             }
@@ -632,7 +633,7 @@ namespace Stabby.World
                 var m = plan.Members[i];
                 gaps[i] = plan.LaneGap(m.X, m.Z, out float qx, out float qz);
                 var parts = lib.Objects[m.Def].Parts;
-                if ((m.X != plan.X || m.Z != plan.Z) && parts.Count > 0 && (parts[0].Shape == ObjectPart.House || parts[0].Shape == ObjectPart.TownBuilding))
+                if ((m.X != plan.X || m.Z != plan.Z) && parts.Count > 0 && (parts[0].Shape == ObjectPart.House || parts[0].Shape == ObjectPart.TownBuilding || parts[0].Shape == ObjectPart.HarbourBuilding))
                     reach = Math.Max(reach, (float)Math.Sqrt((qx - plan.X) * (qx - plan.X) + (qz - plan.Z) * (qz - plan.Z)));
             }
             var whole = plan.Lanes;
@@ -659,7 +660,7 @@ namespace Stabby.World
                 float gap = plan.LaneGap(m.X, m.Z, out float lx, out float lz);
                 if (gap < gaps[i] - 0.001f) kept = false;
                 var parts = lib.Objects[m.Def].Parts;
-                if ((m.X != plan.X || m.Z != plan.Z) && parts.Count > 0 && (parts[0].Shape == ObjectPart.House || parts[0].Shape == ObjectPart.TownBuilding))
+                if ((m.X != plan.X || m.Z != plan.Z) && parts.Count > 0 && (parts[0].Shape == ObjectPart.House || parts[0].Shape == ObjectPart.TownBuilding || parts[0].Shape == ObjectPart.HarbourBuilding))
                 {
                     float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
                     if (fx * (lx - m.X) + fz * (lz - m.Z) < 0.9f * gap) kept = false;
@@ -1188,6 +1189,42 @@ namespace Stabby.World
                 var m = p.Members[sites[k]];
                 m.Variant = Structures.TownBuildingVariant(given[k], m.Variant % Structures.Styles);
                 p.Members[sites[k]] = m;
+            }
+        }
+
+        public const int HarbourBuildingsMax = 4, HarbourHousesKept = 3;
+
+        void HarbourBuildings(TownPlan p)
+        {
+            if (p.HarbourArc <= 0 || townHarbour < 0) return;
+            var t = lib.Towns[p.Town];
+            float reach = HarbourShoreM + TownRadius(t) + cm;
+            var at = new List<int>();
+            var gap = new List<float>();
+            int houses = 0;
+            for (int i = 0; i < p.Members.Count; i++)
+            {
+                var m = p.Members[i];
+                if (lib.Objects[m.Def].Parts[0].Shape != ObjectPart.House) continue;
+                houses++;
+                if (!InHarbourQuarter(p, m.X, m.Z)) continue;
+                float g = HarbourGap(m.X, m.Z, reach);
+                if (g > reach) continue;
+                int k = gap.Count;
+                while (k > 0 && gap[k - 1] > g) k--;
+                gap.Insert(k, g);
+                at.Insert(k, i);
+            }
+            int n = Math.Min(Math.Min(HarbourBuildingsMax, at.Count), houses - HarbourHousesKept);
+            if (n <= 0) return;
+            var rng = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "harbour-buildings");
+            int sheds = n == 1 ? rng.Range(0, 2) : (n + 1) / 2;
+            for (int k = 0; k < n; k++)
+            {
+                var m = p.Members[at[k]];
+                m.Def = townHarbour;
+                m.Variant = Structures.HarbourBuildingVariant(k < sheds ? Structures.BoatShed : Structures.Warehouse, TownStyle(p));
+                p.Members[at[k]] = m;
             }
         }
 

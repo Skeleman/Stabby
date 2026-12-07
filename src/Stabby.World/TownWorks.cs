@@ -15,12 +15,13 @@ namespace Stabby.World
         public const float WindmillRingM = 6f, WindmillOutM = 48f, WindmillFootM = 1.5f, WindmillPadM = 3.6f;
         public const float GinRingM = 4f, GinInM = 10f, GinOutM = 24f, GinFootM = 0.5f, GinPadM = 9.4f;
 
-        int townMill = -1, townQuay = -1, townWindmill = -1, townGin = -1;
+        int townMill = -1, townQuay = -1, townWindmill = -1, townGin = -1, townHarbour = -1;
 
         public int TownMill => townMill;
         public int TownQuay => townQuay;
         public int TownWindmill => townWindmill;
         public int TownGin => townGin;
+        public int TownHarbour => townHarbour;
 
         void InitTownWorks()
         {
@@ -28,10 +29,12 @@ namespace Stabby.World
             townQuay = lib.Objects.FindIndex(o => o.Id == "quay");
             townWindmill = lib.Objects.FindIndex(o => o.Id == "windmill");
             townGin = lib.Objects.FindIndex(o => o.Id == "animal-gin");
+            townHarbour = lib.Objects.FindIndex(o => o.Id == "harbour-building");
             if (townMill >= 0) townMember[townMill] = true;
             if (townQuay >= 0) townMember[townQuay] = true;
             if (townWindmill >= 0) townMember[townWindmill] = true;
             if (townGin >= 0) townMember[townGin] = true;
+            if (townHarbour >= 0) townMember[townHarbour] = true;
         }
 
         void TownWorks(TownPlan plan)

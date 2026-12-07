@@ -184,7 +184,7 @@ public class TownTests
                 float r = MathF.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), h = field.GroundAt(m.X, m.Z);
                 if (t.Districts[d].Role == TownDistrict.Market) Assert.True(r < p.Radius, $"market {def.Id} {r:F0} m out, radius {p.Radius:F0}");
                 if (def.Parts[0].Shape == ObjectPart.TownBuilding) civic.Add((r, h, m.Variant / Structures.Styles));
-                if (def.Parts[0].Shape == ObjectPart.House || def.Parts[0].Shape == ObjectPart.TownBuilding) ground.Add(h);
+                if (def.Parts[0].Shape == ObjectPart.House || def.Parts[0].Shape == ObjectPart.TownBuilding || def.Parts[0].Shape == ObjectPart.HarbourBuilding) ground.Add(h);
             }
             if (civic.Count < 2) continue;
             ground.Sort();
@@ -220,7 +220,7 @@ public class TownTests
     public void HarbourQuarterTakesTheWaterSide()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        int harbours = 0, dry = 0;
+        int harbours = 0, dry = 0, built = 0;
         foreach (var p in field.TownPlans())
         {
             var t = Objects.Towns[p.Town];
@@ -239,8 +239,10 @@ public class TownTests
             for (int k = 0; k < TownPlan.Rays; k++) Assert.False(p.InHarbour(k) && p.InCraft(k));
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
+            foreach (var m in p.Members)
+                if (m.Def == field.TownHarbour) { built++; Assert.True(field.InHarbourQuarter(p, m.X, m.Z)); }
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on the default seed");
+        Assert.True(harbours > 0 && dry > 0 && built > 0, $"{harbours} harbour towns, {built} harbour buildings and {dry} dry towns on the default seed");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()

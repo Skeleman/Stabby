@@ -40,6 +40,7 @@ public class BuildingStylesTests
     {
         for (int v = 0; v < Structures.HouseVariants; v++) Sound(ObjectPart.House, "house", v);
         for (int v = 0; v < Structures.TownBuildingVariants; v++) Sound(ObjectPart.TownBuilding, "town-building", v);
+        for (int v = 0; v < Structures.HarbourBuildingVariants; v++) Sound(ObjectPart.HarbourBuilding, "harbour-building", v);
     }
 
     [Fact]
@@ -126,7 +127,7 @@ public class BuildingStylesTests
     [Fact]
     public void RoofTimbersStayUnderTheRoof()
     {
-        int[] shapes = { ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.Inn, ObjectPart.InnRoadside, ObjectPart.TownLandmark };
+        int[] shapes = { ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.HarbourBuilding, ObjectPart.Inn, ObjectPart.InnRoadside, ObjectPart.TownLandmark };
         var bad = new List<string>();
         int hips = 0, gables = 0, slopes = 0;
         foreach (var d in Objects.Objects)
