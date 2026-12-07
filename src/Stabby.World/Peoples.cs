@@ -10,6 +10,9 @@ namespace Stabby.World
         public string Id, Name, About = "", Habitat = Surface, Family;
         public Dictionary<string, float> Biomes = new Dictionary<string, float>();
         public List<string> Families = new List<string>();
+        public const int HouseholdCap = 12;
+        public int HouseholdMin = 2, HouseholdMax = 5;
+        public float Partnered = 0.8f, Elders = 0.2f;
 
         public float Affinity(string biome) => biome != null && Biomes.TryGetValue(biome, out var a) ? a : 0f;
 
@@ -45,6 +48,8 @@ namespace Stabby.World
                 if (!families.Contains(d.Family ?? "")) errors.Add(d.Id + ": family '" + d.Family + "' has no style");
                 else if (d.Habitat == Surface && !kit.Contains(d.Family)) errors.Add(d.Id + ": surface family '" + d.Family + "' has no town kit style");
                 foreach (var f in d.Families) if (!families.Contains(f)) errors.Add(d.Id + ": allowed family '" + f + "' has no style");
+                if (d.HouseholdMin < 1 || d.HouseholdMax < d.HouseholdMin || d.HouseholdMax > HouseholdCap) errors.Add(d.Id + ": household size " + d.HouseholdMin + ".." + d.HouseholdMax + " is not within 1.." + HouseholdCap);
+                if (!(d.Partnered >= 0 && d.Partnered <= 1) || !(d.Elders >= 0 && d.Elders <= 1)) errors.Add(d.Id + ": household chances must be within 0..1");
             }
             if (defs.Count > 0 && surface == 0) errors.Add("no surface people");
             return errors;

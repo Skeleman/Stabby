@@ -25,7 +25,17 @@
         "habitat": { "enum": ["surface", "cave", "underwater"] },
         "family": { "type": "string", "minLength": 1 },
         "families": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
-        "biomes": { "type": "array", "items": { "$ref": "#/$defs/biome" }, "minItems": 1 }
+        "biomes": { "type": "array", "items": { "$ref": "#/$defs/biome" }, "minItems": 1 },
+        "household": { "$ref": "#/$defs/household" }
+      }
+    },
+    "household": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 12 }, "minItems": 2, "maxItems": 2 },
+        "partnered": { "type": "number", "minimum": 0, "maximum": 1 },
+        "elders": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     }
   },
