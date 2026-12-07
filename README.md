@@ -137,3 +137,31 @@ lists the top profiler markers for every frame over `ms` (default 33).
 Playable build: `tools/scripts/play-build.sh` writes `play/game/Stabby.exe` with a
 snapshot of `content/` and a baked seed 3 map beside it, so later changes to the
 repo never break it.
+`STABBY_DEV=1 tools/scripts/play-build.sh` makes a Development build the
+Unity profiler can attach to; without it the build is unchanged.
+
+### Two machines on a LAN
+
+The game hosts by default: the server listens on every IPv4 interface on UDP
+7979 and its two local clients join over loopback. Copy the whole `play/`
+folder to the second machine.
+
+1. Host: run `play/game/Stabby.exe`. Find its LAN address with `ipconfig`
+   (IPv4 Address, e.g. `192.168.1.20`).
+2. Allow the port once on the host, in an administrator PowerShell:
+   `New-NetFirewallRule -DisplayName "Stabby UDP 7979" -Direction Inbound -Protocol UDP -LocalPort 7979 -Action Allow`
+   (or accept the Windows prompt for `Stabby.exe` on private networks).
+3. Join: in a `cmd` window on the other machine,
+   `set STABBY_JOIN=192.168.1.20` then `play\game\Stabby.exe`. It starts one
+   view client and no server, loads its own copy of the map and streams the
+   chunks that differ from the host's.
+4. Another port: set `STABBY_PORT=<port>` on the host and either the same
+   `STABBY_PORT` or `STABBY_JOIN=<ip>:<port>` on the joiner, and open that
+   port in step 2 instead.
+
+`Stabby.Game.Editor.LanCheck.Run` (batch editor) checks one side of a session:
+it waits for `Client1` to sync, then passes when it sees three players and every
+remote one moves (batch clients walk in circles). Run it as the joiner with
+`STABBY_JOIN=127.0.0.1:<port>` beside a host started as
+`STABBY_PORT=<port> play/game/Stabby.exe -batchmode -nographics`, or as the
+host with the player joining.
