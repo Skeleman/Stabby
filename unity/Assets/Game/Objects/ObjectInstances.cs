@@ -464,7 +464,7 @@ namespace Stabby.Game
                         float hue = 2f * math.frac(s.Variant * 0.7548777f + s.P.x * 0.0093f + s.P.z * 0.0061f) - 1f;
                         Put4(Leaf, at, new float4(l.xyz * leafTint * (1f + hue * new float3(0.16f, 0.06f, -0.13f)), l.w));
                     }
-                    else Put4(Leaf, at, spin ? new float4(Leaves[mesh].xyz, 0) : new float4(0.2f, 0.3f, 0.1f, 2));
+                    else Put4(Leaf, at, spin ? new float4(Leaves[mesh].xyz, 0) : float4.zero);
                     Imp[at] = 0;
                     Thin[at] = 0;
                     var b = Bounds[mesh];

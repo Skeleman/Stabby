@@ -147,11 +147,11 @@ namespace Stabby.Game.Editor
             Shot(cam, null, "warmup");
             for (int k = 0; k < 4; k++)
             {
-                Shader.SetGlobalVector(TimePinId, new Vector4(1, 100f + 1.25f * k, 0, 0));
                 for (var w = Settle(4); w.MoveNext();) yield return null;
+                Shader.SetGlobalVector(TimePinId, new Vector4(1, PinnedShaderTime + 1.25f * k, 0, 0));
                 Shot(cam, dir, tag + "angle" + k);
+                PinClock(true);
             }
-            Shader.SetGlobalVector(TimePinId, Vector4.zero);
         }
 
         static System.Collections.IEnumerator PadWallTour(Camera cam, string dir)
