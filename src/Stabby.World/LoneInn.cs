@@ -26,19 +26,7 @@ namespace Stabby.World
                 Box(l, key, rail, rng.Range(-0.7f, 0.7f) * half, 0.78f, 0.08f, 0.02f, 0.14f, 0.02f, Iron, GV, 0, 0);
 
             var trough = rail.Child(side * (half + rng.Range(1.3f, 1.6f)), 0, rng.Range(-0.2f, 0.2f));
-            float tl = rng.Range(1.5f, 1.8f), tw = 0.6f, th = 0.5f;
-            for (int e = -1; e <= 1; e += 2)
-            {
-                Box(l, key, trough, 0, 0.12f, e * 0.5f * (tw - 0.06f), tl, th - 0.12f, 0.06f, Plank, GX, 0, 1);
-                Box(l, key, trough, e * 0.5f * (tl - 0.06f), 0.12f, 0, 0.06f, th - 0.12f, tw - 0.12f, Plank, GZ, 0, 1);
-                Box(l, key, trough, e * 0.32f * tl, -0.1f, 0, 0.14f, 0.22f, tw + 0.1f, Timber, GZ, 0, 1);
-                Box(l, key, trough, e * 0.42f * tl, 0.12f, 0, 0.02f, th - 0.1f, tw + 0.01f, Iron, GV, 0, 0);
-            }
-            Box(l, key, trough, 0, 0.12f, 0, tl - 0.1f, 0.06f, tw - 0.1f, Plank, GX, 0, 1);
-            Box(l, key, trough, 0, th - 0.12f, 0, tl - 0.12f, 0.02f, tw - 0.12f, Iron, GX, 0, 1);
-            Box(l, key, trough, 0, -0.1f, 0, tl, th + 0.1f, tw, Plank, GX, 2, 2);
-            Col(l, trough, 0, 0, 0.5f * tw, -0.1f, th);
-            Touch(l, trough, 0, 0, 0, 0.55f * tl);
+            float tl = Trough(l, key, trough, ref rng);
             if (rng.NextFloat() < 0.6f) Barrel(l, rng.NextU64(), trough.Child(-side * (0.5f * tl + 0.55f), 0, rng.Range(-0.3f, 0.1f)));
 
             float px = -side * rng.Range(2.4f, 3.2f), pz = rng.Range(9.6f, 10.0f), arm = side * rng.Range(-0.15f, 0.15f);

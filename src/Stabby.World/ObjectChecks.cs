@@ -604,6 +604,9 @@ namespace Stabby.World
                     if (!Structures.RoleInTier(role, p.Tier)) { e.Add($"{at}: role {role} is above tier {p.Tier}"); return; }
                 }
                 if (civic && !smithy && Structures.RoleInTier(Structures.Smithy, p.Tier)) { e.Add($"{at}: has town buildings but no smithy"); return; }
+                if (p.CraftArc == 0)
+                    foreach (var m in p.Members)
+                        if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.CraftYard) { e.Add($"{at}: craft yard at {m.X:F0},{m.Z:F0} in a town without a craft quarter"); return; }
                 if (p.CraftArc > 0)
                     for (int i = 0; i < p.Members.Count; i++)
                     {
@@ -613,6 +616,7 @@ namespace Stabby.World
                         bool inside = field.InCraftQuarter(p, m.X, m.Z), crafted = i < p.MemberDistricts.Length && p.MemberDistricts[i] >= 0 && w.Objects.Towns[p.Town].Districts[p.MemberDistricts[i]].Role == TownDistrict.Craft;
                         if (shape == ObjectPart.TownLandmark && p.InCraft(p.Sector(m.X, m.Z))) { e.Add($"{at}: craft quarter covers the landmark"); return; }
                         if (shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy && !inside) { e.Add($"{at}: smithy at {m.X:F0},{m.Z:F0} outside the craft quarter"); return; }
+                        if (shape == ObjectPart.CraftYard && !(inside && crafted)) { e.Add($"{at}: craft yard at {m.X:F0},{m.Z:F0} outside the craft quarter or not labelled craft"); return; }
                         if (crafted && !inside) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} labelled craft outside the quarter"); return; }
                     }
                 string harbourFault = HarbourFault(field, p, w.Objects.Towns[p.Town], w.Config.CellMeters);

@@ -59,6 +59,7 @@ namespace Stabby.World
                 case ObjectPart.Lodestone: Lodestone(l, key, Frame.Root(LodestoneU)); l.Seat = LodestoneSeats; break;
                 case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); l.Seat = PetrifiedSeats; break;
                 case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
+                case ObjectPart.CraftYard: CraftYard(l, key, Frame.Root(1 / 7f)); l.Seat = YardSeat; break;
                 case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); l.Seat = YardSeat; break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
                 case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
@@ -715,15 +716,7 @@ namespace Stabby.World
             Barrel(l, rng.NextU64(), f.Child(7.6f, 0, 7.5f));
 
             float wpx = 7.2f, wpz = -2.0f;
-            for (int j = 0; j < 4; j++)
-                for (int i = 0; i < 5 - j; i++)
-                {
-                    float t = rng.Range(-0.05f, 0.05f);
-                    Box(l, key, f, wpx + (i - 0.5f * (4 - j)) * 0.2f, 0.17f * j, wpz + rng.Range(-0.08f, 0.08f), 0.18f, 0.18f, 1.6f + rng.Range(-0.1f, 0.1f), Timber, GZ, 0, j < 2 ? 1 : 0, (float)Math.Sqrt(1 - t * t), t);
-                }
-            Box(l, key, f, wpx - 0.9f, 0, wpz + 1.4f, 0.45f, 0.5f, 0.45f, Timber, GV, 0, 1);
-            Col(l, f, wpx, wpz, 0.6f, 0, 0.68f);
-            Col(l, f, wpx - 0.9f, wpz + 1.4f, 0.25f, 0, 0.5f);
+            LogStack(l, key, f, wpx, wpz, 4, ref rng);
 
             int stones = rng.Range(6, 11);
             for (int i = 0, tries = 0; i < stones && tries < 60; tries++)
@@ -733,6 +726,92 @@ namespace Stabby.World
                 if (Math.Abs(x) < 2.8f && z > 1.5f) continue;
                 if ((x + 5.5f) * (x + 5.5f) + (z - 5.4f) * (z - 5.4f) < 7 || (x - 5f) * (x - 5f) + (z - 4.4f) * (z - 4.4f) < 4) continue;
                 if ((x - wpx) * (x - wpx) + (z - wpz) * (z - wpz) < 4) continue;
+                int d = rng.Range(0, 16);
+                Box(l, key, f, x, -0.4f * sz, z, sz * rng.Range(1.0f, 1.5f), sz, sz * rng.Range(0.8f, 1.2f), Stone, GX, 0, 1, Cos16(d), Sin16(d));
+                i++;
+            }
+        }
+
+        static void CraftYard(StructureLayout l, ulong key, in Frame f)
+        {
+            var rng = Rng.Stream(key, "craft-yard");
+            float side = rng.NextFloat() < 0.5f ? -1 : 1, fb = -3.2f, fs = side * 3.2f, fe = rng.Range(0.8f, 2.0f);
+            Fence(l, key, ref rng, f, -3.2f, fb, 3.2f, fb);
+            Fence(l, key, ref rng, f, fs, fb, fs, fe);
+
+            float lx = -side * rng.Range(1.3f, 1.7f), hw = rng.Range(1.1f, 1.4f), zb = fb + 0.35f, zf = zb + rng.Range(1.6f, 1.9f);
+            float yb = rng.Range(2.25f, 2.45f), yf = rng.Range(1.85f, 2.0f), k = (yb - yf) / (zf - zb);
+            for (int e = -1; e <= 1; e += 2)
+            {
+                Box(l, key, f, lx + e * hw, -0.3f, zb, 0.16f, yb + 0.3f, 0.16f, Timber, GV, 0, 1);
+                Box(l, key, f, lx + e * hw, -0.3f, zf, 0.16f, yf + 0.3f, 0.16f, Timber, GV, 0, 1);
+                Col(l, f, lx + e * hw, zb, 0.12f, -0.3f, yb);
+                Col(l, f, lx + e * hw, zf, 0.12f, -0.3f, yf);
+            }
+            Box(l, key, f, lx, yb - 0.14f, zb, 2 * hw + 0.3f, 0.12f, 0.12f, Timber, GX, 0, 1);
+            Box(l, key, f, lx, yf - 0.14f, zf, 2 * hw + 0.3f, 0.12f, 0.12f, Timber, GX, 0, 1);
+            float z1 = zb - 0.2f, z2 = zf + 0.3f, y1 = yb + 0.2f * k, y2 = yf - 0.3f * k, run = z2 - z1, drop = y1 - y2;
+            int boards = (int)((2 * hw + 0.5f) / 0.26f);
+            for (int i = 0; i < boards; i++)
+            {
+                float bx = lx - hw - 0.25f + (i + 0.5f) * (2 * hw + 0.5f) / boards, sag = rng.Range(-0.015f, 0.015f);
+                Box(l, key, f, bx, y2 + 0.04f + sag, 0.5f * (z1 + z2), 0.25f, drop, 0.06f * run / drop, Plank, GZ, 0, 1, 1, 0, 0, -run / drop);
+            }
+            Yaw(ref rng, 0.08f, out float c, out float s0);
+            var bench = f.Child(lx, 0, 0.5f * (zb + zf) - 0.1f, c, s0);
+            Table(l, rng.NextU64(), bench);
+            int tools = rng.Range(2, 5);
+            for (int i = 0; i < tools; i++)
+            {
+                int d = rng.Range(0, 16);
+                float tx = rng.Range(-0.6f, 0.6f), tz = rng.Range(-0.25f, 0.25f);
+                Box(l, key, bench, tx, 0.75f, tz, rng.Range(0.18f, 0.32f), 0.03f, rng.Range(0.04f, 0.07f), Iron, GX, 0, 0, Cos16(d), Sin16(d));
+            }
+
+            float wx = side * rng.Range(1.6f, 2.0f), wz = rng.Range(-2.2f, -1.6f);
+            LogStack(l, key, f, wx, wz, rng.Range(3, 5), ref rng);
+            Box(l, key, f, wx - 0.9f, 0.5f, wz + 1.4f, 0.24f, 0.05f, 0.08f, Iron, GX, 0, 0, 0.92f, 0.38f);
+
+            float bz = rng.Range(0.6f, 1.0f);
+            Barrel(l, rng.NextU64(), f.Child(side * rng.Range(2.6f, 2.8f), 0, bz));
+            if (rng.NextFloat() < 0.6f) Barrel(l, rng.NextU64(), f.Child(side * 2.65f, 0, bz - 0.6f));
+            Yaw(ref rng, 0.3f, out c, out s0);
+            float cx = -side * rng.Range(2.4f, 2.7f), cz = rng.Range(0.2f, 0.8f);
+            Crate(l, rng.NextU64(), f.Child(cx, 0, cz, c, s0));
+            if (rng.NextFloat() < 0.6f) Crate(l, rng.NextU64(), f.Child(cx, 0.7f, cz, 0.95f, 0.31f, 0, 2, 0.85f));
+
+            if (rng.NextFloat() < 0.6f)
+            {
+                Yaw(ref rng, 0.15f, out c, out s0);
+                var trough = f.Child(rng.Range(-0.4f, 0.4f), 0, rng.Range(0.1f, 0.5f), c, s0);
+                float tl = Trough(l, key, trough, ref rng);
+                int heap = rng.Range(5, 9);
+                for (int i = 0; i < heap; i++)
+                {
+                    int d = rng.Range(0, 16);
+                    float sz = rng.Range(0.12f, 0.24f), hx = 0.5f * tl + 0.4f + rng.Range(-0.2f, 0.25f), hz = rng.Range(-0.3f, 0.3f);
+                    Box(l, key, trough, hx, -0.4f * sz + (i > 4 ? 0.1f : 0), hz, sz * rng.Range(1, 1.5f), sz, sz * rng.Range(0.8f, 1.2f), i % 3 == 0 ? Iron : Stone, GX, 0, 0, Cos16(d), Sin16(d));
+                }
+            }
+            else
+            {
+                Yaw(ref rng, 0.2f, out c, out s0);
+                var rack = f.Child(rng.Range(-0.6f, 0.6f), 0, rng.Range(0.0f, 0.4f), c, s0);
+                float rw = rng.Range(0.8f, 1.0f);
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    Box(l, key, rack, e * rw, -0.3f, 0, 0.1f, 2.0f, 0.1f, Timber, GV, 0, 1);
+                    Col(l, rack, e * rw, 0, 0.1f, -0.3f, 1.7f);
+                }
+                Box(l, key, rack, 0, 1.6f, 0, 2 * rw + 0.25f, 0.08f, 0.08f, Timber, GX, 0, 1);
+                Box(l, key, rack, rng.Range(-0.15f, 0.15f), 0.75f, 0.03f, rng.Range(0.8f, 1.1f), 0.85f, 0.02f, Cloth, GX, 0, 1);
+            }
+
+            int stones = rng.Range(3, 7);
+            for (int i = 0, tries = 0; i < stones && tries < 30; tries++)
+            {
+                float x = rng.Range(-3f, 3f), z = rng.Range(-2.9f, 3f), sz = rng.Range(0.15f, 0.35f);
+                if (Math.Abs(x) < 2.3f && z > -3f && z < 1.4f) continue;
                 int d = rng.Range(0, 16);
                 Box(l, key, f, x, -0.4f * sz, z, sz * rng.Range(1.0f, 1.5f), sz, sz * rng.Range(0.8f, 1.2f), Stone, GX, 0, 1, Cos16(d), Sin16(d));
                 i++;

@@ -478,6 +478,7 @@ namespace Stabby.World
                 StyleTown(best);
                 Quarters(best);
                 SiteRoles(best);
+                CraftYards(best);
                 return best;
             }
             return null;
@@ -1190,6 +1191,41 @@ namespace Stabby.World
             }
         }
 
+        void CraftYards(TownPlan p)
+        {
+            if (p.CraftArc == 0) return;
+            var t = lib.Towns[p.Town];
+            var rng = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "craft-yards");
+            var anchors = new List<ObjectInstance>();
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var m in p.Members)
+                {
+                    if (lib.Objects[m.Def].Parts[0].Shape != ObjectPart.TownBuilding || !InCraftQuarter(p, m.X, m.Z)) continue;
+                    int role = m.Variant / Structures.Styles;
+                    if ((role == Structures.Smithy || role == Structures.Workshop) == (pass == 0)) anchors.Add(m);
+                }
+            foreach (var s in t.Sites)
+            {
+                if (s.Place != TownSite.Yard) continue;
+                int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId), want = s.Min + (int)(rng.NextU32() % (uint)(s.Max - s.Min + 1)), got = 0;
+                var pl = lib.Objects[d].Placement;
+                for (int k = 0; k < 24 * want && got < want && anchors.Count > 0; k++)
+                {
+                    var a = anchors[k % anchors.Count];
+                    float size = rng.Range(pl.SizeMinM, pl.SizeMaxM), r = footprint[d] * size, reach = footprint[a.Def] * a.Size + r + t.GapM + rng.Range(0.2f, 4f);
+                    float ox = rng.Range(-1f, 1f), oz = rng.Range(-1f, 1f), ol = (float)Math.Sqrt(ox * ox + oz * oz);
+                    if (ol < 0.2f || ol > 1f) continue;
+                    p.LaneGap(a.X, a.Z, out float ax, out float az);
+                    if ((ax - a.X) * ox + (az - a.Z) * oz > 0.3f * ol * Math.Sqrt((ax - a.X) * (ax - a.X) + (az - a.Z) * (az - a.Z))) continue;
+                    float x = a.X + ox / ol * reach, z = a.Z + oz / ol * reach;
+                    if (!InCraftQuarter(p, x, z) || p.GateGap(x, z) < r + RoadHalfM) continue;
+                    if (p.LaneGap(x, z, out float lx, out float lz) < 0.5f * p.LaneWidthM + t.SetbackM + r) continue;
+                    Facing(lx - x, lz - z, out float qa, out float qb);
+                    if (TryMember(p, d, x, z, size, qa, qb)) got++;
+                }
+            }
+        }
+
         float[] TownLanes(int layout, TownDef t, float bx, float bz, float ux, float uz, Rng rng)
         {
             float px = -uz, pz = ux, len = t.LaneM, y0 = GroundAt(detail, cm, bx, bz);
@@ -1264,7 +1300,7 @@ namespace Stabby.World
             foreach (var s in t.Sites)
             {
                 int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId);
-                if (s.Place == TownSite.Landmark) continue;
+                if (s.Place == TownSite.Landmark || s.Place == TownSite.Yard) continue;
                 int want = s.Min + (int)(rng.NextU32() % (uint)(s.Max - s.Min + 1));
                 var pl = lib.Objects[d].Placement;
                 if (s.Place == TownSite.Centre)

@@ -93,6 +93,9 @@ Roadmap row 35, slice 2. Code: `Quarters` and `InCraftQuarter` in `Towns.cs`, `T
 - Members and plots in the wedge, between market reach and `TownRadius`, are labelled craft.
 - When a town has a quarter, `SiteRoles` seats the smithy, then the workshop, first, with a strong bonus for slots in the quarter.
 - `CheckTowns` fails a town whose smithy stands outside its quarter, whose quarter covers the landmark, or that labels a member craft outside the wedge.
+- Craft yards: the `craft` district's `pieces` add `craft-yard` sites (place `yard`, 2-4 per town, 4-7 per city). `CraftYards` (after `SiteRoles`, stream `craft-yards`) seats each one beside or behind a craft-quarter building, smithy and workshop first, off the lanes and the gate road, facing the nearest lane. `LayTown` skips yard sites.
+- The `craft-yard` object (`CraftYard` in `Buildings.cs`, stream `craft-yard`) is a fenced working yard: a lean-to over a tool bench, a log stack and chopping block (shared `LogStack`), barrels and crates, and either a quench trough (shared `Trough`) with an ore heap or a hide rack.
+- `CheckTowns` fails a yard in a town with no craft quarter, and a yard outside the quarter or not labelled craft.
 
 ### Harbour quarter
 
@@ -141,4 +144,4 @@ Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and wh
 
 ### Not yet
 
-- Districts do not move slots or choose lanes yet. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.
+- Districts do not move slots or choose lanes yet. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has yards but no tannery or smelter kinds yet. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.

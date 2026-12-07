@@ -617,6 +617,37 @@ namespace Stabby.World
             Col(l, f, 0, 0, 0.3f, 0, 0.85f);
         }
 
+        static void LogStack(StructureLayout l, ulong key, in Frame f, float x, float z, int rows, ref Rng rng)
+        {
+            for (int j = 0; j < rows; j++)
+                for (int i = 0; i < rows + 1 - j; i++)
+                {
+                    float t = rng.Range(-0.05f, 0.05f);
+                    Box(l, key, f, x + (i - 0.5f * (rows - j)) * 0.2f, 0.17f * j, z + rng.Range(-0.08f, 0.08f), 0.18f, 0.18f, 1.6f + rng.Range(-0.1f, 0.1f), Timber, GZ, 0, j < 2 ? 1 : 0, (float)Math.Sqrt(1 - t * t), t);
+                }
+            Box(l, key, f, x - 0.9f, 0, z + 1.4f, 0.45f, 0.5f, 0.45f, Timber, GV, 0, 1);
+            Col(l, f, x, z, 0.15f * rows, 0, 0.17f * rows);
+            Col(l, f, x - 0.9f, z + 1.4f, 0.25f, 0, 0.5f);
+        }
+
+        static float Trough(StructureLayout l, ulong key, in Frame trough, ref Rng rng)
+        {
+            float tl = rng.Range(1.5f, 1.8f), tw = 0.6f, th = 0.5f;
+            for (int e = -1; e <= 1; e += 2)
+            {
+                Box(l, key, trough, 0, 0.12f, e * 0.5f * (tw - 0.06f), tl, th - 0.12f, 0.06f, Plank, GX, 0, 1);
+                Box(l, key, trough, e * 0.5f * (tl - 0.06f), 0.12f, 0, 0.06f, th - 0.12f, tw - 0.12f, Plank, GZ, 0, 1);
+                Box(l, key, trough, e * 0.32f * tl, -0.1f, 0, 0.14f, 0.22f, tw + 0.1f, Timber, GZ, 0, 1);
+                Box(l, key, trough, e * 0.42f * tl, 0.12f, 0, 0.02f, th - 0.1f, tw + 0.01f, Iron, GV, 0, 0);
+            }
+            Box(l, key, trough, 0, 0.12f, 0, tl - 0.1f, 0.06f, tw - 0.1f, Plank, GX, 0, 1);
+            Box(l, key, trough, 0, th - 0.12f, 0, tl - 0.12f, 0.02f, tw - 0.12f, Iron, GX, 0, 1);
+            Box(l, key, trough, 0, -0.1f, 0, tl, th + 0.1f, tw, Plank, GX, 2, 2);
+            Col(l, trough, 0, 0, 0.5f * tw, -0.1f, th);
+            Touch(l, trough, 0, 0, 0, 0.55f * tl);
+            return tl;
+        }
+
         static void Crate(StructureLayout l, ulong key, in Frame f)
         {
             var rng = Rng.Stream(key, "crate");

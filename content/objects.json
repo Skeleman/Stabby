@@ -54,7 +54,7 @@
       "districts": [
         { "role": "market", "plazaM": 17, "squareM": 9, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
-        { "role": "craft", "arc": 4 },
+        { "role": "craft", "arc": 4, "pieces": [ { "object": "craft-yard", "place": "yard", "count": [2, 4] } ] },
         { "role": "harbour", "arc": 3 },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
@@ -67,7 +67,7 @@
       "districts": [
         { "role": "market", "plazaM": 21, "squareM": 12, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] } ] },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
-        { "role": "craft", "arc": 5 },
+        { "role": "craft", "arc": 5, "pieces": [ { "object": "craft-yard", "place": "yard", "count": [4, 7] } ] },
         { "role": "harbour", "arc": 4 },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
@@ -293,6 +293,11 @@
       "id": "town-building", "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
       "parts": [ { "id": "building", "shape": "town-building" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+    },
+    {
+      "id": "craft-yard", "name": "Craft yard", "kind": "structure", "material": "fieldstone-grey", "variants": 12,
+      "parts": [ { "id": "yard", "shape": "craft-yard" } ],
+      "placement": { "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 7, "sizeMaxM": 7, "sink": 0.005, "alignToSlope": 0 }
     },
     {
       "id": "town-landmark", "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
