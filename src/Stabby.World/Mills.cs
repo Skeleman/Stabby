@@ -11,7 +11,7 @@ namespace Stabby.World
         {
             int style = Deck("windmill", key, Styles), start = l.Pieces.Count;
             var r = Rng.Stream(key, "windmill");
-            float lean = r.Range(-0.02f, 0.02f), ax = WindmillAxleY, sz = WindmillSailZ, arm = WindmillSailM;
+            float lean = r.Range(-0.02f, 0.02f), ax = WindmillAxleY, sz = WindmillSailZ;
             l.DoorX = 0;
             l.DoorZ = -f.U * 2.6f;
             Round(l, key, f, 0, -WindmillFootM, 0, 7f, WindmillFootM + 0.3f, 7f, Stone, GV, RoundStem, 0, 2);
@@ -24,22 +24,6 @@ namespace Stabby.World
             else Round(l, key, f, 0, 8.5f, 0, 4.4f, 1.8f, 4.4f, StyleRoofMat(style, key), GV, RoundDome, 0, 2);
 
             Log(l, key, f, 0, ax - 0.22f, 0.5f * sz, sz, 0.45f, 0, 1, Timber, 0, 2);
-            Box(l, key, f, 0, ax - 0.35f, sz, 0.7f, 0.7f, 0.5f, Timber, GZ, 0, 1);
-            Box(l, key, f, 0, ax - arm, sz + 0.1f, 0.24f, 2 * arm, 0.2f, Timber, GV, 0, 2);
-            Box(l, key, f, 0, ax - 0.12f, sz + 0.1f, 2 * arm, 0.24f, 0.2f, Timber, GX, 0, 2);
-            for (int q = 0; q < 4; q++)
-            {
-                float ox = q == 0 ? 0.77f : q == 2 ? -0.77f : 0, oy = q == 1 ? -0.77f : q == 3 ? 0.77f : 0;
-                bool up = (q & 1) == 0;
-                float sg = q < 2 ? 1 : -1, mid = sg * 3.6f;
-                if (up) Box(l, key, f, ox, ax + mid - 2.4f, sz + 0.2f, 1.3f, 4.8f, 0.04f, Cloth, GV, 0, 2);
-                else Box(l, key, f, mid, ax + oy - 0.65f, sz + 0.2f, 4.8f, 1.3f, 0.04f, Cloth, GX, 0, 2);
-                for (float t = 1.2f; t <= 6.01f; t += 0.8f)
-                {
-                    if (up) Box(l, key, f, ox, ax + sg * t - 0.03f, sz + 0.25f, 1.4f, 0.06f, 0.06f, Plank, GX, 0, 1);
-                    else Box(l, key, f, sg * t, ax + oy - 0.7f, sz + 0.25f, 0.06f, 1.4f, 0.06f, Plank, GV, 0, 1);
-                }
-            }
 
             Box(l, key, f, 0, 0.3f, -2.62f, 1f, 2f, 0.1f, Plank, GV, 0, 1);
             Box(l, key, f, 0, 2.3f, -2.64f, 1.3f, 0.2f, 0.14f, Timber, GX, 0, 1);
@@ -59,6 +43,27 @@ namespace Stabby.World
             Col(l, f, 0, 0, 2.6f, -WindmillFootM, 8.5f);
             Col(l, f, 0, 0, 3.5f, -WindmillFootM, 0.3f);
             Touch(l, f, 0, -WindmillFootM, 0, 3.5f);
+        }
+
+        static void WindmillSails(StructureLayout l, ulong key, in Frame f)
+        {
+            float arm = WindmillSailM;
+            Box(l, key, f, 0, -0.35f, 0, 0.7f, 0.7f, 0.5f, Timber, GZ, 0, 1);
+            Box(l, key, f, 0, -arm, 0.1f, 0.24f, 2 * arm, 0.2f, Timber, GV, 0, 2);
+            Box(l, key, f, 0, -0.12f, 0.1f, 2 * arm, 0.24f, 0.2f, Timber, GX, 0, 2);
+            for (int q = 0; q < 4; q++)
+            {
+                float ox = q == 0 ? 0.77f : q == 2 ? -0.77f : 0, oy = q == 1 ? -0.77f : q == 3 ? 0.77f : 0;
+                bool up = (q & 1) == 0;
+                float sg = q < 2 ? 1 : -1, mid = sg * 3.6f;
+                if (up) Box(l, key, f, ox, mid - 2.4f, 0.2f, 1.3f, 4.8f, 0.04f, Cloth, GV, 0, 2);
+                else Box(l, key, f, mid, oy - 0.65f, 0.2f, 4.8f, 1.3f, 0.04f, Cloth, GX, 0, 2);
+                for (float t = 1.2f; t <= 6.01f; t += 0.8f)
+                {
+                    if (up) Box(l, key, f, ox, sg * t - 0.03f, 0.25f, 1.4f, 0.06f, 0.06f, Plank, GX, 0, 1);
+                    else Box(l, key, f, sg * t, oy - 0.7f, 0.25f, 0.06f, 1.4f, 0.06f, Plank, GV, 0, 1);
+                }
+            }
         }
 
         static void AnimalGin(StructureLayout l, ulong key, in Frame f)

@@ -63,6 +63,7 @@ namespace Stabby.World
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
                 case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
                 case ObjectPart.Windmill: Windmill(l, key, Frame.Root(WindmillU)); break;
+                case ObjectPart.WindmillSails: WindmillSails(l, key, Frame.Root(WindmillU)); break;
                 case ObjectPart.AnimalGin: AnimalGin(l, key, Frame.Root(AnimalGinU)); break;
                 case ObjectPart.TollHouse: TollHouse(l, key, Frame.Root(TollU)); l.Seat = TollSeat; break;
                 case ObjectPart.BarrierPole: BarrierPole(l, key, Frame.Root(BarrierU)); l.Seat = BarrierSeat; break;

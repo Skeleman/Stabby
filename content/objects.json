@@ -12,7 +12,7 @@
     { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "animated", "lods": 3, "lodPixels": [150, 66], "thinPixels": [240, 110], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
     { "id": "undergrowth", "lods": 3, "lodPixels": [140, 48], "fadePixels": 16.2, "shadows": true, "shadowPixels": 86.4, "shadowCascadePixels": 172.8, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
-    { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
+    { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "spinPixels": 16.2, "animated": false, "solid": true }
   ],
   "styles": [
     { "id": "crypt", "name": "Crypt", "family": "stone", "stone": "ruin-stone", "trim": "iron" },
@@ -311,7 +311,7 @@
     },
     {
       "id": "windmill", "name": "Windmill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
-      "parts": [ { "id": "mill", "shape": "windmill" } ],
+      "parts": [ { "id": "mill", "shape": "windmill" }, { "id": "sails", "shape": "windmill-sails", "offset": [0, 0.75, 0.283333], "solid": "off", "spinAxis": [0, 0, 1], "spinRpm": 3 } ],
       "placement": { "perHectare": 0, "sizeMinM": 12, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
     },
     {

@@ -516,7 +516,7 @@ namespace Stabby.Content
                     FadePixels = k.Float("fadePixels", 0), Shadows = k.Bool("shadows", false), ShadowPixels = k.Float("shadowPixels", 0),
                     ShadowCascadePixels = k.Float("shadowCascadePixels", 0), Light = k.String("light", ""),
                     Wind = k.Bool("wind", false), SwayPixels = k.Float("swayPixels", 16.2f), FlutterPixels = k.Float("flutterPixels", 54f),
-                    ImpostorPixels = k.Float("impostorPixels", 0), Animated = k.Bool("animated", false), Solid = k.Bool("solid", false), Fine = k.Bool("fine", false),
+                    ImpostorPixels = k.Float("impostorPixels", 0), SpinPixels = k.Float("spinPixels", 0), Animated = k.Bool("animated", false), Solid = k.Bool("solid", false), Fine = k.Bool("fine", false),
                 });
                 k.End();
             }
@@ -956,6 +956,18 @@ namespace Stabby.Content
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(id + ": part " + pid + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (offset != null && offset.Length == 3) { part.OffsetX = offset[0]; part.OffsetY = offset[1]; part.OffsetZ = offset[2]; }
                 if (scale != null && scale.Length == 3) { part.ScaleX = scale[0]; part.ScaleY = scale[1]; part.ScaleZ = scale[2]; }
+                var spinAxis = p.Floats("spinAxis", null);
+                float rpm = p.Float("spinRpm", 0);
+                if (rpm != 0 || spinAxis != null)
+                {
+                    float len = spinAxis != null && spinAxis.Length == 3 ? MathF.Sqrt(spinAxis[0] * spinAxis[0] + spinAxis[1] * spinAxis[1] + spinAxis[2] * spinAxis[2]) : 0;
+                    if (len < 1e-3f || rpm <= 0 || rpm > 60) errors.Add(id + ": part " + pid + " spin needs a spinAxis of 3 numbers and spinRpm above 0, at most 60");
+                    else
+                    {
+                        float w = rpm * 2 * MathF.PI / 60 / len;
+                        part.SpinX = spinAxis[0] * w; part.SpinY = spinAxis[1] * w; part.SpinZ = spinAxis[2] * w;
+                    }
+                }
                 def.Parts.Add(part);
                 p.End();
             }

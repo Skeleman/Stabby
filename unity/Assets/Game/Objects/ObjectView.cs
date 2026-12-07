@@ -315,7 +315,7 @@ namespace Stabby.Game
             return new float4(Decode(part.Color), part.Shape);
         }
 
-        static float4 LeafBase(ObjectPart part) => ObjectPart.IsFoliage(part.Shape) ? new float4(Decode(part.LeafColor), 2) : float4.zero;
+        static float4 LeafBase(ObjectPart part) => ObjectPart.IsFoliage(part.Shape) ? new float4(Decode(part.LeafColor), 2) : new float4(part.SpinX, part.SpinY, part.SpinZ, 0);
 
         static float3 Decode(uint rgb)
         {
@@ -1468,7 +1468,7 @@ namespace Stabby.Game
                     var k = Defs[o.Def];
                     int m = o.Mesh * ObjectViewSystem.Stride;
                     var prev = states[i].Decision;
-                    var r = ObjectLodEval.Evaluate(View, k, Shadows[o.Mesh], Slots[o.Mesh], foliage, hasThin, o.Radius, ltws[i].Value.c3.xyz, prev);
+                    var r = ObjectLodEval.Evaluate(View, k, Shadows[o.Mesh], Slots[o.Mesh], foliage, false, hasThin, o.Radius, ltws[i].Value.c3.xyz, prev);
                     if (r.Decision.Bits != prev.Bits)
                     {
                         if (!stateOut.IsCreated) stateOut = chunk.GetNativeArray(ref State);
@@ -1530,7 +1530,7 @@ namespace Stabby.Game
 
     public static class ObjectLodEval
     {
-        public static ObjectLodOut Evaluate(in DetailView view, in ObjectDefLod k, bool cast, int slot, bool foliage, bool hasThin, float radius, float3 pos, Detail.Decision prev)
+        public static ObjectLodOut Evaluate(in DetailView view, in ObjectDefLod k, bool cast, int slot, bool foliage, bool spin, bool hasThin, float radius, float3 pos, Detail.Decision prev)
         {
             var r = new ObjectLodOut();
             var rule = k.Rule;
@@ -1598,6 +1598,7 @@ namespace Stabby.Game
                     pxSlack = math.min(pxSlack, g.Pixels(wy));
                     r.Wind = math.round(wy) / 16f;
                 }
+                else if (spin) r.Wind = d.Animation <= Detail.AnimSway ? 1f : 0f;
             }
             float metres = math.min(Detail.Metres(pxSlack, px, dist), Detail.MapSlack(rule, size, dist, q, view.Shadows));
             r.Slack = Detail.Margin(metres, dist);

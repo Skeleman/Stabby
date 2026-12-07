@@ -6,6 +6,7 @@ Shader "Stabby/Object"
         _Fade ("Fade", Vector) = (1, 1, 0, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _ShadowCull ("Shadow cull", Float) = 2
         _ShadowNormal ("Shadow normal bias", Float) = 1
+        _Leaf ("Spin", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -14,22 +15,39 @@ Shader "Stabby/Object"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Assets/Viewer/Shaders/Common.hlsl"
+        #include "Assets/Viewer/Shaders/Clock.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
         float4 _Fade;
         float _ShadowCull;
         float _ShadowNormal;
+        float4 _Leaf;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
         UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
             UNITY_DOTS_INSTANCED_PROP(float4, _BaseColor)
             UNITY_DOTS_INSTANCED_PROP(float4, _Fade)
+            UNITY_DOTS_INSTANCED_PROP(float4, _Leaf)
         UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
         #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
         #define _Fade UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Fade)
+        #define _Leaf UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _Leaf)
         #endif
+
+        void Spin(inout float3 p, inout float3 n)
+        {
+            float rate = length(_Leaf.xyz);
+            [branch] if (_Leaf.w > 0.5 && rate > 0)
+            {
+                float3 k = _Leaf.xyz / rate;
+                float s, c;
+                sincos(StabbyTime * rate, s, c);
+                p = p * c + cross(k, p) * s + k * dot(k, p) * (1 - c);
+                n = n * c + cross(k, n) * s + k * dot(k, n) * (1 - c);
+            }
+        }
         ENDHLSL
 
         Pass
@@ -98,6 +116,7 @@ Shader "Stabby/Object"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
+                Spin(i.positionOS.xyz, i.normalOS);
                 VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
                 [branch] if (_StabbyFieldUV.x > 0 && ((floor(i.tone.x * 0.5) >= 7 && floor(i.tone.x * 0.5) <= 10) || i.tone.w > 63.5))
                 {
@@ -950,6 +969,7 @@ Shader "Stabby/Object"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
+                Spin(i.positionOS.xyz, i.normalOS);
                 float3 wp = TransformObjectToWorld(i.positionOS.xyz);
                 float3 wn = TransformObjectToWorldNormal(i.normalOS);
                 float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn * _ShadowNormal, _LightDirection));

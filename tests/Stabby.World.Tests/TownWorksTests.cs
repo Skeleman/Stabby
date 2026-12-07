@@ -77,5 +77,22 @@ public class TownWorksTests
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
     }
 
+    [Fact]
+    public void WindmillSailsTurnAboutTheHub()
+    {
+        string root = Stabby.Content.ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+        var lib = Stabby.Content.ContentLoader.LoadObjects(root, Stabby.Content.ContentLoader.LoadBiomes(root).Select(b => b.Id).ToList());
+        var mill = lib.Objects.Find(o => o.Id == "windmill")!;
+        var sails = mill.Parts.Find(p => p.Shape == ObjectPart.WindmillSails)!;
+        Assert.Equal(Structures.WindmillAxleY / Structures.WindmillM, sails.OffsetY, 3);
+        Assert.Equal(Structures.WindmillSailZ / Structures.WindmillM, sails.OffsetZ, 3);
+        Assert.True(sails.Spins && sails.SpinX == 0 && sails.SpinY == 0 && sails.SpinZ > 0);
+        Assert.Empty(ObjectLibrary.Validate(lib));
+        for (int v = 0; v < Structures.Styles; v++)
+            Assert.NotEmpty(Structures.Layout(ObjectPart.WindmillSails, ObjectMeshes.Key("windmill", 1, v)).Pieces);
+        lib.Kinds.Find(k => k.Id == mill.Kind)!.SpinPixels = 0;
+        Assert.Contains(ObjectLibrary.Validate(lib), e => e.Contains("spins"));
+    }
+
     static int Cell(GeneratedWorld w, float m) => Math.Min(w.Config.Size - 1, (int)(m / w.Config.CellMeters + 0.5f));
 }

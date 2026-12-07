@@ -112,6 +112,48 @@ namespace Stabby.Game.Editor
             else GameStatus.Lines["~townbatch inn"] = "inn: none in this world";
         }
 
+        static System.Collections.IEnumerator MillSailsTour(Camera cam, string dir)
+        {
+            GameStatus.HoldCamera = true;
+            ObjectField field = null;
+            Ground ground = default;
+            foreach (var w in Unity.Entities.World.All)
+            {
+                var f = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
+                var q = f == null ? default : w.EntityManager.CreateEntityQuery(typeof(Ground));
+                if (f == null || q.CalculateEntityCount() != 1) continue;
+                field = f;
+                ground = q.GetSingleton<Ground>();
+                break;
+            }
+            if (field == null) { GameStatus.Lines["~millsails"] = GameStatus.Failure = "millsails: no object field"; yield break; }
+            var plans = System.Threading.Tasks.Task.Run(() => field.TownPlans());
+            while (!plans.IsCompleted) yield return null;
+            if (plans.IsFaulted) { GameStatus.Lines["~millsails"] = GameStatus.Failure = "millsails: " + plans.Exception; yield break; }
+            string tag = "millsails-s" + (System.Environment.GetEnvironmentVariable("STABBY_SEED") ?? "x") + "-";
+            cam.fieldOfView = 60f;
+            for (var w = ShowHour(TownShotHour); w.MoveNext();) yield return null;
+            var mills = plans.Result.SelectMany(t => t.Works).Where(o => field.TownWindmill >= 0 && o.Def == field.TownWindmill).OrderBy(o => new Vector2(o.X - home.x, o.Z - home.z).sqrMagnitude).ToList();
+            if (mills.Count == 0) { GameStatus.Lines["~millsails"] = GameStatus.Failure = "millsails: no windmill in this world"; yield break; }
+            var m = mills[0];
+            var fwd = new Quaternion(m.Qx, m.Qy, m.Qz, m.Qw) * Vector3.forward;
+            var hub = new Vector3(m.X, m.Y + 0.75f * m.Size, m.Z) + fwd * (0.283f * m.Size);
+            var near = hub + fwd * 20f;
+            near.y = Mathf.Max(ground.HeightAt(near.x, near.z) + 1.7f, hub.y - 3f);
+            GameStatus.Lines["~millsails"] = $"millsails: {mills.Count} in world, at {m.X:F0},{m.Y:F1},{m.Z:F0}";
+            for (var w = Pose(cam, ClearEye(ground, new Vector3(m.X, m.Y + 1.5f, m.Z), 30f, m.Y + 7.5f, out _), new Vector3(m.X, m.Y + 1.5f, m.Z), dir, tag + "still"); w.MoveNext();) yield return null;
+            cam.transform.SetPositionAndRotation(near, Quaternion.LookRotation(hub - near));
+            for (var w = Settle(300); w.MoveNext();) yield return null;
+            Shot(cam, null, "warmup");
+            for (int k = 0; k < 4; k++)
+            {
+                Shader.SetGlobalVector(TimePinId, new Vector4(1, 100f + 1.25f * k, 0, 0));
+                for (var w = Settle(4); w.MoveNext();) yield return null;
+                Shot(cam, dir, tag + "angle" + k);
+            }
+            Shader.SetGlobalVector(TimePinId, Vector4.zero);
+        }
+
         static System.Collections.IEnumerator PadWallTour(Camera cam, string dir)
         {
             GameStatus.HoldCamera = true;

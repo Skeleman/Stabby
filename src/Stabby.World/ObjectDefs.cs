@@ -13,7 +13,7 @@ namespace Stabby.World
         public bool Shadows = true;
         public float ShadowPixels = 32.4f;
         public bool Wind, Animated;
-        public float SwayPixels = 16.2f, FlutterPixels = 54f, ImpostorPixels;
+        public float SwayPixels = 16.2f, FlutterPixels = 54f, ImpostorPixels, SpinPixels;
         public float ShadowCascadePixels = 64.8f;
         public string Light = "point";
         public bool Solid = true;
@@ -25,7 +25,7 @@ namespace Stabby.World
             float mid = LodPixels != null && LodPixels.Length > 1 ? LodPixels[1] : FadePixels;
             var never = new Detail.Thresholds(Detail.Never, Detail.Never, Detail.Never);
             return new Detail.Rule(new Detail.Thresholds(near, mid, FadePixels), ShadowCascadePixels, ShadowPixels,
-                Wind ? new Detail.Thresholds(FlutterPixels, FlutterPixels, SwayPixels) : never, never);
+                Wind ? new Detail.Thresholds(FlutterPixels, FlutterPixels, SwayPixels) : SpinPixels > 0 ? new Detail.Thresholds(SpinPixels, SpinPixels, SpinPixels) : never, never);
         }
     }
 
@@ -39,11 +39,11 @@ namespace Stabby.World
 
     public sealed class ObjectPart
     {
-        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, HangingLantern = 69, PostLantern = 70, HandTorch = 71, TownBuilding = 72, PadWork = 73, WaterMill = 74, Quay = 75, TownLandmark = 76, Windmill = 77, AnimalGin = 78, RoadStair = 79, TollHouse = 80, BarrierPole = 81, TownWall = 82, Shapes = 83;
-        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "town-landmark", "windmill", "animal-gin", "road-stair", "toll-house", "barrier-pole", "town-wall" };
+        public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, HangingLantern = 69, PostLantern = 70, HandTorch = 71, TownBuilding = 72, PadWork = 73, WaterMill = 74, Quay = 75, TownLandmark = 76, Windmill = 77, AnimalGin = 78, RoadStair = 79, TollHouse = 80, BarrierPole = 81, TownWall = 82, WindmillSails = 83, Shapes = 84;
+        public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "town-landmark", "windmill", "animal-gin", "road-stair", "toll-house", "barrier-pole", "town-wall", "windmill-sails" };
         public static bool IsCanopy(int shape) => (shape >= Shrub && shape <= Conifer) || shape == DatePalm;
         public static bool IsFoliage(int shape) => (shape >= Shrub && shape <= Conifer) || shape == Reed || shape == DatePalm || shape == Fern || shape == Wildflowers;
-        public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || IsFixture(shape) || shape == House || shape == TownBuilding || shape == TownLandmark || shape == PadWork || shape == RoadStair || shape == WaterMill || shape == Windmill || shape == AnimalGin || shape == TollHouse || shape == BarrierPole || shape == TownWall || shape == Quay || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || IsDungeon(shape) || IsMine(shape);
+        public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || IsFixture(shape) || shape == House || shape == TownBuilding || shape == TownLandmark || shape == PadWork || shape == RoadStair || shape == WaterMill || shape == Windmill || shape == WindmillSails || shape == AnimalGin || shape == TollHouse || shape == BarrierPole || shape == TownWall || shape == Quay || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || IsDungeon(shape) || IsMine(shape);
         public static bool OverWater(int shape) => shape == Bridge || shape == WaterMill || shape == Quay;
         public static bool IsFixture(int shape) => shape == WallTorch || (shape >= HangingLantern && shape <= HandTorch);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
@@ -70,6 +70,8 @@ namespace Stabby.World
         public int Ends;
         public int Trim;
         public int Form;
+        public float SpinX, SpinY, SpinZ;
+        public bool Spins => SpinX != 0 || SpinY != 0 || SpinZ != 0;
     }
 
     public sealed class ArchStyle
@@ -425,6 +427,7 @@ namespace Stabby.World
                 if (!lights.Contains(k.Light ?? "")) errors.Add(k.Id + ": light " + k.Light + " is not defined");
                 if (k.ImpostorPixels != 0 && (k.ImpostorPixels <= k.FadePixels || k.LodPixels == null || k.LodPixels.Length == 0 || 1.5f * k.ImpostorPixels >= k.LodPixels[k.LodPixels.Length - 1])) errors.Add(k.Id + ": impostorPixels must sit above fadePixels and 1.5x below the last lodPixels");
                 if (k.Fine && k.Solid) errors.Add(k.Id + ": fine kinds cannot be solid");
+                if (k.SpinPixels < 0 || (k.Wind && k.SpinPixels > 0)) errors.Add(k.Id + ": spinPixels must be 0 or above, and only on kinds without wind");
                 if (k.ThinPixels != null && k.ThinPixels.Length > 0)
                 {
                     if (k.LodPixels == null || k.ThinPixels.Length != k.LodPixels.Length) errors.Add(k.Id + ": thinPixels needs one entry per lodPixels");
@@ -470,6 +473,7 @@ namespace Stabby.World
                     if (ObjectPart.IsFoliage(p.Shape) && !p.HasLeafColor) errors.Add(d.Id + ": part " + p.Id + " needs a leafMaterial");
                     if (p.ScaleX <= 0 || p.ScaleY <= 0 || p.ScaleZ <= 0) errors.Add(d.Id + ": part " + p.Id + " scale must be above 0");
                     if (ObjectPart.IsStructure(p.Shape) ? d.Kind != Structure : d.Kind == Structure && !ObjectPart.IsFoliage(p.Shape)) errors.Add(d.Id + ": structure shapes belong only to structure objects, which may add foliage parts");
+                    if (p.Spins && (ObjectPart.IsFoliage(p.Shape) || !(lib.Kinds.Find(k => k.Id == d.Kind)?.SpinPixels > 0))) errors.Add(d.Id + ": part " + p.Id + " spins only as a non-foliage part of a kind with spinPixels");
                     if (p.Trim < 0 || p.Trim > MaterialLibrary.KitNames.Length) errors.Add(d.Id + ": part " + p.Id + " has an unknown trim");
                     if (p.Ends < 0 || p.Ends >= ObjectPart.EndNames.Length) errors.Add(d.Id + ": part " + p.Id + " has unknown ends");
                     else if (p.Ends != ObjectPart.EndsAuto && p.Shape != ObjectPart.Log && p.Shape != ObjectPart.Stump) errors.Add(d.Id + ": part " + p.Id + " ends belong only to logs and stumps");

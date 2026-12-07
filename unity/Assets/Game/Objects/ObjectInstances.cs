@@ -24,7 +24,7 @@ namespace Stabby.Game
             public float3 Pos;
             public float Radius;
             public int Def, Mesh;
-            public byte Alive, Foliage;
+            public byte Alive, Foliage, Spin;
             public Detail.Decision Decision;
         }
 
@@ -447,7 +447,7 @@ namespace Stabby.Game
                     var s = op.S;
                     var dp = DefParts[op.Part];
                     int mesh = dp.Mesh + s.Variant, info = MeshInfo[mesh];
-                    bool shadow = (info & MeshShadow) != 0, foliage = (info & MeshFoliage) != 0;
+                    bool shadow = (info & MeshShadow) != 0, foliage = (info & MeshFoliage) != 0, spin = !foliage && math.any(Leaves[mesh].xyz != 0);
                     var c = Colors[mesh];
                     var scale = dp.Scale * s.Size;
                     float ground = dp.Ground == ObjectViewSystem.GroundDungeon ? s.P.y + Structures.DungeonFloorY : dp.Ground == ObjectViewSystem.GroundField ? s.Field : s.Ground;
@@ -464,13 +464,13 @@ namespace Stabby.Game
                         float hue = 2f * math.frac(s.Variant * 0.7548777f + s.P.x * 0.0093f + s.P.z * 0.0061f) - 1f;
                         Put4(Leaf, at, new float4(l.xyz * leafTint * (1f + hue * new float3(0.16f, 0.06f, -0.13f)), l.w));
                     }
-                    else Put4(Leaf, at, new float4(0.2f, 0.3f, 0.1f, 2));
+                    else Put4(Leaf, at, spin ? new float4(Leaves[mesh].xyz, 0) : new float4(0.2f, 0.3f, 0.1f, 2));
                     Imp[at] = 0;
                     Thin[at] = 0;
                     var b = Bounds[mesh];
                     float colScale = math.sqrt(math.cmax(new float3(math.lengthsq(ltw.c0.xyz), math.lengthsq(ltw.c1.xyz), math.lengthsq(ltw.c2.xyz))));
                     Sphere[at] = new float4(math.transform(ltw, b.Center), math.length(b.Extents) * colScale);
-                    Slots[at] = new Slot { Pos = ltw.c3.xyz, Radius = 0.5f * math.cmax(scale), Def = s.Def, Mesh = mesh, Alive = 1, Foliage = (byte)(foliage ? 1 : 0) };
+                    Slots[at] = new Slot { Pos = ltw.c3.xyz, Radius = 0.5f * math.cmax(scale), Def = s.Def, Mesh = mesh, Alive = 1, Foliage = (byte)(foliage ? 1 : 0), Spin = (byte)(spin ? 1 : 0) };
                     Cmd[at] = 0;
                     PageDirty[at / Page] |= DirtyAdd;
                 }
@@ -505,8 +505,8 @@ namespace Stabby.Game
                     var sl = Slots[s];
                     if (sl.Alive == 0) continue;
                     any = true;
-                    bool foliage = sl.Foliage != 0, cast = Shadows[sl.Mesh];
-                    var r = ObjectLodEval.Evaluate(View, Defs[sl.Def], cast, LodSlots[sl.Mesh], foliage, foliage, sl.Radius, sl.Pos, sl.Decision);
+                    bool foliage = sl.Foliage != 0, spin = sl.Spin != 0, cast = Shadows[sl.Mesh];
+                    var r = ObjectLodEval.Evaluate(View, Defs[sl.Def], cast, LodSlots[sl.Mesh], foliage, spin, foliage, sl.Radius, sl.Pos, sl.Decision);
                     if (r.Decision.Bits != sl.Decision.Bits)
                     {
                         sl.Decision = r.Decision;
@@ -519,7 +519,7 @@ namespace Stabby.Game
                         if (MeshIds[span] != BatchMeshID.Null) c = (span + 1) | (r.Shadow >= 0.5f && cast ? ShadowBit : 0);
                         int f = s * 4;
                         if (Fade[f] != r.Fade || Fade[f + 1] != r.Shadow) { Fade[f] = r.Fade; Fade[f + 1] = r.Shadow; changed = true; }
-                        if (foliage && Leaf[f + 3] != r.Wind) { Leaf[f + 3] = r.Wind; changed = true; }
+                        if ((foliage || spin) && Leaf[f + 3] != r.Wind) { Leaf[f + 3] = r.Wind; changed = true; }
                         if (r.HasImp && Imp[s] != r.Imp) { Imp[s] = r.Imp; changed = true; }
                         if (r.HasThin && Thin[s] != r.Thin) { Thin[s] = r.Thin; changed = true; }
                     }
