@@ -645,6 +645,24 @@ namespace Stabby.Game
             foliageMaterial.SetVector("_ImpGrid", new Vector4(cols, fill, ImpGrid, 0));
         }
 
+        internal bool FarTreeSource(out Material foliage, out MeshSlots slots)
+        {
+            foliage = foliageMaterial;
+            slots = default;
+            if (impA == null || foliageMaterial == null || meshSet == null) return false;
+            slots = new MeshSlots { Slots = meshSet.Slots, Centers = meshSet.Centers, Colors = colorNative, Leaves = leafNative, FirstMesh = meshBase, Reach = reach };
+            return true;
+        }
+
+        internal struct MeshSlots
+        {
+            public int[] Slots;
+            public Vector4[] Centers;
+            public NativeArray<float4> Colors, Leaves;
+            public int[][] FirstMesh;
+            public float[] Reach;
+        }
+
         static RenderTexture Target(int size, string name)
         {
             var rt = new RenderTexture(new RenderTextureDescriptor(size, size, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, 0) { useMipMap = true, autoGenerateMips = false })

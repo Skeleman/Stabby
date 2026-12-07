@@ -58,6 +58,7 @@
         "swellFullPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
         "shadowTexels": { "type": "number", "minimum": 0.25, "maximum": 8 },
         "farShadePixels": { "type": "number", "minimum": 1, "maximum": 100 },
+        "farTreePixels": { "type": "number", "minimum": 1, "maximum": 100 },
         "swellFinePixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 }
       }
     },

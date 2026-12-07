@@ -17,6 +17,7 @@ uint OrgHashU(uint3 p)
 }
 
 float OrgHash(int3 p) { return OrgHashU((uint3)p) * (1.0 / 4294967296.0); }
+float OrgCellRand(int3 cell, uint salt) { return OrgHashU(uint3(cell.x, cell.y, cell.z * 16 + salt)) * (1.0 / 4294967296.0); }
 float OrgHash(int2 p) { return OrgHash(int3(p, 0)); }
 
 float2 OrgGrad(int2 p)

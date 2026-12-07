@@ -46,4 +46,11 @@ float3 Noise(float2 p)
     return float3(v, d);
 }
 
+bool OutsidePlanes(float4 planes[6], float3 p, float r)
+{
+    [unroll] for (int k = 0; k < 6; k++)
+        if (dot(planes[k].xyz, p) + planes[k].w < -r) return true;
+    return false;
+}
+
 #endif

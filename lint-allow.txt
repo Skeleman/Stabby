@@ -10,6 +10,7 @@ ObjectColumnsSystem converts each chunk's managed placement to native instances 
 ObjectColumnsSystem.Complete completes each handle once, after IsCompleted or at teardown
 ObjectViewSystem applies object Meshes filled in Burst jobs and registers them with Entities Graphics; tiles still stream from the managed ObjectField
 GrassViewSystem dispatches grass compute and an indirect draw on managed GraphicsBuffers per camera
+FarTreeSystem dispatches the far tree compute and an indirect impostor draw on managed GraphicsBuffers per camera; its forest grid is built once in a task
 ServerObjectDeltaSystem converts each chunk's interactive objects to native reach tables once, checks removals in a Burst job, and keeps only RPC and status strings managed
 ClientObjectDeltaSystem converts each chunk's interactive objects to native reach tables once, resolves removals and picks in Burst jobs, and reads UnityEngine.Input for the take key
 ContactFieldSystem converts each chunk's contact stamps to native tables once, splats them in a Burst job, and uploads the result to a managed Texture2D
@@ -83,7 +84,6 @@ shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise quintic value noise ov
 shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:StratusNoise adds one CloudNoise octave to the stratus base; no hash of its own
 shared:unity/Assets/Game/Resources/Precip.shader:PrecipHash integer hash of the particle index, returns uint bits for several draws
 shared:unity/Assets/Game/Resources/Sky.shader:StarHash integer cell hash on the star lattice
-shared:unity/Assets/Game/Resources/GrassScatter.compute:Rand maps OrgHashU from Organic.hlsl to a unit float per cell and salt; no hash of its own
 unity/Assets/Viewer/Shaders/Common.hlsl:Noise gradient noise lattice floor shared by Water and FallMist, moved unchanged from those exempt files
 unity/Assets/Viewer/Shaders/Water.shader:Bubbles bubble cells are a structural lattice of rings jittered per cell by the shared gradient hash
 ButteReliefM relief scores a butte shape in terrain landforms, not an object site fit
