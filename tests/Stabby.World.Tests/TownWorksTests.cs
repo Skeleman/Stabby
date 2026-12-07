@@ -57,10 +57,12 @@ public class TownWorksTests
                 if (p.Resource == TownPlan.River || p.Resource == TownPlan.Coast) continue;
                 string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
                 bool adobe = field.TownStyle(p) == Structures.StyleAdobe;
-                if (!adobe && p.Resource != TownPlan.Farm) { Assert.Empty(p.Works); continue; }
-                Assert.True(p.Works.Count <= 1, at);
+                int mills = p.Works.Count(o => o.Def != field.TownOreYard);
+                if (!adobe && p.Resource != TownPlan.Farm) { Assert.Equal(0, mills); continue; }
+                Assert.True(mills <= 1, at);
                 foreach (var o in p.Works)
                 {
+                    if (o.Def == field.TownOreYard) continue;
                     Assert.Equal(adobe ? field.TownGin : field.TownWindmill, o.Def);
                     Assert.False(field.RiverSurface(o.X, o.Z, out _), $"{at}: mill stands in a river");
                     Assert.False(w.Sea[Cell(w, o.Z) * w.Config.Size + Cell(w, o.X)], $"{at}: mill stands in the sea");
@@ -75,6 +77,39 @@ public class TownWorksTests
         foreach (var (id, shape) in new[] { ("windmill", ObjectPart.Windmill), ("animal-gin", ObjectPart.AnimalGin) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
+    }
+
+    [Fact]
+    public void MineTownsGetAnOreYardFacingTheTrailHead()
+    {
+        int mines = 0, yards = 0;
+        foreach (ulong seed in new ulong[] { 3, 4 })
+        {
+            var (w, detail, _, field) = TestWorlds.Get(seed);
+            var contacts = new List<ObjectColumn>();
+            foreach (var p in field.TownPlans())
+            {
+                if (p.Resource != TownPlan.Mine) continue;
+                mines++;
+                string at = $"mine town at {p.X:F0},{p.Z:F0}";
+                Assert.True(p.Works.Count(o => o.Def == field.TownOreYard) <= 1, at);
+                ObjectField.TrailHead(p, out float hx, out float hz);
+                foreach (var o in p.Works)
+                {
+                    if (o.Def != field.TownOreYard) continue;
+                    float dx = hx - o.X, dz = hz - o.Z, d = MathF.Sqrt(dx * dx + dz * dz), fx = 2 * o.Qw * o.Qy, fz = 1 - 2 * o.Qy * o.Qy;
+                    Assert.True(d <= ObjectField.OreReachM, $"{at}: yard {d:F0} m from the trail head");
+                    Assert.True(fx * dx + fz * dz > 0.9f * d, $"{at}: yard does not face the trail head");
+                    Assert.Equal(field.TownStyle(p), o.Variant);
+                    Assert.Null(field.ContactFault(o, contacts));
+                    Assert.Null(WorldChecks.SeatFault(w, detail, field, o));
+                    yards++;
+                }
+            }
+        }
+        Assert.True(yards > 0 && 2 * yards >= mines, $"{yards} ore yards in {mines} mine towns");
+        for (int v = 0; v < Structures.Styles; v++)
+            Assert.NotEmpty(Structures.Layout(ObjectPart.OreYard, ObjectMeshes.Key("ore-yard", 0, v)).Pieces);
     }
 
     static int Cell(GeneratedWorld w, float m) => Math.Min(w.Config.Size - 1, (int)(m / w.Config.CellMeters + 0.5f));

@@ -32,6 +32,7 @@ namespace Stabby.World
                 case ObjectPart.Inn: return Innkeeper;
                 case ObjectPart.Stall: return StallTrader;
                 case ObjectPart.WaterMill: case ObjectPart.Windmill: case ObjectPart.AnimalGin: return Miller;
+                case ObjectPart.OreYard: return Miner;
                 case ObjectPart.Quay: return Fisher;
                 case ObjectPart.TownLandmark: return Keeper;
                 case ObjectPart.TownBuilding: int role = variant / Structures.Styles; return role >= 0 && role < ByRole.Length ? ByRole[role] : None;

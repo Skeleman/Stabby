@@ -6,6 +6,7 @@ namespace Stabby.World
     {
         public const float WindmillM = 12f, WindmillU = 1 / WindmillM, WindmillFootM = 1.5f, WindmillAxleY = 9f, WindmillSailM = 6.2f, WindmillSailZ = 3.4f;
         public const float AnimalGinM = 14f, AnimalGinU = 1 / AnimalGinM, GinTrackM = 4.6f, GinArmY = 1.5f, GinHouseZ = 7.55f, GinFootM = 1f;
+        public const float OreYardM = 14f, OreYardU = 1 / OreYardM, OreFloorX = 5.6f, OreFloorZ = 5f, OreYardFootM = 0.6f;
 
         static void Windmill(StructureLayout l, ulong key, in Frame f)
         {
@@ -120,6 +121,54 @@ namespace Stabby.World
             Box(l, key, h, 0, 0.25f, -hz - 0.02f, door, 2.05f, 0.08f, Plank, GV, 0, 1);
             Box(l, key, h, 0, plate - 0.2f, 0, 2 * hx + 0.3f, 0.2f, 0.2f, Timber, GX, 0, 1);
             StyleRoof(l, key, h, style, hx, hz, rr, y0, y1, 0.4f, 3, sc, true, plate);
+        }
+
+        static void OreYard(StructureLayout l, ulong key, in Frame f)
+        {
+            int style = Deck("ore-yard", key, Styles), start = l.Pieces.Count;
+            var r = Rng.Stream(key, "ore-yard");
+            float fx = OreFloorX, fz = OreFloorZ, foot = OreYardFootM, hx = r.Range(2.0f, 2.3f), hz = r.Range(1.6f, 1.8f), hc = r.Range(-3.5f, -3.2f), rr = r.Range(0.9f, 1.05f) * StylePitch(style), sc = r.NextFloat() < 0.5f ? -1 : 1;
+            Box(l, key, f, 0, -foot, 0, 2 * fx, foot + 0.08f, 2 * fz, Soil, GX, 0, 2);
+            for (int k = -1; k <= 1; k += 2)
+                for (float z = -fz + 0.6f; z < fz; z += 1.25f)
+                    Box(l, key, f, k * (fx + 0.15f), -0.3f, z, r.Range(0.4f, 0.55f), r.Range(0.6f, 0.8f), r.Range(1.0f, 1.2f), Stone, GX, 0, 1);
+            for (float x = -fx + 0.6f; x < fx; x += 1.25f)
+                Box(l, key, f, x, -0.3f, -fz - 0.15f, r.Range(1.0f, 1.2f), r.Range(0.6f, 0.8f), r.Range(0.4f, 0.55f), Stone, GX, 0, 1);
+            for (int k = -1; k <= 1; k += 2)
+                Box(l, key, f, k * 1.9f, -foot, fz - 0.1f, 0.28f, foot + 2.3f, 0.28f, Timber, GV, 0, 1);
+            Box(l, key, f, 0, 2.15f, fz - 0.1f, 4.2f, 0.22f, 0.24f, Timber, GX, 0, 1);
+
+            float rx = -sc * 2.6f;
+            for (int k = 0; k < 2; k++) MineRail(l, key, f.Child(rx, 0.08f, -2.6f + MineSizeM * k), ref r);
+            MineCart(l, key, f.Child(rx, 0.08f, r.Range(-1f, 2.5f)), ref r);
+            for (int k = 0; k < 2; k++)
+            {
+                float sz = -2.8f + 4.2f * k;
+                Spoil(l, key, f.Child(-sc * 4.4f, 0.08f, sz, 1, 0, 0, Tiers - 1, r.Range(3.2f, 3.8f)), ref r);
+                Col(l, f, -sc * 4.4f, sz, 1.4f, 0, 1.1f);
+            }
+            float ox = sc * 3.3f, oz = r.Range(1.8f, 2.6f);
+            for (int k = 0; k < 3; k++)
+            {
+                int dir = r.Range(0, 16);
+                Box(l, key, f, ox + r.Range(-0.5f, 0.5f), 0, oz + r.Range(-0.5f, 0.5f), r.Range(1.4f, 2.0f), r.Range(0.7f, 1.0f), r.Range(1.3f, 1.8f), Stone, GV, 0, Tiers - 1, Cos16(dir), Sin16(dir), 0, 0, 0.6f);
+            }
+            Col(l, f, ox, oz, 1.3f, 0, 1f);
+            float tx = sc * 0.6f, tz = hc + hz + 1.8f;
+            Box(l, key, f, tx, 0.82f, tz, 2.2f, 0.08f, 0.85f, Plank, GX, 0, 1);
+            for (int k = 0; k < 4; k++) Box(l, key, f, tx + ((k & 1) == 0 ? -0.95f : 0.95f), 0.08f, tz + ((k & 2) == 0 ? -0.3f : 0.3f), 0.1f, 0.74f, 0.1f, Timber, GV, 0, 1);
+            Col(l, f, tx, tz, 0.6f, 0, 0.9f);
+            Crate(l, r.NextU64(), f.Child(sc * 4.6f, 0.08f, -0.6f));
+            Barrel(l, r.NextU64(), f.Child(sc * 4.7f, 0.08f, 0.4f));
+
+            var h = f.Child(sc * 2.3f, 0, hc, -1, 0);
+            Lodge(l, key, h, style, hx, hz, rr, sc, foot);
+            l.DoorX = f.U * sc * 2.3f;
+            l.DoorZ = f.U * (hc + hz);
+            Restyle(l, start, style);
+
+            Touch(l, f, 0, 0.08f, 0, 1.5f);
+            LodgeCols(l, h, hx, hz, foot);
         }
 
         static void LodgeCols(StructureLayout l, in Frame h, float hx, float hz, float foot, float plate = Plate)

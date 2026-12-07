@@ -77,7 +77,7 @@ namespace Stabby.Game.Editor
             }
             else GameStatus.Lines["~townbatch street"] = "street: no lane with houses";
 
-            foreach (var (def, name, dist, up) in new[] { (field.TownQuay, "quay", 26f, 8f), (field.TownMill, "mill", 22f, 6f), (field.TownWindmill, "windmill", 30f, 6f), (field.TownGin, "gin", 24f, 10f) })
+            foreach (var (def, name, dist, up) in new[] { (field.TownQuay, "quay", 26f, 8f), (field.TownMill, "mill", 22f, 6f), (field.TownWindmill, "windmill", 30f, 6f), (field.TownGin, "gin", 24f, 10f), (field.TownOreYard, "ore-yard", 20f, 8f) })
             {
                 var works = plans.Result.SelectMany(t => t.Works).Where(o => def >= 0 && o.Def == def).OrderBy(o => Far(o.X, o.Z)).ToList();
                 if (works.Count == 0) { GameStatus.Lines["~townbatch " + name] = name + ": none in this world"; continue; }
@@ -98,6 +98,21 @@ namespace Stabby.Game.Editor
                 for (var w = Pose(cam, eye, at, dir, tag + "mine"); w.MoveNext();) yield return null;
             }
             else GameStatus.Lines["~townbatch mine"] = "mine: no mine town";
+
+            var yardTown = plans.Result.Where(t => t.Works.Any(o => o.Def == field.TownOreYard)).OrderBy(t => Far(t.X, t.Z)).FirstOrDefault();
+            if (yardTown != null)
+            {
+                var yard = yardTown.Works.First(o => o.Def == field.TownOreYard);
+                ObjectField.TrailHead(yardTown, out float hx, out float hz);
+                var head = new Vector3(hx, 0, hz);
+                head.y = ground.HeightAt(hx, hz) + 1.5f;
+                var back = new Vector3(yard.X - hx, 0, yard.Z - hz).normalized;
+                var eye = new Vector3(yard.X, 0, yard.Z) + back * 14f;
+                eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), yard.Y) + 9f;
+                GameStatus.Lines["~townbatch ore-yard-trail"] = $"ore-yard-trail: yard {yard.X:F0},{yard.Z:F0}, trail head {hx:F0},{hz:F0}";
+                for (var w = Pose(cam, eye, head, dir, tag + "ore-yard-trail"); w.MoveNext();) yield return null;
+            }
+            else GameStatus.Lines["~townbatch ore-yard-trail"] = "ore-yard-trail: no ore yard";
 
             var inns = plans.Result.SelectMany(t => t.Members).Where(m => field.Library.Objects[m.Def].Id == "inn").OrderBy(m => Far(m.X, m.Z)).ToList();
             if (inns.Count > 0)

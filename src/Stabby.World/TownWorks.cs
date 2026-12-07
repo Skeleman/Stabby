@@ -14,13 +14,15 @@ namespace Stabby.World
 
         public const float WindmillRingM = 6f, WindmillOutM = 48f, WindmillFootM = 1.5f, WindmillPadM = 3.6f;
         public const float GinRingM = 4f, GinInM = 10f, GinOutM = 24f, GinFootM = 0.5f, GinPadM = 9.4f;
+        public const float OreRingM = 4f, OreInM = 16f, OreOutM = 24f, OreFootM = 1.5f, OrePadM = 7f, OreCraftM = 16f, OreReachM = 40f;
 
-        int townMill = -1, townQuay = -1, townWindmill = -1, townGin = -1;
+        int townMill = -1, townQuay = -1, townWindmill = -1, townGin = -1, townOreYard = -1;
 
         public int TownMill => townMill;
         public int TownQuay => townQuay;
         public int TownWindmill => townWindmill;
         public int TownGin => townGin;
+        public int TownOreYard => townOreYard;
 
         void InitTownWorks()
         {
@@ -28,10 +30,12 @@ namespace Stabby.World
             townQuay = lib.Objects.FindIndex(o => o.Id == "quay");
             townWindmill = lib.Objects.FindIndex(o => o.Id == "windmill");
             townGin = lib.Objects.FindIndex(o => o.Id == "animal-gin");
+            townOreYard = lib.Objects.FindIndex(o => o.Id == "ore-yard");
             if (townMill >= 0) townMember[townMill] = true;
             if (townQuay >= 0) townMember[townQuay] = true;
             if (townWindmill >= 0) townMember[townWindmill] = true;
             if (townGin >= 0) townMember[townGin] = true;
+            if (townOreYard >= 0) townMember[townOreYard] = true;
         }
 
         void TownWorks(TownPlan plan)
@@ -40,12 +44,25 @@ namespace Stabby.World
             if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, out var quay)) plan.Works.Add(quay);
             if (plan.Resource == TownPlan.Coast && TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
             if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast) return;
+            if (plan.Resource == TownPlan.Mine && townOreYard >= 0)
+            {
+                TrailHead(plan, out float tx, out float tz);
+                if (TownRiseAt(plan, townOreYard, Math.Max(plan.PlazaM + OrePadM, plan.Radius - OreInM), plan.Radius + OreOutM, OreRingM, OrePadM, OreFootM, false, out var yard, tx, tz)) plan.Works.Add(yard);
+            }
             if (TownStyle(plan) == Structures.StyleAdobe) { if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin); }
             else if (plan.Resource == TownPlan.Farm && townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
         }
 
-        bool TownRiseAt(TownPlan plan, int d, float from, float to, float step, float pad, float foot, bool exposed, out ObjectInstance work)
+        public static void TrailHead(TownPlan plan, out float x, out float z)
         {
+            float s = (plan.MineX - plan.X) * plan.Ux + (plan.MineZ - plan.Z) * plan.Uz < 0 ? -1 : 1;
+            x = plan.X + s * plan.Ux * plan.LaneM;
+            z = plan.Z + s * plan.Uz * plan.LaneM;
+        }
+
+        bool TownRiseAt(TownPlan plan, int d, float from, float to, float step, float pad, float foot, bool exposed, out ObjectInstance work, float hx = float.NaN, float hz = 0)
+        {
+            bool head = !float.IsNaN(hx);
             work = default;
             var spots = new List<(float score, int k, float x, float z, float y)>();
             float y0 = GroundAt(detail, cm, plan.X, plan.Z);
@@ -67,15 +84,17 @@ namespace Stabby.World
                             low = Math.Min(low, g);
                         }
                     if (low < y - foot) continue;
-                    float score = exposed ? y - y0 + Prominence(x, z, y) : -t;
+                    float reach = head ? (float)Math.Sqrt((x - hx) * (x - hx) + (z - hz) * (z - hz)) : 0;
+                    if (head && (reach > OreReachM || plan.WallM > 0 && Math.Abs(plan.InsideGap(x, z)) < pad)) continue;
+                    float score = head ? (plan.InCraft(plan.Sector(x, z)) ? OreCraftM : 0) - reach : exposed ? y - y0 + Prominence(x, z, y) : -t;
                     spots.Add((score, spots.Count, x, z, y));
                 }
             spots.Sort((a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.k.CompareTo(b.k));
             foreach (var (_, _, x, z, y) in spots)
             {
                 if (plan.LaneGap(x, z, out _, out _) < 0.5f * plan.LaneWidthM + pad || plan.GateGap(x, z) < 0.5f * plan.LaneWidthM + pad) continue;
-                if (!WorkClear(plan, x, z, pad)) continue;
-                work = WorkInstance(d, plan, x, y, z, plan.X - x, plan.Z - z);
+                if (!WorkClear(plan, x, z, pad) || WorkUnder(plan, townQuay, x, z, pad)) continue;
+                work = head ? WorkInstance(d, plan, x, y, z, hx - x, hz - z) : WorkInstance(d, plan, x, y, z, plan.X - x, plan.Z - z);
                 if (SeatOn(ref work)) return true;
             }
             work = default;
