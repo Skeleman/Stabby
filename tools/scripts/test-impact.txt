@@ -27,5 +27,5 @@ src/Stabby.World/DungeonLinks.cs -> DungeonLinkTests|DungeonTests|CaveTests|Obje
 src/Stabby.World/Dune*.cs tests/Stabby.World.Tests/DuneTests.cs -> DuneTests|DetailTests
 tools/perf/density-budgets.txt -> DensityBudgetTests
 src/Stabby.World/TollHouse.cs -> TollHouseTests|TownTests|ObjectTests|StructureTests
-src/Stabby.World/Peoples.cs content/peoples.json content/schemas/peoples.schema.json -> PeopleTests|HouseholdTests|TownTests|ContentParityTests
-src/Stabby.World/Households.cs -> HouseholdTests|PeopleTests|TownTests
+src/Stabby.World/Peoples.cs content/peoples.json content/schemas/peoples.schema.json -> PeopleTests|HouseholdTests|HouseholdNameTests|TownTests|ContentParityTests
+src/Stabby.World/Households.cs -> HouseholdTests|HouseholdNameTests|PeopleTests|TownTests
