@@ -171,6 +171,7 @@ namespace Stabby.Game
 
         public static void Shed(GeneratedWorld w)
         {
+            if (w.Weather == null && w.Climate != null) w.Weather = ObjectField.WeatherGrid(w);
             w.Climate = null;
             w.Water.Receiver = null;
             w.Water.DischargeM3s = null;

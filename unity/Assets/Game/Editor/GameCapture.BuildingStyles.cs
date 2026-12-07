@@ -50,7 +50,7 @@ namespace Stabby.Game.Editor
             var inside = centre - front + Vector3.up * 1.7f;
             poses.Add(PoseLine("building-styles-inside", inside, Quaternion.LookRotation(centre + front * 5f + Vector3.up * 1.3f - inside)));
             var roles = string.Join(",", civic.Members.Where(m => m.Def == tb).Select(m => $"{m.Variant / Structures.Styles}/{m.Variant % Structures.Styles}"));
-            GameStatus.Lines["~buildingstyles"] = $"buildingstyles: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\nclose: town {civic.X:F0},{civic.Z:F0} style {StyleOf(civic)} role/style {roles}, focus variant {focus.Variant}";
+            GameStatus.Lines["~buildingstyles"] = $"buildingstyles: {plans.Result.Length} towns, GV {WorldConfig.GeneratorVersion}\nclose: town {civic.X:F0},{civic.Z:F0} style {StyleOf(civic)} weather {field.WeatherAt(civic.X, civic.Z)} role/style {roles}, focus variant {focus.Variant}";
             foreach (var (style, name) in new[] { (Structures.StyleAdobe, "adobe"), (Structures.StyleAlpine, "alpine"), (Structures.StyleStilt, "stilt"), (Structures.StyleTemperate, "temperate") })
             {
                 var town = plans.Result.Where(p => StyleOf(p) == style).OrderByDescending(p => p.Members.Count).ThenBy(Dist).FirstOrDefault();
@@ -60,7 +60,7 @@ namespace Stabby.Game.Editor
                 var at = mid - u * StylesMidM + new Vector3(-u.z, 0, u.x) * 12f;
                 at.y = Mathf.Max(ground.HeightAt(at.x, at.z), mid.y) + StylesMidUp;
                 poses.Add(PoseLine("building-styles-" + name, at, Quaternion.LookRotation(mid + Vector3.up * 2f - at)));
-                GameStatus.Lines["~buildingstyles " + name] = $"{name}: town {town.X:F0},{town.Z:F0}, {town.Members.Count} sites, {town.Members.Count(m => m.Def == tb)} role buildings";
+                GameStatus.Lines["~buildingstyles " + name] = $"{name}: town {town.X:F0},{town.Z:F0}, {town.Members.Count} sites, {town.Members.Count(m => m.Def == tb)} role buildings, weather {field.WeatherAt(town.X, town.Z)}";
                 if (style != Structures.StyleAdobe) continue;
                 var homes = town.Members.Where(m => m.Def == house && Structures.StyleOfHouse(m.Variant) == style).OrderBy(m => (m.X - town.X) * (m.X - town.X) + (m.Z - town.Z) * (m.Z - town.Z)).ToArray();
                 if (homes.Length == 0) continue;

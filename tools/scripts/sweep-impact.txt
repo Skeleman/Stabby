@@ -76,6 +76,7 @@ src/Stabby.World/Geothermal.cs sites,roads
 src/Stabby.World/AdobeHouse.cs sites,roads
 src/Stabby.World/Buildings.cs sites,roads
 src/Stabby.World/BuildingStyles.cs sites,roads
+src/Stabby.World/Weathering.cs objects
 src/Stabby.World/Works.cs sites,roads
 src/Stabby.World/Mills.cs sites,roads
 src/Stabby.World/Campsite.cs sites,roads

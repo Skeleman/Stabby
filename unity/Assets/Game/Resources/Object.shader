@@ -374,6 +374,39 @@ Shader "Stabby/Object"
                 return albedo * (1 - k * float3(1, 1.04, 1.1));
             }
 
+            float4 WeatherCoat(float4 cwn, float grow, float dust)
+            {
+                return float4(saturate(cwn.x + grow * (0.85 - 0.4 * cwn.z - cwn.w)), cwn.y, saturate(cwn.z + dust * (0.9 - cwn.x)), cwn.w);
+            }
+
+            float3 WeatherTilt(float3 n, float3 wp, float ground, float grow)
+            {
+                float foot = smoothstep(1.8, 0.2, wp.y - ground), shade = smoothstep(0.1, -0.3, dot(n, GetMainLight().direction));
+                return normalize(n + float3(0, grow * (1.4 * foot + 0.7 * shade), 0));
+            }
+
+            float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp, float salt, float dust)
+            {
+                float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
+                orgO = float3(o2.x, 0, o2.y);
+                float3 q = wp - orgO;
+                float f1 = OrgRungW(1, fp), f3 = OrgRungW(3, fp);
+                float4 a = OrgRP3(q, OrgF(1), float3(71.3, 5.9, 13.7), 1), b = OrgRP3(q, OrgF(3), float3(83.9, 27.1, 3.3), 3);
+                float4 big = OrgNoise3(q * 0.35 + 91.7, int3(0, 0, 0));
+                float rim = 0.35 + 0.9 * salt + 0.35 * big.x + 0.12 * f1 * a.x;
+                float band = smoothstep(rim, 0.4 * rim, above);
+                float ledge = smoothstep(0.55, 0.9, n.y) * smoothstep(0.1, 0.55, big.x + 0.4 * f1 * a.x);
+                float crust = salt * saturate(band + 0.7 * ledge) * smoothstep(-0.35, 0.25, f1 * a.x + 0.6 * f3 * b.x);
+                float3 g = crust * (0.08 * f1 * a.yzw + 0.05 * f3 * b.yzw);
+                g -= n * dot(g, n);
+                n = normalize(n - g);
+                albedo = lerp(albedo, float3(0.66, 0.65, 0.61) * (0.9 + 0.12 * f3 * b.x), 0.75 * crust);
+                tmRough = lerp(tmRough, LookRough() + _StabbyLook.w, crust);
+                float sun = saturate(dot(n, GetMainLight().direction));
+                float bleach = dust * (0.25 + 0.2 * sun) * (1 - crust);
+                return lerp(albedo, dot(albedo, Luma) * 1.12 * float3(1.03, 1, 0.94), bleach);
+            }
+
             float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float3 v, float3 wp, out float occ)
             {
                 int mat = (int)floor(tone.x * 0.5);
@@ -715,6 +748,10 @@ Shader "Stabby/Object"
                 bool flat = i.tone.w > 15.5;
                 i.tone.w -= flat ? 16 : 0;
                 float4 base = _BaseColor;
+                float wcode = base.a < -0.5 ? round(-0.25 * base.a) : 0;
+                base.a += 4 * wcode;
+                float wkind = floor(wcode / 16), wamt = (wcode - 16 * wkind) / 15;
+                float wGrow = wkind == 1 ? wamt : 0, wDust = wkind == 2 ? wamt : 0, wSalt = wkind == 3 ? wamt : 0;
                 float3 wp = i.positionWS;
                 float la = length(ddx(wp)), lb = length(ddy(wp));
                 float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
@@ -790,7 +827,21 @@ Shader "Stabby/Object"
                         emberGlow = col * glow * (0.2 + 1.8 * rim + 1.2 * tipT) * inner;
                     }
                 }
-                else if (base.a < 0.5 && i.tone.x > 1.75) albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), normalize(_WorldSpaceCameraPos - wp), wp, occ);
+                else if (base.a < 0.5 && i.tone.x > 1.75)
+                {
+                    albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), normalize(_WorldSpaceCameraPos - wp), wp, occ);
+                    float grow = max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
+                    [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
+                    {
+                        float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
+                        orgO = float3(o2.x, 0, o2.y);
+                        TmOut m;
+                        m.albedo = albedo;
+                        m.grad = 0;
+                        TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), float4(0.85 * grow, 0, 0.9 * wDust, 0), fp, 1, 1);
+                        albedo = m.albedo;
+                    }
+                }
                 else if (base.a < 0.5)
                 {
                     float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).g;
@@ -817,7 +868,7 @@ Shader "Stabby/Object"
                         float surf = 1;
                         [branch] if (_StabbyFieldUV.x > 0) surf = smoothstep(6, 2, ContactBed(wp.xz) - wp.y);
                         cwn *= keep ? 0 : surf;
-                        mossy = mossy && !keep;
+                        float grow = keep ? 0 : surf * max(mossy ? 1 : 0, wGrow), wd = keep ? 0 : surf * wDust;
                         [branch] if (i.tone.x > 0.25)
                         {
                             bool course = i.tone.w > 1.5;
@@ -840,8 +891,7 @@ Shader "Stabby/Object"
                             [unroll] for (int k = 1; k < 6; k++) sm += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us + k * 0.1667, 0.5), 0).rgb;
                             float3 sc = own ? base.rgb * clamp((dot(sb, 1) + 0.02) / (dot(sm, 0.1667) + 0.02), 0.88, 1.12) : lerp(sb, sm * 0.1667, 0.5);
                             TmOut m = KitStone(wp - i.origin + float3(hj, hk, hj * hk) * 37 + cid * float3(5.3, 2.9, 7.1), n, sc, tone, fp, keep ? 0.12 : 0.45);
-                            float foot = mossy ? smoothstep(1.8, 0.2, wp.y - fade.z) : 0;
-                            TmStoneCover(m, wp - orgO, normalize(n + float3(0, 1.4 * foot, 0)), mossy ? float4(saturate(cwn.x + surf * (0.85 - 0.4 * cwn.z - cwn.w)), cwn.yzw) : cwn, fp, 1, 1);
+                            TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
                             float3 g = m.grad + cg;
                             g -= n * dot(g, n);
                             n = normalize(n - g);
@@ -863,7 +913,7 @@ Shader "Stabby/Object"
                         else
                         {
                             TmOut m = TmRock(wp - orgO, n, normalize(_WorldSpaceCameraPos - wp), fp, off, dux, duy, 1);
-                            TmStoneCover(m, wp - orgO, n, cwn, fp, 1, 1);
+                            TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
                             float3 q = wp - orgO;
                             float bf = OrgRungW(0, fp);
                             float4 lump = OrgNoise3(q * 0.7 + h1 * 13.1, int3(0, 0, 0)), nub = OrgRP3(q, OrgF(0), 5.3, 0);
@@ -902,6 +952,7 @@ Shader "Stabby/Object"
                 float above = lerp(max(hang * (wp.y - ground), 0), max(wp.y - bedHere, 0), surface);
                 [branch] if (fade.w < 0) above = min(above, max(ground - fade.w - wp.y, 0));
                 [branch] if (grimeAmp > 0) albedo = Grime(albedo, wp, n, above, fp);
+                [branch] if (wSalt + wDust > 0 && _StabbyDetailOff <= 0) albedo = Weathered(albedo, wp, n, above, fp, wSalt, wDust);
                 float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
                 Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
                 l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
