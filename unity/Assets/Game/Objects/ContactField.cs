@@ -18,28 +18,27 @@ namespace Stabby.Game
 
         sealed class Layer
         {
-            public readonly string Name, Line;
+            public readonly string Line;
             public readonly int TextureId, UVId;
-            public NativeArray<byte> Data;
             public NativeReference<int> Columns;
             public ContactWindow Window, Next;
-            public Texture2D Texture;
+            public readonly Texture2D Texture;
             public Vector2 Center = new Vector2(float.MaxValue, float.MaxValue);
             public int Builds;
             public bool Queued;
 
             public Layer(string name, string line, string texture, string uv)
             {
-                Name = name;
                 Line = line;
                 TextureId = Shader.PropertyToID(texture);
                 UVId = Shader.PropertyToID(uv);
-                Data = new NativeArray<byte>(Res * Res * 4, Allocator.Persistent);
                 Columns = new NativeReference<int>(Allocator.Persistent);
+                Texture = new Texture2D(Res, Res, TextureFormat.RGBA32, false, true) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             }
 
+            public NativeArray<byte> Data => Texture.GetRawTextureData<byte>();
             public float Span => Res * Window.TexelM;
-            public long Bytes => Data.Length + (Texture != null ? UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(Texture) : 0);
+            public long Bytes => UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(Texture);
 
             public void Queue(ContactWindow w, Vector2 at)
             {
@@ -51,12 +50,7 @@ namespace Stabby.Game
             public double Upload()
             {
                 var sw = Stopwatch.StartNew();
-                if (Texture == null)
-                {
-                    Texture = new Texture2D(Res, Res, TextureFormat.RGBA32, false, true) { name = Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                    Shader.SetGlobalTexture(TextureId, Texture);
-                }
-                Texture.LoadRawTextureData(Data);
+                if (Builds == 0) Shader.SetGlobalTexture(TextureId, Texture);
                 Texture.Apply(false, false);
                 Shader.SetGlobalVector(UVId, new Vector4(1f / Span, -Window.X0 / Span, -Window.Z0 / Span, 1));
                 Queued = false;
@@ -66,10 +60,9 @@ namespace Stabby.Game
 
             public void Dispose()
             {
-                Data.Dispose();
                 Columns.Dispose();
                 Shader.SetGlobalVector(UVId, Vector4.zero);
-                if (Texture != null) UnityEngine.Object.Destroy(Texture);
+                UnityEngine.Object.Destroy(Texture);
             }
         }
 

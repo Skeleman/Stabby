@@ -68,8 +68,7 @@ namespace Stabby.Game.Editor
                 for (var w = Settle(200); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || contact == null || !contact.Built); k++) yield return null;
                 for (var w = Settle(30); w.MoveNext();) yield return null;
-                Shot(cam, null, "warmup");
-                Shot(cam, dir, n == 0 ? "contact-rock-close" : "contact-rock-near");
+                for (var w = ContactPair(cam, dir, n == 0 ? "contact-rock-close" : "contact-rock-near"); w.MoveNext();) yield return null;
                 var win = contact.Window;
                 var data = contact.Data;
                 int ti = (int)((rock.X - win.X0) / win.TexelM), tj = (int)((rock.Z - win.Z0) / win.TexelM);
@@ -86,8 +85,15 @@ namespace Stabby.Game.Editor
                 for (var w = Settle(200); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || !contact.Built); k++) yield return null;
                 for (var w = Settle(30); w.MoveNext();) yield return null;
-                Shot(cam, null, "warmup");
-                Shot(cam, dir, n == 0 ? "contact-camp-close" : "contact-camp-mid");
+                for (var w = ContactPair(cam, dir, n == 0 ? "contact-camp-close" : "contact-camp-mid"); w.MoveNext();) yield return null;
+            }
+            foreach (var (mode, name) in new[] { (0, "contact-wall"), (3, "contact-boulder") })
+            {
+                if (!AimContact(cam, mode)) { GameStatus.Lines["~contactlook " + name] = "contactlook: nothing for " + name; continue; }
+                for (var w = Settle(200); w.MoveNext();) yield return null;
+                for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || !contact.Built); k++) yield return null;
+                for (var w = Settle(30); w.MoveNext();) yield return null;
+                for (var w = ContactPair(cam, dir, name); w.MoveNext();) yield return null;
             }
             ObjectColumn wide = default;
             string wideId = null;
@@ -112,15 +118,21 @@ namespace Stabby.Game.Editor
             for (var w = Settle(200); w.MoveNext();) yield return null;
             for (int k = 0; k < 1800 && (ObjectViewSystem.Pending > 0 || !contact.Built); k++) yield return null;
             for (var w = Settle(30); w.MoveNext();) yield return null;
-            Shot(cam, null, "warmup");
-            Shot(cam, dir, "contact-large");
+            for (var w = ContactPair(cam, dir, "contact-large"); w.MoveNext();) yield return null;
             GameStatus.Lines["~contactlook large"] = string.Format(System.Globalization.CultureInfo.InvariantCulture, "contactlook large: {0} column r {1:F2} at {2:F1},{3:F1}, ground band past the column edge along +x: coarse {4}, fine {5}", wideId, wide.R, wide.X, wide.Z, Band(contact.Window, contact.Data, wide.X, wide.Z, wide.R), Band(contact.FineWindow, contact.FineData, wide.X, wide.Z, wide.R));
+        }
+
+        static System.Collections.IEnumerator ContactPair(Camera cam, string dir, string name)
+        {
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, name);
             var fineUV = Shader.GetGlobalVector("_StabbyContactFineUV");
             Shader.SetGlobalVector("_StabbyContactFineUV", Vector4.zero);
             for (var w = Settle(30); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
-            Shot(cam, dir, "contact-large-coarse");
+            Shot(cam, dir, name + "-coarse");
             Shader.SetGlobalVector("_StabbyContactFineUV", fineUV);
+            for (var w = Settle(10); w.MoveNext();) yield return null;
         }
 
         static string Band(ContactWindow win, Unity.Collections.NativeArray<byte> data, float x, float z, float r)
