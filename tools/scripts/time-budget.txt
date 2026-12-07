@@ -121,7 +121,7 @@ test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads th
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 15 places discoveries on seeds 1-4 and streams stone ring chunks
-test ObjectTests.ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the cached seed 2 1024 world
+test ObjectTests.ButtesOnSeed3At2048StandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the cached seed 3 2048 world
 test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default object field and hammers its chunks from many threads
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
 test ObjectTests.InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns 35 removes interactive objects across the default world and rechecks each chunk
