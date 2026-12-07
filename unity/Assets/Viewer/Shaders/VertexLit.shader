@@ -315,6 +315,7 @@ Shader "Stabby/VertexLit"
                     float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
                     float3 ground, a;
                     float rough;
+                    float rh = 0.25 * (wear.x + fine.x);
                     [branch] if (pat < 0.5)
                     {
                         float worn = saturate(1.5 * tmGrass);
@@ -354,8 +355,10 @@ Shader "Stabby/VertexLit"
                             a = lerp(a, lerp(joint, stone, smoothstep(0.05, 0.5, h0)), sc);
                             grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
                             rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
+                            rh = lerp(rh, 0.6 * h0, sc);
                         }
                     }
+                    cover = TmEdgeBlend(cover, rh, fp);
                     float3 grad = float3(grad2.x, 0, grad2.y);
                     grad -= n * dot(grad, n);
                     [branch] if (i.sky.w > 0.01)

@@ -19,6 +19,7 @@ TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
 
 static float tmGrass;
+static float tmRelief;
 static float3 tmCoat;
 
 bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0; }
@@ -495,6 +496,42 @@ float TmCoatF() { return OrgF(-2); }
 float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); }
 
 float GrassEdgeFade(float dr) { return smoothstep(1, 0, dr); }
+
+float4 TmCoatRelief(float2 p, float fp, float3 cb, float4 cw)
+{
+    float4 a = float4(_StabbyCoatA[0].x, _StabbyCoatA[1].x, _StabbyCoatA[2].x, _StabbyCoatA[3].x);
+    float4 b = float4(_StabbyCoatB[0].x, _StabbyCoatB[1].x, _StabbyCoatB[2].x, _StabbyCoatB[3].x);
+    float4 h = a * (cb.x * TmCoatF());
+    float4 seed = float4(3.7, 5.3, 6.1, 9.7);
+    [unroll] for (int i = 0; i < 4; i++)
+        [branch] if (cw[i] > 0.005) h[i] += b[i] * OrgLN2(p, _StabbyCoatB[i].y, seed[i], OrgFade(_StabbyCoatB[i].y, fp)).x;
+    return h / max(a + b, 1e-3);
+}
+
+float TmBlendK(float fp) { return lerp(0.3, 0.08, OrgFade(OrgF(0), fp)); }
+
+float4 TmHeightBlend(float4 w, float4 h, float k)
+{
+    float4 t = w + h;
+    float mx = max(max(t.x, t.y), max(t.z, t.w));
+    float4 r = max(t - mx + k, 0) * saturate(w * 50);
+    return r / max(dot(r, 1), 1e-6);
+}
+
+float4 TmBorderBlend(float4 cw, float2 p, float fp, float3 cb)
+{
+    tmRelief = 0;
+    cw /= max(dot(cw, 1), 1e-6);
+    float4 h = 0.5 * TmCoatRelief(p, fp, cb, cw);
+    float4 r = TmHeightBlend(cw, h, TmBlendK(fp));
+    tmRelief = dot(r, h);
+    return r;
+}
+
+float TmEdgeBlend(float cover, float hb, float fp)
+{
+    return TmHeightBlend(float4(1 - cover, cover, 0, 0), float4(tmRelief, 0.4 * hb, 0, 0), TmBlendK(fp)).y;
+}
 
 float3 TmBladeTone(float3 ground)
 {
@@ -1016,8 +1053,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     tmCoat = coatColor;
     cw = saturate(cw * (1 + 0.2 * fj * (1 - shore) * float4(jn.x, -jn.x, jn.x * 0.3, -jn.x)));
     cw /= max(dot(cw, 1), 1e-3);
-    cw *= cw * cw;
-    cw /= max(dot(cw, 1), 1e-6);
+    float3 cb = 0;
+    [branch] if (!TmP(16384)) cb = TmCoatBump(wp.xz, fp);
+    cw = TmBorderBlend(cw, wp.xz, fp, cb);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
     float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1);
     float3 jk = OrgN2(wa * 1.3 + 13.9, fk);
@@ -1061,8 +1099,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         TmOut k;
         k.albedo = 0;
         k.grad = 0;
-        float3 cb = 0;
-        [branch] if (!TmP(16384)) cb = TmCoatBump(wp.xz, fp);
         bool ko = !TmP(32);
         if (ko && cw.x > 0.02) TmAdd(k, TmGrass(wp, grassColor, fp, _StabbyCoatA[0], _StabbyCoatB[0], cb), cw.x);
         if (ko && cw.y > 0.02) TmAdd(k, TmSoil(wp, n, v, coatColor, fp, _StabbyCoatA[1], _StabbyCoatB[1], cb), cw.y);

@@ -116,8 +116,9 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float shore = smoothstep(5.5, 2.5, p.y) * lv.y;
         cw = lerp(cw, float4(0, 0, 1, 0), shore);
         cw = saturate(cw * (1 + 0.2 * (1 - shore) * float4(jn, -jn, jn * 0.3, -jn)));
-        cw /= max(dot(cw, 1), 1e-3);
-        float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);
+        float cfp = max(d * _Eye.w, 1e-4);
+        cw = TmBorderBlend(cw, xa - orgO.xz, cfp, TmCoatBump(xa - orgO.xz, cfp));
+        float m = TmEdgeBlend(saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn), 0, cfp);
         float up = saturate((min(n.y, fn.y) - 0.35) / 0.35);
         float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(xa), 0);
         float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z);
