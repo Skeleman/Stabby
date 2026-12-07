@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 13, Sections = 6, Stored = 3;
+        public const int Format = 14, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -193,7 +193,7 @@ namespace Stabby.World
             {
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
                 o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Int(p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
-                o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
+                o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
             }
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
@@ -243,6 +243,8 @@ namespace Stabby.World
                 p.Nodes = i.Raw<float>() ?? Array.Empty<float>();
                 p.Edge = i.Raw<float>();
                 p.Stops = i.Int();
+                p.CraftFrom = i.Int();
+                p.CraftArc = i.Int();
                 if (p.Edge == null || p.Edge.Length != TownPlan.Rays) throw new FormatException("ground bake town plan has no outline");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));
                 p.Works.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no works"));
