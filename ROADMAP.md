@@ -55,7 +55,7 @@ Towns and cities are planned top down and fitted to their land; none should look
 
 CI 30-seed sweep fixes merged 12-05 (cd2e408d): pad-work ground cover depth, toll barrier seating, town tier sizing by site buildings; GV 286.
 
-World design answers (Zach 12-05, design doc): fantasy races, each with its own culture, architecture and biome preferences; most are human-like, one pale bat-like race lives in caves, one fish-like race lives underwater. Most cultures get a fantasy twist, but humans stay grounded so the player feels at home. Creature ratios come from systems with manual overrides. World history is a parameter the tools adapt to. One capital-scale city per world; each race has a primary small city with mixed inhabitants; villages are more homogeneous. Recorded in docs/design/world.md (merged 12-07, 44dde6ff); lane briefs point there.
+World design answers (Zach 12-05, design doc): fantasy races, each with its own culture, architecture and biome preferences; most are human-like, one pale bat-like race lives in caves, one fish-like race lives underwater. Most cultures get a fantasy twist, but humans stay grounded so the player feels at home. Creature ratios come from systems with manual overrides. World history is a parameter the tools adapt to. One capital-scale city per world; each race has a primary small city with mixed inhabitants; villages are more homogeneous. Recorded in docs/design/world.md (merged 12-07, 44dde6ff); lane briefs point there. Peoples lane open 12-07 (b/peoples-data): content/peoples.json races, a town people stage biasing style family, one capital and one primary city per surface race; cave and underwater races data only.
 
 ## Shared methods (Zach 12-04)
 
