@@ -596,6 +596,8 @@ namespace Stabby.World
                         if (shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy && !inside) { e.Add($"{at}: smithy at {m.X:F0},{m.Z:F0} outside the craft quarter"); return; }
                         if (crafted && !inside) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} labelled craft outside the quarter"); return; }
                     }
+                string harbourFault = HarbourFault(field, p, w.Objects.Towns[p.Town], w.Config.CellMeters);
+                if (harbourFault != null) { e.Add($"{at}: {harbourFault}"); return; }
                 foreach (var m in p.Members)
                     if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
                         houses.Add(m.Variant + "|" + Structures.HouseSignature(Structures.Layout(ObjectPart.House, ObjectMeshes.Key(defs[m.Def].Id, 0, m.Variant))));
@@ -689,6 +691,26 @@ namespace Stabby.World
             if (l > 1e-6f) { dx /= l; dz /= l; }
             ax = m.X - dx * half; az = m.Z - dz * half; bx = m.X + dx * half; bz = m.Z + dz * half;
             return half;
+        }
+
+        static string HarbourFault(ObjectField field, TownPlan p, TownDef t, float cm)
+        {
+            for (int k = 0; k < TownPlan.Rays; k++)
+                if (p.InHarbour(k) && p.InCraft(k)) return $"harbour and craft quarters share sector {k}";
+            int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
+            if (harbour < 0) return p.HarbourArc > 0 ? "has a harbour quarter but no harbour district" : null;
+            float reach = ObjectField.HarbourShoreM + ObjectField.TownRadius(t) + cm;
+            for (int i = 0; i < p.Plots.Length; i++)
+            {
+                if (p.PlotDistricts[i] != harbour) continue;
+                float x = 0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), z = 0.5f * (p.Plots[i].Az + p.Plots[i].Bz);
+                if (!field.InHarbourQuarter(p, x, z)) return $"plot at {x:F0},{z:F0} labelled harbour off the water side";
+                float gap = field.HarbourGap(x, z, reach);
+                if (gap > reach) return $"harbour plot at {x:F0},{z:F0} lies over {reach:F0} m from the shore";
+            }
+            for (int i = 0; i < p.Members.Count && i < p.MemberDistricts.Length; i++)
+                if (p.MemberDistricts[i] == harbour && !field.InHarbourQuarter(p, p.Members[i].X, p.Members[i].Z)) return $"member at {p.Members[i].X:F0},{p.Members[i].Z:F0} labelled harbour off the water side";
+            return null;
         }
 
         static string TownRoadFault(ObjectField field, TownPlan p, List<ObjectDef> defs)

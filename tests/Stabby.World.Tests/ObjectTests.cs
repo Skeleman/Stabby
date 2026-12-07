@@ -153,7 +153,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             return Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace(from, to), ids, path, Materials)).Message;
         }
         Assert.Contains("town hamlet: needs exactly one market district", Fault("{ \"role\": \"market\", \"plazaM\": 6 },", ""));
-        Assert.Contains("town hamlet: unknown district role", Fault("\"role\": \"farm\"", "\"role\": \"harbour\""));
+        Assert.Contains("town hamlet: unknown district role", Fault("\"role\": \"farm\"", "\"role\": \"dock\""));
+        Assert.Contains("town village: arc belongs to the craft or harbour district, not residential", Fault("\"place\": \"lane\", \"count\": [2, 3] } ] },", "\"place\": \"lane\", \"count\": [2, 3] } ], \"arc\": 2 },"));
         Assert.Contains("town hamlet: fence and fields belong to the farm district, not residential", Fault("\"role\": \"farm\"", "\"role\": \"residential\""));
         Assert.Contains("town village: a residential district cannot place house at plaza", Fault("\"place\": \"lane\", \"count\": [5, 9]", "\"place\": \"plaza\", \"count\": [5, 9]"));
         Assert.Contains("town city: wall needs gateM above 0", Fault("\"gateM\": 5,", "\"gateM\": 0,"));

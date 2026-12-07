@@ -65,7 +65,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(fresh.Roads(), adopted.Roads());
         Assert.Equal(fresh.BogPools(), adopted.BogPools());
         Assert.Equal(fresh.TownPlans().Length, adopted.TownPlans().Length);
-        Assert.Equal(fresh.TownPlans().Select(p => (p.CraftFrom, p.CraftArc)), adopted.TownPlans().Select(p => (p.CraftFrom, p.CraftArc)));
+        Assert.Equal(fresh.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)), adopted.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)));
     }
 
     [Fact]
