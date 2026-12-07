@@ -487,6 +487,8 @@ namespace Stabby.World
             float span = field.ChunkMeters;
             int across = field.ChunksAcross;
             var plans = field.TownPlans();
+            string rank = ObjectField.PeopleRankFault(plans, w.Objects.Peoples.Count);
+            if (rank != null) e.Add("town ranks: " + rank);
             var under = new SortedSet<int>();
             foreach (var p in plans)
             {
