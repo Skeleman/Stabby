@@ -20,8 +20,10 @@ namespace Stabby.World
 
         public const int Rays = 16;
         public float[] Edge;
-        public int Stops, CraftFrom, CraftArc;
-        public bool InCraft(int k) => CraftArc > 0 && ((k - CraftFrom) & (Rays - 1)) < CraftArc;
+        public int Stops, CraftFrom, CraftArc, HarbourFrom, HarbourArc;
+        public bool InCraft(int k) => InArc(k, CraftFrom, CraftArc);
+        public bool InHarbour(int k) => InArc(k, HarbourFrom, HarbourArc);
+        public static bool InArc(int k, int from, int arc) => arc > 0 && ((k - from) & (Rays - 1)) < arc;
 
         public bool Settled(float x, float z, float r)
         {
@@ -162,7 +164,7 @@ namespace Stabby.World
         public const float TownOutlineStepM = 2f, TownOutlineRelief = 0.5f, TownOutlineGrade = 0.5f;
         public const float TownHugM = 2f, TownHugTierM = 1f, TownHugStepM = 2f, TownHugReachM = 10f, TownHugCos = 1.0196f, TownHugTan = 0.41421356f;
         public const int TownHugPasses = 2, TownHugFits = 16;
-        public const float TownRiverM = 250f, TownCoastM = 600f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
+        public const float TownRiverM = 250f, TownCoastM = 600f, HarbourShoreM = 200f, TownFlatM = 12f, TownFlatRingM = 150f, TownHubM = 6000f, TownGradeM = 10f, TownGrade = 0.03f;
 
         readonly object townLock = new object();
         TownPlan[] townPlans;
@@ -382,7 +384,7 @@ namespace Stabby.World
             InitTownWorks();
         }
 
-        static float TownRadius(TownDef t) => Math.Max(t.PlazaM, t.LaneM) + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
+        public static float TownRadius(TownDef t) => Math.Max(t.PlazaM, t.LaneM) + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
 
         static float TownExtent(TownDef t) => TownRadius(t) + (t.GateM > 0 && !string.IsNullOrEmpty(t.Wall) ? t.WallGapM + t.WallOutM : 0) + (t.FieldsMax > 0 ? t.FieldM : 0);
 
@@ -470,7 +472,7 @@ namespace Stabby.World
                 if (best == null) continue;
                 used[ti]++;
                 StyleTown(best);
-                CraftQuarter(best);
+                Quarters(best);
                 SiteRoles(best);
                 return best;
             }
@@ -998,32 +1000,47 @@ namespace Stabby.World
 
         public static float MarketReachM(TownDef t) => t.PlazaM + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
 
-        public bool InCraftQuarter(TownPlan p, float x, float z)
+        public bool InCraftQuarter(TownPlan p, float x, float z) => InQuarter(p, x, z, p.CraftFrom, p.CraftArc);
+
+        public bool InHarbourQuarter(TownPlan p, float x, float z) => InQuarter(p, x, z, p.HarbourFrom, p.HarbourArc);
+
+        bool InQuarter(TownPlan p, float x, float z, int from, int arc)
         {
             var t = lib.Towns[p.Town];
             float dx = x - p.X, dz = z - p.Z, d2 = dx * dx + dz * dz, near = MarketReachM(t), far = TownRadius(t);
-            return p.InCraft(p.Sector(x, z)) && d2 > near * near && d2 <= far * far;
+            return TownPlan.InArc(p.Sector(x, z), from, arc) && d2 > near * near && d2 <= far * far;
         }
 
-        void CraftQuarter(TownPlan p)
+        static int QuarterArc(TownDef t, int role)
+        {
+            foreach (var d in t.Districts) if (d.Role == role) return Math.Min(d.Arc, TownPlan.Rays / 2);
+            return 0;
+        }
+
+        void Quarters(TownPlan p)
         {
             var t = lib.Towns[p.Town];
-            int arc = 0, mark = -1;
-            foreach (var d in t.Districts) if (d.Role == TownDistrict.Craft) arc = Math.Min(d.Arc, TownPlan.Rays / 2);
-            p.CraftArc = 0;
-            if (arc <= 0) return;
+            p.CraftArc = p.HarbourArc = 0;
+            int craftArc = QuarterArc(t, TownDistrict.Craft), harbourArc = QuarterArc(t, TownDistrict.Harbour), mark = -1;
+            if (craftArc <= 0 && harbourArc <= 0) return;
             float near = MarketReachM(t), far = TownRadius(t), mid = 0.5f * (near + far);
             var shops = new bool[TownPlan.Rays];
+            var homes = new bool[TownPlan.Rays];
             foreach (var m in p.Members)
             {
                 if (lib.Objects[m.Def].Parts.Count == 0) continue;
                 int shape = lib.Objects[m.Def].Parts[0].Shape;
                 float dx = m.X - p.X, dz = m.Z - p.Z, d2 = dx * dx + dz * dz;
+                bool ring = d2 > near * near && d2 <= far * far;
                 if (shape == ObjectPart.TownLandmark) mark = p.Sector(m.X, m.Z);
-                else if (shape == ObjectPart.TownBuilding && d2 > near * near && d2 <= far * far) shops[p.Sector(m.X, m.Z)] = true;
+                else if (ring && shape == ObjectPart.TownBuilding) shops[p.Sector(m.X, m.Z)] = homes[p.Sector(m.X, m.Z)] = true;
+                else if (ring && shape == ObjectPart.House) homes[p.Sector(m.X, m.Z)] = true;
             }
             var ground = new float[TownPlan.Rays];
-            var wet = new bool[TownPlan.Rays];
+            var score = new float[TownPlan.Rays];
+            var open = new bool[TownPlan.Rays];
+            var taken = new bool[TownPlan.Rays];
+            bool[] wet = new bool[TownPlan.Rays];
             float lo = float.MaxValue, hi = float.MinValue;
             for (int k = 0; k < TownPlan.Rays; k++)
             {
@@ -1033,25 +1050,54 @@ namespace Stabby.World
                 ground[k] = GroundAt(detail, cm, x, z);
                 wet[k] = TownWater(x, z, t.WaterM) < t.WaterM;
                 lo = Math.Min(lo, ground[k]); hi = Math.Max(hi, ground[k]);
+                if (harbourArc <= 0) continue;
+                p.Ray(k, far, out ax, out az);
+                p.Ray(k + 1, far, out bx, out bz);
+                float gap = HarbourGap(0.5f * (ax + bx), 0.5f * (az + bz), HarbourShoreM);
+                open[k] = gap <= HarbourShoreM;
+                score[k] = -gap;
             }
-            float relief = Math.Max(hi - lo, 1e-3f), top = float.MinValue;
+            if (harbourArc > 0)
+            {
+                int from = Wedge(harbourArc, score, open, homes);
+                if (from >= 0)
+                {
+                    p.HarbourFrom = from;
+                    p.HarbourArc = harbourArc;
+                    for (int j = 0; j < harbourArc; j++) taken[(from + j) & (TownPlan.Rays - 1)] = true;
+                }
+            }
+            if (craftArc <= 0) return;
+            float relief = Math.Max(hi - lo, 1e-3f);
+            for (int k = 0; k < TownPlan.Rays; k++)
+            {
+                open[k] = k != mark && !taken[k];
+                score[k] = (wet[k] ? 1 : 0) - (ground[k] - lo) / relief;
+            }
+            int best = Wedge(craftArc, score, open, shops);
+            if (best < 0) return;
+            p.CraftFrom = best;
+            p.CraftArc = craftArc;
+        }
+
+        static int Wedge(int arc, float[] score, bool[] open, bool[] need)
+        {
+            float top = float.MinValue;
             int best = -1;
             for (int s = 0; s < TownPlan.Rays; s++)
             {
-                bool shop = false, blocked = false;
-                float score = 0;
+                bool any = false, shut = false;
+                float sum = 0;
                 for (int j = 0; j < arc; j++)
                 {
                     int k = (s + j) & (TownPlan.Rays - 1);
-                    shop |= shops[k];
-                    blocked |= k == mark;
-                    score += (wet[k] ? 1 : 0) - (ground[k] - lo) / relief;
+                    any |= need[k];
+                    shut |= !open[k];
+                    sum += score[k];
                 }
-                if (shop && !blocked && score > top) { top = score; best = s; }
+                if (any && !shut && sum > top) { top = sum; best = s; }
             }
-            if (best < 0) return;
-            p.CraftFrom = best;
-            p.CraftArc = arc;
+            return best;
         }
 
         int DistrictAt(TownPlan p, float x, float z, int place)
@@ -1059,7 +1105,7 @@ namespace Stabby.World
             var t = lib.Towns[p.Town];
             if (t.Districts.Count == 0) return -1;
             float dx = x - p.X, dz = z - p.Z, d = (float)Math.Sqrt(dx * dx + dz * dz);
-            int want = d <= MarketReachM(t) ? TownDistrict.Market : d > TownRadius(t) ? TownDistrict.Farm : InCraftQuarter(p, x, z) ? TownDistrict.Craft : TownDistrict.Residential;
+            int want = d <= MarketReachM(t) ? TownDistrict.Market : d > TownRadius(t) ? TownDistrict.Farm : InHarbourQuarter(p, x, z) ? TownDistrict.Harbour : InCraftQuarter(p, x, z) ? TownDistrict.Craft : TownDistrict.Residential;
             int fit = -1;
             for (int k = 0; k < t.Districts.Count; k++)
             {
@@ -1524,19 +1570,29 @@ namespace Stabby.World
 
         public float TownWater(float x, float z, float reach)
         {
-            float best = float.MaxValue;
+            float best = WaterCells(x, z, reach, false);
             for (int p = 0; p < pax.Count; p++)
             {
                 float ax = Math.Min(pax[p], pbx[p]), bx = Math.Max(pax[p], pbx[p]), az = Math.Min(paz[p], pbz[p]), bz = Math.Max(paz[p], pbz[p]);
                 if (x < ax - reach || x > bx + reach || z < az - reach || z > bz + reach) continue;
                 best = Math.Min(best, Math.Max(0, Distance(p, x, z) - phw[p]));
             }
+            return best;
+        }
+
+        public float HarbourGap(float x, float z, float reach) => WaterCells(x, z, reach, true);
+
+        float WaterCells(float x, float z, float reach, bool sea)
+        {
+            float best = float.MaxValue;
             int cells = (int)Math.Ceiling(reach / cm), gx = Cell(x), gz = Cell(z);
             for (int dz = -cells; dz <= cells; dz++)
                 for (int dx = -cells; dx <= cells; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
-                    if (ax < 0 || az < 0 || ax >= n || az >= n || w.Water.LakeId[az * n + ax] < 0) continue;
+                    if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
+                    int i = az * n + ax;
+                    if (w.Water.LakeId[i] < 0 && !(sea && w.Sea[i])) continue;
                     best = Math.Min(best, (float)Math.Sqrt(dx * dx + dz * dz) * cm);
                 }
             return best;

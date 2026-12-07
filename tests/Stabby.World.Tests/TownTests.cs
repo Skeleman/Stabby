@@ -217,6 +217,32 @@ public class TownTests
     }
 
     [Fact]
+    public void HarbourQuarterTakesTheWaterSide()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        int harbours = 0, dry = 0;
+        foreach (var p in field.TownPlans())
+        {
+            var t = Objects.Towns[p.Town];
+            float r = ObjectField.TownRadius(t), gap = float.MaxValue;
+            for (int k = 0; k < TownPlan.Rays; k++)
+            {
+                p.Ray(k, r, out float ax, out float az);
+                p.Ray(k + 1, r, out float bx, out float bz);
+                gap = MathF.Min(gap, field.HarbourGap(0.5f * (ax + bx), 0.5f * (az + bz), ObjectField.HarbourShoreM));
+            }
+            if (gap > ObjectField.HarbourShoreM) { Assert.Equal(0, p.HarbourArc); dry++; continue; }
+            if (p.HarbourArc == 0) continue;
+            harbours++;
+            int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
+            Assert.Contains(harbour, p.PlotDistricts);
+            for (int k = 0; k < TownPlan.Rays; k++) Assert.False(p.InHarbour(k) && p.InCraft(k));
+            for (int i = 0; i < p.Plots.Length; i++)
+                if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
+        }
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on the default seed");
+    }
+    [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
         var (w, _, edits, field) = TestWorlds.Get(19);
