@@ -48,7 +48,7 @@ namespace Stabby.World
                     if (f.Key < 0 || seen.Add(f.Key)) e.Add(f.Value);
         }
 
-        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span)
+        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span, int limit = FreshLinkChunks)
         {
             int across = field.ChunksAcross;
             var fresh = field.Fresh();
@@ -59,7 +59,7 @@ namespace Stabby.World
                 int cx = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinX + f.MaxX) / span))), cz = Math.Max(0, Math.Min(across - 1, (int)(0.5f * (f.MinZ + f.MaxZ) / span)));
                 if (chunks.Contains(cz * across + cx)) continue;
                 chunks.Add(cz * across + cx);
-                if (chunks.Count >= FreshLinkChunks) break;
+                if (chunks.Count >= limit) break;
             }
             var kept = new ObjectInstance[chunks.Count][];
             var rebuilt = new ObjectInstance[chunks.Count][];
