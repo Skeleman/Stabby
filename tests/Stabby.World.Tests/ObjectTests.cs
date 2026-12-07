@@ -701,9 +701,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround()
+    public void ButtesOnSeed3At2048StandAsFlatToppedSolidOnDryAridGround()
     {
-        var (w, _, edits, _) = TestWorlds.Get(2, 1024);
+        var (w, _, edits, _) = TestWorlds.Get(3, 2048);
         int n = w.Config.Size, buttes = 0;
         float cm = w.Config.CellMeters;
         foreach (var e in edits)
@@ -721,7 +721,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             float rim = e.D * (1f + FeatureEdit.ButteLobe) + FeatureEdit.ButteFluteM + 1f;
             Assert.False(e.Reach(e.Ax + rim, e.Ay + 0.9f * rise, e.Az, out var side) && side < e.R, "butte walls stand steep above the talus");
         }
-        Assert.True(buttes > 0, "seed 2 at 1024 holds a butte; the 256 default has 90 m cells and no flat arid site, and this world is already built for the road tunnel test");
+        Assert.True(buttes > 0, "seed 3 at 2048 holds a butte; the 256 default has 90 m cells and no flat arid site, and this world is already built for other tests");
     }
 
     [Fact]

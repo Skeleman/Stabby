@@ -14,7 +14,7 @@ public class StairTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(7UL)]
+    [InlineData(12UL)]
     [InlineData(5UL)]
     public void SteppedSegmentsGetTreadsThatSitOnTheGround(ulong seed)
     {
@@ -45,7 +45,7 @@ public class StairTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(8UL)]
+    [InlineData(12UL)]
     [InlineData(5UL)]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat(ulong seed)
     {

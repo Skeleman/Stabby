@@ -7,7 +7,7 @@ public class TownWorksTests
     [Fact]
     public void RiverTownsGetAMillAndCoastTownsAQuay()
     {
-        var (w, _, _, field) = TestWorlds.Get(7);
+        var (w, _, _, field) = TestWorlds.Get(12);
         var defs = w.Objects.Objects;
         var plans = field.TownPlans();
         Assert.Contains(plans, p => p.Resource == TownPlan.River);
