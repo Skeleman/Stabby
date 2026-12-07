@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Pad = 22, Trail = 23, Shapes = 24;
+        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Shapes = 24;
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;
@@ -55,11 +55,11 @@ namespace Stabby.World
         public float Ax, Ay, Az, Bx, By, Bz, R;
         public float W, H, P, T;
         public float D, F, N, S;
-        public float Coarse;
+        public float Coarse, Bed;
 
         public const float Flare = 0.3f, FlareSpan = 0.16f, Wave = 1.2f, LobeM = 2.5f, LumpM = 1.8f, Riser = 0.55f, Grain = 4.7f, GrainShare = 0.2f;
 
-        public float Thick => R + Math.Min(W, H);
+        public float Thick => Shape == Cliff ? R + 2f * W : R + Math.Min(W, H);
 
         public bool Fine, Ice, Obsidian, Link;
 
@@ -72,7 +72,7 @@ namespace Stabby.World
 
         public const float BoulderFoot = 2f;
 
-        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : W;
+        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : Shape == Cliff ? CliffSpan * W : W;
 
         float SpringSpan => T < 0f ? W - 2f * H * T : W;
 
@@ -93,12 +93,21 @@ namespace Stabby.World
             return Math.Max(OutlineMin, Math.Min(OutlineMax, k));
         }
 
-        public float MinX => Math.Min(Ax, Bx) - R - Spread;
-        public float MaxX => Math.Max(Ax, Bx) + R + Spread;
-        public float MinY => Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H;
-        public float MaxY => Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
-        public float MinZ => Math.Min(Az, Bz) - R - Spread;
-        public float MaxZ => Math.Max(Az, Bz) + R + Spread;
+        float CliffSpread(float across, float along)
+        {
+            float len = (float)Math.Sqrt(across * across + along * along);
+            return len <= 0f ? CliffSpan * W : W * (Math.Abs(across) + Math.Max(Math.Abs(D), Math.Abs(F)) * Math.Abs(along)) / len;
+        }
+
+        float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Spread;
+        float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Spread;
+
+        public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
+        public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
+        public float MinY => Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H;
+        public float MaxY => Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
+        public float MinZ => Math.Min(Az, Bz) - R - SpreadZ;
+        public float MaxZ => Math.Max(Az, Bz) + R + SpreadZ;
 
         public bool Contains(float x, float y, float z) => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
 
@@ -120,6 +129,7 @@ namespace Stabby.World
             if (Shape == SeaStack) return Stack(x, y, z, out dist);
             if (Shape == Cenote) return Pit(x, y, z, out dist);
             if (Shape == SlotCanyon) return Slot(x, y, z, out dist);
+            if (Shape == Cliff) return Face(x, y, z, out dist);
             if (Shape == Pad) return Plot(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
             float ex = Bx - Ax, ey = By - Ay, ez = Bz - Az, px = x - Ax, py = y - Ay, pz = z - Az;
@@ -244,6 +254,92 @@ namespace Stabby.World
             float floor = SlotAxis(x, z, out _, out float a, out float v), dv = v - SlotSway(x, z);
             if (a * a + dv * dv > Sq(W + SlotGrainM + SlotScallopM + 0.5f)) return 0f;
             return 1f - Smooth(0.5f * SlotSandM, SlotSandM, y - floor);
+        }
+
+        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.15f, CliffSwell = 0.2f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
+        public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.35f, CliffJointM = 10f, CliffJointSpreadM = 6f, CliffJointLean = 0.15f, CliffWarp = 0.35f, CliffWarpM = 18f;
+        public const float CliffStepM = 1.8f, CliffBlockM = 2.4f, CliffTiltM = 3.2f, CliffCleftM = 2.2f, CliffCleftWM = 1.4f, CliffCleftShare = 0.45f, CliffFootM = 2.5f, CliffFootBeds = 2f, CliffBlocksMaxM = 9f;
+
+        public float CliffWidthA => N < 0f ? W * (1f + N) : W;
+        public float CliffWidthB => N > 0f ? W * (1f - N) : W;
+
+        public bool CliffFrame(float x, float z, out float t, out float q, out float w)
+        {
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+            t = q = w = 0f;
+            if (len <= 0f) return false;
+            float ux = ex / len, uz = ez / len, px = x - Ax, pz = z - Az, a = px * ux + pz * uz;
+            q = px * uz - pz * ux;
+            float den = len + (F - D) * q;
+            if (den < 0.25f * len) return false;
+            t = (a - D * q) / den;
+            if (t < -1e-4f || t > 1f + 1e-4f) return false;
+            t = Math.Max(0f, Math.Min(1f, t));
+            w = Lerp(CliffWidthA, CliffWidthB, t);
+            return Math.Abs(q) <= w;
+        }
+
+        public void CliffPoint(float t, float share, out float x, out float z)
+        {
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+            float q = share * Lerp(CliffWidthA, CliffWidthB, t), a = Lerp(D, F, t) * q + t * len;
+            x = Ax + ux * a + uz * q;
+            z = Az + uz * a - ux * q;
+        }
+
+        bool Face(float x, float y, float z, out float dist)
+        {
+            dist = R;
+            if (!CliffFrame(x, z, out float t, out float q, out float w)) return false;
+            uint seed = Seed;
+            float rim = Lerp(Ay, By, t), foot = Lerp(P, T, t), m = Math.Min(w, CliffBulgeMaxM), fine = Math.Min(1f, w / (2f * CliffFadeW));
+            float batter = -CliffBatter * (1f - 0.5f * H) * (y - 0.5f * (rim + foot)), reach = CliffReach * w, spread = (CliffBulge + CliffSwell) * m + CliffBlocksMaxM * fine;
+            float sink = CliffSinkM * (1f - Smooth(0f, CliffFadeW, w)), s, top = 0f, floor = 0f;
+            if (Kind == Add)
+            {
+                top = rim - CliffBack * Math.Max(0f, -q - CliffRimShare * w);
+                if (Math.Max(q - Math.Min(reach, batter + spread), y - top) + sink >= CliffBand) return false;
+            }
+            else
+            {
+                floor = foot + CliffTalus * Math.Max(0f, CliffRimShare * w - q) + CliffBack * Math.Max(0f, q - CliffRimShare * w);
+                if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
+            }
+            float o = m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
+                + fine * Blocks(seed, x, y, z, foot) + batter;
+            o = Math.Max(-reach, Math.Min(reach, o));
+            if (Kind == Add)
+            {
+                s = Math.Max(q - o, y - top) + sink;
+                dist = R + s;
+                return s < CliffBand;
+            }
+            s = Math.Max(o - q, floor - y) + sink;
+            dist = HoleR + s;
+            return s < R;
+        }
+
+        float Blocks(uint seed, float x, float y, float z, float foot)
+        {
+            float bed = CliffBedM + CliffBedHardM * H, warp = CliffWarp * (2f * Value(seed ^ 0x510E527Fu, x / CliffWarpM, y / CliffWarpM, z / CliffWarpM) - 1f);
+            float ax = 2f * Unit(Hash(seed, 1, 0, 0)) - 1f, az = (Hash(seed, 2, 0, 0) & 1u) == 0u ? (float)Math.Sqrt(1f - ax * ax) : -(float)Math.Sqrt(1f - ax * ax);
+            float sk = 0.6f * (2f * Unit(Hash(seed, 3, 0, 0)) - 1f), bx = -az + sk * ax, bz = ax + sk * az, bl = 1f / (float)Math.Sqrt(bx * bx + bz * bz);
+            bx *= bl; bz *= bl;
+            float ja = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 4, 0, 0)), jb = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 5, 0, 0));
+            float dx = CliffDip * (2f * Unit(Hash(seed, 6, 0, 0)) - 1f), dz = CliffDip * (2f * Unit(Hash(seed, 7, 0, 0)) - 1f);
+            float lean = CliffJointLean * (2f * Unit(Hash(seed, 8, 0, 0)) - 1f);
+            float u = (y + Bed + dx * x + dz * z) / bed + 0.5f * warp, v = (ax * x + az * z + lean * y) / ja + warp, k = (bx * x + bz * z - lean * y) / jb - warp;
+            float fu = (float)Math.Floor(u), fv = (float)Math.Floor(v), fk = (float)Math.Floor(k);
+            int iu = (int)fu, iv = (int)fv, ik = (int)fk;
+            u -= fu; v -= fv; k -= fk;
+            uint hb = Hash(seed ^ 0x1F83D9ABu, iu, 0, 0), hc = Hash(seed ^ 0x9B05688Cu, iu, iv, ik);
+            float o = CliffStepM * (2f * Unit(hb) - 1f) + CliffBlockM * (2f * Unit(hc) - 1f);
+            o += CliffTiltM * ((Unit(hc * 0x2C1B3C6Du) - 0.5f) * (u - 0.5f) + (Unit(hc * 0x297A2D39u) - 0.5f) * (v - 0.5f) + (Unit(hc * 0x165667B1u) - 0.5f) * (k - 0.5f));
+            float gap = Math.Min(Math.Min(u, 1f - u) * bed, Math.Min(Math.Min(v, 1f - v) * ja, Math.Min(k, 1f - k) * jb));
+            if (Unit(hc ^ 0x6A09E667u) < CliffCleftShare) o -= CliffCleftM * (1f - Smooth(0f, CliffCleftWM, gap));
+            float above = (y - foot) / bed;
+            if (above < CliffFootBeds) o += CliffFootM * Unit(hc ^ 0x5BE0CD19u) * (1f - Math.Max(0f, above) / CliffFootBeds);
+            return o;
         }
 
         bool Slot(float x, float y, float z, out float dist)
@@ -422,7 +518,7 @@ namespace Stabby.World
 
         static float Sq(float v) => v * v;
 
-        static float Smooth(float a, float b, float v)
+        internal static float Smooth(float a, float b, float v)
         {
             float t = Math.Max(0f, Math.Min(1f, (v - a) / (b - a)));
             return t * t * (3f - 2f * t);
@@ -519,6 +615,8 @@ namespace Stabby.World
         }
 
         static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
+
+        static float Byte(uint h, int shift) => ((h >> shift) & 255u) * (1f / 255f);
 
         static float Value(uint seed, float x, float y, float z)
         {
@@ -714,6 +812,7 @@ namespace Stabby.World
                 SlotAxis(x, z, out _, out float a, out float v);
                 return a * a + v * v <= Sq(Spread + R);
             }
+            if (Shape == Cliff) return CliffFrame(x, z, out _, out _, out _);
             if (W > 0f)
             {
                 float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -1083,6 +1182,7 @@ namespace Stabby.World
             Cenotes.Place(w, detail, list);
             SeaStacks.Place(w, detail, list);
             SlotCanyons.Place(w, detail, list);
+            Cliffs.Place(w, detail, strata, list);
             return list.ToArray();
         }
 

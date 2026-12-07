@@ -32,15 +32,18 @@ namespace Stabby.World
         public WorldBake Bake;
         public int HeightScale = -1;
         public List<VolcanoSketch> Cones;
+        public List<MesaSketch> MesaShapes;
 
         public void SketchInBackground(bool runtime = false)
         {
             var c = Config;
             var cones = Cones;
+            var mesas = MesaShapes;
             var l = new Lazy<WorldSketch>(() =>
             {
                 var s = WorldSketch.Generate(c);
                 if (cones != null) s.Volcanoes.AddRange(cones);
+                if (mesas != null) s.Mesas.AddRange(mesas);
                 if (!runtime) return s;
                 s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
                 s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;
