@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -74,6 +75,45 @@ namespace Stabby.World
                 if (p.WetCount == 0 || !(p.Level - p.Floor >= ObjectField.PoolMinDepthM)) { e.Add(at + $" holds no water: level {p.Level:F2} m over floor {p.Floor:F2} m"); return; }
                 if (SheetFault(p, out float sx, out float sz, out float g)) { e.Add(at + $" spreads water at {p.Level:F2} m past its basin over ground at {g:F2} m ({sx:F1},{sz:F1})"); return; }
             }
+            var spreads = new List<float>();
+            foreach (var p in pools)
+                if (p.Kind != ObjectField.CenotePool) { float v = ShoreSpread(p, out float mean); if (mean >= ShoreMinRadiusM) spreads.Add(v); }
+            spreads.Sort();
+            if (spreads.Count >= ShoreMinPools && spreads[spreads.Count / 2] < ShoreSpreadMin) e.Add($"pool shores are near circles: the median radius of {spreads.Count} pools varies by {spreads[spreads.Count / 2]:F2} around the rim, under {ShoreSpreadMin:F2}");
+        }
+
+        public const float ShoreSpreadMin = 0.18f, ShoreMinRadiusM = 1.5f;
+        public const int ShoreMinPools = 8;
+
+        static readonly float[] ShoreRays = { 1f, 0f, 2f, 1f, 1f, 1f, 1f, 2f, 0f, 1f, -1f, 2f, -1f, 1f, -2f, 1f, -1f, 0f, -2f, -1f, -1f, -1f, -1f, -2f, 0f, -1f, 1f, -2f, 1f, -1f, 2f, -1f };
+
+        public static float ShoreSpread(LiquidPool p, out float mean)
+        {
+            mean = 0f;
+            if (p.WetCount == 0) return 0f;
+            double cx = 0, cz = 0;
+            for (int k = 0; k < p.Wet.Length; k++)
+                if (p.Wet[k]) { cx += k % p.Nx; cz += k / p.Nx; }
+            cx /= p.WetCount; cz /= p.WetCount;
+            float lo = float.MaxValue, hi = 0f, sum = 0f;
+            int rays = ShoreRays.Length / 2;
+            for (int r = 0; r < rays; r++)
+            {
+                float ux = ShoreRays[2 * r], uz = ShoreRays[2 * r + 1], inv = 1f / (float)Math.Sqrt(ux * ux + uz * uz), d = 0f;
+                ux *= inv; uz *= inv;
+                for (; ; d += 0.2f)
+                {
+                    float gx = (float)cx + d * ux, gz = (float)cz + d * uz;
+                    int i = (int)Math.Floor(gx), j = (int)Math.Floor(gz);
+                    if (i < 0 || j < 0 || i >= p.Nx - 1 || j >= p.Nz - 1) break;
+                    float fx = gx - i, fz = gz - j, a = p.Ground[j * p.Nx + i], b = p.Ground[j * p.Nx + i + 1], c = p.Ground[(j + 1) * p.Nx + i], e = p.Ground[(j + 1) * p.Nx + i + 1];
+                    if (a + (b - a) * fx + (c - a + (a - b - c + e) * fx) * fz >= p.Level) break;
+                }
+                d *= ObjectField.PoolStepM;
+                lo = Math.Min(lo, d); hi = Math.Max(hi, d); sum += d;
+            }
+            mean = sum / rays;
+            return mean > 0f ? (hi - lo) / mean : 0f;
         }
 
         static bool SheetFault(LiquidPool p, out float x, out float z, out float g)
@@ -107,17 +147,53 @@ namespace Stabby.World
                 foreach (int q in ids)
                 {
                     var f = grid.Edits[q];
-                    if (f.Link || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || ((kind == ObjectField.WolfDen || ObjectField.Pooled(kind)) && f.Shape == FeatureEdit.Boulder)) continue;
+                    if (f.Link || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || f.Shape == FeatureEdit.Trail || ((kind == ObjectField.WolfDen || ObjectField.Pooled(kind)) && f.Shape == FeatureEdit.Boulder)) continue;
                     if (o.X + r >= f.MinX && o.X - r <= f.MaxX && o.Z + r >= f.MinZ && o.Z - r <= f.MaxZ) { e.Add($"{def.Id} at {o.X:F0},{o.Z:F0} has feature edit {f.Shape} at {f.Ax:F0},{f.Az:F0} inside its footprint"); return; }
                 }
             }
         }
 
+        public static string LandmarkFault(GeneratedWorld w, ObjectField field, ObjectInstance s, List<ObjectColumn> scratch)
+        {
+            int kind = field.Library.Objects[s.Def].Placement.Discovery;
+            if (kind <= 0 || kind >= Landmarks.All.Length) return "has no landmark row";
+            var row = Landmarks.All[kind];
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, worldM = n * cm, r = field.SiteRadius(s);
+            for (int k = 0; k < 9; k++)
+            {
+                float ux = k % 3 - 1, uz = k / 3 - 1, len = ux != 0 && uz != 0 ? 0.70710678f : 1f;
+                float px = s.X + r * ux * len, pz = s.Z + r * uz * len;
+                if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return "reaches past the world edge";
+                int i = Math.Min(n - 1, (int)(pz / cm)) * n + Math.Min(n - 1, (int)(px / cm));
+                if (w.Sea[i] || (w.Water.LakeId[i] >= 0 && (k == 4 || !row.LakeRim))) return "stands in water";
+            }
+            foreach (var l in field.Towns)
+            {
+                float dx = l.X * cm - s.X, dz = l.Y * cm - s.Z;
+                if (dx * dx + dz * dz < ObjectField.TownClearM * ObjectField.TownClearM) return $"lies within {ObjectField.TownClearM:F0} m of a {l.Kind}";
+            }
+            if (field.OnRoad(s.X, s.Z, r)) return "lies on a road";
+            if (row.BesideRoad)
+            {
+                float rd = field.RoadSide(s.X, s.Z, out _, out _);
+                if (!(rd >= ObjectField.ShrineRoadMinM && rd <= ObjectField.ShrineRoadM)) return "is not beside a road";
+            }
+            return SiteFitFault(field, s) ?? field.ContactFault(s, scratch);
+        }
+
         static void CheckDiscoveries(GeneratedWorld w, ObjectField field, List<string> e)
         {
-            CheckBogs(w, field, e);
-            CheckOases(w, field, e);
-            CheckQuicksand(w, field, e);
+            var parts = new[] { new List<string>(), new List<string>(), new List<string>() };
+            Parallel.Invoke(
+                () => CheckBogs(w, field, parts[0]),
+                () => CheckOases(w, field, parts[1]),
+                () => CheckQuicksand(w, field, parts[2]),
+                () => field.CavePools(),
+                () => field.CenotePools(),
+                () => field.VolcanoPools(),
+                () => field.OasisLiquidPools());
+            foreach (var part in parts) e.AddRange(part);
             CheckPools(field, e);
             var found = field.Discoveries();
             var hot = field.Hotspots;
@@ -133,6 +209,7 @@ namespace Stabby.World
             CheckVolcanoPools(w, field, e);
             int n = w.Config.Size, across = field.ChunksAcross;
             float cm = w.Config.CellMeters, worldM = n * cm, span = field.ChunkMeters;
+            var contacts = new List<ObjectColumn>();
             for (int a = 0; a < found.Length; a++)
             {
                 var s = found[a];
@@ -141,19 +218,8 @@ namespace Stabby.World
                 float r = field.SiteRadius(s);
                 int biome = BiomeBorder.At(w, s.X, s.Z);
                 if (def.Placement.Biomes.Count > 0 && (biome < 0 || !def.Placement.Biomes.Contains(w.BiomeIds[biome]))) { e.Add(at + $" stands in {(biome < 0 ? "no biome" : w.BiomeIds[biome])}, outside its biomes"); return; }
-                for (int k = 0; k < 9; k++)
-                {
-                    float ux = k % 3 - 1, uz = k / 3 - 1, len = ux != 0 && uz != 0 ? 0.70710678f : 1f;
-                    float px = s.X + r * ux * len, pz = s.Z + r * uz * len;
-                    if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) { e.Add(at + " reaches past the world edge"); return; }
-                    int i = Math.Min(n - 1, (int)(pz / cm)) * n + Math.Min(n - 1, (int)(px / cm));
-                    if (w.Sea[i] || (w.Water.LakeId[i] >= 0 && (k == 4 || def.Placement.Discovery != ObjectField.SunkenTemple))) { e.Add(at + " stands in water"); return; }
-                }
-                foreach (var l in field.Towns)
-                {
-                    float dx = l.X * cm - s.X, dz = l.Y * cm - s.Z;
-                    if (dx * dx + dz * dz < ObjectField.TownClearM * ObjectField.TownClearM) { e.Add(at + $" lies within {ObjectField.TownClearM:F0} m of a {l.Kind}"); return; }
-                }
+                var landFault = LandmarkFault(w, field, s, contacts);
+                if (landFault != null) { e.Add(at + " " + landFault); return; }
                 if (def.Placement.Discovery == ObjectField.Camp && !(field.CampDraw(s.X, s.Z) > 0)) { e.Add(at + " is neither by a forest edge nor by a river"); return; }
                 if (def.Placement.Discovery == ObjectField.Hermit && !(field.Woods(s.X, s.Z) >= ObjectField.HermitWoods)) { e.Add(at + " is not deep in the woods"); return; }
                 if (def.Placement.Discovery == ObjectField.Ruin && field.Fitness(ObjectField.Ruin, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on ground too broken for a ruin"); return; }
@@ -161,10 +227,10 @@ namespace Stabby.World
                 if (def.Placement.Discovery == ObjectField.WolfDen) { if (field.Fitness(ObjectField.WolfDen, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on ground unfit for a wolf den"); return; } if (!field.BesideRock(s.X, s.Z)) { e.Add(at + " is not beside steep rock"); return; } var bf = field.DenBackFault(s); if (bf != null) { e.Add(at + " " + bf); return; } var cf = field.DenCoverFault(s); if (cf != null) { e.Add(at + " " + cf); return; } var df = field.DenFault(s); if (df != null) { e.Add(at + " " + df); return; } }
                 if (def.Placement.Discovery == ObjectField.FallenTree) { var tf = field.TreeFault(s); if (tf != null) { e.Add(at + " " + tf); return; } }
                 if (def.Placement.Discovery == ObjectField.AncientTree) { var af = field.AncientFault(s); if (af != null) { e.Add(at + " " + af); return; } }
-                if (def.Placement.Discovery == ObjectField.Overlook) { var of = field.OverlookFault(s); if (of != null) { e.Add(at + " " + of); return; } if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add(at + " lies on a road"); return; } }
-                if (def.Placement.Discovery == ObjectField.Bones) { var bf = field.BonesFault(s); if (bf != null) { e.Add(at + " " + bf); return; } if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add(at + " lies on a road"); return; } }
+                if (def.Placement.Discovery == ObjectField.Overlook) { var of = field.OverlookFault(s); if (of != null) { e.Add(at + " " + of); return; } }
+                if (def.Placement.Discovery == ObjectField.Bones) { var bf = field.BonesFault(s); if (bf != null) { e.Add(at + " " + bf); return; } }
                 if (def.Placement.Discovery == ObjectField.SaltTower) { var tf = field.SaltFault(s); if (tf != null) { e.Add(at + " " + tf); return; } }
-                if (def.Placement.Discovery == ObjectField.FumaroleField) { var ff = field.FumaroleFault(s); if (ff != null) { e.Add(at + " " + ff); return; } if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add(at + " lies on a road"); return; } }
+                if (def.Placement.Discovery == ObjectField.FumaroleField) { var ff = field.FumaroleFault(s); if (ff != null) { e.Add(at + " " + ff); return; } }
                 if (def.Placement.Discovery == ObjectField.Dungeon) { if (field.Fitness(ObjectField.Dungeon, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on ground unfit for a dungeon"); return; } var vf = field.DungeonFault(s); if (vf != null) { e.Add(at + " " + vf); return; } }
                 if (def.Placement.Discovery == ObjectField.LoneInn) { var lf = field.LoneInnFault(s); if (lf != null) { e.Add(at + " " + lf); return; } }
                 if (def.Placement.Discovery == ObjectField.Monument) { var mf = field.MonumentFault(s); if (mf != null) { e.Add(at + " " + mf); return; } }
@@ -173,9 +239,9 @@ namespace Stabby.World
                 if (def.Placement.Discovery == ObjectField.Lodestone) { var lf = field.LodestoneFault(s); if (lf != null) { e.Add(at + " " + lf); return; } }
                 if (def.Placement.Discovery == ObjectField.PetrifiedForest) { var pf = field.PetrifiedFault(s); if (pf != null) { e.Add(at + " " + pf); return; } }
                 if (def.Placement.Discovery == ObjectField.BurntCamp) { var bf = field.BurntCampFault(s); if (bf != null) { e.Add(at + " " + bf); return; } }
-                if (def.Placement.Discovery == ObjectField.SunkenTemple) { var tf = field.TempleFault(s); if (tf != null) { e.Add(at + " " + tf); return; } if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add(at + " lies on a road"); return; } }
+                if (def.Placement.Discovery == ObjectField.SunkenTemple) { var tf = field.TempleFault(s); if (tf != null) { e.Add(at + " " + tf); return; } }
                 if (def.Placement.Discovery == ObjectField.Shipwreck) { var sf = field.ShipwreckFault(s); if (sf != null) { e.Add(at + " " + sf); return; } }
-                if (def.Placement.Discovery == ObjectField.Shrine) { float rd = field.RoadSide(s.X, s.Z, out _, out _); if (!(rd >= ObjectField.ShrineRoadMinM && rd <= ObjectField.ShrineRoadM)) { e.Add(at + " is not beside a road"); return; } if (!field.SeatGrounded(s)) { e.Add(at + " has its seat buried or floating"); return; } }
+                if (def.Placement.Discovery == ObjectField.Shrine && !field.SeatGrounded(s)) { e.Add(at + " has its seat buried or floating"); return; }
                 if (ObjectField.Pooled(def.Placement.Discovery)) { if (!(field.Hotspots.Heat(s.X, s.Z) > 0)) { e.Add(at + " lies outside every geothermal hotspot"); return; } var fault = field.VentFault(s); if (fault != null) { e.Add(at + " " + fault); return; } if (!field.InVentField(s, found)) { e.Add(at + $" has no other vent within {ObjectField.VentFieldM:F0} m in its hotspot"); return; } }
                 float gap = 2 * ObjectField.DiscoveryInset * ObjectField.DiscoveryStep(worldM, def.Placement.SpacingM);
                 for (int b = a + 1; b < found.Length; b++)

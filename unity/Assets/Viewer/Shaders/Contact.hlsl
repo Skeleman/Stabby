@@ -1,6 +1,8 @@
 #ifndef STABBY_CONTACT
 #define STABBY_CONTACT
 
+#include "Assets/Viewer/Shaders/Common.hlsl"
+
 TEXTURE2D(_StabbyContact);
 SAMPLER(sampler_StabbyContact);
 float4 _StabbyContactUV;
@@ -14,7 +16,7 @@ float FieldShare(float cover)
 
 float3 ContactTint(float3 g, float ice)
 {
-    float l = dot(g, float3(0.2126, 0.7152, 0.0722));
+    float l = dot(g, Luma);
     return max(0, lerp(l.xxx, g, 1.2)) * lerp(0.36, 0.82, ice);
 }
 
@@ -31,7 +33,7 @@ float ContactBed(float2 xz)
 float3 ContactRock()
 {
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
-    return lerp(sm, dot(sm, float3(0.2126, 0.7152, 0.0722)) * float3(1.02, 1, 0.97), 0.85);
+    return lerp(sm, dot(sm, Luma) * float3(1.02, 1, 0.97), 0.85);
 }
 
 float3 ContactColor(float2 xz, float h, float ice)
@@ -50,7 +52,7 @@ float3 ContactColor(float2 xz, float h)
 float3 BounceGround(float3 g, float2 xz, float h)
 {
     float3 rock = ContactRock();
-    float3 lum = float3(0.2126, 0.7152, 0.0722);
+    float3 lum = Luma;
     rock *= min(1, dot(g, lum) / max(dot(rock, lum), 1e-4));
     return lerp(g, rock, smoothstep(2, 6, ContactBed(xz) - h));
 }
@@ -77,7 +79,7 @@ float2 ContactAt(float2 xz)
 
 float3 LushTint(float3 g)
 {
-    float l = dot(g, float3(0.2126, 0.7152, 0.0722));
+    float l = dot(g, Luma);
     return max(0, lerp(l.xxx, g, 1.25)) * float3(0.6, 0.76, 0.52);
 }
 
@@ -112,7 +114,7 @@ float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float t
     float n = OrgNoise2(wp.xz * 2.3 + wp.y * 1.7).x + 0.5 * OrgNoise2(float2(wp.x - wp.z, wp.y) * 7.1 + 5.3).x;
     float band = ContactBand(size, thick) * (1 + 0.4 * n);
     float k = 1 - smoothstep(-0.04, band, above);
-    float3 c = ContactColor(wp.xz, ground, ice), lw = float3(0.2126, 0.7152, 0.0722);
+    float3 c = ContactColor(wp.xz, ground, ice), lw = Luma;
     c *= min(1, lerp(0.45, 0.85, ice) * dot(albedo, lw) / max(dot(c, lw), 1e-4));
     return lerp(albedo, c, 0.8 * k * k);
 }

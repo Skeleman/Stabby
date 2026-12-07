@@ -16,7 +16,7 @@ namespace Stabby.Viewer
         public float[] Hardness;
         public float PeriodM;
         public byte[] Coat, Forest, Tone;
-        public float[] WaterLevel;
+        public float[] WaterLevel, Beach;
         public int N;
         public float CellM;
         public Vector4 Surface, Detail, Wobble, RockA, RockB, RockC, Look, CoatRough;
@@ -24,7 +24,8 @@ namespace Stabby.Viewer
         public Vector4[] Liquids;
         public Vector4 Tints;
         public Vector4[] Sinter;
-        public Vector4[] Kit, KitSrgb;
+        public Vector4[] Kit, KitSrgb, Stucco, Grime;
+        public Vector4[] RoadA, RoadB, RoadC, RoadD;
     }
 
     public sealed class FieldLook : IDisposable
@@ -66,10 +67,24 @@ namespace Stabby.Viewer
 
         public static float3 Unpack(uint u) => new float3((u >> 16) & 255, (u >> 8) & 255, u & 255) / 255f;
 
-        public static float4 Shade(float3 biome, float h, float ny)
+        public const float BeachNearM = 60, BeachFarM = 180;
+
+        public static float[] Beach(GeneratedWorld w)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var land = new bool[n * n];
+            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
+            var d = WorldSketch.CoastDistance(n, land);
+            var b = new float[d.Length];
+            for (int i = 0; i < b.Length; i++) b[i] = math.smoothstep(BeachFarM, BeachNearM, d[i] * cm);
+            return b;
+        }
+
+        public static float4 Shade(float3 biome, float h, float ny, float beach)
         {
             if (h <= 0) return new float4(ToLinear(math.lerp(Sand, Sand * 0.6f, math.saturate(-h / 30f))), 0);
-            float slope = math.sqrt(math.max(0, 1 - ny * ny)) / math.max(ny, 0.05f), shore = math.smoothstep(2.8f, 1.2f, h);
+            float slope = math.sqrt(math.max(0, 1 - ny * ny)) / math.max(ny, 0.05f), shore = math.smoothstep(2.8f, 1.2f, h) * beach;
             var c = math.lerp(biome, Sand, shore);
             return new float4(ToLinear(c), math.saturate((slope - 0.25f) / 0.35f) * (1 - shore));
         }
@@ -118,8 +133,10 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
             if (levelTexture != null) UnityEngine.Object.Destroy(levelTexture);
-            levelTexture = new Texture2D(s.N, s.N, TextureFormat.RFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            levelTexture.SetPixelData(s.WaterLevel, 0);
+            levelTexture = new Texture2D(s.N, s.N, TextureFormat.RGFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var lb = new float[2 * s.WaterLevel.Length];
+            for (int i = 0; i < s.WaterLevel.Length; i++) { lb[2 * i] = s.WaterLevel[i]; lb[2 * i + 1] = s.Beach[i]; }
+            levelTexture.SetPixelData(lb, 0);
             levelTexture.Apply(false, true);
             yield return "strata water level";
             Shader.SetGlobalTexture("_StabbyWaterLevel", levelTexture);
@@ -156,6 +173,13 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyFertileDamp", s.Sinter[14]);
             Shader.SetGlobalVectorArray("_StabbyKit", s.Kit);
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
+            Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
+            Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
+            Shader.SetGlobalVectorArray("_StabbyRoadA", s.RoadA);
+            Shader.SetGlobalVectorArray("_StabbyRoadB", s.RoadB);
+            Shader.SetGlobalVectorArray("_StabbyRoadC", s.RoadC);
+            Shader.SetGlobalVectorArray("_StabbyRoadD", s.RoadD);
+            Shader.SetGlobalVector("_StabbyRoadHalf", new Vector4(ObjectField.TrailHalfM, ObjectField.RoadHalfM, 0, 0));
         }
 
         public static float3 Bilinear(float3 a, float3 b, float3 c, float3 d, float tx, float ty) =>
@@ -426,18 +450,19 @@ namespace Stabby.Viewer
                 coatB[k] = new Vector4(c.FeatureAmp, 1f / c.FeatureWavelengthM, c.Parallax, c.AlbedoVar);
                 coatR[k] = c.Roughness;
             }
-            float[] off = offsets, water = null;
+            float[] off = offsets, water = null, beach = null;
             byte[] coat = null, forest = null, tone = null;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => coat = d.CoatWeights(w, edits),
                 () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
-                () => water = WaterLevel(w));
-            return new StrataLook
+                () => water = WaterQuery.LevelGrid(w),
+                () => beach = Beach(w));
+            var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
@@ -452,36 +477,43 @@ namespace Stabby.Viewer
                 Sinter = SinterLook(lib.Sinter, lib.Mud, lib.Peat, lib.Find("ice"), lib.Find("dirt-road"), lib.Find("rut-dirt"), lib.Find("obsidian"), lib.Find("oasis-grass"), lib.Find("oasis-damp")),
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
+                Stucco = StuccoLook(d),
+                Grime = Array.ConvertAll(lib.KitGrime(), g => new Vector4(g, 0, 0, 0)),
             };
+            RoadLook(w.Objects?.Roads, look);
+            return look;
         }
 
-        public static float[] WaterLevel(GeneratedWorld w)
+        static void RoadLook(RoadDef rd, StrataLook look)
         {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
-            var level = new float[n * n];
-            Parallel.For(0, n, y =>
+            Vector4 C(uint c, float w) { var l = ToLinear(Unpack(c)); return new Vector4(l.x, l.y, l.z, w); }
+            int n = RoadDef.ClassNames.Length;
+            look.RoadA = new Vector4[n]; look.RoadB = new Vector4[n]; look.RoadC = new Vector4[n]; look.RoadD = new Vector4[n];
+            for (int c = 0; c < n; c++)
             {
-                for (int x = 0; x < n; x++)
-                    level[y * n + x] = math.max(0, WaterGeometry.LakeHeight(w, x, y));
-            });
-            foreach (var r in w.Water.Rivers)
-                for (int k = 0; k < r.Cells.Count; k++)
-                {
-                    float s = Hydrology.Stage(w.Config, r, k) + WaterGeometry.RiverLift;
-                    int reach = (int)math.ceil(math.max(r.Width[k] * 0.5f, 6f) / cm);
-                    int cx = (int)math.round(r.X[k]), cy = (int)math.round(r.Y[k]);
-                    for (int y = math.max(cy - reach, 0); y <= math.min(cy + reach, n - 1); y++)
-                        for (int x = math.max(cx - reach, 0); x <= math.min(cx + reach, n - 1); x++)
-                            level[y * n + x] = math.max(level[y * n + x], s);
-                }
-            return level;
+                var sd = rd?.SurfaceOf(c) ?? new RoadSurfaceDef { GroundColor = 0x8a7860u, RutColor = 0x5e5040u, StoneColor = 0x76716au, Wear = 0.6f, Centre = 0.5f, Fray = 0.5f };
+                look.RoadA[c] = C(sd.GroundColor, sd.Wear);
+                look.RoadB[c] = C(sd.RutColor, sd.Ruts);
+                look.RoadC[c] = C(sd.StoneColor, sd.Strength);
+                look.RoadD[c] = new Vector4(math.max(sd.PatternIndex, 0), sd.RutSpacingM * 0.5f, sd.Centre, sd.Fray);
+            }
         }
 
         static Vector4[] SinterLook(SinterDef d, MudDef m, PeatDef p, LibraryMaterial ice, LibraryMaterial road, LibraryMaterial rut, LibraryMaterial obsidian, LibraryMaterial fert, LibraryMaterial damp)
         {
             Vector4 C(uint c, float w) { var l = ToLinear(Unpack(c)); return new Vector4(l.x, l.y, l.z, w); }
             return new[] { C(d.White, 0), C(d.Ochre, d.Roughness), C(d.Orange, 0), C(m.Surface, m.Roughness), C(m.Clay, 0), C(m.Grey, 0), C(p.Wet, p.Roughness), C(p.Dark, 0), C(p.Fibre, 0), C(ice?.Color ?? 0xcfe2ecu, ice?.Translucency ?? 0), C(road?.Color ?? 0x8a7860u, 0.85f), C(rut?.Color ?? 0x5e5040u, 0.7f), C(obsidian?.Color ?? 0x17141cu, 0), C(fert?.Color ?? 0x6c8440u, 0.85f), C(damp?.Color ?? 0x4e4a35u, 0.6f) };
+        }
+
+        static Vector4[] StuccoLook(SurfaceDetail d)
+        {
+            var v = new Vector4[d.Stucco.Length];
+            for (int k = 0; k < v.Length; k++)
+            {
+                var c = d.Stucco[k];
+                v[k] = new Vector4(c.StainAmp, c.GrainAmp, c.TrowelAmp, c.StrawAmp);
+            }
+            return v;
         }
 
         static Vector4[] KitLook(MaterialLibrary lib, bool linear)

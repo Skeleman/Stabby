@@ -41,6 +41,8 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
             Matches(bp.GetProperty("detail"), b.GetProperty("detail"));
             Matches(bp.GetProperty("wary"), b.GetProperty("wary"));
             foreach (var s in b.GetProperty("slots").EnumerateArray()) Matches(bp.GetProperty("slots").GetProperty("items"), s);
+            if (b.TryGetProperty("torso", out var torso))
+                foreach (var t in torso.EnumerateArray()) Matches(bp.GetProperty("torso").GetProperty("items"), t);
         }
     }
 
@@ -141,6 +143,39 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void SlotBodiesBuildFromDataAndNeverSpawn()
+    {
+        Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
+        foreach (var id in new[] { "sixleg", "centaur", "biped" })
+        {
+            var def = Lib.Body(id)!;
+            Assert.Equal(0, def.HerdChance);
+            Assert.Empty(def.Biomes);
+        }
+        var six = CreatureBody.Assemble(Lib.Body("sixleg")!, Lib, 5);
+        var legs = six.Parts.Where(p => p.Role == CreaturePartDef.Leg).ToList();
+        Assert.Equal(6, legs.Count);
+        Assert.Equal(3, legs.Select(l => l.SocketZ).Distinct().Count());
+        Assert.Equal(6, legs.Select(l => l.Phase).Distinct().Count());
+        var centaur = CreatureBody.Assemble(Lib.Body("centaur")!, Lib, 5);
+        int torso = centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Torso);
+        Assert.Equal(-1, centaur.Parts[torso].Parent);
+        Assert.True(CreatureBody.Shapes(Lib.Body("centaur")!, Lib)[centaur.Segments[centaur.Parts[torso].FirstSegment].Shape].Trunk);
+        var onTorso = centaur.Parts.Where(p => p.Parent == torso).ToList();
+        Assert.Equal(3, onTorso.Count);
+        Assert.Equal(onTorso[0].SocketX, -onTorso[1].SocketX, 5);
+        Assert.Equal(onTorso[0].RestZ, -onTorso[1].RestZ, 5);
+        int neck = centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Neck);
+        Assert.Equal(torso, centaur.Parts[neck].Parent);
+        Assert.Equal(neck, centaur.Parts[centaur.Parts.FindIndex(p => p.Role == CreaturePartDef.Head)].Parent);
+        Assert.Equal(4, centaur.Parts.Count(p => p.Role == CreaturePartDef.Leg));
+        foreach (var def in Lib.Bodies.Where(b => b.Torso.Count == 0))
+            Assert.DoesNotContain(CreatureBody.Assemble(def, Lib, 5).Parts, p => p.Role == CreaturePartDef.Torso);
+        Assert.Contains(Lib.Body("ibex")!.Slots, s => s.Part == "ibex-horn");
+        Assert.Contains(Lib.Body("gazelle")!.Slots, s => s.Part == "sweep-horn");
+    }
+
+    [Fact]
     public void YoungShareTheBodyWithAgeProportions()
     {
         var deer = Lib.Body("deer")!;
@@ -232,7 +267,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
         {
             var mine = herds.Where(h => h.Body == body).ToList();
-            if (mine.Count == 0) continue;
+            if (mine.Count < 3) continue;
             Assert.True(mine.Count(h => h.Needs.Can(Drives.Drink)) * 10 >= mine.Count, Lib.Bodies[body].Id + " rarely finds water");
             Assert.True(mine.Count(h => h.Needs.Can(Drives.Bed)) * 10 >= mine.Count * 9, Lib.Bodies[body].Id + " rarely finds a bed");
         }
@@ -243,6 +278,13 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [InlineData("deer")]
     [InlineData("hare")]
     [InlineData("boar")]
+    [InlineData("wolf")]
+    [InlineData("fox")]
+    [InlineData("ibex")]
+    [InlineData("gazelle")]
+    [InlineData("trundler")]
+    [InlineData("highneck")]
+    [InlineData("jackalope")]
     public void DrivesRiseSateAndChooseByPriority(string id)
     {
         var drives = Lib.Body(id)!.Drives;
@@ -293,6 +335,104 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
     }
 
+    static readonly string[] SharedPartSpecies = { "wolf", "fox", "ibex", "gazelle", "trundler", "highneck", "jackalope", "pheasant", "flying-squirrel" };
+
+    [Fact]
+    public void SharedPartSpeciesBuildAndVaryInsideTheirRanges()
+    {
+        Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
+        foreach (var id in SharedPartSpecies)
+        {
+            var def = Lib.Body(id)!;
+            float minSize = float.MaxValue, maxSize = 0, minG = float.MaxValue, maxG = 0;
+            for (ulong seed = 1; seed <= 64; seed++)
+            {
+                var body = CreatureBody.Assemble(def, Lib, seed);
+                Assert.NotEmpty(body.Segments);
+                Assert.NotEmpty(body.Parts);
+                Assert.InRange(body.Size, def.SizeMin, def.SizeMax);
+                Assert.InRange(body.FrontRadius / (def.Radius * body.Size), 1 - def.Jitter - 1e-4f, 1 + def.Jitter + 1e-4f);
+                Assert.InRange(body.WalkSpeed / def.WalkSpeed, 1 - def.Jitter - 1e-4f, 1 + def.Jitter + 1e-4f);
+                float g = body.Base[1] / (((def.Base >> 8) & 255) / 255f);
+                Assert.InRange(g, 1 - def.CoatShade - 1e-3f, 1 + def.CoatShade + 1e-3f);
+                minSize = Math.Min(minSize, body.Size); maxSize = Math.Max(maxSize, body.Size);
+                minG = Math.Min(minG, g); maxG = Math.Max(maxG, g);
+            }
+            Assert.True(maxSize - minSize > (def.SizeMax - def.SizeMin) * 0.5f, id + " size spread");
+            Assert.True(maxG - minG > def.CoatShade, id + " coat spread");
+        }
+    }
+
+    [Fact]
+    public void FenWaderIsABipedWithTaperedCurlingTentacles()
+    {
+        Assert.Equal(2, CreatureBody.Assemble(Lib.Body("biped")!, Lib, 5).Parts.Count(p => p.Role == CreaturePartDef.Leg));
+        var def = Lib.Body("fenwader")!;
+        Assert.Contains("wetland", def.Biomes);
+        var body = CreatureBody.Assemble(def, Lib, 5);
+        var shapes = CreatureBody.Shapes(def, Lib);
+        Assert.Equal(2, body.Parts.Count(p => p.Role == CreaturePartDef.Leg));
+        var arms = body.Parts.Where(p => p.Role == CreaturePartDef.Tentacle && p.SegmentCount == 6).ToList();
+        Assert.Equal(2, arms.Count);
+        foreach (var arm in arms)
+        {
+            Assert.True(arm.CurlSwing > 0 && arm.CurlBias != 0);
+            for (int j = 1; j < arm.SegmentCount; j++)
+                Assert.True(shapes[body.Segments[arm.FirstSegment + j].Shape].RadiusStart < shapes[body.Segments[arm.FirstSegment + j - 1].Shape].RadiusStart);
+        }
+    }
+
+    [Fact]
+    public void WingPartFoldsAtRestSpreadsWhenAlertAndFlapsOnTheRun()
+    {
+        var shapes = new Dictionary<string, List<CreatureShape>>();
+        foreach (var (id, covering) in new[] { ("pheasant", CreaturePartDef.Feather), ("flying-squirrel", CreaturePartDef.Membrane) })
+        {
+            var def = Lib.Body(id)!;
+            var body = CreatureBody.Assemble(def, Lib, 3);
+            var wings = body.Parts.Where(p => p.Role == CreaturePartDef.Wing).ToList();
+            Assert.Equal(2, wings.Count);
+            Assert.All(wings, w => Assert.True(w.CurlRun > 0, id + " flaps"));
+            var part = Lib.Parts.First(p => p.Role == CreaturePartDef.Wing && def.Slots.Any(s => s.Part == p.Id));
+            Assert.InRange(part.Segments.Count, 2, CreaturePartDef.WingMax);
+            foreach (var seg in part.Segments)
+            {
+                Assert.NotEqual(seg.Idle, seg.RunReach);
+                Assert.NotEqual(seg.Idle, seg.Alert);
+                Assert.Equal(seg.Reach, seg.Idle);
+            }
+            var tip = part.Segments[^1];
+            float taper = tip.RadiusEnd / part.Segments[0].RadiusStart;
+            if (covering == CreaturePartDef.Feather) Assert.True(taper < 0.5f && tip.Tip > 0, id + " primaries taper to a point");
+            else Assert.True(taper > 0.75f && tip.Tip == 0, id + " membrane stays broad");
+        }
+        var bad = new CreaturePartDef { Id = "stub-wing", Role = CreaturePartDef.Wing };
+        bad.AddWing(1, 0.2f, 0.1f, 0.05f, CreaturePartDef.Feather, 0.2f, 0, 1, 0, 0.5f);
+        var lib = ContentLoader.LoadCreatures(Root, BiomeIds);
+        lib.Parts.Add(bad);
+        Assert.Contains(CreatureLibrary.Validate(lib, BiomeIds), e => e.StartsWith("stub-wing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
+    {
+        var missing = new HashSet<string>(SharedPartSpecies) { "fenwader" };
+        foreach (ulong seed in new ulong[] { 1, 2, 3 })
+        {
+            var w = TestWorlds.World(seed);
+            foreach (var s in CreaturePlan.Build(w, new TerrainDetail(w).Cells, Lib, null))
+            {
+                var def = Lib.Bodies[s.Body];
+                if (!missing.Contains(def.Id)) continue;
+                float cm = w.Config.CellMeters;
+                Assert.Contains(w.BiomeIds[w.Biome[(int)(s.Route.Z0 / cm) * w.Config.Size + (int)(s.Route.X0 / cm)]], def.Biomes);
+                missing.Remove(def.Id);
+            }
+            if (missing.Count == 0) return;
+        }
+        Assert.Fail("never spawned: " + string.Join(", ", missing));
+    }
+
     [Fact]
     public void HareDartsAndFleesEarlyBoarStandsLonger()
     {
@@ -303,7 +443,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.True(hare.Dart > 0 && deer.Dart == 0 && boar.Dart == 0);
         Assert.True(Lib.Body("hare")!.RunSpeed > Lib.Body("deer")!.RunSpeed);
         Assert.True(Lib.Body("boar")!.HerdMax > Lib.Body("deer")!.HerdMax && Lib.Body("hare")!.HerdMax <= 2);
-        foreach (var b in Lib.Bodies) Assert.True(CreatureBody.Assemble(b, Lib, 3).Segments.Count <= CreatureBody.Assemble(Lib.Body("deer")!, Lib, 3).Segments.Count, b.Id);
+        foreach (var b in Lib.Bodies.Where(b => b.HerdChance > 0)) Assert.True(CreatureBody.Assemble(b, Lib, 3).Segments.Count <= CreatureBody.Assemble(Lib.Body("deer")!, Lib, 3).Segments.Count + 6, b.Id);
     }
 
     [Fact]

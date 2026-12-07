@@ -67,7 +67,7 @@ namespace Stabby.World
             float span = WorldChunks.Size * cm;
             var byChunk = new Dictionary<int, List<ObjectInstance>>();
             foreach (var p in c.Plans)
-                foreach (var o in p.Members)
+                foreach (var o in Concat(p.Members, p.Works))
                 {
                     int k = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
                     if (!byChunk.TryGetValue(k, out var bin)) byChunk[k] = bin = new List<ObjectInstance>();

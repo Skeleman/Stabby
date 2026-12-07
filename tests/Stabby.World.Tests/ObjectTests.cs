@@ -130,7 +130,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Matches(foliage.GetProperty("properties").GetProperty("grass"), fd.GetProperty("grass"));
         Assert.Equal(fd.GetProperty("wind").GetProperty("gustScaleM").GetSingle(), Objects.Foliage.Wind.GustScaleM);
         Assert.Equal(fd.GetProperty("grass").GetProperty("reachPixels").GetSingle(), Objects.Foliage.Grass.ReachPixels);
-        Assert.Equal(80f, Objects.Foliage.Grass.ReachAt(Objects.Foliage.Grass.ReachPixels, Detail.ReferencePixelsPerMetre), 1);
+        Assert.Equal(100.2f, Objects.Foliage.Grass.ReachAt(Objects.Foliage.Grass.ReachPixels, Detail.ReferencePixelsPerMetre), 1);
         Assert.Equal(data.RootElement.GetProperty("terrain").GetProperty("quadPixels").GetSingle(), Objects.Terrain.QuadPixels);
         Assert.True(Objects.Foliage.Grass.NearPixels > Objects.Foliage.Grass.ReachPixels);
         var bad = new FoliageDef();
@@ -139,6 +139,26 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var errors = new List<string>();
         bad.Validate(errors);
         Assert.Equal(2, errors.Count);
+    }
+
+    [Fact]
+    public void MalformedTownBlueprintsAreRejected()
+    {
+        var path = Path.Combine(Root, "objects.json");
+        var json = File.ReadAllText(path);
+        var ids = Biomes.Select(b => b.Id).ToList();
+        string Fault(string from, string to)
+        {
+            Assert.Contains(from, json);
+            return Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace(from, to), ids, path, Materials)).Message;
+        }
+        Assert.Contains("town hamlet: needs exactly one market district", Fault("{ \"role\": \"market\", \"plazaM\": 6 },", ""));
+        Assert.Contains("town hamlet: unknown district role", Fault("\"role\": \"farm\"", "\"role\": \"dock\""));
+        Assert.Contains("town village: arc belongs to the craft or harbour district, not residential", Fault("\"place\": \"lane\", \"count\": [2, 3] } ] },", "\"place\": \"lane\", \"count\": [2, 3] } ], \"arc\": 2 },"));
+        Assert.Contains("town hamlet: fence and fields belong to the farm district, not residential", Fault("\"role\": \"farm\"", "\"role\": \"residential\""));
+        Assert.Contains("town village: a residential district cannot place house at plaza", Fault("\"place\": \"lane\", \"count\": [5, 9]", "\"place\": \"plaza\", \"count\": [5, 9]"));
+        Assert.Contains("town city: wall needs gateM above 0", Fault("\"gateM\": 5,", "\"gateM\": 0,"));
+        Assert.Contains("yardsM", Fault("\"yardM\"", "\"yardsM\""));
     }
 
     [Fact]

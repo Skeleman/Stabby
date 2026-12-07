@@ -38,16 +38,10 @@ namespace Stabby.Viewer
     public static class WaterGeometry
     {
         const int RiverPieceVertices = 16000, MistPieceVertices = 2048;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f;
-        const float SlopeRange = 0.1f;
-        const int SlopeReach = 8, TurnReach = 6, PlungeReach = 16;
+        const int TurnReach = 6, PlungeReach = 16;
         const float MouthReachM = 60f, MouthReachWidths = 3f, MouthFlare = 1.8f, MouthStepM = 8f;
-        public const float SeaStep = 2f, SeaNearHalf = 64f, SeaGrowth = 1.05f;
-        public const int LakeSwellSplit = 8, LakeSwellCells = 150;
-        const float LakeSwellFullCells = 600f;
-        public const float CurrentPerManning = 28f, CurrentMinSlope = 0.0005f, CurrentMax = 6f;
-        public const float FallMinDrop = 0.3f;
-        const float FallMargin = 0.3f, FallLipMin = 0.2f, FallLipMax = 0.75f, FallScour = 1.9f, FallScourDrop = 0.225f, FallScourQ = 0.54f, FallPoolMin = 0.6f, FallPoolMax = 2f, FallDischargePerArea = 2f, FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistPhase = 0.618034f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
+        public const float SeaNearHalf = 64f, SeaGrowth = 1.05f;
+        const float FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistPhase = 0.618034f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
         public const float MistPad = 40f;
         const float SteamRadius = 0.55f, SteamRise = 2.2f, ShoreOvershoot = 0.25f, ColumnRadius = 0.9f;
         public const float ColumnPerRadius = 14f;
@@ -57,7 +51,7 @@ namespace Stabby.Viewer
         const float CurtainRowStep = 2f, CurtainColStep = 4f, HugClear = 0.4f, HugRamp = 2f, HugClearPerM = 0.04f, HugUnder = 0.3f, HugReach = 2f, HugReachPerM = 0.6f, HugStep = 0.5f, HugSteps = 12f, HugGap = 0.3f, HugBank = 0.3f, FootBendPerDrop = 0.25f, FootBendMin = 0.3f, FootBendMax = 1.5f, FootFade = 1f;
         const int FootBendRows = 4;
         static readonly Vector4 NoPool = new Vector4(-1e5f, 0, 0, 0);
-        static readonly Color SeaKind = new Color(0.5f, 0.5f, 0, 1), LakeKind = new Color(0.5f, 0.5f, 0, 0.5f), SpringKind = new Color(0.5f, 0.5f, 0, 0);
+        static readonly Color SeaKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Sea), LakeKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Lake), SpringKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Pool);
 
         public static Mesh ToMesh(MeshParts d)
         {
@@ -86,8 +80,8 @@ namespace Stabby.Viewer
                 var rf = r.Falls[at];
                 f = new FallCurtain
                 {
-                    K = k - 1, LipX = rf.LipX, LipZ = rf.LipZ, LipY = rf.LipY + RiverLift,
-                    BaseX = rf.LipX + rf.DirX * FallThrowAt(rf.Drop), BaseZ = rf.LipZ + rf.DirZ * FallThrowAt(rf.Drop), BaseY = rf.BaseY + RiverLift,
+                    K = k - 1, LipX = rf.LipX, LipZ = rf.LipZ, LipY = rf.LipY + WaterQuery.RiverLift,
+                    BaseX = rf.LipX + rf.DirX * FallThrowAt(rf.Drop), BaseZ = rf.LipZ + rf.DirZ * FallThrowAt(rf.Drop), BaseY = rf.BaseY + WaterQuery.RiverLift,
                     Width = 2 * rf.SheetHalf, Bow = rf.ShelfBow, DirX = rf.DirX, DirZ = rf.DirZ,
                     PoolRadius = rf.PoolRadius, Discharge = rf.Discharge, Liquid = r.Liquid, U0 = -1, U1 = 1,
                 };
@@ -99,29 +93,17 @@ namespace Stabby.Viewer
                 }
                 return true;
             }
-            if (r.P[k] <= 0) return false;
-            float drop = r.S[k - 1] - r.S[k];
-            var d = new Vector2(r.X[k] - r.X[k - 1], r.Z[k] - r.Z[k - 1]);
-            if (drop < FallMinDrop || d.sqrMagnitude < 1e-6f) return false;
-            lipT = Mathf.Clamp((drop + FallMargin - r.D[k - 1] - r.P[k - 1]) / Mathf.Max(drop + r.P[k] - r.P[k - 1], 1e-3f), FallLipMin, FallLipMax);
-            d.Normalize();
-            float lx = Mathf.Lerp(r.X[k - 1], r.X[k], lipT), lz = Mathf.Lerp(r.Z[k - 1], r.Z[k], lipT), th = FallThrowAt(drop), w = Mathf.Lerp(r.W[k - 1], r.W[k], lipT);
-            float width = Hydrology.SheetWidth(2 * w), discharge = FallDischargePerArea * w * Mathf.Lerp(r.D[k - 1], r.D[k], lipT);
+            if (!NearField.StepFall(r, k, out lipT, out float drop, out float w, out float discharge, out float radius)) return false;
+            var d = new Vector2(r.X[k] - r.X[k - 1], r.Z[k] - r.Z[k - 1]).normalized;
+            float lx = Mathf.Lerp(r.X[k - 1], r.X[k], lipT), lz = Mathf.Lerp(r.Z[k - 1], r.Z[k], lipT), th = FallThrowAt(drop);
             f = new FallCurtain
             {
-                K = k - 1, LipX = lx, LipZ = lz, LipY = r.S[k - 1] + RiverLift,
-                BaseX = lx + d.x * th, BaseZ = lz + d.y * th, BaseY = r.S[k] + RiverLift,
-                Width = width, DirX = d.x, DirZ = d.y,
-                PoolRadius = PoolRadiusOf(drop, width, discharge),
-                Discharge = discharge, Liquid = r.Liquid, U0 = -1, U1 = 1,
+                K = k - 1, LipX = lx, LipZ = lz, LipY = r.S[k - 1] + WaterQuery.RiverLift,
+                BaseX = lx + d.x * th, BaseZ = lz + d.y * th, BaseY = r.S[k] + WaterQuery.RiverLift,
+                Width = Hydrology.SheetWidth(2 * w), DirX = d.x, DirZ = d.y,
+                PoolRadius = radius, Discharge = discharge, Liquid = r.Liquid, U0 = -1, U1 = 1,
             };
             return true;
-        }
-
-        public static float PoolRadiusOf(float drop, float width, float discharge)
-        {
-            float scour = FallScour * Mathf.Pow(Mathf.Max(drop, 0), FallScourDrop) * Mathf.Pow(Mathf.Max(discharge, 0) / width, FallScourQ);
-            return Mathf.Clamp(0.5f * width + scour, FallPoolMin * width, FallPoolMax * width);
         }
 
         public static FallCurtain[] Split(FallCurtain f)
@@ -209,7 +191,7 @@ namespace Stabby.Viewer
 
         public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells) => Lakes(world, cx, cy, cells, false);
 
-        public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells, bool shared) => Lakes(world, cx, cy, cells, shared, LakeSwellSplit);
+        public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells, bool shared) => Lakes(world, cx, cy, cells, shared, WaterQuery.LakeSwellSplit);
 
         public static MeshParts Lakes(GeneratedWorld world, int cx, int cy, int cells, bool shared, int split)
         {
@@ -218,7 +200,7 @@ namespace Stabby.Viewer
             int wet = 0, swelling = 0;
             for (int y = cy; y < y1; y++)
                 for (int x = cx; x < x1; x++)
-                    if (LakeHeight(world, x, y) != float.MinValue) { wet++; if (SwellOf(world, x, y) > 0) swelling++; }
+                    if (WaterQuery.LakeHeight(world, x, y) != float.MinValue) { wet++; if (WaterQuery.LakeSwell(world, x, y) > 0) swelling++; }
             if (wet == 0) return null;
             int side = split + 1;
             var sheet = SheetBuffers.Rent(4 * wet + side * side * swelling, 6 * (wet - swelling) + 6 * split * split * swelling, row * (y1 - cy + 1));
@@ -240,10 +222,10 @@ namespace Stabby.Viewer
                     for (int i = X - 1; i <= X; i++)
                     {
                         if (i < 0 || j < 0 || i >= n || j >= n) { swell = 0; continue; }
-                        float ch = LakeHeight(world, i, j);
-                        swell = Mathf.Min(swell, ch == float.MinValue ? 0 : SwellOf(world, i, j));
+                        float ch = WaterQuery.LakeHeight(world, i, j);
+                        swell = Mathf.Min(swell, ch == float.MinValue ? 0 : WaterQuery.LakeSwell(world, i, j));
                         if (ch == float.MinValue) continue;
-                        int id = LakeAt(world, i, j);
+                        int id = WaterQuery.LakeAt(world, i, j);
                         if (id < 0) continue;
                         var lk = world.Water.Lakes[id];
                         var m = WaterTint.MixAt(lk, n, X - 0.5f, Y - 0.5f);
@@ -256,9 +238,9 @@ namespace Stabby.Viewer
             for (int y = cy; y < y1; y++)
                 for (int x = cx; x < x1; x++)
                 {
-                    if (LakeHeight(world, x, y) == float.MinValue) continue;
+                    if (WaterQuery.LakeHeight(world, x, y) == float.MinValue) continue;
                     int v00 = Corner(x, y), v01 = Corner(x, y + 1), v10 = Corner(x + 1, y), v11 = Corner(x + 1, y + 1);
-                    if (SwellOf(world, x, y) > 0) sheet.Grid(v00, v01, v10, v11, split, cm / split, x, y);
+                    if (WaterQuery.LakeSwell(world, x, y) > 0) sheet.Grid(v00, v01, v10, v11, split, cm / split, x, y);
                     else sheet.Quad(v00, v01, v10, v11);
                 }
             return shared ? sheet.Bare($"Water {cx},{cy}") : sheet.Piece($"Water {cx},{cy}", LakeKind);
@@ -275,14 +257,6 @@ namespace Stabby.Viewer
             var zero = new Vector4[most];
             foreach (var p in parts)
                 if (p != null) { p.Norms = up; p.Cols = cols; p.Uvs = uvs; p.Uv4 = zero; }
-        }
-
-        static float SwellOf(GeneratedWorld world, int x, int y)
-        {
-            int id = LakeOf(world.Water, y * world.Config.Size + x);
-            if (id < 0) return 0;
-            int size = world.Water.Lakes[id].Cells.Count;
-            return size < LakeSwellCells ? 0 : Mathf.Min(1, Mathf.Sqrt(size / LakeSwellFullCells));
         }
 
         sealed class SheetBuffers
@@ -405,45 +379,9 @@ namespace Stabby.Viewer
 
         static Vector4 Flowing(Vector4 tint, float current) { tint.w = current; return tint; }
 
-        public static float Current(float depth, float slope) =>
-            Mathf.Min(CurrentPerManning * (float)FMath.Pow(Mathf.Max(depth, 0.05f), 2.0 / 3.0) * Mathf.Sqrt(Mathf.Max(slope, CurrentMinSlope)), CurrentMax);
-
-        static int LakeAt(GeneratedWorld world, int x, int y)
-        {
-            int n = world.Config.Size, id = LakeOf(world.Water, y * n + x);
-            for (int k = 0; k < 8 && id < 0; k++)
-            {
-                int nx = x + Stabby.World.Grid.DX[k], ny = y + Stabby.World.Grid.DY[k];
-                if (nx >= 0 && ny >= 0 && nx < n && ny < n) id = LakeOf(world.Water, ny * n + nx);
-            }
-            return id;
-        }
-
-        static int LakeOf(Hydrology hy, int i) => hy.LakeId[i] >= 0 || hy.LakeCover == null ? hy.LakeId[i] : hy.LakeCover[i];
-
         static bool Sprays(GeneratedWorld world, int liquid) => world.Materials == null || (world.Materials.Liquids[liquid].Spray != LiquidDef.SprayNone && world.Materials.Liquids[liquid].Spray != LiquidDef.SprayShimmer && world.Materials.Liquids[liquid].SprayAmount > 0);
 
         static float SprayAmount(GeneratedWorld world, int liquid) => world.Materials == null ? 1 : world.Materials.Liquids[liquid].SprayAmount;
-
-        public static float LakeHeight(GeneratedWorld world, int x, int y)
-        {
-            int n = world.Config.Size, c = y * n + x;
-            var hy = world.Water;
-            if (world.Sea[c]) return float.MinValue;
-            if (hy.LakeId[c] >= 0) return Mathf.Max(hy.WaterSurface[c], world.Height[c]) + LakeLift;
-            int own = LakeOf(hy, c);
-            if (own >= 0) return hy.Lakes[own].Level + LakeLift;
-            float h = float.MinValue;
-            for (int k = 0; k < 8; k++)
-            {
-                int nx = x + Stabby.World.Grid.DX[k], ny = y + Stabby.World.Grid.DY[k];
-                if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-                int o = ny * n + nx;
-                int id = LakeOf(hy, o);
-                if (!world.Sea[o] && id >= 0 && world.Height[c] >= hy.Lakes[id].Level) h = Mathf.Max(h, hy.Lakes[id].Level + LakeLift);
-            }
-            return h;
-        }
 
         sealed class RiverBuffers
         {
@@ -633,7 +571,7 @@ namespace Stabby.Viewer
 
             public void Foot(FallCurtain f, float along, float h, Vector3 push, Vector3 fwd, Vector3 side)
             {
-                float flowQ = Mathf.Clamp01(Mathf.Log(1 + f.Discharge, 2) / 9), seed = along * 0.0137f + f.Mid * 0.37f;
+                float flowQ = LiquidCodes.DischargeResponse(f.Discharge), seed = along * 0.0137f + f.Mid * 0.37f;
                 var basePos = new Vector3(f.BaseX, f.BaseY, f.BaseZ) + push;
                 float scale = MistFlowBase + flowQ;
                 float spray = Mathf.Clamp(SprayPerDrop * f.Drop * scale + SprayBase, SprayMin, SprayCap);
@@ -831,11 +769,11 @@ namespace Stabby.Viewer
             var currents = new float[pts.Count];
             for (int k = 0; k < pts.Count; k++)
             {
-                var u = pts[Mathf.Max(k - SlopeReach, 0)];
-                var d = pts[Mathf.Min(k + SlopeReach, last)];
+                var u = pts[Mathf.Max(k - WaterQuery.SlopeReach, 0)];
+                var d = pts[Mathf.Min(k + WaterQuery.SlopeReach, last)];
                 float run = new Vector2(d.x - u.x, d.z - u.z).magnitude;
-                slopes[k] = Mathf.Clamp01((run > 0 ? Mathf.Max(0, u.y - d.y) / run : 0) / SlopeRange);
-                currents[k] = Current(r.D[k], run > 0 ? (u.y - d.y) / run : 0);
+                slopes[k] = Mathf.Clamp01((run > 0 ? Mathf.Max(0, u.y - d.y) / run : 0) / LiquidCodes.SlopeRange);
+                currents[k] = WaterQuery.Current(r.D[k], run > 0 ? (u.y - d.y) / run : 0);
             }
             int coast = pts.Count;
             if (world.Sea != null)
@@ -859,7 +797,7 @@ namespace Stabby.Viewer
                 float half = Mathf.Max(pts[k].w * 0.5f, 6f), seg = 0;
                 var p = new Vector3(pts[k].x, 0, pts[k].z);
                 if (k > 0) s += seg = new Vector2(p.x - pts[k - 1].x, p.z - pts[k - 1].z).magnitude;
-                p.y = pts[k].y + RiverLift;
+                p.y = pts[k].y + WaterQuery.RiverLift;
                 var i0 = pts[Mathf.Max(k - TurnReach, 0)];
                 var i1 = pts[Mathf.Min(k + TurnReach, last)];
                 float ix = p.x - i0.x, iz = p.z - i0.z, ox = i1.x - p.x, oz = i1.z - p.z;
@@ -922,7 +860,7 @@ namespace Stabby.Viewer
                 for (int j = 1; j <= steps; j++)
                 {
                     float u = j / (float)steps, along = u * reach;
-                    var p = new Vector3(end.x, end.y + RiverLift, end.z) + dir * along;
+                    var p = new Vector3(end.x, end.y + WaterQuery.RiverLift, end.z) + dir * along;
                     buf.Fade = MouthFade(s + along, coastS, total + reach);
                     buf.Tint = Vector4.Lerp(tint, Vector4.zero, buf.Fade);
                     buf.Row(p, dir, endHalf * Mathf.Lerp(1, MouthFlare, u), 0, new Vector4(0, 0, s + along, r.Liquid), pool, true);
@@ -953,12 +891,13 @@ namespace Stabby.Viewer
 
         static float MouthFade(float s, float from, float to) => to > from ? Mathf.SmoothStep(0, 1, (s - from) / (to - from)) : 1;
 
-        public static List<MeshParts> CaveBrooks(GeneratedWorld world, CaveBrook[] brooks)
+        public static List<MeshParts> CaveBrooks(GeneratedWorld world, CaveBrook[] brooks, List<MeshParts> mists)
         {
             var pieces = new List<MeshParts>();
             if (brooks == null || brooks.Length == 0) return pieces;
             var buf = new RiverBuffers();
             int liquid = world.Materials == null ? 0 : Mathf.Max(0, world.Materials.Liquid("water"));
+            var mist = mists != null && Sprays(world, liquid) ? new MistBuffers { Amount = SprayAmount(world, liquid), Liquid = liquid } : null;
             foreach (var b in brooks)
             {
                 if (buf.Verts.Count >= RiverPieceVertices)
@@ -966,6 +905,7 @@ namespace Stabby.Viewer
                     pieces.Add(buf.Piece($"Cave brooks {pieces.Count}"));
                     buf.Clear();
                 }
+                if (mist != null && mist.Verts.Count >= MistPieceVertices) mists.Add(mist.Piece($"Fall mist {mists.Count}"));
                 var q = b.Points;
                 int rows = b.Rows, st = CaveBrook.Stride, cut = b.Fall > 0 ? b.Fall : rows;
                 float s = 0;
@@ -977,16 +917,17 @@ namespace Stabby.Viewer
                     float sl = s;
                     if (k > 0) s += new Vector2(q[o] - q[o - st], q[o + 2] - q[o - st + 2]).magnitude;
                     float slope = run > 0 ? drop / run : 0, half = q[o + 3];
-                    buf.Tint = Flowing(Tint(default), Current(Stabby.World.CaveBrooks.DepthM, slope));
-                    if (k == b.Fall) { CaveFall(buf, b, k, sl, liquid); break; }
-                    buf.Row(new Vector3(q[o], q[o + 1], q[o + 2]), dir, half, q[o + 4], q[o + 5], Mathf.Clamp01(slope / SlopeRange), new Vector4(0, 0, s, liquid), NoPool, k > 0);
+                    buf.Tint = Flowing(Tint(default), WaterQuery.Current(Stabby.World.CaveBrooks.DepthM, slope));
+                    if (k == b.Fall) { CaveFall(buf, b, k, sl, liquid, mist); break; }
+                    buf.Row(new Vector3(q[o], q[o + 1], q[o + 2]), dir, half, q[o + 4], q[o + 5], Mathf.Clamp01(slope / LiquidCodes.SlopeRange), new Vector4(0, 0, s, liquid), NoPool, k > 0);
                 }
             }
             if (buf.Verts.Count > 0) pieces.Add(buf.Piece($"Cave brooks {pieces.Count}"));
+            if (mist != null && mist.Verts.Count > 0) mists.Add(mist.Piece($"Fall mist {mists.Count}"));
             return pieces;
         }
 
-        static void CaveFall(RiverBuffers buf, CaveBrook b, int k, float sl, int liquid)
+        static void CaveFall(RiverBuffers buf, CaveBrook b, int k, float sl, int liquid, MistBuffers mist)
         {
             var q = b.Points;
             int st = CaveBrook.Stride, l = (k - 1) * st, o = k * st, up = buf.Verts.Count - 3;
@@ -1003,7 +944,7 @@ namespace Stabby.Viewer
             var lip = new List<int>();
             var foot = new List<int>();
             var bend = new List<int>();
-            th += buf.Curtain(f, 1, reach, NoPool, sl, null, null, lip, foot, bend);
+            th += buf.Curtain(f, 1, reach, NoPool, sl, null, mist, lip, foot, bend);
             buf.Fan(up, up + 2, lip, true);
             foreach (int v in foot) th = Mathf.Max(th, Vector3.Dot(buf.Verts[v] - new Vector3(f.LipX, buf.Verts[v].y, f.LipZ), fd));
             var pool = new Vector4(sl + th, drop, b.PoolR, 0);
@@ -1018,8 +959,8 @@ namespace Stabby.Viewer
         {
             float span = size * cm, reach = span * 2.5f;
             var axis = new List<float>();
-            for (float x = 0; x <= SeaNearHalf; x += SeaStep) axis.Add(x);
-            for (float x = SeaNearHalf, d = SeaStep; x < reach;) { d *= SeaGrowth; x += d; axis.Add(x); }
+            for (float x = 0; x <= SeaNearHalf; x += WaterQuery.SeaStep) axis.Add(x);
+            for (float x = SeaNearHalf, d = WaterQuery.SeaStep; x < reach;) { d *= SeaGrowth; x += d; axis.Add(x); }
             var ax = new float[axis.Count * 2 - 1];
             for (int k = 0; k < axis.Count; k++) { ax[axis.Count - 1 + k] = axis[k]; ax[axis.Count - 1 - k] = -axis[k]; }
             int m = ax.Length;

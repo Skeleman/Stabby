@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float SiteInnZ = -0.12f, SiteInnScale = 0.63f;
         public const float InnU = 1 / 12f, HouseU = 1 / 8f, Fy = 0.55f;
-        const float YardU = 1 / 19f, Plate = 3.3f;
+        const float YardU = 1 / 19f, Plate = 3.3f, Eaves = Plate - 0.8f;
 
         static readonly float[] InnSeat = { 0, 0, 0.4f, 0.25f, -0.4f, 0.25f, 0.4f, -0.25f, -0.4f, -0.25f };
         static readonly float[] WatchSeat = { 0, 0, 0.3f, 0, -0.3f, 0, 0, 0.3f, 0, -0.3f, 0.21f, 0.21f, -0.21f, 0.21f, 0.21f, -0.21f, -0.21f, -0.21f };
@@ -15,53 +15,60 @@ namespace Stabby.World
         static readonly float[] HouseSeat = { 0, 0, 0.4f, 0.3f, -0.4f, 0.3f, 0.4f, -0.3f, -0.4f, -0.3f };
         static readonly float[] KitSeats = { 0, 0, 0.3f, 0.2f, -0.3f, 0.2f, 0.3f, -0.2f, -0.3f, -0.2f };
 
-        static float[] KitSeat(int shape) => shape == ObjectPart.Inn ? InnSeat : shape == ObjectPart.FumaroleField ? VentSeats : shape == ObjectPart.SunkenTemple ? TempleSeats : shape == ObjectPart.GreatMushroom ? GreatMushroomSeats : shape == ObjectPart.Lodestone ? LodestoneSeats : shape == ObjectPart.PetrifiedForest ? PetrifiedSeats : shape == ObjectPart.FallenTree ? TreeSeats : shape == ObjectPart.AncientTree ? AncientSeats : shape == ObjectPart.House ? HouseSeat : shape == ObjectPart.InnYard ? YardSeat : shape == ObjectPart.StoneRing ? RingSeat : shape == ObjectPart.Campsite || shape == ObjectPart.BurntCamp || shape == ObjectPart.Hermitage || shape == ObjectPart.Ruin || shape == ObjectPart.FairyRing || shape == ObjectPart.WolfDen || shape == ObjectPart.Overlook || shape == ObjectPart.SaltTower || shape == ObjectPart.Monument || shape == ObjectPart.Shipwreck ? YardSeat : shape == ObjectPart.Watchtower ? WatchSeat : shape == ObjectPart.Bones ? BonesSeat : shape == ObjectPart.Wayside ? WaysideSeats : shape == ObjectPart.HotSpring ? SpringSeats : shape == ObjectPart.Dungeon ? DungeonSeats : shape == ObjectPart.Geyser || shape == ObjectPart.MudPot ? VentSeats : shape == ObjectPart.InnRoadside ? RoadsideSeats : KitSeats;
 
         static void Built(int shape, ulong key, StructureLayout l)
         {
             switch (shape)
             {
-                case ObjectPart.Inn: Inn(l, key, Frame.Root(InnU)); break;
-                case ObjectPart.House: House(l, key, Frame.Root(HouseU)); break;
-                case ObjectPart.Bones: Bones(l, key, Frame.Root(BonesU)); break;
-                case ObjectPart.InnYard: Yard(l, key, Frame.Root(YardU)); break;
+                case ObjectPart.Inn: Inn(l, key, Frame.Root(InnU)); l.Seat = InnSeat; break;
+                case ObjectPart.House: House(l, key, Frame.Root(HouseU)); l.Seat = HouseSeat; break;
+                case ObjectPart.TownBuilding: TownBuilding(l, key, Frame.Root(HouseU)); l.Seat = HouseSeat; break;
+                case ObjectPart.TownLandmark: TownLandmark(l, key, Frame.Root(1 / 12f)); l.Seat = HouseSeat; break;
+                case ObjectPart.Bones: Bones(l, key, Frame.Root(BonesU)); l.Seat = BonesSeat; break;
+                case ObjectPart.InnYard: Yard(l, key, Frame.Root(YardU)); l.Seat = YardSeat; break;
                 case ObjectPart.Table: Table(l, key, Frame.Root(1 / 1.6f)); break;
                 case ObjectPart.Bench: Bench(l, key, Frame.Root(1 / 1.4f)); break;
                 case ObjectPart.Barrel: Barrel(l, key, Frame.Root(1 / 0.85f)); break;
                 case ObjectPart.Crate: Crate(l, key, Frame.Root(1 / 0.7f)); break;
                 case ObjectPart.Stall: Stall(l, key, Frame.Root(1 / 3f)); break;
                 case ObjectPart.Well: Well(l, key, Frame.Root(1 / 2.6f)); break;
-                case ObjectPart.StoneRing: StoneRing(l, key); break;
+                case ObjectPart.StoneRing: StoneRing(l, key); l.Seat = RingSeat; break;
                 case ObjectPart.Tent: Tent(l, key, Frame.Root(1 / 4.4f)); break;
                 case ObjectPart.FirePit: FirePit(l, key, Frame.Root(1 / 1.8f)); break;
                 case ObjectPart.LogSeat: LogSeat(l, key, Frame.Root(1 / 1.6f)); break;
-                case ObjectPart.Campsite: Campsite(l, key, Frame.Root(CampU)); break;
+                case ObjectPart.Campsite: Campsite(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
                 case ObjectPart.HermitHut: HermitHut(l, key, Frame.Root(HutU), out _, out _); break;
-                case ObjectPart.Hermitage: Hermitage(l, key, Frame.Root(HermitU)); break;
+                case ObjectPart.Hermitage: Hermitage(l, key, Frame.Root(HermitU)); l.Seat = YardSeat; break;
                 case ObjectPart.RoadShrine: RoadShrine(l, key, Frame.Root(ShrineU)); break;
-                case ObjectPart.Wayside: Wayside(l, key, Frame.Root(WaysideU)); break;
-                case ObjectPart.Ruin: Ruin(l, key, Frame.Root(RuinU)); break;
-                case ObjectPart.HotSpring: HotSpring(l, key, Frame.Root(SpringU)); break;
+                case ObjectPart.Wayside: Wayside(l, key, Frame.Root(WaysideU)); l.Seat = WaysideSeats; break;
+                case ObjectPart.Ruin: Ruin(l, key, Frame.Root(RuinU)); l.Seat = YardSeat; break;
+                case ObjectPart.HotSpring: HotSpring(l, key, Frame.Root(SpringU)); l.Seat = SpringSeats; break;
                 case ObjectPart.Mushroom: Mushroom(l, key, Frame.Root(MushroomU), key); break;
-                case ObjectPart.FairyRing: FairyRing(l, key, Frame.Root(FairyU)); break;
-                case ObjectPart.Geyser: Geyser(l, key, Frame.Root(SpringU)); break;
-                case ObjectPart.MudPot: MudPot(l, key, Frame.Root(SpringU)); break;
-                case ObjectPart.WolfDen: WolfDen(l, key, Frame.Root(WolfU)); break;
-                case ObjectPart.Overlook: Overlook(l, key, Frame.Root(OverlookU)); break;
-                case ObjectPart.InnRoadside: Roadside(l, key, Frame.Root(RoadsideU)); break;
-                case ObjectPart.SaltTower: SaltTower(l, key, Frame.Root(SaltU)); break;
-                case ObjectPart.Monument: Monument(l, key, Frame.Root(MonumentU)); break;
-                case ObjectPart.Watchtower: Watchtower(l, key, Frame.Root(WatchtowerU)); break;
-                case ObjectPart.SunkenTemple: SunkenTemple(l, key, Frame.Root(TempleU)); break;
-                case ObjectPart.FumaroleField: Fumarole(l, key, Frame.Root(FumaroleU)); break;
-                case ObjectPart.GreatMushroom: GreatMushroom(l, key, Frame.Root(GreatMushroomU)); break;
-                case ObjectPart.Lodestone: Lodestone(l, key, Frame.Root(LodestoneU)); break;
-                case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); break;
-                case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); break;
-                case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); break;
+                case ObjectPart.FairyRing: FairyRing(l, key, Frame.Root(FairyU)); l.Seat = YardSeat; break;
+                case ObjectPart.Geyser: Geyser(l, key, Frame.Root(SpringU)); l.Seat = VentSeats; break;
+                case ObjectPart.MudPot: MudPot(l, key, Frame.Root(SpringU)); l.Seat = VentSeats; break;
+                case ObjectPart.WolfDen: WolfDen(l, key, Frame.Root(WolfU)); l.Seat = YardSeat; break;
+                case ObjectPart.Overlook: Overlook(l, key, Frame.Root(OverlookU)); l.Seat = YardSeat; break;
+                case ObjectPart.InnRoadside: Roadside(l, key, Frame.Root(RoadsideU)); l.Seat = RoadsideSeats; break;
+                case ObjectPart.SaltTower: SaltTower(l, key, Frame.Root(SaltU)); l.Seat = YardSeat; break;
+                case ObjectPart.Monument: Monument(l, key, Frame.Root(MonumentU)); l.Seat = YardSeat; break;
+                case ObjectPart.Watchtower: Watchtower(l, key, Frame.Root(WatchtowerU)); l.Seat = WatchSeat; break;
+                case ObjectPart.SunkenTemple: SunkenTemple(l, key, Frame.Root(TempleU)); l.Seat = TempleSeats; break;
+                case ObjectPart.FumaroleField: Fumarole(l, key, Frame.Root(FumaroleU)); l.Seat = VentSeats; break;
+                case ObjectPart.GreatMushroom: GreatMushroom(l, key, Frame.Root(GreatMushroomU)); l.Seat = GreatMushroomSeats; break;
+                case ObjectPart.Lodestone: Lodestone(l, key, Frame.Root(LodestoneU)); l.Seat = LodestoneSeats; break;
+                case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); l.Seat = PetrifiedSeats; break;
+                case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
+                case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); l.Seat = YardSeat; break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
-                case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); break;
-                case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); break;
+                case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
+                case ObjectPart.Windmill: Windmill(l, key, Frame.Root(WindmillU)); break;
+                case ObjectPart.AnimalGin: AnimalGin(l, key, Frame.Root(AnimalGinU)); break;
+                case ObjectPart.TollHouse: TollHouse(l, key, Frame.Root(TollU)); l.Seat = TollSeat; break;
+                case ObjectPart.BarrierPole: BarrierPole(l, key, Frame.Root(BarrierU)); l.Seat = BarrierSeat; break;
+                case ObjectPart.Quay: Quay(l, key, Frame.Root(QuayU)); break;
+                case ObjectPart.FallenTree: FallenTree(l, key, Frame.Root(TreeU)); l.Seat = TreeSeats; break;
+                case ObjectPart.AncientTree: AncientTree(l, key, Frame.Root(AncientU)); l.Seat = AncientSeats; break;
                 case ObjectPart.WallTorch: WallTorch(l, key, Frame.Root(1 / 0.7f)); break;
                 case ObjectPart.HangingLantern: HangingLantern(l, key, Frame.Root(1 / HangingLanternM).Child(0, 0.5f, 0)); break;
                 case ObjectPart.PostLantern: PostLantern(l, key, Frame.Root(1 / PostLanternM)); break;
@@ -71,9 +78,13 @@ namespace Stabby.World
 
         static void Inn(StructureLayout l, ulong key, in Frame f)
         {
+            int style = InnStyle(key), start = l.Pieces.Count;
             var rng = Rng.Stream(key, "inn");
             float hx = rng.Range(4.5f, 5.0f), hz = rng.Range(2.9f, 3.2f), rr = rng.Range(1.0f, 1.2f), e = 0.7f, verge = rng.Range(0.55f, 0.6f);
             float sc = rng.NextFloat() < 0.5f ? -1 : 1;
+            rr *= StylePitch(style);
+            if (style == StyleAlpine) verge = 0.95f;
+            if (style == StyleTropical) e = 1.5f;
             float y0 = Plate - e * rr, y1 = Plate + hz * rr, ytop = y1 + 0.9f;
             int nf = Math.Max(3, (int)Math.Round(2 * hx / 2.2f)), ns = Math.Max(2, (int)Math.Round(2 * hz / 2.2f));
             int door = rng.Range(1, nf - 1);
@@ -128,8 +139,13 @@ namespace Stabby.World
                 Box(l, key, f, 0.5f * (hx - 0.15f + cut), 0.5f, z, hx - 0.15f - cut - 0.01f, 0.05f, w, Plank, GX, 0, 0);
             }
 
-            Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
-            Gables(l, key, f, hx, hz, rr, sc);
+            if (style == StyleTemperate)
+            {
+                Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
+                Gables(l, key, f, hx, hz, rr, sc);
+            }
+            else StyleRoof(l, key, f, style, hx, hz, rr, y0, y1, verge, nf, sc, true);
+            if (style == StyleAdobe) ytop = Plate + 1.3f;
             Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
@@ -147,13 +163,7 @@ namespace Stabby.World
                 for (float z = -hz + 0.4f; z < hz; z += 0.8f)
                     Col(l, f, x, z, 0.5f, -0.35f, Fy);
             Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
-        }
-
-        static int HouseDeck(ulong key)
-        {
-            for (int v = 0; v < 16; v++)
-                if (ObjectMeshes.Key("house", 0, v) == key) return v;
-            return (int)(Rng.Mix(key) & 15);
+            Restyle(l, start, style);
         }
 
         public static string HouseSignature(StructureLayout l)
@@ -181,96 +191,6 @@ namespace Stabby.World
             return $"{Math.Round((x1 - x0) * 80)}x{Math.Round((z1 - z0) * 80)}|{roof}{(gable ? "g" : "h")}|{irons}@{Math.Round(l.DoorX * 80)}";
         }
 
-        static void House(StructureLayout l, ulong key, in Frame f)
-        {
-            var rng = Rng.Stream(key, "house");
-            int deck = HouseDeck(key), plan = deck & 3, style = deck >> 2;
-            float hx, hz, rr;
-            if (plan == 1) { hx = rng.Range(2.95f, 3.15f); hz = rng.Range(1.75f, 1.95f); rr = rng.Range(0.8f, 0.95f); }
-            else if (plan == 2) { hx = rng.Range(2.25f, 2.5f); hz = rng.Range(1.8f, 1.95f); rr = rng.Range(0.85f, 1.0f); }
-            else if (plan == 3) { hx = rng.Range(2.2f, 2.45f); hz = rng.Range(1.8f, 1.9f); rr = rng.Range(1.0f, 1.2f); }
-            else { hx = rng.Range(2.65f, 3.05f); hz = rng.Range(2.0f, 2.3f); rr = rng.Range(1.0f, 1.25f); }
-            float verge = rng.Range(0.45f, 0.55f), sc = rng.NextFloat() < 0.5f ? -1 : 1;
-            float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0, hr = plan == 2 ? hz + 0.15f : hz;
-            float y0 = Plate - 0.7f * rr, y1 = Plate + hr * rr, ytop = y1 + dy + (plan == 2 ? 0.6f : 0.8f);
-            int nf = Math.Max(2, (int)(2 * hx / rng.Range(1.7f, 2.4f))), ns = 2;
-            float pf = rng.Range(0.35f, 0.95f), pb = rng.Range(0, 0.6f), ps = rng.Range(0.2f, 0.8f);
-            int door = rng.Range(0, nf), bdoor = rng.NextFloat() < 0.3f ? (sc > 0 ? 0 : nf - 1) : -1;
-            float dx = -hx + 2 * hx * (door + 0.5f) / nf;
-            l.DoorX = f.U * dx;
-            l.DoorZ = f.U * hz;
-
-            var front = f.Child(0, 0, hz, 1, 0);
-            var back = f.Child(0, 0, -hz, -1, 0);
-            var east = f.Child(hx, 0, 0, 0, -1);
-            var west = f.Child(-hx, 0, 0, 0, 1);
-            var kf = new int[nf];
-            var kb = new int[nf];
-            var ke = new int[ns];
-            var kw = new int[ns];
-            for (int i = 0; i < nf; i++)
-            {
-                kf[i] = i == door ? 1 : rng.NextFloat() < pf ? 2 : 0;
-                kb[i] = i == bdoor ? 1 : rng.NextFloat() < pb ? 2 : 0;
-            }
-            for (int i = 0; i < ns; i++)
-            {
-                ke[i] = sc < 0 && rng.NextFloat() < ps ? 2 : 0;
-                kw[i] = sc > 0 && rng.NextFloat() < ps ? 2 : 0;
-            }
-            if (plan == 3)
-            {
-                var ka = sc > 0 ? kw : ke;
-                ka[0] = 0;
-                ka[1] = 0;
-                ka[sc > 0 ? 1 : 0] = 1;
-            }
-
-            InnWall(l, key, ref rng, front, 2 * hx, kf);
-            InnWall(l, key, ref rng, back, 2 * hx, kb);
-            InnWall(l, key, ref rng, east, 2 * hz, ke);
-            InnWall(l, key, ref rng, west, 2 * hz, kw);
-            Plinth(l, key, ref rng, front, 2 * hx);
-            Plinth(l, key, ref rng, back, 2 * hx);
-            Plinth(l, key, ref rng, east, 2 * hz);
-            Plinth(l, key, ref rng, west, 2 * hz);
-            Box(l, key, f, 0, -0.35f, 0, 2 * hx + 0.35f, 0.7f, 2 * hz + 0.35f, Stone, GX, 1, 2);
-            Box(l, key, f, 0, 0.35f, 0, 2 * hx + 0.2f, Plate + dy - 0.35f, 2 * hr + 0.2f, Plaster, GX, 2, 2);
-            for (int i = 0; i < 4; i++)
-            {
-                float px = (i & 1) == 0 ? -hx : hx, pz = (i & 2) == 0 ? -hz : hz;
-                Box(l, key, f, px, 0.35f, pz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
-            }
-            Box(l, key, f, 0, 0.5f, 0, 2 * hx - 0.3f, 0.05f, 2 * hz - 0.3f, Plank, GX, 0, 0);
-
-            var fr = f.Child(0, dy, 0);
-            if (plan == 2) Upper(l, key, ref rng, f, hx, hz, dy);
-            bool hip = style >= 2;
-            if (style == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
-            else Pitched(l, key, fr, hx, hr, rr, y0, y1, verge, nf, style == 1 ? Plank : style == 2 ? Stone : Thatch, hip);
-            if (!hip) Gables(l, key, fr, hx, hr, rr, sc);
-            Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1 + dy, ytop);
-            Hearth(l, key, ref rng, f, sc, hx);
-            var r = f.Child(0, 0, 0, 1, 0, 0, 0);
-            Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
-            Crate(l, rng.NextU64(), r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f));
-            Steps(l, key, front, dx);
-            var lamp = Rng.Stream(key, "door-lantern");
-            if (lamp.NextFloat() < 0.55f) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, 0.14f), lamp.Range(0.36f, 0.46f));
-            if (bdoor >= 0) Steps(l, key, back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
-            if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
-
-            float wt = Plate + dy;
-            WallCols(l, front, 2 * hx, kf, wt);
-            WallCols(l, back, 2 * hx, kb, wt);
-            WallCols(l, east, 2 * hz, ke, wt);
-            WallCols(l, west, 2 * hz, kw, wt);
-            for (float x = -hx + 0.4f; x < hx; x += 0.8f)
-                for (float z = -hz + 0.4f; z < hz; z += 0.8f)
-                    Col(l, f, x, z, 0.5f, -0.35f, Fy);
-            Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
-        }
-
         static void Steps(StructureLayout l, ulong key, in Frame w, float dx)
         {
             for (int s = -1; s <= 1; s += 2)
@@ -293,14 +213,14 @@ namespace Stabby.World
             }
         }
 
-        static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy)
+        static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy, float trim = 0, float cut = 0)
         {
             float jz = hz + 0.15f, top = Plate + dy, wy = Plate + 0.45f, wh = Math.Min(0.75f, dy - 0.85f);
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var w = f.Child(0, 0, sg * jz, sg, 0);
                 Box(l, key, w, 0, Plate, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
-                Box(l, key, w, 0, top - 0.2f, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
+                Box(l, key, w, 0, top - 0.2f, -0.5f * cut, 2 * hx + 0.4f - 2 * trim, 0.2f, 0.3f - cut, Timber, GX, 0, 1);
                 Box(l, key, w, 0, Plate + 0.2f, -0.02f, 2 * hx + 0.3f, dy - 0.4f, 0.2f, Plaster, GX, 1, 2);
                 for (float x = -hx + 0.25f; x < hx; x += 0.5f)
                     Box(l, key, w, x, Plate - 0.16f, -0.12f, 0.14f, 0.16f, 0.36f, Timber, GZ, 0, 0);
@@ -328,7 +248,7 @@ namespace Stabby.World
                     for (int s = -1; s <= 1; s += 2) Box(l, key, w, c + s * 0.4f, Plate + 0.2f, 0.03f, 0.1f, dy - 0.4f, 0.22f, Timber, GV, 0, 0);
                     Box(l, key, w, c, wy - 0.08f, 0.04f, 0.8f, 0.08f, 0.26f, Timber, GX, 0, 0);
                     Box(l, key, w, c, wy + wh, 0.03f, 0.7f, 0.08f, 0.22f, Timber, GX, 0, 0);
-                    Box(l, key, w, c, wy, 0, 0.7f, wh, 0.02f, Iron, GX, 0, 1);
+                    Pane(l, key, w, c, wy, 0, 0.7f, wh, 0, 1);
                     Box(l, key, w, c, wy, 0.06f, 0.04f, wh, 0.06f, Timber, GV, 0, 0);
                 }
             }
@@ -337,7 +257,8 @@ namespace Stabby.World
                 var w = f.Child(sx * hx, 0, 0, 0, -sx);
                 Box(l, key, w, 0, Plate, -0.02f, 2 * jz, dy, 0.2f, Plaster, GX, 0, 2);
                 Box(l, key, w, 0, top - 0.2f, 0, 2 * jz + 0.1f, 0.2f, 0.26f, Timber, GX, 0, 1);
-                for (int s = -1; s <= 1; s += 2) Box(l, key, w, s * jz, Plate, 0, 0.26f, dy, 0.26f, Timber, GV, 0, 1);
+                float qc = Math.Min(cut, 0.21f), qt = Math.Min(trim, 0.21f);
+                for (int s = -1; s <= 1; s += 2) Box(l, key, w, s * (jz - 0.5f * qc), Plate, -0.5f * qt, 0.26f - qc, dy, 0.26f - qt, Timber, GV, 0, 1);
                 Box(l, key, w, 0, Plate + 0.5f * dy, 0.02f, 2 * jz, 0.14f, 0.22f, Timber, GX, 0, 0);
             }
             Box(l, key, f, 0, Plate - 0.04f, 0, 2 * hx - 0.1f, 0.06f, 2 * hz - 0.1f, Plank, GX, 0, 1);
@@ -363,7 +284,7 @@ namespace Stabby.World
                 for (int sx = -1; sx <= 1; sx += 2) Box(l, key, outer, sx * 0.55f * ha, 0.35f, 0, 0.9f * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
                 Box(l, key, outer, 0, 0.35f, 0, 0.2f * ha, 1.0f, 0.18f, Plank, GV, 0, 1);
                 Box(l, key, outer, 0, 1.75f, 0, 0.2f * ha, e2 - 1.75f, 0.18f, Plank, GV, 0, 1);
-                Box(l, key, outer, 0, 1.35f, -0.02f, 0.2f * ha, 0.4f, 0.02f, Iron, GX, 0, 1);
+                Pane(l, key, outer, 0, 1.35f, -0.02f, 0.2f * ha, 0.4f, 0, 1);
                 Box(l, key, outer, 0, 1.3f, 0.04f, 0.2f * ha + 0.16f, 0.06f, 0.22f, Timber, GX, 0, 0);
             }
             else Box(l, key, outer, 0, 0.35f, 0, 2 * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
@@ -388,61 +309,69 @@ namespace Stabby.World
                     Col(l, a, x, z, 0.5f, -0.35f, Fy);
         }
 
-        static void Pitched(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf, int m, bool hip)
+        static void Pitched(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf, int m, bool hip, float plate = Plate)
         {
+            Cover(l, f, hx, hz, plate - 0.8f);
             var tr = Rng.Stream(key, "roof");
-            float e = (Plate - y0) / rr;
+            float e = (plate - y0) / rr;
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var fs = f.Child(0, 0, 0, sg, 0);
                 if (hip)
                 {
-                    Panel(l, key, ref tr, fs, hx + e, y0, y1, hz, rr, m, 1 / rr);
-                    Panel(l, key, ref tr, f.Child(0, 0, 0, 0, -sg), hz + e, y0, y1, hx, rr, m, 1 / rr);
+                    Panel(l, key, ref tr, fs, hx + e, y0, y1, hz, rr, m, 1 / rr, 1, plate);
+                    Panel(l, key, ref tr, f.Child(0, 0, 0, 0, -sg), hz + e, y0, y1, hx, rr, m, 1 / rr, 0, plate);
                 }
                 else
                 {
-                    Panel(l, key, ref tr, fs, hx + verge, y0, y1, hz, rr, m, 0);
+                    Panel(l, key, ref tr, fs, hx + verge, y0, y1, hz, rr, m, 0, 0, plate);
                     for (int s = -1; s <= 1; s += 2)
-                        Box(l, key, fs, s * (hx + verge - 0.03f), y0, hz - 0.15f / rr - (0.5f * (y0 + y1) - Plate) / rr, 0.05f, y1 - y0, 0.3f / rr, Plank, GV, 0, 1, 1, 0, 0, -1 / rr);
+                        Box(l, key, fs, s * (hx + verge - 0.03f), y0, hz - 0.15f / rr - (0.5f * (y0 + y1) - plate) / rr, 0.05f, y1 - y0, 0.3f / rr, Plank, GV, 0, 1, 1, 0, 0, -1 / rr);
                 }
-                Box(l, key, f, 0, Plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * hx, 0.18f, 0.18f, Timber, GX, 0, 0);
+                Box(l, key, f, 0, plate + 0.5f * hz * rr - 0.33f, sg * 0.5f * hz, 2 * (hip ? Under(hx, plate + 0.5f * hz * rr - 0.15f, hx, rr, plate) : hx), 0.18f, 0.18f, Timber, GX, 0, 0);
             }
             float rl = hip ? hx - hz + 0.15f : hx + verge + 0.05f;
             Box(l, key, f, 0, y1 - 0.12f, 0, 2 * rl, 0.26f, 0.5f, m, GX, 0, 2);
-            Box(l, key, f, 0, y1 - 0.37f, 0, 2 * hx + 0.2f, 0.22f, 0.2f, Timber, GX, 0, 0);
+            Box(l, key, f, 0, y1 - 0.37f, 0, 2 * (hip ? Under(hx + 0.1f, y1 - 0.15f, hx, rr, plate) : hx + 0.1f), 0.22f, 0.2f, Timber, GX, 0, 0);
             for (int i = 1; i < nf; i++)
             {
                 float x = -hx + 2 * hx * i / nf;
-                Box(l, key, f, x, Plate, 0, 0.22f, 0.24f, 2 * hz + 0.1f, Timber, GZ, 0, 0);
-                Box(l, key, f, x, Plate + 0.24f, 0, 0.18f, y1 - 0.37f - Plate - 0.24f, 0.18f, Timber, GV, 0, 0);
+                float kt = hip ? Math.Min(y1 - 0.37f, plate + rr * (hx - Math.Abs(x) - 0.09f)) : y1 - 0.37f;
+                Box(l, key, f, x, plate, 0, 0.22f, 0.24f, 2 * Under(hz + 0.05f, plate + 0.26f - RoofDepth(m), hz, rr, plate), Timber, GZ, 0, 0);
+                if (kt > plate + 0.24f) Box(l, key, f, x, plate + 0.24f, 0, 0.18f, kt - plate - 0.24f, 0.18f, Timber, GV, 0, 0);
             }
         }
 
-        static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t)
+        static float Under(float h, float top, float edge, float rr, float plate = Plate) => Math.Max(0.05f, Math.Min(h, edge - (top - plate) / rr));
+
+        static float RoofDepth(int m) => m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f;
+
+        static void Panel(StructureLayout l, ulong key, ref Rng tr, in Frame f, float rw, float y0, float y1, float zp, float s, int m, float t, float hl = 0, float plate = Plate)
         {
-            float vt = m == Thatch ? 0.45f : m == Stone ? 0.16f : 0.13f, th = vt / s, ym = 0.5f * (y0 + y1);
+            float vt = RoofDepth(m), th = vt / s, ym = 0.5f * (y0 + y1);
             int bands = m == Thatch ? 8 : m == Stone ? 11 : 14;
             float lap = m == Thatch ? 0.08f : 0.05f, cmin = m == Thatch ? 0.9f : m == Stone ? 0.45f : 0.5f, cmax = m == Thatch ? 1.6f : m == Stone ? 0.8f : 0.9f;
-            Box(l, key, f, 0, y0, zp - (ym - Plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
+            Box(l, key, f, 0, y0, zp - (ym - plate) / s + 0.5f * th, th, y1 - y0, 2 * (rw - t * (ym - y0) + hl * (th + 0.01f)), m, GV, 1, 2, 0, 1, -1 / s, 0, t);
             for (int k = 0; k < bands; k++)
             {
                 float a = y0 + (y1 - y0) * k / bands - (k == 0 ? 0 : lap) + tr.Range(-0.02f, 0.01f), b = y0 + (y1 - y0) * (k + 1) / bands, yk = 0.5f * (a + b);
-                float tk = th * tr.Range(1.0f, 1.15f) * (k == 0 ? 1.2f : 1), zk = zp - (yk - Plate) / s + 0.5f * tk;
+                float tk = th * tr.Range(1.0f, 1.15f) * (k == 0 ? 1.2f : 1), zk = zp - (yk - plate) / s + 0.5f * tk;
                 float wk = rw - t * (yk - y0);
                 if (wk <= 0.02f) break;
+                float lift = m == Plank ? tk * tr.Range(0.35f, 0.7f) : 0;
                 if (t > 0)
                 {
-                    Box(l, key, f, 0, a, zk, tk, b - a, 2 * wk, m, GV, 0, 0, 0, 1, -1 / s, 0, t);
+                    Box(l, key, f, 0, a, zk + 0.5f * lift, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a), 0, t);
                     continue;
                 }
                 float x = -wk + (k & 1) * tr.Range(0, 0.5f * cmin);
-                if (x > -wk) Box(l, key, f, 0.5f * (x - wk), a, zk, tk, b - a, x + wk + 0.02f, m, GV, 0, 0, 0, 1, -1 / s);
+                if (x > -wk) Box(l, key, f, 0.5f * (x - wk), a, zk + 0.5f * lift, tk, b - a, x + wk + 0.02f, m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a));
                 while (x < wk)
                 {
                     float x1 = Math.Min(x + tr.Range(cmin, cmax), wk);
                     if (wk - x1 < 0.5f * cmin) x1 = wk;
-                    Box(l, key, f, 0.5f * (x + x1), a, zk, tk * tr.Range(0.95f, 1.05f), b - a, x1 - x + 0.01f, m, GV, 0, 0, 0, 1, -1 / s);
+                    float lj = lift > 0 ? lift * tr.Range(0.75f, 1.25f) : 0;
+                    Box(l, key, f, 0.5f * (x + x1), a, zk + 0.5f * lj, tk * tr.Range(0.95f, 1.05f), b - a, x1 - x + 0.01f, m, GV, 0, 0, 0, 1, -1 / s - lj / (b - a));
                     x = x1;
                 }
             }
@@ -455,12 +384,12 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
-        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind)
+        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0)
         {
             int n = kind.Length;
             float h = 0.5f * len;
             Box(l, key, w, 0, 0.35f, 0, len, 0.25f, 0.28f, Timber, GX, 0, 0);
-            Box(l, key, w, 0, 3.08f, 0, len + 0.3f, 0.22f, 0.28f, Timber, GX, 0, 1);
+            Box(l, key, w, 0, 3.08f, -0.5f * cut, len + 0.3f - 2 * trim, 0.22f, 0.28f - cut, Timber, GX, 0, 1);
             int door = -1;
             for (int i = 0; i < n; i++)
             {
@@ -478,11 +407,8 @@ namespace Stabby.World
                     for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.61f, 0.6f, 0, 0.12f, 2.1f, 0.26f, Timber, GV, 0, 0);
                     Box(l, key, w, mid, 2.7f, 0, 1.46f, 0.18f, 0.28f, Timber, GX, 0, 0);
                     var leaf = w.Child(mid - 0.55f, 0.6f, -0.05f, 0.383f, -0.924f, 0, 0);
-                    for (int p = 0; p < 5; p++) Box(l, key, leaf, 0.108f + 0.216f * p, 0, 0, 0.21f, 2.08f + rng.Range(-0.01f, 0), 0.05f, Plank, GV);
-                    for (int p = 0; p < 3; p++) Box(l, key, leaf, 0.54f, 0.25f + 0.75f * p, -0.045f, 1.0f, 0.12f, 0.04f, Timber, GX);
-                    for (int p = 0; p < 2; p++) Box(l, key, leaf, 0.48f, 0.45f + 1.15f * p, 0.035f, 0.92f, 0.05f, 0.015f, Iron, GX);
-                    Box(l, key, leaf, 0.92f, 1.0f, 0.04f, 0.06f, 0.1f, 0.02f, Iron, GX);
-                    Box(l, key, w, mid, 0.6f, 0.115f, 1.1f, 2.1f, 0.02f, Iron, GX, 1, 1);
+                    DoorLeaf(l, key, ref rng, leaf, 2.08f);
+                    Fill(l, key, w, mid, 0.6f, 0.115f, 1.1f, 2.1f, 1, 1);
                 }
                 else if (kind[i] == 2)
                 {
@@ -495,14 +421,14 @@ namespace Stabby.World
                     Box(l, key, w, mid, 2.7f, 0, 1.01f, 0.1f, 0.26f, Timber, GX, 0, 0);
                     Box(l, key, w, mid, 1.6f, 0.05f, 1.15f, 0.06f, 0.34f, Timber, GX, 0, 0);
                     Box(l, key, w, mid, 1.65f, -0.01f, 0.06f, 1.05f, 0.1f, Timber, GV, 0, 0);
-                    Box(l, key, w, mid, 1.65f, -0.03f, 0.85f, 1.05f, 0.02f, Iron, GX, 0, 0);
+                    Pane(l, key, w, mid, 1.65f, -0.03f, 0.85f, 1.05f, 0, 0);
                     for (int s = -1; s <= 1; s += 2)
                     {
                         float sx = mid + s * (0.715f + rng.Range(0, 0.03f));
                         Box(l, key, w, sx, 1.65f, 0.15f, 0.42f, 1.05f, 0.04f, Plank, GV, 0, 0, 1, 0, rng.Range(-0.01f, 0.01f));
                         for (int p = 0; p < 2; p++) Box(l, key, w, sx, 1.8f + 0.6f * p, 0.18f, 0.38f, 0.07f, 0.025f, Timber, GX, 0, 0);
                     }
-                    Box(l, key, w, mid, 1.65f, 0.12f, 0.85f, 1.05f, 0.02f, Iron, GX, 1, 1);
+                    Pane(l, key, w, mid, 1.65f, 0.12f, 0.85f, 1.05f, 1, 1);
                 }
                 else Cell(l, key, w, a, b, brace, lean);
             }
@@ -552,6 +478,7 @@ namespace Stabby.World
 
         static void Roof(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float rr, float y0, float y1, float verge, int nf)
         {
+            Cover(l, f, hx, hz, Eaves);
             var tr = Rng.Stream(key, "thatch");
             float rw = hx + verge, ym = 0.5f * (y0 + y1), sz = 0.45f / rr;
             const int bands = 8;
@@ -599,19 +526,19 @@ namespace Stabby.World
             }
         }
 
-        static void Gables(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float sc)
+        static void Gables(StructureLayout l, ulong key, in Frame f, float hx, float hz, float rr, float sc, float plate = Plate)
         {
-            float gh = hz * rr;
+            float gh = hz * rr, bh = Under(hz - 0.2f, plate, hz, rr, plate) * rr;
             for (int sx = -1; sx <= 1; sx += 2)
             {
-                Box(l, key, f, sx * hx, Plate, 0, 0.2f, gh, hz + 0.05f, Plaster, GV, 0, 2, 1, 0, 0, 0, (hz - 0.05f) / gh);
+                Box(l, key, f, sx * hx, plate, 0, 0.2f, gh, hz + 0.05f, Plaster, GV, 0, 2, 1, 0, 0, 0, (hz - 0.05f) / gh);
                 float xg = sx * (hx + 0.03f);
-                Box(l, key, f, xg, Plate, 0, 0.16f, gh - 0.15f, 0.18f, Timber, GV, 0, 0);
-                Box(l, key, f, xg, Plate + 0.45f * gh, 0, 0.16f, 0.16f, 1.05f * hz, Timber, GZ, 0, 0);
+                Box(l, key, f, xg, plate, 0, 0.16f, gh - 0.15f, 0.18f, Timber, GV, 0, 0);
+                Box(l, key, f, xg, plate + 0.45f * gh, 0, 0.16f, 0.16f, 1.05f * hz, Timber, GZ, 0, 0);
                 for (int sg = -1; sg <= 1; sg += 2)
-                    Box(l, key, f, xg, Plate, sg * (0.5f * hz - 0.08f), 0.16f, gh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
+                    Box(l, key, f, xg, plate, sg * (hz - 0.08f - 0.5f * bh / rr), 0.16f, bh, 0.2f, Timber, GV, 0, 0, 1, 0, 0, -sg / rr);
             }
-            Box(l, key, f, -sc * (hx + 0.105f), Plate + 0.55f * gh, 0, 0.02f, 0.3f, 0.35f, Iron, GX, 0, 1);
+            Box(l, key, f, -sc * (hx + 0.105f), plate + 0.55f * gh, 0, FillM, 0.3f, 0.35f, Plank, GZ, 0, 1);
         }
 
         static void Chimney(StructureLayout l, ulong key, ref Rng rng, in Frame f, float cx, float y1, float ytop)

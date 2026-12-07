@@ -653,11 +653,11 @@ namespace Stabby.Game
                 var shapes = CreatureBody.Shapes(k.Lib.Bodies[b], k.Lib);
                 for (int s = 0; s < shapes.Count; s++)
                 {
-                    CreatureMesh.Build(shapes[s], s == 0, false, verts, index);
+                    CreatureMesh.Build(shapes[s], shapes[s].Trunk, false, verts, index);
                     k.Shapes.Add(shapes[s]);
                     k.Verts.Add(verts.ToArray());
                     k.Index.Add(index.ToArray());
-                    CreatureMesh.Build(shapes[s], s == 0, true, verts, index);
+                    CreatureMesh.Build(shapes[s], shapes[s].Trunk, true, verts, index);
                     k.LowVerts.Add(verts.ToArray());
                     k.LowIndex.Add(index.ToArray());
                 }
@@ -713,6 +713,7 @@ namespace Stabby.Game
                     Parent = p.Parent, Role = p.Role, First = p.FirstSegment, Count = p.SegmentCount,
                     Rest = quaternion.EulerZXY(p.RestX, p.RestY, p.RestZ),
                     Phase = p.Phase, RunPhase = p.RunPhase, Side = p.Side,
+                    Curl = new float4(p.CurlBias, p.CurlSwing, p.CurlSpeed, p.CurlWave), Flap = p.CurlRun,
                 };
             }
             var segs = b.Allocate(ref rig.Segments, body.Segments.Count);

@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 
 namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12;
+        public const float ArrisM = 0.07f, FlushInsetM = 0.004f;
+        public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14, Glass = 15;
+        const float PaneM = 0.03f, FillM = 0.05f;
         const int GX = 0, GV = 1, GZ = 2;
         const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8;
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
@@ -12,6 +15,163 @@ namespace Stabby.World
 
         static readonly float[] UnitBox = MakeUnitBox();
         static readonly int[] UnitBoxIdx = MakeUnitBoxIdx();
+
+        static float[] Arrised(in StructurePiece p, List<StructurePiece> all, int tier, out int[] idx)
+        {
+            idx = null;
+            if (tier >= Tiers - 1 || p.Coursed || p.R != 0 || p.Unit <= 0) return null;
+            float hx = 0.5f * p.Sx, hy = 0.5f * p.Sy, hz = 0.5f * p.Sz;
+            float r = ArrisR(p);
+            if (r <= 0) return null;
+            bool nx, px, nz, pz, top;
+            if (Stucco(p))
+            {
+                nx = Open(p, all, tier, -1, 0, 0, r); px = Open(p, all, tier, 1, 0, 0, r); nz = Open(p, all, tier, 0, 0, -1, r); pz = Open(p, all, tier, 0, 0, 1, r); top = Open(p, all, tier, 0, 1, 0, r);
+                if (!(nx || px || nz || pz || top)) return null;
+            }
+            else if (!Flush(p, all, tier, out nx, out px, out nz, out pz, out top)) return null;
+            float fi = Stucco(p) ? 0 : FlushInsetM * p.Unit;
+            float[] sc = new float[3], of = new float[3], fl = { nx ? fi : 0, 0, nz ? fi : 0 }, fh = { px ? fi : 0, top ? fi : 0, pz ? fi : 0 };
+            int steps = (tier == 0 ? 2 : 1) * (p.Arris > 2 * ArrisM ? 2 : 1);
+            var gx = ArrisGrid(hx, nx ? r : 0, px ? r : 0, steps);
+            var gy = ArrisGrid(hy, 0, top ? r : 0, steps);
+            var gz = ArrisGrid(hz, nz ? r : 0, pz ? r : 0, steps);
+            float[] lo = { -hx + (nx ? r : 0), -hy, -hz + (nz ? r : 0) }, hi = { hx - (px ? r : 0), hy - (top ? r : 0), hz - (pz ? r : 0) }, h = { hx, hy, hz };
+            var g = new[] { gx, gy, gz };
+            for (int k = 0; k < 3; k++) { sc[k] = 1 - (fl[k] + fh[k]) / (2 * h[k]); of[k] = (fl[k] - fh[k]) / (2 * h[k]); }
+            var pos = new List<float>();
+            var ind = new List<int>();
+            var weld = new Dictionary<long, int>();
+            var q = new float[3];
+            for (int f = 0; f < 6; f++)
+            {
+                int ax = f >> 1, ua = (ax + 1) % 3, va = (ax + 2) % 3;
+                float sg = (f & 1) == 0 ? 1 : -1;
+                bool bottom = ax == 1 && sg < 0;
+                var gu = g[ua]; var gv = g[va];
+                var vid = new int[gu.Length * gv.Length];
+                for (int i = 0; i < gu.Length; i++)
+                    for (int j = 0; j < gv.Length; j++)
+                    {
+                        q[ax] = sg * h[ax]; q[ua] = gu[i]; q[va] = gv[j];
+                        float dx, dl = 0;
+                        var c = new float[3];
+                        for (int k = 0; k < 3; k++) { c[k] = Math.Max(lo[k], Math.Min(hi[k], q[k])); dx = q[k] - c[k]; dl += dx * dx; }
+                        dl = (float)Math.Sqrt(dl);
+                        if (dl > 1e-7f) for (int k = 0; k < 3; k++) q[k] = c[k] + (q[k] - c[k]) * (r / dl);
+                        float ux = q[0] / hx, uy = q[1] / hy, uz = q[2] / hz;
+                        long key = ((long)Math.Round(ux * 20000) + 40000) * 6400000000L + ((long)Math.Round(uy * 20000) + 40000) * 80000L + ((long)Math.Round(uz * 20000) + 40000);
+                        if (bottom || !weld.TryGetValue(key, out int id))
+                        {
+                            id = pos.Count / 3;
+                            pos.Add(ux * sc[0] + of[0]); pos.Add(uy * sc[1] + of[1]); pos.Add(uz * sc[2] + of[2]);
+                            if (!bottom) weld[key] = id;
+                        }
+                        vid[i * gv.Length + j] = id;
+                    }
+                for (int i = 0; i + 1 < gu.Length; i++)
+                    for (int j = 0; j + 1 < gv.Length; j++)
+                    {
+                        int a = vid[i * gv.Length + j], b = vid[(i + 1) * gv.Length + j], cc = vid[(i + 1) * gv.Length + j + 1], d = vid[i * gv.Length + j + 1];
+                        if (sg > 0) { ArrisTri(ind, pos, a, b, cc); ArrisTri(ind, pos, a, cc, d); }
+                        else { ArrisTri(ind, pos, a, cc, b); ArrisTri(ind, pos, a, d, cc); }
+                    }
+            }
+            idx = ind.ToArray();
+            return pos.ToArray();
+        }
+
+        static void ArrisTri(List<int> ind, List<float> pos, int a, int b, int c)
+        {
+            if (a == b || b == c || a == c) return;
+            ind.Add(a); ind.Add(b); ind.Add(c);
+        }
+
+        static float[] ArrisGrid(float h, float rlo, float rhi, int steps)
+        {
+            var g = new List<float> { -h };
+            if (rlo > 0) { for (int s = 1; s < steps; s++) g.Add(-h + rlo * (1 - (float)Math.Tan(Math.PI / 4 * s / steps))); g.Add(-h + rlo); }
+            if (rhi > 0) { g.Add(h - rhi); for (int s = steps - 1; s >= 1; s--) g.Add(h - rhi * (1 - (float)Math.Tan(Math.PI / 4 * s / steps))); }
+            g.Add(h);
+            return g.ToArray();
+        }
+
+        static bool Stucco(in StructurePiece p) => !p.Coursed && p.R == 0 && p.Unit > 0 && (p.M == Plaster || p.M == Adobe);
+
+        static float ArrisR(in StructurePiece p) => Math.Min((p.Arris > 0 ? p.Arris : ArrisM) * p.Unit, 0.45f * Math.Min(Math.Min(p.Sx, p.Sz), p.Sy));
+
+        static bool Flush(in StructurePiece q, List<StructurePiece> all, int tier, out bool nx, out bool px, out bool nz, out bool pz, out bool top)
+        {
+            var f = new bool[6];
+            float qx = 0.5f * q.Sx, qz = 0.5f * q.Sz, qreach = qx + qz + 0.5f * q.Sy * (Math.Abs(q.L) + Math.Abs(q.B));
+            float[] qa = { q.C, 0, q.S, 0, 1, 0, -q.S, 0, q.C };
+            var v = new float[3];
+            foreach (var o in all)
+            {
+                if (o.Key == q.Key || tier < o.Lo || tier > o.Hi || !Stucco(o)) continue;
+                float r = ArrisR(o), ox = 0.5f * o.Sx, oy = 0.5f * o.Sy, oz = 0.5f * o.Sz, e = 2e-3f * o.Unit;
+                float reach = qreach + ox + oz + oy * (Math.Abs(o.L) + Math.Abs(o.B));
+                if (r <= 0 || Math.Abs(q.X - o.X) > reach || Math.Abs(q.Z - o.Z) > reach || q.Y > o.Y + o.Sy + e || q.Y + q.Sy < o.Y - e) continue;
+                float[] lo = null, hi = null, oh = { ox, oy, oz }, oa = { o.C, 0, o.S, 0, 1, 0, -o.S, 0, o.C };
+                for (int c = 0; c < 8; c++)
+                {
+                    float cx = ((c & 1) == 0 ? -qx : qx), cy = (c & 2) == 0 ? 0 : q.Sy, cz = ((c & 4) == 0 ? -qz : qz), dy = cy - 0.5f * q.Sy;
+                    float lx = cx + q.L * dy, lz = cz + q.B * dy;
+                    float wx = q.X + q.C * lx - q.S * lz - o.X, wz = q.Z + q.S * lx + q.C * lz - o.Z;
+                    v[1] = q.Y + cy - o.Y - oy;
+                    v[0] = o.C * wx + o.S * wz - o.L * v[1];
+                    v[2] = o.C * wz - o.S * wx - o.B * v[1];
+                    if (Math.Abs(v[0]) > ox + e || Math.Abs(v[1]) > oy + e || Math.Abs(v[2]) > oz + e) continue;
+                    if (lo == null)
+                    {
+                        bool onx = Open(o, all, tier, -1, 0, 0, r), opx = Open(o, all, tier, 1, 0, 0, r), onz = Open(o, all, tier, 0, 0, -1, r), opz = Open(o, all, tier, 0, 0, 1, r), otop = Open(o, all, tier, 0, 1, 0, r);
+                        lo = new[] { -ox + (onx ? r : 0), -oy, -oz + (onz ? r : 0) };
+                        hi = new[] { ox - (opx ? r : 0), oy - (otop ? r : 0), oz - (opz ? r : 0) };
+                    }
+                    float d2 = 0;
+                    for (int k = 0; k < 3; k++) { float d = v[k] - Math.Max(lo[k], Math.Min(hi[k], v[k])); d2 += d * d; }
+                    if (d2 <= (r + e) * (r + e)) continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        if (v[k] >= lo[k] - e && v[k] <= hi[k] + e) continue;
+                        float sg = v[k] > 0 ? 1 : -1;
+                        int best = 0; float bd = 0;
+                        for (int j = 0; j < 3; j++)
+                        {
+                            float d = sg * (oa[3 * k] * qa[3 * j] + oa[3 * k + 1] * qa[3 * j + 1] + oa[3 * k + 2] * qa[3 * j + 2]);
+                            if (Math.Abs(d) > Math.Abs(bd)) { bd = d; best = j; }
+                        }
+                        bool pos = bd > 0, corner = (c & (1 << best)) != 0;
+                        if (pos == corner && !(best == 1 && !pos)) f[2 * best + (pos ? 1 : 0)] = true;
+                    }
+                }
+            }
+            nx = f[0]; px = f[1]; top = f[3]; nz = f[4]; pz = f[5];
+            return ((nx || px) && (nz || pz)) || (top && (nx || px || nz || pz));
+        }
+
+        static bool Open(in StructurePiece p, List<StructurePiece> all, int tier, int fx, int fy, int fz, float r)
+        {
+            float hx = 0.5f * p.Sx, hz = 0.5f * p.Sz, e = 0.6f * r;
+            for (int sa = -1; sa <= 1; sa++)
+                for (int sb = -1; sb <= 1; sb += 2)
+                {
+                    float lx, ly, lz;
+                    if (fy != 0) { lx = sa * (hx - r); lz = sb * (hz - r); ly = p.Sy + e; }
+                    else
+                    {
+                        ly = p.Sy * (sb < 0 ? 0.3f : 0.8f);
+                        float t = sa * (fx != 0 ? hz - r : hx - r);
+                        lx = fx != 0 ? fx * (hx + e) : t;
+                        lz = fz != 0 ? fz * (hz + e) : t;
+                    }
+                    float dy = ly - 0.5f * p.Sy, x = lx + p.L * dy, z = lz + p.B * dy;
+                    float wx = p.X + p.C * x - p.S * z, wy = p.Y + ly, wz = p.Z + p.S * x + p.C * z;
+                    foreach (var o in all)
+                        if (o.Key != p.Key && tier >= o.Lo && tier <= o.Hi && Inside(o, wx, wy, wz)) return false;
+                }
+            return true;
+        }
 
         static float[] MakeUnitBox()
         {
@@ -340,7 +500,23 @@ namespace Stabby.World
                 new Frame(X + U * (C * x - S * z), Y + U * y, Z + U * (S * x + C * z), C * c - S * s, S * c + C * s, U * scale, Math.Max(Lo, lo), Math.Min(Hi, hi));
         }
 
-        static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0)
+        static void Cover(StructureLayout l, in Frame f, float hx, float hz, float y)
+        {
+            float c = Math.Abs(f.C), s = Math.Abs(f.S), ax, az;
+            if (Math.Min(c, s) < 1e-3f) { ax = s > c ? hz : hx; az = s > c ? hx : hz; }
+            else ax = az = Math.Min(hx, hz) / (c + s);
+            ax *= f.U; az *= f.U;
+            if (l.Roof.Valid && ax * az <= l.Roof.Hx * l.Roof.Hz) return;
+            l.Roof = new RoofTemplate { OffsetX = f.X, OffsetZ = f.Z, Hx = ax, Hz = az, Y = f.Y + f.U * y, Valid = true };
+        }
+
+        static void Pane(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, int lo, int hi) => Box(l, key, f, x, y, z, sx, sy, PaneM, Glass, GX, lo, hi);
+
+        static void PaneArch(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float d, int lo, int hi, int m = Glass) => Round(l, key, f, x, y, z, m == Glass ? PaneM : FillM, d, d, m, GX, RoundLog, lo, hi, 0, 1);
+
+        static void Fill(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, int lo, int hi) => Box(l, key, f, x, y, z, sx, sy, FillM, Plank, GV, lo, hi);
+
+        static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0, float arris = 0)
         {
             int a = Math.Max(f.Lo, lo), b = Math.Min(f.Hi, hi);
             if (a > b || sx <= 0 || sy <= 0 || sz <= 0) return;
@@ -352,9 +528,10 @@ namespace Stabby.World
                 X = f.X + f.U * (f.C * x - f.S * z), Y = f.Y + f.U * y, Z = f.Z + f.U * (f.S * x + f.C * z),
                 Sx = f.U * sx, Sy = f.U * sy, Sz = f.U * sz,
                 C = f.C * c - f.S * s, S = f.S * c + f.C * s,
-                L = lean, B = batter, T = taper,
+                L = lean, B = batter, T = taper, Arris = arris,
                 Q = m == Stone ? StoneSquare : 1,
                 A = f.U * Math.Min(0.5f * mid, 0.5f),
+                Unit = f.U,
                 Lo = a, Hi = b, M = m, G = g,
             });
         }
@@ -491,6 +668,7 @@ namespace Stabby.World
                 Box(l, key, f, x, 0.95f, rng.Range(0.45f, 0.75f), w, w * rng.Range(0.6f, 1.2f), w * rng.Range(0.8f, 1.1f), rng.NextFloat() < 0.5f ? Cloth : Plank, GX, 0, 0);
             }
             for (float x = -1.3f; x <= 1.31f; x += 0.52f) Col(l, f, x, 0.6f, 0.32f, 0, 0.95f);
+            Cover(l, f, 1.4f, 0.9f, 2.2f);
             var lamp = Rng.Stream(key, "stall-lantern");
             if (lamp.NextFloat() < 0.75f) HangingLantern(l, lamp.NextU64(), f.Child((lamp.NextFloat() < 0.5f ? -1 : 1) * 1.15f, 2.1f, 1.02f));
         }

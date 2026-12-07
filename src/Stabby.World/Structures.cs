@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct StructurePiece
     {
         public ulong Key;
-        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base;
+        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base, Unit, Arris;
         public int Lo, Hi, M, G, R;
         public bool Coursed, Flat, Mossy, Drape;
     }
@@ -19,6 +19,8 @@ namespace Stabby.World
         public readonly List<ObjectColumn> Lush = new List<ObjectColumn>();
         public readonly List<StructureLight> Lights = new List<StructureLight>();
         public float DoorX, DoorZ;
+        public float[] Seat;
+        public RoofTemplate Roof;
     }
 
     public struct StructureLight
@@ -33,7 +35,7 @@ namespace Stabby.World
         public const float SeatM = 0.5f;
         public const float WallHeight = 0.2f, WallBase = 0.12f, WallBatter = 0.3f, WallColumnStep = 0.05f, Squareness = 0.45f;
         public const float WallSpan = 0.96f, WallOverlap = 0.012f, GateSpan = 0.55f, FootReach = 0.12f;
-        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f;
+        public const float SkirtShare = 0.3f, SkirtBand = 0.15f, GroundY = 0.01f, GroundCoverDepth = 0.3f;
         static readonly int[] TierRock = { 1, 0, 0 };
         static readonly float[] Dir =
         {
@@ -48,16 +50,21 @@ namespace Stabby.World
         static Rng ToneRng(ulong key) => new Rng(Rng.Mix(key ^ 0x6A09E667BB67AE85UL));
         internal static float Sin16(int k) => Dir[(k + 12) & 15];
 
-        public static float[] Seat(int shape) => shape == ObjectPart.Wall ? WallSeat : shape == ObjectPart.Cairn ? CairnSeat : shape == ObjectPart.WallHead ? HeadSeat : KitSeat(shape);
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]> Seats = new System.Collections.Concurrent.ConcurrentDictionary<int, float[]>();
+
+        public static float[] Seat(int shape) => Seats.GetOrAdd(shape, sh => Layout(sh, 0).Seat);
 
         public static float Skirt(in StructurePiece p) => p.Y - p.Base <= GroundY ? SkirtShare * Math.Min(p.Sy, 0.5f * (p.Sx + p.Sz)) : 0;
 
         public static StructureLayout Layout(int shape, ulong key, int trim = 0)
         {
-            var l = new StructureLayout();
-            if (shape == ObjectPart.Wall) Wall(key, l);
-            else if (shape == ObjectPart.Cairn) Cairn(key, l);
-            else if (shape == ObjectPart.WallHead) WallHead(key, l);
+            var l = new StructureLayout { Seat = KitSeats };
+            if (shape == ObjectPart.Wall) { Wall(key, l); l.Seat = WallSeat; }
+            else if (shape == ObjectPart.TownWall) { TownWall(key, l); l.Seat = WallSeat; }
+            else if (shape == ObjectPart.Cairn) { Cairn(key, l); l.Seat = CairnSeat; }
+            else if (shape == ObjectPart.WallHead) { WallHead(key, l); l.Seat = HeadSeat; }
+            else if (shape == ObjectPart.PadWork) PadWork(key, l);
+            else if (shape == ObjectPart.RoadStair) RoadStair(key, l);
             else if (ObjectPart.IsDungeon(shape)) Dungeon(shape, key, l, trim > 0 ? trim : Iron);
             else if (ObjectPart.IsMine(shape)) Mine(shape, key, l);
             else Built(shape, key, l);
@@ -102,7 +109,7 @@ namespace Stabby.World
             {
                 var c = cols[i];
                 float dx = c.X - g.X, dz = c.Z - g.Z, reach = c.R - 0.5f * g.R;
-                if (c.Bottom <= GroundY && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
+                if (c.Bottom <= GroundY && g.Bottom - c.Bottom <= GroundCoverDepth && reach > 0 && dx * dx + dz * dz <= reach * reach) return true;
             }
             return false;
         }
@@ -121,7 +128,8 @@ namespace Stabby.World
             var used = buildUsed ??= new List<StructurePiece>();
             var starts = buildStarts ??= new List<int>();
             b.P.Clear(); b.I.Clear(); tones.Clear(); used.Clear(); starts.Clear();
-            foreach (var p in Layout(shape, key, trim).Pieces)
+            var all = Layout(shape, key, trim).Pieces;
+            foreach (var p in all)
             {
                 if (tier < p.Lo || tier > p.Hi) continue;
                 used.Add(p);
@@ -129,19 +137,19 @@ namespace Stabby.World
                 var tr = ToneRng(p.Key);
                 float tv = tr.Range(-1f, 1f) * (1 - p.Calm), th = tr.Range(-1f, 1f) * (1 - p.Calm), tl = tr.NextFloat();
                 int before = b.P.Count / 3;
-                bool cut = p.R == 0 && p.Q >= Faceted && p.M == 0 && !p.Coursed;
+                bool cut = p.R == 0 && p.Q >= Faceted && (p.M == 0 || shape == ObjectPart.TownWall) && !p.Coursed;
                 float[] u, lift = null;
                 int[] idx;
                 if (p.R > 0)
                     u = RoundMesh(p.Key, p.R, tier, out idx, out lift);
-                else if ((p.M > 0 && p.M != Soil) || p.Coursed)
+                else if (!cut && ((p.M > 0 && p.M != Soil) || p.Coursed))
                 {
-                    u = UnitBox;
-                    idx = UnitBoxIdx;
+                    u = Arrised(p, all, tier, out idx) ?? UnitBox;
+                    if (u == UnitBox) idx = UnitBoxIdx;
                 }
                 else if (cut)
                 {
-                    u = Block(p.Key, p.Q < StoneSquare, shape == ObjectPart.Wall && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz);
+                    u = Block(p.Key, p.Q < StoneSquare, (shape == ObjectPart.Wall || shape == ObjectPart.TownWall) && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz);
                 }
                 else
                 {
@@ -156,7 +164,7 @@ namespace Stabby.World
                         u[v] *= k; u[v + 1] *= k; u[v + 2] *= k;
                     }
                 }
-                if (p.M == 0) u = Bounds(u);
+                if (p.M == 0 || cut) u = Bounds(u);
                 var w = new float[u.Length];
                 float skirt = Skirt(p), band = SkirtBand * p.Sy, y0 = float.MaxValue;
                 for (int v = 1; v < u.Length; v += 3) y0 = Math.Min(y0, 0.5f * (u[v] + 1) * p.Sy);
@@ -174,7 +182,7 @@ namespace Stabby.World
                     foreach (int i in idx) b.I.Add(first + i);
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
-                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : p.M == Thatch || p.M == Turf ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
+                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
@@ -220,11 +228,31 @@ namespace Stabby.World
                     }
             var pos = mesh.Positions;
             var nor = mesh.Normals;
+            var ps = pieces.ToArray();
             var near = new List<int>();
+            var cand = new List<int>();
             for (int k = 0; k < n; k++)
             {
-                float span = pieces[k].A > 0 ? pieces[k].A : Math.Min(pieces[k].Sx, Math.Min(pieces[k].Sy, pieces[k].Sz)), reach = 0.9f * span;
-                for (int v = starts[k]; v < starts[k + 1]; v++)
+                ref readonly var pk = ref ps[k];
+                float span = pk.A > 0 ? pk.A : Math.Min(pk.Sx, Math.Min(pk.Sy, pk.Sz)), reach = 0.9f * span;
+                int v0 = starts[k], v1 = starts[k + 1];
+                if (v0 == v1) continue;
+                float bx0 = float.MaxValue, by0 = float.MaxValue, bz0 = float.MaxValue, bx1 = float.MinValue, by1 = float.MinValue, bz1 = float.MinValue;
+                for (int v = v0; v < v1; v++)
+                {
+                    bx0 = Math.Min(bx0, pos[3 * v]); bx1 = Math.Max(bx1, pos[3 * v]);
+                    by0 = Math.Min(by0, pos[3 * v + 1]); by1 = Math.Max(by1, pos[3 * v + 1]);
+                    bz0 = Math.Min(bz0, pos[3 * v + 2]); bz1 = Math.Max(bz1, pos[3 * v + 2]);
+                }
+                cand.Clear();
+                for (int gx = (int)Math.Floor((bx0 - reach) / cell); gx <= (int)Math.Floor((bx1 + reach) / cell); gx++)
+                    for (int gz = (int)Math.Floor((bz0 - reach) / cell); gz <= (int)Math.Floor((bz1 + reach) / cell); gz++)
+                        if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var list))
+                            foreach (int j in list)
+                                if (j != k && bx1 + reach > lo[3 * j] && bx0 - reach < hi[3 * j] && by1 + reach > lo[3 * j + 1] && by0 - reach < hi[3 * j + 1] && bz1 + reach > lo[3 * j + 2] && bz0 - reach < hi[3 * j + 2] && !cand.Contains(j))
+                                    cand.Add(j);
+                bool tube = pk.R == RoundTube;
+                for (int v = v0; v < v1; v++)
                 {
                     float px = pos[3 * v], py = pos[3 * v + 1], pz = pos[3 * v + 2];
                     float nx = nor[3 * v], ny = nor[3 * v + 1], nz = nor[3 * v + 2];
@@ -235,12 +263,9 @@ namespace Stabby.World
                     tx /= tl; ty /= tl; tz /= tl;
                     float sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
                     near.Clear();
-                    for (int gx = (int)Math.Floor((px - reach) / cell); gx <= (int)Math.Floor((px + reach) / cell); gx++)
-                        for (int gz = (int)Math.Floor((pz - reach) / cell); gz <= (int)Math.Floor((pz + reach) / cell); gz++)
-                            if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var list))
-                                foreach (int j in list)
-                                    if (j != k && !near.Contains(j) && px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2])
-                                        near.Add(j);
+                    foreach (int j in cand)
+                        if (px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2] && !Inside(in ps[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz))
+                            near.Add(j);
                     float hit = 0, total = 0;
                     for (int d = 0; d < OccDirs.Length; d += 3)
                     {
@@ -251,13 +276,13 @@ namespace Stabby.World
                             float r = OccRadii[ri] * span, w = 1 - 0.4f * ri;
                             float qx = px + dx * r, qy = py + dy * r, qz = pz + dz * r;
                             total += w;
-                            if (pieces[k].R == RoundTube && InHollow(pieces[k], qx, qy, qz)) { hit += w; continue; }
+                            if (tube && InHollow(in pk, qx, qy, qz)) { hit += w; continue; }
                             foreach (int j in near)
-                                if (Inside(pieces[j], qx, qy, qz)) { hit += w; break; }
+                                if (Inside(in ps[j], qx, qy, qz)) { hit += w; break; }
                         }
                     }
                     float open = (1 - hit / total) * (1 - 0.35f * Math.Max(0, -ny));
-                    mesh.Tones[4 * v] = 2 * pieces[k].M + 0.5f + 0.5f * Math.Max(0, Math.Min(1, open));
+                    mesh.Tones[4 * v] = 2 * pk.M + 0.5f + 0.5f * Math.Max(0, Math.Min(1, open));
                 }
             }
         }

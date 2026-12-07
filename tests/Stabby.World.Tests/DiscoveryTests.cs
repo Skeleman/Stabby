@@ -23,6 +23,40 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void EveryLandmarkMeetsTheSharedBoundaryRules()
+    {
+        var rowed = new HashSet<int>();
+        for (int k = 0; k < Landmarks.All.Length; k++)
+        {
+            var row = Landmarks.All[k];
+            Assert.Equal(k, row.Id);
+            Assert.Equal(k, Landmarks.IdOf(row.Name));
+            Assert.Equal(1, Landmarks.All.Count(l => l.Stream == row.Stream));
+        }
+        foreach (var def in Objects.Objects)
+        {
+            int kind = def.Placement.Discovery;
+            Assert.True(kind >= 0 && kind < Landmarks.All.Length, $"{def.Id} names a landmark with no row");
+            if (kind == 0) continue;
+            Assert.True(def.Parts.Exists(p => p.Shape == Landmarks.All[kind].Shape), $"{def.Id} lacks its landmark shape {Landmarks.All[kind].Name}");
+            rowed.Add(kind);
+        }
+        for (int k = 1; k < Landmarks.All.Length; k++)
+            if (Landmarks.All[k].Shape >= 0) Assert.True(rowed.Contains(k), $"landmark {Landmarks.All[k].Name} has no object");
+        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var scratch = new List<ObjectColumn>();
+        var kinds = new HashSet<int>();
+        foreach (var s in field.Discoveries())
+        {
+            kinds.Add(w.Objects.Objects[s.Def].Placement.Discovery);
+            var fault = WorldChecks.LandmarkFault(w, field, s, scratch);
+            Assert.True(fault == null, $"{w.Objects.Objects[s.Def].Id} at {s.X:F0},{s.Z:F0} {fault}");
+        }
+        output.WriteLine($"{kinds.Count} landmark kinds placed on the default world");
+        Assert.True(kinds.Count > 1);
+    }
+
+    [Fact]
     public void FeaturePassDiscoveriesMatchTheFinalEdits()
     {
         int seen = 0;
@@ -547,7 +581,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(3, 2048);
+        var (_, _, _, field) = TestWorlds.Get(6, 2048);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -729,6 +763,25 @@ public class DiscoveryTests
         output.WriteLine($"{oases} oases");
         Assert.True(oases > 0, "no oasis in seed 3");
         Assert.Null(WorldChecks.OasisFault(p.W, p.Field));
+    }
+
+    [Fact]
+    public void PoolShoresWanderAndHoldTheirWater()
+    {
+        var p = TestWorlds.Default;
+        var spreads = new List<float>();
+        foreach (var q in p.Field.LiquidPools())
+        {
+            Assert.True(q.Level <= q.Rim, $"pool at {q.X:F0},{q.Z:F0} stands above its rim");
+            Assert.False(q.Leaks, $"pool at {q.X:F0},{q.Z:F0} leaks");
+            if (q.Kind == ObjectField.CenotePool) continue;
+            float v = WorldChecks.ShoreSpread(q, out float mean);
+            if (mean >= WorldChecks.ShoreMinRadiusM) spreads.Add(v);
+        }
+        spreads.Sort();
+        output.WriteLine($"{spreads.Count} pools, shore spread {spreads[0]:F2} to {spreads[^1]:F2}, median {spreads[spreads.Count / 2]:F2}");
+        Assert.True(spreads.Count >= WorldChecks.ShoreMinPools, "too few pools in the default world");
+        Assert.True(spreads[spreads.Count / 2] >= WorldChecks.ShoreSpreadMin, "pool shores are near circles");
     }
 
     [Fact]

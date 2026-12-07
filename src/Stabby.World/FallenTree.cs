@@ -97,21 +97,21 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float TreeWoods = 0.45f, TreeReliefM = 6f, TreeFloatM = 0.2f, TreeHeadM = 1.8f;
+        public const float TreeWoods = 0.45f, TreeHeadM = 1.8f;
 
         public string TreeFault(ObjectInstance o)
         {
             float u = o.Size * Structures.TreeU;
+            var fit = lib.Objects[o.Def].Placement.SiteFit;
             for (float x = -8f; x <= 8f; x += 1f)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Rotate(o, x * u, 0, side * Structures.TreeSeatZ * u, out float wx, out _, out float wz);
-                    float gap = o.Y - GroundAt(detail, cm, o.X + wx, o.Z + wz);
-                    if (gap > TreeFloatM) return $"trunk underside floats {gap:F2} m";
+                    if (PointOffGround(o.X + wx, o.Z + wz, o.Y, -fit.FloatM, float.PositiveInfinity, out float g)) return $"trunk underside floats {-g:F2} m";
                 }
                 Rotate(o, x * u, 0, 0, out float ax, out _, out float az);
-                if (GroundAt(detail, cm, o.X + ax, o.Z + az) - o.Y > (Structures.TreeRoofM - TreeHeadM) * u) return "hollow is blocked";
+                if (PointOffGround(o.X + ax, o.Z + az, o.Y, float.NegativeInfinity, (Structures.TreeRoofM - TreeHeadM) * u, out _)) return "hollow is blocked";
             }
             int cx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), cz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f));
             if (w.Sea[cz * n + cx] || w.Water.LakeId[cz * n + cx] >= 0) return "lies in water";

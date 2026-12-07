@@ -227,6 +227,14 @@ namespace Stabby.World
             return false;
         }
 
+        static bool Rimmed(float[] h, int n, int cx, int cy, int r, float floor)
+        {
+            for (int t = -r; t <= r; t++)
+                foreach (var (x, y) in new[] { (cx + t, cy - r), (cx + t, cy + r), (cx - r, cy + t), (cx + r, cy + t) })
+                    if (x >= 0 && y >= 0 && x < n && y < n && h[y * n + x] >= floor) return false;
+            return true;
+        }
+
         static bool Site(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, MesaSketch b, float reach, float rise)
         {
             int n = c.Size;
@@ -336,6 +344,7 @@ namespace Stabby.World
                 if (rise < 2f * half + ButteSlack) continue;
                 b.Top = top;
                 b.Cap = ButteCapShare * rise;
+                if (!Rimmed(h, n, cx, cy, (int)Math.Ceiling(Reach(b, rise) / cm) + 1, top - 0.5f * b.Cap)) continue;
                 Stamp(c, sea, h, b);
                 s.Mesas.Add(b);
             }

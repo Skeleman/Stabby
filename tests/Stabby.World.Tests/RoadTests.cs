@@ -17,6 +17,26 @@ public class RoadTests
     }
 
     [Fact]
+    public void EveryRoadClassHasASurfaceAndBadProfilesFail()
+    {
+        var rd = TestWorlds.Objects.Roads;
+        for (int c = 0; c < RoadDef.ClassNames.Length; c++)
+        {
+            var sd = rd.SurfaceOf(c);
+            Assert.True(sd != null && sd.PatternIndex >= 0 && sd.GroundColor != 0, RoadDef.ClassNames[c]);
+        }
+        var lib = new ObjectLibrary();
+        lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = "a", Pattern = "ruts" });
+        lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = "a", Pattern = "gravel" });
+        lib.Roads.Classes = new[] { "a", "a", "a", "b" };
+        var errors = ObjectLibrary.Validate(lib);
+        Assert.Contains(errors, e => e.Contains("ruts need"));
+        Assert.Contains(errors, e => e.Contains("unknown pattern"));
+        Assert.Contains(errors, e => e.Contains("duplicated"));
+        Assert.Contains(errors, e => e.Contains("roads.classes.square"));
+    }
+
+    [Fact]
     public void RoadsAreDeterministicAndMatchThePlacedWorld()
     {
         var p = TestWorlds.Default;
@@ -89,7 +109,7 @@ public class RoadTests
     [Fact]
     public void StairSegmentsNeverExceedTheStairGrade()
     {
-        var (_, _, _, field) = TestWorlds.Get(12);
+        var (_, _, _, field) = TestWorlds.Get(7);
         var stairs = field.Roads().Where(s => s.Kind == RoadSegment.Stairs).ToArray();
         Assert.NotEmpty(stairs);
         foreach (var s in stairs)

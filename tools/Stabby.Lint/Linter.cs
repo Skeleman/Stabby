@@ -74,9 +74,12 @@ public static class Linter
                 foreach (var p in BlockingProblems(file, root, allow, used)) problems.Add(p);
             if (IsDetailCode(file))
                 foreach (var p in MetreProblems(file, root, allow, used)) problems.Add(p);
+            if (!file.StartsWith("tests/", StringComparison.Ordinal))
+                foreach (var p in SiteFitProblems(file, root, allow, used)) problems.Add(p);
         }
         foreach (var file in ShaderFiles(repo))
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
+        problems.AddRange(SharedShaderProblems(ShaderSources(repo).Select(f => (f, File.ReadAllText(Path.Combine(repo, f)))), allow, used));
         var kit = Path.Combine(repo, KitShader);
         if (File.Exists(kit)) problems.AddRange(ColourProblems(KitShader, File.ReadAllText(kit)));
         problems.AddRange(ContactProblems(ContactFiles(repo).Select(f => (f, File.ReadAllText(Path.Combine(repo, f))))));
@@ -479,18 +482,87 @@ public static class Linter
         return problems;
     }
 
-    public static IEnumerable<string> ShaderFiles(string repo)
+    public static IEnumerable<string> ShaderFiles(string repo) =>
+        ShaderSources(repo).Where(f => !f.EndsWith(".compute", StringComparison.Ordinal) && !ShaderExempt.Contains(Path.GetFileName(f)));
+
+    public static IEnumerable<string> ShaderSources(string repo)
     {
         var dir = Path.Combine(repo, UnityDir);
         if (!Directory.Exists(dir)) return Enumerable.Empty<string>();
         return Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
-            .Where(f => f.EndsWith(".shader", StringComparison.Ordinal) || f.EndsWith(".hlsl", StringComparison.Ordinal))
+            .Where(f => ShaderExtensions.Any(e => f.EndsWith(e, StringComparison.Ordinal)))
             .Select(f => Path.GetRelativePath(repo, f).Replace(Path.DirectorySeparatorChar, '/'))
-            .Where(f => !ShaderExempt.Contains(Path.GetFileName(f)))
             .OrderBy(f => f, StringComparer.Ordinal);
     }
 
-    static readonly string[] ShaderExempt = { "Organic.hlsl", "Water.shader", "FallMist.shader", "Look.hlsl", "TerrainStitch.hlsl", "Contact.hlsl", "Wind.hlsl" };
+    public const string SharedShader = "Common.hlsl";
+    static readonly string[] ShaderExtensions = { ".shader", ".hlsl", ".compute" };
+    static readonly string[] NoiseHomes = { SharedShader, "Organic.hlsl" };
+    static readonly string[] EntryPoints = { "vert", "frag", "Vert", "Frag" };
+    static readonly Regex PrivateNoise = new(@"Hash|Noise|Rand");
+    static readonly (string Name, Regex Pattern)[] SharedConstants =
+    {
+        ("luma", new Regex(@"0\.2126\s*,\s*0\.7152\s*,\s*0\.0722|0\.3\s*,\s*0\.59\s*,\s*0\.11|0\.299\s*,\s*0\.587\s*,\s*0\.114")),
+        ("bayer", new Regex(@"\b0\s*,\s*8\s*,\s*2\s*,\s*10\b")),
+        ("ambient fallback", new Regex(@"0\.25\s*,\s*0\.24\s*,\s*0\.22|0\.45\s*,\s*0\.5\s*,\s*0\.58")),
+    };
+    public const string LiquidShader = "Liquid.hlsl";
+    public const string LiquidConstants = "LiquidConsts.hlsl";
+    static readonly string[] LiquidNames = { "_StabbyLiquid", "Liquid", "SlopeRange", "Gravity", "DischargeResponse", "FallTime", "LiquidSea", "LiquidLake", "LiquidPool", "SeaGate", "LakeGate", "DischargeOctaves", "IsSea", "IsOpen" };
+    public const string AirLiquidShader = "AirLiquid.hlsl";
+    static readonly Regex ReadsLiquid = new(@"#include\s+""[^""]*/Liquid\.hlsl""");
+    static readonly Regex[] AirHeaders = { new(@"#include\s+""[^""]*/CaveSky\.hlsl"""), new(@"#include\s+""[^""]*/(?:Sky|Clouds)\.hlsl""") };
+    static readonly Regex IncludesAir = new(@"#include\s+""[^""]*/AirLiquid\.hlsl""");
+    static readonly Regex BareGravity = new(@"(?<![\w.])9\.81(?![\d])");
+    static Regex LiquidDeclaration(string name) =>
+        new(@"\b(?:float|half|int|uint|bool)[1-4]?(?:x[1-4])?\s+(?:[^;{}()=,]*(?:=[^;{}(),]*)?,)*?\s*" + Regex.Escape(name) + @"\s*[\[=;,()]");
+    static readonly (string Name, Regex Pattern)[] LiquidDeclarations = LiquidNames.Select(n => (n, LiquidDeclaration(n))).ToArray();
+
+    public static List<string> SharedShaderProblems(IEnumerable<(string File, string Text)> sources, Dictionary<string, string> allow) =>
+        SharedShaderProblems(sources, allow, new HashSet<string>(StringComparer.Ordinal));
+
+    static List<string> SharedShaderProblems(IEnumerable<(string File, string Text)> sources, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        var problems = new List<string>();
+        var defined = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        bool Allowed(string file, string name)
+        {
+            string key = $"shared:{file}:{name}";
+            if (!allow.ContainsKey(key)) return false;
+            used.Add(key);
+            return true;
+        }
+        foreach (var (file, text) in sources)
+        {
+            bool home = Path.GetFileName(file) == SharedShader;
+            foreach (var name in Function.Matches(text).Select(m => m.Groups[1].Value).Distinct().Where(n => !EntryPoints.Contains(n)))
+            {
+                if (!defined.TryGetValue(name, out var files)) defined[name] = files = new SortedSet<string>(StringComparer.Ordinal);
+                files.Add(file);
+                if (PrivateNoise.IsMatch(name) && !NoiseHomes.Contains(Path.GetFileName(file)) && !Allowed(file, name))
+                    problems.Add($"{file}: {name} is a private hash or noise; use {SharedShader} or Organic.hlsl, or list shared:{file}:{name} in {AllowFile} with a reason");
+            }
+            string leaf = Path.GetFileName(file);
+            if (leaf != LiquidConstants && BareGravity.IsMatch(text) && !Allowed(file, "9.81"))
+                problems.Add($"{file}: bare 9.81; use Gravity or FallTime from {LiquidShader} or list shared:{file}:9.81 in {AllowFile} with a reason");
+            if (ReadsLiquid.IsMatch(text) && !IncludesAir.IsMatch(text) && !AirHeaders.All(h => h.IsMatch(text)) && !Allowed(file, "air"))
+                problems.Add($"{file}: reads _StabbyLiquid without the cave and fog headers; include {AirLiquidShader} or list shared:{file}:air in {AllowFile} with a reason");
+            if (leaf != LiquidShader && leaf != LiquidConstants)
+                foreach (var (name, pattern) in LiquidDeclarations)
+                    if (pattern.IsMatch(text) && !Allowed(file, name))
+                        problems.Add($"{file}: {name} is declared locally; include {LiquidShader} or list shared:{file}:{name} in {AllowFile} with a reason");
+            if (home) continue;
+            foreach (var (name, pattern) in SharedConstants)
+                if (pattern.IsMatch(text) && !Allowed(file, name))
+                    problems.Add($"{file}: {name} constant is written out; use the one in {SharedShader} or list shared:{file}:{name} in {AllowFile} with a reason");
+        }
+        foreach (var (name, files) in defined.Where(d => d.Value.Count > 1))
+            foreach (var file in files.Where(f => Path.GetFileName(f) != SharedShader && !Allowed(f, name)))
+                problems.Add($"{file}: {name} is also defined in {string.Join(", ", files.Where(f => f != file))}; keep one definition in {SharedShader} or list shared:{file}:{name} in {AllowFile} with a reason");
+        return problems;
+    }
+
+    static readonly string[] ShaderExempt = { "Organic.hlsl", "Look.hlsl", "TerrainStitch.hlsl", "Contact.hlsl", "Wind.hlsl" };
     static readonly Regex NoiseCall = new(@"\b(OrgFade|OrgL2|OrgL3|OrgLN2|OrgLN3|OrgFbm2|OrgFbm3|OrgNoise2|OrgNoise3|OrgRL2|OrgRL3|OrgRP2|OrgRP3)\(");
     static readonly Regex PatternCall = new(@"\b(floor|frac|step|sin|cos)\(");
     static readonly Regex Scaled = new(@"\*\s*(\d+(?:\.\d+)?)(?![\w.])");
@@ -579,6 +651,24 @@ public static class Linter
 
     public static List<string> MetreProblems(string file, string text, Dictionary<string, string> allow) =>
         MetreProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    static readonly Regex SiteFitName = new(@".(ReliefM|BuryM|FloatM)$");
+
+    public static List<string> SiteFitProblems(string file, string text, Dictionary<string, string> allow) =>
+        SiteFitProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    static IEnumerable<string> SiteFitProblems(string file, SyntaxNode root, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        foreach (var field in root.DescendantNodes().OfType<FieldDeclarationSyntax>().Where(f => f.Modifiers.Any(SyntaxKind.ConstKeyword)))
+            foreach (var v in field.Declaration.Variables)
+            {
+                string name = v.Identifier.Text;
+                if (!SiteFitName.IsMatch(name)) continue;
+                if (allow.ContainsKey(name)) { used.Add(name); continue; }
+                int line = v.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                yield return $"{file}:{line}: {name} is a site-fit tolerance; put it in the landmark's placement.siteFit in content/objects.json or list {name} in {AllowFile} with a reason";
+            }
+    }
 
     static IEnumerable<string> MetreProblems(string file, SyntaxNode root, Dictionary<string, string> allow, HashSet<string> used)
     {

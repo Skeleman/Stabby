@@ -63,4 +63,15 @@ public class MineTests : IClassFixture<DefaultWorldFixture>
         var o = new ObjectInstance { Def = def, X = 0.5f * (run.Ax + run.Bx), Y = run.Ay + 0.5f, Z = 0.5f * (run.Az + run.Bz), Size = 4f, Qw = 1f };
         Assert.NotNull(field.CaveFault(o));
     }
+
+    [Fact]
+    public void NpcSitesStandClearInMines()
+    {
+        var (w, d, edits, graphs, field) = Make();
+        var sites = NpcSites.Build(w, d, edits, graphs);
+        Assert.Contains(sites, s => Mines.IsMine(graphs[s.Graph]));
+        var e = new List<string>();
+        WorldChecks.CheckNpcSites(w, d, edits, graphs, field, e);
+        Assert.Empty(e);
+    }
 }

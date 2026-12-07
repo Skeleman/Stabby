@@ -173,19 +173,13 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float BonesProbeM = 16f, BonesReliefM = 1f, BonesRiverM = 40f, BonesFloatM = 0.15f, BonesBuryM = 0.1f;
+        public const float BonesRiverM = 40f;
 
         public float BonesFit(float x, float z)
         {
-            float y = GroundAt(detail, cm, x, z), relief = 0;
-            for (int k = 0; k < 8; k++)
-            {
-                FanDir(k, 0.70710678f, out float ux, out float uz);
-                float px = x + ux * BonesProbeM, pz = z + uz * BonesProbeM;
-                if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return float.MinValue;
-                relief = Math.Max(relief, Math.Abs(GroundAt(detail, cm, px, pz) - y));
-            }
-            return relief <= BonesReliefM && RiverGap(x, z) >= BonesRiverM ? -relief : float.MinValue;
+            var fit = siteFits[Bones];
+            float relief = Relief(x, z, GroundAt(detail, cm, x, z), fit.ProbeM);
+            return relief <= fit.ReliefM && RiverGap(x, z) >= BonesRiverM ? -relief : float.MinValue;
         }
 
         public string BonesFault(ObjectInstance o)
@@ -197,8 +191,7 @@ namespace Stabby.World
             {
                 if (p.Y - p.Base > Structures.GroundY) continue;
                 Rotate(o, p.X * o.Size, 0, p.Z * o.Size, out float rx, out _, out float rz);
-                float g = GroundAt(detail, cm, o.X + rx, o.Z + rz) - foot;
-                if (g < p.Y * o.Size - BonesFloatM || g > (p.Y + p.Sy) * o.Size - BonesBuryM) return "has a bone floating or buried";
+                if (PieceOffGround(p, o, foot, o.X + rx, o.Z + rz, def.Placement.SiteFit)) return "has a bone floating or buried";
             }
             float r = SiteRadius(o);
             foreach (var f in edits)

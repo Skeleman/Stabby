@@ -18,10 +18,26 @@ switch (args.FirstOrDefault())
     case "gen": return Gen();
     case "sweep": return Sweep();
     case "bake": return Bake();
+    case "compose": return Compose();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int Compose()
+{
+    int size = int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture), count = int.Parse(Opt("count", "1"), CultureInfo.InvariantCulture);
+    ulong from = ulong.Parse(Opt("from", "1"), CultureInfo.InvariantCulture);
+    var par = new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Opt("jobs", "2"), CultureInfo.InvariantCulture) };
+    var rows = new CompositionRow[count];
+    Parallel.For(0, count, par, i =>
+    {
+        var w = WorldGenerator.Generate(Config(from + (ulong)i, size), biomes, materials, null, null, objects, caves);
+        rows[i] = Composition.Measure(w);
+    });
+    Composition.Print(rows, Console.WriteLine);
+    return 0;
 }
 
 int Gen()
@@ -113,7 +129,7 @@ List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     var files = new List<byte[]>();
-    foreach (var f in "biomes.json materials.json objects.json caves.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
+    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
     return files;
 }
 
@@ -260,6 +276,8 @@ int Sweep()
         Console.WriteLine($"    {g.Key,-10} median {ms[ms.Length / 2].Item2,8:F1} ms, max {ms[^1].Item2,8:F1} ms (seed {ms[^1].Item3})");
     }
     if (tallies.TryGetValue("mines", out int mines)) Console.WriteLine($"  mines: {tallies["mines linked"]}/{mines} linked to the road net, {tallies["mines cut off"]} cut off by water{(unlinked.IsEmpty ? "" : $", unlinked on dry land in seeds {string.Join(",", unlinked.OrderBy(x => x))}")}");
+    if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {tallies["towns shaped by terrain"]}/{townCount} towns shaped by terrain, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns part walled")} partial, {tallies.GetValueOrDefault("towns unwalled")} none");
+    if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
     foreach (var f in failures.OrderBy(x => x).Take(30)) Console.WriteLine("  " + f);
     var list = Opt("violations", "");
     if (list != "") File.WriteAllLines(list, perSeed.OrderBy(p => p.Key).SelectMany(p => p.Value.Select(v => $"seed {p.Key}: {v}")));

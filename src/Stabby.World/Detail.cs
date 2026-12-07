@@ -13,6 +13,7 @@ namespace Stabby.World
         readonly float cm;
         readonly int n;
         readonly DetailArrays arrays;
+        readonly int[] starts;
 
         public TerrainDetail(GeneratedWorld w)
         {
@@ -21,12 +22,13 @@ namespace Stabby.World
             var h = w.Height;
             float[] amp = null, offsets = null, bands;
             List<RiverPiece> pieces = null;
+            var lineStarts = new List<int>();
             int[] index = null, items = null;
             bool strata = w.Materials != null && w.Materials.Strata.Count > 0;
             Parallel.Invoke(
                 () => amp = WetDistance(w),
                 () => offsets = strata ? w.Materials.Offsets(w.Config) : new float[n * n],
-                () => { pieces = NearField.Pieces(w); NearField.Index(pieces, n, cm, out index, out items); });
+                () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, n, cm, out index, out items); });
             var relief = Relief.Build(w, out var reliefScale);
             Parallel.For(0, n, y =>
             {
@@ -64,6 +66,7 @@ namespace Stabby.World
                 bands = new[] { 0.5f };
             }
             arrays = new DetailArrays { Amp = amp, Offsets = offsets, Period = period, Bands = bands, Pieces = pieces.ToArray(), Start = index, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief };
+            starts = lineStarts.ToArray();
             cells = Near(w, arrays);
         }
 
@@ -95,6 +98,7 @@ namespace Stabby.World
         }
 
         public DetailArrays Arrays => arrays;
+        public int[] PieceStarts => starts;
 
         public int Size => n;
         public float CellMeters => cm;

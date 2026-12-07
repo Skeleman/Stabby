@@ -19,6 +19,7 @@ Shader "Stabby/Foliage"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Viewer/Shaders/Common.hlsl"
         #include "Assets/Game/Grass/Wind.hlsl"
         #include "Assets/Viewer/Shaders/Clock.hlsl"
 
@@ -52,13 +53,6 @@ Shader "Stabby/Foliage"
         TEXTURE2D(_ImpA);
         TEXTURE2D(_ImpB);
         SAMPLER(sampler_ImpA);
-
-        float Bayer(float2 p)
-        {
-            uint2 q = (uint2)p & 3u;
-            static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-            return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
-        }
 
         float LeafCut(float ao, float j)
         {
@@ -198,7 +192,7 @@ Shader "Stabby/Foliage"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            float4 _StabbySky, _StabbyGround, _StabbySand, _StabbyFieldUV, _StabbyIce;
+            float4 _StabbySand, _StabbyFieldUV, _StabbyIce;
             TEXTURE2D(_StabbyBiome);
             SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
@@ -206,8 +200,6 @@ Shader "Stabby/Foliage"
             float _StabbyStrataPeriod;
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
-
-            float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 
             #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
             #include "Assets/Viewer/Shaders/Contact.hlsl"
@@ -313,7 +305,7 @@ Shader "Stabby/Foliage"
                     float tone = 0.5, fresh = 0;
                     float3 b = 0;
                     [branch] if (_StabbyFoliageBarkOff <= 0) b = spruce ? SpruceBark(m, fp, tone, fresh) : OakBark(m, fp, tone);
-                    float3 lw = float3(0.2126, 0.7152, 0.0722);
+                    float3 lw = Luma;
                     albedo = _BaseColor.rgb * (spruce ? 0.62 + 0.5 * tone : 0.5 + 0.6 * tone);
                     albedo = spruce ? lerp(albedo, albedo * float3(1.35, 0.95, 0.75), fresh) : lerp(albedo, dot(albedo, lw) * float3(1.04, 1, 0.94), 0.4 * saturate(tone));
                     float moss = 0;
@@ -345,7 +337,7 @@ Shader "Stabby/Foliage"
                 ao *= groundAo;
                 float ndl = dot(n, l.direction);
                 float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), imp ? trans : leaf ? 1 : 0);
-                float3 ambient = (_StabbySky.a > 0 || _StabbyGround.a > 0 ? lerp(_StabbyGround.rgb, _StabbySky.rgb, n.y * 0.5 + 0.5) : lerp(float3(0.25, 0.24, 0.22), float3(0.45, 0.5, 0.58), n.y * 0.5 + 0.5)) * sky;
+                float3 ambient = HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5) * sky;
                 float vl = saturate(dot(-v, l.direction));
                 float back = vl * vl * vl * 0.8 + saturate(-ndl) * 0.35;
                 float self = imp ? lerp(0.45, 1, ao * ao) : 1;

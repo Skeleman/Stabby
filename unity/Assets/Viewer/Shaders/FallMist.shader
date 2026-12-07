@@ -6,45 +6,19 @@ Shader "Stabby/FallMist"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Viewer/Shaders/Common.hlsl"
+        #include "Assets/Viewer/Shaders/Liquid.hlsl"
         #include "Assets/Game/Grass/Wind.hlsl"
         #include "Assets/Viewer/Shaders/Clock.hlsl"
 
-        float4 _StabbySky;
         float _StabbyMistOff;
         float4 _StabbyMistPx;
         float4 _StabbyColumnPx;
         float4 _StabbyShadowPx;
         float4 _StabbyShadowEye;
         float _StabbyClock;
-        float4 _StabbyLiquid[160];
 
-        static const float2x2 Turn = float2x2(0.8, -0.6, 0.6, 0.8);
         static const float SprayPeriod = 2.6, MistPeriod = 8, MistRise = 0.7, MistReach = 2.2, WindDrift = 1.6, SteamPeriod = 6.5, SteamOpacity = 0.14, VentOpacity = 0.4, VentBody = 0.55, JetPeriod = 1.7, ColumnSteamPeriod = 5.5, JetRamp = 1.5, SteamLinger = 9, JetOpacity = 0.75, JetStretch = 3.2, ColumnSteamOpacity = 0.3, JetCover = 0.1, SteamCover = 0.12;
-
-        float2 Grad(int2 p)
-        {
-            uint2 q = asuint(p) * uint2(1597334673u, 3812015801u);
-            uint h = (q.x ^ q.y) * 1597334673u;
-            h ^= h >> 16;
-            h *= 2246822519u;
-            h ^= h >> 13;
-            return float2(h & 0xffffu, h >> 16) / 32767.5 - 1;
-        }
-
-        float3 Noise(float2 p)
-        {
-            float2 fl = floor(p), f = p - fl;
-            int2 i = (int2)fl;
-            float2 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
-            float2 ga = Grad(i), gb = Grad(i + int2(1, 0)), gc = Grad(i + int2(0, 1)), gd = Grad(i + 1);
-            float va = dot(ga, f), vb = dot(gb, f - float2(1, 0)), vc = dot(gc, f - float2(0, 1)), vd = dot(gd, f - 1);
-            float k = va - vb - vc + vd;
-            float v = va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * k;
-            float2 d = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * k + float2(vb - va, vc - va));
-            return float3(v, d);
-        }
-
-        float ScreenPx(float size, float dist, float focal) { return size / max(dist, 0.01) * focal; }
 
         struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float2 size : TEXCOORD0; float4 corner : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
@@ -159,10 +133,13 @@ Shader "Stabby/FallMist"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
 
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float4 color : COLOR; float fog : TEXCOORD1; float4 screen : TEXCOORD2; float4 puff : TEXCOORD3; float4 corner : TEXCOORD4; };
 
@@ -200,14 +177,11 @@ Shader "Stabby/FallMist"
                 float soft = saturate((scene - surface) / min(rad * 0.35, 2.5));
                 float near = saturate((surface - _ProjectionParams.y - 0.5) / min(rad, 6));
                 float px = WindowPx(i.puff, dist, Focal());
-                Light l = GetMainLight();
-                float sun = saturate(l.direction.y * 2 + 0.1);
-                float fwd = pow(saturate(dot(-v, l.direction)), 4);
-                float3 c = _StabbySky.rgb * 0.9 + 0.12 + l.color * sun * (0.6 + 0.9 * fwd);
+                float3 c = AirLiquidLight(i.positionWS, v, i.positionCS);
                 c *= (0.88 + 0.12 * saturate(n * 0.5 + 0.5)) * (1 - 0.18 * dens);
                 c *= kind > 3.5 && flowQ < 0.5 ? 1.08 : 1;
-                c *= kind < 2.5 ? _StabbyLiquid[clamp((int)round(i.corner.z), 0, 15) * 10 + 9].rgb : 1;
-                return half4(MixFog(c, i.fog), dens * soft * near * px * op);
+                c *= kind < 2.5 ? Liquid(i.corner.z, 9).rgb : 1;
+                return half4(AirLiquidFog(c, i.positionWS, i.fog), dens * soft * near * px * op);
             }
             ENDHLSL
         }
@@ -231,13 +205,6 @@ Shader "Stabby/FallMist"
             float3 _LightDirection;
 
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float4 color : COLOR; float4 puff : TEXCOORD1; float3 corner : TEXCOORD2; };
-
-            float Bayer(float2 p)
-            {
-                uint2 q = (uint2)p & 3u;
-                static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-                return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
-            }
 
             Varyings vert(Attributes i)
             {

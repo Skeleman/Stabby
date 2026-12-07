@@ -113,7 +113,7 @@
       { "biome": "tundra",           "tone": "#9aa58c", "mottle": 0.35, "coat": "tundra-coat" },
       { "biome": "boreal",           "tone": "#6b5a3a", "mottle": 0.45, "coat": "boreal-coat" },
       { "biome": "steppe",           "tone": "#8f9468", "mottle": 0.4, "coat": "steppe-coat" },
-      { "biome": "temperate-forest", "tone": "#6e6a3c", "mottle": 0.3, "coat": "temperate-forest-coat" },
+      { "biome": "temperate-forest", "tone": "#5a7c3a", "mottle": 0.3, "coat": "temperate-forest-coat" },
       { "biome": "temperate-rain",   "tone": "#4f7a33", "mottle": 0.4, "coat": "temperate-rain-coat" },
       { "biome": "shrubland",        "tone": "#868a6a", "mottle": 0.4, "coat": "shrubland-coat" },
       { "biome": "desert",           "tone": "#e3cfa6", "mottle": 0.3, "coat": "desert-coat" },
@@ -128,7 +128,7 @@
       { "biome": "boreal/bog",              "tone": "#48573a", "mottle": 0.6, "coat": "boreal-coat" },
       { "biome": "temperate-forest/oak",    "tone": "#6f5a37", "mottle": 0.4, "coat": "temperate-forest-coat" },
       { "biome": "temperate-forest/beech",  "tone": "#8a7f5c", "mottle": 0.25, "coat": "temperate-forest-coat" },
-      { "biome": "temperate-forest/meadow", "tone": "#7a8446", "mottle": 0.35, "coat": "temperate-forest-coat" },
+      { "biome": "temperate-forest/meadow", "tone": "#5f8a3a", "mottle": 0.35, "coat": "temperate-forest-coat" },
       { "biome": "desert/reg",              "tone": "#c4ae88", "mottle": 0.4, "coat": "desert-coat" },
       { "biome": "desert/hamada",           "tone": "#ad8f68", "mottle": 0.4, "coat": "desert-coat" },
       { "biome": "savanna/open",            "tone": "#ad864e", "mottle": 0.3, "coat": "savanna-coat" },
@@ -163,6 +163,10 @@
         "bumpAmp": 0.3,
         "featureAmp": 0.35, "featureWavelengthM": 1.2, "parallax": 0, "roughness": 0.6
       }
+    },
+    "stucco": {
+      "plaster": { "stainAmp": 0.14, "grainAmp": 0.7, "trowelAmp": 0.45, "strawAmp": 0 },
+      "adobe": { "stainAmp": 0.16, "grainAmp": 1.0, "trowelAmp": 0.5, "strawAmp": 0.4 }
     }
   },
   "materials": [
@@ -186,6 +190,15 @@
     { "id": "bristle-hide", "name": "Bristle hide", "color": "#4e4339" },
     { "id": "grizzled-fur", "name": "Grizzled fur", "color": "#7a7064" },
     { "id": "dusky-fur",    "name": "Dusky fur",    "color": "#635749" },
+    { "id": "sooty-fur",    "name": "Sooty fur",    "color": "#3f3a34" },
+    { "id": "rufous-fur",   "name": "Rufous fur",   "color": "#a8562c" },
+    { "id": "ibex-fur",     "name": "Ibex fur",     "color": "#86765f" },
+    { "id": "sand-fawn",    "name": "Sand fawn",    "color": "#b98b5c" },
+    { "id": "fen-hide",     "name": "Fen hide",     "color": "#5c5a41" },
+    { "id": "fen-belly",    "name": "Fen belly",    "color": "#a39a78" },
+    { "id": "pheasant-copper", "name": "Pheasant copper", "color": "#9a5a2c" },
+    { "id": "pheasant-buff",   "name": "Pheasant buff",   "color": "#c9a46a" },
+    { "id": "pheasant-bronze", "name": "Pheasant bronze", "color": "#3d2c1e" },
     { "id": "fieldstone-grey",  "name": "Fieldstone grey",  "color": "#8a857c" },
     { "id": "scree-grey",       "name": "Scree grey",       "color": "#7d7a74" },
     { "id": "talus-grey",       "name": "Talus grey",       "color": "#7f7b74" },
@@ -248,7 +261,7 @@
     { "id": "hewn-timber",      "name": "Hewn timber",      "color": "#543d29" },
     { "id": "wet-timber",       "name": "Wet timber",       "color": "#332b24" },
     { "id": "sawn-plank",       "name": "Sawn plank",       "color": "#735e45" },
-    { "id": "lime-plaster",     "name": "Lime plaster",     "color": "#c7bda3" },
+    { "id": "lime-plaster",     "name": "Lime plaster",     "color": "#c7bda3", "grime": 0.8 },
     { "id": "plaster-stain",    "name": "Plaster stain",    "color": "#948566" },
     { "id": "plaster-band",     "name": "Plaster band",     "color": "#a89980" },
     { "id": "straw-thatch",     "name": "Straw thatch",     "color": "#6b5e4c" },
@@ -302,7 +315,12 @@
     { "id": "agate-rust",       "name": "Agate rust",       "color": "#8c3d25", "keepHue": true },
     { "id": "agate-ochre",      "name": "Agate ochre",      "color": "#b98436", "keepHue": true },
     { "id": "agate-violet",     "name": "Agate grey-violet", "color": "#6f6170", "keepHue": true },
-    { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true }
+    { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true },
+    { "id": "sun-mud",          "name": "Sun-dried mud",    "color": "#ad8862", "grime": 1 },
+    { "id": "mud-stain",        "name": "Mud stain",        "color": "#7a5f45" },
+    { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" },
+    { "id": "crown-glass",      "name": "Crown glass",      "color": "#5d6b63", "grime": 0.5 },
+    { "id": "glass-came",       "name": "Lead came",        "color": "#3a3a3c" }
   ],
   "kit": {
     "timber": ["dark-bark", "heartwood", "sapwood", "bark-rim", "hewn-timber", "wet-timber"],
@@ -317,7 +335,9 @@
     "ember": ["ember-glow", "ember-core"],
     "soil": ["loam", "wet-loam", "loam-grit"],
     "petrified": ["petrified-bark", "agate-rust", "agate-ochre", "agate-violet", "agate-cream"],
-    "char": ["burnt-wood", "scorch-ash", "char-crack"]
+    "char": ["burnt-wood", "scorch-ash", "char-crack"],
+    "adobe": ["sun-mud", "mud-stain", "mud-straw"],
+    "glass": ["crown-glass", "glass-came"]
   },
   "strata": [
     { "id": "grey-limestone", "name": "Grey limestone",  "color": "#8f8b82", "thicknessM": 14, "hardness": 0.85 },

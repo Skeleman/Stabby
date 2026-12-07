@@ -29,25 +29,25 @@ namespace Stabby.Game
             }
             else
             {
-                float r0 = s.RadiusStart, r1 = s.RadiusEnd, len = s.Length, span = len + r0 + r1;
+                float r0 = s.RadiusStart, r1 = s.RadiusEnd, len = s.Length, c0 = r0 * s.Cap, c1 = r1 * s.Cap, span = len + c0 + c1;
                 float slope = (r0 - r1) / len;
                 for (int k = 0; k < capRings; k++)
                 {
                     float phi = 0.5f * math.PI * (1 - (float)k / capRings);
-                    float z = -r0 * math.sin(phi);
-                    rings.Add(new RingAt { Z = z, R = r0 * math.cos(phi), Nz = -math.sin(phi), Nr = math.cos(phi), Along = (z + r0) / span, Rear = math.sin(phi) });
+                    float z = -c0 * math.sin(phi);
+                    rings.Add(new RingAt { Z = z, R = r0 * math.cos(phi), Nz = -math.sin(phi), Nr = math.cos(phi), Along = (z + c0) / span, Rear = math.sin(phi) });
                 }
                 float nz = slope / math.sqrt(1 + slope * slope), nr = 1 / math.sqrt(1 + slope * slope);
                 for (int k = 0; k <= tubeRings; k++)
                 {
                     float t = (float)k / tubeRings;
-                    rings.Add(new RingAt { Z = len * t, R = math.lerp(r0, r1, t), Nz = nz, Nr = nr, Along = (len * t + r0) / span, T = t });
+                    rings.Add(new RingAt { Z = len * t, R = math.lerp(r0, r1, t), Nz = nz, Nr = nr, Along = (len * t + c0) / span, T = t });
                 }
                 for (int k = 1; k <= capRings; k++)
                 {
                     float phi = 0.5f * math.PI * k / capRings;
-                    float z = len + r1 * math.sin(phi);
-                    rings.Add(new RingAt { Z = z, R = r1 * math.cos(phi), Nz = math.sin(phi), Nr = math.cos(phi), Along = (z + r0) / span, T = 1 });
+                    float z = len + c1 * math.sin(phi);
+                    rings.Add(new RingAt { Z = z, R = r1 * math.cos(phi), Nz = math.sin(phi), Nr = math.cos(phi), Along = (z + c0) / span, T = 1 });
                 }
             }
             int n = rings.Count, w = sides + 1;

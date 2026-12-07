@@ -6,6 +6,8 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
+    public const ulong MazeSeed = 2;
+
     readonly ITestOutputHelper output;
 
     public CarvedMeshTests(ITestOutputHelper output) => this.output = output;
@@ -13,7 +15,7 @@ public class CarvedMeshTests
     [Fact]
     public void SkipPathMatchesFullPathInLabyrinthChunks()
     {
-        var p = TestWorlds.Default;
+        var p = TestWorlds.Place(MazeSeed);
         var detail = p.Detail;
         var placed = p.Edits;
         var maze = Array.Find(p.Graphs, g => g.Class == "labyrinth")!;
@@ -78,16 +80,16 @@ public class CarvedMeshTests
     [Fact]
     public void RowSlabsMatchOneSequentialPassInLabyrinthChunks()
     {
-        var world = TestWorlds.Default;
+        var world = TestWorlds.Place(MazeSeed);
         var detail = world.Detail;
         var placed = world.Edits;
         var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
         float sm = 0.5f * NearField.NodeStep(0), size = NearField.NodeSize(0);
         var cols = new DetailColumns { Detail = detail, StepM = sm };
         var node = maze.Nodes.First(n => !n.Entrance);
-        float x0 = (float)Math.Floor(node.X / size) * size, z0 = (float)Math.Floor(node.Z / size) * size;
-        var list = new EditArray { Items = placed.Where(e => e.MeshedIn(sm, x0, z0, x0 + size, z0 + size)).Select(e => e.AtStep(sm)).ToArray() };
-        var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = 2 * NearField.NodeQuads, StepM = sm };
+        float half = 0.5f * size, x0 = (float)Math.Floor(node.X / half) * half, z0 = (float)Math.Floor(node.Z / half) * half;
+        var list = new EditArray { Items = placed.Where(e => e.MeshedIn(sm, x0, z0, x0 + half, z0 + half)).Select(e => e.AtStep(sm)).ToArray() };
+        var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
         var one = new NetsBuffers();
         SurfaceNets.Edited(cols, list, c, ref one);
         var lay = new RowSink();

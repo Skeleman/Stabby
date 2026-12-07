@@ -33,6 +33,14 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(g.Write(), back.Write());
         Assert.Equal(p.Edits.Length, back.Edits.Length);
         Assert.Equal(p.Roads, back.Roads);
+        Assert.Equal(g.Field.Plans.Length, back.Field.Plans.Length);
+        Assert.Contains(g.Field.Plans, t => t.Plots.Length > 0);
+        for (int t = 0; t < g.Field.Plans.Length; t++)
+        {
+            Assert.Equal(g.Field.Plans[t].Plots, back.Field.Plans[t].Plots);
+            Assert.Equal(g.Field.Plans[t].MemberDistricts, back.Field.Plans[t].MemberDistricts);
+            Assert.Equal(g.Field.Plans[t].PlotDistricts, back.Field.Plans[t].PlotDistricts);
+        }
         var stored = new TerrainDetail(loaded, back.Detail);
         for (int i = 0; i < p.W.Height.Length; i += 97)
         {
@@ -57,6 +65,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(fresh.Roads(), adopted.Roads());
         Assert.Equal(fresh.BogPools(), adopted.BogPools());
         Assert.Equal(fresh.TownPlans().Length, adopted.TownPlans().Length);
+        Assert.Equal(fresh.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)), adopted.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)));
     }
 
     [Fact]
