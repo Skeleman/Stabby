@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 17, Sections = 6, Stored = 3;
+        public const int Format = 18, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -30,6 +30,7 @@ namespace Stabby.World
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
+        public NpcSite[] NpcSites;
         public FieldCaches Field;
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1) => Run(w, key, caches, out detail, out _, every);
@@ -42,6 +43,7 @@ namespace Stabby.World
             {
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
+                NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
             };
             if (caches && w.Objects != null && w.Biome != null) bake.Field = new ObjectField(w, detail, edits, w.Objects, discoveries).Caches(every);
             return bake;
@@ -151,7 +153,7 @@ namespace Stabby.World
                 || placedAt != null && (bake.Field == null || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
                 throw new FormatException("ground bake placed objects do not fit their chunk table");
             if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; }
-            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Bands == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null)
+            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Bands == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null)
                 throw new FormatException("ground bake is missing a section");
             return bake;
         }
@@ -177,6 +179,8 @@ namespace Stabby.World
                 o.Float(b.Flow); o.Float(b.BasinX); o.Float(b.BasinZ); o.Float(b.BasinReach); o.Float(b.PoolR);
                 o.Raw(b.Points); o.Raw(b.Tops); o.Raw(b.Nodes);
             }
+            o.Int(NpcSites.Length);
+            foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
             var f = Field;
             o.Bool(f != null);
             if (f == null) return;
@@ -215,6 +219,9 @@ namespace Stabby.World
                     Flow = i.Float(), BasinX = i.Float(), BasinZ = i.Float(), BasinReach = i.Float(), PoolR = i.Float(),
                     Points = i.Raw<float>(), Tops = i.Raw<float>(), Nodes = i.Raw<int>(),
                 };
+            NpcSites = new NpcSite[i.Count(28)];
+            for (int k = 0; k < NpcSites.Length; k++)
+                NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };
             if (!i.Bool()) return;
             var f = Field = new FieldCaches { BogPools = i.Raw<float>(), QuicksandPools = i.Raw<float>(), Roads = i.Raw<RoadSegment>(), Sites = i.Raw<ObjectInstance>(), SiteChunks = i.Raw<int>() };
             f.Plans = new TownPlan[i.Count(64)];

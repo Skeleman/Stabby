@@ -62,6 +62,7 @@ src/Stabby.World/RoadBridges.cs objects,sites,roads
 src/Stabby.World/Bridge.cs objects
 src/Stabby.World/Mines.cs caves,objects
 src/Stabby.World/MineKit.cs objects,caves
+src/Stabby.World/NpcSites.cs caves
 src/Stabby.World/DungeonLinks.cs caves,objects,sites,roads
 content/objects.json objects,sites,surface,roads
 src/Stabby.World/Bogs.cs sites,surface,roads
