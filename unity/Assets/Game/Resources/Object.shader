@@ -381,8 +381,8 @@ Shader "Stabby/Object"
 
             float3 WeatherTilt(float3 n, float3 wp, float ground, float grow)
             {
-                float foot = smoothstep(1.8, 0.2, wp.y - ground), shade = smoothstep(0.1, -0.3, dot(n, GetMainLight().direction));
-                return normalize(n + float3(0, grow * (1.4 * foot + 0.7 * shade), 0));
+                float foot = smoothstep(2.6, 0.3, wp.y - ground), shade = smoothstep(0.15, -0.25, dot(n, GetMainLight().direction));
+                return normalize(n + float3(0, grow * (1.6 * foot + 1.1 * shade), 0));
             }
 
             float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp, float salt, float dust)
@@ -839,6 +839,8 @@ Shader "Stabby/Object"
                         m.albedo = albedo;
                         m.grad = 0;
                         TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), float4(0.85 * grow, 0, 0.9 * wDust, 0), fp, 1, 1);
+                        float3 g = m.grad - n * dot(m.grad, n);
+                        n = normalize(n - g);
                         albedo = m.albedo;
                     }
                 }

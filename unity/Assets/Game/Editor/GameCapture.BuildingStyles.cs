@@ -61,17 +61,30 @@ namespace Stabby.Game.Editor
                 at.y = Mathf.Max(ground.HeightAt(at.x, at.z), mid.y) + StylesMidUp;
                 poses.Add(PoseLine("building-styles-" + name, at, Quaternion.LookRotation(mid + Vector3.up * 2f - at)));
                 GameStatus.Lines["~buildingstyles " + name] = $"{name}: town {town.X:F0},{town.Z:F0}, {town.Members.Count} sites, {town.Members.Count(m => m.Def == tb)} role buildings, weather {field.WeatherAt(town.X, town.Z)}";
-                if (style != Structures.StyleAdobe) continue;
+                if (style == Structures.StyleAdobe || style == Structures.StyleTemperate) HouseClose(town, name, style == Structures.StyleAdobe);
+            }
+            var dry = plans.Result.Where(p => field.WeatherAt(p.X, p.Z) >> 4 == 2).OrderByDescending(p => field.WeatherAt(p.X, p.Z) & 15).ThenByDescending(p => p.Members.Count).FirstOrDefault();
+            if (dry != null)
+            {
+                HouseClose(dry, "dust", false);
+                GameStatus.Lines["~buildingstyles dust"] = $"dust: town {dry.X:F0},{dry.Z:F0} style {StyleOf(dry)}, weather {field.WeatherAt(dry.X, dry.Z)}";
+            }
+            void HouseClose(TownPlan town, string name, bool withInside)
+            {
+                int style = StyleOf(town);
                 var homes = town.Members.Where(m => m.Def == house && Structures.StyleOfHouse(m.Variant) == style).OrderBy(m => (m.X - town.X) * (m.X - town.X) + (m.Z - town.Z) * (m.Z - town.Z)).ToArray();
-                if (homes.Length == 0) continue;
+                if (homes.Length == 0) return;
                 var near = homes[0];
                 var hc = new Vector3(near.X, ground.HeightAt(near.X, near.Z), near.Z);
                 var hf = new Vector3(2f * (near.Qx * near.Qz + near.Qw * near.Qy), 0, 1f - 2f * (near.Qx * near.Qx + near.Qy * near.Qy)).normalized;
                 var he = hc + (hf + new Vector3(-hf.z, 0, hf.x) * 0.6f).normalized * 11f;
                 he.y = Mathf.Max(ground.HeightAt(he.x, he.z), hc.y) + 2.2f;
                 poses.Add(PoseLine("building-styles-" + name + "-house", he, Quaternion.LookRotation(hc + Vector3.up * 2.4f - he)));
-                var hi = hc - hf + Vector3.up * 1.7f;
-                poses.Add(PoseLine("building-styles-" + name + "-inside", hi, Quaternion.LookRotation(hc + hf * 5f + Vector3.up * 1.3f - hi)));
+                if (withInside)
+                {
+                    var hi = hc - hf + Vector3.up * 1.7f;
+                    poses.Add(PoseLine("building-styles-" + name + "-inside", hi, Quaternion.LookRotation(hc + hf * 5f + Vector3.up * 1.3f - hi)));
+                }
                 GameStatus.Lines["~buildingstyles " + name + " house"] = $"{name} house: {near.X:F0},{near.Z:F0} variant {near.Variant}";
             }
             var city = plans.Result.OrderByDescending(p => p.Tier).ThenByDescending(p => p.Members.Count).ThenBy(Dist).First();
