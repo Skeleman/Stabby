@@ -14,19 +14,20 @@ public class HouseholdTests
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var plans = field.TownPlans();
-        var hs = field.Households();
-        Assert.NotEmpty(hs);
         float span = field.ChunkMeters;
         int across = field.ChunksAcross;
         var chunks = new HashSet<int>();
         foreach (var p in plans)
             foreach (var m in p.Members.Concat(p.Works))
                 chunks.Add(Math.Min(across - 1, (int)(m.Z / span)) * across + Math.Min(across - 1, (int)(m.X / span)));
+        var loaded = TestWorlds.Chunks(field, chunks);
+        var hs = field.Households();
+        Assert.NotEmpty(hs);
         var placed = new Dictionary<ulong, (float X, float Z)>();
         var homes = new HashSet<ulong>();
         var jobOf = new Dictionary<ulong, int>();
-        foreach (int c in chunks)
-            foreach (var o in field.Chunk(c % across, c / across))
+        foreach (var objects in loaded.Values)
+            foreach (var o in objects)
             {
                 placed[o.Id] = (o.X, o.Z);
                 if (field.IsHouse(o.Def)) homes.Add(o.Id);

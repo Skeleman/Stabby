@@ -228,11 +228,31 @@ namespace Stabby.World
                     }
             var pos = mesh.Positions;
             var nor = mesh.Normals;
+            var ps = pieces.ToArray();
             var near = new List<int>();
+            var cand = new List<int>();
             for (int k = 0; k < n; k++)
             {
-                float span = pieces[k].A > 0 ? pieces[k].A : Math.Min(pieces[k].Sx, Math.Min(pieces[k].Sy, pieces[k].Sz)), reach = 0.9f * span;
-                for (int v = starts[k]; v < starts[k + 1]; v++)
+                ref readonly var pk = ref ps[k];
+                float span = pk.A > 0 ? pk.A : Math.Min(pk.Sx, Math.Min(pk.Sy, pk.Sz)), reach = 0.9f * span;
+                int v0 = starts[k], v1 = starts[k + 1];
+                if (v0 == v1) continue;
+                float bx0 = float.MaxValue, by0 = float.MaxValue, bz0 = float.MaxValue, bx1 = float.MinValue, by1 = float.MinValue, bz1 = float.MinValue;
+                for (int v = v0; v < v1; v++)
+                {
+                    bx0 = Math.Min(bx0, pos[3 * v]); bx1 = Math.Max(bx1, pos[3 * v]);
+                    by0 = Math.Min(by0, pos[3 * v + 1]); by1 = Math.Max(by1, pos[3 * v + 1]);
+                    bz0 = Math.Min(bz0, pos[3 * v + 2]); bz1 = Math.Max(bz1, pos[3 * v + 2]);
+                }
+                cand.Clear();
+                for (int gx = (int)Math.Floor((bx0 - reach) / cell); gx <= (int)Math.Floor((bx1 + reach) / cell); gx++)
+                    for (int gz = (int)Math.Floor((bz0 - reach) / cell); gz <= (int)Math.Floor((bz1 + reach) / cell); gz++)
+                        if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var list))
+                            foreach (int j in list)
+                                if (j != k && bx1 + reach > lo[3 * j] && bx0 - reach < hi[3 * j] && by1 + reach > lo[3 * j + 1] && by0 - reach < hi[3 * j + 1] && bz1 + reach > lo[3 * j + 2] && bz0 - reach < hi[3 * j + 2] && !cand.Contains(j))
+                                    cand.Add(j);
+                bool tube = pk.R == RoundTube;
+                for (int v = v0; v < v1; v++)
                 {
                     float px = pos[3 * v], py = pos[3 * v + 1], pz = pos[3 * v + 2];
                     float nx = nor[3 * v], ny = nor[3 * v + 1], nz = nor[3 * v + 2];
@@ -243,12 +263,9 @@ namespace Stabby.World
                     tx /= tl; ty /= tl; tz /= tl;
                     float sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
                     near.Clear();
-                    for (int gx = (int)Math.Floor((px - reach) / cell); gx <= (int)Math.Floor((px + reach) / cell); gx++)
-                        for (int gz = (int)Math.Floor((pz - reach) / cell); gz <= (int)Math.Floor((pz + reach) / cell); gz++)
-                            if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var list))
-                                foreach (int j in list)
-                                    if (j != k && !near.Contains(j) && px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2] && !Inside(pieces[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz))
-                                        near.Add(j);
+                    foreach (int j in cand)
+                        if (px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2] && !Inside(in ps[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz))
+                            near.Add(j);
                     float hit = 0, total = 0;
                     for (int d = 0; d < OccDirs.Length; d += 3)
                     {
@@ -259,13 +276,13 @@ namespace Stabby.World
                             float r = OccRadii[ri] * span, w = 1 - 0.4f * ri;
                             float qx = px + dx * r, qy = py + dy * r, qz = pz + dz * r;
                             total += w;
-                            if (pieces[k].R == RoundTube && InHollow(pieces[k], qx, qy, qz)) { hit += w; continue; }
+                            if (tube && InHollow(in pk, qx, qy, qz)) { hit += w; continue; }
                             foreach (int j in near)
-                                if (Inside(pieces[j], qx, qy, qz)) { hit += w; break; }
+                                if (Inside(in ps[j], qx, qy, qz)) { hit += w; break; }
                         }
                     }
                     float open = (1 - hit / total) * (1 - 0.35f * Math.Max(0, -ny));
-                    mesh.Tones[4 * v] = 2 * pieces[k].M + 0.5f + 0.5f * Math.Max(0, Math.Min(1, open));
+                    mesh.Tones[4 * v] = 2 * pk.M + 0.5f + 0.5f * Math.Max(0, Math.Min(1, open));
                 }
             }
         }

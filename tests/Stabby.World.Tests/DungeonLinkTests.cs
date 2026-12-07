@@ -39,7 +39,7 @@ public class DungeonLinkTests : IClassFixture<DefaultWorldFixture>
     {
         var p = TestWorlds.Default;
         Assert.Contains(p.Edits, e => e.Link);
-        Assert.Null(WorldChecks.FreshLinkFault(p.Field, p.Edits, WorldChunks.Size * p.W.Config.CellMeters));
+        Assert.Null(WorldChecks.FreshLinkFault(p.Field, p.Edits, WorldChunks.Size * p.W.Config.CellMeters, 1));
     }
 
     [Fact]
