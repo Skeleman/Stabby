@@ -237,6 +237,10 @@
               "laneM": { "type": "number", "minimum": 0 },
               "widthM": { "type": "number", "exclusiveMinimum": 0 },
               "sideLanes": { "type": "integer", "minimum": 0 },
+              "sideWidthM": { "type": "number", "exclusiveMinimum": 0 },
+              "alleyWidthM": { "type": "number", "minimum": 0 },
+              "alleyM": { "type": "number", "exclusiveMinimum": 0 },
+              "alleyEveryM": { "type": "number", "exclusiveMinimum": 0 },
               "layouts": { "type": "array", "items": { "enum": ["straight", "bend", "tee", "fork", "cross"] } },
               "light": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "lightM": { "type": "number", "minimum": 4 }

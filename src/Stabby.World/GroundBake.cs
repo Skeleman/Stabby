@@ -186,7 +186,7 @@ namespace Stabby.World
             {
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
                 o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Int(p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
-                o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Int(p.HarbourFrom); o.Int(p.HarbourArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
+                o.Raw(p.Lanes); o.Raw(p.Widths); o.Float(p.AlleyWidthM); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Int(p.HarbourFrom); o.Int(p.HarbourArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
                 Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.PlotDistricts); o.Int(p.People); o.Int(p.Rank); o.Raw(p.Mix);
             }
             o.Int(f.Towns.Length);
@@ -226,6 +226,8 @@ namespace Stabby.World
                     X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(), Resource = i.Int(), MineX = i.Float(), MineZ = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
+                p.Widths = i.Raw<float>() ?? Array.Empty<float>();
+                p.AlleyWidthM = i.Float();
                 p.Nodes = i.Raw<float>() ?? Array.Empty<float>();
                 p.Edge = i.Raw<float>();
                 p.Stops = i.Int();

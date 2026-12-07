@@ -250,7 +250,7 @@ namespace Stabby.World
                 foreach (var p in plans)
                 {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
-                        LaneRuns(p.Lanes[k], p.Lanes[k + 1], p.Lanes[k + 2], p.Lanes[k + 3], Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), list);
+                        LaneRuns(p.Lanes[k], p.Lanes[k + 1], p.Lanes[k + 2], p.Lanes[k + 3], Math.Min(RoadHalfM, 0.5f * p.Width(k / 4)), list);
                     if (p.SquareM > 0) Pave(p.X, p.Z, p.SquareM, list);
                     for (int k = 0; k + 2 < p.Nodes.Length; k += 3) Pave(p.Nodes[k], p.Nodes[k + 1], p.Nodes[k + 2], list);
                 }

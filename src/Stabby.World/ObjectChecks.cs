@@ -543,8 +543,8 @@ namespace Stabby.World
                     var m = p.Members[a];
                     if (!p.AtNode(m.X, m.Z))
                     {
-                        float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
-                        if (gap < 0.5f * p.LaneWidthM + t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
+                        float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz), edge = p.EdgeGap(m.X, m.Z);
+                        if (edge < t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {edge:F1} m from a lane's edge"); return; }
                         if (defs[m.Def].Parts.Count > 0 && (defs[m.Def].Parts[0].Shape == ObjectPart.House || defs[m.Def].Parts[0].Shape == ObjectPart.TownBuilding))
                         {
                             float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
@@ -761,6 +761,19 @@ namespace Stabby.World
         {
             var l = p.Lanes;
             if (l.Length == 0 || l.Length % 4 != 0) return "has no lanes";
+            if (p.Widths.Length != l.Length / 4) return $"has {p.Widths.Length} lane widths for {l.Length / 4} lanes";
+            for (int k = 0; k < l.Length; k += 4)
+            {
+                if (p.Width(k / 4) > p.LaneWidthM) return $"has a lane at {l[k]:F0},{l[k + 1]:F0} wider than its main lane";
+                if (!p.Alley(k / 4)) continue;
+                bool fed = false;
+                for (int j = 0; j < l.Length && !fed; j += 4)
+                    if (j != k && !p.Alley(j / 4))
+                        for (int e = 0; e < 4 && !fed; e += 2)
+                            for (int f = 0; f < 4 && !fed; f += 2)
+                                fed = l[k + e] == l[j + f] && l[k + e + 1] == l[j + f + 1];
+                if (!fed) return $"has an alley at {l[k]:F0},{l[k + 1]:F0} that meets no lane";
+            }
             bool Joined(float x, float z, int upto)
             {
                 if (x == p.X && z == p.Z) return true;

@@ -73,7 +73,7 @@ namespace Stabby.World
             spots.Sort((a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.k.CompareTo(b.k));
             foreach (var (_, _, x, z, y) in spots)
             {
-                if (plan.LaneGap(x, z, out _, out _) < 0.5f * plan.LaneWidthM + pad || plan.GateGap(x, z) < 0.5f * plan.LaneWidthM + pad) continue;
+                if (plan.EdgeGap(x, z) < pad || plan.GateGap(x, z) < 0.5f * plan.LaneWidthM + pad) continue;
                 if (!WorkClear(plan, x, z, pad)) continue;
                 work = WorkInstance(d, plan, x, y, z, plan.X - x, plan.Z - z);
                 if (SeatOn(ref work)) return true;
@@ -245,7 +245,7 @@ namespace Stabby.World
                 {
                     float r = footprint[d] * fit;
                     if (GroundAt(detail, cm, x, z) < ShoreClearM || ShoreGap(x, z, LighthouseShoreM) > LighthouseShoreM) continue;
-                    if (plan.LaneGap(x, z, out _, out _) < clear + r || plan.GateGap(x, z) < clear + r) continue;
+                    if (plan.EdgeGap(x, z) < t.SetbackM + r || plan.GateGap(x, z) < clear + r) continue;
                     if (WorkUnder(plan, townQuay, x, z, r) || !WorkClear(plan, x, z, r)) continue;
                     Facing(ux, uz, out float qa, out float qb);
                     if (!Accept(d, x, z, fit, qa, qb, out light, town: true)) continue;

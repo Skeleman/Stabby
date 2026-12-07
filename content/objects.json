@@ -25,7 +25,7 @@
   "towns": [
     {
       "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "streets": { "laneM": 24, "widthM": 4, "layouts": ["bend"] },
+      "streets": { "laneM": 24, "widthM": 4, "sideWidthM": 3.5, "layouts": ["bend"] },
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "districts": [
         { "role": "market", "plazaM": 6 },
@@ -37,7 +37,7 @@
     },
     {
       "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "streets": { "laneM": 40, "widthM": 5, "light": "post-lantern", "lightM": 18 },
+      "streets": { "laneM": 40, "widthM": 5, "sideWidthM": 4, "alleyWidthM": 2.5, "alleyM": 16, "alleyEveryM": 30, "light": "post-lantern", "lightM": 18 },
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "districts": [
         { "role": "market", "plazaM": 13, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
@@ -48,7 +48,7 @@
     },
     {
       "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
-      "streets": { "laneM": 55, "widthM": 6, "sideLanes": 2, "light": "post-lantern", "lightM": 14 },
+      "streets": { "laneM": 55, "widthM": 6, "sideLanes": 2, "sideWidthM": 4.5, "alleyWidthM": 2.5, "alleyM": 18, "alleyEveryM": 26, "light": "post-lantern", "lightM": 14 },
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "wall": { "object": "town-wall", "gateM": 4.5, "gapM": 2, "outM": 4 },
       "districts": [
@@ -61,7 +61,7 @@
     },
     {
       "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
-      "streets": { "laneM": 72, "widthM": 6, "sideLanes": 4, "light": "post-lantern", "lightM": 12 },
+      "streets": { "laneM": 72, "widthM": 6, "sideLanes": 4, "sideWidthM": 4.5, "alleyWidthM": 2.5, "alleyM": 20, "alleyEveryM": 24, "light": "post-lantern", "lightM": 12 },
       "plots": { "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8 },
       "wall": { "object": "town-wall", "gateM": 5, "gapM": 2, "outM": 4 },
       "districts": [

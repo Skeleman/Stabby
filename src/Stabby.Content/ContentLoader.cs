@@ -549,6 +549,7 @@ namespace Stabby.Content
                 else
                 {
                     town.LaneM = streets.Float("laneM", 0); town.LaneWidthM = streets.Float("widthM", 0); town.SideLanes = streets.Int("sideLanes", 0);
+                    town.SideWidthM = streets.Float("sideWidthM", town.LaneWidthM); town.AlleyWidthM = streets.Float("alleyWidthM", 0); town.AlleyM = streets.Float("alleyM", 0); town.AlleyEveryM = streets.Float("alleyEveryM", 0);
                     town.LaneLight = streets.String("light", ""); town.LaneLightM = streets.Float("lightM", 0);
                     foreach (var l in streets.Strings("layouts", new List<string>())) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
                     streets.End();

@@ -77,6 +77,35 @@ public class TownTests
     }
 
     [Fact]
+    public void LanesTierByWidthAndAlleysJoinFrontage()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        int sides = 0, alleys = 0, alleyTowns = 0;
+        foreach (var p in field.TownPlans())
+        {
+            var t = Objects.Towns[p.Town];
+            int n = p.Lanes.Length / 4, mine = 0;
+            Assert.Equal(n, p.Widths.Length);
+            Assert.Contains(p.Widths, v => v == p.LaneWidthM);
+            for (int i = 0; i < n; i++)
+            {
+                Assert.True(p.Widths[i] <= p.LaneWidthM);
+                if (!p.Alley(i)) { if (p.Widths[i] < p.LaneWidthM) sides++; continue; }
+                mine++;
+                float x = p.Lanes[4 * i], z = p.Lanes[4 * i + 1];
+                bool joined = false;
+                for (int j = 0; j < n && !joined; j++)
+                    joined = !p.Alley(j) && ((p.Lanes[4 * j] == x && p.Lanes[4 * j + 1] == z) || (p.Lanes[4 * j + 2] == x && p.Lanes[4 * j + 3] == z));
+                Assert.True(joined, $"alley at {x:F0},{z:F0} leaves no frontage lane");
+            }
+            alleys += mine;
+            if (t.AlleyWidthM > 0 && mine > 0) alleyTowns++;
+        }
+        Assert.True(sides > 0, "no side lane is narrower than its main lane");
+        Assert.True(alleys > 0 && alleyTowns > 0, $"{alleys} alleys in {alleyTowns} towns");
+    }
+
+    [Fact]
     public void NeighbourHousesDrawDifferentKitsFromOneFamily()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);

@@ -217,7 +217,7 @@ namespace Stabby.World
     {
         public string Id;
         public List<string> Biomes = new List<string>();
-        public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
+        public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM, SideWidthM, AlleyWidthM, AlleyM, AlleyEveryM;
         public float SetbackM, YardM, GapM, SlotM, JitterM, WallGapM, WallOutM, FieldM, FieldGapM;
         public List<TownDistrict> Districts = new List<TownDistrict>();
         public List<TownSite> Sites = new List<TownSite>();
@@ -547,6 +547,7 @@ namespace Stabby.World
             {
                 if (string.IsNullOrEmpty(t.Id) || !towns.Add(t.Id)) errors.Add("town without unique id " + t.Id);
                 if (!(t.ReliefM > 0 && t.WaterM > 0 && t.PlazaM > 0 && t.LaneWidthM > 0 && t.SeekM >= 0 && t.LaneM >= 0)) errors.Add("town " + t.Id + ": distances out of range");
+                if (!(t.SideWidthM > 0 && t.SideWidthM <= t.LaneWidthM && t.AlleyWidthM >= 0 && t.AlleyWidthM < t.SideWidthM && (t.AlleyWidthM == 0 || (t.AlleyM > 0 && t.AlleyEveryM > 0)))) errors.Add("town " + t.Id + ": alleys must be narrower than side lanes, side lanes no wider than the main lane");
                 if (biomeIds != null)
                     foreach (var b in t.Biomes)
                         if (!Contains(biomeIds, b)) errors.Add("town " + t.Id + ": unknown biome " + b);

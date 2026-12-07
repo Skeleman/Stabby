@@ -478,6 +478,10 @@ public static class ContentLoader
         public float LaneM { get; set; }
         public float WidthM { get; set; }
         public int SideLanes { get; set; }
+        public float? SideWidthM { get; set; }
+        public float AlleyWidthM { get; set; }
+        public float AlleyM { get; set; }
+        public float AlleyEveryM { get; set; }
         public List<string> Layouts { get; set; } = new();
         public string Light { get; set; } = "";
         public float LightM { get; set; }
@@ -822,7 +826,7 @@ public static class ContentLoader
             var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share };
             if (t.Streets is { } st)
             {
-                town.LaneM = st.LaneM; town.LaneWidthM = st.WidthM; town.SideLanes = st.SideLanes; town.LaneLight = st.Light; town.LaneLightM = st.LightM;
+                town.LaneM = st.LaneM; town.LaneWidthM = st.WidthM; town.SideLanes = st.SideLanes; town.SideWidthM = st.SideWidthM ?? st.WidthM; town.AlleyWidthM = st.AlleyWidthM; town.AlleyM = st.AlleyM; town.AlleyEveryM = st.AlleyEveryM; town.LaneLight = st.Light; town.LaneLightM = st.LightM;
                 foreach (var l in st.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
             }
             else errors.Add("town " + town.Id + ": needs streets");
