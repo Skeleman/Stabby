@@ -103,4 +103,13 @@ public class ContentParityTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void CreatureSourceSavesUnchanged()
+    {
+        var path = Path.Combine(Root, "creatures.json");
+        var bytes = File.ReadAllBytes(path);
+        var text = JsonText.Parse(File.ReadAllText(path), path).Text;
+        Assert.Equal(bytes, System.Text.Encoding.UTF8.GetBytes(text));
+    }
 }

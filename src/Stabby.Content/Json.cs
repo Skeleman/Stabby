@@ -18,6 +18,18 @@ namespace Stabby.Content
         List<string> order;
         HashSet<string> used;
         string where;
+        internal int Start, Stop, KeyStart = -1;
+
+        internal bool IsObject => kind == Kind.Object;
+        internal bool IsArray => kind == Kind.Array;
+        internal bool IsNumber => kind == Kind.Number;
+        internal bool IsString => kind == Kind.String;
+        internal bool IsBool => kind == Kind.Bool;
+        internal string Text => text;
+        internal bool Flag => flag;
+        internal List<Json> Items => items;
+        internal List<string> Keys => order;
+        internal Json Member(string key) => fields.TryGetValue(key, out var v) ? v : null;
 
         public static Json Parse(string source, string name)
         {
@@ -181,6 +193,15 @@ namespace Stabby.Content
 
             public Json Value(string path)
             {
+                int start = At;
+                var v = Read(path);
+                v.Start = start;
+                v.Stop = At;
+                return v;
+            }
+
+            Json Read(string path)
+            {
                 if (At >= s.Length) throw Fail("unexpected end of text");
                 char c = s[At];
                 if (c == '{') return Obj(path);
@@ -210,12 +231,14 @@ namespace Stabby.Content
                 {
                     Skip();
                     if (At >= s.Length || s[At] != '"') throw Fail("expected a field name");
+                    int keyStart = At;
                     var key = Str();
                     Skip();
                     if (At >= s.Length || s[At] != ':') throw Fail("expected ':'");
                     At++;
                     Skip();
                     var v = Value(path + "." + key);
+                    v.KeyStart = keyStart;
                     if (!o.fields.ContainsKey(key)) o.order.Add(key);
                     o.fields[key] = v;
                     Skip();
@@ -325,7 +348,7 @@ namespace Stabby.Content
         public JsonWriter Key(string k)
         {
             Next();
-            Quote(k);
+            Quote(b, k);
             b.Append(": ");
             return this;
         }
@@ -354,7 +377,7 @@ namespace Stabby.Content
         public JsonWriter Value(float v) { b.Append(v.ToString("R", CultureInfo.InvariantCulture)); return this; }
         public JsonWriter Value(int v) { b.Append(v.ToString(CultureInfo.InvariantCulture)); return this; }
         public JsonWriter Value(ulong v) { b.Append(v.ToString(CultureInfo.InvariantCulture)); return this; }
-        public JsonWriter Value(string v) { Quote(v); return this; }
+        public JsonWriter Value(string v) { Quote(b, v); return this; }
 
         public JsonWriter Floats(float[] v)
         {
@@ -363,7 +386,7 @@ namespace Stabby.Content
             return EndArray();
         }
 
-        void Quote(string v)
+        internal static void Quote(StringBuilder b, string v)
         {
             b.Append('"');
             foreach (char c in v)
