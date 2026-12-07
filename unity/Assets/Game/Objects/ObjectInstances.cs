@@ -455,7 +455,7 @@ namespace Stabby.Game
                     int at = op.Slot;
                     Put3x4(O2W, at, ltw);
                     Put3x4(W2O, at, math.inverse(ltw));
-                    Put4(Color, at, new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), c.w));
+                    Put4(Color, at, new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), (info & MeshStructure) != 0 ? ObjectViewSystem.WeatherAlpha(c.w, s.Weather) : c.w));
                     Put4(Fade, at, new float4(1, shadow ? 1 : 0, ground, s.Contact));
                     if (foliage)
                     {

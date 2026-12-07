@@ -69,6 +69,7 @@ namespace Stabby.Game
         public quaternion Q;
         public float Size, Contact, Ground, Field;
         public ushort Def, Variant;
+        public byte Weather;
     }
 
     public struct ObjectDefPart
@@ -84,6 +85,8 @@ namespace Stabby.Game
         public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
         internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
+
+        public static float WeatherAlpha(float a, int code) => code > 0 && a >= 0 && a < 0.5f ? a - 4 * code : a;
 
         struct MeshSpan
         {
@@ -796,7 +799,7 @@ namespace Stabby.Game
                 objects[i] = new ObjectSpawn
                 {
                     Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant,
-                    Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.GroundAt(o.X, o.Z) : 0f,
+                    Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.GroundAt(o.X, o.Z) : 0f, Weather = onField ? (byte)field.WeatherAt(o.X, o.Z) : (byte)0,
                 };
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
@@ -1229,7 +1232,7 @@ namespace Stabby.Game
                 Ltw[w.E] = new LocalToWorld { Value = math.mul(float4x4.TRS(s.P, s.Q, new float3(1)), float4x4.TRS(dp.Offset * s.Size, quaternion.identity, scale)) };
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
                 Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
-                Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), c.w) };
+                Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? WeatherAlpha(c.w, s.Weather) : c.w) };
                 Fade[w.E] = new ObjectFade { Value = new float4(1, shadow ? 1 : 0, ground, s.Contact) };
                 if (w.Foliage)
                 {
