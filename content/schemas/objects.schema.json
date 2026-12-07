@@ -211,6 +211,33 @@
             "lane": { "type": "string" },
             "square": { "type": "string" }
           }
+        },
+        "rough": {
+          "type": "object",
+          "required": ["tileM", "chance", "reachM", "kinds"],
+          "additionalProperties": false,
+          "properties": {
+            "tileM": { "type": "number", "exclusiveMinimum": 0 },
+            "chance": { "type": "number", "minimum": 0, "maximum": 1 },
+            "reachM": { "type": "number", "minimum": 0 },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "weight", "minRadiusM", "maxRadiusM", "cost", "count", "objects"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                  "weight": { "type": "number", "exclusiveMinimum": 0 },
+                  "minRadiusM": { "type": "number", "exclusiveMinimum": 0 },
+                  "maxRadiusM": { "type": "number", "exclusiveMinimum": 0 },
+                  "cost": { "type": "number", "exclusiveMinimum": 0 },
+                  "count": { "type": "integer", "minimum": 1 },
+                  "objects": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                }
+              }
+            }
+          }
         }
       }
     },

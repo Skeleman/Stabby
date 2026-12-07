@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float RoadShotHour = 15.5f, RoadShotMoon = 0.5f, RoadSideM = 20f, RoadMinM = 20f, RoadEyeBack = 26f, RoadEyeUp = 9f, RoadLookM = 40f, PortalEyeBack = 34f, PortalEyeUp = 7f, PortalLookUp = 4f, BridgeEyeSide = 24f, BridgeEyeUp = 3f;
+        const float RoadShotHour = 15.5f, RoadShotMoon = 0.5f, RoadSideM = 20f, RoadMinM = 20f, RoadEyeBack = 26f, RoadEyeUp = 9f, RoadLookM = 40f, MeanderEyeBack = 45f, MeanderEyeUp = 55f, MeanderLookM = 45f, PortalEyeBack = 34f, PortalEyeUp = 7f, PortalLookUp = 4f, BridgeEyeSide = 24f, BridgeEyeUp = 3f;
 
         static System.Collections.IEnumerator RoadsTour(Camera cam, string dir)
         {
@@ -31,6 +31,8 @@ namespace Stabby.Game.Editor
             var dirt = roads.Where(s => s.Kind != RoadSegment.Lane && s.Kind != RoadSegment.Tunnel && s.Kind != RoadSegment.Bridge).ToArray();
             if (dirt.Length == 0) { GameStatus.Lines["~roads"] = GameStatus.Failure = $"roads: no road links in this world ({roads.Length} lanes)"; yield break; }
             var seg = dirt.Where(s => new Vector2(s.X1 - s.X0, s.Z1 - s.Z0).magnitude >= RoadMinM).DefaultIfEmpty(dirt[0]).OrderByDescending(s => CrossSlope(ground, s)).First();
+            var pin = System.Environment.GetEnvironmentVariable("STABBY_ROAD_AT")?.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (pin != null && pin.Length == 2) seg = dirt.OrderBy(s => RoadSegment2(pin[0], pin[1], s)).First();
             float km = dirt.Sum(s => new Vector2(s.X1 - s.X0, s.Z1 - s.Z0).magnitude) / 1000f;
             int fords = dirt.Count(s => s.Kind == RoadSegment.Ford);
             cam.fieldOfView = 60f;
@@ -47,6 +49,14 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~roads"] = $"roads: {dirt.Length} segments, {km:F1} km, {fords} fords, {field.TownPlans().Length} towns, cross rise {CrossSlope(ground, seg):F1} m, GV {WorldConfig.GeneratorVersion}\nsegment {seg.X0:F0},{seg.Z0:F0} to {seg.X1:F0},{seg.Z1:F0}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}, pinned hour {sky.Hour:F2}";
             Shot(cam, null, "warmup");
             Shot(cam, dir, "roads-link");
+            var over = mid - u * MeanderEyeBack;
+            over.y = ground.HeightAt(mid.x, mid.z) + MeanderEyeUp;
+            var ahead = mid + u * MeanderLookM;
+            ahead.y = ground.HeightAt(ahead.x, ahead.z);
+            cam.transform.SetPositionAndRotation(over, Quaternion.LookRotation(ahead - over));
+            for (var w = Settle(180); w.MoveNext();) yield return null;
+            GameStatus.Lines["~meander"] = $"meander: eye {over.x:F0},{over.y:F1},{over.z:F0} looking at {ahead.x:F0},{ahead.z:F0}";
+            Shot(cam, dir, "roads-meander");
             var spans = roads.Where(s => s.Kind == RoadSegment.Bridge).ToArray();
             if (spans.Length == 0) GameStatus.Lines["~bridges"] = "bridges: none in this world";
             else
@@ -257,6 +267,14 @@ namespace Stabby.Game.Editor
                 if (y < lowY) { lowY = y; low = at; }
             }
             return low;
+        }
+
+        static float RoadSegment2(float x, float z, RoadSegment s)
+        {
+            var a = new Vector2(s.X0, s.Z0);
+            var ab = new Vector2(s.X1, s.Z1) - a;
+            float t = ab.sqrMagnitude > 0f ? Mathf.Clamp01(Vector2.Dot(new Vector2(x, z) - a, ab) / ab.sqrMagnitude) : 0f;
+            return (a + ab * t - new Vector2(x, z)).sqrMagnitude;
         }
 
         static float CrossSlope(Ground ground, RoadSegment s)

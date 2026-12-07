@@ -76,7 +76,16 @@
       { "id": "town-square", "pattern": "cobbles", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.3, "wear": 0.45, "ground": "dirt-road", "rut": "rut-dirt", "stone": "river-cobble" },
       { "id": "flagged-square", "pattern": "flagstones", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.2, "wear": 0.35, "ground": "dirt-road", "rut": "rut-dirt", "stone": "pale-stone" }
     ],
-    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square" }
+    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square" },
+    "rough": {
+      "tileM": 60, "chance": 0.5, "reachM": 40,
+      "kinds": [
+        { "id": "boulders", "weight": 1, "minRadiusM": 6, "maxRadiusM": 12, "cost": 4, "count": 7, "objects": ["boulder", "field-stone"] },
+        { "id": "tree-clump", "weight": 1.2, "minRadiusM": 10, "maxRadiusM": 22, "cost": 3, "count": 14, "objects": ["oak", "beech", "spruce", "fir", "rainforest-tree", "date-palm"] },
+        { "id": "hummocks", "weight": 1, "minRadiusM": 8, "maxRadiusM": 16, "cost": 1.5, "count": 12, "objects": ["bush", "sagebrush", "dwarf-willow"] },
+        { "id": "wet-hollow", "weight": 0.6, "minRadiusM": 8, "maxRadiusM": 18, "cost": 2, "count": 12, "objects": ["reeds", "wet-stone"] }
+      ]
+    }
   },
   "objects": [
     {

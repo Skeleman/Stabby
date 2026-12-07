@@ -576,6 +576,23 @@ namespace Stabby.Content
                     for (int c = 0; c < RoadDef.ClassNames.Length; c++) rd.Classes[c] = classes.String(RoadDef.ClassNames[c], "");
                     classes.End();
                 }
+                var rough = roads.Object("rough");
+                if (rough != null)
+                {
+                    rd.Rough.TileM = rough.Float("tileM", 0);
+                    rd.Rough.Chance = rough.Float("chance", 0);
+                    rd.Rough.ReachM = rough.Float("reachM", 0);
+                    foreach (var kj in rough.Objects("kinds"))
+                    {
+                        rd.Rough.Kinds.Add(new RoughKind
+                        {
+                            Id = kj.String("id", ""), Weight = kj.Float("weight", 0), MinRadiusM = kj.Float("minRadiusM", 0), MaxRadiusM = kj.Float("maxRadiusM", 0),
+                            Cost = kj.Float("cost", 0), Count = kj.Int("count", 0), Objects = kj.Strings("objects", new List<string>()),
+                        });
+                        kj.End();
+                    }
+                    rough.End();
+                }
                 roads.End();
             }
             var terrain = root.Object("terrain");

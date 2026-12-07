@@ -1098,7 +1098,7 @@ namespace Stabby.World
                         seen = why != null ? (byte)3 : ford ? (byte)2 : (byte)1;
                         if (why != null) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
                         float slope = rise / len;
-                        float c = here + len * (1 + RoadClimb * slope) * (ford ? FordCost : 1f) * (steep ? StairCost : 1f);
+                        float c = here + (len * (1 + RoadClimb * slope) + RoughCost(ax, az, bx, bz)) * (ford ? FordCost : 1f) * (steep ? StairCost : 1f);
                         if (c >= CostOf(node, j, stamp)) continue;
                         Touch(node, j, stamp);
                         node[j].Cost = c; node[j].From = cur; node[j].Tun = 0;
@@ -1190,7 +1190,7 @@ namespace Stabby.World
             {
                 int next = at + 1;
                 for (int j = Math.Min(px.Count - 1, at + RoadSpanCells); j > at + 1; j--)
-                    if (RoadFault(px[at], pz[at], px[j], pz[j], out _) == null) { next = j; break; }
+                    if (RoadFault(px[at], pz[at], px[j], pz[j], out _) == null && RoughCost(px[at], pz[at], px[j], pz[j]) <= RoughCost(px, pz, at, j) + 0.5f) { next = j; break; }
                 ox.Add(px[next]); oz.Add(pz[next]);
                 at = next;
             }
@@ -1215,6 +1215,7 @@ namespace Stabby.World
                 bool up = steep[Math.Max(0, (k - 1) / 2)] || steep[Math.Min(last, k / 2)];
                 if (RoadFault(sx[k], sz[k], sx[k + 1], sz[k + 1], out bool ford, up ? stair : 0) != null || (up && ford)) return;
             }
+            if (RoughCost(sx, sz, 0, sx.Count - 1) > RoughCost(px, pz, 0, px.Count - 1) + 1f) return;
             px.Clear(); px.AddRange(sx); pz.Clear(); pz.AddRange(sz);
         }
 

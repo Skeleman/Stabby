@@ -158,7 +158,7 @@ namespace Stabby.World
         readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, vergeStream;
+        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, vergeStream, roughStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -220,6 +220,8 @@ namespace Stabby.World
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
             vergeStream = Rng.Stream(w.Config.Seed, "objects-verge").NextU64();
+            roughStream = Rng.Stream(w.Config.Seed, "road-rough").NextU64();
+            ResolveRough();
             caveCarves = CaveCarves(solid);
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
             strata = new StrataField(w.Config, w.Materials);
@@ -695,6 +697,7 @@ namespace Stabby.World
                 }
             }
             if (pl.Verge > 0 && boulders == null && stageDef < 0 && !builtOnly && !sitesOnly && !nearRoads) EmitVerge(d, chunk, x0, z0, sx, sz, near, list, ref ordinal);
+            if (boulders == null && stageDef < 0 && !builtOnly && !sitesOnly && !nearRoads) EmitRough(d, chunk, x0, z0, sx, sz, near, list, ref ordinal);
         }
 
         void Chain(int d, ObjectInstance o, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, ref int ordinal, ref int heads, List<ObjectInstance> list, bool built, bool shared)

@@ -257,6 +257,21 @@ namespace Stabby.World
         public List<RoadSurfaceDef> Surfaces = new List<RoadSurfaceDef>();
         public string[] Classes = { "", "", "", "" };
         public RoadSurfaceDef SurfaceOf(int cls) => Surfaces.Find(s => s.Id == Classes[cls]);
+        public RoughDef Rough = new RoughDef();
+    }
+
+    public sealed class RoughDef
+    {
+        public float TileM, Chance, ReachM;
+        public List<RoughKind> Kinds = new List<RoughKind>();
+    }
+
+    public sealed class RoughKind
+    {
+        public string Id = "";
+        public float Weight, MinRadiusM, MaxRadiusM, Cost;
+        public int Count;
+        public List<string> Objects = new List<string>();
     }
 
     public sealed class ObjectLibrary
@@ -592,6 +607,15 @@ namespace Stabby.World
                 if (sd.PatternIndex < 0) errors.Add(at + ": unknown pattern " + sd.Pattern);
                 if (sd.Pattern == "ruts" && !(sd.RutSpacingM > 0 && sd.Ruts > 0)) errors.Add(at + ": ruts need rutSpacingM and ruts above 0");
                 if (!(sd.Strength >= 0 && sd.Strength <= 1 && sd.Ruts >= 0 && sd.Ruts <= 1 && sd.Centre >= 0 && sd.Centre <= 1 && sd.Fray >= 0 && sd.Fray <= 1 && sd.Wear >= 0 && sd.Wear <= 1 && sd.RutSpacingM >= 0 && sd.RutSpacingM < 4)) errors.Add(at + ": strengths must be in 0..1, rutSpacingM in 0..4");
+            }
+            var ro = rd.Rough;
+            if (ro.Kinds.Count > 0 && !(ro.TileM > 0 && ro.Chance >= 0 && ro.Chance <= 1 && ro.ReachM >= 0)) errors.Add("roads.rough: tileM must be above 0, chance in 0..1, reachM at least 0");
+            foreach (var k in ro.Kinds)
+            {
+                string at = "roads.rough.kinds." + k.Id;
+                if (!(k.Weight > 0 && k.Cost > 0 && k.Count > 0 && k.MinRadiusM > 0 && k.MinRadiusM <= k.MaxRadiusM && k.MaxRadiusM <= ro.TileM)) errors.Add(at + ": weight, cost, count and radii must be above 0, minRadiusM <= maxRadiusM <= tileM");
+                if (k.Objects.Count == 0) errors.Add(at + ": needs objects");
+                foreach (var id in k.Objects) if (lib.Objects.FindIndex(o => o.Id == id) < 0) errors.Add(at + ": unknown object '" + id + "'");
             }
             for (int c = 0; c < RoadDef.ClassNames.Length; c++)
                 if (rd.Surfaces.Count > 0 && rd.SurfaceOf(c) == null) errors.Add("roads.classes." + RoadDef.ClassNames[c] + ": unknown surface '" + rd.Classes[c] + "'");

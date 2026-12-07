@@ -121,6 +121,7 @@ test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default obj
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
 test ObjectTests.InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns 35 removes interactive objects across the default world and rechecks each chunk
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds the default object field and filters every road chunk
+test RoadTests.RoughGroundCostsRoadsAndShowsItsObstacles 5 reads the default world's rough sites, their crossing cost and the obstacles placed in them
 test WorldTests.AuthoredEditsAreHonoured 15 generates a world with authored edits and checks they survive
 test WorldTests.DrySeedsRaiseMesasAndButtes 25 places several dry seeds and checks their mesas and buttes
 test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk

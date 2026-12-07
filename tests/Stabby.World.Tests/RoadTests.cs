@@ -131,4 +131,33 @@ public class RoadTests
         Assert.True(errors.Count == 0, string.Join("; ", errors));
         Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), "seed 1 at 1024 should bore a tunnel; the default world and most 2048 seeds have none");
     }
+    [Fact]
+    public void RoughGroundCostsRoadsAndShowsItsObstacles()
+    {
+        var p = TestWorlds.Default;
+        var kinds = TestWorlds.Objects.Roads.Rough.Kinds;
+        var sites = p.Field.RoughSiteList();
+        Assert.NotEmpty(sites);
+        var (x0, z0, r0, _) = sites[0];
+        Assert.True(p.Field.RoughCost(x0 - r0, z0, x0 + r0, z0) > 0);
+        Assert.Equal(0f, p.Field.RoughCost(x0 - r0, z0 + r0 + 1, x0 + r0, z0 + r0 + 1));
+        float span = WorldChunks.Size * p.W.Config.CellMeters;
+        int shown = 0;
+        float reach = TestWorlds.Objects.Roads.Rough.ReachM;
+        foreach (var (x, z, r, k) in sites)
+        {
+            if (!p.Field.OnRoad(x, z, r + reach)) continue;
+            int cx = (int)(x / span), cz = (int)(z / span);
+            bool any = false;
+            for (int dz = -1; dz <= 1 && !any; dz++)
+                for (int dx = -1; dx <= 1 && !any; dx++)
+                {
+                    if (cx + dx < 0 || cz + dz < 0 || cx + dx >= p.Field.ChunksAcross || cz + dz >= p.Field.ChunksAcross) continue;
+                    foreach (var o in p.Field.Chunk(cx + dx, cz + dz))
+                        if (kinds[k].Objects.Contains(TestWorlds.Objects.Objects[o.Def].Id) && (o.X - x) * (o.X - x) + (o.Z - z) * (o.Z - z) <= r * r) { any = true; break; }
+                }
+            if (any && ++shown >= 3) break;
+        }
+        Assert.True(shown >= 3, $"only {shown} rough sites show an obstacle of their kind");
+    }
 }
