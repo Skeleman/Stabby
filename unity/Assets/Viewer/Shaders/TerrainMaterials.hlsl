@@ -361,8 +361,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         float seep = fs * (0.3 + 0.7 * bk) * smoothstep(0.2, 0.9, fb) * smoothstep(1, 1 - wv, fb) * smoothstep(0.25, 0.6, sr.x + 0.25 * gw * grain.x) * scl;
         c *= (1 - 0.06 * fs * layered * saturate(sn)) * (1 - 0.5 * seep * float3(1, 1.03, 1.08));
     }
-    float lic = layered * OrgFade(1.1, fp) * smoothstep(-0.2, 0.55, n.y) * smoothstep(0.05, 0.35, drift2.x + 0.35 * gw * grain.x + 0.25 * mn.x);
-    c = lerp(c, dot(c, lw) * float3(0.96, 1.02, 0.86) * (1.12 + 0.12 * mn.x), 0.35 * lic);
+    float lic = layered * OrgFade(1.1, fp) * smoothstep(0.1, 0.7, n.y) * smoothstep(-0.1, 0.6, drift2.x + 0.35 * gw * grain.x + 0.25 * mn.x);
+    c = lerp(c, dot(c, lw) * float3(0.96, 1.02, 0.86) * (1.12 + 0.12 * mn.x), 0.2 * lic);
     [branch] if (stone > 0)
     {
         float fwt = OrgFade(0.9, fp), fcr = OrgRungW(0, fp);
@@ -957,23 +957,26 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     float fm = OrgFade(0.6, fp), fl = OrgRungW(1, fp);
     float4 patch = OrgLN3(wp, 0.6, 51.3, fm);
     float4 streak = OrgLN3(wp * float3(1, 0.12, 1), OrgF(1), 61.7, fl);
-    float top = smoothstep(0.45, 0.9, n.y), side = 1 - top, wet = cw.x + 0.4 * cw.y, dry = cw.z + 0.5 * cw.y;
-    float moss = stone * wet * top * smoothstep(-0.15, 0.35, fm * patch.x + 0.2 * fl * streak.x);
-    float lichen = stone * saturate(wet + 0.3 * cw.z) * smoothstep(-0.2, 0.5, n.y) * fm * smoothstep(0.1, 0.45, patch.x + 0.3 * fl * streak.x) * (1 - moss);
-    float stain = stone * saturate(0.4 + 0.4 * dry + 0.3 * wet) * side * smoothstep(0.4226, 0.2588, n.y) * fl * smoothstep(0.15, 0.6, streak.x) * smoothstep(-0.4, 0.2, -patch.x) * (1 - moss);
-    float dust = stone * dry * top * fm * smoothstep(0, 0.5, patch.x) * (1 - moss);
+    float fe = OrgRungW(2, fp);
+    float4 grain = OrgLN3(wp, OrgF(2), 67.9, fe);
+    float eg = 0.35 * fe * grain.x;
+    float top = smoothstep(0.55, 0.92, n.y), side = 1 - top, wet = cw.x + 0.4 * cw.y, dry = cw.z + 0.5 * cw.y;
+    float moss = stone * wet * top * smoothstep(-0.35, 0.55, fm * patch.x + 0.2 * fl * streak.x + eg);
+    float lichen = stone * saturate(wet + 0.3 * cw.z) * smoothstep(0.1, 0.7, n.y) * fm * smoothstep(-0.1, 0.7, patch.x + 0.3 * fl * streak.x + eg) * (1 - moss);
+    float stain = stone * saturate(0.4 + 0.4 * dry + 0.3 * wet) * side * smoothstep(0.4226, 0.2588, n.y) * fl * smoothstep(0.05, 0.8, streak.x + eg) * smoothstep(-0.4, 0.2, -patch.x) * (1 - moss);
+    float dust = stone * dry * top * fm * smoothstep(-0.1, 0.7, patch.x + eg) * (1 - moss);
     float frost = stone * cw.w * smoothstep(0.55, 0.85, n.y);
     float4 cush = 0;
     [branch] if (moss > 0) cush = OrgRung3(wp, 2, 71.3, fp) + 0.5 * OrgRung3(wp, 3, 73.9, fp);
     float3 mossC = lerp(float3(0.05, 0.075, 0.024), float3(0.115, 0.14, 0.042), saturate(0.5 + fm * patch.y + 0.35 * cush.x));
     float lum = dot(o.albedo, Luma);
-    o.albedo = lerp(o.albedo, m * mossC, 0.8 * moss);
-    o.albedo = lerp(o.albedo, lum * float3(1.06, 1.06, 0.9) * 1.2, 0.4 * lichen);
-    o.albedo *= 1 - 0.22 * stain;
-    o.albedo = lerp(o.albedo, m * ToLinear(_StabbySand.rgb), 0.3 * dust);
+    o.albedo = lerp(o.albedo, lerp(o.albedo * float3(0.8, 0.9, 0.65), m * mossC, 0.55), 0.5 * moss);
+    o.albedo = lerp(o.albedo, lum * float3(1.06, 1.06, 0.9) * 1.2, 0.2 * lichen);
+    o.albedo *= 1 - 0.12 * stain;
+    o.albedo = lerp(o.albedo, m * ToLinear(_StabbySand.rgb), 0.15 * dust);
     o.albedo = lerp(o.albedo, m * float3(0.75, 0.79, 0.84), frost);
-    o.grad = o.grad * (1 - 0.6 * moss - frost) + 0.45 * moss * cush.yzw;
-    tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
+    o.grad = o.grad * (1 - 0.6 * moss - frost) + 0.45 * moss * cush.yzw + 0.15 * fe * (lichen + stain) * grain.yzw;
+    tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen) - 0.1 * stain + 0.08 * dust;
 }
 
 float2 TmWet(float3 wp, float hw, float fp)
