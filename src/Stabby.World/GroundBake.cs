@@ -266,7 +266,7 @@ namespace Stabby.World
             {
                 o.Int(e.Kind); o.Int(e.Shape);
                 o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
-                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed);
+                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed); o.Float(e.ScreeA); o.Float(e.ScreeB);
                 o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
             }
         }
@@ -279,7 +279,7 @@ namespace Stabby.World
                 {
                     Kind = i.Int(), Shape = i.Int(),
                     Ax = i.Float(), Ay = i.Float(), Az = i.Float(), Bx = i.Float(), By = i.Float(), Bz = i.Float(), R = i.Float(),
-                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(),
+                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(), ScreeA = i.Float(), ScreeB = i.Float(),
                     Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
                 };
             return edits;

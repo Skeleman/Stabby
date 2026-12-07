@@ -5,13 +5,34 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float CliffJoinM = 0.01f;
+        public const float CliffJoinM = 0.01f, TalusMinHeadM = 0.5f, TalusWalkShare = 0.5f, TalusSlackM = 0.5f;
+
+        public static string TalusWalk(DetailGround ground, EditArray list, float px, float pz, float top, float bottom, float ux, float uz, float len, out float py)
+        {
+            py = Walk.Surface(ground, list, Features.LatticeStepM, px, pz, top, bottom);
+            if (float.IsNaN(py) || float.IsNegativeInfinity(py)) return "has no talus at its toe";
+            return TalusClimb(ground, list, ref px, ref py, ref pz, ux, uz, len);
+        }
+
+        public static string TalusClimb(DetailGround ground, EditArray list, ref float px, ref float py, ref float pz, float ux, float uz, float len)
+        {
+            int steps = (int)(len / WalkStride);
+            float sx = ux * WalkStride, sz = uz * WalkStride, fall = Walk.FallSpeed * WalkStride / 6f;
+            for (int t = 0; t < steps; t++)
+            {
+                float ox = px, oz = pz;
+                Walk.Step(ground, list, Features.LatticeStepM, ref px, ref py, ref pz, sx, sz, fall);
+                if (Math.Abs(px - ox - sx) > 1e-3f || Math.Abs(pz - oz - sz) > 1e-3f) return $"talus walker is stopped at {px:F1},{py:F1},{pz:F1}";
+            }
+            return null;
+        }
 
         public static void CheckCliffs(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectField field, List<string> e)
         {
             if (detail == null) return;
             float cm = w.Config.CellMeters;
             int n = w.Config.Size;
+            var ground = new DetailGround { Detail = detail };
             var groups = new List<List<FeatureEdit>>();
             foreach (var c in edits)
             {
@@ -33,7 +54,7 @@ namespace Stabby.World
                 {
                     FeatureEdit c = adds[k], h = carves[k];
                     string at = $"cliff at {c.Ax:F0},{c.Az:F0}";
-                    if (c.Ax != h.Ax || c.Ay != h.Ay || c.Az != h.Az || c.Bx != h.Bx || c.By != h.By || c.Bz != h.Bz || c.R != h.R || c.W != h.W || c.H != h.H || c.P != h.P || c.T != h.T || c.D != h.D || c.F != h.F || c.N != h.N)
+                    if (c.Ax != h.Ax || c.Ay != h.Ay || c.Az != h.Az || c.Bx != h.Bx || c.By != h.By || c.Bz != h.Bz || c.R != h.R || c.W != h.W || c.H != h.H || c.P != h.P || c.T != h.T || c.D != h.D || c.F != h.F || c.N != h.N || c.ScreeA != h.ScreeA || c.ScreeB != h.ScreeB)
                     { e.Add(at + " add and carve halves differ"); return; }
                     if (!(c.W > 0f) || Math.Abs(c.N) > 1f) { e.Add(at + " has no width"); return; }
                     if (Math.Abs(c.D) > FeatureEdit.CliffMaxMitre + 1e-3f || Math.Abs(c.F) > FeatureEdit.CliffMaxMitre + 1e-3f) { e.Add($"{at} turns too sharply for its joints ({c.D:F2}, {c.F:F2})"); return; }
@@ -64,6 +85,8 @@ namespace Stabby.World
                             float y = detail.Sample(x, z);
                             if (CliffMoves(c, h, x, y - 1f, z, 1f) || CliffMoves(c, h, x, y + 1f, z, -1f)) { e.Add($"{at} moves the ground outside its footprint at {x:F0},{z:F0}"); return; }
                         }
+                    string talus = CliffTalusFault(w, ground, c, h);
+                    if (talus != null) { e.Add($"{at} {talus}"); return; }
                     if (field != null)
                         for (int m = 0; m <= 4; m++)
                             for (int side = -1; side <= 1; side++)
@@ -74,6 +97,32 @@ namespace Stabby.World
                             }
                 }
             }
+        }
+
+        public static string CliffTalusFault(GeneratedWorld w, DetailGround ground, FeatureEdit c, FeatureEdit h)
+        {
+            float cm = w.Config.CellMeters;
+            int n = w.Config.Size;
+            var list = new EditArray { Items = new[] { c, h } };
+            for (int m = 1; m < 4; m++)
+            {
+                float t = 0.25f * m, wd = c.CliffWidthA + (c.CliffWidthB - c.CliffWidthA) * t, head = c.CliffHead(t, wd), reach = Talus.Reach(head), foot = c.P + (c.T - c.P) * t;
+                if (head < TalusMinHeadM) continue;
+                float toe = c.CliffToe(t, wd);
+                if (toe + reach > FeatureEdit.CliffRimShare * wd + 1e-3f) return $"talus reaches {toe + reach:F1} m, past its foot sample";
+                c.CliffPoint(t, (toe + reach) / wd, out float tx, out float tz);
+                c.CliffPoint(t, (toe + TalusWalkShare * reach) / wd, out float mx, out float mz);
+                int ti = Math.Max(0, Math.Min(n - 1, (int)Math.Round(tx / cm))), tj = Math.Max(0, Math.Min(n - 1, (int)Math.Round(tz / cm)));
+                if (!Features.Dry(w, tj * n + ti)) return $"talus toe lies in water at {tx:F0},{tz:F0}";
+                float dx = mx - tx, dz = mz - tz, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (len <= WalkStride) continue;
+                float py = Walk.Surface(ground, list, Features.LatticeStepM, tx, tz, foot + head + 2f, foot - 2f * head - 4f);
+                if (float.IsNaN(py) || float.IsNegativeInfinity(py)) return $"has no ground at its talus toe {tx:F0},{tz:F0}";
+                float want = foot + Talus.Rise(head, (1f - TalusWalkShare) * reach) - Talus.GullyShare * head - FeatureEdit.CliffSink(wd) - TalusSlackM;
+                string stop = TalusClimb(ground, list, ref tx, ref py, ref tz, dx / len, dz / len, len);
+                if (py < want) return $"talus is missing or blocked: walker reaches {py:F1} m of {want:F1} m{(stop != null ? ", " + stop : "")}";
+            }
+            return null;
         }
 
         public static bool CliffMoves(FeatureEdit add, FeatureEdit carve, float x, float y, float z, float d)

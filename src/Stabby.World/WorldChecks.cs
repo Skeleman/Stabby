@@ -1567,16 +1567,8 @@ namespace Stabby.World
                 }
                 var list = new EditArray { Items = near.ToArray() };
                 float u = FeatureEdit.CenoteFoot * c.D + FeatureEdit.CenoteToeM / c.T, px = c.Ax + ux * u, pz = c.Az + uz * u;
-                float py = Walk.Surface(ground, list, Features.LatticeStepM, px, pz, c.P + 2f, c.By - 2f);
-                if (float.IsNaN(py) || float.IsNegativeInfinity(py)) { e.Add(at + " has no talus at its water edge"); return; }
-                int steps = (int)((len + 2f - u) / WalkStride);
-                float sx = ux * WalkStride, sz = uz * WalkStride, fall = Walk.FallSpeed * WalkStride / 6f;
-                for (int t = 0; t < steps; t++)
-                {
-                    float ox = px, oz = pz;
-                    Walk.Step(ground, list, Features.LatticeStepM, ref px, ref py, ref pz, sx, sz, fall);
-                    if (Math.Abs(px - ox - sx) > 1e-3f || Math.Abs(pz - oz - sz) > 1e-3f) { e.Add($"{at} talus walker is stopped at {px:F1},{py:F1},{pz:F1}"); return; }
-                }
+                string stop = TalusWalk(ground, list, px, pz, c.P + 2f, c.By - 2f, ux, uz, len + 2f - u, out float py);
+                if (stop != null) { e.Add($"{at} {stop}"); return; }
                 if (py < rim - 2f) { e.Add($"{at} talus walker ends at {py:F1} m, below the rim at {rim:F1} m"); return; }
             }
         }

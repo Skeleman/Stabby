@@ -55,7 +55,7 @@ namespace Stabby.World
         public float Ax, Ay, Az, Bx, By, Bz, R;
         public float W, H, P, T;
         public float D, F, N, S;
-        public float Coarse, Bed;
+        public float Coarse, Bed, ScreeA, ScreeB;
 
         public const float Flare = 0.3f, FlareSpan = 0.16f, Wave = 1.2f, LobeM = 2.5f, LumpM = 1.8f, Riser = 0.55f, Grain = 4.7f, GrainShare = 0.2f;
 
@@ -167,7 +167,7 @@ namespace Stabby.World
             return s < ButteBand;
         }
 
-        public const float CenoteLobe = 0.16f, CenoteLobeM = 9f, CenoteRoughM = 0.8f, CenoteGrainM = 0.35f, CenoteLedgeM = 0.6f, CenoteGullyM = 2.6f, CenoteFlare = 0.05f, CenoteToeM = 0.6f, CenoteFoot = 0.25f, CenoteSpread = 0.85f, CenoteCapM = 3f, CenoteDive = 2.5f, CenoteRubbleM = 0.4f, CenoteScreeM = 1.5f;
+        public const float CenoteLobe = 0.16f, CenoteLobeM = 9f, CenoteRoughM = 0.8f, CenoteGrainM = 0.35f, CenoteLedgeM = 0.6f, CenoteGullyM = 2.6f, CenoteFlare = 0.05f, CenoteToeM = 0.6f, CenoteFoot = 0.25f, CenoteSpread = 0.85f, CenoteCapM = 3f, CenoteDive = 2.5f, CenoteRubbleM = 0.4f;
 
         public float CenoteWall => D * (1f + CenoteLobe) + N + CenoteRoughM + CenoteGrainM + CenoteLedgeM;
 
@@ -190,14 +190,14 @@ namespace Stabby.World
 
         float CenoteFan(float u, float v, float x, float y, float z) => CenoteRamp(u, v) + CenoteRubbleM * (2f * Value(Seed ^ 0x5BE0CD19u, x / 2.5f, y / 2.5f, z / 2.5f) - 1f);
 
-        public float CenoteScree(float x, float y, float z)
+        public float Scree(float x, float y, float z)
         {
+            if (Shape == Cliff) return CliffApron(x, z, out float apron) ? Talus.Band(y - apron) : 0f;
             if (Shape != Cenote || y < P) return 0f;
             CenoteAxis(out float ux, out float uz);
             float px = x - Ax, pz = z - Az, u = px * ux + pz * uz, v = pz * ux - px * uz;
             if (px * px + pz * pz > CenoteWall * CenoteWall && (u < 0f || u > D + CenoteWall || Math.Abs(v) > 1.3f * CenoteGullyM)) return 0f;
-            float ramp = CenoteFan(u, v, x, y, z);
-            return 1f - Math.Min(1f, Math.Max(0f, (Math.Abs(y - ramp) - 0.5f * CenoteScreeM) / (0.5f * CenoteScreeM)));
+            return Talus.Band(y - CenoteFan(u, v, x, y, z));
         }
 
         bool Pit(float x, float y, float z, out float dist)
@@ -256,7 +256,7 @@ namespace Stabby.World
             return 1f - Smooth(0.5f * SlotSandM, SlotSandM, y - floor);
         }
 
-        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.15f, CliffSwell = 0.2f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
+        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.15f, CliffSwell = 0.2f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
         public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.35f, CliffJointM = 10f, CliffJointSpreadM = 6f, CliffJointLean = 0.15f, CliffWarp = 0.35f, CliffWarpM = 18f;
         public const float CliffStepM = 1.8f, CliffBlockM = 2.4f, CliffTiltM = 3.2f, CliffCleftM = 2.2f, CliffCleftWM = 1.4f, CliffCleftShare = 0.45f, CliffFootM = 2.5f, CliffFootBeds = 2f, CliffBlocksMaxM = 9f;
 
@@ -287,6 +287,22 @@ namespace Stabby.World
             z = Az + uz * a - ux * q;
         }
 
+        public float CliffToe(float t, float w) => Math.Min(CliffReach * w, 0.5f * CliffBatter * (1f - 0.5f * H) * Math.Max(0f, Lerp(Ay, By, t) - Lerp(P, T, t)));
+
+        public float CliffHead(float t, float w) => Math.Min(Lerp(ScreeA, ScreeB, t), Talus.HeadFor(CliffRimShare * w - CliffToe(t, w)));
+
+        public static float CliffSink(float w) => CliffSinkM * (1f - Smooth(0f, CliffFadeW, w));
+
+        public bool CliffApron(float x, float z, out float y)
+        {
+            y = 0f;
+            if (Shape != Cliff || !CliffFrame(x, z, out float t, out float q, out float w)) return false;
+            float head = CliffHead(t, w), d = Math.Max(0f, q - CliffToe(t, w));
+            if (head <= 0f) return false;
+            y = Lerp(P, T, t) + Talus.Skirt(Seed ^ 0x165667B1u, x, z, head, d, q - CliffRimShare * w);
+            return true;
+        }
+
         bool Face(float x, float y, float z, out float dist)
         {
             dist = R;
@@ -294,15 +310,16 @@ namespace Stabby.World
             uint seed = Seed;
             float rim = Lerp(Ay, By, t), foot = Lerp(P, T, t), m = Math.Min(w, CliffBulgeMaxM), fine = Math.Min(1f, w / (2f * CliffFadeW));
             float batter = -CliffBatter * (1f - 0.5f * H) * (y - 0.5f * (rim + foot)), reach = CliffReach * w, spread = (CliffBulge + CliffSwell) * m + CliffBlocksMaxM * fine;
-            float sink = CliffSinkM * (1f - Smooth(0f, CliffFadeW, w)), s, top = 0f, floor = 0f;
+            float sink = CliffSink(w), s, top = 0f, floor = 0f, head = CliffHead(t, w), d = Math.Max(0f, q - CliffToe(t, w));
+            float apron = foot + Talus.Skirt(seed ^ 0x165667B1u, x, z, head, d, q - CliffRimShare * w);
             if (Kind == Add)
             {
                 top = rim - CliffBack * Math.Max(0f, -q - CliffRimShare * w);
-                if (Math.Max(q - Math.Min(reach, batter + spread), y - top) + sink >= CliffBand) return false;
+                if (Math.Min(Math.Max(q - Math.Min(reach, batter + spread), y - top), y - apron) + sink >= CliffBand) return false;
             }
             else
             {
-                floor = foot + CliffTalus * Math.Max(0f, CliffRimShare * w - q) + CliffBack * Math.Max(0f, q - CliffRimShare * w);
+                floor = Math.Max(apron, foot + CliffBack * Math.Max(0f, q - CliffRimShare * w));
                 if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
             }
             float o = m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
@@ -310,7 +327,7 @@ namespace Stabby.World
             o = Math.Max(-reach, Math.Min(reach, o));
             if (Kind == Add)
             {
-                s = Math.Max(q - o, y - top) + sink;
+                s = Math.Min(Math.Max(q - o, y - top), y - apron) + sink;
                 dist = R + s;
                 return s < CliffBand;
             }

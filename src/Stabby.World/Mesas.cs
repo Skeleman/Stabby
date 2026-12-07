@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed class MesaSketch
     {
-        public float X, Z, Half, Top, Cap, Base, Hi, Spread, Tx, Tz, Flat;
+        public float X, Z, Half, Top, Cap, Base, Hi, Tx, Tz, Flat;
         public uint Seed;
         public float[] L;
         public bool Butte;
@@ -17,9 +17,9 @@ namespace Stabby.World
         public const float SpacingM = 640f, GroupGapM = 1500f, AridRainMm = 700f, AridMinTempC = 0f, TrySpread = 0.5f, SmallScale = 0.6f;
         public const int MaxGroups = 6, AnchorSteps = 4, Tries = 6, Lobes = 3, MaxButtes = 3;
         public const float MinHalfM = 95f, MaxHalfM = 190f, MinAcrossM = 150f, MaxAcrossM = 600f, MinRiseM = 75f, MaxRiseM = 130f, ReliefShare = 1.2f, BlockReliefShare = 2f, HeadroomShare = 0.5f;
-        public const float CapShare = 0.45f, CliffGrade = 4.5f, TalusSpread = 2.3f, OutlineNoise = 0.18f, NotchM = 7f, TopNoiseM = 1.2f, MaxTilt = 0.008f;
-        public const float ButteMinHalfM = 26f, ButteMaxHalfM = 42f, ButteCapShare = 0.6f, ButteTalusSpread = 1.6f, ButteMinGapM = 50f, ButteMaxGapM = 200f, ButteSlack = 5f;
-        public const float CoastPadM = 100f, FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, GullyShare = 0.12f, SampleM = 20f, ReliefM = 45f, PedimentShare = 0.6f, PedimentFlat = 0.8f;
+        public const float CapShare = 0.45f, CliffGrade = 4.5f, OutlineNoise = 0.18f, NotchM = 7f, TopNoiseM = 1.2f, MaxTilt = 0.008f;
+        public const float ButteMinHalfM = 26f, ButteMaxHalfM = 42f, ButteCapShare = 0.6f, ButteMinGapM = 50f, ButteMaxGapM = 200f, ButteSlack = 5f;
+        public const float CoastPadM = 100f, FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, SampleM = 20f, ReliefM = 45f, PedimentShare = 0.6f, PedimentFlat = 0.8f;
         public const float LipChance = 0.8f, LipMinR = 16f, LipMaxR = 22f, LipMinLength = 30f, LipMaxLength = 60f, LipMinT = 4f, LipMaxT = 8f, LipMinDrop = 25f, LipFlatM = 4f, LipRimM = 2f, LipStepM = 2f;
 
         public static void Lip(GeneratedWorld w, TerrainDetail detail, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
@@ -135,7 +135,7 @@ namespace Stabby.World
         static MesaSketch Main(float x, float z, float[] v, int o, float scale)
         {
             float half = Math.Max(MinHalfM, scale * Mix(MinHalfM, MaxHalfM, v[o]));
-            var b = new MesaSketch { X = x, Z = z, Half = half, Spread = TalusSpread, Flat = PedimentFlat, Tx = MaxTilt * (2f * v[o + 2] - 1f), Tz = MaxTilt * (2f * v[o + 3] - 1f), Seed = (uint)(v[o + 4] * 16777216f) * 0x9E3779B1u + 0x2545F491u, L = new float[3 * Lobes] };
+            var b = new MesaSketch { X = x, Z = z, Half = half, Flat = PedimentFlat, Tx = MaxTilt * (2f * v[o + 2] - 1f), Tz = MaxTilt * (2f * v[o + 3] - 1f), Seed = (uint)(v[o + 4] * 16777216f) * 0x9E3779B1u + 0x2545F491u, L = new float[3 * Lobes] };
             b.L[0] = x; b.L[1] = z; b.L[2] = 0.85f * half;
             for (int k = 1; k < Lobes; k++)
             {
@@ -158,15 +158,15 @@ namespace Stabby.World
             return e + OutlineNoise * b.Half + NotchM;
         }
 
-        static float Core(MesaSketch b, float rise) => Extent(b) + rise / CliffGrade + b.Spread * rise;
+        static float Core(MesaSketch b, float rise) => Extent(b) + rise / CliffGrade + Talus.Reach(rise);
 
         public static float Toe(MesaSketch b, float rise)
         {
             float fall = b.Top - b.Cap - b.Base;
-            return b.Cap / CliffGrade + (fall > rise ? b.Spread * fall * (1f - (float)Math.Sqrt(rise / fall)) : 0f);
+            return b.Cap / CliffGrade + Talus.At(fall, rise);
         }
 
-        public static float Reach(MesaSketch b, float rise) => Core(b, rise) + (b.Flat > 0f ? PedimentShare : 0f) * b.Spread * rise;
+        public static float Reach(MesaSketch b, float rise) => Core(b, rise) + (b.Flat > 0f ? PedimentShare : 0f) * Talus.Reach(rise);
 
         public static float Dist(MesaSketch b, float x, float z)
         {
@@ -188,10 +188,8 @@ namespace Stabby.World
             if (d < cliff) return top - b.Cap * d / cliff;
             float fall = top - b.Cap - b.Base;
             if (fall <= 0f) return float.MinValue;
-            float u = (d - cliff) / (b.Spread * fall);
-            if (u >= 1f) return float.MinValue;
-            float w = 1f - u;
-            return b.Base + fall * w * w - GullyShare * fall * 4f * u * w * Math.Max(0f, Noise.Fbm(b.Seed ^ 0x165667B1u, x / 30f, z / 30f, 2));
+            if (d - cliff >= Talus.Reach(fall)) return float.MinValue;
+            return b.Base + Talus.Apron(b.Seed ^ 0x165667B1u, x, z, fall, d - cliff);
         }
 
         static void Stamp(WorldConfig c, bool[] sea, float[] h, MesaSketch b)
@@ -209,8 +207,8 @@ namespace Stabby.World
                     float ground = h[i];
                     if (b.Flat > 0f && ground > b.Base)
                     {
-                        float talus = b.Cap / CliffGrade + b.Spread * (b.Top - b.Cap - b.Base);
-                        float u = (d - talus) / (PedimentShare * b.Spread * (b.Top - b.Base));
+                        float talus = b.Cap / CliffGrade + Talus.Reach(b.Top - b.Cap - b.Base);
+                        float u = (d - talus) / (PedimentShare * Talus.Reach(b.Top - b.Base));
                         float w = u <= 0f ? 1f : u >= 1f ? 0f : (1f - u) * (1f - u) * (1f + 2f * u);
                         ground -= b.Flat * w * (ground - b.Base);
                     }
@@ -330,7 +328,7 @@ namespace Stabby.World
                 float half = Mix(ButteMinHalfM, ButteMaxHalfM, v[p + 3]), away = edge + m.Cap / CliffGrade + Mix(ButteMinGapM, ButteMaxGapM, v[p + 2]) + half;
                 float x = m.X + dx * away, z = m.Z + dz * away;
                 Dir(v[p + 6], v[p + 7], out float lx, out float lz);
-                var b = new MesaSketch { Butte = true, X = x, Z = z, Half = half, Spread = ButteTalusSpread, Tx = 0f, Tz = 0f, Seed = (uint)(v[p + 5] * 16777216f) * 0x85EBCA77u + 0x68E31DA4u, L = new float[6] };
+                var b = new MesaSketch { Butte = true, X = x, Z = z, Half = half, Tx = 0f, Tz = 0f, Seed = (uint)(v[p + 5] * 16777216f) * 0x85EBCA77u + 0x68E31DA4u, L = new float[6] };
                 b.L[0] = x; b.L[1] = z; b.L[2] = half;
                 b.L[3] = x + lx * 0.5f * half; b.L[4] = z + lz * 0.5f * half; b.L[5] = 0.7f * half;
                 float top = m.Top - ButteSlack * v[p + 4];

@@ -80,7 +80,7 @@ namespace Stabby.World
             for (int i = 0; i < talus; i++)
             {
                 int d = rng.Range(0, 16);
-                float side = rng.NextFloat() < 0.5f ? -1 : 1, x = mx + side * (0.5f * gap + rng.Range(0.1f, 1.6f)), z = rng.Range(-1.0f, 0.2f), sz = rng.Range(0.12f, 0.32f);
+                float side = rng.NextFloat() < 0.5f ? -1 : 1, x = mx + side * (0.5f * gap + rng.Range(0.1f, 1.6f)), z = rng.Range(-1.0f, 0.2f), sz = Talus.Clast(rng.NextFloat(), 0.32f);
                 Rock(l, rng.NextU64(), f, x, -0.06f, z, sz * 1.3f, sz * 0.7f, sz, Cos16(d), Sin16(d), 0, i < 2 ? 2 : 1, rng.Range(-0.1f, 0.1f));
                 Touch(l, f, x, -0.05f, z, 0.6f * sz);
             }

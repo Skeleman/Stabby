@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 6, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64;
+        public const int Version = 7, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 13, MaxMesaLobes = 64;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);
@@ -49,7 +49,7 @@ namespace Stabby.World
             Int(head, mesas.Count);
             foreach (var t in mesas)
             {
-                foreach (float f in new[] { t.X, t.Z, t.Half, t.Top, t.Cap, t.Base, t.Hi, t.Spread, t.Tx, t.Tz, t.Flat })
+                foreach (float f in new[] { t.X, t.Z, t.Half, t.Top, t.Cap, t.Base, t.Hi, t.Tx, t.Tz, t.Flat })
                     Int(head, BitConverter.SingleToInt32Bits(f));
                 Int(head, (int)t.Seed); Int(head, t.Butte ? 1 : 0); Int(head, t.L.Length);
                 foreach (float f in t.L) Int(head, BitConverter.SingleToInt32Bits(f));
@@ -149,7 +149,7 @@ namespace Stabby.World
             {
                 var f = new float[MesaInts - 3];
                 for (int j = 0; j < f.Length; j++) f[j] = BitConverter.Int32BitsToSingle(Next(data, ref o));
-                var m = new MesaSketch { X = f[0], Z = f[1], Half = f[2], Top = f[3], Cap = f[4], Base = f[5], Hi = f[6], Spread = f[7], Tx = f[8], Tz = f[9], Flat = f[10] };
+                var m = new MesaSketch { X = f[0], Z = f[1], Half = f[2], Top = f[3], Cap = f[4], Base = f[5], Hi = f[6], Tx = f[7], Tz = f[8], Flat = f[9] };
                 m.Seed = (uint)Next(data, ref o);
                 m.Butte = Next(data, ref o) != 0;
                 int lobes = Next(data, ref o);

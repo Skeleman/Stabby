@@ -59,6 +59,7 @@ namespace Stabby.World
             var wide = new float[count];
             var rim = new float[count];
             var foot = new float[count];
+            var scree = new float[count];
             var blocked = new bool[count];
             for (int i = 0; i < count; i++) { vx[i] = b.X + dx[i] * rad[i]; vz[i] = b.Z + dz[i] * rad[i]; }
             for (int i = 0; i < count; i++)
@@ -98,6 +99,7 @@ namespace Stabby.World
                     float o = FeatureEdit.CliffRimShare * wide[i];
                     rim[i] = detail.Sample(vx[i] - o * mx[i], vz[i] - o * mz[i]);
                     foot[i] = detail.Sample(vx[i] + o * mx[i], vz[i] + o * mz[i]);
+                    scree[i] = Talus.Head(w, vx[i] - o * mx[i], vz[i] - o * mz[i], vx[i] + o * mx[i], vz[i] + o * mz[i], rim[i] - foot[i], o);
                     if (blocked[i]) continue;
                     if (rim[i] - foot[i] < MinDropM * wide[i] / full || !Features.DryAt(w, (vx[i] - o * mx[i]) / cm, (vz[i] - o * mz[i]) / cm) || !Features.DryAt(w, (vx[i] + o * mx[i]) / cm, (vz[i] + o * mz[i]) / cm))
                     { blocked[i] = true; changed = true; }
@@ -119,7 +121,7 @@ namespace Stabby.World
                     var e = new FeatureEdit
                     {
                         Kind = FeatureEdit.Add, Shape = FeatureEdit.Cliff, R = RadiusM, W = Math.Max(wa, wb), N = wa >= wb ? 1f - wb / wa : wa / wb - 1f, H = hard, S = s, Bed = bed,
-                        Ax = vx[i], Ay = rim[i], Az = vz[i], Bx = vx[j], By = rim[j], Bz = vz[j], P = foot[i], T = foot[j], D = d, F = f
+                        Ax = vx[i], Ay = rim[i], Az = vz[i], Bx = vx[j], By = rim[j], Bz = vz[j], P = foot[i], T = foot[j], D = d, F = f, ScreeA = scree[i], ScreeB = scree[j]
                     };
                     if (!Fits(w, detail, e, list, before)) { blocked[i] = blocked[j] = true; changed = true; continue; }
                     segs.Add(e);
@@ -160,7 +162,7 @@ namespace Stabby.World
                     float y = detail.Sample(x, z);
                     if (WorldChecks.CliffMoves(e, c, x, y - 1f, z, 1f) || WorldChecks.CliffMoves(e, c, x, y + 1f, z, -1f)) return false;
                 }
-            return true;
+            return WorldChecks.CliffTalusFault(w, new DetailGround { Detail = detail }, e, c) == null;
         }
     }
 }
