@@ -16,8 +16,7 @@ float FieldShare(float cover)
 
 float3 ContactTint(float3 g, float ice)
 {
-    float l = dot(g, Luma);
-    return max(0, lerp(l.xxx, g, 1.2)) * lerp(0.36, 0.82, ice);
+    return g * lerp(0.36, 0.82, ice);
 }
 
 float ContactBed(float2 xz)
@@ -33,7 +32,7 @@ float3 ContactRock()
 
 float3 ContactColor(float2 xz, float h, float ice)
 {
-    float3 g = TmSoilTone(ToLinear(TmBiomeRgb(TmBiomeUV(xz, _StabbyFieldUV))));
+    float3 g = TmSoilTone(TmSoilTone(ToLinear(TmBiomeRgb(TmBiomeUV(xz, _StabbyFieldUV)))));
     g = lerp(g, ToLinear(_StabbySand.rgb), smoothstep(6, 2, h));
     g = lerp(g, ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));
     return ContactTint(lerp(g, _StabbyIce.rgb * float3(0.86, 0.94, 1.0), ice), ice);
