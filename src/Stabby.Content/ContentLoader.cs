@@ -522,7 +522,7 @@ namespace Stabby.Content
                     var district = new TownDistrict
                     {
                         Role = Array.IndexOf(TownDistrict.RoleNames, d.String("role", "")), PlazaM = d.Float("plazaM", 0), SquareM = d.Float("squareM", 0),
-                        Fence = d.String("fence", ""), FieldM = d.Float("fieldM", 0), FieldGapM = d.Float("gapM", 0),
+                        Fence = d.String("fence", ""), FieldM = d.Float("fieldM", 0), FieldGapM = d.Float("gapM", 0), Arc = (int)d.Float("arc", 0),
                     };
                     var fields = d.Floats("fields", null);
                     if (fields != null && fields.Length == 2) { district.FieldsMin = (int)fields[0]; district.FieldsMax = (int)fields[1]; }

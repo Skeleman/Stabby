@@ -20,7 +20,8 @@ namespace Stabby.World
 
         public const int Rays = 16;
         public float[] Edge;
-        public int Stops;
+        public int Stops, CraftFrom, CraftArc;
+        public bool InCraft(int k) => CraftArc > 0 && ((k - CraftFrom) & (Rays - 1)) < CraftArc;
 
         public bool Settled(float x, float z, float r)
         {
@@ -469,6 +470,7 @@ namespace Stabby.World
                 if (best == null) continue;
                 used[ti]++;
                 StyleTown(best);
+                CraftQuarter(best);
                 SiteRoles(best);
                 return best;
             }
@@ -996,12 +998,68 @@ namespace Stabby.World
 
         public static float MarketReachM(TownDef t) => t.PlazaM + 0.5f * t.LaneWidthM + t.SetbackM + t.YardM;
 
+        public bool InCraftQuarter(TownPlan p, float x, float z)
+        {
+            var t = lib.Towns[p.Town];
+            float dx = x - p.X, dz = z - p.Z, d2 = dx * dx + dz * dz, near = MarketReachM(t), far = TownRadius(t);
+            return p.InCraft(p.Sector(x, z)) && d2 > near * near && d2 <= far * far;
+        }
+
+        void CraftQuarter(TownPlan p)
+        {
+            var t = lib.Towns[p.Town];
+            int arc = 0, mark = -1;
+            foreach (var d in t.Districts) if (d.Role == TownDistrict.Craft) arc = Math.Min(d.Arc, TownPlan.Rays / 2);
+            p.CraftArc = 0;
+            if (arc <= 0) return;
+            float near = MarketReachM(t), far = TownRadius(t), mid = 0.5f * (near + far);
+            var shops = new bool[TownPlan.Rays];
+            foreach (var m in p.Members)
+            {
+                if (lib.Objects[m.Def].Parts.Count == 0) continue;
+                int shape = lib.Objects[m.Def].Parts[0].Shape;
+                float dx = m.X - p.X, dz = m.Z - p.Z, d2 = dx * dx + dz * dz;
+                if (shape == ObjectPart.TownLandmark) mark = p.Sector(m.X, m.Z);
+                else if (shape == ObjectPart.TownBuilding && d2 > near * near && d2 <= far * far) shops[p.Sector(m.X, m.Z)] = true;
+            }
+            var ground = new float[TownPlan.Rays];
+            var wet = new bool[TownPlan.Rays];
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int k = 0; k < TownPlan.Rays; k++)
+            {
+                p.Ray(k, mid, out float ax, out float az);
+                p.Ray(k + 1, mid, out float bx, out float bz);
+                float x = 0.5f * (ax + bx), z = 0.5f * (az + bz);
+                ground[k] = GroundAt(detail, cm, x, z);
+                wet[k] = TownWater(x, z, t.WaterM) < t.WaterM;
+                lo = Math.Min(lo, ground[k]); hi = Math.Max(hi, ground[k]);
+            }
+            float relief = Math.Max(hi - lo, 1e-3f), top = float.MinValue;
+            int best = -1;
+            for (int s = 0; s < TownPlan.Rays; s++)
+            {
+                bool shop = false, blocked = false;
+                float score = 0;
+                for (int j = 0; j < arc; j++)
+                {
+                    int k = (s + j) & (TownPlan.Rays - 1);
+                    shop |= shops[k];
+                    blocked |= k == mark;
+                    score += (wet[k] ? 1 : 0) - (ground[k] - lo) / relief;
+                }
+                if (shop && !blocked && score > top) { top = score; best = s; }
+            }
+            if (best < 0) return;
+            p.CraftFrom = best;
+            p.CraftArc = arc;
+        }
+
         int DistrictAt(TownPlan p, float x, float z, int place)
         {
             var t = lib.Towns[p.Town];
             if (t.Districts.Count == 0) return -1;
             float dx = x - p.X, dz = z - p.Z, d = (float)Math.Sqrt(dx * dx + dz * dz);
-            int want = d <= MarketReachM(t) ? TownDistrict.Market : d > TownRadius(t) ? TownDistrict.Farm : TownDistrict.Residential;
+            int want = d <= MarketReachM(t) ? TownDistrict.Market : d > TownRadius(t) ? TownDistrict.Farm : InCraftQuarter(p, x, z) ? TownDistrict.Craft : TownDistrict.Residential;
             int fit = -1;
             for (int k = 0; k < t.Districts.Count; k++)
             {
@@ -1034,6 +1092,7 @@ namespace Stabby.World
         }
 
         static readonly int[] SiteRoleOrder = { Structures.Shrine, Structures.Market, Structures.Townhouse, Structures.Smithy, Structures.Workshop, Structures.Granary };
+        static readonly int[] CraftRoleOrder = { Structures.Smithy, Structures.Workshop, Structures.Shrine, Structures.Market, Structures.Townhouse, Structures.Granary };
 
         void SiteRoles(TownPlan p)
         {
@@ -1046,6 +1105,7 @@ namespace Stabby.World
             var ground = new float[sites.Count];
             var reach = new float[sites.Count];
             var wet = new bool[sites.Count];
+            var craft = new bool[sites.Count];
             float lo = float.MaxValue, hi = float.MinValue, far = 1e-3f;
             for (int k = 0; k < sites.Count; k++)
             {
@@ -1053,12 +1113,13 @@ namespace Stabby.World
                 ground[k] = GroundAt(detail, cm, m.X, m.Z);
                 reach[k] = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z));
                 wet[k] = TownWater(m.X, m.Z, t.WaterM) < t.WaterM;
+                craft[k] = InCraftQuarter(p, m.X, m.Z);
                 lo = Math.Min(lo, ground[k]); hi = Math.Max(hi, ground[k]); far = Math.Max(far, reach[k]);
             }
             float relief = Math.Max(hi - lo, 1e-3f);
             var taken = new bool[sites.Count];
             var given = new int[sites.Count];
-            foreach (int role in SiteRoleOrder)
+            foreach (int role in p.CraftArc > 0 ? CraftRoleOrder : SiteRoleOrder)
             {
                 if (!roles.Contains(role)) continue;
                 int best = -1;
@@ -1070,7 +1131,7 @@ namespace Stabby.World
                     float score = role == Structures.Shrine ? h
                         : role == Structures.Market || role == Structures.Townhouse ? -r
                         : role == Structures.Granary ? r
-                        : r - h + (wet[k] ? 1 : 0);
+                        : r - h + (wet[k] ? 1 : 0) + (craft[k] ? 3 : 0);
                     if (score > top) { top = score; best = k; }
                 }
                 taken[best] = true;

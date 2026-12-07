@@ -203,14 +203,14 @@ namespace Stabby.World
 
     public sealed class TownDistrict
     {
-        public const int Market = 0, Residential = 1, Farm = 2, Civic = 3;
-        public static readonly string[] RoleNames = { "market", "residential", "farm", "civic" };
-        public int Role, FieldsMin, FieldsMax;
+        public const int Market = 0, Residential = 1, Farm = 2, Civic = 3, Craft = 4;
+        public static readonly string[] RoleNames = { "market", "residential", "farm", "civic", "craft" };
+        public int Role, FieldsMin, FieldsMax, Arc;
         public float PlazaM, SquareM, FieldM, FieldGapM;
         public string Fence = "";
         public List<TownSite> Pieces = new List<TownSite>();
 
-        public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : Role == Residential && place == TownSite.Lane;
+        public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : (Role == Residential || Role == Craft) && place == TownSite.Lane;
     }
 
     public sealed class TownDef
