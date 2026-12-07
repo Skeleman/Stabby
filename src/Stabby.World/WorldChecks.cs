@@ -935,6 +935,7 @@ namespace Stabby.World
         static void CheckRiverShape(GeneratedWorld w, TerrainDetail d, List<string> e)
         {
             float cm = w.Config.CellMeters;
+            int n = w.Config.Size;
             var starts = d.PieceStarts;
             var pieces = new List<RiverPiece>(d.Arrays.Pieces);
             var box = Boxes(pieces);
@@ -957,6 +958,7 @@ namespace Stabby.World
                 float bank = hw + CutBankAt * NearField.Bank(hw);
                 float jx = q.Ax + nx * bank, jz = q.Az + nz * bank, kx = q.Ax - nx * bank, kz = q.Az - nz * bank;
                 if (Foreign(pieces, box, p, jx, jz) || Foreign(pieces, box, p, kx, kz)) continue;
+                if (w.Water.LakeId[NearField.CellOf(jx, jz, cm, n)] >= 0 || w.Water.LakeId[NearField.CellOf(kx, kz, cm, n)] >= 0) continue;
                 bends++;
                 if (d.Sample(ix, iz) - d.Sample(ox, oz) >= BarLead * depth && d.Sample(kx, kz) > d.Sample(jx, jz)) cut++;
             }
