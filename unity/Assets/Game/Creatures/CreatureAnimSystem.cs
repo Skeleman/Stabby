@@ -33,6 +33,8 @@ namespace Stabby.Game
             return 0;
         }
 
+        public static float3 TrunkAt(in CreatureScale sc, float3 rootPos, quaternion rootRot) => rootPos + math.mul(rootRot, new float3(0, 0, -0.5f * sc.Length + sc.Rear));
+
         public static float Run(ref CreatureRig rig, float move) => math.saturate((move - 1) / math.max(rig.RunRatio - 1, 1e-3f));
 
         public static void Solve(ref CreatureRig rig, ref CreatureFit fit, float3 rootPos, quaternion rootRot, float phase, float move, float run, float alert, float down, float clock, float swayScale,
@@ -474,7 +476,7 @@ namespace Stabby.Game
                 c.Sink = Hold.Override != 0 ? sink : math.lerp(c.Sink, sink, math.min(1, 3 * Dt));
 
                 float contact = 0.5f * sc.Stand;
-                var trunkAt = rootPos + math.mul(rootRot, new float3(0, 0, -0.5f * sc.Length + sc.Rear));
+                var trunkAt = CreaturePose.TrunkAt(sc, rootPos, rootRot);
                 float shadow = c.Shadow ? 1 : 0;
                 float bend = Gpu && highOn && !lowOn && Hold.Rigid == 0 ? Detail.Crossfade(px, rig.SkinPx / q, 1.5f * rig.SkinPx / q) : 0;
                 if (bend > 0)

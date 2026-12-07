@@ -4,6 +4,7 @@
     "references": [
         "Stabby.Game",
         "Stabby.World",
+        "Stabby.Content",
         "Stabby.Viewer",
         "Unity.Entities",
         "Unity.Entities.Graphics",

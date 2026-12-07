@@ -21,7 +21,7 @@ namespace Stabby.Game
     [UpdateBefore(typeof(CreatureAnimSystem))]
     public partial class CreatureBuildSystem : SystemBase
     {
-        sealed class Kit
+        public sealed class Kit
         {
             public CreatureLibrary Lib;
             public List<CreatureShape> Shapes = new List<CreatureShape>();
@@ -59,7 +59,7 @@ namespace Stabby.Game
             public CreatureBody Body;
         }
 
-        static readonly VertexAttributeDescriptor[] Layout =
+        public static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
@@ -335,13 +335,13 @@ namespace Stabby.Game
             {
                 int at = first + tier * shapeCount, o = tier * per;
                 a.Prefab[o] = at;
-                a.Scale[o] = new float3(body.Trunk.Radius, body.Trunk.Radius, body.Trunk.Length / math.max(trunk.Length, 1e-3f));
+                a.Scale[o] = TrunkScale(body, trunk);
                 for (int j = 0; j < body.Segments.Count; j++)
                 {
                     var seg = body.Segments[j];
                     var shape = k.Shapes[first + seg.Shape];
                     a.Prefab[o + 1 + j] = at + seg.Shape;
-                    a.Scale[o + 1 + j] = shape.Sphere ? new float3(seg.Radius) : new float3(seg.Radius, seg.Radius, seg.Length / math.max(shape.Length, 1e-3f));
+                    a.Scale[o + 1 + j] = SegmentScale(seg, shape);
                 }
             }
             a.Base = Linear(body.Base);
@@ -350,6 +350,12 @@ namespace Stabby.Game
             a.Length = body.Length;
             return a;
         }
+
+        public static float3 TrunkScale(CreatureBody body, CreatureShape trunk) =>
+            new float3(body.Trunk.Radius, body.Trunk.Radius, body.Trunk.Length / math.max(trunk.Length, 1e-3f));
+
+        public static float3 SegmentScale(CreatureSegmentInstance seg, CreatureShape shape) =>
+            shape.Sphere ? new float3(seg.Radius) : new float3(seg.Radius, seg.Radius, seg.Length / math.max(shape.Length, 1e-3f));
 
         void ScheduleRetier()
         {
@@ -636,7 +642,14 @@ namespace Stabby.Game
 
         static Kit MakeKit(List<BiomeDef> defs)
         {
-            var k = new Kit { Lib = ContentFiles.Creatures(defs) };
+            var k = MakeKit(ContentFiles.Creatures(defs));
+            k.Pack = Pack(k);
+            return k;
+        }
+
+        public static Kit MakeKit(CreatureLibrary lib)
+        {
+            var k = new Kit { Lib = lib };
             k.First = new int[k.Lib.Bodies.Count];
             k.Rigs = new BlobAssetReference<CreatureRig>[k.Lib.Bodies.Count];
             for (int b = 0; b < k.Lib.Bodies.Count; b++)
@@ -662,7 +675,6 @@ namespace Stabby.Game
                     k.LowIndex.Add(index.ToArray());
                 }
             }
-            k.Pack = Pack(k);
             return k;
         }
 
@@ -689,11 +701,11 @@ namespace Stabby.Game
 
         static float Linear(float c) => c <= 0.04045f ? c / 12.92f : math.pow((c + 0.055f) / 1.055f, 2.4f);
 
-        static float4 Linear(float[] c) => new float4(Linear(c[0]), Linear(c[1]), Linear(c[2]), 1);
+        public static float4 Linear(float[] c) => new float4(Linear(c[0]), Linear(c[1]), Linear(c[2]), 1);
 
         static float3 V(float[] a) => new float3(a[0], a[1], a[2]);
 
-        static BlobAssetReference<CreatureRig> Rig(CreatureDef def, CreatureBody body)
+        public static BlobAssetReference<CreatureRig> Rig(CreatureDef def, CreatureBody body)
         {
             var b = new BlobBuilder(Allocator.Persistent);
             ref var rig = ref b.ConstructRoot<CreatureRig>();
@@ -733,7 +745,7 @@ namespace Stabby.Game
             return blob;
         }
 
-        static BlobAssetReference<CreatureFit> Fit(ref CreatureRig rig, CreatureDef def, CreatureBody body, bool rest, out CreatureScale scale)
+        public static BlobAssetReference<CreatureFit> Fit(ref CreatureRig rig, CreatureDef def, CreatureBody body, bool rest, out CreatureScale scale)
         {
             var b = new BlobBuilder(Allocator.Persistent);
             ref var fit = ref b.ConstructRoot<CreatureFit>();
