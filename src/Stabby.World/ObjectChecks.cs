@@ -505,16 +505,21 @@ namespace Stabby.World
             var chunks = new List<int>(under);
             var decoded = new DecodedChunks(field);
             decoded.Warm(chunks);
-            var present = new HashSet<ulong>();
+            var placed = new Dictionary<ulong, (float X, float Z)>();
             var homes = new HashSet<ulong>();
+            var jobOf = new Dictionary<ulong, int>();
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
-                    present.Add(o.Id);
+                    placed[o.Id] = (o.X, o.Z);
                     if (field.IsHouse(o.Def)) homes.Add(o.Id);
+                    int job = field.JobOf(o.Def, o.Variant);
+                    if (job != HouseholdJob.None) jobOf[o.Id] = job;
                 }
-            string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, present, homes);
+            string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, placed, homes, jobOf);
             if (kin != null) e.Add("households: " + kin);
+            string named = ObjectField.NameJobFault(field.Households(), w.Objects.Peoples, jobOf);
+            if (named != null) e.Add("household names: " + named);
             string pad = PadFault(w, grid, field, plans);
             if (pad != null) { e.Add(pad); return; }
             foreach (var p in plans)

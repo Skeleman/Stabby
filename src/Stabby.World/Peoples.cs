@@ -13,6 +13,8 @@ namespace Stabby.World
         public const int HouseholdCap = 12;
         public int HouseholdMin = 2, HouseholdMax = 5;
         public float Partnered = 0.8f, Elders = 0.2f;
+        public List<string> GivenNames = new List<string>(), FamilyNames = new List<string>();
+        public float KeepOwnName;
 
         public float Affinity(string biome) => biome != null && Biomes.TryGetValue(biome, out var a) ? a : 0f;
 
@@ -50,6 +52,10 @@ namespace Stabby.World
                 foreach (var f in d.Families) if (!families.Contains(f)) errors.Add(d.Id + ": allowed family '" + f + "' has no style");
                 if (d.HouseholdMin < 1 || d.HouseholdMax < d.HouseholdMin || d.HouseholdMax > HouseholdCap) errors.Add(d.Id + ": household size " + d.HouseholdMin + ".." + d.HouseholdMax + " is not within 1.." + HouseholdCap);
                 if (!(d.Partnered >= 0 && d.Partnered <= 1) || !(d.Elders >= 0 && d.Elders <= 1)) errors.Add(d.Id + ": household chances must be within 0..1");
+                if (d.GivenNames.Count == 0 || d.FamilyNames.Count == 0) errors.Add(d.Id + ": needs given and family names");
+                else if (d.GivenNames.Count < d.HouseholdMax || d.GivenNames.Count > 64) errors.Add(d.Id + ": given names must number from the largest household to 64");
+                if (!(d.KeepOwnName >= 0 && d.KeepOwnName <= 1)) errors.Add(d.Id + ": keepOwn must be within 0..1");
+                if (new HashSet<string>(d.GivenNames).Count != d.GivenNames.Count || new HashSet<string>(d.FamilyNames).Count != d.FamilyNames.Count) errors.Add(d.Id + ": duplicate name");
             }
             if (defs.Count > 0 && surface == 0) errors.Add("no surface people");
             return errors;

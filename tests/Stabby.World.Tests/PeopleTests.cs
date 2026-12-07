@@ -21,6 +21,7 @@ public class PeopleTests
         Assert.Contains(errors, e => e.Contains("no town kit style"));
         Assert.Contains(errors, e => e.Contains("household size"));
         Assert.Contains(errors, e => e.Contains("household chances"));
+        Assert.Contains(errors, e => e.Contains("given and family names"));
     }
 
     [Fact]
