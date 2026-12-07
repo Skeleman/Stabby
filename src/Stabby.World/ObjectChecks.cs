@@ -499,10 +499,22 @@ namespace Stabby.World
                         under.Add(cz * across + cx);
                 foreach (var m in p.Members)
                     under.Add(Math.Min(across - 1, (int)(m.Z / span)) * across + Math.Min(across - 1, (int)(m.X / span)));
+                foreach (var m in p.Works)
+                    under.Add(Math.Min(across - 1, (int)(m.Z / span)) * across + Math.Min(across - 1, (int)(m.X / span)));
             }
             var chunks = new List<int>(under);
             var decoded = new DecodedChunks(field);
             decoded.Warm(chunks);
+            var present = new HashSet<ulong>();
+            var homes = new HashSet<ulong>();
+            foreach (int c in chunks)
+                foreach (var o in decoded.Get(c % across, c / across))
+                {
+                    present.Add(o.Id);
+                    if (field.IsHouse(o.Def)) homes.Add(o.Id);
+                }
+            string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, present, homes);
+            if (kin != null) e.Add("households: " + kin);
             string pad = PadFault(w, grid, field, plans);
             if (pad != null) { e.Add(pad); return; }
             foreach (var p in plans)

@@ -65,6 +65,16 @@ namespace Stabby.Content
                     b.End();
                 }
                 d.Families = k.Strings("families", new List<string>());
+                var hh = k.Object("household");
+                if (hh != null)
+                {
+                    var size = hh.Floats("size", null);
+                    if (size != null && size.Length != 2) throw new InvalidDataException(source + ": " + d.Id + " household size needs 2 numbers");
+                    if (size != null) { d.HouseholdMin = (int)size[0]; d.HouseholdMax = (int)size[1]; }
+                    d.Partnered = hh.Float("partnered", d.Partnered);
+                    d.Elders = hh.Float("elders", d.Elders);
+                    hh.End();
+                }
                 k.End();
                 list.Add(d);
             }

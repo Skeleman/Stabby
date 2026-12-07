@@ -15,10 +15,12 @@ public class PeopleTests
         Assert.Equal(ContentLoader.PeopleSchemaVersion, schema.RootElement.GetProperty("properties").GetProperty("schemaVersion").GetProperty("const").GetInt32());
         var styles = TestWorlds.Objects.Styles;
         var ids = TestWorlds.Biomes.Select(b => b.Id).ToList();
-        var bad = new List<PeopleDef> { new PeopleDef { Id = "x", Habitat = PeopleDef.Surface, Family = "stone", Biomes = { ["no-such"] = 1 } } };
+        var bad = new List<PeopleDef> { new PeopleDef { Id = "x", Habitat = PeopleDef.Surface, Family = "stone", Biomes = { ["no-such"] = 1 }, HouseholdMin = 4, HouseholdMax = 3, Elders = 2 } };
         var errors = PeopleDef.Validate(bad, ids, styles);
         Assert.Contains(errors, e => e.Contains("unknown biome"));
         Assert.Contains(errors, e => e.Contains("no town kit style"));
+        Assert.Contains(errors, e => e.Contains("household size"));
+        Assert.Contains(errors, e => e.Contains("household chances"));
     }
 
     [Fact]
