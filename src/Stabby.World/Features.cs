@@ -256,9 +256,9 @@ namespace Stabby.World
             return 1f - Smooth(0.5f * SlotSandM, SlotSandM, y - floor);
         }
 
-        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.25f, CliffSwell = 0.2f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
-        public const float CliffBedM = 3f, CliffBedHardM = 3f, CliffDip = 0.12f, CliffJointM = 6f, CliffJointSpreadM = 4f, CliffJointLean = 0.15f, CliffWarp = 0.35f, CliffWarpM = 18f;
-        public const float CliffStepM = 1.1f, CliffBlockM = 1.3f, CliffTiltM = 1.6f, CliffCleftM = 1.2f, CliffCleftWM = 0.8f, CliffFootM = 1.4f, CliffFootBeds = 2f, CliffBlocksMaxM = 5f;
+        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.15f, CliffSwell = 0.2f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
+        public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.35f, CliffJointM = 10f, CliffJointSpreadM = 6f, CliffJointLean = 0.15f, CliffWarp = 0.35f, CliffWarpM = 18f;
+        public const float CliffStepM = 1.8f, CliffBlockM = 2.4f, CliffTiltM = 3.2f, CliffCleftM = 2.2f, CliffCleftWM = 1.4f, CliffCleftShare = 0.45f, CliffFootM = 2.5f, CliffFootBeds = 2f, CliffBlocksMaxM = 9f;
 
         public float CliffWidthA => N < 0f ? W * (1f + N) : W;
         public float CliffWidthB => N > 0f ? W * (1f - N) : W;
@@ -336,7 +336,7 @@ namespace Stabby.World
             float o = CliffStepM * (2f * Unit(hb) - 1f) + CliffBlockM * (2f * Unit(hc) - 1f);
             o += CliffTiltM * ((Unit(hc * 0x2C1B3C6Du) - 0.5f) * (u - 0.5f) + (Unit(hc * 0x297A2D39u) - 0.5f) * (v - 0.5f) + (Unit(hc * 0x165667B1u) - 0.5f) * (k - 0.5f));
             float gap = Math.Min(Math.Min(u, 1f - u) * bed, Math.Min(Math.Min(v, 1f - v) * ja, Math.Min(k, 1f - k) * jb));
-            o -= CliffCleftM * (1f - Smooth(0f, CliffCleftWM, gap));
+            if (Unit(hc ^ 0x6A09E667u) < CliffCleftShare) o -= CliffCleftM * (1f - Smooth(0f, CliffCleftWM, gap));
             float above = (y - foot) / bed;
             if (above < CliffFootBeds) o += CliffFootM * Unit(hc ^ 0x5BE0CD19u) * (1f - Math.Max(0f, above) / CliffFootBeds);
             return o;
