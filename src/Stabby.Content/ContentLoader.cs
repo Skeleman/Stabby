@@ -75,6 +75,14 @@ namespace Stabby.Content
                     d.Elders = hh.Float("elders", d.Elders);
                     hh.End();
                 }
+                var nm = k.Object("names");
+                if (nm != null)
+                {
+                    d.GivenNames = nm.Strings("given", new List<string>());
+                    d.FamilyNames = nm.Strings("family", new List<string>());
+                    d.KeepOwnName = nm.Float("keepOwn", 0);
+                    nm.End();
+                }
                 k.End();
                 list.Add(d);
             }
