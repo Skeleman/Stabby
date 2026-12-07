@@ -78,6 +78,7 @@ namespace Stabby.World
                         else others.Add((id, o.X, o.Z, JobOf(o.Def, o.Variant)));
                     }
                     int first = list.Count;
+                    var seats = new List<(float x, float z)>();
                     foreach (var h in homes)
                     {
                         int people = DrawPeople(p, ref rng);
@@ -86,15 +87,16 @@ namespace Stabby.World
                         hh.Owned.Add(h.id);
                         Family(hh, lib.Peoples[people], ref rng);
                         list.Add(hh);
+                        seats.Add((h.x, h.z));
                     }
                     if (list.Count == first) continue;
                     int Nearest(float x, float z)
                     {
                         int best = -1;
                         float bestD = float.MaxValue;
-                        for (int i = 0; i < homes.Count && first + i < list.Count; i++)
+                        for (int i = 0; i < seats.Count; i++)
                         {
-                            float dx = homes[i].x - x, dz = homes[i].z - z, d = dx * dx + dz * dz;
+                            float dx = seats[i].x - x, dz = seats[i].z - z, d = dx * dx + dz * dz;
                             if (d < bestD) { bestD = d; best = first + i; }
                         }
                         return best;
@@ -106,9 +108,9 @@ namespace Stabby.World
                         if (o.job != HouseholdJob.None && !Staffs(list[best], jobs[best - first], o.job))
                         {
                             float bestD = float.MaxValue;
-                            for (int i = 0; i < homes.Count && first + i < list.Count; i++)
+                            for (int i = 0; i < seats.Count; i++)
                             {
-                                float dx = homes[i].x - o.x, dz = homes[i].z - o.z, d = dx * dx + dz * dz;
+                                float dx = seats[i].x - o.x, dz = seats[i].z - o.z, d = dx * dx + dz * dz;
                                 if (d < bestD && Staffs(list[first + i], jobs[i], o.job)) { bestD = d; best = first + i; }
                             }
                         }
@@ -277,7 +279,7 @@ namespace Stabby.World
             return null;
         }
 
-        public static string HouseholdFault(IReadOnlyList<Household> hs, int towns, int peoples, ICollection<ulong> present, ICollection<ulong> homes)
+        public static string HouseholdFault(IReadOnlyList<Household> hs, int towns, int peoples, IReadOnlyDictionary<ulong, (float X, float Z)> placed, ICollection<ulong> homes, IReadOnlyDictionary<ulong, int> jobOf)
         {
             var owner = new Dictionary<ulong, int>();
             var homed = new HashSet<ulong>();
@@ -292,7 +294,7 @@ namespace Stabby.World
                 if (!h.Owned.Contains(h.Home)) return at + " does not own its home";
                 foreach (var id in h.Owned)
                 {
-                    if (!present.Contains(id)) return at + " owns missing object " + id.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
+                    if (!placed.ContainsKey(id)) return at + " owns missing object " + id.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
                     if (owner.TryGetValue(id, out int other)) return at + " and household " + other + " both own " + id.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
                     owner[id] = i;
                 }
@@ -301,7 +303,39 @@ namespace Stabby.World
                 if (ties != null) return at + ": " + ties;
             }
             foreach (var home in homes) if (!homed.Contains(home)) return "home " + home.ToString("x", System.Globalization.CultureInfo.InvariantCulture) + " has no household";
+            return OwnerFault(hs, placed, jobOf);
+        }
+
+        static string OwnerFault(IReadOnlyList<Household> hs, IReadOnlyDictionary<ulong, (float X, float Z)> placed, IReadOnlyDictionary<ulong, int> jobOf)
+        {
+            var idle = new bool[hs.Count];
+            for (int i = 0; i < hs.Count; i++)
+            {
+                idle[i] = true;
+                foreach (var id in hs[i].Owned) if (jobOf.ContainsKey(id)) idle[i] = false;
+            }
+            for (int i = 0; i < hs.Count; i++)
+            {
+                var h = hs[i];
+                var home = placed[h.Home];
+                foreach (var id in h.Owned)
+                {
+                    if (id == h.Home) continue;
+                    bool job = jobOf.ContainsKey(id);
+                    var o = placed[id];
+                    float own = Dist(o, home);
+                    for (int j = 0; j < hs.Count; j++)
+                        if (j != i && hs[j].Town == h.Town && (!job || idle[j]) && Dist(o, placed[hs[j].Home]) < own - 2 * OwnMatchM)
+                            return "household " + i + " owns " + id.ToString("x", System.Globalization.CultureInfo.InvariantCulture) + " nearer household " + j + "'s home";
+                }
+            }
             return null;
+        }
+
+        static float Dist((float X, float Z) a, (float X, float Z) b)
+        {
+            float dx = a.X - b.X, dz = a.Z - b.Z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
         static string TieFault(List<HouseholdMember> m)
