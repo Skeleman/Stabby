@@ -471,7 +471,7 @@ namespace Stabby.World
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, hub, rng, lanes);
                     if (plan == null) continue;
-                    if (Buildings(plan, out int sited) >= need && sited >= floor) { best = plan; break; }
+                    if (Buildings(plan, out int sited) >= need && sited > floor) { best = plan; break; }
                 }
                 if (best == null) continue;
                 used[ti]++;

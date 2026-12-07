@@ -736,11 +736,13 @@ namespace Stabby.World
         {
             var t = field.Library.Towns[p.Town];
             float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + t.SetbackM + t.YardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
-            foreach (var r in field.Roads())
+            foreach (var road in field.Roads())
             {
+                var r = road;
                 if (Math.Sqrt(ObjectField.PointSegment2(p.X, p.Z, r.X0, r.Z0, r.X1, r.Z1)) > reach) continue;
                 float a2 = (r.X0 - p.X) * (r.X0 - p.X) + (r.Z0 - p.Z) * (r.Z0 - p.Z), b2 = (r.X1 - p.X) * (r.X1 - p.X) + (r.Z1 - p.Z) * (r.Z1 - p.Z);
                 if (a2 <= core * core && b2 <= core * core) continue;
+                if (a2 < core * core || b2 < core * core) ClipToRing(ref r, p.X, p.Z, core, a2 < core * core);
                 foreach (var m in p.Members)
                 {
                     float d = r.Distance(m.X, m.Z);
@@ -755,6 +757,15 @@ namespace Stabby.World
                 }
             }
             return null;
+        }
+
+        static void ClipToRing(ref RoadSegment r, float cx, float cz, float radius, bool startInside)
+        {
+            float x0 = startInside ? r.X0 : r.X1, z0 = startInside ? r.Z0 : r.Z1, dx = (startInside ? r.X1 : r.X0) - x0, dz = (startInside ? r.Z1 : r.Z0) - z0;
+            float fx = x0 - cx, fz = z0 - cz, a = dx * dx + dz * dz, b = fx * dx + fz * dz, c = fx * fx + fz * fz - radius * radius;
+            float t = a > 1e-9f ? (-b + (float)Math.Sqrt(Math.Max(0f, b * b - a * c))) / a : 0f;
+            float x = x0 + t * dx, z = z0 + t * dz;
+            if (startInside) { r.X0 = x; r.Z0 = z; } else { r.X1 = x; r.Z1 = z; }
         }
 
         static string LaneFault(TownPlan p)
