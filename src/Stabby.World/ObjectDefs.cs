@@ -271,6 +271,22 @@ namespace Stabby.World
         public List<ArchStyle> Styles = new List<ArchStyle>();
         public List<TownDef> Towns = new List<TownDef>();
         public RoadDef Roads = new RoadDef();
+        public List<PeopleDef> Peoples = new List<PeopleDef>();
+
+        public int StyleFor(string biome, PeopleDef people)
+        {
+            int style = StyleFor(biome);
+            if (people == null || people.Allows(FamilyOf(style))) return style;
+            int first = -1;
+            for (int k = 0; k < Structures.Styles; k++)
+            {
+                var st = Styles.Find(s => s.Id == Structures.StyleIds[k]);
+                if (st == null || st.Family != people.Family) continue;
+                if (st.Default) return k;
+                if (first < 0) first = k;
+            }
+            return first >= 0 ? first : style;
+        }
 
         public int StyleFor(string biome)
         {

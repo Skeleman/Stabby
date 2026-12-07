@@ -876,6 +876,7 @@ public static class ContentLoader
         if (file.Quality != null) lib.Quality = new QualityDef { Default = file.Quality.Default, Levels = file.Quality.Levels.Select(l => new QualityLevel { Id = l.Id, Scale = l.Scale }).ToList() };
         errors.AddRange(ObjectLibrary.Validate(lib, biomeIds));
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
+        lib.Peoples = Stabby.Content.ContentLoader.LoadPeoples(contentRoot, biomeIds, lib.Styles);
         return lib;
     }
 

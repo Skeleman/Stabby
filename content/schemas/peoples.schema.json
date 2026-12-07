@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Stabby peoples (races and cultures)",
+  "type": "object",
+  "required": ["schemaVersion", "peoples"],
+  "additionalProperties": false,
+  "$defs": {
+    "biome": {
+      "type": "object",
+      "required": ["id", "weight"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "weight": { "type": "number", "minimum": 0 }
+      }
+    },
+    "people": {
+      "type": "object",
+      "required": ["id", "name", "habitat", "family", "biomes"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "about": { "type": "string" },
+        "habitat": { "enum": ["surface", "cave", "underwater"] },
+        "family": { "type": "string", "minLength": 1 },
+        "families": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "biomes": { "type": "array", "items": { "$ref": "#/$defs/biome" }, "minItems": 1 }
+      }
+    }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "peoples": { "type": "array", "items": { "$ref": "#/$defs/people" }, "minItems": 1 }
+  }
+}

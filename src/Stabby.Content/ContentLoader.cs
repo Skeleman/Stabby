@@ -14,6 +14,7 @@ namespace Stabby.Content
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
+        public const int PeopleSchemaVersion = 1;
 
         public static string FindContentRoot(string start)
         {
@@ -38,7 +39,38 @@ namespace Stabby.Content
         public static ObjectLibrary LoadObjects(string contentRoot, IReadOnlyList<string> biomeIds = null)
         {
             var path = Path.Combine(contentRoot, "objects.json");
-            return ParseObjects(File.ReadAllText(path), biomeIds, path, LoadMaterials(contentRoot));
+            var lib = ParseObjects(File.ReadAllText(path), biomeIds, path, LoadMaterials(contentRoot));
+            lib.Peoples = LoadPeoples(contentRoot, biomeIds, lib.Styles);
+            return lib;
+        }
+
+        public static List<PeopleDef> LoadPeoples(string contentRoot, IReadOnlyList<string> biomeIds, IReadOnlyList<ArchStyle> styles)
+        {
+            var path = Path.Combine(contentRoot, "peoples.json");
+            return ParsePeoples(File.ReadAllText(path), biomeIds, styles, path);
+        }
+
+        public static List<PeopleDef> ParsePeoples(string json, IReadOnlyList<string> biomeIds, IReadOnlyList<ArchStyle> styles, string source)
+        {
+            var root = Root(json, source, PeopleSchemaVersion);
+            var list = new List<PeopleDef>();
+            foreach (var k in root.Objects("peoples", true))
+            {
+                var d = new PeopleDef { Id = k.String("id", ""), Name = k.String("name", ""), About = k.String("about", ""), Habitat = k.String("habitat", PeopleDef.Surface), Family = k.String("family", "") };
+                foreach (var b in k.Objects("biomes", true))
+                {
+                    string id = b.String("id", "");
+                    if (d.Biomes.ContainsKey(id)) throw new InvalidDataException(source + ": " + d.Id + " lists biome " + id + " twice");
+                    d.Biomes[id] = b.Float("weight", 0);
+                    b.End();
+                }
+                d.Families = k.Strings("families", new List<string>());
+                k.End();
+                list.Add(d);
+            }
+            root.End();
+            Check(PeopleDef.Validate(list, biomeIds, styles), source);
+            return list;
         }
 
         public static CreatureLibrary LoadCreatures(string contentRoot, IReadOnlyList<string> biomeIds = null)
