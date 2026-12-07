@@ -103,6 +103,15 @@ namespace Stabby.World
                     foreach (var o in others)
                     {
                         int best = Nearest(o.x, o.z);
+                        if (o.job != HouseholdJob.None && !Staffs(list[best], jobs[best - first], o.job))
+                        {
+                            float bestD = float.MaxValue;
+                            for (int i = 0; i < homes.Count && first + i < list.Count; i++)
+                            {
+                                float dx = homes[i].x - o.x, dz = homes[i].z - o.z, d = dx * dx + dz * dz;
+                                if (d < bestD && Staffs(list[first + i], jobs[i], o.job)) { bestD = d; best = first + i; }
+                            }
+                        }
                         list[best].Owned.Add(o.id);
                         if (o.job == HouseholdJob.None) continue;
                         var js = jobs[best - first] ?? (jobs[best - first] = new List<int>());
@@ -197,7 +206,15 @@ namespace Stabby.World
 
         public int JobOf(int def, int variant) => lib.Objects[def].Parts.Count > 0 ? HouseholdJob.OfShape(lib.Objects[def].Parts[0].Shape, variant) : HouseholdJob.None;
 
-        static void Name(Household h, PeopleDef d, ref Rng rng)
+        static bool Staffs(Household h, List<int> jobs, int job)
+        {
+            if (jobs == null || jobs.Contains(job)) return true;
+            int workers = 0;
+            foreach (var a in h.Members) if (a.Age != HouseholdMember.Child) workers++;
+            return jobs.Count < workers;
+        }
+
+                static void Name(Household h, PeopleDef d, ref Rng rng)
         {
             var m = h.Members;
             int families = d.FamilyNames.Count, given = d.GivenNames.Count;
