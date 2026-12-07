@@ -327,6 +327,17 @@ namespace Stabby.Content
                 Roughness = look.Float("roughness", 0), Specular = look.Float("specular", 0), RoughnessVar = look.Float("roughnessVar", 0),
             };
             look?.End();
+            var exposure = root.Object("exposure");
+            lib.Exposure = exposure == null ? null : new ExposureDef
+            {
+                CliffSlopeLo = exposure.Float("cliffSlopeLo", 0), CliffSlopeHi = exposure.Float("cliffSlopeHi", 0),
+                IncisedSlopeLo = exposure.Float("incisedSlopeLo", 0), IncisedSlopeHi = exposure.Float("incisedSlopeHi", 0),
+                ReachM = exposure.Float("reachM", 0), CutLoM = exposure.Float("cutLoM", 0), CutHiM = exposure.Float("cutHiM", 0),
+                RiverLoM3s = exposure.Float("riverLoM3s", 0), RiverHiM3s = exposure.Float("riverHiM3s", 0),
+                ConvexLoM = exposure.Float("convexLoM", 0), ConvexHiM = exposure.Float("convexHiM", 0),
+                Debris = exposure.String("debris", ""),
+            };
+            exposure?.End();
             var sinter = root.Object("sinter");
             lib.Sinter = sinter == null ? null : new SinterDef
             {

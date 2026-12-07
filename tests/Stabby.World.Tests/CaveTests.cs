@@ -114,9 +114,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var (h, hall) = Find(g => g.Class == "hall");
-        Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
-        Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
+        var halls = new List<(Sample s, CaveGraph g)>();
+        for (ulong seed = 1; seed <= 8; seed++)
+            foreach (var g in At(seed).Graphs) if (g.Class == "hall") halls.Add((At(seed), g));
+        Assert.All(halls, t => Assert.True(t.g.Nodes.Count(n => n.Entrance) >= 3));
     }
 
     [Fact]
@@ -141,11 +142,12 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(94, 2048);
+        var p = TestWorlds.Place(8, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
         Assert.All(halls, hall => Assert.True(hall.Nodes.Count(n => n.Entrance) >= 2));
+        Assert.Contains(halls, g => edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, w.Config.CellMeters) == g.Tile));
         var e = new List<string>();
         WorldChecks.CheckCaves(w, d, edits, graphs, e);
         Assert.Empty(e);
@@ -219,11 +221,17 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void BridgeSunkInRockFails()
     {
-        var (s, g) = Find(g => g.Class == "hall");
-        var edits = (FeatureEdit[])s.Edits.Clone();
-        int k = Array.FindIndex(edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, s.W.Config.CellMeters) == g.Tile);
-        edits[k].Ay -= 200f;
-        edits[k].By -= 200f;
+        var (s, g) = Find(g => g.Class == "hall" && g.Nodes.Exists(n => n.Hall));
+        var hall = g.Nodes.Find(n => n.Hall)!;
+        float half = 20f, y = hall.Y - 200f;
+        var bridge = new FeatureEdit
+        {
+            Kind = FeatureEdit.Add, Shape = FeatureEdit.Bridge, R = 10f, N = 1f,
+            Ax = hall.X + hall.Hz * half, Ay = y, Az = hall.Z - hall.Hx * half,
+            Bx = hall.X - hall.Hz * half, By = y, Bz = hall.Z + hall.Hx * half,
+        };
+        Assert.Equal(g.Tile, Features.TileOf(bridge, s.W.Config.CellMeters));
+        var edits = s.Edits.Append(bridge).ToArray();
         Assert.Contains(Check(s, edits, s.Graphs), v => v.StartsWith("rock bridge", StringComparison.Ordinal));
     }
 

@@ -385,11 +385,30 @@ public class WorldTests
         var flat = new MaterialLibrary { Strata = lib.Strata, OffsetAmplitudeM = lib.OffsetAmplitudeM, OffsetWavelengthM = lib.OffsetWavelengthM, TiltPerKm = lib.TiltPerKm, FoldWavelengthM = lib.FoldWavelengthM, FoldRegionM = lib.FoldRegionM };
         var b = flat.Offsets(w);
         Assert.True(Enumerable.Range(0, a.Length).Max(i => Math.Abs(a[i] - b[i])) > lib.FoldAmplitudeM * 0.5f);
-        var ex = StrataField.Exposure(w);
+        var xd = lib.Exposure;
+        var ex = StrataField.Exposure(w, xd);
         Assert.All(ex, e => Assert.InRange(e, 0f, 1f));
-        int river = Enumerable.Range(0, ex.Length).First(i => !w.Sea[i] && w.Water.DischargeM3s[i] > 1f);
-        Assert.True(ex[river] > 0.9f);
-        Assert.InRange(ex.Count(e => e > 0.5f), 1, ex.Length / 2);
+        int n = w.Config.Size;
+        float cell = WorldConfig.CellMetersFor(n);
+        int reach = Math.Max(1, (int)Math.Round(xd.ReachM / cell));
+        int steep = 0, gentle = 0;
+        for (int y = 1; y < n - 1; y++)
+            for (int x = 1; x < n - 1; x++)
+            {
+                int i = y * n + x;
+                float gx = (w.Height[i + 1] - w.Height[i - 1]) / (2 * cell), gy = (w.Height[i + n] - w.Height[i - n]) / (2 * cell);
+                float sl = MathF.Sqrt(gx * gx + gy * gy);
+                if (sl >= xd.CliffSlopeHi) { steep++; Assert.Equal(1f, ex[i], 3); continue; }
+                if (sl <= xd.IncisedSlopeLo) { gentle++; Assert.Equal(0f, ex[i]); continue; }
+                if (sl > xd.CliffSlopeLo || y < reach || x < reach || y >= n - reach || x >= n - reach) continue;
+                float sum = 0;
+                for (int dy = -reach; dy <= reach; dy++)
+                    for (int dx = -reach; dx <= reach; dx++) sum += w.Height[i + dy * n + dx];
+                if (w.Height[i] - sum / ((2 * reach + 1) * (2 * reach + 1)) < xd.ConvexHiM) continue;
+                Assert.Equal(0f, ex[i]);
+            }
+        Assert.True(gentle > steep);
+        Assert.InRange(ex.Count(e => e > 0.5f), 0, ex.Length / 4);
         var coat = lib.Surface.CoatWeights(w);
         Assert.Equal(w.Height.Length * 4, coat.Length);
         for (int i = 0; i < w.Height.Length; i++)

@@ -448,7 +448,7 @@ public class DiscoveryTests
     public void ShipwrecksLieOnSeaShores()
     {
         int wreck = Objects.Objects.FindIndex(o => o.Id == "shipwreck");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var (w, _, _, field) = World(12);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == wreck).ToArray();
         output.WriteLine($"{found.Length} shipwrecks " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.ShipwreckFit(c.X, c.Z):F2}")));

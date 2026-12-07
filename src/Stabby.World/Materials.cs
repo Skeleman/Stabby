@@ -52,6 +52,13 @@ namespace Stabby.World
         public float Roughness = 0.55f;
     }
 
+    public sealed class ExposureDef
+    {
+        public float CliffSlopeLo = 1.6f, CliffSlopeHi = 2.1f, IncisedSlopeLo = 1f, IncisedSlopeHi = 1.6f;
+        public float ReachM = 25f, CutLoM = 3f, CutHiM = 14f, RiverLoM3s = 2f, RiverHiM3s = 20f, ConvexLoM = 1f, ConvexHiM = 5f;
+        public string Debris = "scree-grey";
+    }
+
     public sealed class MudDef
     {
         public uint Surface = 0x6c675d, Clay = 0xa49a84, Grey = 0x8c897f;
@@ -372,6 +379,7 @@ namespace Stabby.World
 
         public LookDef Look = new LookDef();
         public SinterDef Sinter = new SinterDef();
+        public ExposureDef Exposure = new ExposureDef();
         public MudDef Mud = new MudDef();
         public PeatDef Peat = new PeatDef();
         public List<StratumDef> Strata = new List<StratumDef>();
@@ -502,6 +510,17 @@ namespace Stabby.World
             else
             {
                 Amp(errors, "sinter.roughness", lib.Sinter.Roughness);
+            }
+            if (lib.Exposure == null) errors.Add("exposure: required");
+            else
+            {
+                var x = lib.Exposure;
+                if (!(x.IncisedSlopeLo > 0 && x.IncisedSlopeLo < x.IncisedSlopeHi && x.IncisedSlopeHi <= x.CliffSlopeLo && x.CliffSlopeLo < x.CliffSlopeHi)) errors.Add("exposure: need 0 < incisedSlopeLo < incisedSlopeHi <= cliffSlopeLo < cliffSlopeHi");
+                if (!(x.ReachM > 0)) errors.Add("exposure.reachM must be > 0");
+                if (!(x.CutLoM >= 0 && x.CutLoM < x.CutHiM)) errors.Add("exposure: need 0 <= cutLoM < cutHiM");
+                if (!(x.RiverLoM3s > 0 && x.RiverLoM3s < x.RiverHiM3s)) errors.Add("exposure: need 0 < riverLoM3s < riverHiM3s");
+                if (!(x.ConvexLoM >= 0 && x.ConvexLoM < x.ConvexHiM)) errors.Add("exposure: need 0 <= convexLoM < convexHiM");
+                if (lib.Find(x.Debris) == null) errors.Add($"exposure.debris: unknown material '{x.Debris}'");
             }
             if (lib.Mud == null) errors.Add("mud: required");
             else Amp(errors, "mud.roughness", lib.Mud.Roughness);
@@ -673,46 +692,43 @@ namespace Stabby.World
         readonly float[] off, band;
         readonly float period, norm;
 
-        public static float[] Exposure(GeneratedWorld w, int reach = 2, float cutM = 14f)
+        public static float[] Exposure(GeneratedWorld w, ExposureDef d)
         {
             int n = w.Config.Size;
             var h = w.Height;
             var q = w.Water?.DischargeM3s;
-            float lo = (float)FMath.Log(0.004), hi = (float)FMath.Log(0.4);
-            var raw = new float[n * n];
+            float cell = WorldConfig.CellMetersFor(n);
+            int reach = Math.Max(1, (int)Math.Round(d.ReachM / cell));
+            float lo = (float)FMath.Log(d.RiverLoM3s), hi = (float)FMath.Log(d.RiverHiM3s);
+            var e = new float[n * n];
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
-                    float sum = 0; int cnt = 0;
+                    int i = y * n + x;
+                    float gx = (h[y * n + Math.Min(x + 1, n - 1)] - h[y * n + Math.Max(x - 1, 0)]) / ((Math.Min(x + 1, n - 1) - Math.Max(x - 1, 0)) * cell);
+                    float gy = (h[Math.Min(y + 1, n - 1) * n + x] - h[Math.Max(y - 1, 0) * n + x]) / ((Math.Min(y + 1, n - 1) - Math.Max(y - 1, 0)) * cell);
+                    float s = (float)Math.Sqrt(gx * gx + gy * gy);
+                    float cliff = Grid.Smoothstep(d.CliffSlopeLo, d.CliffSlopeHi, s);
+                    float steep = Grid.Smoothstep(d.IncisedSlopeLo, d.IncisedSlopeHi, s);
+                    if (steep <= 0) { e[i] = cliff; continue; }
+                    float sum = 0, qmax = 0; int cnt = 0;
                     for (int dy = -reach; dy <= reach; dy++)
                     {
                         int yy = y + dy; if (yy < 0 || yy >= n) continue;
                         for (int dx = -reach; dx <= reach; dx++)
                         {
                             int xx = x + dx; if (xx < 0 || xx >= n) continue;
-                            sum += h[yy * n + xx]; cnt++;
+                            int j = yy * n + xx;
+                            sum += h[j]; cnt++;
+                            if (q != null && !w.Sea[j]) qmax = Math.Max(qmax, q[j]);
                         }
                     }
-                    int i = y * n + x;
-                    float cut = Grid.Smoothstep(cutM * 0.15f, cutM, sum / cnt - h[i]);
-                    float flow = q == null ? 0 : Grid.Smoothstep(lo, hi, (float)FMath.Log(q[i] + 1e-6));
-                    raw[i] = Math.Max(cut, flow);
-                }
-            });
-            var e = new float[n * n];
-            Parallel.For(0, n, y =>
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    float m = 0;
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            int xx = x + dx, yy = y + dy;
-                            if (xx >= 0 && yy >= 0 && xx < n && yy < n) m = Math.Max(m, raw[yy * n + xx] * (dx == 0 && dy == 0 ? 1f : 0.7f));
-                        }
-                    e[y * n + x] = m;
+                    float rel = sum / cnt - h[i];
+                    float cut = Grid.Smoothstep(d.CutLoM, d.CutHiM, rel);
+                    float river = qmax <= 0 ? 0 : Grid.Smoothstep(lo, hi, (float)FMath.Log(qmax));
+                    float convex = Grid.Smoothstep(d.ConvexLoM, d.ConvexHiM, -rel);
+                    e[i] = Math.Max(cliff, Math.Max(cut, river) * steep * (1 - convex));
                 }
             });
             return e;

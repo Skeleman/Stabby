@@ -8,6 +8,7 @@
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC, _StabbyCoatUV;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 float4 _StabbyRoadA[4], _StabbyRoadB[4], _StabbyRoadC[4], _StabbyRoadD[4], _StabbyRoadHalf;
+float4 _StabbyDebris;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
 TEXTURE2D(_StabbyCoat);
 SAMPLER(sampler_StabbyCoat);
@@ -792,7 +793,7 @@ float3 TmMicro(float2 p, float fp)
     return float3(0.1 * s.x + 0.6 * c.x + 0.5 * g.x, d);
 }
 
-TmOut TmEarth(float3 wp, float3 n, float3 base, float fp)
+TmOut TmEarth(float3 wp, float3 n, float3 base, float fp, float soil)
 {
     float2 p = wp.xz, pa = p + orgO.xz;
     float sn = length(n.xz);
@@ -824,7 +825,7 @@ TmOut TmEarth(float3 wp, float3 n, float3 base, float fp)
     float3 fine = OrgLN2(p, OrgF(2), 3.3, ff);
     float4 pb1 = TmFleck(p, float2x2(1, 0.3, -0.3, 1), 9, fp, 71, 0.1, 0.26, 0.4);
     float4 pb2 = TmFleck(p, float2x2(1, -0.6, 0.6, 1), 23, fp, 79, 0.12, 0.3, 0.3);
-    float3 earth = lerp(base, float3(0.15, 0.125, 0.1), 0.7);
+    float3 earth = lerp(base, float3(0.15, 0.125, 0.1), soil);
     float3 c = earth * (1 + 0.12 * fc * clod.x + 0.1 * fg * grain.x + 0.06 * ff * fine.x) * (1 + 0.14 * rut);
     float4 pb = pb1.w >= pb2.w ? pb1 : pb2;
     c = lerp(c, float3(0.26, 0.245, 0.225) * (1 + 0.3 * pb.x), 0.8 * pb.w);
@@ -1047,7 +1048,20 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     o.albedo = 0;
     o.grad = 0;
     tmGrass = 0;
-    if (m > 0.01) TmAdd(o, TmRock(wp, n, v, fp, off, dux, duy, stone), m);
+    if (m > 0.01)
+    {
+        TmOut r = TmRock(wp, n, v, fp, off, dux, duy, stone);
+        float ex = SAMPLE_TEXTURE2D_LOD(_StabbyBiomeTint, sampler_StabbyBiomeTint, wp.xz * _StabbyFieldUV.z + _StabbyFieldUV.w, 0).a;
+        float bare = max(ex, smoothstep(0.62, 0.45, sl));
+        [branch] if (bare < 0.99 && !TmP(1024))
+        {
+            float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
+            TmOut d = TmEarth(wp, n, lerp(_StabbyDebris.rgb, dot(sm, Luma) * float3(1.04, 1, 0.92), 0.35), fp, 0.2);
+            r.albedo = lerp(d.albedo, r.albedo, bare);
+            r.grad = lerp(d.grad + 0.4 * r.grad, r.grad, bare);
+        }
+        TmAdd(o, r, m);
+    }
     [branch] if (stone > 0.01 && !TmP(2048)) TmStoneCover(o, wp, n, cw, fp, stone, m);
     float c = 1 - m;
     float3 mr = 0;
@@ -1057,7 +1071,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TmOut e;
     e.albedo = coatColor;
     e.grad = 0;
-    [branch] if (!TmP(1024) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
+    [branch] if (!TmP(1024) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp, 0.7);
     float3 bank = lerp(coatColor, e.albedo, ew);
     tmRough = m * tmRough + c * (dot(cw, _StabbyCoatRough) + 0.5 * _StabbyLook.w * br);
     if (c > 0.01)

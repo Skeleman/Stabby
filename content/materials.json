@@ -12,6 +12,11 @@
     "detailWavelengthM": 0.35, "detailLacunarity": 2.7, "detailOctaves": 5, "detailGain": 0.55,
     "saturation": 0.65, "roughness": 0.85, "specular": 0.04, "roughnessVar": 0.12
   },
+  "exposure": {
+    "cliffSlopeLo": 1.6, "cliffSlopeHi": 2.1, "incisedSlopeLo": 1, "incisedSlopeHi": 1.6,
+    "reachM": 25, "cutLoM": 3, "cutHiM": 14, "riverLoM3s": 2, "riverHiM3s": 20, "convexLoM": 1, "convexHiM": 5,
+    "debris": "scree-grey"
+  },
   "sinter": {
     "white": "#d6cfbf", "ochre": "#c99a4a", "orange": "#c4642a", "roughness": 0.55
   },

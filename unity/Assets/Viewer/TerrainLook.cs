@@ -171,6 +171,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyObsidian", s.Sinter[12]);
             Shader.SetGlobalVector("_StabbyFertile", s.Sinter[13]);
             Shader.SetGlobalVector("_StabbyFertileDamp", s.Sinter[14]);
+            Shader.SetGlobalVector("_StabbyDebris", s.Sinter[15]);
             Shader.SetGlobalVectorArray("_StabbyKit", s.Kit);
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
             Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
@@ -289,7 +290,7 @@ namespace Stabby.Viewer
                 var bo = biome;
                 var to = tint;
                 var rgba = new uint[PaletteMax];
-                var exposure = StrataField.Exposure(w);
+                var exposure = StrataField.Exposure(w, lib?.Exposure ?? new ExposureDef());
                 for (int k = 0; k < PaletteMax; k++) rgba[k] = (uint)math.round(math.saturate(palette[k].x) * 255) | (uint)math.round(math.saturate(palette[k].y) * 255) << 8 | (uint)math.round(math.saturate(palette[k].z) * 255) << 16;
                 Parallel.For(0, n, y =>
                 {
@@ -475,7 +476,7 @@ namespace Stabby.Viewer
                 CoatA = coatA, CoatB = coatB,
                 Liquids = LiquidLook(lib),
                 Tints = TintLook(lib),
-                Sinter = SinterLook(lib.Sinter, lib.Mud, lib.Peat, lib.Find("ice"), lib.Find("dirt-road"), lib.Find("rut-dirt"), lib.Find("obsidian"), lib.Find("oasis-grass"), lib.Find("oasis-damp")),
+                Sinter = SinterLook(lib.Sinter, lib.Mud, lib.Peat, lib.Find("ice"), lib.Find("dirt-road"), lib.Find("rut-dirt"), lib.Find("obsidian"), lib.Find("oasis-grass"), lib.Find("oasis-damp"), lib.Find(lib.Exposure.Debris)),
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
                 Stucco = StuccoLook(d),
@@ -500,10 +501,10 @@ namespace Stabby.Viewer
             }
         }
 
-        static Vector4[] SinterLook(SinterDef d, MudDef m, PeatDef p, LibraryMaterial ice, LibraryMaterial road, LibraryMaterial rut, LibraryMaterial obsidian, LibraryMaterial fert, LibraryMaterial damp)
+        static Vector4[] SinterLook(SinterDef d, MudDef m, PeatDef p, LibraryMaterial ice, LibraryMaterial road, LibraryMaterial rut, LibraryMaterial obsidian, LibraryMaterial fert, LibraryMaterial damp, LibraryMaterial debris)
         {
             Vector4 C(uint c, float w) { var l = ToLinear(Unpack(c)); return new Vector4(l.x, l.y, l.z, w); }
-            return new[] { C(d.White, 0), C(d.Ochre, d.Roughness), C(d.Orange, 0), C(m.Surface, m.Roughness), C(m.Clay, 0), C(m.Grey, 0), C(p.Wet, p.Roughness), C(p.Dark, 0), C(p.Fibre, 0), C(ice?.Color ?? 0xcfe2ecu, ice?.Translucency ?? 0), C(road?.Color ?? 0x8a7860u, 0.85f), C(rut?.Color ?? 0x5e5040u, 0.7f), C(obsidian?.Color ?? 0x17141cu, 0), C(fert?.Color ?? 0x6c8440u, 0.85f), C(damp?.Color ?? 0x4e4a35u, 0.6f) };
+            return new[] { C(d.White, 0), C(d.Ochre, d.Roughness), C(d.Orange, 0), C(m.Surface, m.Roughness), C(m.Clay, 0), C(m.Grey, 0), C(p.Wet, p.Roughness), C(p.Dark, 0), C(p.Fibre, 0), C(ice?.Color ?? 0xcfe2ecu, ice?.Translucency ?? 0), C(road?.Color ?? 0x8a7860u, 0.85f), C(rut?.Color ?? 0x5e5040u, 0.7f), C(obsidian?.Color ?? 0x17141cu, 0), C(fert?.Color ?? 0x6c8440u, 0.85f), C(damp?.Color ?? 0x4e4a35u, 0.6f), C(debris?.Color ?? 0x7d7a74u, 0) };
         }
 
         static Vector4[] StuccoLook(SurfaceDetail d)

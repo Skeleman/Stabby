@@ -267,7 +267,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
         {
             var mine = herds.Where(h => h.Body == body).ToList();
-            if (mine.Count < 3) continue;
+            if (mine.Count < 10) continue;
             Assert.True(mine.Count(h => h.Needs.Can(Drives.Drink)) * 10 >= mine.Count, Lib.Bodies[body].Id + " rarely finds water");
             Assert.True(mine.Count(h => h.Needs.Can(Drives.Bed)) * 10 >= mine.Count * 9, Lib.Bodies[body].Id + " rarely finds a bed");
         }

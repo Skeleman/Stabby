@@ -49,6 +49,8 @@ namespace Stabby.Game.Editor
             float tanE = -f.y / Mathf.Max(0.01f, new Vector2(f.x, f.z).magnitude);
             var lit = walls.Where(s => Vector2.Dot(s.Out, upsun) > 0.5f && Sunlit(ground, s, upsun, tanE)).DefaultIfEmpty(walls[0]).First();
             var dark = walls.Where(s => Vector2.Dot(s.Out, upsun) < -0.5f).DefaultIfEmpty(walls[0]).First();
+            lit = Pinned(ground, "STABBY_WALLSTRATA_WALL", lit);
+            dark = Pinned(ground, "STABBY_WALLSTRATA_SHADOW", dark);
             var best = lit;
             var info = new List<string> { $"wallstrata: GV {WorldConfig.GeneratorVersion}, near {at.x:F0},{at.y:F0}, {walls.Count} steep cells, sun forward {f.x:F2},{f.y:F2},{f.z:F2}" };
             var poses = new (string name, WallSpot s, float back, float up)[]
@@ -57,6 +59,9 @@ namespace Stabby.Game.Editor
                 ("wallstrata-mid", best, 160f, 40f),
                 ("wallstrata-lit", lit, 60f, 10f),
                 ("wallstrata-shadow", dark, 45f, 6f),
+                ("wallstrata-far", best, 800f, 320f),
+                ("wallstrata-range", best, 2600f, 450f),
+                ("wallstrata-hill", Pinned(ground, "STABBY_WALLSTRATA_HILL", FindHill(ground, at, upsun)), 140f, 25f),
             };
             for (int k = 0; k < poses.Length; k++)
             {
@@ -66,7 +71,7 @@ namespace Stabby.Game.Editor
                 float floor = ground.HeightAt(e2.x, e2.y);
                 var eye = new Vector3(e2.x, Mathf.Max(floor + 2f, s.H - 0.25f * back) + up, e2.y);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
-                for (var w = Settle(k == 0 ? 180 : 90); w.MoveNext();) yield return null;
+                for (var w = Settle(k == 0 || back > 500f ? 180 : 90); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, name);
                 info.Add($"{name}: wall {s.P.x:F0},{s.H:F0},{s.P.y:F0} relief {s.Relief:F0} m, out {s.Out.x:F2},{s.Out.y:F2} (sun dot {Vector2.Dot(s.Out, upsun):F2}), eye {eye.x:F0},{eye.y:F0},{eye.z:F0}");
@@ -92,6 +97,47 @@ namespace Stabby.Game.Editor
                 if (ground.HeightAt(u.x, u.y) > w.H + s * tanE + 1f) return false;
             }
             return true;
+        }
+
+        static WallSpot Pinned(Ground ground, string env, WallSpot found)
+        {
+            var v = System.Environment.GetEnvironmentVariable(env);
+            if (string.IsNullOrEmpty(v)) return found;
+            var n = v.Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var o = new Vector2(n[2], n[3]).normalized;
+            return new WallSpot { P = new Vector2(n[0], n[1]), Out = o, H = ground.HeightAt(n[0], n[1]), Relief = found.Relief };
+        }
+
+        static bool Steep(Ground ground, float x, float z, float hi)
+        {
+            const float d = 3f;
+            float gx = (ground.HeightAt(x + d, z) - ground.HeightAt(x - d, z)) / (2 * d);
+            float gz = (ground.HeightAt(x, z + d) - ground.HeightAt(x, z - d)) / (2 * d);
+            return gx * gx + gz * gz > hi * hi;
+        }
+
+        static WallSpot FindHill(Ground ground, Vector2 at, Vector2 upsun)
+        {
+            var best = new WallSpot { P = at, Out = Vector2.right, H = ground.HeightAt(at.x, at.y) };
+            float bestScore = float.MinValue, lo = Mathf.Tan(6f * Mathf.Deg2Rad), hi = Mathf.Tan(26f * Mathf.Deg2Rad);
+            const float d = 3f, r = 60f, reach = 1600f, step = 24f;
+            for (float x = at.x - reach; x <= at.x + reach; x += step)
+                for (float z = at.y - reach; z <= at.y + reach; z += step)
+                {
+                    float gx = (ground.HeightAt(x + d, z) - ground.HeightAt(x - d, z)) / (2 * d);
+                    float gz = (ground.HeightAt(x, z + d) - ground.HeightAt(x, z - d)) / (2 * d);
+                    float g = Mathf.Sqrt(gx * gx + gz * gz);
+                    if (g < lo || g > hi || Vector2.Dot(new Vector2(-gx, -gz) / g, upsun) < 0.2f) continue;
+                    if (Steep(ground, x + r, z, hi) || Steep(ground, x - r, z, hi) || Steep(ground, x, z + r, hi) || Steep(ground, x, z - r, hi)) continue;
+                    float h = ground.HeightAt(x, z);
+                    float mean = (ground.HeightAt(x + r, z) + ground.HeightAt(x - r, z) + ground.HeightAt(x, z + r) + ground.HeightAt(x, z - r)) * 0.25f;
+                    float score = h - mean;
+                    if (score > hi * r) continue;
+                    if (score <= bestScore) continue;
+                    bestScore = score;
+                    best = new WallSpot { P = new Vector2(x, z), Out = new Vector2(-gx, -gz) / g, H = h, Relief = score };
+                }
+            return best;
         }
 
         static List<WallSpot> FindWalls(Ground ground, Vector2 at)

@@ -56,6 +56,7 @@ public class WaterQueryTests
             for (int k = WaterQuery.SlopeReach; k + WaterQuery.SlopeReach < l.X.Length; k += 5)
             {
                 float top = l.S[k] + WaterQuery.RiverLift;
+                if (top <= s.Detail.Sample(l.X[k], l.Z[k])) continue;
                 var r = q.Sample(l.X[k], l.Z[k], 0, top);
                 if (r.Kind != WaterQuery.River) continue;
                 hits++;

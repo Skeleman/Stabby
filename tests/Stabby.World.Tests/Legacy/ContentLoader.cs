@@ -22,6 +22,7 @@ public static class ContentLoader
         public SurfaceEntry? Surface { get; set; }
         public List<LiquidEntry> Liquids { get; set; } = new();
         public SinterEntry? Sinter { get; set; }
+        public ExposureEntry? Exposure { get; set; }
         public MudEntry? Mud { get; set; }
         public PeatEntry? Peat { get; set; }
         public WakeEntry Wakes { get; set; } = new();
@@ -97,6 +98,22 @@ public static class ContentLoader
         public string Dark { get; set; } = "";
         public string Fibre { get; set; } = "";
         public float Roughness { get; set; }
+    }
+
+    sealed class ExposureEntry
+    {
+        public float CliffSlopeLo { get; set; }
+        public float CliffSlopeHi { get; set; }
+        public float IncisedSlopeLo { get; set; }
+        public float IncisedSlopeHi { get; set; }
+        public float ReachM { get; set; }
+        public float CutLoM { get; set; }
+        public float CutHiM { get; set; }
+        public float RiverLoM3s { get; set; }
+        public float RiverHiM3s { get; set; }
+        public float ConvexLoM { get; set; }
+        public float ConvexHiM { get; set; }
+        public string Debris { get; set; } = "";
     }
 
     sealed class SinterEntry
@@ -313,6 +330,15 @@ public static class ContentLoader
             {
                 White = Hex(file.Sinter.White, path, "sinter.white"), Ochre = Hex(file.Sinter.Ochre, path, "sinter.ochre"), Orange = Hex(file.Sinter.Orange, path, "sinter.orange"),
                 Roughness = file.Sinter.Roughness,
+            },
+            Exposure = file.Exposure == null ? null! : new ExposureDef
+            {
+                CliffSlopeLo = file.Exposure.CliffSlopeLo, CliffSlopeHi = file.Exposure.CliffSlopeHi,
+                IncisedSlopeLo = file.Exposure.IncisedSlopeLo, IncisedSlopeHi = file.Exposure.IncisedSlopeHi,
+                ReachM = file.Exposure.ReachM, CutLoM = file.Exposure.CutLoM, CutHiM = file.Exposure.CutHiM,
+                RiverLoM3s = file.Exposure.RiverLoM3s, RiverHiM3s = file.Exposure.RiverHiM3s,
+                Debris = file.Exposure.Debris,
+                ConvexLoM = file.Exposure.ConvexLoM, ConvexHiM = file.Exposure.ConvexHiM,
             },
             Mud = file.Mud == null ? null! : new MudDef
             {
