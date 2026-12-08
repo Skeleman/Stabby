@@ -1053,6 +1053,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float gr = TmGrowth(hw, jn.x);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
+    float silt = saturate(cw.x + cw.y) * (1 - gr);
     float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1);
     float3 jk = OrgN2(wa * 1.3 + 13.9, fk);
     float br = 0.12 * fj * jn.x + 0.35 * fk * jk.x;
@@ -1150,6 +1151,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     lum = dot(o.albedo, Luma);
     o.albedo = lerp(o.albedo, lum * float3(1.22, 1.07, 0.84), 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y));
     o.albedo = lerp(o.albedo, lum * float3(0.9, 1.0, 1.06), 0.45 * saturate(-3 * tmMid + 0.4 * tmGP.x));
+    o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, c * silt);
     float wet = 0;
     [branch] if (hw < 4.8 && !TmP(2048))
     {
