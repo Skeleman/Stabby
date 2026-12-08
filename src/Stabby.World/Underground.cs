@@ -101,18 +101,20 @@ namespace Stabby.World
             graph = null;
             if (lib == null || lib.Classes.Count == 0) return;
             float roll = r.NextFloat(), pick = r.NextFloat();
-            if (roll >= lib.Chance) return;
+            var mouths = Mouths(w, tx, ty);
+            if (mouths.Count == 0) return;
+            var geo = GeoFields.Of(w);
+            var kind = geo.CaveSite(mouths, out float affinity);
+            if (roll >= lib.Chance * affinity) return;
             float total = 0f;
-            foreach (var c in lib.Classes) total += c.Weight;
+            foreach (var c in lib.Classes) total += c.Weight * GeoFields.CaveKindWeight(kind, c);
             CaveClass cls = lib.Classes[lib.Classes.Count - 1];
             float acc = 0f;
             foreach (var c in lib.Classes)
             {
-                acc += c.Weight;
+                acc += c.Weight * GeoFields.CaveKindWeight(kind, c);
                 if (pick * total < acc) { cls = c; break; }
             }
-            var mouths = Mouths(w, tx, ty);
-            if (mouths.Count == 0) return;
             int start = output.Count;
             float grain = new Rng(rock).NextFloat();
             bool gem = new Rng(crystal).NextFloat() < lib.CrystalChance;
@@ -134,7 +136,7 @@ namespace Stabby.World
                             graph.Ice = true;
                             for (int j = start; j < output.Count; j++) if (output[j].CaveCarve) { var x = output[j]; x.Ice = true; output[j] = x; }
                         }
-                        else if (!graph.Crystal && Volcanic(w, lib, graph) && new Rng(obsidian).NextFloat() < lib.ObsidianChance)
+                        else if (!graph.Crystal && Volcanic(w, lib, graph) && new Rng(obsidian).NextFloat() < lib.ObsidianChance * GeoFields.LavaTubeShare(kind))
                         {
                             graph.Obsidian = true;
                             for (int j = start; j < output.Count; j++) if (output[j].CaveCarve) { var x = output[j]; x.Obsidian = true; output[j] = x; }
