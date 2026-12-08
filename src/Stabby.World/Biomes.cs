@@ -189,9 +189,14 @@ namespace Stabby.World
                 Spread(fsum[b], fsq[b], cnt[b], VariantFertileSpread, out fmean[b], out fspread[b]);
                 Spread(ssum[b], ssq[b], cnt[b], VariantSoilSpreadM, out smean[b], out sspread[b]);
             }
+            var kind = new int[nb * MaxVariants];
+            for (int b = 0; b < nb; b++)
+                for (int v = 0; v < defs[b].Variants.Count && v < MaxVariants; v++)
+                    kind[b * MaxVariants + v] = Relief.KindOf(defs[b].Id + "/" + defs[b].Variants[v].Id);
             float cm = c.CellMeters, f = cm / VariantWavelengthM;
             System.Threading.Tasks.Parallel.For(0, n, y =>
             {
+                Span<float> score = stackalloc float[MaxVariants];
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x, b = biome[i];
@@ -218,9 +223,20 @@ namespace Stabby.World
                     for (int v = 0; v < vs.Count; v++)
                     {
                         var e = vs[v];
-                        float s = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high;
-                        if (geo != null) s += e.Fertile * fertile + e.Soil * soil + e.Flood * flood + (e.Rock == null ? 0f : e.Rock[rock]);
-                        if (s > top) { top = s; best = v; }
+                        score[v] = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high;
+                        if (score[v] > top) { top = score[v]; best = v; }
+                    }
+                    if (geo != null)
+                    {
+                        int k = kind[b * MaxVariants + best];
+                        top = float.MinValue;
+                        for (int v = 0; v < vs.Count; v++)
+                        {
+                            if (kind[b * MaxVariants + v] != k) continue;
+                            var e = vs[v];
+                            float s = score[v] + e.Fertile * fertile + e.Soil * soil + e.Flood * flood + (e.Rock == null ? 0f : e.Rock[rock]);
+                            if (s > top) { top = s; best = v; }
+                        }
                     }
                     variant[i] = (byte)best;
                 }

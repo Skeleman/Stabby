@@ -61,9 +61,12 @@ sets, and sub-variants for variety inside one biome.
 
 Sub-variants also read the bake-time geology (`GeoFields`): fertility and
 soil depth against the biome's own mean, floodplain nearness, and rock kind.
-Oak and parkland take rich soil, beech and fir take limestone, conifers take
-granite and sandstone, meadows and bogs take floodplains, scree takes thin
-soil. Nothing extra is stored; only the zone byte changes.
+Oak and fir take rich soil, beech and fir take limestone, conifers take
+granite and sandstone, meadows and bogs take floodplains. Geology only picks
+among variants with the climate pick's relief kind (`Relief.KindOf`), so
+terrain, rivers and caves never move; desert, savanna and alpine variants
+each have their own relief and stay climate-only. Nothing extra is stored;
+only the zone byte changes.
 
 All are done. Biomes blend over a band rather than a hard line (now). More
 sub-variants per biome so a long walk keeps changing (next). Real plant
