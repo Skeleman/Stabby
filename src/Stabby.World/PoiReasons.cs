@@ -46,7 +46,7 @@ namespace Stabby.World
             NeedFields();
             float sum = 0, weight = 0, summit = 0, ridge = 0, pass = 0;
             if (need[NeedSummit] > 0 || need[NeedRidge] > 0 || need[NeedPass] > 0) Shape(x, z, out summit, out ridge, out pass);
-            int i = Math.Max(0, Math.Min(n - 1, (int)(z / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(x / cm)));
+            int i = NeedCell(x, z);
             for (int k = 0; k < need.Length; k++)
             {
                 if (!(need[k] > 0)) continue;
@@ -54,6 +54,14 @@ namespace Stabby.World
                 sum += need[k] * t; weight += need[k];
             }
             return weight > 0 ? sum / weight : 1f;
+        }
+
+        int NeedCell(float x, float z) => Math.Max(0, Math.Min(n - 1, (int)(z / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(x / cm)));
+
+        float NeedTerm(int k, float x, float z)
+        {
+            if (k == NeedWater || k == NeedCoast || k == NeedRoad || k == NeedOldSite) NeedFields();
+            return Need(k, NeedCell(x, z), x, z);
         }
 
         float Need(int k, int i, float x, float z)

@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 18, Sections = 6, Stored = 3;
+        public const int Format = 19, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -189,7 +189,7 @@ namespace Stabby.World
             foreach (var p in f.Plans)
             {
                 o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
-                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Int(p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
+                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Byte((byte)p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
                 o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Int(p.HarbourFrom); o.Int(p.HarbourArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
                 Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.PlotDistricts); o.Int(p.People); o.Int(p.Rank); o.Raw(p.Mix);
             }
@@ -230,7 +230,7 @@ namespace Stabby.World
                 var p = new TownPlan
                 {
                     Town = i.Int(), Landmark = i.Int(), Layout = i.Int(),
-                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(), Resource = i.Int(), MineX = i.Float(), MineZ = i.Float(),
+                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(), Resource = i.Byte(), MineX = i.Float(), MineZ = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
                 p.Nodes = i.Raw<float>() ?? Array.Empty<float>();
@@ -304,6 +304,7 @@ namespace Stabby.World
 
             public Out(MemoryStream into) => m = into;
 
+            public void Byte(byte v) => m.WriteByte(v);
             public void Int(int v) { BitConverter.TryWriteBytes(b, v); m.Write(b, 0, 4); }
             public void Long(ulong v) { BitConverter.TryWriteBytes(b, v); m.Write(b, 0, 8); }
             public void Float(float v) => Int(BitConverter.SingleToInt32Bits(v));
@@ -346,6 +347,7 @@ namespace Stabby.World
 
             void Need(long n) { if (n < 0 || n > end - o) throw new FormatException("ground bake ends early"); }
 
+            public byte Byte() { Need(1); return d[o++]; }
             public int Int() { Need(4); int v = BitConverter.ToInt32(d, o); o += 4; return v; }
             public ulong Long() { Need(8); ulong v = BitConverter.ToUInt64(d, o); o += 8; return v; }
             public float Float() => BitConverter.Int32BitsToSingle(Int());
