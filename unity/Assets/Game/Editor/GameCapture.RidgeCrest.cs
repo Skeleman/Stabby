@@ -11,7 +11,7 @@ namespace Stabby.Game.Editor
         {
             GameStatus.HoldCamera = true;
             cam.fieldOfView = 24f;
-            var eye = cam.transform.position;
+            var eye = new Vector3(11518f, 0f, 11542f);
             float h0 = GroundHeight(eye.x, eye.z);
             eye.y = h0 + 60f;
             Vector3 best = default;
