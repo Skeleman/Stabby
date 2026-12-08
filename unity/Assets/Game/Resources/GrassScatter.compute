@@ -153,7 +153,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         if (OrgHashU(uint3(cell.x, cell.y, cell.z ^ 0x3c6eu)) * (1.0 / 4294967296.0) > lerp(1, smoothstep(0.85, 0.35, dr), _GrassE.x * saturate((_GrassE.z - d) / max(_GrassE.z - _GrassE.y, 1e-3)))) continue;
         float faceA = atan2(-bo.y, -bo.x) * (1.0 / 6.2831853) + (Rand(cell, 5) - 0.5) * 0.3;
         float leanAmt = saturate((0.2 + 0.8 * dr) * (0.55 + 0.9 * cr4.z));
-        float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : 0;
+        float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : (0.18 + 0.14 * Rand(cell, 10)) * (1 - lush);
         bool seedHead = Rand(cell, 11) < 0.035 * (0.4 + 1.2 * cr4.z);
         float fp = max(d * _Eye.w, 1e-4);
         float4 tk = TmTone(xa, fp);

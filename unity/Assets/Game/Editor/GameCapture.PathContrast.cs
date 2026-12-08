@@ -41,15 +41,21 @@ namespace Stabby.Game.Editor
                 return best;
             }
             bool OnCoat(RoadSegment s, System.Func<int, bool> ok) => ok(TrailCoat(map, surface, s.X0, s.Z0)) && ok(TrailCoat(map, surface, s.X1, s.Z1)) && ok(TrailCoat(map, surface, (s.X0 + s.X1) * 0.5f, (s.Z0 + s.Z1) * 0.5f));
+            string Zone(RoadSegment s) { int z = BiomeBorder.ZoneAt(map, (int)((s.Z0 + s.Z1) * 0.5f / map.Config.CellMeters) * map.Config.Size + (int)((s.X0 + s.X1) * 0.5f / map.Config.CellMeters)); return z < 0 || z >= map.Zones.Length ? "" : map.Zones[z]; }
+            bool Lowland(RoadSegment s) { string z = Zone(s); return !z.Contains("tundra") && !z.Contains("alpine") && !z.Contains("snow"); }
+            bool Open(RoadSegment s) { string z = Zone(s); return z.Contains("steppe") || z.Contains("shrub") || z.Contains("savanna"); }
             float Len(RoadSegment s) => new Vector2(s.X1 - s.X0, s.Z1 - s.Z0).magnitude;
             var dirt = roads.Where(s => s.Kind == RoadSegment.Dirt && Len(s) >= TrailGroundMinM).ToArray();
             var poses = new (string name, RoadSegment[] pick)[]
             {
-                ("pathcontrast-wildtrail", dirt.Where(s => ObjectField.IsTrail(s) && TownGap(s) > PathContrastWildM && OnCoat(s, c => c > 0 && c != SurfaceDetail.Sand)).ToArray()),
+                ("pathcontrast-wildtrail", dirt.Where(s => ObjectField.IsTrail(s) && TownGap(s) > PathContrastWildM && Lowland(s) && OnCoat(s, c => c != SurfaceDetail.Sand && c != 3)).ToArray()),
                 ("pathcontrast-roadtown", dirt.Where(s => !ObjectField.IsTrail(s) && TownGap(s) > 20f && TownGap(s) < PathContrastNearM && OnCoat(s, c => c >= 0)).ToArray()),
                 ("pathcontrast-roadfar", dirt.Where(s => !ObjectField.IsTrail(s) && TownGap(s) > PathContrastFarM && OnCoat(s, c => c >= 0)).ToArray()),
                 ("pathcontrast-meadow", dirt.Where(s => ObjectField.IsTrail(s) && TownGap(s) > PathContrastWildM && OnCoat(s, c => c == 0)).ToArray()),
             };
+            var open = poses[0].pick.Where(Open).ToArray();
+            if (open.Length == 0) open = poses[0].pick.Where(s => !Zone(s).Contains("forest")).ToArray();
+            if (open.Length > 0) poses[0].pick = open;
             cam.fieldOfView = 60f;
             for (var w = ShowHour(RoadShotHour, RoadShotMoon); w.MoveNext();) yield return null;
             var lines = new System.Collections.Generic.List<string> { $"pathcontrast: {dirt.Length} dirt segments, {plans.Length} towns, GV {WorldConfig.GeneratorVersion}" };
