@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f;
+        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f, StepPadSideM = 0.45f, StepRowFitM = 0.06f;
         const int StepRunMin = 2;
         const int StepRowMax = 16, StepStairDeep = 1;
 
@@ -160,18 +160,22 @@ namespace Stabby.World
                 if (b - a < 0.02f) return;
                 var e = new FeatureEdit
                 {
-                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = y, By = y, T = StepBatterM, W = half + StepStoneM, F = FeatureEdit.PadTread << 8,
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = y, By = y, T = StepBatterM, W = half + StepPadSideM, F = FeatureEdit.PadTread << 8,
                     Ax = ax + ux * a, Az = az + uz * a, Bx = ax + ux * b, Bz = az + uz * b,
                 };
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    float most = 0f;
+                    for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
+                        for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
+                            if (e.PadGap(x, z, out _) <= e.T) most = Math.Max(most, Math.Abs(GroundAt(detail, cm, x, z) - y));
+                    e.H = most + FeatureEdit.PadSlackM;
+                    if (pass == 0) e.T = Math.Max(StepBatterM, e.H);
+                }
                 if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
                 float clear = TunnelStubM + TunnelCoverM + e.W + e.T;
                 foreach (var u in segs)
                     if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return;
-                float most = 0f;
-                for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
-                    for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
-                        if (e.PadGap(x, z, out _) <= e.T) most = Math.Max(most, Math.Abs(GroundAt(detail, cm, x, z) - y));
-                e.H = most + FeatureEdit.PadSlackM;
                 treads.Add(e);
                 e.Kind = FeatureEdit.Add;
                 treads.Add(e);
@@ -244,7 +248,20 @@ namespace Stabby.World
                 picks[count] = rng.Range(0, Structures.StepWidths);
                 sum += Structures.StepWidth[picks[count++]];
             }
-            if (count > 1 && sum - span > span - (sum - Structures.StepWidth[picks[count - 1]])) sum -= Structures.StepWidth[picks[--count]];
+            if (sum > span - StepRowFitM)
+            {
+                sum -= Structures.StepWidth[picks[--count]];
+                while (count < StepRowMax)
+                {
+                    int fit = -1;
+                    for (int k = Structures.StepWidths - 1; k >= 0 && fit < 0; k--)
+                        if (sum + Structures.StepWidth[k] <= span - StepRowFitM) fit = k;
+                    if (fit < 0 && count > 0) break;
+                    fit = Math.Max(0, fit);
+                    picks[count++] = fit;
+                    sum += Structures.StepWidth[fit];
+                }
+            }
             float gap = (span - sum) / count, x = -half + 0.5f * gap;
             for (int i = 0; i < count; i++)
             {
@@ -259,7 +276,7 @@ namespace Stabby.World
             for (int side = -1; side <= 1; side += 2)
             {
                 int v = Structures.StepSlabs + rng.Range(0, Structures.StepVariants - Structures.StepSlabs);
-                float off = side * (half + rng.Range(0.04f, 0.12f)), along = rng.Range(0.25f, 0.75f) * depth, size = rng.Range(0.8f, 1f), turn = rng.Range(-0.5f, 0.5f), drop = rng.Range(0.08f, 0.16f);
+                float off = side * (half + rng.Range(0.04f, 0.12f)), along = rng.Range(0.25f, 0.75f) * depth, size = rng.Range(0.65f, 0.85f), turn = rng.Range(-0.5f, 0.5f), drop = rng.Range(0.12f, 0.2f);
                 if (put == null) continue;
                 float cx = sx + px * off + ux * along, cz = sz + pz * off + uz * along;
                 put(Placed(cx, level - drop, cz, ux, uz, turn, size, v), level);
