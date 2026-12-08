@@ -9,7 +9,7 @@ You are profiling Stabby, a Unity 6 ECS game (repo Skeleman/Stabby, private; Zac
 4. Read README, CLAUDE.md and docs/perf/density-baseline.md. Don't read large files whole; grep and read ranges.
 
 ## Build
-- Run `STABBY_DEV=1 bash tools/scripts/play-build.sh` (a Development build the Profiler can attach to).
+- Run `STABBY_DEV=1 bash tools/scripts/play-build.sh` (a Development build the Profiler can attach to; add STABBY_PROFILER_CONNECT=1 to make the build connect to the Profiler at launch, otherwise it starts without waiting).
 - It builds the .NET world code, bakes seed 3 at 2048 into play/out/maps, and builds play/game/Stabby.exe. Graphics API is D3D11 only.
 - Record how long the bake step and the Unity build step each take.
 

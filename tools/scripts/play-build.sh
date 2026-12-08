@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Self-contained playtest build in play/: exe in play/game, a snapshot of content/ and a baked map beside it.
-# STABBY_DEV=1 makes a Development build the profiler can attach to.
+# STABBY_DEV=1 makes a Development build the profiler can attach to; add STABBY_PROFILER_CONNECT=1 to make it auto-connect (it then waits for this PC's editor).
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; set -e; mkdir -p out/unity
 dotnet build -c Release -v q > out/unity/play-build.log 2>&1
 rm -rf play; mkdir -p play/out/maps
