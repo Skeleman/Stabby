@@ -160,6 +160,7 @@ namespace Stabby.Game
         NativeArray<ObjectDefPart> defPartsNative;
         ObjectDefPart[] defPartTable;
         float[] reach, baseReach, tile;
+        int farBlocked;
         float reachQuality;
         Task<MeshSet> meshTask;
         MeshSet meshSet;
@@ -965,7 +966,7 @@ namespace Stabby.Game
                 }
             }
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
-            Pending = why != 0 ? 1 : 0;
+            Pending = 0;
             TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
         }
 
@@ -1048,6 +1049,8 @@ namespace Stabby.Game
         int Spawn(ref FrameBudget budget, long t0)
         {
             int waiting = 0, frame = UnityEngine.Time.frameCount;
+            farBlocked = 0;
+            float nearReady = field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack;
             float now = UnityEngine.Time.realtimeSinceStartup;
             bool watch = settled && !GameStatus.AfterTool;
             writes = new NativeList<SpawnWrite>(256, Allocator.TempJob);
@@ -1062,6 +1065,7 @@ namespace Stabby.Game
                 {
                     waiting++;
                     why |= 8;
+                    if (RectDistance(lastPos, tx * t, tz * t, t) > nearReady) farBlocked++;
                     if (watch && blockedFrame[c] != frame)
                     {
                         if (blockedSince[c] < 0f || blockedFrame[c] < frame - 1) blockedSince[c] = now;
@@ -1302,7 +1306,7 @@ namespace Stabby.Game
             int waiting;
             using (SpawnMarker.Auto()) waiting = Spawn(ref budget, t0);
             LastSpawnMs = Since(tSpawn);
-            if (waiting > 0) Pending = 1;
+            if (waiting > farBlocked) Pending = 1;
             if (instances != null)
             {
                 instances.Update(view);
