@@ -99,6 +99,38 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        readonly System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]> treadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>();
+
+        public bool OnTread(float x, float z, float r)
+        {
+            if (GradeStepDef() < 0) return false;
+            var segs = Roads();
+            float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM + TreadSearchM;
+            int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
+            int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));
+            for (int gz = c; gz <= d; gz++)
+                for (int gx = a; gx <= b; gx++)
+                {
+                    int i = gz * n + gx;
+                    for (int k = roadStart[i]; k < roadStart[i + 1]; k++)
+                    {
+                        int si = roadItems[k];
+                        if (!Steppable(segs[si])) continue;
+                        var treads = treadsOf.GetOrAdd(si, q =>
+                        {
+                            var list = new List<FeatureEdit>();
+                            GradeSteps(segs, q, null, list, null);
+                            return list.ToArray();
+                        });
+                        foreach (var t in treads)
+                            if (x + r >= t.MinX && x - r <= t.MaxX && z + r >= t.MinZ && z - r <= t.MaxZ) return true;
+                    }
+                }
+            return false;
+        }
+
+        const float TreadSearchM = 8f;
+
         static float SegDist(in RoadSegment u, float x, float z)
         {
             float ex = u.X1 - u.X0, ez = u.Z1 - u.Z0, l2 = ex * ex + ez * ez;

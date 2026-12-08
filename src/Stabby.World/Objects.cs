@@ -693,6 +693,7 @@ namespace Stabby.World
                     float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                     if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
                     if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
+                    if (boulders != null && OnTread(px, pz, footprint[d] * size * BoulderReach)) continue;
                     if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
                     o.Id = ObjectIds.Make(chunk, d, ordinal++);
                     if (boulders == null) list.Add(o);
