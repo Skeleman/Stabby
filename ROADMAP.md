@@ -417,6 +417,6 @@ One visual identity (Zach): every shader follows the same look budget, with shar
 - Map editing on top of `sketch.json`.
 - Material viewer (Zach 11-22, long-term): every library material on test shapes
   with an orbit camera and a name list, so Zach can audit surfaces and point at
-  entries by name.
+  entries by name. Zach 12-08: add side-by-side comparison against target reference textures; grass coat and blade greens (still too lime in places) are tuned there.
 
 Not planned yet: a general job framework (Task.Run plus cancellation covers current needs).
