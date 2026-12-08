@@ -20,10 +20,10 @@ namespace Stabby.World
 
     public static class HouseholdJob
     {
-        public const int None = 0, Labourer = 1, Farmer = 2, Herder = 3, Fisher = 4, Miner = 5, Miller = 6, Innkeeper = 7, StallTrader = 8, Smith = 9, GranaryKeeper = 10, Priest = 11, Artisan = 12, Merchant = 13, Keeper = 14, Count = 15;
-        public static readonly string[] Names = { "none", "labourer", "farmer", "herder", "fisher", "miner", "miller", "innkeeper", "stall trader", "smith", "granary keeper", "priest", "artisan", "merchant", "lighthouse keeper" };
+        public const int None = 0, Labourer = 1, Farmer = 2, Herder = 3, Fisher = 4, Miner = 5, Miller = 6, Innkeeper = 7, StallTrader = 8, Smith = 9, GranaryKeeper = 10, Priest = 11, Artisan = 12, Merchant = 13, Keeper = 14, Guard = 15, Count = 16;
+        public static readonly string[] Names = { "none", "labourer", "farmer", "herder", "fisher", "miner", "miller", "innkeeper", "stall trader", "smith", "granary keeper", "priest", "artisan", "merchant", "lighthouse keeper", "guard" };
         static readonly int[] ByRole = { Smith, GranaryKeeper, Priest, Artisan, None, Merchant };
-        static readonly int[] ByResource = { Farmer, Miner, Fisher, Farmer, Labourer };
+        static readonly int[] ByResource = { Farmer, Miner, Fisher, Farmer, Labourer, Guard, Guard };
 
         public static int OfShape(int shape, int variant)
         {

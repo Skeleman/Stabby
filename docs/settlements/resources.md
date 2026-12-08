@@ -8,9 +8,28 @@ Site quality adds one point per nearby resource. The weights are constants in `T
 - flat ground: a level ring around the centre
 - hub: two or more other landmarks within `TownHubM`
 
+Two more terms pick the reason but add no point, so towns keep their sites:
+
+- farmland: mean fertility (the `fertile` need term) over the centre and flat ring of at least `TownFertileMin`
+- defence: the `pass` or `summit` need shape at the centre of at least `TownHoldMin`
+
+Both reuse the POI need terms in `PoiReasons.cs` (`NeedTerm`, `Shape`). Road, water and coast terms are not used here because they need the road net, which needs the town plans. Points for these terms, and ore from the rock field, wait for a slice that re-checks the seeds whose tests need town stairs.
+
 Only the per-tier quality threshold lives in content.
 
-Each `TownPlan` records its dominant resource in `Resource`, one of farm, mine, coast, river or crossroads, in that priority order: mine, coast, river, crossroads (hub), then farm as the fallback. A mining town also stores its adit in `MineX`/`MineZ`.
+Each `TownPlan` records its main reason in `Resource` (one byte in the ground bake), in this priority order:
+
+| Reason | Site | Role and look |
+|---|---|---|
+| mine | adit mouth near | mining town: tower landmark, walls, miners |
+| coast | sea in the coast rings (harbour) | harbour town: quay, lighthouse, fishers |
+| river | river crossing or ford | ferry town: water mill, toll house, farmers |
+| pass | saddle between higher ground | fort: tower landmark, walls, guards |
+| height | defensible summit | fort: tower landmark, walls, guards |
+| farm | fertile soil, or the fallback | mill town: windmill (gin when adobe), farmers |
+| crossroads | hub with no other reason | market town: market hall, labourers |
+
+`TownPlan.Defended` (mine, pass, height) is the one rule for walls and the tower landmark. Households take their job from the reason (`HouseholdJob.OfResource`). A mining town also stores its adit in `MineX`/`MineZ`.
 
 Design consequence: a mining town's adit trail tries the town's own gates first, so a trail runs from the town to its mine.
 
@@ -25,4 +44,4 @@ Design consequence: a mining town's adit trail tries the town's own gates first,
 
 Towns with no fitting bank or shore, such as cliff coasts, get no work.
 
-Later slices: warehouses on crossroads. Forest edge and fertile soil could become resources.
+Later slices: warehouses on crossroads. Forest edge could become a reason.
