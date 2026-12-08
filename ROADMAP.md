@@ -33,6 +33,8 @@ External audit 12-04 (shared by Zach, advice only). Already in place: one world 
 
 Where things appear should have a reason. Towns and points of interest come from the land's rock, water, soil and plant life, not from an even spread; empty areas get points of interest that suit being empty instead of filler. Today town siting already scores mines, rivers, coast and flat ground (Towns.SiteQuality), but discoveries use one jittered cell grid per type (Discoveries.cs, 900 m cells), and rock types exist only as object looks, with no rock field under the terrain. Shared foundation: one set of engine-free fields that every placer reads; no placer computes its own geology.
 
+Cost rule (Zach 12-08): all of this lives in generation. The fields are used during the bake and then dropped; nothing new is stored per vertex or per chunk in the baked map, and load time and runtime memory stay flat. A step that changes looks (S2 plant mix, rock looks) must reuse existing material and object data, not add per-vertex attributes or new textures. Each step reports map file size and load time before and after.
+
 | Step | Status |
 |---|---|
 | S1 rock and soil fields: a coarse rock-kind field (granite, limestone, sandstone, basalt, shale) from the existing uplift and landform stages, plus soil depth and fertility from rock, slope, water and climate. Feeds cliff and ground looks through the material library later; first use is placement | open |
