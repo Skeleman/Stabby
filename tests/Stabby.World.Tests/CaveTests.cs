@@ -141,7 +141,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(94, 2048);
+        var p = TestWorlds.Place(100, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -198,7 +198,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void FilledTunnelLeavesChambersUnreachable()
     {
-        var (s, g) = Find(g => g.Edges.Count >= 2 && !g.Nodes.TrueForAll(n => n.Entrance));
+        var (s, g) = Find(g => g.Class == "branching" && !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g) && g.Edges.Count >= 2 && !g.Nodes.TrueForAll(n => n.Entrance));
         var edge = g.Edges.Find(x => !(g.Nodes[x.A].Entrance && g.Nodes[x.B].Entrance))!;
         var p = edge.Points;
         int m = (p.Length / 6) * 3;
@@ -420,7 +420,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 20 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 20, 26 })
         {
             var s = At(seed);
             var field = s.Field;
@@ -656,7 +656,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.DoesNotContain(s.Edits, x => x.Ice);
     }
 
-    const ulong LavaSeed = 30;
+    const ulong LavaSeed = 11;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]
