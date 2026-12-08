@@ -37,7 +37,8 @@ Cost rule (Zach 12-08): all of this lives in generation. The fields are used dur
 
 | Step | Status |
 |---|---|
-| S1 rock and soil fields: a coarse rock-kind field (granite, limestone, sandstone, basalt, shale) from the existing uplift and landform stages, plus soil depth and fertility from rock, slope, water and climate. Feeds cliff and ground looks through the material library later; first use is placement | open |
+| S1 rock and soil fields: a coarse rock-kind field (granite, limestone, sandstone, basalt, shale) from the existing uplift and landform stages, plus soil depth and fertility from rock, slope, water and climate. Feeds cliff and ground looks through the material library later; first use is placement | done 6cb636d8 (GV 326; GeoFields generation only, map +0.3%, load flat; mines weight ore) |
+| Seed 11 market sits 41 m from the crossroads, farther than another civic building (town layout rule); pre-existing on main, found by b/rock-fields; districts test moved to seed 16 meanwhile | open |
 | S2 plant life from soil: forest, meadow and scrub density and species read fertility, wetness and rock (thin soil on limestone, pines on granite, rich bottomland on floodplains) instead of climate alone | open |
 | S3 caves from rock: karst caves and sinkholes in limestone near water, lava tubes in basalt, sea caves at coastal cliffs, few or none in shale. Uses the existing cave graph; only where and what kind changes | open |
 | S4 settlement reasons: site quality adds farmland (fertile soil nearby), crossings and fords, passes, harbours, ore from the rock field, and defensible high ground; each town records its main reason, which picks its role and look (mill town, mining town, ferry town, fort) | open |
