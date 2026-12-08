@@ -5,7 +5,8 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f;
+        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin;
+        const int StepRunMin = 2;
         const int StepRowMax = 16;
 
         public struct GradeStep
@@ -133,6 +134,21 @@ namespace Stabby.World
             float ts = StepEndM, hs = At(g, ts), last = float.NaN;
             float rise = rng.Range(StepRiseMin, StepRiseMax);
             int deep = rng.Range(0, Structures.StepDepths);
+            var run = new List<(GradeStep step, float t, int deep, Rng at)>();
+            void Flush()
+            {
+                if (run.Count >= StepRunMin)
+                    foreach (var (step, t, d, at) in run)
+                    {
+                        var r = step;
+                        r.Spacing = float.IsNaN(last) ? 0 : t - last;
+                        rows?.Add(r);
+                        var draw = at;
+                        Row(pieces, r.X, r.Z, ux, uz, px, pz, half, r.Depth, d, r.Top, ref draw, put);
+                        last = t;
+                    }
+                run.Clear();
+            }
             for (float t = ts + StepWalkM; t < len - StepEndM; t += StepWalkM)
             {
                 float ground = At(g, t), allow = hs + StepGrade * (t - ts);
@@ -140,17 +156,20 @@ namespace Stabby.World
                 if (ground - allow < rise || t - ts < StepGapM) continue;
                 float depth = Structures.StepDepth[deep];
                 float back = At(g, t + depth), top = Math.Max(ground + StepRiseMin, Math.Min(ground + rise, back + StepLiftMax));
-                if (top - Math.Min(At(low, t), At(low, t + depth)) > StepHangM) { hs = ground; ts = t; continue; }
+                if (top - Math.Min(At(low, t), At(low, t + depth)) > StepHangM) { Flush(); hs = ground; ts = t; continue; }
+                float t0 = Math.Max(0f, t - StepTreadMax), t1 = Math.Min(len, t + StepTreadMax);
+                if (At(g, t1) - At(g, t0) < StepGradeMin * (t1 - t0)) { Flush(); hs = ground; ts = t; continue; }
+                if (run.Count > 0 && t - run[run.Count - 1].t > StepRunGapM) Flush();
                 float sx = ax + ux * t, sz = az + uz * t;
-                rows?.Add(new GradeStep { X = sx, Z = sz, Top = top, Rise = top - ground, Depth = depth, Spacing = float.IsNaN(last) ? 0 : t - last });
-                Row(pieces, sx, sz, ux, uz, px, pz, half, depth, deep, top, ref rng, put);
-                last = t;
+                run.Add((new GradeStep { X = sx, Z = sz, Top = top, Rise = top - ground, Depth = depth }, t, deep, rng));
+                Row(pieces, sx, sz, ux, uz, px, pz, half, depth, deep, top, ref rng, null);
                 ts = t + depth;
                 hs = top;
                 t = ts;
                 rise = rng.Range(StepRiseMin, StepRiseMax);
                 deep = rng.Range(0, Structures.StepDepths);
             }
+            Flush();
         }
 
         void Row(FeatureEdit[] pieces, float sx, float sz, float ux, float uz, float px, float pz, float half, float depth, int deep, float level, ref Rng rng, Action<ObjectInstance, float> put)
