@@ -7,7 +7,7 @@ namespace Stabby.World
 {
     public struct RoadSegment
     {
-        public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4, Stairs = 5;
+        public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4;
         public float X0, Z0, X1, Z1, HalfWidth;
         public int Kind;
         public int Steps;
@@ -19,7 +19,7 @@ namespace Stabby.World
     {
         public const int RoadLinks = 2, RoadMarginCells = 12, RoadSpanCells = 6;
         public const float RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
-        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, StairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
+        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4;
         public const string TunnelClass = "road-tunnel";
         public const int TunnelTries = 4;
@@ -48,7 +48,7 @@ namespace Stabby.World
         public static bool IsTunnel(CaveGraph g) => g.Class == TunnelClass;
 
         public static bool IsSquare(RoadSegment s) => s.Kind == RoadSegment.Lane && s.X0 == s.X1 && s.Z0 == s.Z1;
-        public static bool IsTrail(RoadSegment s) => s.Kind == RoadSegment.Stairs || ((s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford) && s.HalfWidth < RoadHalfM);
+        public static bool IsTrail(RoadSegment s) => (s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford) && s.HalfWidth < RoadHalfM;
 
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;
 
@@ -58,29 +58,37 @@ namespace Stabby.World
             var segs = Roads();
             for (int i = 0; i < segs.Length; i++)
             {
-                var r = segs[i];
-                if (r.Kind != RoadSegment.Dirt || r.Steps != 0 || !IsTrail(r)) continue;
-                float ex = r.X1 - r.X0, ez = r.Z1 - r.Z0, len = (float)Math.Sqrt(ex * ex + ez * ez);
-                if (len < 1e-3f) continue;
-                int n = Math.Max(1, (int)Math.Ceiling(len / FeatureEdit.TrailPieceM));
-                float w = r.HalfWidth + RoadClearM, nx = -ez / len * w, nz = ex / len * w;
-                for (int k = 0; k < n; k++)
-                {
-                    float t0 = (float)k / n, t1 = (float)(k + 1) / n;
-                    float ax = r.X0 + ex * t0, az = r.Z0 + ez * t0, bx = r.X0 + ex * t1, bz = r.Z0 + ez * t1;
-                    float low = float.MaxValue, high = float.MinValue;
-                    for (int a = 0; a <= 4; a++)
-                        for (int b = -1; b <= 1; b++)
-                        {
-                            float u = a / 4f, x = ax + (bx - ax) * u + b * nx, z = az + (bz - az) * u + b * nz, h = GroundAt(detail, cm, x, z);
-                            low = Math.Min(low, h);
-                            high = Math.Max(high, h);
-                        }
-                    ulong h64 = (stream ^ ((ulong)i * 0x9E3779B97F4A7C15UL) ^ ((ulong)k * 0xC2B2AE3D27D4EB4FUL)) * 0x94D049BB133111EBUL;
-                    list.Add(FeatureEdit.TrailPiece(ax, az, bx, bz, r.HalfWidth, RoadClearM, low, high, (h64 >> 40) / 16777216f));
-                }
+                var pieces = TrailPiecesOf(segs, i);
+                if (pieces != null) list.AddRange(pieces);
             }
             return list.ToArray();
+        }
+
+        FeatureEdit[] TrailPiecesOf(RoadSegment[] segs, int i)
+        {
+            var r = segs[i];
+            if (r.Kind != RoadSegment.Dirt || r.Steps != 0 || !IsTrail(r)) return null;
+            float ex = r.X1 - r.X0, ez = r.Z1 - r.Z0, len = (float)Math.Sqrt(ex * ex + ez * ez);
+            if (len < 1e-3f) return null;
+            int n = Math.Max(1, (int)Math.Ceiling(len / FeatureEdit.TrailPieceM));
+            float w = r.HalfWidth + RoadClearM, nx = -ez / len * w, nz = ex / len * w;
+            var list = new FeatureEdit[n];
+            for (int k = 0; k < n; k++)
+            {
+                float t0 = (float)k / n, t1 = (float)(k + 1) / n;
+                float ax = r.X0 + ex * t0, az = r.Z0 + ez * t0, bx = r.X0 + ex * t1, bz = r.Z0 + ez * t1;
+                float low = float.MaxValue, high = float.MinValue;
+                for (int a = 0; a <= 4; a++)
+                    for (int b = -1; b <= 1; b++)
+                    {
+                        float u = a / 4f, x = ax + (bx - ax) * u + b * nx, z = az + (bz - az) * u + b * nz, h = GroundAt(detail, cm, x, z);
+                        low = Math.Min(low, h);
+                        high = Math.Max(high, h);
+                    }
+                ulong h64 = (stream ^ ((ulong)i * 0x9E3779B97F4A7C15UL) ^ ((ulong)k * 0xC2B2AE3D27D4EB4FUL)) * 0x94D049BB133111EBUL;
+                list[k] = FeatureEdit.TrailPiece(ax, az, bx, bz, r.HalfWidth, RoadClearM, low, high, (h64 >> 40) / 16777216f);
+            }
+            return list;
         }
 
         public FeatureEdit[] TunnelEdits(out CaveGraph[] graphs)
@@ -410,7 +418,6 @@ namespace Stabby.World
             if ((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0) < 1e-6f) return;
             string f = RoadFault(x0, z0, x1, z1, out bool ford);
             int kind = ford ? RoadSegment.Ford : RoadSegment.Dirt;
-            if (f != null && stair > 0 && RoadFault(x0, z0, x1, z1, out bool wet, stair) == null && !wet) kind = RoadSegment.Stairs;
             list.Add(new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = half, Kind = kind });
         }
 
@@ -429,7 +436,6 @@ namespace Stabby.World
             finally { drafting.Value = false; }
             TrailBlockers(found);
             grade = TrailGrade; bend = TrailBend;
-            stair = StairGrade;
             stepBlocks = null;
             foreach (var (mx, mz, ux, uz) in MineMouths())
             {
@@ -463,7 +469,7 @@ namespace Stabby.World
                 float ux = (tx - o.X) / dist, uz = (tz - o.Z) / dist, r = TrailHeadM(o);
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * cm), o.Z + uz * (r + 2 * cm), TrailReachM, plans, net, list);
             }
-            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; stair = 0; bend = RoadBend;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; bend = RoadBend;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -516,7 +522,7 @@ namespace Stabby.World
             return picked;
         }
 
-        float grade = RoadGrade, stair, bend = RoadBend;
+        float grade = RoadGrade, bend = RoadBend;
         bool Trail(float sx, float sz, float ax, float az, float reach, TownPlan[] plans, RoadSegment[] net, List<RoadSegment> list)
         {
             if (ax < 0 || az < 0 || ax >= worldM || az >= worldM) return false;
@@ -771,7 +777,7 @@ namespace Stabby.World
             return null;
         }
 
-        string KnightFault(float x0, float z0, float x1, float z1, float h0, float h1, out bool ford, float most)
+        string KnightFault(float x0, float z0, float x1, float z1, float h0, float h1, out bool ford)
         {
             ford = false;
             float dx = x1 - x0, dz = z1 - z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
@@ -781,7 +787,7 @@ namespace Stabby.World
             {
                 float tb = (float)(k + 1) / pieces, xb = x0 + dx * tb, zb = z0 + dz * tb;
                 float hb = xb == x1 && zb == z1 ? h1 : GroundAt(detail, cm, xb, zb);
-                string f = StepFault(xa, za, xb, zb, ha, hb, out bool wet, most);
+                string f = StepFault(xa, za, xb, zb, ha, hb, out bool wet);
                 if (f != null) return f;
                 ford |= wet;
                 xa = xb; za = zb; ha = hb;
@@ -1077,24 +1083,21 @@ namespace Stabby.World
                         float ha = Lattice(2 * cx, 2 * cz), hb = Lattice(2 * nx, 2 * nz), rise = Math.Abs(hb - ha);
                         if (tunnels && ad < 3 && hb > ha && rise > TunnelRise * RoadGrade * len) Jump(cur, cx, cz, dx, dz, ha);
                         bool spanable = bridges && ad < 3;
-                        bool steep = rise > grade * len;
-                        if (steep && rise > stair * len) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
-                        float most = steep ? stair : 0;
+                        if (rise > grade * len) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
                         bool ford;
                         string why;
                         ref byte seen = ref StepSeen(cx, cz, (dz + 2) * 5 + dx + 2);
                         if (seen != 0) { why = seen == 3 ? "" : null; ford = seen == 2; }
-                        else if (ad == 3) why = KnightFault(ax, az, bx, bz, ha, hb, out ford, most);
+                        else if (ad == 3) why = KnightFault(ax, az, bx, bz, ha, hb, out ford);
                         else if (dx != 0 && dz != 0)
                         {
                             float hm = Lattice(2 * cx + dx, 2 * cz + dz), mx = (cx + 0.5f * dx) * cm, mz = (cz + 0.5f * dz) * cm;
-                            why = StepFault(ax, az, mx, mz, ha, hm, out bool f0, most);
+                            why = StepFault(ax, az, mx, mz, ha, hm, out bool f0);
                             bool f1 = false;
-                            if (why == null) why = StepFault(mx, mz, bx, bz, hm, hb, out f1, most);
+                            if (why == null) why = StepFault(mx, mz, bx, bz, hm, hb, out f1);
                             ford = why == null && (f0 || f1);
                         }
-                        else why = StepFault(ax, az, bx, bz, ha, hb, out ford, most);
-                        if (why == null && steep && ford) why = "fords on stairs";
+                        else why = StepFault(ax, az, bx, bz, ha, hb, out ford);
                         seen = why != null ? (byte)3 : ford ? (byte)2 : (byte)1;
                         if (why != null) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
                         float slope = rise / len;
@@ -1213,14 +1216,8 @@ namespace Stabby.World
                 sx.Add(0.25f * px[k] + 0.75f * px[k + 1]); sz.Add(0.25f * pz[k] + 0.75f * pz[k + 1]);
             }
             sx.Add(px[px.Count - 1]); sz.Add(pz[pz.Count - 1]);
-            int last = px.Count - 2;
-            var steep = new bool[last + 1];
-            if (stair > 0) for (int k = 0; k <= last; k++) steep[k] = RoadFault(px[k], pz[k], px[k + 1], pz[k + 1], out _) != null;
             for (int k = 0; k + 1 < sx.Count; k++)
-            {
-                bool up = steep[Math.Max(0, (k - 1) / 2)] || steep[Math.Min(last, k / 2)];
-                if (RoadFault(sx[k], sz[k], sx[k + 1], sz[k + 1], out bool ford, up ? stair : 0) != null || (up && ford)) return;
-            }
+                if (RoadFault(sx[k], sz[k], sx[k + 1], sz[k + 1], out _) != null) return;
             px.Clear(); px.AddRange(sx); pz.Clear(); pz.AddRange(sz);
         }
 

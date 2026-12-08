@@ -17,7 +17,7 @@ namespace Stabby.World
             return stairDef = lib.Objects.FindIndex(o => o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.RoadStair);
         }
 
-        public static bool IsStepped(in RoadSegment s) => s.Kind == RoadSegment.Stairs || s.Steps != 0;
+        public static bool IsStepped(in RoadSegment s) => s.Steps != 0;
 
         void EmitStairs(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
         {

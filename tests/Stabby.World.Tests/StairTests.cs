@@ -13,9 +13,16 @@ public class StairTests(ITestOutputHelper output)
             Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.RoadStair, ObjectMeshes.Key("road-stair", 0, v), 0).Positions);
     }
 
+    [Fact]
+    public void EveryGradeStepVariantBuilds()
+    {
+        for (int v = 0; v < Structures.StepVariants; v++)
+            Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.GradeStep, ObjectMeshes.Key("grade-step", 0, v), 0).Positions);
+    }
+
     [Theory]
-    [InlineData(7UL)]
-    [InlineData(5UL)]
+    [InlineData(2UL)]
+    [InlineData(8UL)]
     public void SteppedSegmentsGetTreadsThatSitOnTheGround(ulong seed)
     {
         var (w, detail, _, field) = TestWorlds.Get(seed);
@@ -45,8 +52,8 @@ public class StairTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(8UL)]
-    [InlineData(5UL)]
+    [InlineData(9UL)]
+    [InlineData(16UL)]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat(ulong seed)
     {
         var (w, detail, _, field) = TestWorlds.Get(seed);

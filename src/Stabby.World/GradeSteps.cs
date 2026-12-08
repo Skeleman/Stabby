@@ -1,0 +1,327 @@
+using System;
+using System.Collections.Generic;
+
+namespace Stabby.World
+{
+    public sealed partial class ObjectField
+    {
+        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f, StepPadSideM = 0.45f, StepRowFitM = 0.06f;
+        const int StepRunMin = 2;
+        const int StepRowMax = 16, StepStairDeep = 1;
+
+        public struct GradeStep
+        {
+            public float X, Z, Top, Rise, Depth, Spacing;
+        }
+
+        int gradeStepDef = -2;
+        ObjectInstance[][] stepBins;
+        Dictionary<ulong, float> stepFeet;
+
+        public int GradeStepDef()
+        {
+            int d = gradeStepDef;
+            if (d != -2) return d;
+            return gradeStepDef = lib.Objects.FindIndex(o => o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.GradeStep);
+        }
+
+        public static bool Steppable(in RoadSegment s) => s.Kind == RoadSegment.Dirt && s.Steps == 0;
+
+        void EmitGradeSteps(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
+        {
+            BuildGradeSteps();
+            var bin = stepBins[chunk];
+            if (bin == null) return;
+            foreach (var m in bin)
+            {
+                var o = m;
+                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                list.Add(o);
+            }
+        }
+
+        void BuildGradeSteps()
+        {
+            var segs = Roads();
+            if (stepBins != null) return;
+            lock (roadLock)
+            {
+                if (stepBins != null) return;
+                var lists = new List<ObjectInstance>[across * across];
+                var feet = new Dictionary<ulong, float>();
+                int d = GradeStepDef();
+                float span = WorldChunks.Size * cm;
+                if (d >= 0)
+                    for (int k = 0; k < segs.Length; k++)
+                        if (Steppable(segs[k]))
+                            GradeSteps(segs, k, null, null, (o, foot) =>
+                            {
+                                o.Def = d;
+                                if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) return;
+                                feet[StepKey(o.X, o.Z)] = foot;
+                                int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
+                                (lists[c] ?? (lists[c] = new List<ObjectInstance>())).Add(o);
+                            });
+                var bins = new ObjectInstance[across * across][];
+                for (int c = 0; c < lists.Length; c++) if (lists[c] != null) bins[c] = lists[c].ToArray();
+                stepFeet = feet;
+                stepBins = bins;
+            }
+        }
+
+        static ulong StepKey(float x, float z) => ((ulong)(uint)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
+
+        public float ContactField(in ObjectInstance o)
+        {
+            if (o.Def == GradeStepDef())
+            {
+                BuildGradeSteps();
+                if (stepFeet.TryGetValue(StepKey(o.X, o.Z), out float foot)) return foot;
+            }
+            return GroundAt(o.X, o.Z);
+        }
+
+        public List<GradeStep> GradeStepsOf(int k)
+        {
+            var segs = Roads();
+            var rows = new List<GradeStep>();
+            if (Steppable(segs[k])) GradeSteps(segs, k, rows, null, null);
+            return rows;
+        }
+
+        public FeatureEdit[] TreadEdits()
+        {
+            var segs = Roads();
+            var list = new List<FeatureEdit>();
+            if (GradeStepDef() >= 0)
+                for (int k = 0; k < segs.Length; k++)
+                    if (Steppable(segs[k])) GradeSteps(segs, k, null, list, null);
+            return list.ToArray();
+        }
+
+        readonly System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]> treadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>();
+
+        public bool OnTread(float x, float z, float r)
+        {
+            if (GradeStepDef() < 0) return false;
+            var segs = Roads();
+            float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM + TreadSearchM;
+            int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
+            int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));
+            for (int gz = c; gz <= d; gz++)
+                for (int gx = a; gx <= b; gx++)
+                {
+                    int i = gz * n + gx;
+                    for (int k = roadStart[i]; k < roadStart[i + 1]; k++)
+                    {
+                        int si = roadItems[k];
+                        if (!Steppable(segs[si])) continue;
+                        var treads = treadsOf.GetOrAdd(si, q =>
+                        {
+                            var list = new List<FeatureEdit>();
+                            GradeSteps(segs, q, null, list, null);
+                            return list.ToArray();
+                        });
+                        foreach (var t in treads)
+                            if (x + r >= t.MinX && x - r <= t.MaxX && z + r >= t.MinZ && z - r <= t.MaxZ) return true;
+                    }
+                }
+            return false;
+        }
+
+        const float TreadSearchM = 8f;
+
+        static float SegDist(in RoadSegment u, float x, float z)
+        {
+            float ex = u.X1 - u.X0, ez = u.Z1 - u.Z0, l2 = ex * ex + ez * ez;
+            float f = l2 > 0 ? Math.Max(0f, Math.Min(1f, ((x - u.X0) * ex + (z - u.Z0) * ez) / l2)) : 0f;
+            float qx = u.X0 + ex * f - x, qz = u.Z0 + ez * f - z;
+            return (float)Math.Sqrt(qx * qx + qz * qz);
+        }
+
+        float PathGround(FeatureEdit[] pieces, float x, float z)
+        {
+            float h = GroundAt(detail, cm, x, z);
+            if (pieces == null) return h;
+            float sink = 0;
+            foreach (var p in pieces) sink = Math.Max(sink, p.Groove(x, z));
+            return h - sink;
+        }
+
+        void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance, float> put)
+        {
+            var s = segs[k];
+            float ax = s.X0, az = s.Z0, bx = s.X1, bz = s.Z1;
+            if (GroundAt(detail, cm, bx, bz) < GroundAt(detail, cm, ax, az)) { ax = s.X1; az = s.Z1; bx = s.X0; bz = s.Z0; }
+            float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len < 2 * StepEndM + StepSampleM) return;
+            float ux = dx / len, uz = dz / len, px = -uz, pz = ux;
+            var pieces = IsTrail(s) ? TrailPiecesOf(segs, k) : null;
+            float half = s.HalfWidth, reach = half + StepStoneM;
+            int n = (int)Math.Ceiling(len / StepSampleM), m = Math.Max(2, (int)Math.Ceiling(reach / StepAcrossM));
+            var g = new float[n + 1];
+            var low = new float[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float t = Math.Min(len, i * StepSampleM), cx = ax + ux * t, cz = az + uz * t;
+                float mid = PathGround(pieces, cx, cz), hi = mid, lo = mid;
+                for (int j = -m; j <= m; j++)
+                {
+                    float o = reach * j / m, h = PathGround(pieces, cx + px * o, cz + pz * o);
+                    lo = Math.Min(lo, h);
+                    if (Math.Abs(o) <= half + 1e-3f) hi = Math.Max(hi, h);
+                }
+                g[i] = hi;
+                low[i] = lo;
+            }
+            float At(float[] a, float t)
+            {
+                float f = Math.Max(0f, Math.Min(n, t / StepSampleM));
+                int i = Math.Min(n - 1, (int)f);
+                return a[i] + (a[i + 1] - a[i]) * (f - i);
+            }
+            var rng = new Rng(Rng.Mix(stepStream ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL)));
+            float ts = StepEndM, level = At(g, ts), last = float.NaN;
+            float rise = rng.Range(StepRiseMin, StepRiseMax);
+            int deep = rng.Range(0, Structures.StepDepths);
+            var run = new List<(GradeStep step, float t, int deep, Rng at)>();
+            void Tread(float a, float b, float y)
+            {
+                a = Math.Max(0f, a);
+                b = Math.Min(len, b);
+                if (b - a < 0.02f) return;
+                var e = new FeatureEdit
+                {
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = y, By = y, T = StepBatterM, W = half + StepPadSideM, F = FeatureEdit.PadTread << 8,
+                    Ax = ax + ux * a, Az = az + uz * a, Bx = ax + ux * b, Bz = az + uz * b,
+                };
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    float most = 0f;
+                    for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
+                        for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
+                            if (e.PadGap(x, z, out _) <= e.T) most = Math.Max(most, Math.Abs(GroundAt(detail, cm, x, z) - y));
+                    e.H = most + FeatureEdit.PadSlackM;
+                    if (pass == 0) e.T = Math.Max(StepBatterM, e.H);
+                }
+                if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
+                float clear = TunnelStubM + TunnelCoverM + e.W + e.T;
+                foreach (var u in segs)
+                    if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return;
+                treads.Add(e);
+                e.Kind = FeatureEdit.Add;
+                treads.Add(e);
+            }
+            void Flush()
+            {
+                if (run.Count >= StepRunMin)
+                {
+                    foreach (var (step, t, d, at) in run)
+                    {
+                        var r = step;
+                        r.Spacing = float.IsNaN(last) ? 0 : t - last;
+                        rows?.Add(r);
+                        var draw = at;
+                        Row(pieces, r.X, r.Z, ux, uz, px, pz, half, r.Depth, d, r.Top, r.Top - r.Rise, ref draw, put);
+                        last = t;
+                    }
+                    if (treads != null)
+                    {
+                        int c = run.Count;
+                        Tread(run[0].t - (run[1].t - run[0].t) + StepPadInM, run[0].t, run[0].step.Top - run[0].step.Rise);
+                        for (int i = 0; i < c; i++)
+                            Tread(run[i].t + StepPadInM, i + 1 < c ? run[i + 1].t : 2 * run[i].t - run[i - 1].t, run[i].step.Top);
+                    }
+                }
+                run.Clear();
+            }
+            for (float t = ts + StepWalkM; t < len - StepEndM; t += StepWalkM)
+            {
+                float ground = At(g, t);
+                if (ground < level)
+                {
+                    if (run.Count == 0) { level = ground; ts = t; continue; }
+                    if (ground < level - StepRiseMin) { Flush(); level = ground; ts = t; continue; }
+                }
+                if (t - ts < StepGapM - 1e-4f) continue;
+                float t0 = Math.Max(0f, t - StepTreadMax), t1 = Math.Min(len, t + StepTreadMax), grade = (At(g, t1) - At(g, t0)) / Math.Max(StepWalkM, t1 - t0);
+                bool stair = grade >= StepStairGrade;
+                if (!stair && ground - level < 0.5f * rise && !(t - ts >= StepTreadMax && ground - level >= 0.5f * StepRiseMin)) continue;
+                if (ground - level > StepRiseMax + 0.5f * rise) { Flush(); level = ground; ts = t; continue; }
+                if (grade < StepGradeMin) { Flush(); level = ground; ts = t; continue; }
+                if (stair)
+                {
+                    deep = StepStairDeep;
+                    rise = Math.Max(StepRiseMin, Math.Min(StepRiseMax, grade * (Structures.StepDepth[deep] + StepGapM)));
+                }
+                else rise = Math.Max(StepRiseMin, Math.Min(rise, 2f * (ground - level)));
+                float depth = Structures.StepDepth[deep], top = level + rise;
+                if (top - Math.Min(At(low, t), At(low, t + depth)) > StepHangM) { Flush(); level = ground; ts = t; continue; }
+                if (run.Count > 0 && t - run[run.Count - 1].t > StepRunGapM) Flush();
+                float sx = ax + ux * t, sz = az + uz * t;
+                run.Add((new GradeStep { X = sx, Z = sz, Top = top, Rise = rise, Depth = depth }, t, deep, rng));
+                Row(pieces, sx, sz, ux, uz, px, pz, half, depth, deep, top, level, ref rng, null);
+                ts = t + depth;
+                level = top;
+                t = ts + StepGapM - StepWalkM;
+                rise = rng.Range(StepRiseMin, StepRiseMax);
+                deep = rng.Range(0, Structures.StepDepths);
+            }
+            Flush();
+        }
+
+        void Row(FeatureEdit[] pieces, float sx, float sz, float ux, float uz, float px, float pz, float half, float depth, int deep, float level, float floor, ref Rng rng, Action<ObjectInstance, float> put)
+        {
+            Span<int> picks = stackalloc int[StepRowMax];
+            float span = 2 * half, sum = 0;
+            int count = 0;
+            while (sum < span - 0.3f && count < StepRowMax)
+            {
+                picks[count] = rng.Range(0, Structures.StepWidths);
+                sum += Structures.StepWidth[picks[count++]];
+            }
+            if (sum > span - StepRowFitM)
+            {
+                sum -= Structures.StepWidth[picks[--count]];
+                while (count < StepRowMax)
+                {
+                    int fit = -1;
+                    for (int k = Structures.StepWidths - 1; k >= 0 && fit < 0; k--)
+                        if (sum + Structures.StepWidth[k] <= span - StepRowFitM) fit = k;
+                    if (fit < 0 && count > 0) break;
+                    fit = Math.Max(0, fit);
+                    picks[count++] = fit;
+                    sum += Structures.StepWidth[fit];
+                }
+            }
+            float gap = (span - sum) / count, x = -half + 0.5f * gap;
+            for (int i = 0; i < count; i++)
+            {
+                int wide = picks[i];
+                float w = Structures.StepWidth[wide], size = rng.Range(0.97f, 1.03f), shift = rng.Range(-0.03f, 0.03f), turn = rng.Range(-0.04f, 0.04f), sink = rng.Range(0f, 0.025f);
+                float mid = x + 0.5f * w;
+                x += w + gap;
+                if (put == null) continue;
+                float cx = sx + px * mid + ux * shift, cz = sz + pz * mid + uz * shift;
+                put(Placed(cx, level - sink, cz, ux, uz, turn, size, deep * Structures.StepWidths + wide), floor);
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int v = Structures.StepSlabs + rng.Range(0, Structures.StepVariants - Structures.StepSlabs);
+                float off = side * (half + rng.Range(0.04f, 0.12f)), along = rng.Range(0.25f, 0.75f) * depth, size = rng.Range(0.65f, 0.85f), turn = rng.Range(-0.5f, 0.5f), drop = rng.Range(0.12f, 0.2f);
+                if (put == null) continue;
+                float cx = sx + px * off + ux * along, cz = sz + pz * off + uz * along;
+                put(Placed(cx, level - drop, cz, ux, uz, turn, size, v), level);
+            }
+        }
+
+        static ObjectInstance Placed(float x, float y, float z, float ux, float uz, float turn, float size, int variant)
+        {
+            float c = (float)Math.Sqrt(Math.Max(0f, 1 - turn * turn));
+            float vx = ux * c + uz * turn, vz = uz * c - ux * turn;
+            float qw = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + vz))), qy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - vz)));
+            if (vx < 0) qy = -qy;
+            return new ObjectInstance { Variant = variant, X = x, Y = y, Z = z, Qy = qy, Qw = qw, Size = size };
+        }
+    }
+}
