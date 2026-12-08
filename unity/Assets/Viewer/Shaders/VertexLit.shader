@@ -403,7 +403,6 @@ Shader "Stabby/VertexLit"
                     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                     float dr = distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / _StabbyGrassFar.x;
                     float far = smoothstep(0.7, 1, dr);
-                    m.albedo = lerp(m.albedo, TmBladeTone(m.albedo), tmGrass * (1 - GrassEdgeFade(dr)));
                     float gust = WindGust(xa, StabbyTime);
                     m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
                 }

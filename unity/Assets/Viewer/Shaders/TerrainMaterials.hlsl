@@ -496,12 +496,6 @@ float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); 
 
 float GrassEdgeFade(float dr) { return smoothstep(1, 0, dr); }
 
-float3 TmBladeTone(float3 ground)
-{
-    float lum = dot(ground, Luma);
-    return lerp(lum.xxx, ground, 0.92) * float3(1.02, 1, 0.94);
-}
-
 float3 TmGrassGreen(float3 base)
 {
     float lum = dot(base, Luma);
