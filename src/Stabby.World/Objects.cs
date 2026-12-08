@@ -158,7 +158,7 @@ namespace Stabby.World
         readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, vergeStream;
+        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, vergeStream, stepStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -220,6 +220,7 @@ namespace Stabby.World
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
             vergeStream = Rng.Stream(w.Config.Seed, "objects-verge").NextU64();
+            stepStream = Rng.Stream(w.Config.Seed, "objects-grade-step").NextU64();
             caveCarves = CaveCarves(solid);
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
             strata = new StrataField(w.Config, w.Materials);
@@ -647,6 +648,11 @@ namespace Stabby.World
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitStairs(d, chunk, list, ref ordinal);
                 return;
             }
+            if (d == GradeStepDef())
+            {
+                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitGradeSteps(d, chunk, list, ref ordinal);
+                return;
+            }
             if (stageDef < 0 && RoadSite(d))
             {
                 if (boulders == null && (!solidOnly || AnySolid(d))) EmitRoadSites(d, chunk, list, ref ordinal);
@@ -687,6 +693,7 @@ namespace Stabby.World
                     float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                     if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
                     if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
+                    if (boulders != null && OnTread(px, pz, footprint[d] * size * BoulderReach)) continue;
                     if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
                     o.Id = ObjectIds.Make(chunk, d, ordinal++);
                     if (boulders == null) list.Add(o);
@@ -958,7 +965,7 @@ namespace Stabby.World
             List<float> pts = null;
             foreach (var p in def.Parts)
             {
-                if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.OverWater(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair) continue;
+                if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.OverWater(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair || p.Shape == ObjectPart.GradeStep) continue;
                 pts = pts ?? new List<float>();
                 var seat = Structures.Seat(p.Shape);
                 for (int k = 0; k < seat.Length; k += 2) { pts.Add(p.OffsetX + seat[k] * p.ScaleX); pts.Add(p.OffsetZ + seat[k + 1] * p.ScaleZ); }
