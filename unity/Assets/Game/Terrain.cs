@@ -1394,12 +1394,12 @@ namespace Stabby.Game
         NativeArray<float4> planes;
         readonly Plane[] frustum = new Plane[6];
         JobHandle lodHandle, nodesHandle;
-        bool lodScheduled, selected, nodesScheduled;
+        bool lodScheduled, selected, nodesScheduled, drawSteady;
         NativeHashSet<int> drawnSeen;
         NativeList<TerrainWrite> nodeWrites;
         NativeList<int> nodeEvicts;
         NativeArray<int> nodeStats;
-        int splitSeen;
+        int splitSeen, drawVersion;
         float3 lodEye;
         quaternion lodTurn;
         float lodFov = -1f;
@@ -2355,6 +2355,7 @@ namespace Stabby.Game
                 nodes[key] = nd;
             }
             int sunk = nodeStats[TerrainNodesJob.Sunk];
+            (drawSteady, drawVersion) = (nodeStats[TerrainNodesJob.Version] == drawVersion, nodeStats[TerrainNodesJob.Version]);
             (lodEvicts, lodDeferred, lodShadows) = (evicts, nodeEvicts.Length - evicts, nodeStats[TerrainNodesJob.Shadows]);
             (shownDrawn, shownSunk, shownVertices, shownCasting, shownCast) = (drawn.Count - sunk, sunk, nodeStats[TerrainNodesJob.Vertices], nodeStats[TerrainNodesJob.Casting], nodeStats[TerrainNodesJob.CastVertices]);
             for (int l = 0; l < shownLevels.Length; l++) (shownLevels[l], castLevels[l]) = (nodeStats[TerrainNodesJob.Levels + l], nodeStats[TerrainNodesJob.CastLevels + l]);
@@ -2362,20 +2363,22 @@ namespace Stabby.Game
             (lodEvictMs, lodApply) = (t1 - te, t1 - t0);
         }
 
+        bool LodCurrent(Camera cam) => selected && math.distancesq(cam.transform.position, lodEye) < 0.0001f && math.abs(math.dot(((quaternion)cam.transform.rotation).value, lodTurn.value)) > 0.999999f && cam.fieldOfView == lodFov;
+
+        public bool Settled(Camera cam) => upload == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && swellBehind == 0 && drawSteady;
+
         void ScheduleLods(Camera cam)
         {
-            var t = cam.transform;
-            float3 eye = t.position;
-            quaternion turn = t.rotation;
-            if (selected && math.distancesq(eye, lodEye) < 0.0001f && math.abs(math.dot(turn.value, lodTurn.value)) > 0.999999f && cam.fieldOfView == lodFov) return;
-            lodEye = eye;
-            lodTurn = turn;
+            if (LodCurrent(cam)) return;
+            lodEye = cam.transform.position;
+            lodTurn = cam.transform.rotation;
             lodFov = cam.fieldOfView;
             float allowed = Allowed(cam);
             GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             for (int p = 0; p < 6; p++) planes[p] = new float4(frustum[p].normal, frustum[p].distance);
-            lodHandle = new TerrainSelectJob { Tree = tree, Split = split, Fine = fine, Leaves = leaves, Eye = eye, Allowed = allowed, Planes = planes }.Schedule(nodesHandle);
+            lodHandle = new TerrainSelectJob { Tree = tree, Split = split, Fine = fine, Leaves = leaves, Eye = lodEye, Allowed = allowed, Planes = planes }.Schedule(nodesHandle);
             lodScheduled = true;
+            drawSteady = false;
         }
 
         public void NearMeshes(float3 eye, float reach, List<Mesh> into)

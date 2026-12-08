@@ -3065,18 +3065,33 @@ namespace Stabby.Game.Editor
             }
         }
 
+        const double TerrainSettleSeconds = 30;
+        static double terrainSince = -1;
+
         static bool Loading()
         {
             var cam = Camera.main;
-            bool columns = true;
+            bool columns = true, terrain = true;
             foreach (var w in Unity.Entities.World.All)
-                if (w.Name == GameSettings.ViewClient) columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
-            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !columns || !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+                if (w.Name == GameSettings.ViewClient)
+                {
+                    columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
+                    terrain = cam != null && (w.GetExistingSystemManaged<TerrainViewSystem>()?.Settled(cam) ?? true);
+                }
             double now = EditorApplication.timeSinceStartup;
+            if (terrain) terrainSince = -1;
+            else if (terrainSince < 0) terrainSince = now;
+            else if (now - terrainSince > TerrainSettleSeconds)
+            {
+                Debug.LogWarning($"capture: terrain LOD not settled after {TerrainSettleSeconds:F0} s at {cam.transform.position:F0}, shooting anyway");
+                terrain = true;
+            }
+            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !terrain || !columns || !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
             if (!busy)
             {
                 if (loadSince >= 0) { loadWaited += now - loadSince; loadTotal += now - loadSince; }
                 loadSince = -1;
+                terrainSince = -1;
                 return false;
             }
             if (loadSince < 0) loadSince = now;

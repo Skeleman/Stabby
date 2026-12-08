@@ -47,10 +47,14 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~cliffgeom poses"] = "STABBY_CLIFF_POSES=" + sb;
             cam.fieldOfView = 60f;
             for (var h = ShowHour(11f); h.MoveNext();) yield return null;
+            var waits = new List<string>();
             foreach (var p in poses)
             {
                 cam.transform.SetPositionAndRotation(p.eye, Quaternion.LookRotation(p.at - p.eye));
+                double waited = LoadWaitTotal();
                 for (var w = Settle(240); w.MoveNext();) yield return null;
+                waits.Add($"{p.name} {LoadWaitTotal() - waited:F2}");
+                GameStatus.Lines["~cliffgeom waits"] = "cliffgeom stream wait past 240 frames (s): " + string.Join(", ", waits);
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, "cliffgeom-" + p.name);
             }
