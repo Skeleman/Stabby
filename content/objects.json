@@ -445,6 +445,26 @@
       "placement": { "biomes": ["temperate-forest", "boreal", "steppe", "shrubland", "savanna"], "perHectare": 0, "discovery": "burnt-camp", "needs": { "woods": 0.5, "remote": 0.5 }, "spacingM": 1300, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
     },
     {
+      "id": "lost-camp", "name": "Lost camp", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "parts": [ { "id": "camp", "shape": "lost-camp" } ],
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine", "tropical-forest"], "perHectare": 0, "discovery": "lost-camp", "needs": { "remote": 1 }, "spacingM": 1400, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
+    },
+    {
+      "id": "ranger-hut", "name": "Ranger hut", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "parts": [ { "id": "site", "shape": "ranger-hut" } ],
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest"], "perHectare": 0, "discovery": "ranger-hut", "needs": { "remote": 1 }, "spacingM": 1500, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
+    },
+    {
+      "id": "summit-cairn", "name": "Summit cairn", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "parts": [ { "id": "site", "shape": "summit-cairn" } ],
+      "placement": { "biomes": ["alpine", "tundra", "steppe", "cold-desert", "boreal", "shrubland", "temperate-forest", "temperate-rain", "desert", "savanna"], "perHectare": 0, "discovery": "summit-cairn", "needs": { "highPoint": 1 }, "spacingM": 1500, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 9, "sizeMaxM": 10, "sink": 0.002 }
+    },
+    {
+      "id": "castaway-wreck", "name": "Castaway wreck", "kind": "structure", "material": "wet-timber", "variants": 6,
+      "parts": [ { "id": "site", "shape": "castaway-wreck" } ],
+      "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "castaway-wreck", "needs": { "farShore": 1 }, "spacingM": 1500, "chance": 0.5, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 21, "sink": 0.002, "siteFit": { "probeM": 8, "reliefM": 1.2 } }
+    },
+    {
       "id": "hermit-hut", "name": "Hermit hut", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "hut", "shape": "hermit-hut" } ],
       "placement": { "perHectare": 0, "sizeMinM": 6.75, "sizeMaxM": 6.75 }

@@ -39,7 +39,7 @@ namespace Stabby.World
             if (plan.Resource == TownPlan.River && townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
             if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, out var quay)) plan.Works.Add(quay);
             if (plan.Resource == TownPlan.Coast && TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
-            if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast) return;
+            if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast || plan.Resource == TownPlan.Pass || plan.Resource == TownPlan.Height) return;
             if (TownStyle(plan) == Structures.StyleAdobe) { if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin); }
             else if (plan.Resource == TownPlan.Farm && townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
         }

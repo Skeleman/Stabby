@@ -45,6 +45,7 @@ test DiscoveryTests.EveryLandmarkMeetsTheSharedBoundaryRules 10 runs every place
 test DiscoveryTests.FallenTreesLieInTheWoods 5 checks fallen-tree sites on the cached default world
 test DiscoveryTests.MonumentsStandLevelOnHighGround 5 checks monument sites on the cached default world
 test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the cached default world
+test DiscoveryTests.RemoteSitesBuildAndKeepTheirFaultsClear 8 checks the four remote site kinds on the cached default world and builds three variants of each
 test DiscoveryTests.WatchtowersStandOnHighGround 5 checks watchtower sites on the cached default world
 test DiscoveryTests.SunkenTemplesStepDownIntoLakes 25 builds seed 3 at 2048, the scale where lake banks show the temple steps, and checks sites and tread heights
 test DiscoveryTests.AncientTreesStandInOldWoods 10 checks ancient-tree sites on the cached default world; pays the cached default world build when it runs first in a filtered run

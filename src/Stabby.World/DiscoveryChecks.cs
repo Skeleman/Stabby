@@ -240,7 +240,10 @@ namespace Stabby.World
                 if (def.Placement.Discovery == ObjectField.PetrifiedForest) { var pf = field.PetrifiedFault(s); if (pf != null) { e.Add(at + " " + pf); return; } }
                 if (def.Placement.Discovery == ObjectField.BurntCamp) { var bf = field.BurntCampFault(s); if (bf != null) { e.Add(at + " " + bf); return; } }
                 if (def.Placement.Discovery == ObjectField.SunkenTemple) { var tf = field.TempleFault(s); if (tf != null) { e.Add(at + " " + tf); return; } }
-                if (def.Placement.Discovery == ObjectField.Shipwreck) { var sf = field.ShipwreckFault(s); if (sf != null) { e.Add(at + " " + sf); return; } }
+                if (def.Placement.Discovery == ObjectField.Shipwreck || def.Placement.Discovery == ObjectField.CastawayWreck) { var sf = field.ShipwreckFault(s); if (sf != null) { e.Add(at + " " + sf); return; } }
+                if (def.Placement.Discovery == ObjectField.LostCamp) { var lc = field.LostCampFault(s); if (lc != null) { e.Add(at + " " + lc); return; } }
+                if (def.Placement.Discovery == ObjectField.RangerHut) { var rh = field.RangerFault(s); if (rh != null) { e.Add(at + " " + rh); return; } }
+                if (def.Placement.Discovery == ObjectField.SummitCairn) { var sc = field.SummitFault(s); if (sc != null) { e.Add(at + " " + sc); return; } }
                 if (def.Placement.Discovery == ObjectField.Shrine && !field.SeatGrounded(s)) { e.Add(at + " has its seat buried or floating"); return; }
                 if (ObjectField.Pooled(def.Placement.Discovery)) { if (!(field.Hotspots.Heat(s.X, s.Z) > 0)) { e.Add(at + " lies outside every geothermal hotspot"); return; } var fault = field.VentFault(s); if (fault != null) { e.Add(at + " " + fault); return; } if (!field.InVentField(s, found)) { e.Add(at + $" has no other vent within {ObjectField.VentFieldM:F0} m in its hotspot"); return; } }
                 if (def.Placement.Needs != null) { float need = field.NeedScore(s.Def, s.X, s.Z); if (need < ObjectField.NeedFloor) { e.Add(at + $" meets its declared needs only {need:F2} (floor {ObjectField.NeedFloor:F2})"); return; } }

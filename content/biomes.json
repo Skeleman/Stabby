@@ -4,7 +4,7 @@
     { "id": "tundra",           "name": "Tundra",               "tempMinC": -25, "tempMaxC": 2,  "precipMinMm": 0,    "precipMaxMm": 2500, "color": "#b9c4c2" },
     { "id": "boreal",           "name": "Boreal forest",        "tempMinC": 2,   "tempMaxC": 6,  "precipMinMm": 300,  "precipMaxMm": 2500, "color": "#343a2a",
       "variants": [ { "id": "spruce", "name": "Spruce taiga", "weight": 0.1, "rock": { "granite": 0.3 } }, { "id": "fir", "name": "Fir stand", "wet": 0.3, "high": 0.3, "fertile": 0.3, "rock": { "limestone": 0.2 } }, { "id": "bog", "name": "Bog opening", "weight": 0.3, "wet": 0.4, "slope": -0.8, "high": -0.5, "fertile": -0.2, "flood": 0.8 } ] },
-    { "id": "steppe",           "name": "Steppe",               "tempMinC": 0,   "tempMaxC": 22, "precipMinMm": 250,  "precipMaxMm": 650,  "color": "#9c9f72" },
+    { "id": "steppe",           "name": "Steppe",               "tempMinC": 0,   "tempMaxC": 22, "precipMinMm": 250,  "precipMaxMm": 650,  "color": "#98a665" },
     { "id": "temperate-forest", "name": "Temperate forest",     "tempMinC": 6,   "tempMaxC": 20, "precipMinMm": 650,  "precipMaxMm": 2000, "color": "#5a8a46",
       "variants": [ { "id": "oak", "name": "Oak wood", "weight": 0.1, "fertile": 0.5, "soil": 0.2 }, { "id": "beech", "name": "Beech stand", "wet": 0.3, "slope": 0.3, "rock": { "limestone": 0.4 } }, { "id": "meadow", "name": "Meadow glade", "weight": -0.05, "wet": -0.3, "slope": -0.6, "soil": -0.4, "flood": 1.2 }, { "id": "conifer", "name": "Conifer stand", "weight": -0.1, "fertile": -0.2, "rock": { "granite": 0.3, "sandstone": 0.25 } } ] },
     { "id": "temperate-rain",   "name": "Temperate rainforest", "tempMinC": 6,   "tempMaxC": 18, "precipMinMm": 2000, "precipMaxMm": 5000, "color": "#2a6a38" },
@@ -17,7 +17,7 @@
     { "id": "cold-desert",      "name": "Cold desert",          "tempMinC": -10, "tempMaxC": 10, "precipMinMm": 0,    "precipMaxMm": 250,  "color": "#b9b19c" },
     { "id": "alpine",           "name": "Alpine",               "tempMinC": -30, "tempMaxC": 6,  "precipMinMm": 0,    "precipMaxMm": 5000, "color": "#8c9180", "heightMinM": 600,
       "variants": [ { "id": "heath", "name": "Alpine heath", "weight": 0.45, "wet": 0.3, "slope": -0.5, "high": -0.5 }, { "id": "scree", "name": "Scree field", "slope": 0.4, "high": 0.5 } ] },
-    { "id": "wetland",          "name": "Wetland",              "tempMinC": 2,   "tempMaxC": 26, "precipMinMm": 600,  "precipMaxMm": 5000, "color": "#6f7444", "heightMaxM": 250, "waterWithinM": 90, "waterRiseM": 30 },
+    { "id": "wetland",          "name": "Wetland",              "tempMinC": 2,   "tempMaxC": 26, "precipMinMm": 600,  "precipMaxMm": 5000, "color": "#46982e", "heightMaxM": 250, "waterWithinM": 90, "waterRiseM": 30 },
     { "id": "mangrove",         "name": "Mangrove",             "tempMinC": 20,  "tempMaxC": 38, "precipMinMm": 1000, "precipMaxMm": 5000, "color": "#5e5538", "heightMaxM": 8, "coastWithinM": 135 }
   ]
 }
