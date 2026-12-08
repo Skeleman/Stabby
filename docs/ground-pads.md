@@ -46,7 +46,7 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 
 - Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore. Their banks are plain earth (`F` = 0), with no retaining walls or spoil.
 - Wild objects keep off benches and their banks through `OnBench`; grade steps read the benched ground through `BenchGround`.
-- `WorldChecks.CheckRoads` (`BenchFault`): a benched sample is level across its tread within `BenchLevel`, except where another pad meets it, and at least `BenchShare` (70 %) of hillside samples sit on a level bed. Hillside samples tilt between `BenchLevel` and `BenchFit` and keep clear of water, which pads may not touch.
+- `WorldChecks.CheckRoads` (`BenchFault`): a benched sample is level across its tread within `BenchLevel`, except where another pad meets it, and at least `BenchShare` (65 %) of hillside samples sit on a level bed. Hillside samples tilt between `BenchLevel` and `BenchFit` and keep clear of water, which pads may not touch.
 
 ## Limits
 

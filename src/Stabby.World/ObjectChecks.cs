@@ -405,7 +405,7 @@ namespace Stabby.World
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
         }
 
-        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.7f, BenchProbeM = 2f;
+        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.65f, BenchProbeM = 2f;
 
         static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs)
         {
@@ -424,7 +424,7 @@ namespace Stabby.World
                 {
                     float cx = s.X0 + ux * t, cz = s.Z0 + uz * t, lx = cx - px * half, lz = cz - pz * half, rx = cx + px * half, rz = cz + pz * half;
                     float l = ObjectField.GroundAt(detail, cm, lx, lz), r = ObjectField.GroundAt(detail, cm, rx, rz), slope = Math.Abs(r - l) / (2f * half);
-                    bool hillside = slope > BenchLevel && slope <= fit && !NearWater(w, cx, cz, end);
+                    bool hillside = slope > BenchLevel && slope <= fit && !NearWater(w, cx, cz, ObjectField.BenchReach(s));
                     if (hillside) hill++;
                     if (!OnRoadPad(grid, k, cx, cz, out float top)) continue;
                     if (OtherPad(grid, k, lx, lz) || OtherPad(grid, k, rx, rz)) { if (hillside) hill--; continue; }

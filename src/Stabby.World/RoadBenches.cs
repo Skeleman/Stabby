@@ -29,11 +29,13 @@ namespace Stabby.World
             return result;
         }
 
-        public static float BenchFit(in RoadSegment s)
+        public static float BenchFit(in RoadSegment s) => Math.Min(WorldChecks.CliffSlope, (IsTrail(s) ? TrailBenchCapM : RoadBenchCapM) / BenchReach(s));
+
+        public static float BenchReach(in RoadSegment s)
         {
             bool trail = IsTrail(s);
-            float wide = s.HalfWidth + (trail ? TrailBenchEdgeM : RoadBenchEdgeM), cap = trail ? TrailBenchCapM : RoadBenchCapM;
-            return Math.Min(WorldChecks.CliffSlope, cap / (wide + (cap + FeatureEdit.PadSlackM) / BenchBank));
+            float cap = trail ? TrailBenchCapM : RoadBenchCapM;
+            return s.HalfWidth + (trail ? TrailBenchEdgeM : RoadBenchEdgeM) + (cap + FeatureEdit.PadSlackM) / BenchBank;
         }
 
         void Bench(in RoadSegment s, int k, FeatureEdit[] near, List<FeatureEdit> into)
@@ -54,7 +56,7 @@ namespace Stabby.World
                 float tilt = Math.Abs(GroundAt(detail, cm, cx + px * wide, cz + pz * wide) - GroundAt(detail, cm, cx - px * wide, cz - pz * wide)) / (2f * wide);
                 want[i] = tilt > BenchFlat && tilt <= BenchFit(s);
             }
-            float pad = wide + (cap + FeatureEdit.PadSlackM) / BenchBank;
+            float pad = BenchReach(s);
             float minX = Math.Min(s.X0, s.X1) - pad, maxX = Math.Max(s.X0, s.X1) + pad, minZ = Math.Min(s.Z0, s.Z1) - pad, maxZ = Math.Max(s.Z0, s.Z1) + pad;
             near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
             var top = new float[n + 1];
