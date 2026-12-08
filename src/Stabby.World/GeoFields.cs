@@ -1,0 +1,110 @@
+using System;
+using System.Threading.Tasks;
+
+namespace Stabby.World
+{
+    public enum RockKind : byte { Granite, Limestone, Sandstone, Basalt, Shale }
+
+    public sealed class GeoFields
+    {
+        public const int KindCount = 5;
+        static readonly float[] Weathering = { 0.55f, 0.4f, 0.6f, 0.85f, 1f };
+        static readonly float[] Nutrient = { 0.35f, 0.75f, 0.25f, 1f, 0.7f };
+        static readonly float[] OreShare = { 1f, 0.45f, 0.1f, 0.7f, 0.25f };
+        const float CoreUplift = 0.42f, BeltUplift = 0.18f, MaxSoilM = 2f;
+        const float WarpShare = 0.06f, WarpFreq = 5f, FaciesFreq = 3f, BeltNoise = 0.06f, BeltFreq = 8f, EdgeNoise = 0.8f;
+        const float LimeBelow = -0.12f, SandAbove = 0.15f, CoastLimeCells = 6f, ValleyShale = 0.6f, PlateauSand = 0.3f;
+        const float MesaReach = 4f, VolcanoReach = 2.5f, HotspotReach = 1.3f, PlumeReachM = 1200f;
+
+        readonly int n;
+        readonly float cm;
+        public readonly byte[] Rock;
+        public readonly float[] SoilM, Fertility;
+
+        public static GeoFields Of(GeneratedWorld w) => w.Geo ?? (w.Geo = new GeoFields(w));
+
+        public GeoFields(GeneratedWorld w)
+        {
+            var c = w.Config;
+            n = c.Size; cm = c.CellMeters;
+            int cells = n * n;
+            Rock = new byte[cells]; SoilM = new float[cells]; Fertility = new float[cells];
+            var s = w.Sketch;
+            var r = Rng.Stream(c.Seed, "geology");
+            uint warp = r.NextU32(), facies = r.NextU32(), belt = r.NextU32();
+            float top = 0f;
+            if (s?.Uplift != null) foreach (float u in s.Uplift) top = Math.Max(top, u);
+            var hy = w.Water;
+            var dry = new bool[cells];
+            for (int i = 0; i < cells; i++)
+                dry[i] = !(w.Sea[i] || (hy?.IsRiver != null && hy.IsRiver[i]) || (hy?.LakeId != null && hy.LakeId[i] >= 0));
+            var toWater = WorldSketch.CoastDistance(n, dry);
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    var k = KindAt(w, s, top, warp, facies, belt, x, y, i);
+                    Rock[i] = (byte)k;
+                    if (!dry[i]) continue;
+                    float t = Tangent(w.Height, x, y);
+                    float rain = w.Climate?.PrecipitationMm != null ? w.Climate.PrecipitationMm[i] : 600f;
+                    float temp = w.Climate?.TemperatureC != null ? w.Climate.TemperatureC[i] : 10f;
+                    float steep = 1f - Grid.Smoothstep(0.15f, 0.7f, t);
+                    float weather = Weathering[(int)k] * (0.4f + 0.6f * Grid.Smoothstep(100f, 1200f, rain)) * (0.3f + 0.7f * Grid.Smoothstep(-8f, 12f, temp));
+                    float flood = (1f - Grid.Smoothstep(0f, 6f, toWater[i])) * (1f - Grid.Smoothstep(0.02f, 0.12f, t));
+                    float soil = MaxSoilM * Math.Min(1f, weather * steep + 0.6f * flood);
+                    float moist = Grid.Smoothstep(150f, 700f, rain) * (1f - 0.35f * Grid.Smoothstep(2000f, 3500f, rain));
+                    float warm = Grid.Smoothstep(-4f, 14f, temp);
+                    SoilM[i] = soil;
+                    Fertility[i] = Math.Min(1f, (Nutrient[(int)k] * Grid.Smoothstep(0f, 1.2f, soil) + 0.35f * flood) * moist * warm);
+                }
+            });
+        }
+
+        RockKind KindAt(GeneratedWorld w, WorldSketch s, float top, uint warp, uint facies, uint belt, int x, int y, int i)
+        {
+            float fx = x / (float)n, fy = y / (float)n, xm = (x + 0.5f) * cm, zm = (y + 0.5f) * cm;
+            float wx = fx + WarpShare * Noise.Fbm(warp, fx * WarpFreq, fy * WarpFreq, 3);
+            float wy = fy + WarpShare * Noise.Fbm(warp + 7u, fx * WarpFreq, fy * WarpFreq, 3);
+            if (s != null)
+            {
+                float edge = 1f + EdgeNoise * Noise.Fbm(warp + 13u, wx * BeltFreq, wy * BeltFreq, 3);
+                foreach (var v in s.Volcanoes)
+                    if (Near(v.X - xm, v.Z - zm, edge * VolcanoReach * v.Ro)) return RockKind.Basalt;
+                foreach (var h in s.Hotspots)
+                    if (Near((h.X - x) * cm, (h.Y - y) * cm, edge * (h.Radius > 0f ? HotspotReach * h.Radius * cm : PlumeReachM))) return RockKind.Basalt;
+                foreach (var m in s.Mesas)
+                    if (Near(m.X - xm, m.Z - zm, edge * MesaReach * m.Half)) return RockKind.Sandstone;
+                if (s.Plateau != null && s.Plateau[i] > PlateauSand) return RockKind.Sandstone;
+            }
+            float up = top > 0f ? s.Uplift[i] / top : 0f;
+            up += BeltNoise * Noise.Fbm(belt, wx * BeltFreq, wy * BeltFreq, 2);
+            if (up > CoreUplift) return RockKind.Granite;
+            float f = Noise.Fbm(facies, wx * FaciesFreq, wy * FaciesFreq, 3);
+            if (up > BeltUplift) return f < 0f ? RockKind.Limestone : RockKind.Shale;
+            if (s?.Valley != null && s.Valley[i] > ValleyShale) return RockKind.Shale;
+            if (s?.Coast != null) f -= 0.15f * (1f - Grid.Smoothstep(0f, CoastLimeCells, s.Coast[i]));
+            return f < LimeBelow ? RockKind.Limestone : f > SandAbove ? RockKind.Sandstone : RockKind.Shale;
+        }
+
+        static bool Near(float dx, float dy, float reach) => dx * dx + dy * dy <= reach * reach;
+
+        float Tangent(float[] h, int x, int y)
+        {
+            int xp = Math.Min(n - 1, x + 1), xm = Math.Max(0, x - 1), yp = Math.Min(n - 1, y + 1), ym = Math.Max(0, y - 1);
+            float s = Features.Slope(h[y * n + xp], h[y * n + xm], h[yp * n + x], h[ym * n + x], cm);
+            return (float)Math.Sqrt(Math.Max(0f, s * s - 1f));
+        }
+
+        int Cell(float xm, float zm) => Math.Max(0, Math.Min(n - 1, (int)(zm / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(xm / cm)));
+
+        public RockKind RockAt(float xm, float zm) => (RockKind)Rock[Cell(xm, zm)];
+
+        public float SoilAt(float xm, float zm) => SoilM[Cell(xm, zm)];
+
+        public float FertilityAt(float xm, float zm) => Fertility[Cell(xm, zm)];
+
+        public float Ore(int i) => OreShare[Rock[i]];
+    }
+}

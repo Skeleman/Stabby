@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const string Class = "mine";
         public const int ApproachCells = 2, Most = 3, Tries = 16;
-        public const float Radius = 5f, ShaftRadius = 4f, RoofM = 6f, ShaftMostM = 90f, Lumps = 0.03f, MouthDipM = 0.3f;
+        public const float OreWeight = 0.5f, Radius = 5f, ShaftRadius = 4f, RoofM = 6f, ShaftMostM = 90f, Lumps = 0.03f, MouthDipM = 0.3f;
 
         public static bool IsMine(CaveGraph g) => g.Class == Class;
 
@@ -15,6 +15,7 @@ namespace Stabby.World
         {
             if (detail == null || w.Height == null) return;
             var r = Rng.Stream(w.Config.Seed, "mines");
+            var geo = GeoFields.Of(w);
             ulong seed = r.NextU64();
             int n = w.Config.Size, tc = Features.TileCells, tm = Features.MarginCells, tiles = n / tc;
             float cm = w.Config.CellMeters;
@@ -32,7 +33,7 @@ namespace Stabby.World
                         {
                             int i = y * n + x, dir = Features.Steepest(w, i);
                             if (dir < 0 || (dir & 1) != 0) continue;
-                            float score = strata.Hardness(i, w.Height[i]) - RangeGap(w, x, y);
+                            float score = strata.Hardness(i, w.Height[i]) - RangeGap(w, x, y) + OreWeight * geo.Ore(i);
                             if (score > best) { best = score; code = i * 8 + dir; }
                         }
                     if (code >= 0) picks.Add(new KeyValuePair<float, int>(best, code));

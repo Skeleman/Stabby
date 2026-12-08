@@ -19,6 +19,7 @@ namespace Stabby.World
         public float[] Height;
         public ClimateField Climate;
         [NonSerialized] public byte[] Weather;
+        [NonSerialized] public GeoFields Geo;
         public Hydrology Water;
         public int[] Biome;
         public string[] BiomeIds;
