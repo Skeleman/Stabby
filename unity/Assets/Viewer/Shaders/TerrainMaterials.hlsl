@@ -495,6 +495,44 @@ float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); 
 
 float GrassEdgeFade(float dr) { return smoothstep(1, 0, dr); }
 
+float3 TmSoilTone(float3 base)
+{
+    float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
+    float3 soil = lerp(base, float3(0.16, 0.11, 0.07), 0.5);
+    return lerp(soil, dot(soil, Luma) * float3(1.02, 1.0, 0.9), 0.5 * cold);
+}
+
+float4 TmFleck(float2 p, float2x2 m, float f, float fp, int salt, float rMin, float rMax, float share)
+{
+    float w = OrgFade(4 * f, fp);
+    if (w <= 0) return 0;
+    float2 q = mul(m, p) * f, fl = floor(q);
+    int2 c = (int2)fl + (int2)(mul(m, orgO.xz) * f);
+    float4 hs = float4(OrgHash(int3(c, salt)), OrgHash(int3(c, salt + 1)), OrgHash(int3(c, salt + 2)), OrgHash(int3(c, salt + 3)));
+    if (hs.w > share) return 0;
+    float2 u = normalize(OrgGrad(c + int2(salt, 0)) + 1e-4), e = q - fl - (0.3 + 0.4 * hs.xy);
+    float r = lerp(rMin, rMax, hs.z * hs.z), st = 1 + hs.w / share;
+    float2 a = float2(dot(e, u), dot(e, float2(-u.y, u.x)) * st);
+    float2 e2 = e - u * r * 0.6;
+    float d = min(length(a), 1.3 * length(e2));
+    float in1 = saturate((r - d) / max(fp * f, 0.04) + 0.5);
+    float2 gq = -e * in1 / r;
+    return w * float4(in1 * (hs.x * 2 - 1), mul(gq, m), in1);
+}
+
+float4 TmGroundPatch(float2 pa, float fp)
+{
+    float w = _StabbyStrataWobble.w;
+    float2 q = mul(float2x2(0.8, -0.6, 0.6, 0.8), pa);
+    float m = 0.6 * OrgNoise2(q * w * 0.31 + 12.9).x + 0.4 * OrgNoise2(q * w * 0.9 + 47.1).x;
+    float damp = m + clamp(14 * tmCurv, -0.45, 0.45) - 2.5 * max(tmSteep - 0.12, 0);
+    float wet = smoothstep(0.08, 0.45, damp), dry = smoothstep(-0.08, -0.45, damp);
+    float fw = OrgFade(w * 2, fp);
+    float worn = fw * smoothstep(0.3, 0.75, OrgNoise2(q * w * 2.1 + 31.3).x + 0.5 * OrgNoise2(q * w * 5.3 + 7.1).x - 0.6 * wet + 3 * max(-tmCurv, 0));
+    float drift = smoothstep(0.15, 0.5, OrgNoise2(q * w * 1.2 + 63.7).x) * (1 - dry);
+    return float4(wet, dry, worn, drift);
+}
+
 float3 TmGrassGreen(float3 base)
 {
     float lum = dot(base, Luma);
@@ -533,9 +571,14 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     float bl = smoothstep(-0.45, 0.45, blade.x);
     c *= 1 + B.w * 1.8 * fb * (bl - 0.5);
     c = lerp(c, green * 1.2, fb * 0.35 * saturate(blade.x * 2 - 1.2) * saturate(B.w * 4));
-    float2 dw = mul(float2x2(0.8, -0.6, 0.6, 0.8), pa);
-    float dirt = smoothstep(0.35, 1.0, OrgNoise2(dw * 0.035 + 31.3).x + 0.5 * OrgNoise2(dw * 0.09 + 7.1).x) * 0.025;
-    c = lerp(c, float3(0.085, 0.062, 0.04), dirt);
+    float4 gp = TmGroundPatch(pa, fp);
+    c *= lerp(1, float3(0.74, 0.84, 0.76), gp.x);
+    c = lerp(c, dot(c, Luma) * float3(1.32, 1.14, 0.7), 0.5 * gp.y);
+    c = lerp(c, c * float3(0.92, 1.0, 1.06), 0.5 * gp.w);
+    float4 fl = TmFleck(p, float2x2(1, 0.4, -0.4, 1), 3.3, fp, 131, 0.08, 0.2, 0.35 * gp.w);
+    c = lerp(c, fl.x > 0.3 ? float3(0.62, 0.52, 0.66) : fl.x > -0.2 ? float3(0.78, 0.78, 0.7) : float3(0.75, 0.66, 0.24), saturate(fl.w) * 0.7);
+    float dirt = 0.6 * gp.z;
+    c = lerp(c, TmSoilTone(base) * 0.75, dirt);
     TmOut o;
     o.grad = g2 * (1 - 0.6 * dirt);
     o.albedo = c;
@@ -556,24 +599,6 @@ float TmPebbles(float2 p, float freq, float amp, int salt, out float2 grad, out 
     ring = saturate(1 - abs(sqrt(d2) - 1) * 6);
     tint = inside * (OrgHash(int3(ci, salt + 3)) - 0.5);
     return inside * amp * r * sq / q;
-}
-
-float4 TmFleck(float2 p, float2x2 m, float f, float fp, int salt, float rMin, float rMax, float share)
-{
-    float w = OrgFade(4 * f, fp);
-    if (w <= 0) return 0;
-    float2 q = mul(m, p) * f, fl = floor(q);
-    int2 c = (int2)fl + (int2)(mul(m, orgO.xz) * f);
-    float4 hs = float4(OrgHash(int3(c, salt)), OrgHash(int3(c, salt + 1)), OrgHash(int3(c, salt + 2)), OrgHash(int3(c, salt + 3)));
-    if (hs.w > share) return 0;
-    float2 u = normalize(OrgGrad(c + int2(salt, 0)) + 1e-4), e = q - fl - (0.3 + 0.4 * hs.xy);
-    float r = lerp(rMin, rMax, hs.z * hs.z), st = 1 + hs.w / share;
-    float2 a = float2(dot(e, u), dot(e, float2(-u.y, u.x)) * st);
-    float2 e2 = e - u * r * 0.6;
-    float d = min(length(a), 1.3 * length(e2));
-    float in1 = saturate((r - d) / max(fp * f, 0.04) + 0.5);
-    float2 gq = -e * in1 / r;
-    return w * float4(in1 * (hs.x * 2 - 1), mul(gq, m), in1);
 }
 
 float3 TmSnowAlbedo(float hollow)
@@ -605,13 +630,6 @@ float3 TmLichen(float2 p, float3 c, float fp, float share)
     float tex = 0.6 + 0.4 * OrgLN2(p, OrgF(2), 73.3, fl).x;
     float op = 0.4 * m.w * fl * tex * (0.55 + 0.45 * abs(m.x) / max(m.w, 1e-3));
     return lerp(c, lerp(c, float3(0.36, 0.37, 0.3), 0.5), op);
-}
-
-float3 TmSoilTone(float3 base)
-{
-    float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
-    float3 soil = lerp(base, float3(0.16, 0.11, 0.07), 0.5);
-    return lerp(soil, dot(soil, Luma) * float3(1.02, 1.0, 0.9), 0.5 * cold);
 }
 
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
@@ -655,6 +673,9 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
         c = lerp(c, TmSnowAlbedo(saturate(-clod.x * TmCoatF() * 4)), lie);
         g *= 1 - 0.8 * lie;
     }
+    float4 pt = TmGroundPatch(wp.xz + orgO.xz, fp);
+    c *= lerp(1, 0.8, pt.x);
+    c = lerp(c, dot(c, Luma) * float3(1.2, 1.1, 0.92), 0.4 * pt.y);
     TmOut o;
     o.grad = float3(g.x, 0, g.y);
     o.albedo = c;
@@ -773,14 +794,15 @@ void TmAdd(inout TmOut acc, TmOut m, float w)
     acc.grad += m.grad * w;
 }
 
-float3 TmMicro(float2 p, float fp)
+float3 TmMicro(float2 p, float fp, float flat)
 {
-    float f1 = OrgFade(0.333, fp), f2 = OrgFade(1.43, fp), f3 = OrgRungW(1, fp);
+    float f0 = flat * OrgFade(0.125, fp), f1 = OrgFade(0.333, fp), f2 = OrgFade(1.43, fp), f3 = OrgRungW(1, fp);
+    float3 h = f0 * OrgLN2(p, 0.125, 61.3, f0);
     float3 s = f1 * OrgLN2(p, 0.333, 41.7, f1);
     float3 c = f2 * OrgLN2(p, 1.43, 5.3, f2);
     float3 g = f3 * OrgLN2(p, OrgF(1), 17.3, f3);
-    float2 d = 0.07 * s.yz + 0.05 * c.yz + 0.04 * g.yz;
-    return float3(0.1 * s.x + 0.6 * c.x + 0.5 * g.x, d);
+    float2 d = 0.1 * h.yz + 0.07 * s.yz + 0.05 * c.yz + 0.04 * g.yz;
+    return float3(0.05 * h.x + 0.1 * s.x + 0.6 * c.x + 0.5 * g.x, d);
 }
 
 TmOut TmEarth(float3 wp, float3 n, float3 base, float fp)
@@ -1070,7 +1092,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         [branch] if (!TmP(256) && !TmP(64) && cf > 0) fl2.x = cf * TmFloorCover(wp.xz, fo, fp, fd);
         float cov = TmLitter(k, wp, fo, fp, fl2.x);
         lc = cov * up;
-        [branch] if (!TmP(128)) mr = TmMicro(wp.xz, fp) * dot(cw, float4(1, 1, 0.3, 0.5));
+        [branch] if (!TmP(128)) mr = TmMicro(wp.xz, fp, smoothstep(0.85, 0.97, n.y)) * dot(cw, float4(1, 1, 0.3, 0.5));
         k.albedo *= 1 + 0.1 * mr.x;
         k.grad += float3(mr.y, 0, mr.z);
         float bare = saturate(saturate(cw.y + cw.z) * (1 - cw.x) + can) * (1 - cov);
