@@ -450,8 +450,6 @@ namespace Stabby.World
             return false;
         }
 
-        // Where another road's or a plot's pad meets this one, the joint blends both and cannot be level for either.
-        // Pads keep a cell clear of water so they never dam a river; benches follow the same rule.
         static bool NearWater(GeneratedWorld w, float x, float z, float r)
         {
             int n = w.Config.Size;

@@ -920,7 +920,7 @@ namespace Stabby.World
             float r = footprint[d] * size;
             if (!town && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (!town && NearToll(x, z, r)) return false;
-            if (RoadBarred(d, town) && (OnRoad(x, z, r) || OnBench(x, z, r))) return false;
+            if (RoadBarred(d, town) && (OnRoad(x, z, r) || (!site && !built && OnBench(x, z, r)))) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);

@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f;
         const int RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
 
-        readonly FeatureEdit[] benches;
+        FeatureEdit[] benches;
         int[][] benchBins;
         int benchAcross;
 
@@ -24,10 +24,11 @@ namespace Stabby.World
             var into = new List<FeatureEdit>();
             for (int k = 0; k < segs.Length; k++)
                 if (Steppable(segs[k])) Bench(segs[k], k, near, into);
-            return into.ToArray();
+            var result = into.ToArray();
+            lock (roadLock) { benches = Array.FindAll(result, e => e.Kind == FeatureEdit.Carve); benchBins = null; }
+            return result;
         }
 
-        // A bank reaching r on cross slope g needs r = g(W + slack/k) / (1 - g/k); past this slope it outgrows the cap.
         public static float BenchFit(in RoadSegment s)
         {
             bool trail = IsTrail(s);

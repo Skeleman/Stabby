@@ -62,6 +62,7 @@ src/Stabby.World/GradeStepKit.cs objects,sites,roads
 src/Stabby.World/PadWorkKit.cs objects
 src/Stabby.World/TownWorks.cs objects,sites,roads
 src/Stabby.World/Roads.cs objects,sites,roads
+src/Stabby.World/RoadBenches.cs objects,sites,roads
 src/Stabby.World/RoadBridges.cs objects,sites,roads
 src/Stabby.World/Bridge.cs objects
 src/Stabby.World/Mines.cs caves,objects
