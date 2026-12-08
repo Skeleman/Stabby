@@ -237,14 +237,16 @@ namespace Stabby.World
             return float.MaxValue;
         }
 
-        public float ShipwreckFit(float x, float z)
+        public float ShipwreckFit(float x, float z) => ShipwreckFit(Shipwreck, x, z);
+
+        public float ShipwreckFit(int kind, float x, float z)
         {
             if (x < ShipwreckSeaM || z < ShipwreckSeaM || x >= worldM - ShipwreckSeaM || z >= worldM - ShipwreckSeaM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
             if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverGap(x, z) < ShipwreckRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z);
             if (y < ShipwreckMinY || y > ShipwreckMaxY) return float.MinValue;
-            var fit = siteFits[Shipwreck];
+            var fit = siteFits[kind];
             float relief = Relief(x, z, y, fit.ProbeM);
             if (relief > fit.ReliefM) return float.MinValue;
             float sea = SeaReach(x, z, ShipwreckSeaM, out _, out _);
@@ -252,7 +254,7 @@ namespace Stabby.World
             return -relief - 0.02f * sea - 0.1f * y;
         }
 
-        bool SeekShore(ref float x, ref float z, float x0, float z0, float x1, float z1, out float qa, out float qb)
+        bool SeekShore(int kind, ref float x, ref float z, float x0, float z0, float x1, float z1, out float qa, out float qb)
         {
             float best = float.MinValue, bx = x, bz = z;
             qa = 1; qb = 0;
@@ -267,7 +269,7 @@ namespace Stabby.World
                     for (int b = 0; b < ShipwreckBack.Length; b++)
                     {
                         float cx = Math.Min(x1, Math.Max(x0, px - ux * ShipwreckBack[b])), cz = Math.Min(z1, Math.Max(z0, pz - uz * ShipwreckBack[b]));
-                        float fit = ShipwreckFit(cx, cz);
+                        float fit = ShipwreckFit(kind, cx, cz);
                         if (fit > best) { best = fit; bx = cx; bz = cz; }
                     }
                     break;
@@ -283,7 +285,7 @@ namespace Stabby.World
 
         public string ShipwreckFault(ObjectInstance o)
         {
-            if (ShipwreckFit(o.X, o.Z) == float.MinValue) return "is not on a sea shore above the tide line";
+            if (ShipwreckFit(lib.Objects[o.Def].Placement.Discovery, o.X, o.Z) == float.MinValue) return "is not on a sea shore above the tide line";
             SeatRange(detail, cm, Seats(lib.Objects[o.Def]), o, out float lo, out float hi);
             if (hi - lo > Structures.SeatM) return "lies on uneven ground";
             foreach (var t in TownPlans())

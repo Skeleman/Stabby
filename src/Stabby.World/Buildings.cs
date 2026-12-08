@@ -60,6 +60,10 @@ namespace Stabby.World
                 case ObjectPart.PetrifiedForest: PetrifiedForest(l, key, Frame.Root(PetrifiedU)); l.Seat = PetrifiedSeats; break;
                 case ObjectPart.BurntCamp: BurntCamp(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
                 case ObjectPart.Shipwreck: Shipwreck(l, key, Frame.Root(ShipwreckU)); l.Seat = YardSeat; break;
+                case ObjectPart.LostCamp: LostCamp(l, key, Frame.Root(CampU)); l.Seat = YardSeat; break;
+                case ObjectPart.RangerHut: RangerHut(l, key, Frame.Root(HermitU)); l.Seat = YardSeat; break;
+                case ObjectPart.SummitCairn: SummitCairn(l, key, Frame.Root(SummitU)); l.Seat = YardSeat; break;
+                case ObjectPart.CastawayWreck: CastawayWreck(l, key, Frame.Root(CastawayU)); l.Seat = YardSeat; break;
                 case ObjectPart.Bridge: Bridge(l, key, Frame.Root(BridgeU)); break;
                 case ObjectPart.WaterMill: WaterMill(l, key, Frame.Root(WaterMillU)); break;
                 case ObjectPart.Windmill: Windmill(l, key, Frame.Root(WindmillU)); break;

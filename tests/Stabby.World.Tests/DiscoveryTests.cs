@@ -403,6 +403,28 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void RemoteSitesBuildAndKeepTheirFaultsClear()
+    {
+        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var kinds = new (string, int, bool, Func<ObjectInstance, string>)[] { ("lost-camp", ObjectPart.LostCamp, false, field.LostCampFault), ("ranger-hut", ObjectPart.RangerHut, true, field.RangerFault), ("summit-cairn", ObjectPart.SummitCairn, false, field.SummitFault), ("castaway-wreck", ObjectPart.CastawayWreck, false, field.ShipwreckFault) };
+        var all = field.Discoveries();
+        foreach (var (id, shape, lit, fault) in kinds)
+        {
+            int d = Objects.Objects.FindIndex(o => o.Id == id);
+            var found = all.Where(o => o.Def == d).ToArray();
+            output.WriteLine($"{found.Length} {id}");
+            foreach (var c in found)
+                Assert.Null(fault(c));
+            for (int v = 0; v < 3; v++)
+            {
+                var l = Structures.Layout(shape, ObjectMeshes.Key(id, 0, v));
+                Assert.NotEmpty(l.Contacts);
+                Assert.Equal(lit, l.Lights.Count > 0);
+            }
+        }
+    }
+
+    [Fact]
     public void PetrifiedForestsLieOnDryOpenGround()
     {
         int pf = Objects.Objects.FindIndex(o => o.Id == "petrified-forest");
