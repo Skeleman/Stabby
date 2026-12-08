@@ -121,6 +121,7 @@ namespace Stabby.World
         public string Liquid;
         public float SpacingM, Chance = 1f;
         public SiteFit SiteFit;
+        public float[] Needs;
         public List<BiomeDensity> BiomeDensity = new List<BiomeDensity>();
     }
 

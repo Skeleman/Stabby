@@ -987,6 +987,14 @@ namespace Stabby.Content
                     def.Placement.SiteFit = new SiteFit { ProbeM = sf.Float("probeM", 0), ReliefM = sf.Float("reliefM", 0), FloatM = sf.Float("floatM", 0), BuryM = sf.Float("buryM", 0) };
                     sf.End();
                 }
+                var nd = pl.Object("needs");
+                if (nd != null)
+                {
+                    var needs = new float[ObjectField.NeedNames.Length];
+                    for (int k = 0; k < needs.Length; k++) needs[k] = nd.Float(ObjectField.NeedNames[k], 0);
+                    nd.End();
+                    def.Placement.Needs = needs;
+                }
                 pl.End();
             }
             return def;

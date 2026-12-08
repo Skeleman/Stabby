@@ -20,6 +20,27 @@ static class Render
             return Lerp(0xC9A66B, 0x1F5FA8, (float)Math.Sqrt(t));
         }, false, waterOverlay: false);
 
+    public static uint PoiColor(int kind)
+    {
+        float h = (kind * 0.61803398f) % 1f, v = kind % 2 == 0 ? 1f : 0.7f;
+        float r = Math.Clamp(Math.Abs(h * 6 - 3) - 1, 0, 1), g = Math.Clamp(2 - Math.Abs(h * 6 - 2), 0, 1), b = Math.Clamp(2 - Math.Abs(h * 6 - 4), 0, 1);
+        return ((uint)(r * v * 255) << 16) | ((uint)(g * v * 255) << 8) | (uint)(b * v * 255);
+    }
+
+    public static (int w, int h, uint[] px) PoiMap(GeneratedWorld w, ObjectField field, ObjectInstance[] found, int scale)
+    {
+        var img = Draw(w, scale, i => Lerp(Hypsometric(w.Height[i]), 0x808080, 0.55f), true);
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters;
+        foreach (var o in found)
+        {
+            uint c = PoiColor(w.Objects.Objects[o.Def].Placement.Discovery);
+            Ring(img, n, scale, o.X / cm, o.Z / cm, 2.2f, 1.6f, 0x000000);
+            Ring(img, n, scale, o.X / cm, o.Z / cm, 1.2f, 2.2f, c);
+        }
+        return img;
+    }
+
     static readonly uint[] RockColors = { 0xC9B8B0, 0xE6E0C8, 0xD9A066, 0x3A3A44, 0x6E7A6A };
 
     public static (int w, int h, uint[] px) RockMap(GeneratedWorld w, int scale)

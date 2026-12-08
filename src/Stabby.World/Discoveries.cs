@@ -77,7 +77,7 @@ namespace Stabby.World
 
         struct DiscoveryTry
         {
-            public float Fit, X, Z, Size, Qa, Qb;
+            public float Fit, Need, X, Z, Size, Qa, Qb;
             public int Variant, Cell;
             public bool Pass;
             public ObjectInstance O;
@@ -86,6 +86,7 @@ namespace Stabby.World
         void PlaceDiscoveries(List<int> defs, List<ObjectInstance> list)
         {
             int k = defs.Count;
+            NeedFields();
             var roots = new ulong[k];
             var steps = new float[k];
             var cells = new int[k];
@@ -114,25 +115,21 @@ namespace Stabby.World
             Parallel.For(0, all.Count, c =>
             {
                 int i = kindOf[c];
-                for (int t = 0; t < DiscoveryTries; t++) EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref all[c][t]);
+                for (int t = 0; t < DiscoveryTries; t++)
+                {
+                    ref var r = ref all[c][t];
+                    EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref r);
+                    if (r.Pass) r.Need = NeedScore(defs[i], r.X, r.Z);
+                }
             });
             int next = 0;
             for (int i = 0; i < k; i++)
             {
                 int d = defs[i];
                 if (cells[i] == 0) { PlaceBesideRoads(d, roots[i], list); continue; }
-                for (; next < all.Count && kindOf[next] == i; next++)
-                {
-                    bool any = false;
-                    float best = float.MinValue;
-                    ObjectInstance pick = default;
-                    foreach (var t in all[next])
-                    {
-                        if (t.Fit <= best || !t.Pass || !ApartFromOthers(d, t.X, t.Z, list)) continue;
-                        best = t.Fit; pick = t.O; any = true;
-                    }
-                    if (any) list.Add(pick);
-                }
+                int from = next;
+                while (next < all.Count && kindOf[next] == i) next++;
+                PlaceByReason(d, steps[i], all, from, next, list);
             }
         }
 
@@ -142,7 +139,6 @@ namespace Stabby.World
             var pl = def.Placement;
             int gx = c % cells, gz = c / cells;
             var rng = new Rng(Rng.Mix(root ^ key[d] ^ ((ulong)(gz * cells + gx + 1) * 0x9E3779B97F4A7C15UL)));
-            if (!(rng.NextFloat() < pl.Chance)) return null;
             var tries = new DiscoveryTry[DiscoveryTries];
             for (int t = 0; t < DiscoveryTries; t++)
             {
@@ -397,6 +393,10 @@ namespace Stabby.World
         bool TrySite(int d, int variant, float px, float pz, float size, float qa, float qb, List<ObjectInstance> list, ref float best, ref ObjectInstance pick)
         {
             float fit = Fitness(lib.Objects[d].Placement.Discovery, px, pz);
+            if (fit == float.MinValue) return false;
+            float need = NeedScore(d, px, pz);
+            if (need < NeedFloor) return false;
+            fit += need;
             if (fit <= best || !ApartFromOthers(d, px, pz, list) || !SiteFits(d, variant, px, pz, size, qa, qb, out var o)) return false;
             best = fit; pick = o;
             return true;
