@@ -158,6 +158,8 @@ Shader "Stabby/VertexLit"
                     float2 ge = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(du, 0), 0).rg, gw = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(du, 0), 0).rg;
                     float2 gn = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(0, du), 0).rg, gs = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(0, du), 0).rg;
                     tmCurv = (ge.x - gw.x + gn.y - gs.y) / (2 * d);
+                    float dl = 5 * du;
+                    tmCurvL = (SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(dl, 0), 0).r - SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(dl, 0), 0).r + SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(0, dl), 0).g - SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(0, dl), 0).g) / (10 * d);
                     float2 gm = 0.25 * (ge + gw + gn + gs);
                     tmSteep = 0.25 * (length(ge) + length(gw) + length(gn) + length(gs));
                     float gl = length(gm), coh = gl / max(tmSteep, 1e-5);

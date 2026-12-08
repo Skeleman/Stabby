@@ -114,7 +114,6 @@ namespace Stabby.World
         public string Oasis;
         public int PerCenote;
         public float PerHundredM;
-        public float Verge;
         public int Discovery;
         public int Cave;
         public bool CaveIce;
@@ -522,7 +521,6 @@ namespace Stabby.World
                 if (pl.Bank != null && (BankSites.Of(pl.Bank) < 0 || pl.PerHectare > 0 || pl.PerHundredM <= 0 || pl.PerHundredM > 800 || pl.FootRiseM > 0 || pl.EditMinSizeM > 0 || pl.ChainMax > 1 || d.Kind == Structure || pl.Biomes.Count > 0))
                     errors.Add(d.Id + ": bank placement needs a known bank site, perHundredM 0-800, no perHectare, biomes, foot, edits, chains or structures");
                 if (pl.CaveIce && pl.Cave != ObjectField.CaveStalactite && pl.Cave != ObjectField.CaveStalagmite) errors.Add(d.Id + ": caveIce belongs only to stalactite and stalagmite placement");
-                if (pl.Verge < 0 || pl.Verge > 400 || (pl.Verge > 0 && (pl.PerHectare <= 0 || d.Kind == Structure || pl.FootRiseM > 0 || pl.ChainMax > 1))) errors.Add(d.Id + ": verge must be 0-400 and needs perHectare, no structures, foot or chains");
                 if (pl.Bank == null && pl.Cave == 0 && pl.PerHundredM != 0) errors.Add(d.Id + ": perHundredM belongs only to bank and cave placement");
                 if (pl.Cave < 0 || (pl.Cave > 0 && (pl.PerHundredM <= 0 || pl.PerHundredM > 200 || pl.PerHectare > 0 || pl.Bank != null || pl.Discovery > 0 || pl.Biomes.Count > 0 || pl.FootRiseM > 0 || pl.EditMinSizeM > 0 || pl.ChainMax > 1 || (d.Kind == Structure) != ObjectField.IsMineKind(pl.Cave))))
                     errors.Add(d.Id + ": cave placement needs a known cave spot, perHundredM 0-200, no perHectare, bank, discovery, biomes, foot, edits or chains, and structures exactly for mine spots");
