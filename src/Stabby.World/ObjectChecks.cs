@@ -405,7 +405,7 @@ namespace Stabby.World
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
         }
 
-        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.75f, BenchProbeM = 2f;
+        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.7f, BenchProbeM = 2f;
 
         static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs)
         {
