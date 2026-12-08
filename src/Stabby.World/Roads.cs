@@ -18,8 +18,8 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const int RoadLinks = 2, RoadMarginCells = 12, RoadSpanCells = 6;
-        public const float RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadClimb = 8f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
-        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, StairGrade = 1.1f, StairCost = 3f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
+        public const float RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
+        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, StairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4;
         public const string TunnelClass = "road-tunnel";
         public const int TunnelTries = 4;
@@ -428,7 +428,7 @@ namespace Stabby.World
             }
             finally { drafting.Value = false; }
             TrailBlockers(found);
-            grade = TrailGrade;
+            grade = TrailGrade; bend = TrailBend;
             stair = StairGrade;
             stepBlocks = null;
             foreach (var (mx, mz, ux, uz) in MineMouths())
@@ -463,7 +463,7 @@ namespace Stabby.World
                 float ux = (tx - o.X) / dist, uz = (tz - o.Z) / dist, r = TrailHeadM(o);
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * cm), o.Z + uz * (r + 2 * cm), TrailReachM, plans, net, list);
             }
-            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; stair = 0;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; stair = 0; bend = RoadBend;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -516,7 +516,7 @@ namespace Stabby.World
             return picked;
         }
 
-        float grade = RoadGrade, stair;
+        float grade = RoadGrade, stair, bend = RoadBend;
         bool Trail(float sx, float sz, float ax, float az, float reach, TownPlan[] plans, RoadSegment[] net, List<RoadSegment> list)
         {
             if (ax < 0 || az < 0 || ax >= worldM || az >= worldM) return false;
@@ -1098,7 +1098,7 @@ namespace Stabby.World
                         seen = why != null ? (byte)3 : ford ? (byte)2 : (byte)1;
                         if (why != null) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
                         float slope = rise / len;
-                        float c = here + len * (1 + RoadClimb * slope) * (ford ? FordCost : 1f) * (steep ? StairCost : 1f);
+                        float c = here + len * ClimbCost(slope) * (ford ? FordCost : 1f);
                         if (c >= CostOf(node, j, stamp)) continue;
                         Touch(node, j, stamp);
                         node[j].Cost = c; node[j].From = cur; node[j].Tun = 0;
@@ -1116,6 +1116,12 @@ namespace Stabby.World
         }
 
         float Heuristic(int ax, int az, int bx, int bz) => (float)Math.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz)) * cm;
+
+        float ClimbCost(float slope)
+        {
+            float s = bend * slope;
+            return 1 + s * s;
+        }
 
         struct PathNode
         {
