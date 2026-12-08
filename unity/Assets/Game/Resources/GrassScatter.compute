@@ -155,7 +155,6 @@ void Scatter(uint3 id : SV_DispatchThreadID)
             TmOut g = TmGrass(lp, color, fp, _StabbyCoatA[0], _StabbyCoatB[0], TmCoatBump(lp.xz, fp));
             root = lerp(color, g.albedo, up);
         }
-        root = TmBladeTone(root);
         root = lerp(root, root * root * 2.2, 0.5 * wd.y) * (1 - 0.3 * wd.y);
         float lum = dot(root, Luma);
         float hv = cr4.w - 0.5 + 0.3 * (OrgCellRand(cell, 12) - 0.5);

@@ -1,5 +1,5 @@
-engine per_hectare_1x 22.7 25.1
-engine per_hectare_2x 45.1 49.9
+engine per_hectare_1x 22.7 26.4
+engine per_hectare_2x 45.1 51.2
 engine scatter_ratio_2x 1.90 2.05
 engine fixed_change_2x 0 0.02
 count 3 forest object_entities 185000

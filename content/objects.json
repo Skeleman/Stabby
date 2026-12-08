@@ -525,6 +525,11 @@
       "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 5 }
     },
     {
+      "id": "grade-step", "name": "Grade step", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
+      "parts": [ { "id": "slab", "shape": "grade-step" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 1.3 }
+    },
+    {
       "id": "fallen-tree", "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "fallen-tree" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "spacingM": 800, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 6, "floatM": 0.2 } }

@@ -95,7 +95,7 @@ namespace Stabby.World
                 if (!seen[0] && (o.X < cx * span || o.X >= (cx + 1) * span || o.Z < cz * span || o.Z >= (cz + 1) * span)) Fail(0, " lies outside its chunk");
                 int gx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), gz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f)), i = gz * n + gx;
                 float ground = ObjectField.GroundAt(detail, cm, o.X, o.Z), cenoteFoot = 0f;
-                if (!ObjectField.IsCave(def) && !ObjectPart.OverWater(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork && def.Parts[0].Shape != ObjectPart.RoadStair)
+                if (!ObjectField.IsCave(def) && !ObjectPart.OverWater(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork && def.Parts[0].Shape != ObjectPart.RoadStair && def.Parts[0].Shape != ObjectPart.GradeStep)
                 {
                     if (!seen[1] && w.Sea[i]) Fail(1, " stands in the sea");
                     int lake = w.Water.LakeId[i], site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
@@ -375,7 +375,7 @@ namespace Stabby.World
                 }
                 else if (s.Kind != RoadSegment.Lane && s.Kind != RoadSegment.Tunnel)
                 {
-                    string f = field.RoadFault(s.X0, s.Z0, s.X1, s.Z1, out bool ford, s.Kind == RoadSegment.Stairs ? ObjectField.StairGrade : ObjectField.IsTrail(s) ? ObjectField.TrailGrade : ObjectField.RoadGrade);
+                    string f = field.RoadFault(s.X0, s.Z0, s.X1, s.Z1, out bool ford, ObjectField.IsTrail(s) ? ObjectField.TrailGrade : ObjectField.RoadGrade);
                     if (f != null) { e.Add($"{at} {f}"); return; }
                     if (ford != (s.Kind == RoadSegment.Ford)) { e.Add($"{at} fords a river without being marked as a ford"); return; }
                 }
@@ -383,6 +383,9 @@ namespace Stabby.World
                 int z0 = Math.Max(0, (int)((Math.Min(s.Z0, s.Z1) - s.HalfWidth) / span)), z1 = Math.Min(across - 1, (int)((Math.Max(s.Z0, s.Z1) + s.HalfWidth) / span));
                 for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) chunks.Add(cz * across + cx);
             }
+            for (int k = 0; k < segs.Length; k++)
+                foreach (var g in field.GradeStepsOf(k))
+                    if (g.Rise < ObjectField.StepRiseMin - 1e-4f || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
             var bored = new HashSet<int>();
             field.TunnelEdits(out var bores);
             foreach (var g in bores) bored.Add(g.Tile);
@@ -393,7 +396,7 @@ namespace Stabby.World
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
-                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.BarrierDef() || o.Def == field.TollDef()) continue;
+                    if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef() || o.Def == field.BarrierDef() || o.Def == field.TollDef()) continue;
                     if (field.OnRoad(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on a road"); return; }
                 }
             foreach (var s in field.Discoveries())
@@ -432,8 +435,10 @@ namespace Stabby.World
 
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {
-            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad);
+            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad && !f.Tread);
             var want = field.PadEdits(grid.Edits);
+            int treads = Array.FindAll(grid.Edits, f => f.Tread).Length, steps = field.TreadEdits().Length;
+            if (treads != steps) return $"grade steps want {steps} tread pad edits, the world holds {treads}";
             if (want.Length != pads.Length) return $"town house plots want {want.Length} ground pad edits, the world holds {pads.Length}";
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -656,7 +661,7 @@ namespace Stabby.World
                     for (int cx = x0; cx <= x1; cx++)
                         foreach (var o in decoded.Get(cx, cz))
                         {
-                            if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef()) continue;
+                            if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                             if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
@@ -839,7 +844,7 @@ namespace Stabby.World
                     float g = field.LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], i, pieces);
                     if (g <= ObjectField.LaneGrade) continue;
                     float t = (i + 0.5f) / pieces, x = l[k] + (l[k + 2] - l[k]) * t, z = l[k + 1] + (l[k + 3] - l[k + 1]) * t;
-                    if (g > ObjectField.StairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the stair grade";
+                    if (g > ObjectField.LaneStairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the lane stair grade";
                     segs ??= field.Roads();
                     bool stepped = false;
                     foreach (var s in segs)
