@@ -449,7 +449,7 @@ float3 TmBlade(float2 p, float2 d, float f, float3 w, out float2 grad)
     float2 du = round(d * f * 410) * (1.0 / 1024), dv = round(float2(-d.y, d.x) * f * 1024) * (1.0 / 1024);
     float2 ot = orgO.xz * (1.0 / 1024);
     float3 n = OrgNoise2(float2(dot(p, du), dot(p, dv)) + w.x * float2(0.3, 0.6), int2(dot(ot, du * 1024), dot(ot, dv * 1024)));
-    grad = n.y * (du + 0.3 * w.yz) + n.z * (dv + 0.6 * w.yz);
+    grad = OrgGradW(f) * (n.y * (du + 0.3 * w.yz) + n.z * (dv + 0.6 * w.yz));
     return n;
 }
 
@@ -574,7 +574,7 @@ float4 TmFleck(float2 p, float2x2 m, float f, float fp, int salt, float rMin, fl
     float d = min(length(a), 1.3 * length(e2));
     float in1 = saturate((r - d) / max(fp * f, 0.04) + 0.5);
     float2 gq = -e * in1 / r;
-    return w * float4(in1 * (hs.x * 2 - 1), mul(gq, m), in1);
+    return w * float4(in1 * (hs.x * 2 - 1), mul(gq, m) * OrgGradW(f), in1);
 }
 
 float3 TmSnowAlbedo(float hollow)
@@ -988,6 +988,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float3 dx = ddx(wp), dy = ddy(wp);
     float la = length(dx), lb = length(dy);
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
+    orgGradX = fp * _StabbySurface.x * OrgRefPx();
     float period = max(_StabbyStrataPeriod, 1);
     float u0 = (wp.y + off) / period;
     float2 dux = float2(ddx(u0), 0), duy = float2(ddy(u0), 0);

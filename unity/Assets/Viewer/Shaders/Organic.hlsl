@@ -71,10 +71,16 @@ static const int OrgRotD2[4] = { 5, 13, 17, 25 };
 static const int3x3 OrgRot3[4] = { int3x3(0, 20, 15, -20, 9, -12, -15, -12, 16), int3x3(3, -2, 6, 6, 3, -2, -2, 6, 3), int3x3(11, -2, 10, 10, 5, -10, -2, 14, 5), int3x3(0, -20, -15, 20, 9, -12, 15, -12, 16) };
 static const int OrgRotD3[4] = { 25, 7, 15, 25 };
 
+static float orgGradX;
+float OrgF(int k);
+
+float OrgGradW(float freq) { return (freq < OrgF(1) * 0.9 || freq > OrgF(2) * 1.1) ? 1 : 1 - smoothstep(0.03, 0.12, freq * orgGradX); }
+
 float3 OrgL2(float2 l, float f, float2 c)
 {
     float q = OrgQ(f);
-    return OrgNoise2(l * q + c, OrgShift(q));
+    float3 v = OrgNoise2(l * q + c, OrgShift(q));
+    return float3(v.x, v.yz * OrgGradW(f));
 }
 
 float4 OrgL3(float3 l, float f, float3 c)
@@ -94,7 +100,7 @@ float3 OrgRL2(float2 l, float f, float2 c, int k)
     int2 i = int2(OrgDiv(n.x, d), OrgDiv(n.y, d));
     float2x2 r = (float2x2)m / d;
     float3 v = OrgNoise2(mul(r, l * q) + (float2)(n - i * d) / d + c, i);
-    return float3(v.x, mul(v.yz, r));
+    return float3(v.x, mul(v.yz, r) * OrgGradW(f));
 }
 
 float4 OrgRL3(float3 l, float f, float3 c, int k)
