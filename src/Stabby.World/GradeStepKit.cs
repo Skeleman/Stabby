@@ -5,7 +5,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const int StepDepths = 4, StepWidths = 4, StepSlabs = StepDepths * StepWidths, StepVariants = StepSlabs + 4;
-        public const float StepBury = 0.35f, StepStoneBury = 0.18f, StepSquare = SlabSquare;
+        public const float StepBury = 0.8f, StepStoneBury = 0.6f, StepSquare = SlabSquare;
         public static readonly float[] StepDepth = { 0.28f, 0.34f, 0.4f, 0.46f };
         public static readonly float[] StepWidth = { 0.55f, 0.7f, 0.85f, 1f };
 
@@ -16,7 +16,7 @@ namespace Stabby.World
             var rng = Rng.Stream(key, "grade-step");
             if (v >= StepSlabs)
             {
-                float r = rng.Range(0.16f, 0.24f), h = r * rng.Range(0.9f, 1.4f);
+                float r = rng.Range(0.16f, 0.24f), h = r * rng.Range(0.6f, 1f);
                 Yaw(ref rng, 0.4f, out float c, out float s);
                 Hewn(l, key, f, 0, -StepStoneBury, 0, 2 * r * rng.Range(1f, 1.3f), h + StepStoneBury, 2 * r * rng.Range(0.75f, 0.95f), c, s, 0, Tiers - 1, Squareness, rng.Range(-0.06f, 0.06f));
                 int bits = rng.Range(1, 3);

@@ -385,7 +385,7 @@ namespace Stabby.World
             }
             for (int k = 0; k < segs.Length; k++)
                 foreach (var g in field.GradeStepsOf(k))
-                    if (g.Rise < 0 || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
+                    if (g.Rise < ObjectField.StepRiseMin - 1e-4f || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
             var bored = new HashSet<int>();
             field.TunnelEdits(out var bores);
             foreach (var g in bores) bored.Add(g.Tile);

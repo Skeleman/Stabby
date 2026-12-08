@@ -116,7 +116,7 @@ public class RoadTests
             foreach (var g in field.GradeStepsOf(k))
             {
                 steps++;
-                Assert.InRange(g.Rise, 0f, ObjectField.StepRiseMax + 1e-4f);
+                Assert.InRange(g.Rise, ObjectField.StepRiseMin - 1e-4f, ObjectField.StepRiseMax + 1e-4f);
                 if (g.Spacing > 0) Assert.True(g.Spacing >= Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f);
             }
         Assert.True(steps > 0);
