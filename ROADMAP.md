@@ -29,6 +29,20 @@ External audit 12-04 (shared by Zach, advice only). Already in place: one world 
 | Dev overlay (audit 12-07): one key toggles a text panel with entity counts by kind, resident regions, memory (managed, native, graphics), level-of-detail counts per system, CPU frame time and real GPU timer time against the frame budget; a second key writes the same numbers to a JSON snapshot for the profiler agent. Reuse the existing profiler markers so cost is attributed per system (world, entities, rendering and shadows, foliage, water, clouds, streaming). No colour debug views until a problem needs one | open |
 | Parked from audit 12-07: analyzer packs, PlayMode tests in CI, Project Auditor as a gate (revisit if a class of bugs shows they would catch it cheaply); ecological succession and environmental history (forest age, burns, reclaimed ruins); save compatibility until saves exist | parked |
 
+## Meaningful siting (Zach 12-07)
+
+Where things appear should have a reason. Towns and points of interest come from the land's rock, water, soil and plant life, not from an even spread; empty areas get points of interest that suit being empty instead of filler. Today town siting already scores mines, rivers, coast and flat ground (Towns.SiteQuality), but discoveries use one jittered cell grid per type (Discoveries.cs, 900 m cells), and rock types exist only as object looks, with no rock field under the terrain. Shared foundation: one set of engine-free fields that every placer reads; no placer computes its own geology.
+
+| Step | Status |
+|---|---|
+| S1 rock and soil fields: a coarse rock-kind field (granite, limestone, sandstone, basalt, shale) from the existing uplift and landform stages, plus soil depth and fertility from rock, slope, water and climate. Feeds cliff and ground looks through the material library later; first use is placement | open |
+| S2 plant life from soil: forest, meadow and scrub density and species read fertility, wetness and rock (thin soil on limestone, pines on granite, rich bottomland on floodplains) instead of climate alone | open |
+| S3 caves from rock: karst caves and sinkholes in limestone near water, lava tubes in basalt, sea caves at coastal cliffs, few or none in shale. Uses the existing cave graph; only where and what kind changes | open |
+| S4 settlement reasons: site quality adds farmland (fertile soil nearby), crossings and fords, passes, harbours, ore from the rock field, and defensible high ground; each town records its main reason, which picks its role and look (mill town, mining town, ferry town, fort) | open |
+| S5 points of interest by reason: each type declares what it needs (shrine at a spring or summit, hermit far from towns near water, ruin where an old town failed, such as a dried river or worked-out mine, watchtower on a pass or border ridge, quarry on good stone). Placement scores candidates and takes the best few per region, so clusters and gaps are allowed. Replaces the per-type cell grid | open |
+| S6 fill the empty: after S5, large areas far from anything get types made for remoteness (ranger hut, lost camp, cairn on a high point, old battlefield, wreck on a far shore); never a random object in a meadow | open |
+| Later: forest age and disturbance (old growth, burn scars, regrowth, reclaimed ruins) from the same fields | parked |
+
 ## Settlements (Zach 12-04)
 
 Towns and cities are planned top down and fitted to their land; none should look dropped onto an open field. Already in place: tiers by site quality with squares, markets and walls (b/town-tiers), the structure kit and the blueprint tiers kit -> building -> site -> town (rule 11), roads between towns (R1), 16 house variants, and the building styles and far settlements lanes in flight. The rows below are the gaps. Scale target: a city on the order of Novigrad in The Witcher 3; it grows in stages, and its size is bounded by the density milestone budgets, so each stage is benched before the next.
