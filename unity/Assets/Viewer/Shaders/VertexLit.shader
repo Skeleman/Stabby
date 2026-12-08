@@ -316,13 +316,13 @@ Shader "Stabby/VertexLit"
                     float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
                     float3 ground, a;
                     float rough;
+                    float worn = saturate(1.5 * tmGrass);
+                    float3 soil = lerp(TmSoilTone(tmCoat), ra.rgb, worn);
                     [branch] if (pat < 0.5)
                     {
-                        float worn = saturate(1.5 * tmGrass);
-                        float3 tone = lerp(tmCoat, ra.rgb, worn);
                         cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
                         cover *= 1 - tmCliff;
-                        ground = lerp(m.albedo, tone, max(worn, 0.55)) * (0.86 + 0.035 * fine.x);
+                        ground = soil * (0.86 + 0.035 * fine.x);
                         a = ground;
                         rough = tmRough - 0.1 - 0.04 * cw;
                         float2 tq = float2(dot(i.xz, along) * 0.35, dot(i.xz, n2) * 1.8);
@@ -333,9 +333,11 @@ Shader "Stabby/VertexLit"
                     }
                     else
                     {
-                        ground = ra.rgb * (0.9 + 0.12 * ra.w * wear.x + 0.06 * fine.x);
-                        ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, wear.x));
-                        a = lerp(ground, rb.rgb * (0.92 + 0.08 * fine.x), rut) * (1 + 0.12 * cw);
+                        float3 rg = pat < 1.5 ? soil : ra.rgb;
+                        float3 rr = pat < 1.5 ? soil * rb.rgb / max(ra.rgb, 1e-3) : rb.rgb;
+                        ground = rg * (0.9 + 0.12 * ra.w * wear.x + 0.06 * fine.x);
+                        ground = lerp(ground, rr, 0.35 * ra.w * smoothstep(0.15, 0.75, wear.x));
+                        a = lerp(ground, rr * (0.92 + 0.08 * fine.x), rut) * (1 + 0.12 * cw);
                         rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
                     }
                     [branch] if (pat > 1.5)
