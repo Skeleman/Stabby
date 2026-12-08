@@ -71,7 +71,7 @@ namespace Stabby.World
             f.oasisPools = OasisPools();
             f.quicksandPools = QuicksandPools();
             f.roads = Roads(); f.roadStart = roadStart; f.roadItems = roadItems; f.roadSites = roadSites; f.siteCells = siteCells; f.siteList = siteList; f.tunnelEdits = tunnelEdits; f.tunnelGraphs = tunnelGraphs;
-            f.sketch = sketch; f.towns = towns; f.townPlans = townPlans; f.townChunks = townChunks; f.hotspots = hotspots; f.treeCover = treeCover; f.tolls = tolls; f.tollBins = tollBins; f.tollCells = tollCells;
+            f.sketch = sketch; f.towns = towns; f.townPlans = townPlans; f.townChunks = townChunks; f.hotspots = hotspots; f.treeCover = treeCover; f.tolls = tolls; f.barriers = barriers; f.tollBins = tollBins; f.tollCells = tollCells;
             return f;
         }
 
