@@ -9,7 +9,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float FarTreesStepM = 160f, FarTreesEyeUp = 25f, FarTreesLookM = 1800f, FarTreesCellM = 80f;
+        const float FarTreesStepM = 160f, FarTreesEyeUp = 25f, FarTreesLookM = 1800f, FarTreesCellM = 80f, FarTreesSkylineM = 3500f;
 
         static System.Collections.IEnumerator FarTreesTour(Camera cam, string dir)
         {
@@ -55,7 +55,7 @@ namespace Stabby.Game.Editor
             var env = Environment.GetEnvironmentVariable("STABBY_FARTREES_POSES");
             if (!string.IsNullOrEmpty(env))
             {
-                var names = new[] { "fartrees-summit", "fartrees-forest" };
+                var names = new[] { "fartrees-summit", "fartrees-forest", "fartrees-skyline" };
                 var parts = env.Split(';');
                 for (int i = 0; i < parts.Length && i < names.Length; i++)
                 {
@@ -65,8 +65,8 @@ namespace Stabby.Game.Editor
             }
             else
             {
-                (Vector3 eye, Vector3 aim) best = default, wide = default;
-                float bestScore = 0, wideScore = 0;
+                (Vector3 eye, Vector3 aim) best = default, wide = default, sky = default;
+                float bestScore = 0, wideScore = 0, skyScore = 0;
                 for (float z = 2000f; z < worldM - 2000f; z += FarTreesStepM)
                     for (float x = 2000f; x < worldM - 2000f; x += FarTreesStepM)
                     {
@@ -92,11 +92,15 @@ namespace Stabby.Game.Editor
                             if (score > bestScore) { bestScore = score; best = (eye, at); }
                             float flat = forest * (Forest(x, z) ? 1 : 0) / (1 + Mathf.Abs(rise) * 0.05f);
                             if (flat > wideScore) { wideScore = flat; wide = (new Vector3(x, h + 60f, z), at + Vector3.up * 20f); }
+                            float ex = x - ca * FarTreesSkylineM, ez = z - sa * FarTreesSkylineM, eh = H(ex, ez);
+                            float lift = Forest(x, z) && eh > 0 ? Mathf.Min(h - eh, 300f) * Mathf.Clamp(rise, 0, 200f) : 0;
+                            if (lift > skyScore) { skyScore = lift; sky = (new Vector3(ex, eh + 2f, ez), new Vector3(x, h, z)); }
                         }
                     }
                 if (bestScore <= 0 || wideScore <= 0) { GameStatus.Lines["~fartrees"] = GameStatus.Failure = "fartrees: no forested summit or forest plain"; yield break; }
                 poses.Add(("fartrees-summit", best.eye, best.aim));
                 poses.Add(("fartrees-forest", wide.eye, wide.aim));
+                if (skyScore > 0) poses.Add(("fartrees-skyline", sky.eye, sky.aim));
             }
             (Vector3 edge, Vector3 dir) aerial = default;
             int edgeScore = 0;
@@ -152,6 +156,10 @@ namespace Stabby.Game.Editor
                 FarTreeSystem.Paused = false;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, name + "-after");
+                FarTreeSystem.FullGround = true;
+                Shot(cam, null, "warmup");
+                Shot(cam, dir, name + "-fullground");
+                FarTreeSystem.FullGround = false;
                 notes.Add(string.Format(CultureInfo.InvariantCulture, "{0} eye {1:F0},{2:F0},{3:F0} aim {4:F0},{5:F0},{6:F0} settled {7} after {8} frames: 2160p {9:F2} ms off, {10:F2} ms on; {11}; {12}",
                     name, eye0.x, eye0.y, eye0.z, aim.x, aim.y, aim.z, FarTreeSystem.Settled, frames, ms[0], ms[1], FarTreeSystem.Counts(), FarTreeSystem.Stats()));
             }

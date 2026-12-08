@@ -22,7 +22,8 @@ namespace Stabby.Game
         sealed class Plan
         {
             public int Count;
-            public float MaxSizeM, Pixels;
+            public float MaxSizeM, Pixels, Grow;
+            public TerrainViewDef Terrain;
             public Vector4[] Defs, Meshes;
             public int[] DefIndex, Species;
             public float[] Base;
@@ -93,13 +94,13 @@ namespace Stabby.Game
         static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyBed"), Shader.PropertyToID("_StabbySlope") };
         static readonly int FieldUVId = Shader.PropertyToID("_StabbyFieldUV"), RecordsId = Shader.PropertyToID("_FarRecords"), ChunksId = Shader.PropertyToID("_FarChunks"),
             DefsId = Shader.PropertyToID("_FarDefs"), MeshesId = Shader.PropertyToID("_FarMeshes"), OutId = Shader.PropertyToID("_FarOut"), ArgsId = Shader.PropertyToID("_FarArgs"),
-            PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_FarEye"), AId = Shader.PropertyToID("_FarA"), BId = Shader.PropertyToID("_FarB"),
+            PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_FarEye"), AId = Shader.PropertyToID("_FarA"), BId = Shader.PropertyToID("_FarB"), GroundId = Shader.PropertyToID("_FarGround"),
             TreesId = Shader.PropertyToID("_FarTrees");
         static readonly int SrcId = Shader.PropertyToID("_Src"), DstId = Shader.PropertyToID("_Dst"), SrcAtId = Shader.PropertyToID("_SrcAt"),
             DstAtId = Shader.PropertyToID("_DstAt"), CountId = Shader.PropertyToID("_Count"), StrideId = Shader.PropertyToID("_Stride");
         static readonly uint[] Reset = { 6, 0, 0, 0 };
 
-        public static bool Paused;
+        public static bool Paused, FullGround;
         static FarTreeSystem live;
 
         Task<Plan> building;
@@ -416,8 +417,9 @@ namespace Stabby.Game
             cmd.SetComputeBufferParam(scatter, kernel, ArgsId, counts);
             cmd.SetComputeBufferParam(scatter, clampKernel, ArgsId, counts);
             cmd.SetComputeVectorParam(scatter, EyeId, new Vector4(eye.x, eye.y, eye.z, ppm));
-            cmd.SetComputeVectorParam(scatter, AId, new Vector4(chunkM / Steps, 0, reach, q));
+            cmd.SetComputeVectorParam(scatter, AId, new Vector4(chunkM / Steps, plan.Grow, reach, q));
             cmd.SetComputeVectorParam(scatter, BId, new Vector4(SizeLo, (SizeHi - SizeLo) / 255f, pixels, Cap));
+            cmd.SetComputeVectorParam(scatter, GroundId, new Vector4(FullGround ? 0 : plan.Terrain.Allowed(ppm, q), TerrainTree.Root, TerrainTree.Quads, 0));
             cmd.DispatchCompute(scatter, kernel, (int)((most + 63) / 64), n, 1);
             cmd.DispatchCompute(scatter, clampKernel, 1, 1, 1);
             cmd.CopyBuffer(counts, args);
@@ -514,9 +516,7 @@ namespace Stabby.Game
             {
                 species[d] = -1;
                 var def = lib.Objects[d];
-                if (def.Placement.PerHectare <= 0 || def.Placement.Cave != 0 || def.Parts.Count != 1) continue;
-                int shape = def.Parts[0].Shape;
-                if (shape != ObjectPart.Broadleaf && shape != ObjectPart.Conifer && shape != ObjectPart.DatePalm) continue;
+                if (!lib.DrawsFar(def)) continue;
                 bool baked = false;
                 for (int v = 0; v < def.Variants; v++) baked |= slots[first[d][0] + v] >= 0;
                 if (!baked || chosen.Count >= 256) continue;
@@ -535,7 +535,7 @@ namespace Stabby.Game
                 var pl = def.Placement;
                 var part = def.Parts[0];
                 bases[k] = pl.SizeMaxM;
-                defs[k * 4] = new Vector4(pl.Sink, def.FootprintRadius(), lib.KindOf(def).Rule().Geometry.Far, def.Variants);
+                defs[k * 4] = new Vector4(pl.Sink, def.FootprintRadius(), lib.HandoffPixels(def), def.Variants);
                 defs[k * 4 + 1] = new Vector4(part.ScaleX, part.ScaleY, part.ScaleZ, meshes.Count / 3);
                 defs[k * 4 + 2] = new Vector4(part.OffsetX, part.OffsetY, part.OffsetZ, 0);
                 defs[k * 4 + 3] = new Vector4(pl.SizeMaxM, 1 - pl.AlignToSlope, 0, 0);
@@ -552,7 +552,7 @@ namespace Stabby.Game
                     meshes.Add(new Vector4(l.x, l.y, l.z, slots[mesh]));
                 }
             }
-            return new Plan { Count = count, MaxSizeM = maxSize, Pixels = lib.Terrain.FarTreePixels, Defs = defs, Meshes = meshes.ToArray(), DefIndex = chosen.ToArray(), Species = species, Base = bases };
+            return new Plan { Count = count, MaxSizeM = maxSize, Pixels = lib.Terrain.FarTreePixels, Grow = lib.Terrain.FarGrowPixels, Terrain = lib.Terrain, Defs = defs, Meshes = meshes.ToArray(), DefIndex = chosen.ToArray(), Species = species, Base = bases };
         }
 
         protected override void OnDestroy()

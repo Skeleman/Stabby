@@ -338,6 +338,19 @@ namespace Stabby.World
             return null;
         }
 
+        public bool DrawsFar(ObjectDef d)
+        {
+            var k = KindOf(d);
+            return k != null && !k.Fine && k.ImpostorPixels > 0 && d.Placement.PerHectare > 0 && d.Placement.Cave == 0
+                && d.Parts.Count == 1 && ObjectPart.IsFoliage(d.Parts[0].Shape) && Terrain.FarTreePixels < HandoffPixels(d);
+        }
+
+        public float HandoffPixels(ObjectDef d)
+        {
+            var k = KindOf(d);
+            return k == null ? 0f : Math.Max(k.FadePixels, Terrain.FarHandoffPixels);
+        }
+
         public LightKind LightNamed(string id)
         {
             foreach (var l in Lights) if (l.Id == id) return l;

@@ -26,11 +26,42 @@ float4 _Planes[6];
 float4 _FarEye;
 float4 _FarA;
 float4 _FarB;
+float4 _FarGround;
 
 float Fade(float v, float from, float to)
 {
     float t = saturate((v - from) / (to - from));
     return t * t * (3 - 2 * t);
+}
+
+float LatticeBed(float2 xz, float step)
+{
+    float2 g = xz / step, i = floor(g), f = g - i;
+    float4 h;
+    h.x = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, i * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
+    h.y = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, (i + float2(1, 0)) * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
+    h.z = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, (i + float2(0, 1)) * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
+    h.w = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, (i + 1) * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
+    return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
+}
+
+float DrawnBed(float2 xz, float bed)
+{
+    float allowed = _FarGround.x, quads = _FarGround.z;
+    int root = (int)_FarGround.y, l = root;
+    if (allowed <= 0) return bed;
+    for (; l > 0; l--)
+    {
+        float step = exp2((float)l), size = quads * step;
+        float2 lo = floor(xz / size) * size;
+        float d = max(1, distance(_FarEye.xz, clamp(_FarEye.xz, lo, lo + size)));
+        if (step <= allowed * d) break;
+    }
+    float s = exp2((float)l), lattice = LatticeBed(xz, s);
+    if (l >= root) return lattice;
+    float dist = distance(float3(xz.x, bed, xz.y), _FarEye.xyz);
+    float t = saturate((allowed * dist / (2 * s) - 0.6) / 0.4);
+    return t > 0 ? lerp(lattice, LatticeBed(xz, 2 * s), t) : lattice;
 }
 
 [numthreads(64, 1, 1)]
@@ -49,7 +80,7 @@ void FarScatter(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     FarDef def = _FarDefs[rec >> 24];
     float size = def.d.x * (_FarB.x + _FarB.y * ((sizes >> ((i & 3) * 8)) & 0xff));
     float2 uv = xz * _StabbyFieldUV.x + _StabbyFieldUV.y;
-    float bed = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, uv, 0).r;
+    float bed = DrawnBed(xz, SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, uv, 0).r);
     float span = size * max(def.b.x, max(def.b.y, def.b.z));
     if (OutsidePlanes(_Planes, float3(xz.x, bed + 0.5 * span, xz.y), span + 4)) return;
     float slope = length(SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, uv, 0).rg);
@@ -80,7 +111,7 @@ void FarScatter(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
     FarTree o;
     o.pos = float4(pos, size);
     o.center = m.center;
-    o.scale = float4(scale, yaw);
+    o.scale = float4(scale * max(1, _FarA.y / q / px), yaw);
     o.leaf = float4(m.leaf.xyz * leafTint * (1 + hue * float3(0.16, 0.06, -0.13)), m.leaf.w + min(vis, 1) * 0.999);
     o.bark = float4(m.color.xyz * tone, bed);
     _FarOut[at] = o;

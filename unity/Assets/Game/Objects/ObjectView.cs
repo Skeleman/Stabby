@@ -392,6 +392,12 @@ namespace Stabby.Game
                 kinds[d] = kind;
                 rules[d] = kind.Rule();
                 baseReach[d] = field.SpawnReach(d);
+                if (lib.DrawsFar(def))
+                {
+                    float handoff = lib.HandoffPixels(def);
+                    baseReach[d] *= kind.FadePixels / handoff;
+                    rules[d].Geometry.Far = handoff;
+                }
                 reach[d] = baseReach[d] * GameSettings.GraphicsScale;
                 float t = span;
                 while (t > reach[d] / 3f && t * 0.5f >= minTile) t *= 0.5f;
