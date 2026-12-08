@@ -386,6 +386,8 @@ namespace Stabby.World
             for (int k = 0; k < segs.Length; k++)
                 foreach (var g in field.GradeStepsOf(k))
                     if (g.Rise < ObjectField.StepRiseMin - 1e-4f || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
+            string bench = BenchFault(w, grid, field, segs);
+            if (bench != null) { e.Add(bench); return; }
             var bored = new HashSet<int>();
             field.TunnelEdits(out var bores);
             foreach (var g in bores) bored.Add(g.Tile);
@@ -401,6 +403,50 @@ namespace Stabby.World
                 }
             foreach (var s in field.Discoveries())
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
+        }
+
+        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.75f, BenchProbeM = 15f;
+
+        static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs)
+        {
+            var detail = field.GroundDetail;
+            var ground = new DetailGround { Detail = detail };
+            float cm = w.Config.CellMeters;
+            int hill = 0, level = 0;
+            foreach (var s in segs)
+            {
+                if (!ObjectField.Steppable(s)) continue;
+                float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), half = s.HalfWidth, end = 2f * half;
+                if (len < 2f * end) continue;
+                float ux = dx / len, uz = dz / len, px = -uz, pz = ux;
+                for (float t = end; t <= len - end; t += BenchSampleM)
+                {
+                    float cx = s.X0 + ux * t, cz = s.Z0 + uz * t, lx = cx - px * half, lz = cz - pz * half, rx = cx + px * half, rz = cz + pz * half;
+                    float l = ObjectField.GroundAt(detail, cm, lx, lz), r = ObjectField.GroundAt(detail, cm, rx, rz), slope = Math.Abs(r - l) / (2f * half);
+                    bool benched = OnRoadPad(grid, cx, cz);
+                    if (!benched && (slope <= BenchLevel || slope > CliffSlope)) continue;
+                    float mid = 0.5f * (l + r);
+                    float sl = Walk.Surface(ground, grid.Cell(lx, lz), Features.LatticeStepM, lx, lz, mid + BenchProbeM, mid - BenchProbeM);
+                    float sr = Walk.Surface(ground, grid.Cell(rx, rz), Features.LatticeStepM, rx, rz, mid + BenchProbeM, mid - BenchProbeM);
+                    float tilt = Math.Abs(sr - sl) / (2f * half);
+                    if (benched && tilt > BenchLevel) return $"road bed at {cx:F0},{cz:F0} tilts {tilt:F2} across its tread";
+                    if (slope <= BenchLevel || slope > CliffSlope) continue;
+                    hill++;
+                    if (tilt <= BenchLevel) level++;
+                }
+            }
+            return level < BenchShare * hill ? $"only {level} of {hill} hillside road and trail samples sit on a level bed" : null;
+        }
+
+        static bool OnRoadPad(EditGrid grid, float x, float z)
+        {
+            var c = grid.Cell(x, z);
+            for (int q = 0; q < c.Count; q++)
+            {
+                var f = c.At(q);
+                if (f.PadRoad && f.Kind == FeatureEdit.Carve && f.PadGap(x, z, out _) <= 0f) return true;
+            }
+            return false;
         }
 
         public const float PadFlatM = 0.1f;

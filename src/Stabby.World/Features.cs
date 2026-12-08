@@ -666,6 +666,8 @@ namespace Stabby.World
 
         public int PadStyle => Shape == Pad ? (int)F >> 8 : 0;
 
+        public bool PadRoad => Shape == Pad && P > 0f;
+
         public float PadScar(float x, float z, float cover)
         {
             if (Kind != Carve || PadCuts == 0 || cover <= PadScarFromM || PadGap(x, z, out _, out int sides) <= 0.02f || (sides & PadCuts) == 0) return 0f;
