@@ -106,3 +106,4 @@ SpringReliefM spring relief is shared with pooled vent placement, not one landma
 VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's site fit
 WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 PoseWarpSystem development-only perf tool; reads a poses text file once and pins the managed camera to it
+PerfProbe development-only perf tool; logs load milestones to Player.log once each and applies STABBY_VSYNC at startup
