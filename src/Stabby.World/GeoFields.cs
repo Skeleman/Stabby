@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -20,6 +21,7 @@ namespace Stabby.World
         readonly float cm;
         public readonly byte[] Rock;
         public readonly float[] SoilM, Fertility;
+        readonly float[] toWater, toSea;
 
         public static GeoFields Of(GeneratedWorld w) => w.Geo ?? (w.Geo = new GeoFields(w));
 
@@ -38,7 +40,10 @@ namespace Stabby.World
             var dry = new bool[cells];
             for (int i = 0; i < cells; i++)
                 dry[i] = !(w.Sea[i] || (hy?.IsRiver != null && hy.IsRiver[i]) || (hy?.LakeId != null && hy.LakeId[i] >= 0));
-            var toWater = WorldSketch.CoastDistance(n, dry);
+            toWater = WorldSketch.CoastDistance(n, dry);
+            var land = new bool[cells];
+            for (int i = 0; i < cells; i++) land[i] = !w.Sea[i];
+            toSea = WorldSketch.CoastDistance(n, land);
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
@@ -106,5 +111,36 @@ namespace Stabby.World
         public float FertilityAt(float xm, float zm) => Fertility[Cell(xm, zm)];
 
         public float Ore(int i) => OreShare[Rock[i]];
+        static readonly float[] CaveRock = { 0.7f, 1.5f, 0.8f, 1.2f, 0.15f };
+        const float KarstWaterCells = 8f, KarstBonus = 0.6f, SeaCaveCells = 4f, SeaCaveBonus = 0.6f, CaveSampleCap = 48f;
+
+        public RockKind CaveSite(List<int> mouths, out float affinity)
+        {
+            int step = Math.Max(1, (int)(mouths.Count / CaveSampleCap)), seen = 0;
+            var share = new float[KindCount];
+            float sum = 0f;
+            for (int k = 0; k < mouths.Count; k += step)
+            {
+                int i = mouths[k] >> 3, rk = Rock[i];
+                float a = CaveRock[rk];
+                if (rk == (int)RockKind.Limestone && toWater[i] <= KarstWaterCells) a += KarstBonus;
+                if (toSea[i] <= SeaCaveCells) a += rk == (int)RockKind.Shale ? 0.5f * SeaCaveBonus : SeaCaveBonus;
+                share[rk] += a; sum += a; seen++;
+            }
+            affinity = sum / seen;
+            int best = 0;
+            for (int k = 1; k < KindCount; k++) if (share[k] > share[best]) best = k;
+            return (RockKind)best;
+        }
+
+        public static float LavaTubeShare(RockKind kind) => kind == RockKind.Basalt ? 1f : 0.5f;
+
+        public static float CaveKindWeight(RockKind kind, CaveClass c)
+        {
+            if (kind == RockKind.Limestone) return c.Id == "labyrinth" ? 2.5f : c.Id == "hall" ? 1.5f : 1f;
+            if (kind == RockKind.Basalt) return c.Id == "hall" ? 2.5f : c.Id == "chamber" ? 0.5f : 1f;
+            return 1f;
+        }
+
     }
 }

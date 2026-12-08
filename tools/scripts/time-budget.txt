@@ -13,7 +13,7 @@ test ObjectTests.ObjectsStayInTheirBiomes 10 checks every placed object against 
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and places TestWorlds.Default once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 15 generates and places the default world fresh and compares it byte for byte with the cached copy
-test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 94 at 2048, the world the spring test already builds
+test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 100 at 2048 (seed 94 lost its hall when caves followed rock)
 test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on four worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
