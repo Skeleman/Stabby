@@ -167,7 +167,7 @@ namespace Stabby.Game.Editor
             float chunkM = field.ChunkMeters, step = chunkM / FarTreeSystem.Steps, slopeStep = cm * 0.5f;
             int across = field.ChunksAcross;
             var errors = new List<float>();
-            for (int c = 0; c < across * across && errors.Count < 600; c += 37)
+            for (int c = 0; c < across * across && errors.Count < 600; c += 7)
             {
                 int cx = c % across, cz = c / across;
                 float x0 = cx * chunkM, z0 = cz * chunkM;

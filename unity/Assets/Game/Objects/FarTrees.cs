@@ -32,7 +32,7 @@ namespace Stabby.Game
         {
             public int Chunk, Count, Clamped;
             public uint[] Words;
-            public float YMin, YMax, RatioMin, RatioMax;
+            public float YMin, YMax, RatioMin, RatioMax, BuildMs;
         }
 
         struct Resident
@@ -131,8 +131,9 @@ namespace Stabby.Game
         bool hooked, dirty = true;
         long records5;
         int clamped, uploadFrames;
-        float ratioMin = float.MaxValue, ratioMax, firstReadyS = -1, uploadMaxMs;
-        double uploadMs;
+        float ratioMin = float.MaxValue, ratioMax, firstReadyS = -1, startS = -1, uploadMaxMs;
+        double uploadMs, buildMs;
+        int built;
 
         protected override void OnCreate()
         {
@@ -187,8 +188,9 @@ namespace Stabby.Game
             plan = building.Result;
             across = field.ChunksAcross;
             chunkM = field.ChunkMeters;
-            inFlight = Math.Max(2, Environment.ProcessorCount / 4);
+            inFlight = Math.Max(4, Environment.ProcessorCount);
             Upload();
+            startS = (float)clock.Elapsed.TotalSeconds;
             live = this;
             RenderPipelineManager.beginCameraRendering += OnCamera;
             hooked = true;
@@ -252,6 +254,8 @@ namespace Stabby.Game
                 if (!t.IsCompleted) continue;
                 pending.Remove(c);
                 if (t.IsFaulted || t.Result == null) { failed.Add(c); GameStatus.Lines["~far trees"] = $"far trees: chunk {c} failed"; continue; }
+                buildMs += t.Result.BuildMs;
+                built++;
                 if (wanted.Contains(c)) ready.Enqueue(t.Result);
             }
             for (int i = 0; i < want.Count && pending.Count < inFlight; i++)
@@ -460,13 +464,14 @@ namespace Stabby.Game
             var s = live;
             if (s == null) return "far trees: none";
             return string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "{0} chunks, {1} records, {2:F2} MB records, {3:F2} MB buffer, size ratio {4:F3}..{5:F3} ({6} clamped to {7}..{8}), upload {9:F3} ms mean {10:F3} ms max over {11} frames, first ready {12:F1} s",
+                "{0} chunks, {1} records, {2:F2} MB records, {3:F2} MB buffer, size ratio {4:F3}..{5:F3} ({6} clamped to {7}..{8}), upload {9:F3} ms mean {10:F3} ms max over {11} frames, first ready {12:F1} s ({13:F1} s after streaming began, {14} in flight, build {15:F1} ms mean per chunk)",
                 s.resident.Count, s.records5, s.records5 * 5 / 1048576.0, s.capacity * 4 / 1048576.0, s.ratioMin, s.ratioMax, s.clamped, SizeLo, SizeHi,
-                s.uploadFrames > 0 ? s.uploadMs / s.uploadFrames : 0, s.uploadMaxMs, s.uploadFrames, s.firstReadyS);
+                s.uploadFrames > 0 ? s.uploadMs / s.uploadFrames : 0, s.uploadMaxMs, s.uploadFrames, s.firstReadyS, s.firstReadyS - s.startS, s.inFlight, s.built > 0 ? s.buildMs / s.built : 0);
         }
 
         static Records Build(ObjectField field, Plan plan, int c, int across, float chunkM)
         {
+            long t0 = Stopwatch.GetTimestamp();
             int cx = c % across, cz = c / across;
             var objs = field.Stored(cx, cz);
             float x0 = cx * chunkM, z0 = cz * chunkM, step = chunkM / Steps;
@@ -497,6 +502,7 @@ namespace Stabby.Game
                 r.Words[i] = xz[i];
                 r.Words[n + (i >> 2)] |= (uint)sizes[i] << ((i & 3) * 8);
             }
+            r.BuildMs = (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency);
             return r;
         }
 
