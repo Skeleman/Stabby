@@ -168,4 +168,4 @@ Something worth walking toward should be visible from almost anywhere.
 - Siting ignores resources.
 - No gatehouses or towers.
 - Missing materials: adobe, roof tile, dressed stone, chitin.
-- No ground work (terraces, cut and fill).
+- No terraces; roads and trails are benched into hillsides (`docs/ground-pads.md`), towns only level house plots.

@@ -197,7 +197,8 @@ namespace Stabby.World
         {
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
-            plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve);
+            plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
+            benches = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve);
             works = Array.FindAll(plots, e => (e.PadCuts | e.PadFills) != 0);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
@@ -919,7 +920,7 @@ namespace Stabby.World
             float r = footprint[d] * size;
             if (!town && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (!town && NearToll(x, z, r)) return false;
-            if (RoadBarred(d, town) && OnRoad(x, z, r)) return false;
+            if (RoadBarred(d, town) && (OnRoad(x, z, r) || OnBench(x, z, r))) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);

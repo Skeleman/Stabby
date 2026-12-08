@@ -22,8 +22,10 @@ A pad is two edits: a Carve that cuts ground above the target, then an Add that 
 ## Calling it
 
 ```
-Features.Pad(world, detail, plot, capM, existing, into)
+Features.Pad(world, detail, plot, capM, existing, into, bank, stepM)
 ```
+
+With `bank` 0 (house plots) `T` is the caller's. With `bank` > 0 the call fits `T` so every bank is no steeper than `bank` (rise over run): `T = (reach + PadSlackM) / bank`, iterated until the reach under the new edge stops growing.
 
 Fill `plot` with the rectangle (`Ax..Bz`, `W`), heights (`Ay`, `By`) and edge run (`T`). The call sets shape, kind, radius and `H`, and appends the Carve and Add pair to `into`. It returns false and appends nothing when:
 
@@ -37,6 +39,14 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 ## House plots
 
 `ObjectField.HousePlots` plans one plot per house whose seat points span more than `PadMinM` (0.08 m). The pad is the seat rectangle plus `PadApronM`, level at the lowest seat (where the house already stands). The edge run shrinks to keep clear of neighbouring buildings and of roads and lanes (`PadRoadM` beyond the road edge); a plot with less than `PadWallM` of run is skipped. Wild objects are kept off plots through `InTownGround`.
+
+## Road benches
+
+`ObjectField.BenchEdits` (`RoadBenches.cs`) cuts uphill and fills downhill along every steppable road and trail. Each segment is split into pieces of about `BenchNodeM` (8 m). A piece is wanted where the ground across the tread tilts more than `BenchFlat` (0.1) and no more than `WorldChecks.CliffSlope`, so flat ground and cliffs are left alone. Node tops follow the ground, box-averaged over `RoadBenchSmooth` nodes for roads and `TrailBenchSmooth` for trails and clamped to the road or trail grade; the ends of each run meet the natural ground. Each piece is one pad from its node top to the next, `RoadBenchEdgeM` or `TrailBenchEdgeM` wider than the tread, with banks fitted at `BenchBank` (1:1). A piece whose cut or fill passes `RoadBenchCapM` or `TrailBenchCapM`, or whose box meets an earlier edit or town plot, is dropped and the profile is redone.
+
+- Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore. Their banks are plain earth (`F` = 0), with no retaining walls or spoil.
+- Wild objects keep off benches and their banks through `OnBench`; grade steps read the benched ground through `BenchGround`.
+- `WorldChecks.CheckRoads` (`BenchFault`): a benched sample is level across its tread within `BenchLevel`, except where another pad meets it, and at least `BenchShare` (75 %) of hillside samples sit on a level bed.
 
 ## Limits
 

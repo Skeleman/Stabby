@@ -91,7 +91,7 @@ namespace Stabby.World
 
         float PathGround(FeatureEdit[] pieces, float x, float z)
         {
-            float h = GroundAt(detail, cm, x, z);
+            float h = BenchGround(x, z, GroundAt(detail, cm, x, z));
             if (pieces == null) return h;
             float sink = 0;
             foreach (var p in pieces) sink = Math.Max(sink, p.Groove(x, z));
