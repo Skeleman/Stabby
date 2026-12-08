@@ -9,7 +9,7 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const string StepPosesVariable = "STABBY_STEP_POSES";
-        const float StepTrailBackM = 7f, StepRoadBackM = 12f, StepNearBackM = 2.6f, StepNearUp = 1.5f, StepMinM = 5f;
+        const float StepTrailBackM = 7f, StepRoadBackM = 12f, StepNearBackM = 2.6f, StepNearUp = 1.5f, StepMinM = 5f, StepSunBackM = 8f, StepSunUp = 1.7f;
 
         static bool Forest(GeneratedWorld map, float x, float z)
         {
@@ -87,7 +87,7 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~steps-tally"] = tally.IsFaulted ? "steps tally: " + tally.Exception : tally.Result;
             cam.fieldOfView = 55f;
             for (var w = ShowHour(RoadShotHour, RoadShotMoon); w.MoveNext();) yield return null;
-            string[] names = { "steps-trail", "steps-trail-near", "steps-road" };
+            string[] names = { "steps-trail", "steps-trail-near", "steps-road", "steps-trail-sun" };
             var poses = new (Vector3 eye, Vector3 look)[names.Length];
             var given = System.Environment.GetEnvironmentVariable(StepPosesVariable)?.Split(';');
             if (given != null && given.Length == names.Length)
@@ -102,22 +102,25 @@ namespace Stabby.Game.Editor
                 bool Trail(int k) => segs[k].Kind == RoadSegment.Dirt && segs[k].Steps == 0 && ObjectField.IsTrail(segs[k]);
                 bool TrailPick(int k) => Trail(k) && (!woods || Forest(map, 0.5f * (segs[k].X0 + segs[k].X1), 0.5f * (segs[k].Z0 + segs[k].Z1)));
                 (int k, System.Collections.Generic.List<ObjectField.GradeStep> rows) Most(System.Func<int, bool> keep) => Enumerable.Range(0, segs.Length).Where(keep).Select(k => (k, rows: field.GradeStepsOf(k))).Where(p => p.rows.Count > 0).OrderByDescending(p => p.rows.Count).FirstOrDefault();
-                var stepped = System.Threading.Tasks.Task.Run(() => (trail: Most(TrailPick), road: Most(k => ObjectField.Steppable(segs[k]) && !ObjectField.IsTrail(segs[k]))));
+                var stepped = System.Threading.Tasks.Task.Run(() => (trail: Most(TrailPick), road: Most(k => ObjectField.Steppable(segs[k]) && !ObjectField.IsTrail(segs[k])), open: Most(k => Trail(k) && !Forest(map, 0.5f * (segs[k].X0 + segs[k].X1), 0.5f * (segs[k].Z0 + segs[k].Z1)))));
                 while (!stepped.IsCompleted) yield return null;
-                var ((trailAt, trailRows), (roadAt, roadRows)) = stepped.IsFaulted ? ((0, null), (0, null)) : stepped.Result;
-                if (trailRows == null || roadRows == null) { GameStatus.Lines["~steps"] = GameStatus.Failure = "steps: no stepped trail or road"; yield break; }
+                var ((trailAt, trailRows), (roadAt, roadRows), (openAt, openRows)) = stepped.IsFaulted ? ((0, null), (0, null), (0, null)) : stepped.Result;
+                if (trailRows == null) { GameStatus.Lines["~steps"] = GameStatus.Failure = "steps: no stepped trail"; yield break; }
                 var trail = segs[trailAt];
-                var road = segs[roadAt];
                 poses[0] = StepPose(ground, trail, StepTrailBackM, 2.2f, 0, trailRows[trailRows.Count / 2]);
                 poses[1] = StepPose(ground, trail, StepNearBackM, StepNearUp, 0.35f, trailRows[trailRows.Count / 2]);
-                poses[2] = StepPose(ground, road, StepRoadBackM, 3f, 0, roadRows[roadRows.Count / 2]);
-                GameStatus.Lines["~steps-pick"] = $"steps: trail grade {Grade(ground, trail):F2} forest {woods} with {trailRows.Count} rows, road grade {Grade(ground, road):F2} with {roadRows.Count} rows";
+                poses[2] = roadRows == null ? default : StepPose(ground, segs[roadAt], StepRoadBackM, 3f, 0, roadRows[roadRows.Count / 2]);
+                var (sunAt, sunRows) = openRows == null ? (trailAt, trailRows) : (openAt, openRows);
+                poses[3] = StepPose(ground, segs[sunAt], StepSunBackM, StepSunUp, 0, sunRows[sunRows.Count / 2]);
+                string roadPick = roadRows == null ? "no stepped road" : $"road grade {Grade(ground, segs[roadAt]):F2} with {roadRows.Count} rows";
+                GameStatus.Lines["~steps-pick"] = $"steps: trail grade {Grade(ground, trail):F2} forest {woods} with {trailRows.Count} rows, {roadPick}, sun trail grade {Grade(ground, segs[sunAt]):F2} open {openRows != null} with {sunRows.Count} rows";
             }
             string F(Vector3 p) => string.Join(",", p.x.ToString("F2", CultureInfo.InvariantCulture), p.y.ToString("F2", CultureInfo.InvariantCulture), p.z.ToString("F2", CultureInfo.InvariantCulture));
             GameStatus.Lines["~steps-poses"] = StepPosesVariable + "=" + string.Join(";", poses.Select(p => F(p.eye) + "," + F(p.look)));
             for (int k = 0; k < names.Length; k++)
             {
                 var (eye, look) = poses[k];
+                if (eye == look) continue;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
