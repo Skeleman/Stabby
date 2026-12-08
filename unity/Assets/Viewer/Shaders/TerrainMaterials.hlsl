@@ -999,6 +999,11 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
 }
 
+float TmGrowth(float hw, float j)
+{
+    return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
+}
+
 float2 TmWet(float3 wp, float hw, float fp)
 {
     float fw = OrgFade(0.8, fp);
@@ -1045,6 +1050,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     cw *= cw * cw;
     cw /= max(dot(cw, 1), 1e-6);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
+    float gr = TmGrowth(hw, jn.x);
+    cw.y += cw.x * (1 - gr);
+    cw.x *= gr;
     float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1);
     float3 jk = OrgN2(wa * 1.3 + 13.9, fk);
     float br = 0.12 * fj * jn.x + 0.35 * fk * jk.x;

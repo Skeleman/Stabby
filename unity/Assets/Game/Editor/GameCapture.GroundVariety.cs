@@ -33,6 +33,16 @@ namespace Stabby.Game.Editor
                 var lines = new System.Collections.Generic.List<string> { PoseLine("gv-overview", at, Quaternion.LookRotation(new Vector3(12100, 10, 6400) - at)) };
                 var far = new Vector3(11500, 700, 6800);
                 lines.Add(PoseLine("gv-far", far, Quaternion.LookRotation(new Vector3(8300, 60, 5450) - far)));
+                var rd = new Vector3(600, 0, -400).normalized;
+                var bed = at;
+                for (float t = 100; t < 720; t += 2)
+                {
+                    var p = at + rd * t;
+                    p.y = ground.HeightAt(p.x, p.z);
+                    if (t == 100 || p.y < bed.y) bed = p;
+                }
+                var re = bed - rd * 35 + Vector3.up * 14;
+                lines.Add(PoseLine("gv-river", re, Quaternion.LookRotation(bed + rd * 12 - re)));
                 float cm = map.Config.CellMeters;
                 int n = map.Config.Size;
                 foreach (var kind in new[] { "meadow", "steppe" })
