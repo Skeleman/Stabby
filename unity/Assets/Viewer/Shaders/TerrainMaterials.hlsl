@@ -27,7 +27,7 @@ static float tmCurv;
 static float tmRoof;
 static float4 tmShore;
 static float tmSteep;
-static float tmRock;
+static float tmCliff;
 
 float TmCliff(float2 q)
 {
@@ -1036,9 +1036,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float2 fl2 = float2(0, cf * fd);
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
-    float cl = 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf);
-    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, cl));
-    tmRock = m * (1 - stone);
+    tmCliff = 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf);
+    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, tmCliff));
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)

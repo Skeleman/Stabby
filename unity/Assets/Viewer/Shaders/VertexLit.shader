@@ -320,7 +320,7 @@ Shader "Stabby/VertexLit"
                         float worn = saturate(1.5 * tmGrass);
                         float3 tone = lerp(tmCoat, ra.rgb, worn);
                         cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
-                        cover *= 1 - tmRock;
+                        cover *= 1 - tmCliff;
                         ground = lerp(m.albedo, tone, max(worn, 0.55)) * (0.86 + 0.035 * fine.x);
                         a = ground;
                         rough = tmRough - 0.1 - 0.04 * cw;
