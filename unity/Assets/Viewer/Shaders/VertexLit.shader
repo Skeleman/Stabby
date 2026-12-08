@@ -97,7 +97,8 @@ Shader "Stabby/VertexLit"
                 float pf = frac(stitch.w) * 2;
                 o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)stitch.w & 8192u) != 0 ? 1 : 0);
                 float dk = lerp(i.mix.z, i.mix.w, t);
-                float road = 0, rk = sw < -1 ? TmRoadCode(sw, road) : 0;
+                float road = 0, rk = 0;
+                [branch] if (sw < -1) rk = TmRoadCode(sw, road);
                 o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 3.5 ? 1 : 0);
                 o.lane = float3(i.cover.zw, rk * road);
                 o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
