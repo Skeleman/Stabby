@@ -1552,7 +1552,7 @@ namespace Stabby.Game
             float amp = swellAmp = WaterSwell.PeakAmplitude(WaterSwell.Lake);
             float finePx = swellFinePx = quads.SwellFinePixels;
             since.Restart();
-            preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
+            preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits, parts.Canopy));
             packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist, eye, ppm, amp, finePx));
         }
 
@@ -1606,7 +1606,7 @@ namespace Stabby.Game
             return pack;
         }
 
-        static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits)
+        static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits, byte[] canopy)
         {
             int n = world.Config.Size;
             var t = new LoadTimes();
@@ -1621,7 +1621,7 @@ namespace Stabby.Game
             t.Mark("color blob");
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
-            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits);
+            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, canopy);
             t.Mark("strata");
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);

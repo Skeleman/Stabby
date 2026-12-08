@@ -189,26 +189,83 @@ namespace Stabby.World
             }
         }
 
-        public static byte[] ForestWeights(GeneratedWorld w, ObjectLibrary objects, IReadOnlyList<BiomeDef> defs)
+        public static byte[] Canopy(GeneratedWorld w, ObjectField field)
+        {
+            int n = w.Config.Size, cells = w.Height.Length;
+            var canopy = new byte[cells * 2];
+            var objects = w.Objects;
+            if (objects == null || field == null || w.Biome == null) return canopy;
+            var kind = new byte[objects.Objects.Count];
+            var spread = new float[kind.Length];
+            for (int d = 0; d < kind.Length; d++)
+                foreach (var p in objects.Objects[d].Parts)
+                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { kind[d] = (byte)(p.Shape == ObjectPart.Broadleaf ? 1 : 2); spread[d] = ObjectPart.FormSpread[p.Form]; break; }
+            int across = field.ChunksAcross;
+            field.Chunk(0, 0);
+            var found = new (float X, float Z, float R, byte K)[across * across][];
+            Parallel.For(0, across * across, c =>
+            {
+                var list = new List<(float, float, float, byte)>();
+                foreach (var o in field.Chunk(c % across, c / across))
+                    if (o.Def >= 0 && o.Def < kind.Length && kind[o.Def] != 0) list.Add((o.X, o.Z, 0.5f * o.Size * spread[o.Def], kind[o.Def]));
+                found[c] = list.ToArray();
+            });
+            float cm = w.Config.CellMeters;
+            var acc = new float[cells * 2];
+            foreach (var chunk in found)
+                foreach (var t in chunk)
+                {
+                    int x0 = Math.Max(0, (int)Math.Floor((t.X - t.R) / cm) - 1), x1 = Math.Min(n - 1, (int)Math.Ceiling((t.X + t.R) / cm) + 1);
+                    int z0 = Math.Max(0, (int)Math.Floor((t.Z - t.R) / cm) - 1), z1 = Math.Min(n - 1, (int)Math.Ceiling((t.Z + t.R) / cm) + 1);
+                    float sum = 0;
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        float scale = pass == 0 ? 0f : (float)Math.PI * t.R * t.R / (cm * cm) / sum;
+                        for (int z = z0; z <= z1; z++)
+                            for (int x = x0; x <= x1; x++)
+                            {
+                                float dx = x * cm - t.X, dz = z * cm - t.Z;
+                                float wt = Saturate((t.R - (float)Math.Sqrt(dx * dx + dz * dz)) / cm + 0.5f);
+                                if (pass == 0) sum += wt;
+                                else if (wt > 0) acc[(z * n + x) * 2 + t.K - 1] += wt * scale;
+                            }
+                        if (sum <= 0) break;
+                    }
+                }
+            var raw = new float[cells * 2];
+            Parallel.For(0, cells, i =>
+            {
+                float broad = acc[i * 2], needle = acc[i * 2 + 1], total = broad + needle;
+                if (total <= 0 || w.Sea[i]) return;
+                float cover = 1f - (float)FMath.Exp(-total);
+                raw[i * 2] = cover * broad / total;
+                raw[i * 2 + 1] = cover * needle / total;
+            });
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                    for (int c = 0; c < 2; c++)
+                    {
+                        float s = 0, wsum = 0;
+                        for (int dy = -1; dy <= 1; dy++)
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                int xx = Math.Min(Math.Max(x + dx, 0), n - 1), yy = Math.Min(Math.Max(y + dy, 0), n - 1);
+                                float wt = (dx == 0 ? 2 : 1) * (dy == 0 ? 2 : 1);
+                                s += raw[(yy * n + xx) * 2 + c] * wt; wsum += wt;
+                            }
+                        canopy[(y * n + x) * 2 + c] = (byte)Math.Round(Saturate(s / wsum) * 255f);
+                    }
+            });
+            return canopy;
+        }
+
+        public static byte[] ForestWeights(GeneratedWorld w, byte[] canopy, IReadOnlyList<BiomeDef> defs)
         {
             var zones = w.Zones;
             int n = w.Config.Size, cells = w.Height.Length, biomes = zones.Length;
             var px = new byte[cells * 4];
-            if (objects == null || w.Biome == null || biomes == 0) return px;
-            var trees = new List<ObjectDef>();
-            var leaf = new List<bool>();
-            var crown = new List<float>();
-            foreach (var d in objects.Objects)
-                foreach (var p in d.Parts)
-                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(ObjectPart.FormSpread[p.Form]); break; }
-            var reach = new float[trees.Count * biomes];
-            for (int t = 0; t < trees.Count; t++)
-            {
-                var pl = trees[t].Placement;
-                float a = pl.SizeMinM * crown[t], b = pl.SizeMaxM * crown[t], spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
-                for (int k = 0; k < biomes; k++)
-                    reach[t * biomes + k] = pl.PerHectare * pl.ScaleIn(zones[k]) * spread / 10000f;
-            }
+            if (w.Biome == null || biomes == 0) return px;
             var wets = new float[biomes];
             for (int k = 0; k < biomes; k++)
                 foreach (var bd in defs)
@@ -217,56 +274,30 @@ namespace Stabby.World
                         float rain = 0.5f * (bd.PrecipMinMm + bd.PrecipMaxMm), temp = 0.5f * (bd.TempMinC + bd.TempMaxC);
                         wets[k] = Saturate((rain - 900f) / 1700f) * Saturate((temp + 2f) / 6f) * Saturate((26f - temp) / 6f);
                     }
-            float cm = w.Config.CellMeters;
-            void Row(int y, float[] raw, int at)
+            var wet = new float[cells];
+            Parallel.For(0, cells, i =>
+            {
+                int k = BiomeBorder.ZoneAt(w, i);
+                if (!w.Sea[i] && k >= 0) wet[i] = wets[k];
+            });
+            Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
-                    int i = y * n + x, k = BiomeBorder.ZoneAt(w, i), o = (at + x) * 3;
-                    if (w.Sea[i] || k < 0) continue;
-                    float gx = (w.Height[y * n + Math.Min(x + 1, n - 1)] - w.Height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
-                    float gz = (w.Height[Math.Min(y + 1, n - 1) * n + x] - w.Height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
-                    float slope = (float)Math.Sqrt(gx * gx + gz * gz), broad = 0, needle = 0;
-                    for (int t = 0; t < trees.Count; t++)
-                    {
-                        float r = reach[t * biomes + k];
-                        if (r <= 0) continue;
-                        r *= Saturate((trees[t].Placement.SlopeMax * 1.2f - slope) / (trees[t].Placement.SlopeMax * 0.6f));
-                        if (leaf[t]) broad += r; else needle += r;
-                    }
-                    float cover = 1f - (float)FMath.Exp(-(broad + needle));
-                    float sum = Math.Max(broad + needle, 1e-6f);
-                    raw[o] = cover * broad / sum;
-                    raw[o + 1] = cover * needle / sum;
-                    raw[o + 2] = wets[k];
-                }
-            }
-            const int band = 64;
-            Parallel.For(0, (n + band - 1) / band, () => new float[(band + 2) * n * 3], (b, _, raw) =>
-            {
-                int y0 = b * band, y1 = Math.Min(n, y0 + band), r0 = Math.Max(y0 - 1, 0), r1 = Math.Min(y1 + 1, n);
-                Array.Clear(raw, 0, (r1 - r0) * n * 3);
-                for (int y = r0; y < r1; y++) Row(y, raw, (y - r0) * n);
-                for (int y = y0; y < y1; y++)
-                    for (int x = 0; x < n; x++)
-                    {
-                        int i = y * n + x;
-                        for (int c = 0; c < 3; c++)
+                    int i = y * n + x;
+                    float s = 0, wsum = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
                         {
-                            float s = 0, wsum = 0;
-                            for (int dy = -1; dy <= 1; dy++)
-                                for (int dx = -1; dx <= 1; dx++)
-                                {
-                                    int xx = Math.Min(Math.Max(x + dx, 0), n - 1), yy = Math.Min(Math.Max(y + dy, 0), n - 1);
-                                    float wt = (dx == 0 ? 2 : 1) * (dy == 0 ? 2 : 1);
-                                    s += raw[((yy - r0) * n + xx) * 3 + c] * wt; wsum += wt;
-                                }
-                            px[i * 4 + c] = (byte)Math.Round(Saturate(s / wsum) * 255f);
+                            int xx = Math.Min(Math.Max(x + dx, 0), n - 1), yy = Math.Min(Math.Max(y + dy, 0), n - 1);
+                            float wt = (dx == 0 ? 2 : 1) * (dy == 0 ? 2 : 1);
+                            s += wet[yy * n + xx] * wt; wsum += wt;
                         }
-                        px[i * 4 + 3] = 255;
-                    }
-                return raw;
-            }, _ => { });
+                    if (canopy != null) { px[i * 4] = canopy[i * 2]; px[i * 4 + 1] = canopy[i * 2 + 1]; }
+                    px[i * 4 + 2] = (byte)Math.Round(Saturate(s / wsum) * 255f);
+                    px[i * 4 + 3] = 255;
+                }
+            });
             return px;
         }
 

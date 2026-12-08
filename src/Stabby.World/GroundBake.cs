@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 18, Sections = 6, Stored = 3;
+        public const int Format = 19, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -32,6 +32,7 @@ namespace Stabby.World
         public CaveBrook[] Brooks;
         public NpcSite[] NpcSites;
         public FieldCaches Field;
+        public byte[] Canopy;
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1) => Run(w, key, caches, out detail, out _, every);
 
@@ -45,7 +46,10 @@ namespace Stabby.World
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
                 NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
             };
-            if (caches && w.Objects != null && w.Biome != null) bake.Field = new ObjectField(w, detail, edits, w.Objects, discoveries).Caches(every);
+            bool placed = w.Objects != null && w.Biome != null;
+            var field = placed ? new ObjectField(w, detail, edits, w.Objects, discoveries) : null;
+            bake.Canopy = SurfaceDetail.Canopy(w, field);
+            if (caches && placed) bake.Field = field.Caches(every);
             return bake;
         }
 
@@ -181,6 +185,7 @@ namespace Stabby.World
             }
             o.Int(NpcSites.Length);
             foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
+            o.Raw(Canopy);
             var f = Field;
             o.Bool(f != null);
             if (f == null) return;
@@ -222,6 +227,7 @@ namespace Stabby.World
             NpcSites = new NpcSite[i.Count(28)];
             for (int k = 0; k < NpcSites.Length; k++)
                 NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };
+            Canopy = i.Raw<byte>();
             if (!i.Bool()) return;
             var f = Field = new FieldCaches { BogPools = i.Raw<float>(), QuicksandPools = i.Raw<float>(), Roads = i.Raw<RoadSegment>(), Sites = i.Raw<ObjectInstance>(), SiteChunks = i.Raw<int>() };
             f.Plans = new TownPlan[i.Count(64)];
