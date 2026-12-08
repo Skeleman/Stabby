@@ -134,9 +134,10 @@ namespace Stabby.World
                     foreach (int k in order)
                     {
                         if (!TollAt(d, ends[k], size, r, off, front, TownStyle(p), sites, list, out var o)) continue;
+                        if (!BarrierAt(o, ends[k], segs, out var g)) continue;
                         used[k] = true;
                         list.Add(o);
-                        if (BarrierAt(o, ends[k], segs, out var g)) gates.Add(g);
+                        gates.Add(g);
                         break;
                     }
                 }

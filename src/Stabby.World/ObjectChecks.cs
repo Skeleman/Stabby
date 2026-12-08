@@ -494,6 +494,8 @@ namespace Stabby.World
             var plans = field.TownPlans();
             string rank = ObjectField.PeopleRankFault(plans, w.Objects.Peoples.Count);
             if (rank != null) e.Add("town ranks: " + rank);
+            int tolls = field.TollHouses().Length, gates = field.TollBarriers().Length;
+            if (tolls != gates) e.Add($"toll houses: {tolls} tolls but {gates} barriers");
             var under = new SortedSet<int>();
             foreach (var p in plans)
             {
