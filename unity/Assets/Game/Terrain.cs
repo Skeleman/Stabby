@@ -265,7 +265,30 @@ namespace Stabby.Game
             return Smooth ? NearField.Smooth(Ground.Cells, x, z) : Ground.Surface(x, z);
         }
 
-        public float Height(int i, int k) => At(i * StepM, k * StepM);
+        public float Height(int i, int k)
+        {
+            float x = i * StepM, z = k * StepM, h = At(x, z);
+            if (StepM <= Ground.Blob.Value.CellMeters) return h;
+            return PeakWindow(x, z, h);
+        }
+
+        float PeakWindow(float x, float z, float h)
+        {
+            const int Half = 4;
+            float d = 0.5f * StepM, peak = h;
+            for (int a = 0; a < 4; a++)
+            {
+                float dx = a == 1 ? 0 : 1, dz = a == 0 ? 0 : a == 1 ? 1 : a == 2 ? 1 : -1;
+                float edge = math.max(At(x - dx * d, z - dz * d), At(x + dx * d, z + dz * d)), top = h;
+                for (int q = 1; q < Half; q++)
+                {
+                    float t = d * q / Half;
+                    top = math.max(top, math.max(At(x + dx * t, z + dz * t), At(x - dx * t, z - dz * t)));
+                }
+                if (top > edge) peak = math.max(peak, top);
+            }
+            return peak;
+        }
     }
 
     struct RowEdits : IEditList
