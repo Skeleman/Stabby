@@ -243,6 +243,7 @@ namespace Stabby.World
                 if (def.Placement.Discovery == ObjectField.Shipwreck) { var sf = field.ShipwreckFault(s); if (sf != null) { e.Add(at + " " + sf); return; } }
                 if (def.Placement.Discovery == ObjectField.Shrine && !field.SeatGrounded(s)) { e.Add(at + " has its seat buried or floating"); return; }
                 if (ObjectField.Pooled(def.Placement.Discovery)) { if (!(field.Hotspots.Heat(s.X, s.Z) > 0)) { e.Add(at + " lies outside every geothermal hotspot"); return; } var fault = field.VentFault(s); if (fault != null) { e.Add(at + " " + fault); return; } if (!field.InVentField(s, found)) { e.Add(at + $" has no other vent within {ObjectField.VentFieldM:F0} m in its hotspot"); return; } }
+                if (def.Placement.Needs != null) { float need = field.NeedScore(s.Def, s.X, s.Z); if (need < ObjectField.NeedFloor) { e.Add(at + $" meets its declared needs only {need:F2} (floor {ObjectField.NeedFloor:F2})"); return; } }
                 float gap = 2 * ObjectField.DiscoveryInset * ObjectField.DiscoveryStep(worldM, def.Placement.SpacingM);
                 for (int b = a + 1; b < found.Length; b++)
                 {

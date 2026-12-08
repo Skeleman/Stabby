@@ -414,6 +414,11 @@
                   "buryM": { "type": "number", "minimum": 0, "maximum": 2 }
                 }
               },
+              "needs": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": { "water": { "type": "number", "minimum": 0, "maximum": 4 }, "coast": { "type": "number", "minimum": 0, "maximum": 4 }, "summit": { "type": "number", "minimum": 0, "maximum": 4 }, "ridge": { "type": "number", "minimum": 0, "maximum": 4 }, "pass": { "type": "number", "minimum": 0, "maximum": 4 }, "remote": { "type": "number", "minimum": 0, "maximum": 4 }, "road": { "type": "number", "minimum": 0, "maximum": 4 }, "woods": { "type": "number", "minimum": 0, "maximum": 4 }, "fertile": { "type": "number", "minimum": 0, "maximum": 4 }, "barren": { "type": "number", "minimum": 0, "maximum": 4 }, "stone": { "type": "number", "minimum": 0, "maximum": 4 }, "ore": { "type": "number", "minimum": 0, "maximum": 4 }, "heat": { "type": "number", "minimum": 0, "maximum": 4 }, "oldSite": { "type": "number", "minimum": 0, "maximum": 4 } }
+              },
               "biomeDensity": {
                 "type": "array",
                 "items": {

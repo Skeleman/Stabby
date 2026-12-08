@@ -67,6 +67,7 @@ int Gen()
         Save(Path.Combine(dir, "precipitation.png"), rain);
         Save(Path.Combine(dir, "rock.png"), Render.RockMap(w, scale));
         Save(Path.Combine(dir, "fertility.png"), Render.FertilityMap(w, scale));
+        if (opts.ContainsKey("poi")) Poi(w, Path.Combine(dir, "poi.png"), scale);
         Save(Path.Combine(dir, "sheet.png"), Render.Sheet(sk, map, rain, bio));
     }
     else Save(Path.Combine(dir, "sheet.png"), Render.Sheet(sk, map));
@@ -125,6 +126,19 @@ int Bake()
     Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, {violations.Count} violations -> {path}");
     foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
     return same && violations.Count == 0 ? 0 : 1;
+}
+
+void Poi(GeneratedWorld w, string path, int scale)
+{
+    var sw = Stopwatch.StartNew();
+    var detail = new TerrainDetail(w);
+    var edits = Features.Place(w, detail, out _, out var sites, out _);
+    var field = new ObjectField(w, detail, edits, w.Objects, sites);
+    var found = field.Discoveries();
+    Console.WriteLine($"discoveries: {found.Length} in {sw.ElapsedMilliseconds} ms");
+    foreach (var g in found.GroupBy(o => o.Def).OrderBy(g => g.Key))
+        Console.WriteLine($"  {w.Objects.Objects[g.Key].Id} {g.Count()} #{Render.PoiColor(w.Objects.Objects[g.Key].Placement.Discovery):X6}");
+    Save(path, Render.PoiMap(w, field, found, scale));
 }
 
 List<byte[]> ContentBytes()

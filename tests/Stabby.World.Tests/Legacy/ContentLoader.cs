@@ -732,6 +732,7 @@ public static class ContentLoader
         public float Chance { get; set; } = 1f;
         public List<BiomeDensityEntry> BiomeDensity { get; set; } = new();
         public SiteFitEntry? SiteFit { get; set; }
+        public Dictionary<string, float>? Needs { get; set; }
     }
 
     sealed class SiteFitEntry
@@ -814,6 +815,7 @@ public static class ContentLoader
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
+                Needs = pl.Needs == null ? null : ObjectField.NeedNames.Select(k => pl.Needs.TryGetValue(k, out var v) ? v : 0f).ToArray(),
             };
             lib.Objects.Add(def);
         }
