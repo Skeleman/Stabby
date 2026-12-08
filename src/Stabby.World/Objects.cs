@@ -448,6 +448,19 @@ namespace Stabby.World
             }
         }
 
+        public ObjectInstance[] Stored(int cx, int cz)
+        {
+            int c = cz * across + cx;
+            var s = Volatile.Read(ref chunks[c]);
+            if (s != null) return s.ToArray();
+            var packed = Volatile.Read(ref pack);
+            var baked = packed != null && packAt[c + 1] > packAt[c] ? PlacedPack.TryUnpack(packed, packAt[c], packAt[c + 1] - packAt[c], packRaw[c], packSum[c], c) : null;
+            if (baked != null) return baked;
+            var list = new List<ObjectInstance>();
+            PlaceInto(cx, cz, false, list, null, spread: Spread);
+            return list.ToArray();
+        }
+
         bool HasBake(int cx, int cz)
         {
             int c = cz * across + cx;

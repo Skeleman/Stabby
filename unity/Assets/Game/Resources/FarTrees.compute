@@ -5,31 +5,27 @@
 #include "Assets/Viewer/Shaders/Common.hlsl"
 #include "Assets/Viewer/Shaders/Organic.hlsl"
 
-float4 _StabbyFieldUV, _StabbyCoatUV;
+float4 _StabbyFieldUV;
 TEXTURE2D(_StabbyBed);
 SAMPLER(sampler_StabbyBed);
 TEXTURE2D(_StabbySlope);
 SAMPLER(sampler_StabbySlope);
-TEXTURE2D(_StabbyWaterLevel);
-SAMPLER(sampler_StabbyWaterLevel);
-Texture2D<float> _FarGrid;
 
 struct FarDef { float4 a; float4 b; float4 c; float4 d; };
 struct FarMesh { float4 center; float4 color; float4 leaf; };
 struct FarTree { float4 pos; float4 center; float4 scale; float4 leaf; float4 bark; };
+struct FarChunk { uint base; uint count; float x; float z; };
 
+ByteAddressBuffer _FarRecords;
+StructuredBuffer<FarChunk> _FarChunks;
 StructuredBuffer<FarDef> _FarDefs;
 StructuredBuffer<FarMesh> _FarMeshes;
-StructuredBuffer<float> _FarCum;
 RWStructuredBuffer<FarTree> _FarOut;
 RWByteAddressBuffer _FarArgs;
 float4 _Planes[6];
 float4 _FarEye;
 float4 _FarA;
 float4 _FarB;
-int4 _FarCells;
-
-
 
 float Fade(float v, float from, float to)
 {
@@ -37,48 +33,41 @@ float Fade(float v, float from, float to)
     return t * t * (3 - 2 * t);
 }
 
-[numthreads(8, 8, 1)]
-void FarScatter(uint3 id : SV_DispatchThreadID)
+[numthreads(64, 1, 1)]
+void FarScatter(uint3 gid : SV_GroupID, uint gi : SV_GroupIndex)
 {
-    if ((int)id.x >= _FarCells.z || (int)id.y >= _FarCells.w) return;
-    uint2 cell = uint2(_FarCells.x + (int)id.x, _FarCells.y + (int)id.y);
-    float s = _FarA.x, worldM = _FarA.y, reach = _FarA.z, q = _FarA.w;
-    float2 xz = (float2(cell) + float2(OrgCellRand(int3(cell, 0x7a1), 0), OrgCellRand(int3(cell, 0x7a1), 1))) * s;
-    if (any(xz < 0) || any(xz >= worldM)) return;
+    FarChunk ch = _FarChunks[gid.y];
+    uint i = gid.x * 64 + gi;
+    if (i >= ch.count) return;
+    uint rec = _FarRecords.Load((ch.base + i) << 2);
+    uint sizes = _FarRecords.Load((ch.base + ch.count + (i >> 2)) << 2);
+    float step = _FarA.x, reach = _FarA.z, q = _FarA.w;
+    int2 gq = int2(rec & 0xfff, (rec >> 12) & 0xfff);
+    float2 xz = float2(ch.x, ch.z) + float2(gq) * step;
     float2 dv = xz - _FarEye.xz;
     if (dot(dv, dv) > reach * reach) return;
-    int2 tx = int2(xz / _FarB.x);
-    uint e = (uint)round(_FarGrid.Load(int3(tx, 0)) * 255);
-    if (e == 0) return;
-    int count = (int)_FarB.y, k = -1;
-    float pick = OrgCellRand(int3(cell, 0x7a1), 2);
-    for (int j = 0; j < count; j++)
-        if (pick < _FarCum[e * count + j]) { k = j; break; }
-    if (k < 0) return;
-    FarDef def = _FarDefs[k];
-    float bed = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xz * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
-    float span = def.a.w * max(def.c.x, max(def.c.y, def.c.z));
+    FarDef def = _FarDefs[rec >> 24];
+    float size = def.d.x * (_FarB.x + _FarB.y * ((sizes >> ((i & 3) * 8)) & 0xff));
+    float2 uv = xz * _StabbyFieldUV.x + _StabbyFieldUV.y;
+    float bed = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, uv, 0).r;
+    float span = size * max(def.b.x, max(def.b.y, def.b.z));
     if (OutsidePlanes(_Planes, float3(xz.x, bed + 0.5 * span, xz.y), span + 4)) return;
-    float level = SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, xz * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).r;
-    if (bed - level < 0.3) return;
-    float slope = length(SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xz * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).rg);
-    if (slope < def.a.x || slope > def.a.y) return;
-    float t = OrgCellRand(int3(cell, 0x7a1), 3);
-    float size = def.a.z + (def.a.w - def.a.z) * t * t;
-    float variants = def.b.w;
-    float variant = min(floor(OrgCellRand(int3(cell, 0x7a1), 4) * variants), variants - 1);
-    FarMesh m = _FarMeshes[(int)(def.c.w + variant)];
+    float slope = length(SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, uv, 0).rg);
+    int3 cell = int3(gq.x + (int)round(ch.x / step), gq.y + (int)round(ch.z / step), 0x7a1);
+    float variants = def.a.w;
+    float variant = min(floor(OrgCellRand(cell, 4) * variants), variants - 1);
+    FarMesh m = _FarMeshes[(int)(def.b.w + variant)];
     if (m.leaf.w < 0) return;
-    float yaw = OrgCellRand(int3(cell, 0x7a1), 5) * 6.2831853;
+    float yaw = OrgCellRand(cell, 5) * 6.2831853;
     float2 cs = float2(cos(yaw), sin(yaw));
-    float3 p = float3(xz.x, bed - def.b.x * size - slope * def.b.y * size * 0.5, xz.y);
-    float3 off = def.d.xyz * size;
+    float3 p = float3(xz.x, bed - def.a.x * size - slope * def.a.y * size * 0.5 * def.d.y, xz.y);
+    float3 off = def.c.xyz * size;
     float3 pos = p + float3(cs.x * off.x + cs.y * off.z, off.y, -cs.y * off.x + cs.x * off.z);
-    float3 scale = def.c.xyz * size;
+    float3 scale = def.b.xyz * size;
     float dist = max(distance(pos, _FarEye.xyz), 0.01);
     float px = max(scale.x, max(scale.y, scale.z)) / dist * _FarEye.w;
-    float far = def.b.z / q;
-    float nearFade = dist < def.d.w && px >= far ? round(Fade(px, far, 1.5 * far) * 16) / 16 : 0;
+    float far = def.a.z / q;
+    float nearFade = dist < def.c.w && px >= far ? round(Fade(px, far, 1.5 * far) * 16) / 16 : 0;
     float outer = Fade(px, _FarB.z / q, 1.5 * _FarB.z / q);
     float vis = (1 - nearFade) * outer;
     if (vis <= 0.001) return;

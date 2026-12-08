@@ -10,7 +10,7 @@ ObjectColumnsSystem converts each chunk's managed placement to native instances 
 ObjectColumnsSystem.Complete completes each handle once, after IsCompleted or at teardown
 ObjectViewSystem applies object Meshes filled in Burst jobs and registers them with Entities Graphics; tiles still stream from the managed ObjectField
 GrassViewSystem dispatches grass compute and an indirect draw on managed GraphicsBuffers per camera
-FarTreeSystem dispatches the far tree compute and an indirect impostor draw on managed GraphicsBuffers per camera; its forest grid is built once in a task
+FarTreeSystem dispatches the far tree compute and an indirect impostor draw on managed GraphicsBuffers per camera; per-chunk tree records are built in tasks and uploaded within a per-frame budget
 ServerObjectDeltaSystem converts each chunk's interactive objects to native reach tables once, checks removals in a Burst job, and keeps only RPC and status strings managed
 ClientObjectDeltaSystem converts each chunk's interactive objects to native reach tables once, resolves removals and picks in Burst jobs, and reads UnityEngine.Input for the take key
 ContactFieldSystem converts each chunk's contact stamps to native tables once, splats them in a Burst job, and uploads the result to a managed Texture2D

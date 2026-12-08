@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Entities;
@@ -15,17 +16,35 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class FarTreeSystem : SystemBase
     {
-        public const int Cap = 262144;
-        const float TexelM = 10f;
+        public const int Cap = 262144, Steps = 4096, UploadWords = 65536, StartWords = 1 << 20;
+        public const float SizeLo = 0.125f, SizeHi = 1.5f;
 
         sealed class Plan
         {
-            public int Res, Count;
-            public float SpacingM, WorldM, MaxSizeM, Pixels;
-            public byte[] Grid;
-            public float[] Cum;
+            public int Count;
+            public float MaxSizeM, Pixels;
             public Vector4[] Defs, Meshes;
-            public int[] DefIndex;
+            public int[] DefIndex, Species;
+            public float[] Base;
+        }
+
+        sealed class Records
+        {
+            public int Chunk, Count, Clamped;
+            public uint[] Words;
+            public float YMin, YMax, RatioMin, RatioMax;
+        }
+
+        struct Resident
+        {
+            public int Base, Words, Count;
+            public float YMin, YMax;
+        }
+
+        struct ChunkRef
+        {
+            public uint Base, Count;
+            public float X, Z;
         }
 
         sealed class FarPass : ScriptableRenderPass
@@ -71,12 +90,13 @@ namespace Stabby.Game
             }
         }
 
-        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyBed"), Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyWaterLevel") };
-        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyCoatUV") };
-        static readonly int GridId = Shader.PropertyToID("_FarGrid"), DefsId = Shader.PropertyToID("_FarDefs"), MeshesId = Shader.PropertyToID("_FarMeshes"),
-            CumId = Shader.PropertyToID("_FarCum"), OutId = Shader.PropertyToID("_FarOut"), ArgsId = Shader.PropertyToID("_FarArgs"), PlanesId = Shader.PropertyToID("_Planes"),
-            EyeId = Shader.PropertyToID("_FarEye"), AId = Shader.PropertyToID("_FarA"), BId = Shader.PropertyToID("_FarB"), CellsId = Shader.PropertyToID("_FarCells"),
+        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyBed"), Shader.PropertyToID("_StabbySlope") };
+        static readonly int FieldUVId = Shader.PropertyToID("_StabbyFieldUV"), RecordsId = Shader.PropertyToID("_FarRecords"), ChunksId = Shader.PropertyToID("_FarChunks"),
+            DefsId = Shader.PropertyToID("_FarDefs"), MeshesId = Shader.PropertyToID("_FarMeshes"), OutId = Shader.PropertyToID("_FarOut"), ArgsId = Shader.PropertyToID("_FarArgs"),
+            PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_FarEye"), AId = Shader.PropertyToID("_FarA"), BId = Shader.PropertyToID("_FarB"),
             TreesId = Shader.PropertyToID("_FarTrees");
+        static readonly int SrcId = Shader.PropertyToID("_Src"), DstId = Shader.PropertyToID("_Dst"), SrcAtId = Shader.PropertyToID("_SrcAt"),
+            DstAtId = Shader.PropertyToID("_DstAt"), CountId = Shader.PropertyToID("_Count"), StrideId = Shader.PropertyToID("_Stride");
         static readonly uint[] Reset = { 6, 0, 0, 0 };
 
         public static bool Paused;
@@ -84,22 +104,35 @@ namespace Stabby.Game
 
         Task<Plan> building;
         Plan plan;
-        ComputeShader scatter;
-        int kernel, clampKernel, farPass = -1;
+        ObjectField field;
+        ComputeShader scatter, copier;
+        int kernel, clampKernel, farPass = -1, across, inFlight, capacity;
+        float chunkM, wantReach = -1, lastReach;
+        Vector3 wantEye, lastEye;
+        bool seen;
         Material material;
         float[] nearReach;
         Vector4[] defs;
-        GraphicsBuffer defBuf, meshBuf, cumBuf, trees, counts, args;
-        Texture2D grid;
+        GraphicsBuffer defBuf, meshBuf, chunkBuf, records, trees, counts, args;
         CommandBuffer cmd;
         FarPass pass;
         MaterialPropertyBlock block;
+        ChunkRef[] refs;
+        readonly Dictionary<int, Task<Records>> pending = new Dictionary<int, Task<Records>>();
+        readonly Dictionary<int, Resident> resident = new Dictionary<int, Resident>();
+        readonly HashSet<int> wanted = new HashSet<int>(), failed = new HashSet<int>();
+        readonly List<int> want = new List<int>(), done = new List<int>(), drop = new List<int>();
+        readonly Queue<Records> ready = new Queue<Records>();
+        readonly List<int2> free = new List<int2>();
         readonly Plane[] planes = new Plane[6];
         readonly Vector4[] planeVecs = new Vector4[6];
-        readonly Vector3[] corners = new Vector3[4];
-        readonly int[] cells = new int[4];
         readonly uint[] readback = new uint[4];
+        readonly Stopwatch clock = Stopwatch.StartNew();
         bool hooked, dirty = true;
+        long records5;
+        int clamped, uploadFrames;
+        float ratioMin = float.MaxValue, ratioMax, firstReadyS = -1, uploadMaxMs;
+        double uploadMs;
 
         protected override void OnCreate()
         {
@@ -108,7 +141,16 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
-            if (hooked) return;
+            if (!hooked)
+            {
+                Start();
+                return;
+            }
+            Stream();
+        }
+
+        void Start()
+        {
             if (building == null)
             {
                 var columns = World.GetExistingSystemManaged<ObjectColumnsSystem>();
@@ -118,49 +160,48 @@ namespace Stabby.Game
                 if (!view.FarTreeSource(out material, out var src)) return;
                 scatter = Resources.Load<ComputeShader>("FarTrees");
                 farPass = material.FindPass("FarTrees");
-                if (scatter == null || farPass < 0 || !SystemInfo.supportsComputeShaders)
+                if (scatter == null || Resources.Load<ComputeShader>("InstanceCopy") == null || farPass < 0 || !SystemInfo.supportsComputeShaders)
                 {
                     GameStatus.Lines["~far trees"] = "far trees: compute or pass missing";
                     Enabled = false;
                     return;
                 }
                 var lib = columns.Library;
-                var field = columns.Field;
+                field = columns.Field;
                 nearReach = src.Reach;
                 int[] slots = (int[])src.Slots.Clone();
                 var centers = (Vector4[])src.Centers.Clone();
                 var colors = src.Colors.ToArray();
                 var leaves = src.Leaves.ToArray();
                 var first = src.FirstMesh;
-                building = Task.Run(() => Build(lib, field, map, slots, centers, colors, leaves, first));
+                building = Task.Run(() => Species(lib, slots, centers, colors, leaves, first));
                 return;
             }
             if (!building.IsCompleted) return;
             if (building.IsFaulted || building.Result == null)
             {
-                GameStatus.Lines["~far trees"] = "far trees: no forest data";
+                GameStatus.Lines["~far trees"] = "far trees: no tree species";
                 Enabled = false;
                 return;
             }
             plan = building.Result;
+            across = field.ChunksAcross;
+            chunkM = field.ChunkMeters;
+            inFlight = Math.Max(2, Environment.ProcessorCount / 4);
             Upload();
             live = this;
             RenderPipelineManager.beginCameraRendering += OnCamera;
             hooked = true;
-            GameStatus.Lines["~far trees"] = $"far trees: {plan.Count} species, {plan.SpacingM:F1} m grid, {plan.Res}^2 forest map";
         }
 
         void Upload()
         {
-            grid = new Texture2D(plan.Res, plan.Res, TextureFormat.R8, false, true) { name = "Far tree forest", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            grid.SetPixelData(plan.Grid, 0);
-            grid.Apply(false, true);
             defs = plan.Defs;
             defBuf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, plan.Count, 64) { name = "Far tree defs" };
             meshBuf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, plan.Meshes.Length / 3, 48) { name = "Far tree meshes" };
             meshBuf.SetData(plan.Meshes);
-            cumBuf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, plan.Cum.Length, 4) { name = "Far tree palette" };
-            cumBuf.SetData(plan.Cum);
+            refs = new ChunkRef[across * across];
+            chunkBuf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, refs.Length, 16) { name = "Far tree chunks" };
             trees = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Cap, 80) { name = "Far trees" };
             counts = new GraphicsBuffer(GraphicsBuffer.Target.Raw | GraphicsBuffer.Target.CopySource, 4, 4) { name = "Far tree counts" };
             args = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.CopyDestination, 4, 4) { name = "Far tree args" };
@@ -168,10 +209,158 @@ namespace Stabby.Game
             Graphics.CopyBuffer(counts, args);
             kernel = scatter.FindKernel("FarScatter");
             clampKernel = scatter.FindKernel("Clamp");
+            copier = Resources.Load<ComputeShader>("InstanceCopy");
             block = new MaterialPropertyBlock();
             block.SetBuffer(TreesId, trees);
             cmd = new CommandBuffer { name = "Far tree scatter" };
             pass = new FarPass();
+            Grow(StartWords);
+        }
+
+        void Stream()
+        {
+            if (!seen) return;
+            float move = chunkM * 0.125f;
+            if (wantReach < 0 || (lastEye - wantEye).sqrMagnitude > move * move || Mathf.Abs(lastReach - wantReach) > wantReach * 0.05f)
+            {
+                wantEye = lastEye;
+                wantReach = lastReach;
+                want.Clear();
+                ObjectRegions.Near(across, chunkM, wantEye.x, wantEye.z, wantReach, want);
+                var eye = wantEye;
+                want.Sort((a, b) => ObjectRegions.Distance(across, chunkM, a, eye.x, eye.z).CompareTo(ObjectRegions.Distance(across, chunkM, b, eye.x, eye.z)));
+                wanted.Clear();
+                foreach (int c in want) wanted.Add(c);
+                float keep = ObjectRegions.FreeReach(wantReach);
+                drop.Clear();
+                foreach (var kv in resident)
+                    if (ObjectRegions.Distance(across, chunkM, kv.Key, eye.x, eye.z) > keep) drop.Add(kv.Key);
+                foreach (int c in drop)
+                {
+                    var r = resident[c];
+                    Free(r.Base, r.Words);
+                    records5 -= r.Count;
+                    resident.Remove(c);
+                }
+            }
+            done.Clear();
+            foreach (var kv in pending)
+                if (kv.Value.IsCompleted) done.Add(kv.Key);
+            foreach (int c in done)
+            {
+                var t = pending[c];
+                if (!t.IsCompleted) continue;
+                pending.Remove(c);
+                if (t.IsFaulted || t.Result == null) { failed.Add(c); GameStatus.Lines["~far trees"] = $"far trees: chunk {c} failed"; continue; }
+                if (wanted.Contains(c)) ready.Enqueue(t.Result);
+            }
+            for (int i = 0; i < want.Count && pending.Count < inFlight; i++)
+            {
+                int c = want[i];
+                if (resident.ContainsKey(c) || pending.ContainsKey(c) || failed.Contains(c) || Queued(c)) continue;
+                var f = field;
+                var p = plan;
+                int n = across;
+                float m = chunkM;
+                pending[c] = Task.Run(() => Build(f, p, c, n, m));
+            }
+            if (ready.Count > 0)
+            {
+                long t0 = clock.ElapsedTicks;
+                int words = 0;
+                while (ready.Count > 0 && (words == 0 || words + ready.Peek().Words.Length <= UploadWords))
+                {
+                    var r = ready.Dequeue();
+                    if (!wanted.Contains(r.Chunk) || resident.ContainsKey(r.Chunk)) continue;
+                    words += r.Words.Length;
+                    Place(r);
+                }
+                float ms = (float)((clock.ElapsedTicks - t0) * 1000.0 / Stopwatch.Frequency);
+                uploadMs += ms;
+                uploadFrames++;
+                uploadMaxMs = Mathf.Max(uploadMaxMs, ms);
+            }
+            if (firstReadyS < 0 && Settled) firstReadyS = (float)clock.Elapsed.TotalSeconds;
+        }
+
+        bool Queued(int c)
+        {
+            foreach (var r in ready) if (r.Chunk == c) return true;
+            return false;
+        }
+
+        void Place(Records r)
+        {
+            int at = Alloc(r.Words.Length);
+            if (at < 0)
+            {
+                Grow(r.Words.Length);
+                at = Alloc(r.Words.Length);
+            }
+            if (r.Words.Length > 0) records.SetData(r.Words, 0, at, r.Words.Length);
+            resident[r.Chunk] = new Resident { Base = at, Words = r.Words.Length, Count = r.Count, YMin = r.YMin, YMax = r.YMax };
+            records5 += r.Count;
+            clamped += r.Clamped;
+            if (r.Count > 0)
+            {
+                ratioMin = Mathf.Min(ratioMin, r.RatioMin);
+                ratioMax = Mathf.Max(ratioMax, r.RatioMax);
+            }
+        }
+
+        int Alloc(int words)
+        {
+            if (words == 0) return 0;
+            for (int i = 0; i < free.Count; i++)
+            {
+                var f = free[i];
+                if (f.y < words) continue;
+                if (f.y == words) free.RemoveAt(i);
+                else free[i] = new int2(f.x + words, f.y - words);
+                return f.x;
+            }
+            return -1;
+        }
+
+        void Free(int at, int words)
+        {
+            if (words == 0) return;
+            int i = 0;
+            while (i < free.Count && free[i].x < at) i++;
+            free.Insert(i, new int2(at, words));
+            if (i + 1 < free.Count && free[i].x + free[i].y == free[i + 1].x)
+            {
+                free[i] = new int2(free[i].x, free[i].y + free[i + 1].y);
+                free.RemoveAt(i + 1);
+            }
+            if (i > 0 && free[i - 1].x + free[i - 1].y == free[i].x)
+            {
+                free[i - 1] = new int2(free[i - 1].x, free[i - 1].y + free[i].y);
+                free.RemoveAt(i);
+            }
+        }
+
+        void Grow(int need)
+        {
+            int size = (Math.Max(capacity * 2, capacity + need) + 3) & ~3;
+            var next = new GraphicsBuffer(GraphicsBuffer.Target.Raw, size, 4) { name = "Far tree records" };
+            if (records != null)
+            {
+                int n = capacity / 4, groups = Math.Min(Math.Max((n + 255) / 256, 1), 4096);
+                cmd.SetComputeBufferParam(copier, 0, SrcId, records);
+                cmd.SetComputeBufferParam(copier, 0, DstId, next);
+                cmd.SetComputeIntParam(copier, SrcAtId, 0);
+                cmd.SetComputeIntParam(copier, DstAtId, 0);
+                cmd.SetComputeIntParam(copier, CountId, n);
+                cmd.SetComputeIntParam(copier, StrideId, groups * 256);
+                cmd.DispatchCompute(copier, 0, groups, 1, 1);
+                Graphics.ExecuteCommandBuffer(cmd);
+                cmd.Clear();
+                records.Dispose();
+            }
+            Free(capacity, size - capacity);
+            capacity = size;
+            records = next;
         }
 
         void OnCamera(ScriptableRenderContext ctx, Camera cam)
@@ -185,46 +374,47 @@ namespace Stabby.Game
             float pixels = plan.Pixels;
             float reach = Mathf.Min(Detail.Reach(plan.MaxSizeM, pixels / q, ppm), cam.farClipPlane);
             Vector3 eye = cam.transform.position;
-            float minX = eye.x, maxX = eye.x, minZ = eye.z, maxZ = eye.z;
-            cam.CalculateFrustumCorners(new Rect(0, 0, 1, 1), reach, Camera.MonoOrStereoscopicEye.Mono, corners);
-            for (int i = 0; i < 4; i++)
+            lastEye = eye;
+            lastReach = reach;
+            seen = true;
+            GeometryUtility.CalculateFrustumPlanes(cam, planes);
+            int n = 0;
+            uint most = 0;
+            foreach (var kv in resident)
             {
-                var c = eye + cam.transform.TransformVector(corners[i]);
-                minX = Mathf.Min(minX, c.x); maxX = Mathf.Max(maxX, c.x);
-                minZ = Mathf.Min(minZ, c.z); maxZ = Mathf.Max(maxZ, c.z);
+                var r = kv.Value;
+                if (r.Count == 0 || ObjectRegions.Distance(across, chunkM, kv.Key, eye.x, eye.z) > reach) continue;
+                float x0 = kv.Key % across * chunkM, z0 = kv.Key / across * chunkM;
+                var box = new Bounds();
+                box.SetMinMax(new Vector3(x0 - plan.MaxSizeM, r.YMin - plan.MaxSizeM, z0 - plan.MaxSizeM), new Vector3(x0 + chunkM + plan.MaxSizeM, r.YMax + 2 * plan.MaxSizeM, z0 + chunkM + plan.MaxSizeM));
+                if (!GeometryUtility.TestPlanesAABB(planes, box)) continue;
+                refs[n++] = new ChunkRef { Base = (uint)r.Base, Count = (uint)r.Count, X = x0, Z = z0 };
+                most = Math.Max(most, (uint)r.Count);
             }
-            float s = plan.SpacingM;
-            cells[0] = Mathf.Max(0, Mathf.FloorToInt(Mathf.Max(minX, eye.x - reach) / s));
-            cells[1] = Mathf.Max(0, Mathf.FloorToInt(Mathf.Max(minZ, eye.z - reach) / s));
-            int x1 = Mathf.Min(Mathf.CeilToInt(plan.WorldM / s), Mathf.CeilToInt(Mathf.Min(maxX, eye.x + reach) / s));
-            int z1 = Mathf.Min(Mathf.CeilToInt(plan.WorldM / s), Mathf.CeilToInt(Mathf.Min(maxZ, eye.z + reach) / s));
-            cells[2] = x1 - cells[0];
-            cells[3] = z1 - cells[1];
-            if (cells[2] <= 0 || cells[3] <= 0) return;
+            if (n == 0) return;
             for (int k = 0; k < plan.Count; k++)
             {
-                float r = nearReach[plan.DefIndex[k]];
-                if (defs[k * 4 + 3].w != r) { defs[k * 4 + 3].w = r; dirty = true; }
+                float rr = nearReach[plan.DefIndex[k]];
+                if (defs[k * 4 + 2].w != rr) { defs[k * 4 + 2].w = rr; dirty = true; }
             }
             if (dirty) { cmd.SetBufferData(defBuf, defs); dirty = false; }
+            cmd.SetBufferData(chunkBuf, refs, 0, 0, n);
             cmd.SetBufferData(counts, Reset);
             for (int i = 0; i < TextureIds.Length; i++) cmd.SetComputeTextureParam(scatter, kernel, TextureIds[i], Shader.GetGlobalTexture(TextureIds[i]));
-            for (int i = 0; i < VectorIds.Length; i++) cmd.SetComputeVectorParam(scatter, VectorIds[i], Shader.GetGlobalVector(VectorIds[i]));
-            GeometryUtility.CalculateFrustumPlanes(cam, planes);
+            cmd.SetComputeVectorParam(scatter, FieldUVId, Shader.GetGlobalVector(FieldUVId));
             for (int i = 0; i < 6; i++) planeVecs[i] = new Vector4(planes[i].normal.x, planes[i].normal.y, planes[i].normal.z, planes[i].distance);
             cmd.SetComputeVectorArrayParam(scatter, PlanesId, planeVecs);
-            cmd.SetComputeTextureParam(scatter, kernel, GridId, grid);
+            cmd.SetComputeBufferParam(scatter, kernel, RecordsId, records);
+            cmd.SetComputeBufferParam(scatter, kernel, ChunksId, chunkBuf);
             cmd.SetComputeBufferParam(scatter, kernel, DefsId, defBuf);
             cmd.SetComputeBufferParam(scatter, kernel, MeshesId, meshBuf);
-            cmd.SetComputeBufferParam(scatter, kernel, CumId, cumBuf);
             cmd.SetComputeBufferParam(scatter, kernel, OutId, trees);
             cmd.SetComputeBufferParam(scatter, kernel, ArgsId, counts);
             cmd.SetComputeBufferParam(scatter, clampKernel, ArgsId, counts);
             cmd.SetComputeVectorParam(scatter, EyeId, new Vector4(eye.x, eye.y, eye.z, ppm));
-            cmd.SetComputeVectorParam(scatter, AId, new Vector4(s, plan.WorldM, reach, q));
-            cmd.SetComputeVectorParam(scatter, BId, new Vector4(plan.WorldM / plan.Res, plan.Count, pixels, Cap));
-            cmd.SetComputeIntParams(scatter, CellsId, cells);
-            cmd.DispatchCompute(scatter, kernel, (cells[2] + 7) / 8, (cells[3] + 7) / 8, 1);
+            cmd.SetComputeVectorParam(scatter, AId, new Vector4(chunkM / Steps, 0, reach, q));
+            cmd.SetComputeVectorParam(scatter, BId, new Vector4(SizeLo, (SizeHi - SizeLo) / 255f, pixels, Cap));
+            cmd.DispatchCompute(scatter, kernel, (int)((most + 63) / 64), n, 1);
             cmd.DispatchCompute(scatter, clampKernel, 1, 1, 1);
             cmd.CopyBuffer(counts, args);
             ctx.ExecuteCommandBuffer(cmd);
@@ -235,12 +425,27 @@ namespace Stabby.Game
 
         public static bool Ready => live != null;
 
-        public static bool Forest(float x, float z)
+        public static ObjectField Field => live?.field;
+
+        public static bool IsTree(int def) => live != null && def >= 0 && def < live.plan.Species.Length && live.plan.Species[def] >= 0;
+
+        public static float SizeOf(int def, float size)
         {
-            var p = live?.plan;
-            if (p == null) return false;
-            int tx = (int)(x / p.WorldM * p.Res), tz = (int)(z / p.WorldM * p.Res);
-            return tx >= 0 && tz >= 0 && tx < p.Res && tz < p.Res && p.Grid[tz * p.Res + tx] != 0;
+            var p = live.plan;
+            float b = p.Base[p.Species[def]];
+            int q = Math.Min(255, Math.Max(0, (int)Math.Round((size / b - SizeLo) / (SizeHi - SizeLo) * 255)));
+            return b * (SizeLo + (SizeHi - SizeLo) / 255f * q);
+        }
+
+        public static bool Settled
+        {
+            get
+            {
+                var s = live;
+                if (s == null || !s.seen || s.wantReach < 0 || s.pending.Count > 0 || s.ready.Count > 0) return false;
+                foreach (int c in s.want) if (!s.resident.ContainsKey(c) && !s.failed.Contains(c)) return false;
+                return true;
+            }
         }
 
         public static string Counts()
@@ -250,72 +455,72 @@ namespace Stabby.Game
             return $"far trees {live.readback[1]} of {Cap}";
         }
 
-        static Plan Build(ObjectLibrary lib, ObjectField field, GeneratedWorld w, int[] slots, Vector4[] centers, float4[] colors, float4[] leaves, int[][] first)
+        public static string Stats()
+        {
+            var s = live;
+            if (s == null) return "far trees: none";
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{0} chunks, {1} records, {2:F2} MB records, {3:F2} MB buffer, size ratio {4:F3}..{5:F3} ({6} clamped to {7}..{8}), upload {9:F3} ms mean {10:F3} ms max over {11} frames, first ready {12:F1} s",
+                s.resident.Count, s.records5, s.records5 * 5 / 1048576.0, s.capacity * 4 / 1048576.0, s.ratioMin, s.ratioMax, s.clamped, SizeLo, SizeHi,
+                s.uploadFrames > 0 ? s.uploadMs / s.uploadFrames : 0, s.uploadMaxMs, s.uploadFrames, s.firstReadyS);
+        }
+
+        static Records Build(ObjectField field, Plan plan, int c, int across, float chunkM)
+        {
+            int cx = c % across, cz = c / across;
+            var objs = field.Stored(cx, cz);
+            float x0 = cx * chunkM, z0 = cz * chunkM, step = chunkM / Steps;
+            var r = new Records { Chunk = c, YMin = float.MaxValue, YMax = float.MinValue, RatioMin = float.MaxValue };
+            var xz = new List<uint>();
+            var sizes = new List<byte>();
+            foreach (var o in objs)
+            {
+                if (o.Def < 0 || o.Def >= plan.Species.Length) continue;
+                int k = plan.Species[o.Def];
+                if (k < 0) continue;
+                uint qx = (uint)Math.Min(Steps - 1, Math.Max(0, (int)Math.Round((o.X - x0) / step)));
+                uint qz = (uint)Math.Min(Steps - 1, Math.Max(0, (int)Math.Round((o.Z - z0) / step)));
+                xz.Add(qx | qz << 12 | (uint)k << 24);
+                float ratio = o.Size / plan.Base[k];
+                r.RatioMin = Math.Min(r.RatioMin, ratio);
+                r.RatioMax = Math.Max(r.RatioMax, ratio);
+                if (ratio < SizeLo || ratio > SizeHi) r.Clamped++;
+                sizes.Add((byte)Math.Min(255, Math.Max(0, (int)Math.Round((ratio - SizeLo) / (SizeHi - SizeLo) * 255))));
+                r.YMin = Math.Min(r.YMin, o.Y);
+                r.YMax = Math.Max(r.YMax, o.Y);
+            }
+            int n = xz.Count;
+            r.Count = n;
+            r.Words = new uint[n + (n + 3) / 4];
+            for (int i = 0; i < n; i++)
+            {
+                r.Words[i] = xz[i];
+                r.Words[n + (i >> 2)] |= (uint)sizes[i] << ((i & 3) * 8);
+            }
+            return r;
+        }
+
+        static Plan Species(ObjectLibrary lib, int[] slots, Vector4[] centers, float4[] colors, float4[] leaves, int[][] first)
         {
             var chosen = new List<int>();
+            var species = new int[lib.Objects.Count];
             for (int d = 0; d < lib.Objects.Count; d++)
             {
+                species[d] = -1;
                 var def = lib.Objects[d];
-                var pl = def.Placement;
-                if (pl.PerHectare <= 0 || def.Parts.Count != 1 || pl.PatchM > 0 || pl.RainMinMm > 0 || !string.IsNullOrEmpty(pl.Oasis) || !string.IsNullOrEmpty(pl.Bank) || pl.Cave != 0 || !string.IsNullOrEmpty(pl.Liquid)) continue;
+                if (def.Placement.PerHectare <= 0 || def.Placement.Cave != 0 || def.Parts.Count != 1) continue;
                 int shape = def.Parts[0].Shape;
                 if (shape != ObjectPart.Broadleaf && shape != ObjectPart.Conifer && shape != ObjectPart.DatePalm) continue;
                 bool baked = false;
                 for (int v = 0; v < def.Variants; v++) baked |= slots[first[d][0] + v] >= 0;
-                if (baked) chosen.Add(d);
+                if (!baked || chosen.Count >= 256) continue;
+                species[d] = chosen.Count;
+                chosen.Add(d);
             }
-            var zones = w.Zones;
             int count = chosen.Count;
-            if (count == 0 || zones == null) return null;
-            var perM2 = new float[zones.Length * count];
-            float maxSum = 0;
-            for (int z = 0; z < zones.Length; z++)
-            {
-                float sum = 0;
-                for (int k = 0; k < count; k++)
-                {
-                    var pl = lib.Objects[chosen[k]].Placement;
-                    sum += perM2[z * count + k] = pl.PerHectare * pl.ScaleIn(zones[z]) / 10000f;
-                }
-                maxSum = Math.Max(maxSum, sum);
-            }
-            if (maxSum <= 0) return null;
-            float s = Math.Min(12f, Math.Max(2f, (float)Math.Sqrt(0.9f / maxSum))), area = s * s;
-            var palette = new List<float>();
-            for (int k = 0; k < count; k++) palette.Add(0f);
-            var seen = new Dictionary<string, int>();
-            var zoneEntry = new byte[zones.Length];
-            for (int z = 0; z < zones.Length; z++)
-            {
-                var row = new float[count];
-                float c = 0;
-                for (int k = 0; k < count; k++) row[k] = c = Math.Min(1f, c + perM2[z * count + k] * area);
-                if (c <= 0) continue;
-                string key = string.Join(",", row);
-                if (!seen.TryGetValue(key, out int e))
-                {
-                    e = seen.Count + 1;
-                    if (e > 255) e = 255;
-                    else { seen[key] = e; palette.AddRange(row); }
-                }
-                zoneEntry[z] = (byte)e;
-            }
-            float worldM = w.Config.Size * w.Config.CellMeters;
-            int res = (int)Math.Ceiling(worldM / TexelM);
-            float texel = worldM / res;
-            var cells = new byte[res * res];
-            Parallel.For(0, res, y =>
-            {
-                for (int x = 0; x < res; x++)
-                {
-                    float wx = (x + 0.5f) * texel, wz = (y + 0.5f) * texel;
-                    int zone = BiomeBorder.Zone(w, wx, wz);
-                    byte e = zone >= 0 && zone < zones.Length ? zoneEntry[zone] : (byte)0;
-                    if (e != 0 && (field.InTownGround(wx, wz, 0.5f * texel, false, true) || field.OnRoad(wx, wz, 0.25f * texel))) e = 0;
-                    cells[y * res + x] = e;
-                }
-            });
+            if (count == 0) return null;
             var defs = new Vector4[count * 4];
+            var bases = new float[count];
             var meshes = new List<Vector4>();
             float maxSize = 0;
             for (int k = 0; k < count; k++)
@@ -323,21 +528,25 @@ namespace Stabby.Game
                 var def = lib.Objects[chosen[k]];
                 var pl = def.Placement;
                 var part = def.Parts[0];
-                defs[k * 4] = new Vector4(pl.SlopeMin, pl.SlopeMax, pl.SizeMinM, pl.SizeMaxM);
-                defs[k * 4 + 1] = new Vector4(pl.Sink, def.FootprintRadius(), lib.KindOf(def).Rule().Geometry.Far, def.Variants);
-                defs[k * 4 + 2] = new Vector4(part.ScaleX, part.ScaleY, part.ScaleZ, meshes.Count / 3);
-                defs[k * 4 + 3] = new Vector4(part.OffsetX, part.OffsetY, part.OffsetZ, 0);
-                maxSize = Math.Max(maxSize, pl.SizeMaxM * Math.Max(part.ScaleX, Math.Max(part.ScaleY, part.ScaleZ)));
+                bases[k] = pl.SizeMaxM;
+                defs[k * 4] = new Vector4(pl.Sink, def.FootprintRadius(), lib.KindOf(def).Rule().Geometry.Far, def.Variants);
+                defs[k * 4 + 1] = new Vector4(part.ScaleX, part.ScaleY, part.ScaleZ, meshes.Count / 3);
+                defs[k * 4 + 2] = new Vector4(part.OffsetX, part.OffsetY, part.OffsetZ, 0);
+                defs[k * 4 + 3] = new Vector4(pl.SizeMaxM, 1 - pl.AlignToSlope, 0, 0);
+                maxSize = Math.Max(maxSize, pl.SizeMaxM * SizeHi * Math.Max(part.ScaleX, Math.Max(part.ScaleY, part.ScaleZ)));
+                int fallback = first[chosen[k]][0];
+                for (int v = 0; v < def.Variants; v++) if (slots[first[chosen[k]][0] + v] >= 0) { fallback = first[chosen[k]][0] + v; break; }
                 for (int v = 0; v < def.Variants; v++)
                 {
                     int mesh = first[chosen[k]][0] + v;
+                    if (slots[mesh] < 0) mesh = fallback;
                     var l = leaves[mesh];
                     meshes.Add(centers[mesh]);
                     meshes.Add(colors[mesh]);
                     meshes.Add(new Vector4(l.x, l.y, l.z, slots[mesh]));
                 }
             }
-            return new Plan { Res = res, Count = count, SpacingM = s, WorldM = worldM, MaxSizeM = maxSize, Pixels = lib.Terrain.FarTreePixels, Grid = cells, Cum = palette.ToArray(), Defs = defs, Meshes = meshes.ToArray(), DefIndex = chosen.ToArray() };
+            return new Plan { Count = count, MaxSizeM = maxSize, Pixels = lib.Terrain.FarTreePixels, Defs = defs, Meshes = meshes.ToArray(), DefIndex = chosen.ToArray(), Species = species, Base = bases };
         }
 
         protected override void OnDestroy()
@@ -345,14 +554,15 @@ namespace Stabby.Game
             if (hooked) RenderPipelineManager.beginCameraRendering -= OnCamera;
             if (live == this) live = null;
             if (building != null) Owned.Release(building, _ => { });
+            foreach (var t in pending.Values) Owned.Release(t, _ => { });
             defBuf?.Dispose();
             meshBuf?.Dispose();
-            cumBuf?.Dispose();
+            chunkBuf?.Dispose();
+            records?.Dispose();
             trees?.Dispose();
             counts?.Dispose();
             args?.Dispose();
             cmd?.Release();
-            if (grid != null) UnityEngine.Object.Destroy(grid);
         }
     }
 }
