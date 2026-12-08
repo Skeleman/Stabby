@@ -5,9 +5,9 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin;
+        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f;
         const int StepRunMin = 2;
-        const int StepRowMax = 16;
+        const int StepRowMax = 16, StepStairDeep = 1;
 
         public struct GradeStep
         {
@@ -54,7 +54,7 @@ namespace Stabby.World
                 if (d >= 0)
                     for (int k = 0; k < segs.Length; k++)
                         if (Steppable(segs[k]))
-                            GradeSteps(segs, k, null, (o, foot) =>
+                            GradeSteps(segs, k, null, null, (o, foot) =>
                             {
                                 o.Def = d;
                                 if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) return;
@@ -85,8 +85,26 @@ namespace Stabby.World
         {
             var segs = Roads();
             var rows = new List<GradeStep>();
-            if (Steppable(segs[k])) GradeSteps(segs, k, rows, null);
+            if (Steppable(segs[k])) GradeSteps(segs, k, rows, null, null);
             return rows;
+        }
+
+        public FeatureEdit[] TreadEdits()
+        {
+            var segs = Roads();
+            var list = new List<FeatureEdit>();
+            if (GradeStepDef() >= 0)
+                for (int k = 0; k < segs.Length; k++)
+                    if (Steppable(segs[k])) GradeSteps(segs, k, null, list, null);
+            return list.ToArray();
+        }
+
+        static float SegDist(in RoadSegment u, float x, float z)
+        {
+            float ex = u.X1 - u.X0, ez = u.Z1 - u.Z0, l2 = ex * ex + ez * ez;
+            float f = l2 > 0 ? Math.Max(0f, Math.Min(1f, ((x - u.X0) * ex + (z - u.Z0) * ez) / l2)) : 0f;
+            float qx = u.X0 + ex * f - x, qz = u.Z0 + ez * f - z;
+            return (float)Math.Sqrt(qx * qx + qz * qz);
         }
 
         float PathGround(FeatureEdit[] pieces, float x, float z)
@@ -98,7 +116,7 @@ namespace Stabby.World
             return h - sink;
         }
 
-        void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, Action<ObjectInstance, float> put)
+        void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance, float> put)
         {
             var s = segs[k];
             float ax = s.X0, az = s.Z0, bx = s.X1, bz = s.Z1;
@@ -131,48 +149,92 @@ namespace Stabby.World
                 return a[i] + (a[i + 1] - a[i]) * (f - i);
             }
             var rng = new Rng(Rng.Mix(stepStream ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL)));
-            float ts = StepEndM, hs = At(g, ts), last = float.NaN;
+            float ts = StepEndM, level = At(g, ts), last = float.NaN;
             float rise = rng.Range(StepRiseMin, StepRiseMax);
             int deep = rng.Range(0, Structures.StepDepths);
             var run = new List<(GradeStep step, float t, int deep, Rng at)>();
+            void Tread(float a, float b, float y)
+            {
+                a = Math.Max(0f, a);
+                b = Math.Min(len, b);
+                if (b - a < 0.02f) return;
+                var e = new FeatureEdit
+                {
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = y, By = y, T = StepBatterM, W = half + StepStoneM, F = FeatureEdit.PadTread << 8,
+                    Ax = ax + ux * a, Az = az + uz * a, Bx = ax + ux * b, Bz = az + uz * b,
+                };
+                if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
+                float clear = TunnelStubM + TunnelCoverM + e.W + e.T;
+                foreach (var u in segs)
+                    if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return;
+                float most = 0f;
+                for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
+                    for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
+                        if (e.PadGap(x, z, out _) <= e.T) most = Math.Max(most, Math.Abs(GroundAt(detail, cm, x, z) - y));
+                e.H = most + FeatureEdit.PadSlackM;
+                treads.Add(e);
+                e.Kind = FeatureEdit.Add;
+                treads.Add(e);
+            }
             void Flush()
             {
                 if (run.Count >= StepRunMin)
+                {
                     foreach (var (step, t, d, at) in run)
                     {
                         var r = step;
                         r.Spacing = float.IsNaN(last) ? 0 : t - last;
                         rows?.Add(r);
                         var draw = at;
-                        Row(pieces, r.X, r.Z, ux, uz, px, pz, half, r.Depth, d, r.Top, ref draw, put);
+                        Row(pieces, r.X, r.Z, ux, uz, px, pz, half, r.Depth, d, r.Top, r.Top - r.Rise, ref draw, put);
                         last = t;
                     }
+                    if (treads != null)
+                    {
+                        int c = run.Count;
+                        Tread(run[0].t - (run[1].t - run[0].t) + StepPadInM, run[0].t, run[0].step.Top - run[0].step.Rise);
+                        for (int i = 0; i < c; i++)
+                            Tread(run[i].t + StepPadInM, i + 1 < c ? run[i + 1].t : 2 * run[i].t - run[i - 1].t, run[i].step.Top);
+                    }
+                }
                 run.Clear();
             }
             for (float t = ts + StepWalkM; t < len - StepEndM; t += StepWalkM)
             {
-                float ground = At(g, t), allow = hs + StepGrade * (t - ts);
-                if (ground < allow) { hs = ground; ts = t; continue; }
-                if (ground - allow < rise || t - ts < StepGapM) continue;
-                float depth = Structures.StepDepth[deep];
-                float back = At(g, t + depth), top = Math.Max(ground + StepRiseMin, Math.Min(ground + rise, back + StepLiftMax));
-                if (top - Math.Min(At(low, t), At(low, t + depth)) > StepHangM) { Flush(); hs = ground; ts = t; continue; }
-                float t0 = Math.Max(0f, t - StepTreadMax), t1 = Math.Min(len, t + StepTreadMax);
-                if (At(g, t1) - At(g, t0) < StepGradeMin * (t1 - t0)) { Flush(); hs = ground; ts = t; continue; }
+                float ground = At(g, t);
+                if (ground < level)
+                {
+                    if (run.Count == 0) { level = ground; ts = t; continue; }
+                    if (ground < level - StepRiseMin) { Flush(); level = ground; ts = t; continue; }
+                }
+                if (t - ts < StepGapM - 1e-4f) continue;
+                float t0 = Math.Max(0f, t - StepTreadMax), t1 = Math.Min(len, t + StepTreadMax), grade = (At(g, t1) - At(g, t0)) / Math.Max(StepWalkM, t1 - t0);
+                bool stair = grade >= StepStairGrade;
+                if (!stair && ground - level < 0.5f * rise && !(t - ts >= StepTreadMax && ground - level >= 0.5f * StepRiseMin)) continue;
+                if (ground - level > StepRiseMax + 0.5f * rise) { Flush(); level = ground; ts = t; continue; }
+                if (grade < StepGradeMin) { Flush(); level = ground; ts = t; continue; }
+                if (stair)
+                {
+                    deep = StepStairDeep;
+                    rise = Math.Max(StepRiseMin, Math.Min(StepRiseMax, grade * (Structures.StepDepth[deep] + StepGapM)));
+                }
+                else rise = Math.Max(StepRiseMin, Math.Min(rise, 2f * (ground - level)));
+                float depth = Structures.StepDepth[deep], top = level + rise;
+                if (top - Math.Min(At(low, t), At(low, t + depth)) > StepHangM) { Flush(); level = ground; ts = t; continue; }
                 if (run.Count > 0 && t - run[run.Count - 1].t > StepRunGapM) Flush();
                 float sx = ax + ux * t, sz = az + uz * t;
-                run.Add((new GradeStep { X = sx, Z = sz, Top = top, Rise = top - ground, Depth = depth }, t, deep, rng));
-                Row(pieces, sx, sz, ux, uz, px, pz, half, depth, deep, top, ref rng, null);
+                run.Add((new GradeStep { X = sx, Z = sz, Top = top, Rise = rise, Depth = depth }, t, deep, rng));
+                Row(pieces, sx, sz, ux, uz, px, pz, half, depth, deep, top, level, ref rng, null);
                 ts = t + depth;
-                hs = top;
-                t = ts;
+                level = top;
+                t = ts + StepGapM - StepWalkM;
                 rise = rng.Range(StepRiseMin, StepRiseMax);
                 deep = rng.Range(0, Structures.StepDepths);
             }
             Flush();
         }
 
-        void Row(FeatureEdit[] pieces, float sx, float sz, float ux, float uz, float px, float pz, float half, float depth, int deep, float level, ref Rng rng, Action<ObjectInstance, float> put)
+        void Row(FeatureEdit[] pieces, float sx, float sz, float ux, float uz, float px, float pz, float half, float depth, int deep, float level, float floor, ref Rng rng, Action<ObjectInstance, float> put)
         {
             Span<int> picks = stackalloc int[StepRowMax];
             float span = 2 * half, sum = 0;
@@ -192,7 +254,7 @@ namespace Stabby.World
                 x += w + gap;
                 if (put == null) continue;
                 float cx = sx + px * mid + ux * shift, cz = sz + pz * mid + uz * shift;
-                put(Placed(cx, level - sink, cz, ux, uz, turn, size, deep * Structures.StepWidths + wide), PathGround(pieces, cx, cz));
+                put(Placed(cx, level - sink, cz, ux, uz, turn, size, deep * Structures.StepWidths + wide), floor);
             }
             for (int side = -1; side <= 1; side += 2)
             {
@@ -200,7 +262,7 @@ namespace Stabby.World
                 float off = side * (half + rng.Range(0.04f, 0.12f)), along = rng.Range(0.25f, 0.75f) * depth, size = rng.Range(0.8f, 1f), turn = rng.Range(-0.5f, 0.5f), drop = rng.Range(0.08f, 0.16f);
                 if (put == null) continue;
                 float cx = sx + px * off + ux * along, cz = sz + pz * off + uz * along;
-                put(Placed(cx, level - drop, cz, ux, uz, turn, size, v), PathGround(pieces, cx, cz));
+                put(Placed(cx, level - drop, cz, ux, uz, turn, size, v), level);
             }
         }
 

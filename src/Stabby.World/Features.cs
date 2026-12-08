@@ -668,6 +668,10 @@ namespace Stabby.World
 
         public bool PadRoad => Shape == Pad && P > 0f;
 
+        public const int PadTread = 255;
+
+        public bool Tread => Shape == Pad && PadStyle == PadTread;
+
         public float PadScar(float x, float z, float cover)
         {
             if (Kind != Carve || PadCuts == 0 || cover <= PadScarFromM || PadGap(x, z, out _, out int sides) <= 0.02f || (sides & PadCuts) == 0) return 0f;
@@ -993,12 +997,14 @@ namespace Stabby.World
                 var pads = field.PadEdits(edits);
                 var benches = field.BenchEdits(edits, pads);
                 var trails = field.TrailEdits();
-                if (pads.Length + benches.Length + trails.Length == 0) return edits;
-                var all = new FeatureEdit[edits.Length + pads.Length + benches.Length + trails.Length];
+                var treads = field.TreadEdits();
+                if (pads.Length + benches.Length + trails.Length + treads.Length == 0) return edits;
+                var all = new FeatureEdit[edits.Length + pads.Length + benches.Length + trails.Length + treads.Length];
                 edits.CopyTo(all, 0);
                 pads.CopyTo(all, edits.Length);
                 benches.CopyTo(all, edits.Length + pads.Length);
                 trails.CopyTo(all, edits.Length + pads.Length + benches.Length);
+                treads.CopyTo(all, edits.Length + pads.Length + benches.Length + trails.Length);
                 return all;
             }
             finally

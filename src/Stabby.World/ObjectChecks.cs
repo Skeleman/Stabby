@@ -505,8 +505,10 @@ namespace Stabby.World
 
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {
-            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad && !f.PadRoad);
+            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad && !f.PadRoad && !f.Tread);
             var want = field.PadEdits(grid.Edits);
+            int treads = Array.FindAll(grid.Edits, f => f.Tread).Length, steps = field.TreadEdits().Length;
+            if (treads != steps) return $"grade steps want {steps} tread pad edits, the world holds {treads}";
             if (want.Length != pads.Length) return $"town house plots want {want.Length} ground pad edits, the world holds {pads.Length}";
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
