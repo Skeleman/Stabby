@@ -107,7 +107,7 @@ public class RoadTests
     }
 
     [Fact]
-    public void SteepPathsGetLowGradeStepsThatNeverFormAFlight()
+    public void SteepPathsGetGradeStepsWithinRiseAndSpacingLimits()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var segs = field.Roads();
