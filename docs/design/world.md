@@ -48,7 +48,7 @@ sets, and sub-variants for variety inside one biome.
 | Tundra | -25 to 2 °C | |
 | Boreal | cold, wet | spruce taiga, fir stand, bog opening |
 | Steppe | 250-650 mm rain | |
-| Temperate forest | mild, wet | oak wood, beech stand, meadow glade |
+| Temperate forest | mild, wet | oak wood, beech stand, meadow glade, conifer stand |
 | Temperate rainforest | 2000-5000 mm rain | |
 | Shrubland | mild, dry | |
 | Desert | hot, very dry | dune sea, gravel plain, rocky plateau |
@@ -58,6 +58,12 @@ sets, and sub-variants for variety inside one biome.
 | Alpine | above 600 m | heath, scree field |
 | Wetland | below 250 m, water within 90 m | |
 | Mangrove | below 8 m, coast within 135 m | |
+
+Sub-variants also read the bake-time geology (`GeoFields`): fertility and
+soil depth against the biome's own mean, floodplain nearness, and rock kind.
+Oak and parkland take rich soil, beech and fir take limestone, conifers take
+granite and sandstone, meadows and bogs take floodplains, scree takes thin
+soil. Nothing extra is stored; only the zone byte changes.
 
 All are done. Biomes blend over a band rather than a hard line (now). More
 sub-variants per biome so a long walk keeps changing (next). Real plant

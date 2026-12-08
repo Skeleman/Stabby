@@ -172,7 +172,7 @@ namespace Stabby.World
             for (int b = 0; b < biomes.Count; b++) w.BiomeIds[b] = biomes[b].Id;
             Biomes.ApplyRegions(c, biomes, sketch, wet, w.Biome);
             WorldChunks.Quantise(w);
-            w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome);
+            w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome, GeoFields.Of(w));
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
             stage?.Invoke("biomes");
             return w;

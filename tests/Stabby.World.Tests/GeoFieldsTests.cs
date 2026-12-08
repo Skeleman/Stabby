@@ -56,3 +56,38 @@ public class CaveRockTests
         Assert.True(Dens(RockKind.Limestone) > 1.5 * Dens(RockKind.Shale), $"limestone {Dens(RockKind.Limestone):F1} vs shale {Dens(RockKind.Shale):F1}");
     }
 }
+
+public class PlantSoilTests
+{
+    [Fact]
+    public void ForestZonesFollowRockAndFloodplains()
+    {
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var geo = GeoFields.Of(w);
+        int b = Biomes.IndexOf(w.Biomes, "temperate-forest");
+        var zones = w.Zones;
+        int M = Biomes.MaxVariants, conifer = Array.IndexOf(zones, "temperate-forest/conifer") - b * M, meadow = Array.IndexOf(zones, "temperate-forest/meadow") - b * M;
+        var hard = new double[4];
+        for (int i = 0; i < w.Biome.Length; i++)
+        {
+            if (w.Biome[i] != b) continue;
+            bool acid = geo.Rock[i] == (byte)RockKind.Granite || geo.Rock[i] == (byte)RockKind.Sandstone;
+            bool flood = geo.Flood(i) > 0.5f;
+            hard[acid ? 0 : 1] += 1; if (w.Variant[i] == conifer) hard[acid ? 2 : 3] += 1;
+        }
+        double onAcid = hard[2] / Math.Max(1, hard[0]), offAcid = hard[3] / Math.Max(1, hard[1]);
+        Console.WriteLine($"conifer on granite/sandstone {onAcid:P1} of {hard[0]}, elsewhere {offAcid:P1} of {hard[1]}");
+        var fl = new double[4];
+        for (int i = 0; i < w.Biome.Length; i++)
+        {
+            if (w.Biome[i] != b) continue;
+            int k = geo.Flood(i) > 0.5f ? 0 : 1;
+            fl[k] += 1; if (w.Variant[i] == meadow) fl[k + 2] += 1;
+        }
+        double onFlood = fl[2] / Math.Max(1, fl[0]), offFlood = fl[3] / Math.Max(1, fl[1]);
+        Console.WriteLine($"meadow on floodplain {onFlood:P1} of {fl[0]}, elsewhere {offFlood:P1} of {fl[1]}");
+        Assert.True(hard[0] > 0 && fl[0] > 0, "no granite or floodplain forest");
+        Assert.True(onAcid > 1.5 * offAcid, $"conifer {onAcid:P1} vs {offAcid:P1}");
+        Assert.True(onFlood > 1.5 * offFlood, $"meadow {onFlood:P1} vs {offFlood:P1}");
+    }
+}
