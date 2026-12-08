@@ -29,12 +29,13 @@ namespace Stabby.Game.Editor
         {
             KeepRuntimeShaders();
             bool dev = System.Environment.GetEnvironmentVariable("STABBY_DEV") == "1";
+            bool autoConnect = System.Environment.GetEnvironmentVariable("STABBY_PROFILER_CONNECT") == "1";
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Scenes/Game.unity" },
                 locationPathName = "../play/game/Stabby.exe",
                 target = BuildTarget.StandaloneWindows64,
-                options = dev ? BuildOptions.Development | BuildOptions.ConnectWithProfiler : BuildOptions.None
+                options = (dev ? BuildOptions.Development : BuildOptions.None) | (dev && autoConnect ? BuildOptions.ConnectWithProfiler : BuildOptions.None)
             };
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"[BuildGame] {(dev ? "development " : "")}{report.summary.result} {report.summary.totalSize / (1024 * 1024)} MB in {report.summary.totalTime}");

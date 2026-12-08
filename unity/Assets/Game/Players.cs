@@ -187,7 +187,9 @@ namespace Stabby.Game
 
         public static float EaseBoom(float want, float dt)
         {
-            BoomNow = want < BoomNow ? want : BoomNow + (want - BoomNow) * (1f - math.exp(-BoomEaseOut * dt));
+            if (!math.isfinite(BoomNow)) BoomNow = Boom;
+            if (!math.isfinite(want)) want = BoomNow;
+            BoomNow = want < BoomNow ? want :BoomNow + (want - BoomNow) * (1f - math.exp(-BoomEaseOut * dt));
             return BoomNow;
         }
 
@@ -235,6 +237,7 @@ namespace Stabby.Game
                     if (pad.rightStickButton.wasPressedThisFrame) FirstPerson = !FirstPerson;
                 }
             }
+            if (!math.all(math.isfinite(look))) look = float2.zero;
             Yaw = (Yaw + look.x) % 360f;
             Pitch = math.clamp(Pitch - look.y, MinPitch, MaxPitch);
             if (math.lengthsq(move) > 1) move = math.normalize(move);

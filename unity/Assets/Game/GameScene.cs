@@ -7,7 +7,7 @@ namespace Stabby.Game
         const float ReadyWithin = 2f, ReadyTimeoutSeconds = 20f;
         public Material TerrainMaterial, WaterMaterial, MistMaterial;
         GUIStyle style;
-        float builtAt = -1f;
+        float builtAt = -1f, lastLog = -10f;
 
         void Update()
         {
@@ -19,6 +19,12 @@ namespace Stabby.Game
             foreach (var w in Unity.Entities.World.All)
                 if (w.Name == GameSettings.ViewClient) columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
             bool ready = cam != null && GameStatus.TerrainBehind == 0 && columns && ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+            if (now - lastLog >= 1f)
+            {
+                lastLog = now;
+                var p = cam != null ? cam.transform.position : default;
+                Debug.Log($"ready-terms t={now - builtAt:F1} cam={cam != null} behind={GameStatus.TerrainBehind} columns={columns} objPending={ObjectViewSystem.Pending} why={ObjectViewSystem.PendingWhy} near={ObjectViewSystem.ReadyAround(p, ReadyWithin)}");
+            }
             bool timedOut = now - builtAt > ReadyTimeoutSeconds;
             if (ready || timedOut) GameStatus.WorldReady = true;
         }
