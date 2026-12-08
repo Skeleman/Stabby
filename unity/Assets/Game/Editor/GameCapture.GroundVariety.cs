@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float GroundVarietyHour = 15.5f, GroundVarietyEyeUp = 3f, GroundVarietyLookM = 40f;
+        const float GroundVarietyHour = 15.5f, GroundVarietyEyeUp = 3f, GroundVarietyLookM = 40f, GroundVarietyShoreM = 4f;
 
         static System.Collections.IEnumerator GroundVarietyTour(Camera cam, string dir)
         {
@@ -31,6 +31,8 @@ namespace Stabby.Game.Editor
                 if (map == null) { GameStatus.Lines["~groundvariety"] = GameStatus.Failure = "groundvariety: no map"; yield break; }
                 var at = new Vector3(11500, 140, 6800);
                 var lines = new System.Collections.Generic.List<string> { PoseLine("gv-overview", at, Quaternion.LookRotation(new Vector3(12100, 10, 6400) - at)) };
+                var far = new Vector3(11500, 700, 6800);
+                lines.Add(PoseLine("gv-far", far, Quaternion.LookRotation(new Vector3(8300, 60, 5450) - far)));
                 float cm = map.Config.CellMeters;
                 int n = map.Config.Size;
                 foreach (var kind in new[] { "meadow", "steppe" })
@@ -49,7 +51,7 @@ namespace Stabby.Game.Editor
                             float sx = x + (k % 3 - 1) * 30f + GroundVarietyLookM * 0.5f, sz = z + (k / 3 - 1) * 30f;
                             flat = TrailCoat(map, surface, sx, sz) == 0 && Mathf.Abs(ground.HeightAt(sx, sz) - h) < 3f;
                         }
-                        if (!flat) continue;
+                        if (!flat || h < GroundVarietyShoreM) continue;
                         float d = new Vector2(x - home.x, z - home.z).sqrMagnitude;
                         if (d >= best) continue;
                         best = d;

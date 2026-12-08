@@ -24,6 +24,10 @@ static float3 tmCoat;
 bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0; }
 static float tmRough;
 static float tmCurv;
+static float tmCurvL;
+static float tmLand;
+static float tmMid;
+static float4 tmGP;
 static float tmRoof;
 static float4 tmShore;
 static float tmSteep;
@@ -524,11 +528,16 @@ float4 TmGroundPatch(float2 pa, float fp)
 {
     float w = _StabbyStrataWobble.w;
     float2 q = mul(float2x2(0.8, -0.6, 0.6, 0.8), pa);
+    float land = 0.55 * OrgNoise2(q * w * 0.055 + 3.7).x + 0.45 * OrgNoise2(q * w * 0.16 + 21.3).x;
+    tmLand = land;
     float m = 0.6 * OrgNoise2(q * w * 0.31 + 12.9).x + 0.4 * OrgNoise2(q * w * 0.9 + 47.1).x;
-    float damp = m + clamp(14 * tmCurv, -0.45, 0.45) - 2.5 * max(tmSteep - 0.12, 0);
-    float wet = smoothstep(0.08, 0.45, damp), dry = smoothstep(-0.08, -0.45, damp);
+    tmMid = OrgNoise2(q * w * 0.11 + 71.9).x;
+    float sun = clamp(5 * tmShore.y * tmShore.z, -1, 1);
+    float damp = 0.8 * land + 0.45 * m + clamp(14 * tmCurv, -0.45, 0.45) + clamp(40 * tmCurvL, -0.5, 0.5) - 2.5 * max(tmSteep - 0.12, 0) - 0.35 * sun;
+    float wet = smoothstep(0.05, 0.4, damp), dry = smoothstep(-0.05, -0.4, damp);
     float fw = OrgFade(w * 2, fp);
     float worn = fw * smoothstep(0.3, 0.75, OrgNoise2(q * w * 2.1 + 31.3).x + 0.5 * OrgNoise2(q * w * 5.3 + 7.1).x - 0.6 * wet + 3 * max(-tmCurv, 0));
+    worn = max(worn, 0.75 * dry * smoothstep(0.05, 0.45, OrgNoise2(q * w * 0.6 + 5.5).x + 25 * max(-tmCurvL, 0)));
     float drift = smoothstep(0.15, 0.5, OrgNoise2(q * w * 1.2 + 63.7).x) * (1 - dry);
     return float4(wet, dry, worn, drift);
 }
@@ -571,9 +580,9 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     float bl = smoothstep(-0.45, 0.45, blade.x);
     c *= 1 + B.w * 1.8 * fb * (bl - 0.5);
     c = lerp(c, green * 1.2, fb * 0.35 * saturate(blade.x * 2 - 1.2) * saturate(B.w * 4));
-    float4 gp = TmGroundPatch(pa, fp);
-    c *= lerp(1, float3(0.74, 0.84, 0.76), gp.x);
-    c = lerp(c, dot(c, Luma) * float3(1.32, 1.14, 0.7), 0.5 * gp.y);
+    float4 gp = tmGP;
+    c *= lerp(1, float3(0.66, 0.76, 0.7), gp.x);
+    c = lerp(c, dot(c, Luma) * float3(1.45, 1.27, 0.8), 0.55 * gp.y);
     c = lerp(c, c * float3(0.92, 1.0, 1.06), 0.5 * gp.w);
     float4 fl = TmFleck(p, float2x2(1, 0.4, -0.4, 1), 3.3, fp, 131, 0.08, 0.2, 0.35 * gp.w);
     c = lerp(c, fl.x > 0.3 ? float3(0.62, 0.52, 0.66) : fl.x > -0.2 ? float3(0.78, 0.78, 0.7) : float3(0.75, 0.66, 0.24), saturate(fl.w) * 0.7);
@@ -673,9 +682,9 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
         c = lerp(c, TmSnowAlbedo(saturate(-clod.x * TmCoatF() * 4)), lie);
         g *= 1 - 0.8 * lie;
     }
-    float4 pt = TmGroundPatch(wp.xz + orgO.xz, fp);
-    c *= lerp(1, 0.8, pt.x);
-    c = lerp(c, dot(c, Luma) * float3(1.2, 1.1, 0.92), 0.4 * pt.y);
+    float4 pt = tmGP;
+    c *= lerp(1, 0.72, pt.x);
+    c = lerp(c, dot(c, Luma) * float3(1.3, 1.2, 1.0), 0.45 * pt.y);
     TmOut o;
     o.grad = float3(g.x, 0, g.y);
     o.albedo = c;
@@ -1073,6 +1082,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     [branch] if (!TmP(1024) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
     float3 bank = lerp(coatColor, e.albedo, ew);
     tmRough = m * tmRough + c * (dot(cw, _StabbyCoatRough) + 0.5 * _StabbyLook.w * br);
+    tmGP = TmGroundPatch(wp.xz + orgO.xz, fp);
     if (c > 0.01)
     {
         TmOut k;
@@ -1124,6 +1134,14 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         o.albedo = lerp(o.albedo, sc * (1 + 0.3 * mr.x * (1 - ew)), 0.55 * scr);
         o.grad += 0.55 * scr * ew * e.grad;
     }
+    float lum = dot(o.albedo, Luma);
+    float tv = 0.42 * clamp(3 * tmLand, -1, 1) - 0.22 * tmGP.x + 0.18 * tmGP.y + clamp(20 * tmCurvL, -0.15, 0.15);
+    float tf = 1 + clamp(tv, -0.32, 0.32);
+    o.albedo *= tf * tf;
+    o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * tmGP.x - 0.25 * tmGP.y)));
+    lum = dot(o.albedo, Luma);
+    o.albedo = lerp(o.albedo, lum * float3(1.22, 1.07, 0.84), 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y));
+    o.albedo = lerp(o.albedo, lum * float3(0.9, 1.0, 1.06), 0.45 * saturate(-3 * tmMid + 0.4 * tmGP.x));
     float wet = 0;
     [branch] if (hw < 4.8 && !TmP(2048))
     {
