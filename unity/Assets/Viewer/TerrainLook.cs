@@ -216,7 +216,7 @@ namespace Stabby.Viewer
             return table;
         }
 
-        static int PaletteSlot(GeneratedWorld w, int i) => w.Sea[i] ? 0 : w.Biome != null && w.Biome[i] >= 0 ? 2 + w.Biome[i] : 1;
+        public static int PaletteSlot(GeneratedWorld w, int i) => w.Sea[i] ? 0 : w.Biome != null && w.Biome[i] >= 0 ? 2 + w.Biome[i] : 1;
 
         static NativeArray<T> Native<T>(int length) where T : struct => new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
