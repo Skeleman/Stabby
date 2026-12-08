@@ -5,12 +5,13 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public static readonly string[] NeedNames = { "water", "coast", "summit", "ridge", "pass", "remote", "road", "woods", "fertile", "barren", "stone", "ore", "heat", "oldSite" };
-        public const int NeedWater = 0, NeedCoast = 1, NeedSummit = 2, NeedRidge = 3, NeedPass = 4, NeedRemote = 5, NeedRoad = 6, NeedWoods = 7, NeedFertile = 8, NeedBarren = 9, NeedStone = 10, NeedOre = 11, NeedHeat = 12, NeedOldSite = 13;
+        public static readonly string[] NeedNames = { "water", "coast", "summit", "ridge", "pass", "remote", "road", "woods", "fertile", "barren", "stone", "ore", "heat", "oldSite", "farShore", "highPoint" };
+        public const int NeedWater = 0, NeedCoast = 1, NeedSummit = 2, NeedRidge = 3, NeedPass = 4, NeedRemote = 5, NeedRoad = 6, NeedWoods = 7, NeedFertile = 8, NeedBarren = 9, NeedStone = 10, NeedOre = 11, NeedHeat = 12, NeedOldSite = 13, NeedFarShore = 14, NeedHighPoint = 15;
         public const float NeedFloor = 0.3f, PoiRegionM = 3000f, PoiRegionCap = 4f, PoiKinShare = 0.5f, PoiFitShare = 0.02f;
         public const float NeedShapeM = 160f, NeedFlatM = 60f, NeedWaterNearM = 60f, NeedWaterFarM = 800f, NeedCoastNearM = 50f, NeedCoastFarM = 300f, NeedRoadNearM = 30f, NeedRoadFarM = 300f;
         public const float NeedRemoteNearM = 800f, NeedRemoteFarM = 3000f, NeedOldTownM = 800f, NeedOldTownFarM = 2000f, NeedMineM = 400f, NeedDryWaterM = 300f, NeedDryWaterFarM = 1200f;
         public const float NeedRiseMinM = 0f, NeedRiseM = 8f, NeedPassM = 8f, NeedFlatMinM = 2f, NeedFlatMaxM = 8f, NeedSoilThinM = 0.5f, NeedSoilDeepM = 2f, NeedHeatFull = 0.2f, NeedValleyLow = 0.3f, NeedValleyHigh = 0.8f;
+        public const float NeedHighM = 600f, NeedHighMinM = 10f, NeedHighFullM = 60f;
         static readonly float[] StoneShare = { 1f, 0.9f, 0.7f, 0.6f, 0.1f };
         static readonly float[] ShapeX = { 1, -1, 0, 0, 0.70710678f, -0.70710678f, -0.70710678f, 0.70710678f };
         static readonly float[] ShapeZ = { 0, 0, 1, -1, 0.70710678f, -0.70710678f, 0.70710678f, -0.70710678f };
@@ -45,15 +46,23 @@ namespace Stabby.World
             if (need == null) return 1f;
             NeedFields();
             float sum = 0, weight = 0, summit = 0, ridge = 0, pass = 0;
-            if (need[NeedSummit] > 0 || need[NeedRidge] > 0 || need[NeedPass] > 0) Shape(x, z, out summit, out ridge, out pass);
-            int i = Math.Max(0, Math.Min(n - 1, (int)(z / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(x / cm)));
+            if (need[NeedSummit] > 0 || need[NeedRidge] > 0 || need[NeedPass] > 0 || need[NeedHighPoint] > 0) Shape(x, z, out summit, out ridge, out pass);
+            int i = NeedCell(x, z);
             for (int k = 0; k < need.Length; k++)
             {
                 if (!(need[k] > 0)) continue;
-                float t = k == NeedSummit ? summit : k == NeedRidge ? ridge : k == NeedPass ? pass : Need(k, i, x, z);
+                float t = k == NeedSummit ? summit : k == NeedRidge ? ridge : k == NeedPass ? pass : k == NeedHighPoint ? summit * Prominence(x, z) * Need(NeedRemote, i, x, z) : Need(k, i, x, z);
                 sum += need[k] * t; weight += need[k];
             }
             return weight > 0 ? sum / weight : 1f;
+        }
+
+        int NeedCell(float x, float z) => Math.Max(0, Math.Min(n - 1, (int)(z / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(x / cm)));
+
+        float NeedTerm(int k, float x, float z)
+        {
+            if (k == NeedWater || k == NeedCoast || k == NeedRoad || k == NeedOldSite) NeedFields();
+            return Need(k, NeedCell(x, z), x, z);
         }
 
         float Need(int k, int i, float x, float z)
@@ -72,6 +81,7 @@ namespace Stabby.World
                 case NeedOre: return geo.Ore(i);
                 case NeedHeat: return Grid.Smoothstep(0f, NeedHeatFull, Hotspots.Heat(x, z));
                 case NeedOldSite: return OldSite(i, x, z);
+                case NeedFarShore: return Need(NeedCoast, i, x, z) * Need(NeedRemote, i, x, z);
             }
             return 0f;
         }
@@ -105,6 +115,17 @@ namespace Stabby.World
             var s = w.Sketch ?? sketch;
             float dried = s?.Valley != null ? Grid.Smoothstep(NeedValleyLow, NeedValleyHigh, s.Valley[i]) * Grid.Smoothstep(NeedDryWaterM, NeedDryWaterFarM, toWater[i]) : 0f;
             return Math.Max(Math.Max(settled, mine), dried) * Grid.Smoothstep(NeedOldTownM, NeedOldTownFarM, TownGap(x, z));
+        }
+
+        float Prominence(float x, float z)
+        {
+            float ring = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                float px = Math.Max(0, Math.Min(worldM - 1, x + ShapeX[k] * NeedHighM)), pz = Math.Max(0, Math.Min(worldM - 1, z + ShapeZ[k] * NeedHighM));
+                ring += GroundAt(px, pz);
+            }
+            return Grid.Smoothstep(NeedHighMinM, NeedHighFullM, GroundAt(x, z) - 0.125f * ring);
         }
 
         void Shape(float x, float z, out float summit, out float ridge, out float pass)

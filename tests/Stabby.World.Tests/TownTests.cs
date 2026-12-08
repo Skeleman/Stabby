@@ -118,6 +118,24 @@ public class TownTests
     }
 
     [Fact]
+    public void HighGroundAndFertileSoilBecomeTownReasons()
+    {
+        var (w, _, _, field) = TestWorlds.Get(7);
+        float worldM = w.Config.Size * w.Config.CellMeters;
+        var seen = new int[TownPlan.Resources.Length];
+        for (float x = 125; x < worldM; x += 250)
+            for (float z = 125; z < worldM; z += 250)
+            {
+                field.SiteQuality(x, z, 0, out int r, out _, out _);
+                seen[r]++;
+            }
+        Assert.True(seen[TownPlan.Pass] + seen[TownPlan.Height] > 0, "no pass or high-ground site");
+        Assert.True(seen[TownPlan.Farm] > 0, "no farmland site");
+        Assert.Equal(Structures.LandmarkKind(1), Structures.LandmarkKindFor(TownPlan.Height, 1));
+        Assert.Equal(Structures.MarketHall, Structures.LandmarkKindFor(TownPlan.Farm, 1));
+    }
+
+    [Fact]
     public void HouseDoorsFaceTheLane()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);

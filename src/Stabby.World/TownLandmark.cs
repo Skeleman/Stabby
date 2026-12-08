@@ -12,7 +12,7 @@ namespace Stabby.World
         public static int LandmarkKindFor(int resource, int tier)
         {
             int k = LandmarkKind(tier);
-            if (k == 0 || k == 3 || resource == TownPlan.Mine) return k;
+            if (k == 0 || k == 3 || TownPlan.Defended(resource)) return k;
             return MarketHall;
         }
 

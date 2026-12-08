@@ -216,7 +216,7 @@ namespace Stabby.Viewer
             var s = new Source { World = world, Size = world.Config.Size, ChunkCells = cells, Cm = world.Config.CellMeters };
             s.Detail = new TerrainDetail(world);
             s.Colors = TerrainLook.BaseColors(world, defs);
-            s.Strata = TerrainLook.Strata(world, ContentFiles.Materials(materials), defs);
+            s.Strata = TerrainLook.Strata(world, ContentFiles.Materials(materials), defs, null, null, GroundBake.Run(world, 0, false, out _).Canopy);
             var list = new List<ChunkData>();
             int n = s.Size;
             for (int cy = 0; cy < n; cy += cells)

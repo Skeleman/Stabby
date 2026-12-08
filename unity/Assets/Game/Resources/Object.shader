@@ -385,11 +385,12 @@ Shader "Stabby/Object"
                 return normalize(n + float3(0, grow * (1.6 * foot + 1.1 * shade), 0));
             }
 
-            float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp, float salt, float dust)
+            float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp, float salt, float dust, float3 sg)
             {
                 float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
                 orgO = float3(o2.x, 0, o2.y);
                 float3 q = wp - orgO;
+                q -= sg * dot(q, sg) * 0.9;
                 float f1 = OrgRungW(1, fp), f3 = OrgRungW(3, fp);
                 float4 a = OrgRP3(q, OrgF(1), float3(71.3, 5.9, 13.7), 1), b = OrgRP3(q, OrgF(3), float3(83.9, 27.1, 3.3), 3);
                 float4 big = OrgNoise3(q * 0.35 + 91.7, int3(0, 0, 0));
@@ -954,7 +955,7 @@ Shader "Stabby/Object"
                 float above = lerp(max(hang * (wp.y - ground), 0), max(wp.y - bedHere, 0), surface);
                 [branch] if (fade.w < 0) above = min(above, max(ground - fade.w - wp.y, 0));
                 [branch] if (grimeAmp > 0) albedo = Grime(albedo, wp, n, above, fp);
-                [branch] if (wSalt + wDust > 0 && _StabbyDetailOff <= 0) albedo = Weathered(albedo, wp, n, above, fp, wSalt, wDust);
+                [branch] if (wSalt + wDust > 0 && _StabbyDetailOff <= 0) albedo = Weathered(albedo, wp, n, above, fp, wSalt, wDust, abs(floor(i.tone.x * 0.5) - 1.5) < 1 ? gn : 0);
                 float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
                 Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
                 l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);

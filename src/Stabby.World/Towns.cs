@@ -6,8 +6,9 @@ namespace Stabby.World
     public sealed class TownPlan
     {
         public const int Straight = 0, Bend = 1, Tee = 2, Fork = 3, Cross = 4, Layouts = 5;
-        public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4;
-        public static readonly string[] Resources = { "farm", "mine", "coast", "river", "crossroads" };
+        public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4, Pass = 5, Height = 6;
+        public static readonly string[] Resources = { "farm", "mine", "coast", "river", "crossroads", "pass", "height" };
+        public static bool Defended(int resource) => resource == Mine || resource == Pass || resource == Height;
         public int Resource;
         public float MineX, MineZ;
         public const int Ordinary = 0, Primary = 1, Capital = 2;
@@ -162,6 +163,7 @@ namespace Stabby.World
         public const float TownMineM = 2000f, TownWindM = 0.15f;
         public const int TownWindLegs = 4, TownWindWidths = 4;
         public const int TownMineQ = 1;
+        public const float TownFertileMin = 0.55f, TownHoldMin = 0.5f;
         static readonly int[] TownTurns = { 0, 4, 2, 6 };
         public const int TownWallTier = 3, TownClipSteps = 32;
         public const float TownOutlineStepM = 2f, TownOutlineRelief = 0.5f, TownOutlineGrade = 0.5f;
@@ -408,7 +410,7 @@ namespace Stabby.World
             if (mine) q += TownMineQ;
             for (int p = 0; p < pax.Count; p++)
                 if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; river = true; break; }
-            float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0;
+            float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0, fertile = NeedTerm(NeedFertile, x, z);
             bool coast = false;
             for (int k = 0; k < TownRing; k++)
             {
@@ -421,10 +423,15 @@ namespace Stabby.World
                 float fx = Math.Max(0, Math.Min(worldM - 1, x + ux * TownFlatRingM)), fz = Math.Max(0, Math.Min(worldM - 1, z + uz * TownFlatRingM));
                 float g = GroundAt(detail, cm, fx, fz);
                 lo = Math.Min(lo, g); hi = Math.Max(hi, g);
+                fertile += NeedTerm(NeedFertile, fx, fz);
             }
             if (coast) q++;
             if (hi - lo < TownFlatM) q++;
-            resource = mine ? TownPlan.Mine : coast ? TownPlan.Coast : river ? TownPlan.River : hub > 0 ? TownPlan.Crossroads : TownPlan.Farm;
+            fertile /= TownRing + 1;
+            Shape(x, z, out float height, out _, out float pass);
+            bool farmland = fertile >= TownFertileMin;
+            resource = mine ? TownPlan.Mine : coast ? TownPlan.Coast : river ? TownPlan.River : pass >= TownHoldMin && pass >= height ? TownPlan.Pass : height >= TownHoldMin ? TownPlan.Height
+                : farmland ? TownPlan.Farm : hub > 0 ? TownPlan.Crossroads : TownPlan.Farm;
             return q;
         }
 
@@ -1256,10 +1263,10 @@ namespace Stabby.World
             }
             if (plan == null) return null;
             float px = -uz, pz = ux;
-            SiteLandmark(plan, t, bx, bz);
+            if (!SiteLandmark(plan, t, bx, bz)) return null;
             bool natural = false;
             for (int k = 0; k < TownPlan.Rays; k++) natural |= plan.Natural(k);
-            walled &= t.Tier >= TownWallTier || plan.Resource == TownPlan.Mine || hub > 0 || natural;
+            walled &= t.Tier >= TownWallTier || TownPlan.Defended(plan.Resource) || hub > 0 || natural;
             if (!walled) { plan.GateM = 0; plan.WallM = 0; }
             foreach (var s in t.Sites)
             {
@@ -1355,10 +1362,10 @@ namespace Stabby.World
             return plan;
         }
 
-        void SiteLandmark(TownPlan plan, TownDef t, float bx, float bz)
+        bool SiteLandmark(TownPlan plan, TownDef t, float bx, float bz)
         {
             int d = LandmarkDef(t);
-            if (d < 0) return;
+            if (d < 0) return true;
             SiteQuality(bx, bz, 0, out plan.Resource, out _, out _);
             LandmarkRings(t, plan.Radius, d, out float inner, out float outer, out _);
             var spots = LandmarkSpots(plan, d);
@@ -1386,8 +1393,9 @@ namespace Stabby.World
                         float x = spots[3 * i], z = spots[3 * i + 1];
                         if (LandmarkInside(x - bx, z - bz, near) != (pass == 0)) continue;
                         if (!LandmarkSpotFits(plan, t, d, x, z, fit, out float qa, out float qb)) continue;
-                        if (TryMember(plan, d, x, z, fit, qa, qb)) return;
+                        if (TryMember(plan, d, x, z, fit, qa, qb)) return true;
                     }
+            return false;
         }
 
         int LandmarkDef(TownDef t)

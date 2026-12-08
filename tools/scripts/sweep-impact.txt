@@ -112,6 +112,10 @@ src/Stabby.World/GreatMushroom.cs sites,surface,roads
 src/Stabby.World/Lodestone.cs sites,surface,roads
 src/Stabby.World/PetrifiedForest.cs sites,surface,roads
 src/Stabby.World/BurntCamp.cs sites,surface,roads
+src/Stabby.World/LostCamp.cs sites,surface,roads
+src/Stabby.World/RangerHut.cs sites,surface,roads
+src/Stabby.World/SummitCairn.cs sites,surface,roads
+src/Stabby.World/CastawayWreck.cs sites,surface,roads
 src/Stabby.World/MesaChecks.cs sketch
 src/Stabby.World/GlacialChecks.cs sketch
 src/Stabby.World/TintChecks.cs biomes

@@ -117,7 +117,7 @@ Roadmap row 35, slice 3. Code: `Quarters`, `Wedge`, `InHarbourQuarter` and `Harb
 
 Roadmap row 38. Code: `SiteLandmark` in `Towns.cs`, the builder in `TownLandmark.cs`, data: the `civic` district in each town of `content/objects.json`.
 
-- Every town has one civic district holding one `town-landmark`. It is sited before any other piece, so it gets first pick of ground.
+- Every town has one civic district holding one `town-landmark`. It is sited before any other piece, so it gets first pick of ground. A spot where no landmark fits is dropped and the town tries its next spot.
 - Candidates sit on 4 rings from the plaza edge to the town radius, 16 directions each. Score: height above the centre, plus half its height over a ring 15 m out, minus twice the deepest point where the ground cuts the line of sight from the centre (eye height 1.7 m) to 15 m above the plot. The best candidate that keeps clear of lanes and gates and passes placement wins. No RNG.
 - Kind follows tier, style follows the town: a hamlet raises a belfry tower over a well-house, a village a hall with a bell tower, a town a hall with a crenellated tower, a city a keep with a corner turret and spire. Walls take the style's wall material; towers are stone, or adobe in the adobe style.
 - Its top part is one merged far block, so it reads at distance as a single element. It stands up to 24 m.
