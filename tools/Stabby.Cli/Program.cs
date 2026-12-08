@@ -65,6 +65,8 @@ int Gen()
         var rain = Render.Precipitation(w, scale);
         Save(Path.Combine(dir, "biomes.png"), bio);
         Save(Path.Combine(dir, "precipitation.png"), rain);
+        Save(Path.Combine(dir, "rock.png"), Render.RockMap(w, scale));
+        Save(Path.Combine(dir, "fertility.png"), Render.FertilityMap(w, scale));
         Save(Path.Combine(dir, "sheet.png"), Render.Sheet(sk, map, rain, bio));
     }
     else Save(Path.Combine(dir, "sheet.png"), Render.Sheet(sk, map));

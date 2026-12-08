@@ -20,6 +20,20 @@ static class Render
             return Lerp(0xC9A66B, 0x1F5FA8, (float)Math.Sqrt(t));
         }, false, waterOverlay: false);
 
+    static readonly uint[] RockColors = { 0xC9B8B0, 0xE6E0C8, 0xD9A066, 0x3A3A44, 0x6E7A6A };
+
+    public static (int w, int h, uint[] px) RockMap(GeneratedWorld w, int scale)
+    {
+        var g = GeoFields.Of(w);
+        return Draw(w, scale, i => w.Sea[i] ? SeaColor : RockColors[g.Rock[i]], true);
+    }
+
+    public static (int w, int h, uint[] px) FertilityMap(GeneratedWorld w, int scale)
+    {
+        var g = GeoFields.Of(w);
+        return Draw(w, scale, i => w.Sea[i] ? SeaColor : Lerp(0xB8A88A, 0x2F6B2A, g.Fertility[i]), false);
+    }
+
     public static (int w, int h, uint[] px) SketchMap(GeneratedWorld w, IReadOnlyList<BiomeDef> defs, int scale)
     {
         var s = w.Sketch;

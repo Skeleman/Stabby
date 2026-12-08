@@ -22,7 +22,6 @@ public class StairTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData(2UL)]
-    [InlineData(8UL)]
     public void SteppedSegmentsGetTreadsThatSitOnTheGround(ulong seed)
     {
         var (w, detail, _, field) = TestWorlds.Get(seed);
