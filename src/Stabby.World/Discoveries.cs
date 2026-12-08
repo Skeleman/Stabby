@@ -7,7 +7,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const int Hilltop = 1, Clearing = 2, Camp = 3, Hermit = 4, Shrine = 5, Ruin = 6, Spring = 7, FairyRing = 8, Geyser = 9, MudPot = 10, WolfDen = 11, Dungeon = 12, Overlook = 13, Bones = 14, SaltTower = 15, FallenTree = 16, LoneInn = 17, Monument = 18, Shipwreck = 19, Watchtower = 20, SunkenTemple = 21, AncientTree = 22, FumaroleField = 23, GreatMushroom = 24, Lodestone = 25, PetrifiedForest = 26, BurntCamp = 27;
+        public const int Hilltop = 1, Clearing = 2, Camp = 3, Hermit = 4, Shrine = 5, Ruin = 6, Spring = 7, FairyRing = 8, Geyser = 9, MudPot = 10, WolfDen = 11, Dungeon = 12, Overlook = 13, Bones = 14, SaltTower = 15, FallenTree = 16, LoneInn = 17, Monument = 18, Shipwreck = 19, Watchtower = 20, SunkenTemple = 21, AncientTree = 22, FumaroleField = 23, GreatMushroom = 24, Lodestone = 25, PetrifiedForest = 26, BurntCamp = 27, LostCamp = 28, RangerHut = 29, SummitCairn = 30, CastawayWreck = 31;
         public const int VentsMin = 2, VentsMax = 4, FieldTries = 12, VentSitesMin = 4, VentBatch = 64;
         public const float VentSiteStepM = 30f;
         public const float VentFieldM = 120f, VentFieldRadiusM = 60f, VentGapM = 40f, SpringRiverM = 40f, SpringReliefM = 8f, VentReliefM = 6f, VentSteady = 0.15f;
@@ -158,7 +158,7 @@ namespace Stabby.World
             int gx = r.Cell % cells, gz = r.Cell / cells;
             float px = r.X, pz = r.Z, qa = r.Qa, qb = r.Qb;
             float x0 = gx * step + inset, z0 = gz * step + inset, x1 = (gx + 1) * step - inset, z1 = (gz + 1) * step - inset;
-            if (pl.Discovery == Hilltop || pl.Discovery == Watchtower) Climb(ref px, ref pz, x0, z0, x1, z1);
+            if (pl.Discovery == Hilltop || pl.Discovery == Watchtower || pl.Discovery == SummitCairn) Climb(ref px, ref pz, x0, z0, x1, z1);
             if (pl.Discovery == Watchtower) WatchFace(px, pz, ref qa, ref qb);
             if (pl.Discovery == WolfDen)
             {
@@ -166,12 +166,12 @@ namespace Stabby.World
             }
             if (pl.Discovery == SaltTower && !SeekSalt(ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == FumaroleField && !SeekFumarole(ref px, ref pz, x0, z0, x1, z1)) return;
-            if (pl.Discovery == Shipwreck && !SeekShore(ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
+            if ((pl.Discovery == Shipwreck || pl.Discovery == CastawayWreck) && !SeekShore(pl.Discovery, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
             if (pl.Discovery == Overlook && !SeekOverlook(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
             if (pl.Discovery == GreatMushroom && !SeekMound(ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == Lodestone && !SeekLodestone(ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == PetrifiedForest && !SeekPetrified(d, ref px, ref pz, x0, z0, x1, z1)) return;
-            if (pl.Discovery == BurntCamp && !SeekBurnt(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1)) return;
+            if ((pl.Discovery == BurntCamp || pl.Discovery == LostCamp) && !SeekBurnt(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == SunkenTemple && !SeekTemple(d, r.Variant, r.Size, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
             if (Pooled(pl.Discovery)) FaceDownhill(px, pz, ref qa, ref qb);
             if (pl.Discovery == FallenTree) FaceDownhill(px, pz, ref qa, ref qb);
@@ -407,11 +407,11 @@ namespace Stabby.World
             if (!Open(d, variant, size, px, pz) || !Accept(d, px, pz, size, qa, qb, out o, site: true)) { o = default; return false; }
             int kind = lib.Objects[d].Placement.Discovery;
             bool shrine = kind == Shrine, spring = Pooled(kind);
-            int tries = shrine || spring || kind == Ruin || kind == FairyRing || kind == WolfDen || kind == Dungeon || kind == Overlook || kind == Bones || kind == SaltTower || kind == FallenTree || kind == LoneInn || kind == Monument || kind == Shipwreck || kind == Watchtower || kind == SunkenTemple || kind == AncientTree || kind == FumaroleField || kind == GreatMushroom || kind == Lodestone || kind == PetrifiedForest || kind == BurntCamp ? lib.Objects[d].Variants : 1, k = 0;
+            int tries = shrine || spring || kind == Ruin || kind == FairyRing || kind == WolfDen || kind == Dungeon || kind == Overlook || kind == Bones || kind == SaltTower || kind == FallenTree || kind == LoneInn || kind == Monument || kind == Shipwreck || kind == Watchtower || kind == SunkenTemple || kind == AncientTree || kind == FumaroleField || kind == GreatMushroom || kind == Lodestone || kind == PetrifiedForest || kind == BurntCamp || kind == LostCamp || kind == RangerHut || kind == SummitCairn || kind == CastawayWreck ? lib.Objects[d].Variants : 1, k = 0;
             for (; k < tries; k++)
             {
                 o.Variant = (variant + k) % lib.Objects[d].Variants;
-                if (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
+                if (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
             }
             return k < tries;
         }
@@ -490,7 +490,7 @@ namespace Stabby.World
                 for (int j = -BurntSeekSteps; j <= BurntSeekSteps; j++)
                 {
                     float px = Math.Min(x1, Math.Max(x0, x + i * BurntSeekM)), pz = Math.Min(z1, Math.Max(z0, z + j * BurntSeekM));
-                    float fit = Fitness(BurntCamp, px, pz);
+                    float fit = Fitness(lib.Objects[d].Placement.Discovery, px, pz);
                     if (fit > best && Open(d, variant, size, px, pz)) { best = fit; bx = px; bz = pz; }
                 }
             x = bx; z = bz;
@@ -982,7 +982,7 @@ namespace Stabby.World
             if (kind == SaltTower) return SaltFit(x, z);
             if (kind == FumaroleField) return FumaroleFit(x, z);
             if (kind == Monument) return MonumentFit(x, z);
-            if (kind == Shipwreck) return ShipwreckFit(x, z);
+            if (kind == Shipwreck || kind == CastawayWreck) return ShipwreckFit(kind, x, z);
             if (kind == Watchtower) return WatchFit(x, z);
             if (kind == SunkenTemple) return TempleFit(x, z, out _, out _);
             if (kind == GreatMushroom) return GreatMushroomFit(x, z);
@@ -1014,7 +1014,8 @@ namespace Stabby.World
                 float woods = Woods(x, z);
                 return woods >= BurntWoodsMin && woods <= BurntWoodsMax && RiverGap(x, z) >= BurntRiverM ? ForestEdge(x, z) - 0.1f * relief : float.MinValue;
             }
-            if (kind == Hermit)
+            if (kind == LostCamp) return relief <= CampReliefM ? ForestEdge(x, z) - 0.1f * relief : float.MinValue;
+            if (kind == Hermit || kind == RangerHut)
             {
                 if (relief > CampReliefM) return float.MinValue;
                 float woods = Woods(x, z);
@@ -1045,7 +1046,7 @@ namespace Stabby.World
             {
                 return RiverGap(x, z) >= DenRiverM && BesideRock(x, z) ? 0.1f * rise - 0.1f * relief + denWoods : float.MinValue;
             }
-            if (kind == Hilltop) return rise >= HilltopRiseM ? rise : float.MinValue;
+            if (kind == Hilltop || kind == SummitCairn) return rise >= HilltopRiseM ? rise : float.MinValue;
             return relief <= ClearingReliefM ? -relief : float.MinValue;
         }
 
