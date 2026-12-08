@@ -46,6 +46,10 @@ namespace Stabby.World
             new Landmark(ObjectField.Lodestone, "lodestone", "discoveries-lodestone", ObjectPart.Lodestone),
             new Landmark(ObjectField.PetrifiedForest, "petrified-forest", "discoveries-petrified-forest", ObjectPart.PetrifiedForest),
             new Landmark(ObjectField.BurntCamp, "burnt-camp", "discoveries-burnt-camp", ObjectPart.BurntCamp),
+            new Landmark(ObjectField.LostCamp, "lost-camp", "discoveries-lost-camp", ObjectPart.LostCamp),
+            new Landmark(ObjectField.RangerHut, "ranger-hut", "discoveries-ranger-hut", ObjectPart.RangerHut),
+            new Landmark(ObjectField.SummitCairn, "summit-cairn", "discoveries-summit-cairn", ObjectPart.SummitCairn),
+            new Landmark(ObjectField.CastawayWreck, "castaway-wreck", "discoveries-castaway-wreck", ObjectPart.CastawayWreck),
         };
 
         public static int IdOf(string name) => Array.FindIndex(All, l => l.Name == name);
