@@ -24,7 +24,7 @@ namespace Stabby.World
                     {
                         int si = roadItems[k];
                         var s = segs[si];
-                        if (s.Kind == RoadSegment.Stairs || !IsTrail(s) || !seen.Add(si)) continue;
+                        if (!IsTrail(s) || !seen.Add(si)) continue;
                         float lo = Math.Min(s.X0, s.X1) - reach, hi = Math.Max(s.X0, s.X1) + reach, lz = Math.Min(s.Z0, s.Z1) - reach, hz = Math.Max(s.Z0, s.Z1) + reach;
                         if (hi < x0 || lo >= x0 + sx || hz < z0 || lz >= z0 + sz) continue;
                         float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz);

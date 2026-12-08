@@ -675,7 +675,7 @@ namespace Stabby.Game
             {
                 var s = roads[q];
                 float d = s.Distance(p.x, p.z) - s.HalfWidth + edge, w = 1 - math.smoothstep(-RoadFadeM, RoadFadeM, d);
-                bool st = s.Kind == RoadSegment.Stairs || s.Steps != 0;
+                bool st = s.Steps != 0;
                 if (st) stair = math.max(stair, w);
                 else road = math.max(road, w);
                 if (d >= near) continue;

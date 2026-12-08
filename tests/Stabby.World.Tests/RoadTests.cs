@@ -107,18 +107,19 @@ public class RoadTests
     }
 
     [Fact]
-    public void StairSegmentsNeverExceedTheStairGrade()
+    public void SteepPathsGetLowGradeStepsThatNeverFormAFlight()
     {
-        var (_, _, _, field) = TestWorlds.Get(7);
-        var stairs = field.Roads().Where(s => s.Kind == RoadSegment.Stairs).ToArray();
-        Assert.NotEmpty(stairs);
-        foreach (var s in stairs)
-        {
-            Assert.True(ObjectField.IsTrail(s));
-            Assert.Null(field.RoadFault(s.X0, s.Z0, s.X1, s.Z1, out bool ford, ObjectField.StairGrade));
-            Assert.False(ford);
-            Assert.NotNull(field.RoadFault(s.X0, s.Z0, s.X1, s.Z1, out _, ObjectField.TrailGrade));
-        }
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var segs = field.Roads();
+        int steps = 0;
+        for (int k = 0; k < segs.Length; k++)
+            foreach (var g in field.GradeStepsOf(k))
+            {
+                steps++;
+                Assert.InRange(g.Rise, 0f, ObjectField.StepRiseMax + 1e-4f);
+                if (g.Spacing > 0) Assert.True(g.Spacing >= Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f);
+            }
+        Assert.True(steps > 0);
     }
 
     [Fact]
