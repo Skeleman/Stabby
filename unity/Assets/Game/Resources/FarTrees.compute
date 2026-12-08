@@ -34,15 +34,19 @@ float Fade(float v, float from, float to)
     return t * t * (3 - 2 * t);
 }
 
+float BedNode(float2 n, float step)
+{
+    return SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, n * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
+}
+
 float LatticeBed(float2 xz, float step)
 {
-    float2 g = xz / step, i = floor(g), f = g - i;
-    float4 h;
-    h.x = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, i * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
-    h.y = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, (i + float2(1, 0)) * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
-    h.z = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, (i + float2(0, 1)) * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
-    h.w = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, (i + 1) * step * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
-    return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
+    float2 g = xz / step - 0.5, i = floor(g), f = g - i;
+    float a = BedNode(i, step), b = BedNode(i + float2(1, 0), step), c = BedNode(i + float2(2, 0), step);
+    float d = BedNode(i + float2(0, 1), step), e = BedNode(i + 1, step), h = BedNode(i + float2(2, 1), step);
+    float p = BedNode(i + float2(0, 2), step), q = BedNode(i + float2(1, 2), step), r = BedNode(i + 2, step);
+    float v00 = 0.25 * (a + b + d + e), v10 = 0.25 * (b + c + e + h), v01 = 0.25 * (d + e + p + q), v11 = 0.25 * (e + h + q + r);
+    return f.x + f.y <= 1 ? v00 + f.x * (v10 - v00) + f.y * (v01 - v00) : v11 + (1 - f.x) * (v01 - v11) + (1 - f.y) * (v10 - v11);
 }
 
 float DrawnBed(float2 xz, float bed)
