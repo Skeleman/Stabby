@@ -271,18 +271,17 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float wall = layered * cf * smoothstep(0.64, 0.5, n.y) * (1 - _StabbyWallStrataOff);
     bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
     float pk = _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
-    if (pk > 0)
+    int iters = pk > 0 ? (TmP(32768) ? 2 : 3) : 0;
+    float nv = max(dot(v, n), 0.55);
+    float hr;
+    [loop] for (int k = 0; k <= 3; k++)
     {
-        float nv = max(dot(v, n), 0.55);
-        for (int k = 0; k < (TmP(32768) ? 2 : 3); k++)
-        {
-            float hq = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
-            float3 qn = wp + v * (0.7 * hq * pk / nv);
-            [branch] if (all(qn == q)) break;
-            q = qn;
-        }
+        hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
+        if (k >= iters) break;
+        float3 qn = wp + v * (0.7 * hr * pk / nv);
+        if (all(qn == q)) break;
+        q = qn;
     }
-    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
     float3 wg = 0;
     float4 wt = 0;
     float wsh = 0, wcr = 0, wro = 1;
