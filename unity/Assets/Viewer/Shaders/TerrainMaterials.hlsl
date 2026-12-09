@@ -936,37 +936,49 @@ float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov)
             g += nd * 0.1 * cone.yz;
             c += nd * cn;
         }
-        float fm = OrgFade(0.4, fp), fs = OrgFade(1.3, fp), fg = OrgRungW(1, fp);
-        float3 m1 = OrgLN2(p, 0.4, 97.3, fm), m2 = OrgLN2(p, 1.3, 98.9, fs), mg = OrgLN2(p, OrgF(1), 99.7, fg);
-        float fe = OrgRungW(0, fp), fe2 = OrgRungW(1, fp);
-        float3 e1 = OrgLN2(p, OrgF(0), 102.7, fe), e2 = OrgLN2(p, OrgF(1), 104.3, fe2);
-        float mv = 0.25 * m1.x + 0.55 * m2.x + 0.1 * fg * mg.x + 0.16 * fe * e1.x + 0.08 * fe2 * e2.x;
-        float ms = mv + 0.5 * fo.b - 0.2;
-        float moss = wf * smoothstep(-0.2, 0.32, ms);
-        TM_DBG(34, moss * cov)
-        c *= 1 - 0.18 * wf * smoothstep(-0.55, -0.05, ms) * (1 - moss);
-        [branch] if (moss > 0.01)
+        float moss = 0;
+        [branch] if (wf > 0)
         {
-            float3 mossC = lerp(float3(0.035, 0.06, 0.018), float3(0.085, 0.115, 0.03), saturate(0.5 + 0.5 * mg.x * fg + 0.3 * m2.x));
-            c = lerp(c, mossC, moss);
-            g = lerp(g, 0.18 * (0.7 * m1.yz + 0.3 * m2.yz) + 0.05 * fg * mg.yz, moss);
+            float fm = OrgFade(0.4, fp), fs = OrgFade(1.3, fp), fg = OrgRungW(1, fp);
+            float3 m1 = OrgLN2(p, 0.4, 97.3, fm), m2 = OrgLN2(p, 1.3, 98.9, fs), mg = OrgLN2(p, OrgF(1), 99.7, fg);
+            float fe = OrgRungW(0, fp), fe2 = OrgRungW(1, fp);
+            float3 e1 = OrgLN2(p, OrgF(0), 102.7, fe), e2 = OrgLN2(p, OrgF(1), 104.3, fe2);
+            float mv = 0.25 * m1.x + 0.55 * m2.x + 0.1 * fg * mg.x + 0.16 * fe * e1.x + 0.08 * fe2 * e2.x;
+            float ms = mv + 0.5 * fo.b - 0.2;
+            moss = wf * smoothstep(-0.2, 0.32, ms);
+            c *= 1 - 0.18 * wf * smoothstep(-0.55, -0.05, ms) * (1 - moss);
+            [branch] if (moss > 0.01)
+            {
+                float3 mossC = lerp(float3(0.035, 0.06, 0.018), float3(0.085, 0.115, 0.03), saturate(0.5 + 0.5 * mg.x * fg + 0.3 * m2.x));
+                c = lerp(c, mossC, moss);
+                g = lerp(g, 0.18 * (0.7 * m1.yz + 0.3 * m2.yz) + 0.05 * fg * mg.yz, moss);
+            }
         }
+        TM_DBG(34, moss * cov)
         float fc = 1 - OrgFade(0.12, fp);
         c = lerp(c, lerp(float3(0.098, 0.064, 0.036), float3(0.072, 0.052, 0.036), nd) * (1.05 - 0.1 * dk), fc);
-        float fw = OrgRungW(0, fp), fr = OrgRungW(1, fp), fq = OrgFade(0.9, fp);
-        float2 tw = p + 0.16 * fw * float2(OrgLN2(p, OrgF(0), 131.3, fw).x, OrgLN2(p, OrgF(0), 133.7, fw).x);
-        tw += 0.05 * fr * float2(OrgLN2(p, OrgF(1), 135.1, fr).x, OrgLN2(p, OrgF(1), 136.9, fr).x);
-        float tc = smoothstep(-0.15, 0.45, OrgLN2(p, 0.9, 137.9, fq).x) * (1 - 0.4 * sd);
-        float4 t1 = TmFleck(tw, float2x2(1, 0.45, -0.45, 1), 1.3, fp, 113, 0.08, 0.45, 0.6 * tc);
-        float4 t2 = TmFleck(tw, float2x2(1, -0.7, 0.7, 1), 3.4, fp, 117, 0.06, 0.4, 0.65 * tc);
+        float fw = OrgRungW(0, fp), fq = OrgFade(0.9, fp);
         float4 lv = TmFleck(p, float2x2(1, 0.2, -0.2, 1), 2.3, fp, 121, 0.12, 0.3, 0.35);
         c = lerp(c, lerp(float3(0.17, 0.105, 0.05), float3(0.13, 0.11, 0.05), saturate(0.5 + lv.x)), 0.55 * lv.w * bd);
-        float tuft = saturate(t1.w + t2.w) * (1 - 0.7 * sd) * OrgRungW(0, fp);
-        [branch] if (tuft > 0.01)
+        float tuft = 0;
+        [branch] if (fw > 0)
         {
-            float fj = OrgFade(1.7, fp), fk = OrgRungW(1, fp);
-            float er = fj * OrgLN2(tw, 1.7, 139.3, fj).x + 0.55 * fk * OrgLN2(tw, OrgF(1), 141.7, fk).x;
-            tuft *= smoothstep(-0.12, 0.32, er);
+            float tc = smoothstep(-0.15, 0.45, OrgLN2(p, 0.9, 137.9, fq).x) * (1 - 0.4 * sd);
+            [branch] if (tc > 0)
+            {
+                float fr = OrgRungW(1, fp);
+                float2 tw = p + 0.16 * fw * float2(OrgLN2(p, OrgF(0), 131.3, fw).x, OrgLN2(p, OrgF(0), 133.7, fw).x);
+                tw += 0.05 * fr * float2(OrgLN2(p, OrgF(1), 135.1, fr).x, OrgLN2(p, OrgF(1), 136.9, fr).x);
+                float4 t1 = TmFleck(tw, float2x2(1, 0.45, -0.45, 1), 1.3, fp, 113, 0.08, 0.45, 0.6 * tc);
+                float4 t2 = TmFleck(tw, float2x2(1, -0.7, 0.7, 1), 3.4, fp, 117, 0.06, 0.4, 0.65 * tc);
+                tuft = saturate(t1.w + t2.w) * (1 - 0.7 * sd) * fw;
+                [branch] if (tuft > 0.01)
+                {
+                    float fj = OrgFade(1.7, fp), fk = OrgRungW(1, fp);
+                    float er = fj * OrgLN2(tw, 1.7, 139.3, fj).x + 0.55 * fk * OrgLN2(tw, OrgF(1), 141.7, fk).x;
+                    tuft *= smoothstep(-0.12, 0.32, er);
+                }
+            }
         }
         float lb = dot(base, Luma), lc = dot(c, Luma);
         float mid = (1 - OrgRungW(0, fp)) * (1 - smoothstep(0.55, 0.95, sd));

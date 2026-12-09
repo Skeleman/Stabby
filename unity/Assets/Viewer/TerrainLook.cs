@@ -53,6 +53,8 @@ namespace Stabby.Viewer
 
         public const int FieldTexelsPerCell = 4, FieldMax = 2048;
 
+        public static float FadeScale = 1f;
+
         static Texture2D strataTexture, coatTexture, forestTexture, levelTexture, toneTexture;
 
         public static byte[] Forest;
@@ -126,7 +128,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyWaterLevel", levelTexture);
             Shader.SetGlobalFloat("_StabbyStrataPeriod", s.PeriodM);
             Shader.SetGlobalVector("_StabbyCoatUV", new Vector4(1f / (s.CellM * s.N), 0.5f / s.N, 0, 0));
-            Shader.SetGlobalVector("_StabbySurface", s.Surface);
+            Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * FadeScale, s.Surface.y, s.Surface.z, s.Surface.w));
             Shader.SetGlobalVector("_StabbyDetail", s.Detail);
             Shader.SetGlobalVector("_StabbyStrataWobble", s.Wobble);
             Shader.SetGlobalVector("_StabbyRockA", s.RockA);

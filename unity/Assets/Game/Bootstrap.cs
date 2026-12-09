@@ -78,6 +78,7 @@ namespace Stabby.Game
         public static void UseQuality(Stabby.World.QualityDef def)
         {
             var level = def.Pick(GraphicsSwitches.Arg("quality", QualityVariable));
+            Stabby.Viewer.TerrainLook.FadeScale = def.Pick(null).Scale / level.Scale;
             graphicsLevel = level;
             GraphicsLevel = level.Id;
             GraphicsQuality = GraphicsScale = level.Scale;

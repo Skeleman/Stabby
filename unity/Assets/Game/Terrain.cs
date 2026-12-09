@@ -432,14 +432,15 @@ namespace Stabby.Game
             return b;
         }
 
-        public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
+        public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, int threads, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
         {
+            int slabCount = (c.Cells + rows) / rows, batch = (slabCount + threads - 1) / threads;
             var layout = new TerrainLayoutJob { Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
             var slabs = new TerrainRowsJob
             {
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
-            }.Schedule(b.Slabs, 1, layout);
+            }.Schedule(b.Slabs, batch, layout);
             return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
@@ -1389,6 +1390,7 @@ namespace Stabby.Game
         NativeHashSet<int> split, drawn, drawNext, fine;
         NativeHashSet<int2> fineTiles;
         NativeList<TerrainLeaf> leaves;
+        readonly HashSet<int> eyeChain = new();
         NativeList<int> roots;
         NativeList<Entity> spare;
         Entity prototype, casterPrototype;
@@ -1536,6 +1538,7 @@ namespace Stabby.Game
         }
 
         int BuildBudget => math.max(1, JobsUtility.JobWorkerCount / (startupDone ? 2 : 1));
+        int BuildThreads => math.max(1, (JobsUtility.JobWorkerCount - 1) / BuildBudget);
         bool startupDone;
         const int SlabRows = 2;
         string stage => !look.IsCreated ? "load" : !ready ? "initial" : "lod";
@@ -1864,12 +1867,12 @@ namespace Stabby.Game
                     tile.Ix = c.x * t + q % t;
                     tile.Iz = c.y * t + q / t;
                     tile.Fine = fineTiles.Contains(new int2(tile.Ix, tile.Iz));
-                    h = TerrainBuild.Schedule(tile, look, SlabRows, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
+                    h = TerrainBuild.Schedule(tile, look, SlabRows, BuildThreads, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
                     h = new TerrainAppendJob { First = q == 0, From = b.Build.TileVerts, FromTris = b.Build.TileTris, FromBounds = b.Build.TileBounds, Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(h);
                 }
                 b.Handle = h;
             }
-            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, BuildThreads, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -2289,6 +2292,7 @@ namespace Stabby.Game
             }
             double t0 = frame.Elapsed.TotalMilliseconds;
             int behind = selected ? 0 : 1, viewBehind = behind;
+            if (startupDone && pending.Count < BuildBudget) RequestEyeCover(cam.transform.position);
             for (int k = 0; k < leaves.Length; k++)
             {
                 int key = leaves[k].Key;
@@ -2333,6 +2337,37 @@ namespace Stabby.Game
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             ScheduleLods(cam);
+        }
+
+        void RequestEyeCover(float3 eye)
+        {
+            eyeChain.Clear();
+            float r = 0.5f * TerrainTree.Size(0);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int l = TerrainTree.Root; l > 0; l--)
+                    {
+                        int key = tree.At(eye.x + dx * r, eye.z + dz * r, l);
+                        if (key < 0 || !split.Contains(key)) break;
+                        eyeChain.Add(key);
+                    }
+            if (eyeChain.Count == 0) return;
+            for (int k = 0; k < leaves.Length && pending.Count < BuildBudget; k++)
+            {
+                int key = leaves[k].Key;
+                var nd = Node(key);
+                if (nd.Built == 0 && nd.Pending == 0 && GatesEye(key)) Request(key);
+            }
+        }
+
+        bool GatesEye(int key)
+        {
+            for (int p = tree.Parent(key); p >= 0; p = tree.Parent(p))
+            {
+                if (eyeChain.Contains(p)) return true;
+                if (Node(p).Built != 0) return false;
+            }
+            return false;
         }
 
         partial void Expect(TerrainDrawJob walk);
