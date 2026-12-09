@@ -16,10 +16,10 @@ All colour below is view-time shader work; none of it changes generation.
   (`TerrainColour.Read`), then adds the CPU side: zone, palette blend,
   materials.json source, tone and coat kind.
 - Swatches: one row per palette coat, biomes.json colour and zone tone, with
-  flags for shared coats, repeated hexes, grass fallbacks, inherited tones and
+  flags for shared coats, repeated hexes, soil fallbacks, inherited tones and
   green hues. Ping opens the JSON entry. Write saves the hex
-  (`Stabby.Content.ColourEdit`) and recolours the live view through the palette,
-  tint and tone textures. A write changes content, so `BakeKey` changes too.
+  (`Stabby.Content.ColourEdit`) and recolours the live view through the palette
+  array and tone texture. A write changes content, so `BakeKey` changes too.
 - Capture: `STABBY_CAPTURE_ONLY=materialviewer` writes `mv-*.png` with the panel
   drawn beside the view.
 
@@ -27,11 +27,11 @@ All colour below is view-time shader work; none of it changes generation.
 
 | Stage | Where | Does |
 |---|---|---|
-| biome | `TerrainLook.cs:219` `PaletteSlot` | sea 0, no biome 1 (green 0x8DAA5E), else 2 + biome |
-| palette | `TerrainLook.cs:203` `Palette` | root tone's coat material colour, else biomes.json colour |
-| tint | `TerrainLook.cs:348` | per-cell palette colours, bilinear `_StabbyBiomeTint` |
-| coat | `TerrainMaterials.hlsl:480` `TmCoatAt` | grass/soil/sand/snow weights from `CoatWeights` (`Materials.cs:135`) |
-| tone | `TerrainMaterials.hlsl:498` `TmTone`, applied at 1064 | zone tone x mottle x noise; zone falls back to its root (`Materials.cs:102`) |
+| biome | `TerrainLook.cs:218` `PaletteSlot` | sea 0, no biome 1 (soil `NoBiomeSoil` 0x857560), else 2 + biome |
+| palette | `TerrainLook.cs:202` `Palette` | root tone's coat material colour, else biomes.json colour |
+| tint | `TerrainMaterials.hlsl:113` `TmBiomeRgb` | `_StabbyBiomeColors[slot]` of the 4 nearest cells, weighted by `TmBorderWeights` (86): the coat border rule, class weights cubed |
+| coat | `TerrainMaterials.hlsl:480` `TmCoatAt` | grass/soil/sand/snow weights from `CoatWeights` (`Materials.cs:135`); sea is sand, no biome or `CoatOf < 0` is soil |
+| tone | `TerrainMaterials.hlsl:532` `TmTone` (4 texels at the border-warped UV, `TmBorderWeights` keyed by tone), applied at 1064 | zone tone x mottle x noise; zone falls back to its root (`Materials.cs:102`) |
 | coats | `TerrainMaterials.hlsl:1142` | `TmGrass` 568, `TmSoil` 660, `TmSand` 741, `TmSnow` 774 |
 | rock, earth | 1119, 1129 | `TmRock` 264, `TmStoneCover` 998, `TmEarth` 836 |
 | patch | 1132, 1202 | `TmGroundPatch` 542; `albedo *= tf^2`, tf from land, patch and curvature |
@@ -39,7 +39,7 @@ All colour below is view-time shader work; none of it changes generation.
 | wet | 1211 | `TmWet` 1029 |
 | final | `VertexLit.shader:418` | `ContactGround`, then lighting and fog |
 
-Grass blades take the same palette colour (`_StabbyBiomeColors` and the tint).
+Grass blades take the same palette colour (`_StabbyBiomeColors` through `TmBiomeRgb`).
 
 ## Layers
 

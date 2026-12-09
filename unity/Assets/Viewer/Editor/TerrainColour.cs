@@ -49,7 +49,7 @@ namespace Stabby.Viewer.Editor
             new Mode { Id = 0, Name = "Off", Group = "Colour", Source = "debug keyword off, zero cost" },
             new Mode { Id = 1, Name = "Biome id", Group = "Colour", Source = "_StabbyBiome palette slot, legend colours" },
             new Mode { Id = 2, Name = "Coat weights", Group = "Colour", Source = "TmCoatAt: grass green, soil brown, sand yellow, snow white" },
-            new Mode { Id = 3, Name = "Base coat (palette)", Group = "Colour", Source = "vertex tint: TerrainLook.Palette, bilinear per cell" },
+            new Mode { Id = 3, Name = "Base coat (palette)", Group = "Colour", Source = "_StabbyBiomeColors[slot], coat border lattice blend (TmBiomeRgb)" },
             new Mode { Id = 5, Name = "Tone weight", Group = "Colour", Source = "TmTone alpha: mottle x noise (materials.json tones)" },
             new Mode { Id = 4, Name = "Toned coat", Group = "Colour", Source = "lerp(palette, tone rgb, tone weight)" },
             new Mode { Id = 12, Name = "Albedo before patch tone", Group = "Colour", Source = "after coats, rock, earth, overlays" },
@@ -121,7 +121,7 @@ namespace Stabby.Viewer.Editor
         }
 
         public static string SlotName(IReadOnlyList<BiomeDef> defs, int slot) =>
-            slot == 0 ? "sea sand" : slot == 1 ? "no biome (green fallback 0x8DAA5E)" : defs != null && slot - 2 < defs.Count ? defs[slot - 2].Id : "slot " + slot;
+            slot == 0 ? "sea sand" : slot == 1 ? "no biome (soil fallback TerrainLook.NoBiomeSoil)" : defs != null && slot - 2 < defs.Count ? defs[slot - 2].Id : "slot " + slot;
 
         public static Live FindLive()
         {
@@ -192,19 +192,19 @@ namespace Stabby.Viewer.Editor
                     var t = own ?? sd?.ToneOf(d.Id);
                     int kind = sd == null ? -1 : sd.CoatOf(z);
                     if (kind < 0 && sd != null) kind = sd.CoatOf(d.Id);
-                    var kindName = kind < 0 ? "none -> grass channel" : SurfaceDetail.CoatKinds[kind];
+                    var kindName = kind < 0 ? "none -> soil channel" : SurfaceDetail.CoatKinds[kind];
                     if (t == null)
                     {
                         var n = new Swatch { Root = d.Id, Label = "zone " + z + ": no tone, coat kind " + kindName, Rgb = 0 };
                         n.Flags.Add("no tone");
-                        if (kind < 0) n.Flags.Add("CoatOf < 0: grass fallback");
+                        if (kind < 0) n.Flags.Add("CoatOf < 0: soil fallback");
                         list.Add(n);
                         continue;
                     }
                     var s = new Swatch { Root = d.Id, Label = string.Format(CultureInfo.InvariantCulture, "zone {0}: tone mottle {1:F2}, coat kind {2}", z, t.Mottle, kindName), Path = materialsPath, AnchorKey = "biome", AnchorValue = t.Biome, ColourKey = "tone", Rgb = t.Tone };
                     if (own == null && z != d.Id) s.Flags.Add("inherits root tone");
                     if (z != d.Id && own != null && own.Coat != tone?.Coat) s.Flags.Add("variant coat " + own.Coat + " ignored by palette (root only)");
-                    if (kind < 0) s.Flags.Add("CoatOf < 0: grass fallback");
+                    if (kind < 0) s.Flags.Add("CoatOf < 0: soil fallback");
                     list.Add(s);
                 }
             }
@@ -250,20 +250,6 @@ namespace Stabby.Viewer.Editor
             Shader.SetGlobalVectorArray("_StabbyBiomeColors", pal);
             var w = live.Map;
             int n = w.Config.Size;
-            var tint = Shader.GetGlobalTexture("_StabbyBiomeTint");
-            if (tint != null && tint.width == n)
-            {
-                var rgba = new byte[n * n * 4];
-                for (int i = 0; i < n * n; i++)
-                {
-                    var p = pal[TerrainLook.PaletteSlot(w, i)];
-                    rgba[4 * i] = (byte)Mathf.RoundToInt(Mathf.Clamp01(p.x) * 255);
-                    rgba[4 * i + 1] = (byte)Mathf.RoundToInt(Mathf.Clamp01(p.y) * 255);
-                    rgba[4 * i + 2] = (byte)Mathf.RoundToInt(Mathf.Clamp01(p.z) * 255);
-                    rgba[4 * i + 3] = 255;
-                }
-                Upload(tint, rgba, n);
-            }
             var tone = Shader.GetGlobalTexture("_StabbyTone");
             if (lib.Surface != null && tone != null && tone.width == n) Upload(tone, lib.Surface.ToneWeights(w), n);
             live.Defs = defs;
@@ -388,7 +374,7 @@ namespace Stabby.Viewer.Editor
             }
             rows.Add(new Row("GPU biome slot (nearest texel): " + slot + " " + SlotName(defs, slot) + (best > 0.01f ? " (not terrain?)" : "")));
             rows.Add(new Row("Colour chain (GPU readback, linear):"));
-            Step(rows, "1 palette coat in", reads[53], "TerrainLook.Palette via _StabbyBiomeTint (bilinear)");
+            Step(rows, "1 palette coat in", reads[53], "_StabbyBiomeColors[slot], border lattice weights");
             Step(rows, "2 tone rgb", reads[52], "_StabbyTone (materials.json tones)");
             rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "   tone weight {0:F3} (TmTone: mottle x noise)", reads[51].g)));
             Step(rows, "3 toned coat", reads[54], "lerp(palette, tone, weight)");
@@ -445,14 +431,17 @@ namespace Stabby.Viewer.Editor
                 blend.TryGetValue(s, out float v);
                 blend[s] = v + wt;
             }
-            rows.Add(new Row("palette blend (4 corner cells, unwarped, approximate):"));
+            float sum = 0;
+            foreach (var key in blend.Keys.ToList()) { float v = blend[key]; blend[key] = v * v * v; sum += v * v * v; }
+            foreach (var key in blend.Keys.ToList()) blend[key] /= sum;
+            rows.Add(new Row("palette blend (4 corner cells, class weights cubed, unwarped):"));
             var sd = live.Lib?.Surface;
             foreach (var kv in blend.OrderByDescending(e => e.Value))
             {
                 string src;
                 uint rgb;
                 if (kv.Key == 0) { src = "TerrainLook.Sand"; rgb = Pack(new Color(TerrainLook.Sand.x, TerrainLook.Sand.y, TerrainLook.Sand.z)); }
-                else if (kv.Key == 1) { src = "fallback 0x8DAA5E in TerrainLook.Palette"; rgb = 0x8DAA5E; }
+                else if (kv.Key == 1) { src = "TerrainLook.NoBiomeSoil"; rgb = TerrainLook.NoBiomeSoil; }
                 else
                 {
                     var d = live.Defs[kv.Key - 2];
@@ -467,7 +456,7 @@ namespace Stabby.Viewer.Editor
             rows.Add(t == null ? new Row("tone: none for " + zid) : new Row(string.Format(CultureInfo.InvariantCulture, "tone {0} mottle {1:F2} <- materials.json tones biome {2}{3}", Hex(t.Tone), t.Mottle, t.Biome, t.Biome != zid ? " (inherited)" : ""), Srgb(t.Tone)));
             int kind = sd.CoatOf(zid);
             if (kind < 0) kind = sd.CoatOf(root);
-            rows.Add(new Row("coat kind " + (kind < 0 ? "none: CoatOf < 0, grass channel" : SurfaceDetail.CoatKinds[kind]) + (w.Sea[i] ? " (sea -> sand)" : "")));
+            rows.Add(new Row("coat kind " + (kind < 0 ? "none: CoatOf < 0, soil channel" : SurfaceDetail.CoatKinds[kind]) + (w.Sea[i] ? " (sea -> sand)" : "")));
         }
     }
 }
