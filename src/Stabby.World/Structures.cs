@@ -230,7 +230,6 @@ namespace Stabby.World
             var pos = mesh.Positions;
             var nor = mesh.Normals;
             var ps = pieces.ToArray();
-            var near = new List<int>();
             var cand = new List<int>();
             for (int k = 0; k < n; k++)
             {
@@ -253,39 +252,105 @@ namespace Stabby.World
                                 if (j != k && bx1 + reach > lo[3 * j] && bx0 - reach < hi[3 * j] && by1 + reach > lo[3 * j + 1] && by0 - reach < hi[3 * j + 1] && bz1 + reach > lo[3 * j + 2] && bz0 - reach < hi[3 * j + 2] && !cand.Contains(j))
                                     cand.Add(j);
                 bool tube = pk.R == RoundTube;
+                uint seed = (uint)Rng.Mix(pk.Key ^ 0x5851F42D4C957F2DUL);
+                float wob = 1.5f / span;
                 for (int v = v0; v < v1; v++)
                 {
                     float px = pos[3 * v], py = pos[3 * v + 1], pz = pos[3 * v + 2];
                     float nx = nor[3 * v], ny = nor[3 * v + 1], nz = nor[3 * v + 2];
-                    float tx, ty, tz;
-                    if (Math.Abs(ny) < 0.9f) { tx = nz; ty = 0; tz = -nx; }
-                    else { tx = 0; ty = -nz; tz = ny; }
-                    float tl = Math.Max((float)Math.Sqrt(tx * tx + ty * ty + tz * tz), 1e-6f);
-                    tx /= tl; ty /= tl; tz /= tl;
-                    float sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
-                    near.Clear();
-                    foreach (int j in cand)
-                        if (px + reach > lo[3 * j] && px - reach < hi[3 * j] && py + reach > lo[3 * j + 1] && py - reach < hi[3 * j + 1] && pz + reach > lo[3 * j + 2] && pz - reach < hi[3 * j + 2] && !Inside(in ps[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz))
-                            near.Add(j);
-                    float hit = 0, total = 0;
-                    for (int d = 0; d < OccDirs.Length; d += 3)
+                    float open = 1, jig = 1 + OccWobble * Noise.Gradient(seed, wob * (px + 0.6f * pz), wob * (py + 0.4f * pz)), r = OccReach * span;
+                    for (int ci = 0; ci < cand.Count; ci++)
                     {
-                        float a = OccDirs[d], bt = OccDirs[d + 1], bs = OccDirs[d + 2];
-                        float dx = a * nx + bt * tx + bs * sx, dy = a * ny + bt * ty + bs * sy, dz = a * nz + bt * tz + bs * sz;
-                        for (int ri = 0; ri < OccRadii.Length; ri++)
-                        {
-                            float r = OccRadii[ri] * span, w = 1 - 0.4f * ri;
-                            float qx = px + dx * r, qy = py + dy * r, qz = pz + dz * r;
-                            total += w;
-                            if (tube && InHollow(in pk, qx, qy, qz)) { hit += w; continue; }
-                            foreach (int j in near)
-                                if (Inside(in ps[j], qx, qy, qz)) { hit += w; break; }
-                        }
+                        int j = cand[ci];
+                        if (px + reach <= lo[3 * j] || px - reach >= hi[3 * j] || py + reach <= lo[3 * j + 1] || py - reach >= hi[3 * j + 1] || pz + reach <= lo[3 * j + 2] || pz - reach >= hi[3 * j + 2] || Inside(in ps[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz)) continue;
+                        open *= 1 - Shade(in ps[j], px, py, pz, nx, ny, nz, span * jig, r);
                     }
-                    float open = (1 - hit / total) * (1 - 0.35f * Math.Max(0, -ny));
+                    if (tube) open *= 1 - Hollow(in pk, span, px, py, pz, nx, ny, nz);
+                    open *= 1 - 0.35f * Math.Max(0, -ny);
                     mesh.Tones[4 * v] = 2 * pk.M + 0.5f + 0.5f * Math.Max(0, Math.Min(1, open));
                 }
             }
+        }
+
+        const float OccReach = 1f, OccWobble = 0.2f;
+
+        static float Shade(in StructurePiece p, float px, float py, float pz, float nx, float ny, float nz, float span, float r)
+        {
+            float y = py - p.Y - 0.5f * p.Sy, dx = px - p.X, dz = pz - p.Z;
+            float lx = p.C * dx + p.S * dz - p.L * y, lz = p.C * dz - p.S * dx - p.B * y;
+            float hx = 0.5f * p.Sx, hy = 0.5f * p.Sy, hz = Math.Max(0, 0.5f * (p.Sz - 2 * p.T * y));
+            float ex = Math.Abs(lx) - hx, ey = Math.Abs(y) - hy, ez = Math.Abs(lz) - hz;
+            float ox = Math.Max(ex, 0), oy = Math.Max(ey, 0), oz = Math.Max(ez, 0);
+            float d = ox + oy + oz > 0 ? (float)Math.Sqrt(ox * ox + oy * oy + oz * oz) : Math.Max(ex, Math.Max(ey, ez));
+            float c, ca, cb;
+            if (ey >= ex && ey >= ez) { c = y > 0 ? -ny : ny; ca = Cover(lx, hx, r); cb = Cover(lz, hz, r); }
+            else if (ex >= ez) { float s = lx > 0 ? -1 : 1; c = s * (p.C * nx + p.S * nz); ca = Cover(y, hy, r); cb = Cover(lz, hz, r); }
+            else { float s = lz > 0 ? -1 : 1; c = s * (p.C * nz - p.S * nx); ca = Cover(y, hy, r); cb = Cover(lx, hx, r); }
+            return Occ(d / span, c) * ca * cb;
+        }
+
+        static float Cover(float q, float h, float r) => Math.Max(0, Math.Min(q + r, h) - Math.Max(q - r, -h)) / (2 * r);
+
+        const int OccT = 28, OccC = 17;
+        const float OccT0 = -0.3f, OccTStep = 0.05f;
+
+        static float[] OccBake()
+        {
+            var t = new float[OccT * OccC];
+            float total = 0;
+            for (int ri = 0; ri < OccRadii.Length; ri++) total += (OccDirs.Length / 3) * (1 - 0.4f * ri);
+            for (int ci = 0; ci < OccC; ci++)
+            {
+                float c = -1 + 2f * ci / (OccC - 1), sn = (float)Math.Sqrt(Math.Max(0, 1 - c * c));
+                for (int ti = 0; ti < OccT; ti++)
+                {
+                    float d = OccT0 + OccTStep * ti, hit = 0;
+                    for (int k = 0; k < 16; k++)
+                    {
+                        float mt = sn * Cos16(k), ms = sn * Sin16(k);
+                        for (int e = 0; e < OccDirs.Length; e += 3)
+                        {
+                            float dot = OccDirs[e] * c + OccDirs[e + 1] * mt + OccDirs[e + 2] * ms;
+                            for (int ri = 0; ri < OccRadii.Length; ri++)
+                                if (dot * OccRadii[ri] > d) hit += 1 - 0.4f * ri;
+                        }
+                    }
+                    t[ti * OccC + ci] = hit / (16 * total);
+                }
+            }
+            return t;
+        }
+
+        static float Occ(float d, float c)
+        {
+            float ft = Math.Max(0, Math.Min(OccT - 1.001f, (d - OccT0) / OccTStep)), fc = Math.Max(0, Math.Min(OccC - 1.001f, (c + 1) * 0.5f * (OccC - 1)));
+            int ti = (int)ft, ci = (int)fc;
+            ft -= ti; fc -= ci;
+            int o = ti * OccC + ci;
+            float a = OccTable[o] + (OccTable[o + 1] - OccTable[o]) * fc, b = OccTable[o + OccC] + (OccTable[o + OccC + 1] - OccTable[o + OccC]) * fc;
+            return a + (b - a) * ft;
+        }
+
+        static float Hollow(in StructurePiece pk, float span, float px, float py, float pz, float nx, float ny, float nz)
+        {
+            float tx, ty, tz;
+            if (Math.Abs(ny) < 0.9f) { tx = nz; ty = 0; tz = -nx; }
+            else { tx = 0; ty = -nz; tz = ny; }
+            float tl = Math.Max((float)Math.Sqrt(tx * tx + ty * ty + tz * tz), 1e-6f);
+            tx /= tl; ty /= tl; tz /= tl;
+            float sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx, hit = 0, total = 0;
+            for (int d = 0; d < OccDirs.Length; d += 3)
+            {
+                float a = OccDirs[d], bt = OccDirs[d + 1], bs = OccDirs[d + 2];
+                float dx = a * nx + bt * tx + bs * sx, dy = a * ny + bt * ty + bs * sy, dz = a * nz + bt * tz + bs * sz;
+                for (int ri = 0; ri < OccRadii.Length; ri++)
+                {
+                    float r = OccRadii[ri] * span, w = 1 - 0.4f * ri;
+                    total += w;
+                    if (InHollow(in pk, px + dx * r, py + dy * r, pz + dz * r)) hit += w;
+                }
+            }
+            return hit / total;
         }
 
         static readonly float[] OccDirs =
@@ -294,6 +359,7 @@ namespace Stabby.World
             0.2f, 1, 0, 0.2f, -1, 0, 0.2f, 0, 1, 0.2f, 0, -1,
         };
         static readonly float[] OccRadii = { 0.3f, 0.75f };
+        static readonly float[] OccTable = OccBake();
 
         static float[] Block(ulong key, bool slab, bool plain, out int[] idx, float wear = 0, float hx = 1, float hy = 1, float hz = 1)
         {
