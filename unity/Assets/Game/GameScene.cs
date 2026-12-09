@@ -23,7 +23,7 @@ namespace Stabby.Game
             {
                 lastLog = now;
                 var p = cam != null ? cam.transform.position : default;
-                Debug.Log($"ready-terms t={now - builtAt:F1} cam={cam != null} behind={GameStatus.TerrainBehind} columns={columns} objPending={ObjectViewSystem.Pending} why={ObjectViewSystem.PendingWhy} near={ObjectViewSystem.ReadyAround(p, ReadyWithin)}");
+                Debug.Log($"ready-terms t={now - builtAt:F1} cam={cam != null} behind={GameStatus.TerrainBehind} nearBehind={GameStatus.TerrainNearBehind} columns={columns} objPending={ObjectViewSystem.Pending} why={ObjectViewSystem.PendingWhy} near={ObjectViewSystem.ReadyAround(p, ReadyWithin)}");
             }
             bool timedOut = now - builtAt > ReadyTimeoutSeconds;
             if (ready || timedOut) GameStatus.WorldReady = true;
