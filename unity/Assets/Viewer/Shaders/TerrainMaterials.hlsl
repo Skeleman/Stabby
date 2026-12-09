@@ -17,6 +17,8 @@ TEXTURE2D(_StabbyForest);
 SAMPLER(sampler_StabbyForest);
 TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
+TEXTURE2D(_StabbyBiome);
+SAMPLER(sampler_StabbyBiome);
 
 static float tmGrass;
 static float3 tmCoat;
@@ -80,10 +82,42 @@ float2 TmBorderUV(float2 xz, float scale, float offset)
 float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
 
 float4 _StabbyBiomeColors[32];
-TEXTURE2D(_StabbyBiomeTint);
-SAMPLER(sampler_StabbyBiomeTint);
 
-float3 TmBiomeRgb(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyBiomeTint, sampler_StabbyBiomeTint, uv, 0).rgb; }
+float4 TmBorderWeights(float2 f, float4 k)
+{
+    float4 w = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
+    float4 c = float4(dot(w, (float4)(k == k.x)), dot(w, (float4)(k == k.y)), dot(w, (float4)(k == k.z)), dot(w, (float4)(k == k.w)));
+    w *= c * c;
+    return w / dot(w, 1);
+}
+
+int2 TmFieldCell(float2 uv, out float2 f, out int2 hi)
+{
+    uint nx, ny;
+    _StabbyBiome.GetDimensions(nx, ny);
+    float2 p = uv * float2(nx, ny) - 0.5, b = floor(p);
+    f = p - b;
+    hi = int2(nx, ny) - 1;
+    return (int2)b;
+}
+
+float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
+{
+    int2 hi, b = TmFieldCell(uv, f, hi);
+    xs = clamp(int4(b.x, b.x + 1, b.x, b.x + 1), 0, hi.x);
+    zs = clamp(int4(b.y, b.y, b.y + 1, b.y + 1), 0, hi.y);
+    return float4(LOAD_TEXTURE2D(_StabbyBiome, int2(xs.x, zs.x)).r, LOAD_TEXTURE2D(_StabbyBiome, int2(xs.y, zs.y)).r,
+        LOAD_TEXTURE2D(_StabbyBiome, int2(xs.z, zs.z)).r, LOAD_TEXTURE2D(_StabbyBiome, int2(xs.w, zs.w)).r);
+}
+
+float3 TmBiomeRgb(float2 uv)
+{
+    float2 f;
+    int4 xs, zs;
+    float4 s = TmFieldTexels(uv, f, xs, zs), w = TmBorderWeights(f, s);
+    int4 k = (int4)round(s) & 31;
+    return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
+}
 
 float3 TmBiomeShade(float3 biome, float h)
 {
@@ -497,7 +531,14 @@ float4 TmCoatAt(float2 wa, float fp, int octaves)
 
 float4 TmTone(float2 wa, float fp)
 {
-    float4 tn = SAMPLE_TEXTURE2D_LOD(_StabbyTone, sampler_StabbyTone, TmCoatUV(wa), 0);
+    float2 f;
+    int4 xs, zs;
+    TmFieldTexels(TmCoatUV(wa), f, xs, zs);
+    float4 t0 = LOAD_TEXTURE2D(_StabbyTone, int2(xs.x, zs.x)), t1 = LOAD_TEXTURE2D(_StabbyTone, int2(xs.y, zs.y));
+    float4 t2 = LOAD_TEXTURE2D(_StabbyTone, int2(xs.z, zs.z)), t3 = LOAD_TEXTURE2D(_StabbyTone, int2(xs.w, zs.w));
+    float3 kb = float3(1, 256, 65536) * 255;
+    float4 w = TmBorderWeights(f, round(float4(dot(t0.rgb, kb), dot(t1.rgb, kb), dot(t2.rgb, kb), dot(t3.rgb, kb))));
+    float4 tn = w.x * t0 + w.y * t1 + w.z * t2 + w.w * t3;
     float4 r = 0;
     [branch] if (tn.a > 0.004)
     {

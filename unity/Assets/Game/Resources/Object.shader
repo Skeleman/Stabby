@@ -62,8 +62,6 @@ Shader "Stabby/Object"
             SAMPLER(sampler_StabbyStrata);
             TEXTURE2D(_StabbySlope);
             SAMPLER(sampler_StabbySlope);
-            TEXTURE2D(_StabbyBiome);
-            SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
 
