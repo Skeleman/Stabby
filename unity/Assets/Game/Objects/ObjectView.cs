@@ -446,20 +446,32 @@ namespace Stabby.Game
             return built;
         });
 
+        static readonly int LoadAhead = Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
+
         static async Task<MeshSet> BuildMeshes(MeshSet set, List<int> shapes, List<ObjectPart> parts, List<ulong> keys, List<bool> impostors)
         {
-            const int batch = 128, ahead = 1;
-            int count = shapes.Count, batches = (count + batch - 1) / batch;
+            const int batch = 128;
+            int count = shapes.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
             var pending = new Task<ObjectMesh[]>[batches];
-            for (int b = 0; b < Math.Min(ahead, batches); b++) pending[b] = BuildBatch(parts, keys, b * batch, Math.Min(batch, count - b * batch));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double waited = 0;
+            void Fill(int from)
+            {
+                int ahead = GameStatus.WorldReady ? 1 : LoadAhead;
+                most = Math.Max(most, ahead);
+                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(parts, keys, next * batch, Math.Min(batch, count - next * batch));
+            }
+            Fill(0);
             try
             {
                 for (int i = 0; i < set.Spans.Length; i++) set.Spans[i].Uvs = -1;
                 for (int b = 0; b < batches; b++)
                 {
+                    double w0 = clock.Elapsed.TotalSeconds;
                     var built = await pending[b].ConfigureAwait(false);
+                    waited += clock.Elapsed.TotalSeconds - w0;
                     pending[b] = null;
-                    if (b + ahead < batches) pending[b + ahead] = BuildBatch(parts, keys, (b + ahead) * batch, Math.Min(batch, count - (b + ahead) * batch));
+                    Fill(b + 1);
                     int b0 = b * batch, bn = Math.Min(batch, count - b0);
                     set.Fresh();
                     for (int k = b0; k < b0 + bn; k++)
@@ -515,6 +527,7 @@ namespace Stabby.Game
                     }
                     set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
                 }
+                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on builds), up to {most} batches ahead, {Environment.ProcessorCount} cores");
             }
             catch
             {
