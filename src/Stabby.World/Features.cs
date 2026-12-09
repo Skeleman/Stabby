@@ -268,7 +268,7 @@ namespace Stabby.World
         }
 
         public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.05f, CliffSwell = 0.1f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
-        public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.15f, CliffJointM = 12f, CliffJointSpreadM = 12f, CliffJointLean = 0.08f, CliffWarp = 0.12f, CliffWarpM = 24f;
+        public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.15f, CliffJointM = 12f, CliffJointSpreadM = 12f, CliffJointLean = 0.22f, CliffWarp = 0.12f, CliffWarpM = 24f, CliffBedWave = 0.9f, CliffBedWaveM = 26f, CliffBedWaveYM = 14f, CliffDipMin = 0.07f, CliffJointWave = 0.3f, CliffJointWaveM = 22f, CliffCellWarp = 0.16f, CliffCellWarpM = 7f, CliffStagger = 0.45f;
         public const float CliffButtressM = 6.5f, CliffButtressShare = 0.25f, CliffRecessM = 4f, CliffRecessShare = 0.2f, CliffRampM = 1f, CliffLedgeM = 3f, CliffLedgeShare = 0.15f, CliffEdgeM = 0.6f, CliffBlockM = 6f, CliffBlockShare = 0.1f, CliffUnderM = 0.8f, CliffJointCutM = 5f, CliffJointCutWM = 1.5f, CliffJointShare = 0.3f, CliffJointRunBeds = 5f, CliffCapM = 5f, CliffCapShare = 0.35f, CliffFootM = 2f, CliffFootBeds = 1f, CliffRockMaxM = 8f, CliffAxisMin = 0.42f;
         public const float CliffStepM = 1.8f, CliffCellM = 2.4f, CliffTiltM = 3.2f, CliffCleftM = 2.2f, CliffCleftWM = 1.4f, CliffCleftShare = 0.45f;
 
@@ -359,8 +359,12 @@ namespace Stabby.World
                 cols = Math.Max(3, (int)Math.Round(ring / ja));
                 ja = ring / cols;
             }
-            float dx = CliffDip * (2f * Unit(Hash(seed, 6, 0, 0)) - 1f), dz = CliffDip * (2f * Unit(Hash(seed, 7, 0, 0)) - 1f);
-            float u = (y + Bed + dx * x + dz * z) / bed + 0.3f * warp, v, gk = float.MaxValue, kk = 0.5f;
+            JointAxis(Hash(seed, 6, 0, 0), out float dx, out float dz);
+            float dm = CliffDipMin + (CliffDip - CliffDipMin) * Unit(Hash(seed, 7, 0, 0));
+            dx *= dm;
+            dz *= dm;
+            float cw = CliffCellWarp * (2f * Value(seed ^ 0x2545F491u, x / CliffCellWarpM, y / CliffCellWarpM, z / CliffCellWarpM) - 1f);
+            float u = (y + Bed + dx * x + dz * z) / bed + 0.3f * warp + CliffBedWave * (2f * Value(seed ^ 0x4F6CDD1Du, x / CliffBedWaveM, y / CliffBedWaveYM, z / CliffBedWaveM) - 1f) + cw, v, gk = float.MaxValue, kk = 0.5f;
             int ik = 0, ikj = 0;
             if (cols > 0) v = (a + lean * (y - foot)) / ja + 0.5f * warp;
             else
@@ -370,12 +374,13 @@ namespace Stabby.World
                 if (Math.Abs(ax * bx + az * bz) > 0.7f) bz = -bz;
                 float jb = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 5, 0, 0));
                 v = (ax * x + az * z + lean * (y - foot)) / ja + 0.5f * warp;
-                float k = (bx * x + bz * z - lean * (y - foot)) / jb - 0.5f * warp, fk = (float)Math.Floor(k);
+                float k = (bx * x + bz * z - lean * (y - foot)) / jb - 0.5f * warp + CliffJointWave * (2f * Value(seed ^ 0x1B873593u, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM) - 1f), fk = (float)Math.Floor(k);
                 kk = k - fk;
                 ik = (int)fk;
                 ikj = (int)Math.Floor(k + 0.5f);
                 gk = Math.Min(kk, 1f - kk) * jb;
             }
+            v += CliffJointWave * (2f * Value(seed ^ 0x7C159E3Bu, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM) - 1f) - cw + CliffStagger * (Unit(Hash(seed ^ 0x61C88647u, (int)Math.Floor(u), 0, 0)) - 0.5f);
             float fu = (float)Math.Floor(u), fv = (float)Math.Floor(v), uu = u - fu, vv = v - fv;
             int iu = (int)fu, iv = (int)fv, ij = (int)Math.Floor(v + 0.5f);
             if (cols > 0)
