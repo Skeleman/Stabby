@@ -168,10 +168,28 @@
         { "material": "gravel", "coat": "soil", "slope": [0.5, 0.8] }
       ] },
       { "biome": "shrubland", "layers": [
-        { "material": "dry-grass", "coat": "grass", "slope": [0.3, 0.1] }
+        { "material": "dry-grass", "coat": "grass", "slope": [0.3, 0.1] },
+        { "material": "gravel", "coat": "soil", "slope": [0.45, 0.75] }
       ] },
       { "biome": "cold-desert", "layers": [
-        { "material": "gravel", "coat": "soil", "slope": [0.3, 0.6] }
+        { "material": "gravel", "coat": "soil", "slope": [0.3, 0.6] },
+        { "material": "sand", "coat": "sand", "slope": [0.15, 0.05] }
+      ] },
+      { "biome": "desert", "layers": [
+        { "material": "gravel", "coat": "soil", "slope": [0.25, 0.5] },
+        { "material": "sun-mud", "coat": "soil", "aboveWaterM": [3, 1] }
+      ] },
+      { "biome": "savanna", "layers": [
+        { "material": "dry-grass", "coat": "grass", "slope": [0.3, 0.1], "forest": [0.4, 0.15] },
+        { "material": "sun-mud", "coat": "soil", "aboveWaterM": [3, 1] }
+      ] },
+      { "biome": "tropical-forest", "layers": [
+        { "material": "leaf-litter", "coat": "soil", "forest": [0.3, 0.7] },
+        { "material": "moss", "coat": "grass", "aboveWaterM": [4, 1] }
+      ] },
+      { "biome": "mangrove", "layers": [
+        { "material": "wet-loam", "coat": "soil", "aboveWaterM": [1.5, 0.4] },
+        { "material": "moss", "coat": "grass", "forest": [0.3, 0.6] }
       ] }
     ],
     "rock": {
@@ -359,6 +377,7 @@
     { "id": "leaf-litter",      "name": "Leaf litter",      "color": "#5b4630" },
     { "id": "dry-grass",        "name": "Dry grass",        "color": "#a39a68" },
     { "id": "gravel",           "name": "Gravel",           "color": "#857f74" },
+    { "id": "sand",             "name": "Sand",             "color": "#c2ac84" },
     { "id": "peat-ground",      "name": "Peat ground",      "color": "#2e2418" },
     { "id": "snow",             "name": "Snow",             "color": "#e4e8ec" },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },

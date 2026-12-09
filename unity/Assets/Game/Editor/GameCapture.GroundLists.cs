@@ -88,6 +88,11 @@ namespace Stabby.Game.Editor
             }
             GameStatus.Lines["~groundlists"] = "groundlists: GV " + WorldConfig.GeneratorVersion + ", poses " + path + "\n" + File.ReadAllText(path);
             for (var w = PoseReplay(cam, dir, path, GroundListsHour); w.MoveNext();) yield return null;
+            var dbg = Path.Combine(Path.GetDirectoryName(path), "gl-poses-g60.txt");
+            File.WriteAllLines(dbg, System.Array.ConvertAll(File.ReadAllLines(path), l => l.Replace("gl-", "gl60-")));
+            Stabby.Viewer.Editor.TerrainColour.SetMode(60);
+            for (var w = PoseReplay(cam, dir, dbg, GroundListsHour); w.MoveNext();) yield return null;
+            Stabby.Viewer.Editor.TerrainColour.SetMode(0);
         }
     }
 }
