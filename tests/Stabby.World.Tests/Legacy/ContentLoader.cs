@@ -725,7 +725,6 @@ public static class ContentLoader
         public string? ChainHead { get; set; }
         public string? Bank { get; set; }
         public float PerHundredM { get; set; }
-        public float Verge { get; set; }
         public string? Discovery { get; set; }
         public string? Cave { get; set; }
         public bool CaveIce { get; set; }
@@ -815,7 +814,7 @@ public static class ContentLoader
                 HardnessMin = pl.HardnessMin, HardnessMax = pl.HardnessMax, SizeMinM = pl.SizeMinM, SizeMaxM = pl.SizeMaxM,
                 ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
                 FootRiseM = pl.FootRiseM, FootReachM = pl.FootReachM, StampFoot = pl.StampFoot, FanM = pl.FanM, EditMinSizeM = pl.EditMinSizeM,
-                ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM, Verge = pl.Verge,
+                ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM,
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },

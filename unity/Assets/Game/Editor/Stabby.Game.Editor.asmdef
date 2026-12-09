@@ -5,6 +5,7 @@
         "Stabby.Game",
         "Stabby.World",
         "Stabby.Viewer",
+        "Stabby.Viewer.Editor",
         "Unity.Entities",
         "Unity.Entities.Graphics",
         "Unity.Collections",

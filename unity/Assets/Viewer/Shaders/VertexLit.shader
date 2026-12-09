@@ -16,6 +16,7 @@ Shader "Stabby/VertexLit"
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_instancing
+            #pragma shader_feature_fragment _ STABBY_TERRAIN_DEBUG
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -30,8 +31,6 @@ Shader "Stabby/VertexLit"
             SAMPLER(sampler_StabbyStrata);
             TEXTURE2D(_StabbySlope);
             SAMPLER(sampler_StabbySlope);
-            TEXTURE2D(_StabbyBiome);
-            SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
 
@@ -158,6 +157,8 @@ Shader "Stabby/VertexLit"
                     float2 ge = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(du, 0), 0).rg, gw = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(du, 0), 0).rg;
                     float2 gn = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(0, du), 0).rg, gs = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(0, du), 0).rg;
                     tmCurv = (ge.x - gw.x + gn.y - gs.y) / (2 * d);
+                    float dl = 5 * du;
+                    tmCurvL = (SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(dl, 0), 0).r - SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(dl, 0), 0).r + SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(0, dl), 0).g - SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(0, dl), 0).g) / (10 * d);
                     float2 gm = 0.25 * (ge + gw + gn + gs);
                     tmSteep = 0.25 * (length(ge) + length(gw) + length(gn) + length(gs));
                     float gl = length(gm), coh = gl / max(tmSteep, 1e-5);
@@ -166,6 +167,10 @@ Shader "Stabby/VertexLit"
                 tmRoof = i.sky.y;
                 float3 ng = n;
                 TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
+#if defined(STABBY_TERRAIN_DEBUG)
+                [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)round(LOAD_TEXTURE2D(_StabbyBiome, (int2)floor(TmBiomeUV(i.xz + OrgOrigin(_WorldSpaceCameraPos), _StabbyFieldUV) / (2 * _StabbyFieldUV.w))).r) & 31].rgb);
+                [branch] if (tmMode > 0 && tmMode != 13) return half4(tmDbg, 1);
+#endif
                 n = m.grad;
                 [branch] if (i.sinter > 0.01)
                 {
@@ -409,6 +414,9 @@ Shader "Stabby/VertexLit"
                 }
                 float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                 m.albedo = ContactGround(m.albedo, xv, h, n.y, ice);
+#if defined(STABBY_TERRAIN_DEBUG)
+                [branch] if (tmMode == 13) return half4(m.albedo, 1);
+#endif
                 float2 sj = 0.08 * float2(OrgL2(xv, 0.9, 113.1).x, OrgL2(xv, 0.9, 117.9).x) + 0.03 * float2(OrgL2(xv, OrgF(0), 121.3).x, OrgL2(xv, OrgF(0), 125.7).x);
                 Light l = GetMainLight(TransformWorldToShadowCoord(float3(xv.x + sj.x, h, xv.y + sj.y)), float3(xv.x, h, xv.y), half4(1, 1, 1, 1));
                 l.shadowAttenuation = FarShade(float3(xv.x, h, xv.y), l.shadowAttenuation);

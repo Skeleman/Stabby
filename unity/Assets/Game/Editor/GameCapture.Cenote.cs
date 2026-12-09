@@ -160,14 +160,13 @@ namespace Stabby.Game.Editor
             Shot(cam, dir, "lake-shore");
         }
 
-        static System.Collections.IEnumerator RiverBankShot(Camera cam, string dir, Ground ground)
+        static RiverLine BankSpot(GeneratedWorld map, Ground ground, out int at, out float best)
         {
-            var map = ShownMap();
-            if (map == null) { GameStatus.Lines["~bank"] = "bank: no map"; yield break; }
             int n = map.Config.Size;
-            float cm = map.Config.CellMeters, best = 0f;
+            float cm = map.Config.CellMeters;
+            best = 0f;
             RiverLine pick = null;
-            int at = -1;
+            at = -1;
             foreach (var l in NearField.Lines(map))
                 for (int k = 4; k < l.X.Length - 4; k++)
                 {
@@ -181,12 +180,25 @@ namespace Stabby.Game.Editor
                     float rise = Mathf.Min(ground.HeightAt(l.X[k] + sx * r, l.Z[k] + sz * r), ground.HeightAt(l.X[k] - sx * r, l.Z[k] - sz * r)) - l.S[k];
                     if (rise > best) { best = rise; pick = l; at = k; }
                 }
-            if (pick == null) { GameStatus.Lines["~bank"] = "bank: none found"; yield break; }
+            return pick;
+        }
+
+        static void BankPose(RiverLine pick, int at, out Vector3 eye, out Vector3 look, out Vector3 mid)
+        {
             var along = new Vector3(pick.X[at + 1] - pick.X[at - 1], 0, pick.Z[at + 1] - pick.Z[at - 1]).normalized;
             var across = new Vector3(along.z, 0, -along.x);
-            var mid = new Vector3(pick.X[at], pick.S[at], pick.Z[at]);
-            var eye = mid - along * 14f - across * (0.4f * pick.W[at]) + Vector3.up * 2.5f;
-            var look = mid + along * 6f + across * pick.W[at];
+            mid = new Vector3(pick.X[at], pick.S[at], pick.Z[at]);
+            eye = mid - along * 14f - across * (0.4f * pick.W[at]) + Vector3.up * 2.5f;
+            look = mid + along * 6f + across * pick.W[at];
+        }
+
+        static System.Collections.IEnumerator RiverBankShot(Camera cam, string dir, Ground ground)
+        {
+            var map = ShownMap();
+            if (map == null) { GameStatus.Lines["~bank"] = "bank: no map"; yield break; }
+            var pick = BankSpot(map, ground, out int at, out float best);
+            if (pick == null) { GameStatus.Lines["~bank"] = "bank: none found"; yield break; }
+            BankPose(pick, at, out var eye, out var look, out var mid);
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
             GameStatus.Lines["~bank"] = $"bank: half width {pick.W[at]:F1} depth {pick.D[at]:F1} banks {best:F1} m at {mid.x:F0},{mid.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";

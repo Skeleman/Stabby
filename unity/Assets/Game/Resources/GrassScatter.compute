@@ -9,8 +9,6 @@ TEXTURE2D(_StabbyStrata);
 SAMPLER(sampler_StabbyStrata);
 TEXTURE2D(_StabbySlope);
 SAMPLER(sampler_StabbySlope);
-TEXTURE2D(_StabbyBiome);
-SAMPLER(sampler_StabbyBiome);
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
 
@@ -92,7 +90,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         if (OrgHashU(uint3(cell.x, cell.y, cell.z ^ 0x5171u)) * (1.0 / 4294967296.0) < (sinter < 0 ? smoothstep(0.1, 0.4, -sinter) : 1.15 * sinter - 0.1)) continue;
         float2 lv = SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, p.xz * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).rg;
         float hw = p.y - lv.x;
-        if (hw < 0.3) continue;
+        if (hw < 0) continue;
         float d = distance(p, _Eye.xyz);
         float keep = min(1, pow(near / max(d, 1e-3), thin));
         float edge = GrassEdgeFade(d / reach), keepF = keep * edge;
@@ -126,6 +124,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float2 ck = ContactAt(xa);
         float lush = ck.y * saturate(0.75 + 0.5 * jn), bare = smoothstep(0.35, 0.95, ck.x);
         gw = lerp(gw, max(gw, 0.95 * up), lush);
+        gw *= TmGrowth(hw, jn) * (1 - shore);
         if (bare > 0.9) continue;
         float cmin = _GrassB.w, gate = cmin + (1 - cmin) * Rand(cell, 3);
         if (gw * 1.2 <= gate) continue;
@@ -153,7 +152,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         if (OrgHashU(uint3(cell.x, cell.y, cell.z ^ 0x3c6eu)) * (1.0 / 4294967296.0) > lerp(1, smoothstep(0.85, 0.35, dr), _GrassE.x * saturate((_GrassE.z - d) / max(_GrassE.z - _GrassE.y, 1e-3)))) continue;
         float faceA = atan2(-bo.y, -bo.x) * (1.0 / 6.2831853) + (Rand(cell, 5) - 0.5) * 0.3;
         float leanAmt = saturate((0.2 + 0.8 * dr) * (0.55 + 0.9 * cr4.z));
-        float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : 0;
+        float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : (0.18 + 0.14 * Rand(cell, 10)) * (1 - lush);
         bool seedHead = Rand(cell, 11) < 0.035 * (0.4 + 1.2 * cr4.z);
         float fp = max(d * _Eye.w, 1e-4);
         float4 tk = TmTone(xa, fp);

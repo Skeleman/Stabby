@@ -158,7 +158,7 @@ namespace Stabby.World
         readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, vergeStream, stepStream;
+        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -167,7 +167,7 @@ namespace Stabby.World
         readonly float[][] density, zoneDensity;
         readonly float[] peak;
         readonly float[] footprint, spawnReach;
-        readonly bool[] fine;
+        readonly bool[] fine, undergrowth;
         readonly float fineReach;
         readonly int fineSubs;
         readonly PackedObjects[] fineTiles;
@@ -219,7 +219,6 @@ namespace Stabby.World
             caveStream = Rng.Stream(w.Config.Seed, "objects-cave").NextU64();
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
-            vergeStream = Rng.Stream(w.Config.Seed, "objects-verge").NextU64();
             stepStream = Rng.Stream(w.Config.Seed, "objects-grade-step").NextU64();
             caveCarves = CaveCarves(solid);
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
@@ -237,6 +236,7 @@ namespace Stabby.World
             footprint = new float[defs];
             spawnReach = new float[defs];
             fine = new bool[defs];
+            undergrowth = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
             float maxR = 0;
@@ -263,6 +263,7 @@ namespace Stabby.World
                 var kind = lib.KindOf(def);
                 spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
                 fine[d] = kind != null && kind.Fine;
+                undergrowth[d] = def.Kind == "undergrowth";
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
@@ -701,7 +702,6 @@ namespace Stabby.World
                     if (pl.ChainMax > 1 && boulders == null) Chain(d, o, chunk, chunkKey, x0, z0, sx, sz, ref ordinal, ref heads, list, builtOnly || sitesOnly || stageDef >= 0, builtOnly);
                 }
             }
-            if (pl.Verge > 0 && boulders == null && stageDef < 0 && !builtOnly && !sitesOnly && !nearRoads) EmitVerge(d, chunk, x0, z0, sx, sz, near, list, ref ordinal);
         }
 
         void Chain(int d, ObjectInstance o, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, ref int ordinal, ref int heads, List<ObjectInstance> list, bool built, bool shared)
@@ -927,6 +927,7 @@ namespace Stabby.World
             float hard = strata.Hardness(i, y) / contrast;
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
             if (!Clear(i, gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
+            if (undergrowth[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
