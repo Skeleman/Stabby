@@ -15,7 +15,7 @@ namespace Stabby.World
     public sealed class WaterQuery
     {
         public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandReachM = 180f;
         public const int SlopeReach = 8;
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         public const float LakeSwellFullCells = 600f;
@@ -324,6 +324,28 @@ namespace Stabby.World
                 if (!world.Sea[o] && id >= 0 && world.Height[c] >= hy.Lakes[id].Level) h = Math.Max(h, hy.Lakes[id].Level + LakeLift);
             }
             return h;
+        }
+
+        public static float Growth(float aboveWater, float jitter)
+        {
+            float t = Math.Min(1, Math.Max(0, (aboveWater + GrowJitterM * Math.Min(1, Math.Max(-1, jitter)) - GrowStartM) / (GrowFullM - GrowStartM)));
+            return t * t * (3 - 2 * t);
+        }
+
+        public static bool Grows(GeneratedWorld w, int x, int y, float height)
+        {
+            int n = w.Config.Size;
+            float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
+            if (Growth(height - level, 0) < 0.5f) return false;
+            if (level > SeaLevel || height >= SandTopM) return true;
+            int reach = (int)Math.Ceiling(SandReachM / w.Config.CellMeters);
+            for (int dy = -reach; dy <= reach; dy++)
+                for (int dx = -reach; dx <= reach; dx++)
+                {
+                    int ax = x + dx, ay = y + dy;
+                    if (ax >= 0 && ay >= 0 && ax < n && ay < n && w.Sea[ay * n + ax]) return false;
+                }
+            return true;
         }
 
         public static float[] LevelGrid(GeneratedWorld w)
