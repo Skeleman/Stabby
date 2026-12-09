@@ -41,6 +41,7 @@ namespace Stabby.Game.Editor
                 socket.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
                 Environment.SetEnvironmentVariable(GameSettings.PortVariable, ((System.Net.IPEndPoint)socket.LocalEndPoint).Port.ToString());
             }
+            GameSettings.UsePairClients();
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             SessionState.SetBool(Key, true);
             EditorApplication.update += Poll;
