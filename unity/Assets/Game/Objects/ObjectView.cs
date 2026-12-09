@@ -458,6 +458,7 @@ namespace Stabby.Game
                 {
                     var built = await pending[b].ConfigureAwait(false);
                     pending[b] = null;
+                    if (b + ahead < batches) pending[b + ahead] = BuildBatch(parts, keys, (b + ahead) * batch, Math.Min(batch, count - (b + ahead) * batch));
                     int b0 = b * batch, bn = Math.Min(batch, count - b0);
                     set.Fresh();
                     for (int k = b0; k < b0 + bn; k++)
@@ -512,7 +513,6 @@ namespace Stabby.Game
                         if (impostors[k] && set.Spans[k * Stride].Uvs > 0) Impostor(set, k);
                     }
                     set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
-                    if (b + ahead < batches) pending[b + ahead] = BuildBatch(parts, keys, (b + ahead) * batch, Math.Min(batch, count - (b + ahead) * batch));
                 }
             }
             catch
