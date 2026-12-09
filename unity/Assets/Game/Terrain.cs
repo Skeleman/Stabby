@@ -1390,6 +1390,7 @@ namespace Stabby.Game
         NativeHashSet<int> split, drawn, drawNext, fine;
         NativeHashSet<int2> fineTiles;
         NativeList<TerrainLeaf> leaves;
+        readonly HashSet<int> eyeChain = new();
         NativeList<int> roots;
         NativeList<Entity> spare;
         Entity prototype, casterPrototype;
@@ -2291,6 +2292,7 @@ namespace Stabby.Game
             }
             double t0 = frame.Elapsed.TotalMilliseconds;
             int behind = selected ? 0 : 1, viewBehind = behind;
+            if (startupDone && pending.Count < BuildBudget) RequestEyeCover(cam.transform.position);
             for (int k = 0; k < leaves.Length; k++)
             {
                 int key = leaves[k].Key;
@@ -2335,6 +2337,37 @@ namespace Stabby.Game
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             ScheduleLods(cam);
+        }
+
+        void RequestEyeCover(float3 eye)
+        {
+            eyeChain.Clear();
+            float r = 0.5f * TerrainTree.Size(0);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int l = TerrainTree.Root; l > 0; l--)
+                    {
+                        int key = tree.At(eye.x + dx * r, eye.z + dz * r, l);
+                        if (key < 0 || !split.Contains(key)) break;
+                        eyeChain.Add(key);
+                    }
+            if (eyeChain.Count == 0) return;
+            for (int k = 0; k < leaves.Length && pending.Count < BuildBudget; k++)
+            {
+                int key = leaves[k].Key;
+                var nd = Node(key);
+                if (nd.Built == 0 && nd.Pending == 0 && GatesEye(key)) Request(key);
+            }
+        }
+
+        bool GatesEye(int key)
+        {
+            for (int p = tree.Parent(key); p >= 0; p = tree.Parent(p))
+            {
+                if (eyeChain.Contains(p)) return true;
+                if (Node(p).Built != 0) return false;
+            }
+            return false;
         }
 
         partial void Expect(TerrainDrawJob walk);
