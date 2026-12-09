@@ -1590,15 +1590,18 @@ namespace Stabby.Game.Editor
                 var eye = c + dirOut * back;
                 eye.y = Clear(ground, target, eye, Mathf.Max(ground.HeightAt(eye.x, eye.z) + 3f, target.y - 4f), 0.3f);
                 shots.Add((s == 0 ? "landform-tor" : "landform-hoodoos", eye, target));
-                var far = Vector3.zero;
-                far.y = float.MaxValue;
-                for (int a = 0; a < 8; a++)
+                foreach (var (range, tag) in new[] { (200f, "-mid"), (420f, "-far") })
                 {
-                    var p = c + Quaternion.Euler(0, a * 45f, 0) * Vector3.forward * 420f;
-                    p.y = Clear(ground, target, p, Mathf.Max(ground.HeightAt(p.x, p.z) + 40f, target.y + 30f), 0.05f);
-                    if (p.y < far.y) far = p;
+                    var far = Vector3.zero;
+                    far.y = float.MaxValue;
+                    for (int a = 0; a < 8; a++)
+                    {
+                        var p = c + Quaternion.Euler(0, a * 45f, 0) * Vector3.forward * range;
+                        p.y = Clear(ground, target, p, Mathf.Max(ground.HeightAt(p.x, p.z) + range * 0.1f, target.y + range * 0.07f), 0.05f);
+                        if (p.y < far.y) far = p;
+                    }
+                    shots.Add(((s == 0 ? "landform-tor" : "landform-hoodoos") + tag, far, target));
                 }
-                shots.Add((s == 0 ? "landform-tor-far" : "landform-hoodoos-far", far, target));
             }
             return shots;
         }

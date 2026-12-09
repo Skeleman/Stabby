@@ -1135,6 +1135,50 @@ namespace Stabby.World
             }
         }
 
+        public const float PinchedShare = 0.2f, AboveGroundSteps = 2f, EdgeMarchSteps = 0.05f;
+        public const int ThinSolidSamples = 3, ThinSolidLevels = 2;
+
+        static void CheckThinSolids(TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            var placed = grid.Edits;
+            var picks = new List<int>();
+            for (int q = 0; q < placed.Length && picks.Count < ThinSolidSamples; q++) if (placed[q].Shape == FeatureEdit.Hoodoo && placed[q].P > 0) picks.Add(q);
+            var faults = new string[picks.Count * ThinSolidLevels];
+            Parallel.For(0, faults.Length, k => faults[k] = Fault(placed[picks[k / ThinSolidLevels]], 1 + k % ThinSolidLevels));
+            foreach (var fault in faults) if (fault != null) e.Add(fault);
+            string Fault(FeatureEdit pillar, int level)
+            {
+                float sm = NearField.NodeStep(level), size = NearField.NodeSize(level);
+                float x0 = (float)Math.Floor(pillar.Ax / size) * size, z0 = (float)Math.Floor(pillar.Az / size) * size;
+                var ids = new List<int>();
+                grid.Near(x0 - 1.5f * sm, z0 - 1.5f * sm, x0 + size + 1.5f * sm, z0 + size + 1.5f * sm, ids);
+                var meshed = new List<FeatureEdit>();
+                foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x0 + size, z0 + size)) meshed.Add(placed[q].AtStep(sm));
+                if (meshed.Count == 0) return null;
+                var cols = new DetailColumns { Detail = detail, StepM = sm };
+                var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
+                var list = new EditArray { Items = meshed.ToArray() };
+                var f = new NetsBuffers();
+                SurfaceNets.EditedRows(ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7), list, c, ref f, 2);
+                foreach (int t in f.Tris)
+                {
+                    float x = f.Verts[6 * t], y = f.Verts[6 * t + 1], z = f.Verts[6 * t + 2], below = detail.Sample(x, z) - y;
+                    float dx = x - pillar.Ax, dz = z - pillar.Az, r = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (below > -AboveGroundSteps * sm || y > pillar.By - sm || r > 2 * pillar.R || Math.Abs(f.Verts[6 * t + 4]) > 0.5f || Features.Edit(list, below, pillar.Ax, y, pillar.Az, true) <= 0) continue;
+                    float ux = r > 1e-3f ? dx / r : 1, uz = r > 1e-3f ? dz / r : 0, edge = 0;
+                    for (float q = 0; q < 2 * pillar.R; q += EdgeMarchSteps * sm)
+                    {
+                        float px = pillar.Ax + q * ux, pz = pillar.Az + q * uz;
+                        if (Features.Edit(list, detail.Sample(px, pz) - y, px, y, pz, true) <= 0) break;
+                        edge = q;
+                    }
+                    if (edge >= sm && r < (1 - PinchedShare) * edge)
+                        return $"vertex {x:F1},{y:F1},{z:F1} of node {x0:F0},{z0:F0} at level {level} sits {r:F1} m from the axis of a {edge:F1} m pillar";
+                }
+                return null;
+            }
+        }
+
         public const float StitchReachSteps = 3f;
         public const int StitchSampleCols = 4;
 
@@ -1391,7 +1435,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
