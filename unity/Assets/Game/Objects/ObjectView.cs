@@ -184,15 +184,19 @@ namespace Stabby.Game
         Texture2D atlas;
         RenderTexture impA, impB;
         readonly List<Task<ChunkParts>> chunkTasks = new List<Task<ChunkParts>>();
-        bool[] collectingChunk;
-        float[] heldBase, blockedSince;
-        float3[] fineAt;
+        NativeArray<bool> collectingChunk;
+        NativeArray<float> heldBase, baseReachNative;
+        float[] blockedSince;
+        NativeArray<float3> fineAt;
+        NativeList<SortKey> pickBest, pickShrink;
+        NativeList<int> unloads;
+        JobHandle chunkScan;
         int[] blockedFrame;
         float3 lastPos;
         bool settled;
         int recollects;
         float firstMaxMs, recollectMaxMs, partsWaitMax;
-        static readonly int Collectors = math.max(1, Environment.ProcessorCount / 4);
+        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, 0.25f, 0.25f);
         NativeArray<ObjectDefLod> defLods;
         NativeArray<BatchMeshID> meshIdsNative;
         NativeArray<AABB> boundsNative;
@@ -221,7 +225,7 @@ namespace Stabby.Game
         ObjectKind[] kinds;
         Detail.Rule[] rules;
         float worstUpdate;
-        static readonly Unity.Profiling.ProfilerMarker LoadMarker = new Unity.Profiling.ProfilerMarker("ObjectView.LoadChunks"), DespawnMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Despawn"), SpawnMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Spawn"), RegisterMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Register");
+        static readonly Unity.Profiling.ProfilerMarker LoadMarker = new Unity.Profiling.ProfilerMarker("ObjectView.LoadChunks"), DespawnMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Despawn"), SpawnMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Spawn"), RegisterMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Register"), InstancesMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Instances"), ViewMarker = new Unity.Profiling.ProfilerMarker("ObjectView.Refresh");
 
         public static int Pending { get; private set; } = 1;
         public static int PendingWhy { get; private set; }
@@ -284,6 +288,7 @@ namespace Stabby.Game
             else meshSet?.Dispose();
             EntityManager.CompleteAllTrackedJobs();
             JobPoll.Teardown(scan);
+            JobPoll.Teardown(chunkScan);
             instances?.Dispose();
             instances = null;
             if (tileNative.IsCreated) tileNative.Dispose();
@@ -303,6 +308,13 @@ namespace Stabby.Game
             if (tileEntities.IsCreated) tileEntities.Dispose();
             DisposeHidden();
             if (loaded.IsCreated) loaded.Dispose();
+            if (collectingChunk.IsCreated) collectingChunk.Dispose();
+            if (heldBase.IsCreated) heldBase.Dispose();
+            if (fineAt.IsCreated) fineAt.Dispose();
+            if (baseReachNative.IsCreated) baseReachNative.Dispose();
+            if (pickBest.IsCreated) pickBest.Dispose();
+            if (pickShrink.IsCreated) pickShrink.Dispose();
+            if (unloads.IsCreated) unloads.Dispose();
             if (meshes != null) foreach (var m in meshes) if (m != null) UnityEngine.Object.Destroy(m);
             if (material != null) UnityEngine.Object.Destroy(material);
             if (structureMaterial != null) UnityEngine.Object.Destroy(structureMaterial);
@@ -346,9 +358,12 @@ namespace Stabby.Game
             chunkParts = new NativeArray<uint>[across * across];
             chunkKeys = new NativeArray<long>[across * across];
             chunkLights = new List<Entity>[across * across];
-            collectingChunk = new bool[across * across];
-            heldBase = new float[across * across];
-            fineAt = new float3[across * across];
+            collectingChunk = new NativeArray<bool>(across * across, Allocator.Persistent);
+            heldBase = new NativeArray<float>(across * across, Allocator.Persistent);
+            fineAt = new NativeArray<float3>(across * across, Allocator.Persistent);
+            pickBest = new NativeList<SortKey>(64, Allocator.Persistent);
+            pickShrink = new NativeList<SortKey>(64, Allocator.Persistent);
+            unloads = new NativeList<int>(16, Allocator.Persistent);
             blockedSince = new float[across * across];
             blockedFrame = new int[across * across];
             for (int i = 0; i < blockedSince.Length; i++) blockedSince[i] = -1f;
@@ -397,6 +412,7 @@ namespace Stabby.Game
                 tile[d] = t;
             }
             tileNative = new NativeArray<float>(tile, Allocator.Persistent);
+            baseReachNative = new NativeArray<float>(baseReach, Allocator.Persistent);
             reachNative = new NativeArray<float>(reach, Allocator.Persistent);
             doomedKeys = new NativeList<long>(256, Allocator.Persistent);
             wantKeys = new NativeList<long>(256, Allocator.Persistent);
@@ -462,11 +478,9 @@ namespace Stabby.Game
         static Task<ObjectMesh[]> BuildBatch(List<ObjectPart> parts, List<ulong> keys, int b0, int bn) => Task.Run(() =>
         {
             var built = new ObjectMesh[bn * Lods];
-            Parallel.For(0, bn * Lods, j => built[j] = ObjectMeshes.Build(parts[b0 + j / Lods], keys[b0 + j / Lods], j % Lods));
+            Parallel.For(0, bn * Lods, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, j => built[j] = ObjectMeshes.Build(parts[b0 + j / Lods], keys[b0 + j / Lods], j % Lods));
             return built;
         });
-
-        static readonly int LoadAhead = Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
 
         static async Task<MeshSet> BuildMeshes(MeshSet set, List<int> shapes, List<ObjectPart> parts, List<ulong> keys, List<bool> impostors)
         {
@@ -477,7 +491,7 @@ namespace Stabby.Game
             double waited = 0;
             void Fill(int from)
             {
-                int ahead = GameStatus.WorldReady ? 1 : LoadAhead;
+                int ahead = WorkBudget.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
                 for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(parts, keys, next * batch, Math.Min(batch, count - next * batch));
             }
@@ -965,49 +979,37 @@ namespace Stabby.Game
                 peakChunks = math.max(peakChunks, chunksHeld);
             }
             float q = math.max(reachQuality, 1e-3f), ring = maxReach + span;
-            pickBest.Clear();
-            pickShrink.Clear();
-            for (int c = 0; c < loaded.Length; c++)
+            foreach (int c in unloads)
             {
-                if (collectingChunk[c]) continue;
-                float d = RectDistance(cam, (c % across) * span, (c / across) * span, span);
-                if (!loaded[c])
-                {
-                    if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
-                    continue;
-                }
-                if (d > ring * UnloadReach)
-                {
-                    DropParts(c);
-                    DestroyLights(chunkLights[c]);
-                    chunkLights[c] = null;
-                    loaded[c] = false;
-                    chunksHeld--;
-                    chunksUnloaded++;
-                    continue;
-                }
-                float want = Need(d, q);
-                if ((Grows(d, q, heldBase[c]) || want > heldBase[c] * ShrinkAt) && SameSet(heldBase[c], want)) heldBase[c] = want;
-                if (Grows(d, q, heldBase[c]) || FineStale(c, cam)) { if (d < ring) pickBest.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c }); }
-                else if (Need(d, q) > heldBase[c] * ShrinkAt) pickShrink.Add(new SortKey { Key = BitConverter.SingleToInt32Bits(d), Item = c });
+                if (!loaded[c] || collectingChunk[c]) continue;
+                DropParts(c);
+                DestroyLights(chunkLights[c]);
+                chunkLights[c] = null;
+                loaded[c] = false;
+                chunksHeld--;
+                chunksUnloaded++;
             }
+            unloads.Clear();
             int free = Collectors - chunkTasks.Count;
-            bool unserved = pickBest.Count > math.max(0, free);
+            bool unserved = pickBest.Length > math.max(0, free);
             if (free > 0)
             {
-                if (pickBest.Count > 0) pickBest.Sort();
-                if (pickBest.Count < free && pickShrink.Count > 0) pickShrink.Sort();
                 for (int i = 0; i < free; i++)
                 {
-                    int pick = i < pickBest.Count ? pickBest[i].Item : i - pickBest.Count < pickShrink.Count ? pickShrink[i - pickBest.Count].Item : -1;
+                    int pick = i < pickBest.Length ? pickBest[i].Item : i - pickBest.Length < pickShrink.Length ? pickShrink[i - pickBest.Length].Item : -1;
                     if (pick < 0) break;
+                    if (collectingChunk[pick]) continue;
                     collectingChunk[pick] = true;
                     float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
                     chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
                 }
             }
+            pickBest.Clear();
+            pickShrink.Clear();
             why = (chunkTasks.Count > 0 ? 1 : 0) | (unserved ? 2 : 0);
             Pending = 0;
+            scanQ = q;
+            scanRing = ring;
             TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
         }
 
@@ -1033,22 +1035,63 @@ namespace Stabby.Game
 
         const float ShrinkAt = 2f;
 
-        readonly List<SortKey> pickBest = new List<SortKey>(), pickShrink = new List<SortKey>();
+        float scanQ, scanRing;
+
+        JobHandle ScanChunks(float3 cam) => new ChunkScanJob
+        {
+            Cam = cam, Q = scanQ, Ring = scanRing, Span = span, Across = across, FineReach = field.FineReach, FineSlack = FineSlack,
+            Loaded = loaded, Collecting = collectingChunk, FineAt = fineAt, BaseReach = baseReachNative, Held = heldBase, Best = pickBest, Shrink = pickShrink, Unload = unloads,
+        }.Schedule();
+
+        [BurstCompile]
+        struct ChunkScanJob : IJob
+        {
+            public float3 Cam;
+            public float Q, Ring, Span, FineReach, FineSlack;
+            public int Across;
+            [ReadOnly] public NativeArray<bool> Loaded, Collecting;
+            [ReadOnly] public NativeArray<float3> FineAt;
+            [ReadOnly] public NativeArray<float> BaseReach;
+            public NativeArray<float> Held;
+            public NativeList<SortKey> Best, Shrink;
+            public NativeList<int> Unload;
+
+            public void Execute()
+            {
+                for (int c = 0; c < Loaded.Length; c++)
+                {
+                    if (Collecting[c]) continue;
+                    float d = RectDistance(Cam, (c % Across) * Span, (c / Across) * Span, Span);
+                    var key = new SortKey { Key = math.asint(d), Item = c };
+                    if (!Loaded[c])
+                    {
+                        if (d < Ring) Best.Add(key);
+                        continue;
+                    }
+                    if (d > Ring * UnloadReach) { Unload.Add(c); continue; }
+                    float want = math.max(0f, d - Span) / (Q * UnloadReach), held = Held[c];
+                    bool grows = math.max(0f, d - Span) / Q < held;
+                    if ((grows || want > held * ShrinkAt) && Same(held, want)) held = Held[c] = want;
+                    grows = math.max(0f, d - Span) / Q < held;
+                    bool stale = held <= FineReach && math.distance(Cam.xz, FineAt[c].xz) > 0.5f * FineSlack;
+                    if (grows || stale) { if (d < Ring) Best.Add(key); }
+                    else if (want > held * ShrinkAt) Shrink.Add(key);
+                }
+                Best.Sort();
+                Shrink.Sort();
+            }
+
+            bool Same(float a, float b)
+            {
+                float lo = math.min(a, b), hi = math.max(a, b);
+                for (int i = 0; i < BaseReach.Length; i++) if (BaseReach[i] >= lo && BaseReach[i] < hi) return false;
+                return true;
+            }
+        }
 
         float FineSlack => 0.4f * field.FineReach;
 
-        bool FineStale(int c, float3 cam) => heldBase[c] <= field.FineReach && math.distance(cam.xz, fineAt[c].xz) > 0.5f * FineSlack;
-
         float Need(float dist, float q) => math.max(0f, dist - span) / (q * UnloadReach);
-
-        bool Grows(float dist, float q, float held) => math.max(0f, dist - span) / q < held;
-
-        bool SameSet(float a, float b)
-        {
-            float lo = math.min(a, b), hi = math.max(a, b);
-            foreach (float r in baseReach) if (r >= lo && r < hi) return false;
-            return true;
-        }
 
         void DropParts(int c)
         {
@@ -1073,7 +1116,7 @@ namespace Stabby.Game
             {
                 if (!spawned.Contains(key)) continue;
                 int d = (int)(key >> 40);
-                if ((budget.Spent > 0 && Since(t0) > StreamMs) || !budget.Take(tileEntities.CountValuesForKey(key) + (instances?.Count(key) ?? 0))) { Pending = 1; why |= 4; break; }
+                if ((budget.Spent > 0 && Since(t0) > StreamMs) || !budget.TakeEntities(tileEntities.CountValuesForKey(key) + (instances?.Count(key) ?? 0))) { Pending = 1; why |= 4; break; }
                 int count = doomed.Length;
                 if (tileEntities.TryGetFirstValue(key, out var e, out var it))
                     do doomed.Add(e); while (tileEntities.TryGetNextValue(out e, ref it));
@@ -1116,7 +1159,7 @@ namespace Stabby.Game
                 }
                 if (!ranges.TryGetValue(key, out var range)) { spawned.Add(key); continue; }
                 if (pickKeys.Count > 0 && Since(t0) > StreamMs) { waiting++; why |= 32; continue; }
-                if (!budget.Take(range.y)) { waiting++; why |= 16; continue; }
+                if (!budget.TakeEntities(range.y)) { waiting++; why |= 16; continue; }
                 pickKeys.Add(key);
                 pickRanges.Add(range);
             }
@@ -1334,7 +1377,7 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
-            if (!JobPoll.Done(scan)) { PendingWhy |= 64; return; }
+            if (!JobPoll.Done(scan) || !JobPoll.Done(chunkScan)) { PendingWhy |= 64; return; }
             DespawnHidden();
             if (meshShapes == null && !StartMeshes()) { PendingWhy = 128; return; }
             if (!Warm()) { PendingWhy = 128; return; }
@@ -1343,7 +1386,8 @@ namespace Stabby.Game
             var cam = Camera.main;
             if (cam == null) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var view = DetailView.Refresh(cam);
+            DetailView view;
+            using (ViewMarker.Auto()) view = DetailView.Refresh(cam);
             float3 pos = view.Camera;
             if (view.Quality != reachQuality)
             {
@@ -1370,7 +1414,7 @@ namespace Stabby.Game
             if (waiting > farBlocked) Pending = 1;
             if (instances != null)
             {
-                instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack);
+                using (InstancesMarker.Auto()) instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack);
                 LiveInstances = instances.Live;
                 InstanceDraws = instances.Draws;
                 InstancesVisible = instances.Visible;
@@ -1382,6 +1426,7 @@ namespace Stabby.Game
             PendingWhy = why;
             scanAt = pos;
             scan = Scan(pos);
+            if (scanRing > 0) chunkScan = ScanChunks(pos);
             scanned = true;
             LiveEntities = liveEntities;
             PartsHeld = partsHeld;

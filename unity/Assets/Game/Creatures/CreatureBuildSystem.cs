@@ -283,7 +283,7 @@ namespace Stabby.Game
 
         static Task<List<Arrival>> StartPrepare(Kit k, List<Arrival> fresh) => Task.Run(() =>
         {
-            for (int i = 0; i < fresh.Count; i++) fresh[i] = Prepare(k, fresh[i]);
+            Parallel.For(0, fresh.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, 0.25f, 0.25f) }, i => fresh[i] = Prepare(k, fresh[i]));
             return fresh;
         });
 
@@ -522,7 +522,7 @@ namespace Stabby.Game
                 var a = queue[m];
                 Tiers(ref a, cam, hasGround, ground);
                 int per = a.Prefab.Length / 2, built = instanced ? 2 * per : (a.High ? per : 0) + (a.Low ? per : 0);
-                if (!budget.Take(1 + built)) break;
+                if (!budget.TakeEntities(1 + built)) break;
                 queue[m++] = a;
                 links += built;
             }

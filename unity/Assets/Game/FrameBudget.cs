@@ -19,5 +19,25 @@ namespace Stabby.Game
             Spent += cost;
             return true;
         }
+
+        public bool TakeEntities(int cost)
+        {
+            if (Spent > 0 && Spent + cost > Limit) return false;
+            if (!Entities(cost)) return false;
+            Spent += cost;
+            return true;
+        }
+
+        public const int FrameEntities = 8000;
+        static int frame = -1, entities;
+
+        static bool Entities(int cost)
+        {
+            int f = UnityEngine.Time.frameCount;
+            if (f != frame) { frame = f; entities = 0; }
+            if (entities > 0 && entities + cost > FrameEntities) return false;
+            entities += cost;
+            return true;
+        }
     }
 }
