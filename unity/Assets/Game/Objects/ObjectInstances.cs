@@ -158,7 +158,7 @@ namespace Stabby.Game
             return t.Count;
         }
 
-        public void Update(in DetailView view)
+        public void Update(in DetailView view, float near)
         {
             if (!JobPoll.Done(chain) || !JobPoll.Done(cullDeps)) return;
             if (stats[2] > 0)
@@ -202,7 +202,7 @@ namespace Stabby.Game
             }.Schedule(pages, 8, h);
             chain = new RunsJob
             {
-                Pages = pages, Slots = slots, Sphere = sphere, PageDirty = pageDirty, Pending = pending, PageSphere = pageSphere, Runs = runs, Cursor = cursor, Left = left,
+                Pages = pages, Slots = slots, Sphere = sphere, PageDirty = pageDirty, Pending = pending, PageSphere = pageSphere, Runs = runs, Cursor = cursor, Left = left, Near = new float4(view.Camera, near),
             }.Schedule(h);
         }
 
@@ -536,6 +536,7 @@ namespace Stabby.Game
         struct RunsJob : IJob
         {
             public int Pages;
+            public float4 Near;
             [ReadOnly] public NativeArray<Slot> Slots;
             [ReadOnly] public NativeArray<float4> Sphere;
             public NativeArray<byte> PageDirty, Pending;
@@ -577,7 +578,19 @@ namespace Stabby.Game
                 }
                 if (start >= 0) Runs.Add(new int3(start, end, flags));
                 if (stop >= 0) Cursor.Value = stop;
-                Left.Value = stop >= 0 ? 1 : 0;
+                Left.Value = stop >= 0 && NearLeft(stop) ? 1 : 0;
+            }
+
+            bool NearLeft(int from)
+            {
+                for (int i = 0; i < Pages; i++)
+                {
+                    int p = from + i < Pages ? from + i : from + i - Pages;
+                    if (Pending[p] == 0) continue;
+                    float4 s = PageSphere[p];
+                    if (s.w >= 0f && math.distance(s.xyz, Near.xyz) - s.w < Near.w) return true;
+                }
+                return false;
             }
 
             float4 Bound(int p)

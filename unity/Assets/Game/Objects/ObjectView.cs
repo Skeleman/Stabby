@@ -1328,7 +1328,7 @@ namespace Stabby.Game
             if (waiting > farBlocked) Pending = 1;
             if (instances != null)
             {
-                instances.Update(view);
+                instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack);
                 LiveInstances = instances.Live;
                 InstanceDraws = instances.Draws;
                 InstancesVisible = instances.Visible;
