@@ -24,6 +24,14 @@ You are profiling Stabby, a Unity 6 ECS game (repo Skeleman/Stabby, private; Zac
 - With the dev build, attach the Unity Profiler (Editor > Window > Analysis > Profiler, connect to the player) at the two heaviest poses. Note main thread, render thread and GPU times, and the top 5 CPU markers.
 - Reference on Zach's PC: GPU-bound, CPU render 2.6 to 4 ms, terrain pixel shading 60 to 80% of the frame, 2160p about 18 to 19.5 ms.
 
+## Runtime switches
+Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the env var in brackets.
+- `-stabby-quality low|standard|high` (STABBY_QUALITY): the quality tier. Default high. low scales detail thresholds by 0.6, renders at 0.75 scale with FSR upscaling and halves the sun shadowmap.
+- `-stabby-render-scale 0.5` (STABBY_RENDER_SCALE): URP render scale 0.25 to 2, overriding the tier; below 1 it upscales with FSR.
+- `-stabby-shadows off` (STABBY_SHADOWS): no sun shadows and no terrain casters.
+- `-stabby-off detail,relief,foliage,clouds,water,strata,grass` (STABBY_OFF): turns layers off. detail is terrain, object and grass surface detail; relief is terrain parallax and relief; strata is cliff wall strata.
+- Record one PresentMon sample per switch at the same pose, so the difference from the default run is that layer's cost.
+
 ## 3. Traversal hitches
 - One 3 to 5 minute run across the map at sprint (towns, forest, cliffs, rivers). Record with PresentMon and list every frame over 33 ms with where it happened (rough position or landmark). Note whether hitches come when new terrain or towns stream in.
 
