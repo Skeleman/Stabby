@@ -428,3 +428,5 @@ One visual identity (Zach): every shader follows the same look budget, with shar
   entries by name. Zach 12-08: add side-by-side comparison against target reference textures; grass coat and blade greens (still too lime in places) are tuned there.
 
 Not planned yet: a general job framework (Task.Run plus cancellation covers current needs).
+
+| Unity 6.7 LTS (Zach 12-08): move from the 6.5 tech stream to 6.7 LTS a few weeks after its first LTS patch. One lane in its own worktree: upgrade, check Entities, Netcode, Transport, Burst and URP; check.sh, before/after pose shots and a GPU bench; a laptop rebuild to test shader compile. Merge only if the look matches and performance is equal or better. | later |
