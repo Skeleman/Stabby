@@ -108,7 +108,7 @@ namespace Stabby.World
 
     struct Qef
     {
-        public float A00, A01, A02, A11, A12, A22, B0, B1, B2;
+        public float A00, A01, A02, A11, A12, A22, B0, B1, B2, Sx, Sy, Sz;
         public int N;
     }
 
@@ -610,16 +610,8 @@ namespace Stabby.World
             else if (field.Round(ci, j, ck))
             {
                 var f = Corners(field, ci, j, ck, s);
+                Project(ref f, ref fx, ref fy, ref fz);
                 Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
-                float g2 = gx * gx + gy * gy + gz * gz;
-                if (g2 > 0)
-                {
-                    float m = 2 * QefStep * f.At(fx, fy, fz) / g2;
-                    fx = Math.Max(0f, Math.Min(1f, fx - m * gx));
-                    fy = Math.Max(0f, Math.Min(1f, fy - m * gy));
-                    fz = Math.Max(0f, Math.Min(1f, fz - m * gz));
-                    Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
-                }
             }
             else
             {
@@ -633,7 +625,8 @@ namespace Stabby.World
             return sink.AddVertex((ci + fx) * s, (j + fy) * s, (ck + fz) * s, gx * inv, gy * inv, gz * inv);
         }
 
-        const float QefStep = 0.05f, QefDrop = 0.1f;
+        const float QefStep = 0.05f, QefDrop = 0.1f, QefSlack = 0.1f;
+        const int RootSteps = 4;
 
         static void Gradient<TField>(ref CellField<TField> f, float fx, float fy, float fz, out float gx, out float gy, out float gz) where TField : struct, ISolidField
         {
@@ -668,6 +661,7 @@ namespace Stabby.World
             Hermite(ref f, ref q, d2, d6, 0, 1, 0, 2);
             Hermite(ref f, ref q, d3, d7, 1, 1, 0, 2);
             if (q.N == 0) return;
+            fx = q.Sx / q.N; fy = q.Sy / q.N; fz = q.Sz / q.N;
             float r0 = q.B0 - (q.A00 * fx + q.A01 * fy + q.A02 * fz);
             float r1 = q.B1 - (q.A01 * fx + q.A11 * fy + q.A12 * fz);
             float r2 = q.B2 - (q.A02 * fx + q.A12 * fy + q.A22 * fz);
@@ -681,9 +675,29 @@ namespace Stabby.World
             float p0 = (m.V00 * r0 + m.V10 * r1 + m.V20 * r2) * i0;
             float p1 = (m.V01 * r0 + m.V11 * r1 + m.V21 * r2) * i1;
             float p2 = (m.V02 * r0 + m.V12 * r1 + m.V22 * r2) * i2;
-            fx = Clamp01(fx + m.V00 * p0 + m.V01 * p1 + m.V02 * p2);
-            fy = Clamp01(fy + m.V10 * p0 + m.V11 * p1 + m.V12 * p2);
-            fz = Clamp01(fz + m.V20 * p0 + m.V21 * p1 + m.V22 * p2);
+            float qx = Clamp01(fx + m.V00 * p0 + m.V01 * p1 + m.V02 * p2);
+            float qy = Clamp01(fy + m.V10 * p0 + m.V11 * p1 + m.V12 * p2);
+            float qz = Clamp01(fz + m.V20 * p0 + m.V21 * p1 + m.V22 * p2);
+            if (Math.Abs(f.At(qx, qy, qz)) > QefSlack * f.S)
+            {
+                float ux = fx, uy = fy, uz = fz;
+                Project(ref f, ref ux, ref uy, ref uz);
+                Project(ref f, ref ux, ref uy, ref uz);
+                if (Math.Abs(f.At(ux, uy, uz)) < Math.Abs(f.At(fx, fy, fz))) { fx = ux; fy = uy; fz = uz; }
+                return;
+            }
+            fx = qx; fy = qy; fz = qz;
+        }
+
+        static void Project<TField>(ref CellField<TField> f, ref float fx, ref float fy, ref float fz) where TField : struct, ISolidField
+        {
+            Gradient(ref f, fx, fy, fz, out float gx, out float gy, out float gz);
+            float g2 = gx * gx + gy * gy + gz * gz;
+            if (!(g2 > 0)) return;
+            float m = 2 * QefStep * f.At(fx, fy, fz) / g2;
+            fx = Clamp01(fx - m * gx);
+            fy = Clamp01(fy - m * gy);
+            fz = Clamp01(fz - m * gz);
         }
 
         static float Clamp01(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -691,8 +705,15 @@ namespace Stabby.World
         static void Hermite<TField>(ref CellField<TField> f, ref Qef q, float da, float db, int ax, int ay, int az, int axis) where TField : struct, ISolidField
         {
             if (da > 0 == db > 0) return;
-            float t = da / (da - db);
+            float lo = 0, hi = 1, t = da / (da - db);
+            for (int it = 0; it < RootSteps; it++)
+            {
+                float dt = f.At(axis == 0 ? ax + t : ax, axis == 1 ? ay + t : ay, axis == 2 ? az + t : az);
+                if (dt > 0 == da > 0) { lo = t; da = dt; } else { hi = t; db = dt; }
+                t = lo + (hi - lo) * da / (da - db);
+            }
             float px = axis == 0 ? ax + t : ax, py = axis == 1 ? ay + t : ay, pz = axis == 2 ? az + t : az, e = QefStep;
+            q.Sx += px; q.Sy += py; q.Sz += pz;
             float gx = f.At(px + e, py, pz) - f.At(px - e, py, pz);
             float gy = f.At(px, py + e, pz) - f.At(px, py - e, pz);
             float gz = f.At(px, py, pz + e) - f.At(px, py, pz - e);
