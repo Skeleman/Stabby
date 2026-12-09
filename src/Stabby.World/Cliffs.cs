@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static class Cliffs
     {
-        public const float StepM = 16f, MarchM = 4f, MinWidthM = 20f, WidthCells = 0.6f, WidthShare = 0.4f, MinCapM = 6f, CapShrink = 0.7f, MinDropM = 8f, TaperRing = 3f, RadiusM = 2f, MinSpanShare = 0.3f;
+        public const float StepM = 16f, MarchM = 4f, MinWidthM = 20f, WidthCells = 0.6f, WidthShare = 0.4f, MinCapM = 6f, CapShrink = 0.7f, MinDropM = 8f, TaperRing = 3f, RadiusM = 2f, MinSpanShare = 0.3f, CoastMidShare = 0.5f, CoastMinSlope = 0.6f, CoastMask = 0.5f, GradM = 3f;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, StrataField strata, List<FeatureEdit> list)
         {
@@ -16,6 +16,112 @@ namespace Stabby.World
                 float s = r.NextFloat();
                 if (!b.Butte) Wall(w, detail, strata, b, s, list);
             }
+            foreach (var sh in w.Sketch.Shores)
+            {
+                float s = r.NextFloat();
+                if (sh.Cliff) Coast(w, detail, strata, sh, s, list);
+            }
+        }
+
+        static void Coast(GeneratedWorld w, TerrainDetail detail, StrataField strata, ShoreSketch sh, float s, List<FeatureEdit> list)
+        {
+            if (w.Sketch.Cliff == null) return;
+            int n = w.Config.Size, r = (int)Math.Ceiling(sh.Radius), start = -1, sea = -1;
+            float cm = w.Config.CellMeters, mid = CoastMidShare * w.Config.PlateauHeight, best = float.MaxValue;
+            for (int y = Math.Max(1, (int)sh.Y - r); y <= Math.Min(n - 2, (int)sh.Y + r); y++)
+                for (int x = Math.Max(1, (int)sh.X - r); x <= Math.Min(n - 2, (int)sh.X + r); x++)
+                {
+                    int i = y * n + x;
+                    float d = (x - sh.X) * (x - sh.X) + (y - sh.Y) * (y - sh.Y);
+                    if (d >= best || w.Sea[i] || w.Sketch.Cliff[i] < CoastMask) continue;
+                    int k = w.Sea[i - 1] ? i - 1 : w.Sea[i + 1] ? i + 1 : w.Sea[i - n] ? i - n : w.Sea[i + n] ? i + n : -1;
+                    if (k < 0) continue;
+                    best = d; start = i; sea = k;
+                }
+            if (start < 0) return;
+            float px = 0.5f * ((start % n) + (sea % n)) * cm, pz = 0.5f * ((start / n) + (sea / n)) * cm;
+            float sx = (sea % n) - (start % n), sz = (sea / n) - (start / n);
+            if (!OnContour(detail, mid, ref px, ref pz, sx, sz)) return;
+            int most = (int)Math.Ceiling(4f * Math.PI * sh.Radius * cm / StepM);
+            var back = Trace(w, detail, mid, px, pz, -1f, most);
+            var fore = Trace(w, detail, mid, px, pz, 1f, most);
+            int count = back.Count / 2 + 1 + fore.Count / 2;
+            if (count < 4) return;
+            var vx = new float[count];
+            var vz = new float[count];
+            for (int k = 0; k < back.Count / 2; k++) { vx[k] = back[back.Count - 2 - 2 * k]; vz[k] = back[back.Count - 1 - 2 * k]; }
+            int o = back.Count / 2;
+            vx[o] = px; vz[o] = pz;
+            for (int k = 0; k < fore.Count / 2; k++) { vx[o + 1 + k] = fore[2 * k]; vz[o + 1 + k] = fore[2 * k + 1]; }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var nx = (float[])vx.Clone();
+                var nz = (float[])vz.Clone();
+                for (int i = 1; i < count - 1; i++) { nx[i] = 0.25f * vx[i - 1] + 0.5f * vx[i] + 0.25f * vx[i + 1]; nz[i] = 0.25f * vz[i - 1] + 0.5f * vz[i] + 0.25f * vz[i + 1]; }
+                vx = nx; vz = nz;
+            }
+            float hard = strata != null ? strata.Hardness(start, mid) : 0.5f, bed = strata != null ? strata.Offset(start) : 0f;
+            Build(w, detail, vx, vz, false, Math.Max(MinWidthM, WidthCells * cm), hard, bed, s, list);
+        }
+
+        static bool OnContour(TerrainDetail detail, float mid, ref float x, ref float z, float ux, float uz)
+        {
+            float prev = detail.Sample(x, z) - mid, best = float.MaxValue, bx = x, bz = z;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float a = 0f, ha = prev;
+                for (float t = MarchM * 0.5f; t <= 2f * StepM; t += MarchM * 0.5f)
+                {
+                    float hb = detail.Sample(x + side * t * ux, z + side * t * uz) - mid;
+                    if ((ha <= 0f) != (hb <= 0f))
+                    {
+                        float lo = a, hi = t;
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float m = 0.5f * (lo + hi);
+                            if ((detail.Sample(x + side * m * ux, z + side * m * uz) - mid <= 0f) == (ha <= 0f)) lo = m; else hi = m;
+                        }
+                        float d = 0.5f * (lo + hi);
+                        if (d < best) { best = d; bx = x + side * d * ux; bz = z + side * d * uz; }
+                        break;
+                    }
+                    a = t; ha = hb;
+                }
+            }
+            if (best == float.MaxValue) return false;
+            x = bx; z = bz;
+            return Slope(detail, x, z, out _, out _) >= CoastMinSlope;
+        }
+
+        static float Slope(TerrainDetail detail, float x, float z, out float gx, out float gz)
+        {
+            gx = (detail.Sample(x + GradM, z) - detail.Sample(x - GradM, z)) / (2f * GradM);
+            gz = (detail.Sample(x, z + GradM) - detail.Sample(x, z - GradM)) / (2f * GradM);
+            return (float)Math.Sqrt(gx * gx + gz * gz);
+        }
+
+        static List<float> Trace(GeneratedWorld w, TerrainDetail detail, float mid, float x, float z, float dir, int most)
+        {
+            var pts = new List<float>();
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, x0 = x, z0 = z;
+            for (int k = 0; k < most; k++)
+            {
+                float gl = Slope(detail, x, z, out float gx, out float gz);
+                if (gl <= 0f) break;
+                gx /= gl; gz /= gl;
+                float nx = x + dir * StepM * gz, nz = z - dir * StepM * gx;
+                if (!OnContour(detail, mid, ref nx, ref nz, gx, gz)) break;
+                float sx = nx - x, sz = nz - z;
+                if (sx * sx + sz * sz < 0.25f * StepM * StepM) break;
+                int ix = (int)Math.Round(nx / cm), iz = (int)Math.Round(nz / cm);
+                if (ix < 0 || iz < 0 || ix >= n || iz >= n || w.Sketch.Cliff[iz * n + ix] < CoastMask) break;
+                if (k > 2 && (nx - x0) * (nx - x0) + (nz - z0) * (nz - z0) < StepM * StepM) break;
+                pts.Add(nx);
+                pts.Add(nz);
+                x = nx; z = nz;
+            }
+            return pts;
         }
 
         static void Wall(GeneratedWorld w, TerrainDetail detail, StrataField strata, MesaSketch b, float s, List<FeatureEdit> list)
@@ -50,6 +156,18 @@ namespace Stabby.World
             }
             var vx = new float[count];
             var vz = new float[count];
+            for (int i = 0; i < count; i++) { vx[i] = b.X + dx[i] * rad[i]; vz[i] = b.Z + dz[i] * rad[i]; }
+            float full = Math.Min(Math.Max(MinWidthM, WidthCells * cm), WidthShare * b.Half);
+            if (full < MinCapM) return;
+            int ci = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.X / cm))), cj = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.Z / cm)));
+            float hard = strata != null ? strata.Hardness(cj * n + ci, b.Top - 0.5f * b.Cap) : 0.5f, bed = strata != null ? strata.Offset(cj * n + ci) : 0f;
+            Build(w, detail, vx, vz, true, full, hard, bed, s, list);
+        }
+
+        static void Build(GeneratedWorld w, TerrainDetail detail, float[] vx, float[] vz, bool closed, float full, float hard, float bed, float s, List<FeatureEdit> list)
+        {
+            int count = vx.Length, before = list.Count;
+            float cm = w.Config.CellMeters;
             var ux = new float[count];
             var uz = new float[count];
             var mx = new float[count];
@@ -60,30 +178,26 @@ namespace Stabby.World
             var rim = new float[count];
             var foot = new float[count];
             var blocked = new bool[count];
-            for (int i = 0; i < count; i++) { vx[i] = b.X + dx[i] * rad[i]; vz[i] = b.Z + dz[i] * rad[i]; }
             for (int i = 0; i < count; i++)
             {
-                int j = (i + 1) % count;
+                int j = closed || i < count - 1 ? (i + 1) % count : i - 1;
                 float ex = vx[j] - vx[i], ez = vz[j] - vz[i], len = (float)Math.Sqrt(ex * ex + ez * ez);
                 if (len < 1f) return;
-                ux[i] = ex / len;
-                uz[i] = ez / len;
+                ux[i] = closed || i < count - 1 ? ex / len : -ex / len;
+                uz[i] = closed || i < count - 1 ? ez / len : -ez / len;
             }
-            float full = Math.Min(Math.Max(MinWidthM, WidthCells * cm), WidthShare * b.Half);
-            if (full < MinCapM) return;
             for (int i = 0; i < count; i++)
             {
-                int p = (i + count - 1) % count;
+                int p = closed || i > 0 ? (i + count - 1) % count : 0;
                 float dot = uz[p] * uz[i] + ux[p] * ux[i], den = 1f + dot;
                 cap[i] = full;
                 if (den < 0.5f) { blocked[i] = true; continue; }
                 mx[i] = (uz[p] + uz[i]) / den;
                 mz[i] = -(ux[p] + ux[i]) / den;
                 mitre[i] = (uz[p] * ux[i] - ux[p] * uz[i]) / den;
-                if (Math.Abs(mitre[i]) > FeatureEdit.CliffMaxMitre || !Features.DryAt(w, vx[i] / cm, vz[i] / cm)) blocked[i] = true;
+                if (Math.Abs(mitre[i]) > FeatureEdit.CliffMaxMitre || !Open(w, vx[i], vz[i], closed, -1f)) blocked[i] = true;
             }
-            int ci = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.X / cm))), cj = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.Z / cm)));
-            float hard = strata != null ? strata.Hardness(cj * n + ci, b.Top - 0.5f * b.Cap) : 0.5f, bed = strata != null ? strata.Offset(cj * n + ci) : 0f;
+            if (!closed) blocked[0] = blocked[count - 1] = true;
             var segs = new List<FeatureEdit>();
             for (bool changed = true; changed;)
             {
@@ -99,7 +213,7 @@ namespace Stabby.World
                     rim[i] = detail.Sample(vx[i] - o * mx[i], vz[i] - o * mz[i]);
                     foot[i] = detail.Sample(vx[i] + o * mx[i], vz[i] + o * mz[i]);
                     if (blocked[i]) continue;
-                    if (rim[i] - foot[i] < MinDropM * wide[i] / full || !Features.DryAt(w, (vx[i] - o * mx[i]) / cm, (vz[i] - o * mz[i]) / cm) || !Features.DryAt(w, (vx[i] + o * mx[i]) / cm, (vz[i] + o * mz[i]) / cm))
+                    if (rim[i] - foot[i] < MinDropM * wide[i] / full || !Features.DryAt(w, (vx[i] - o * mx[i]) / cm, (vz[i] - o * mz[i]) / cm) || !Open(w, vx[i] + o * mx[i], vz[i] + o * mz[i], closed, foot[i]))
                     { blocked[i] = true; changed = true; }
                 }
                 if (changed) continue;
@@ -134,6 +248,16 @@ namespace Stabby.World
             }
         }
 
+        static bool Open(GeneratedWorld w, float x, float z, bool closed, float h)
+        {
+            float cm = w.Config.CellMeters;
+            if (Features.DryAt(w, x / cm, z / cm)) return true;
+            int n = w.Config.Size, ix = (int)Math.Round(x / cm), iz = (int)Math.Round(z / cm);
+            return !closed && h < WaterQuery.SeaLevel && ix >= 0 && iz >= 0 && ix < n && iz < n && w.Sea[iz * n + ix];
+        }
+
+        public static bool Wet(GeneratedWorld w, FeatureEdit c, int i) => !Features.Dry(w, i) && !(w.Sea[i] && Math.Min(c.P, c.T) < WaterQuery.SeaLevel);
+
         static void Shrink(int i, float[] cap, float[] wide, bool[] blocked)
         {
             cap[i] = CapShrink * Math.Min(cap[i], Math.Max(wide[i], MinCapM));
@@ -144,6 +268,11 @@ namespace Stabby.World
         {
             float edge = Features.MarginCells * w.Config.CellMeters, far = (w.Config.Size - 1) * w.Config.CellMeters - edge;
             if (e.MinX < edge || e.MinZ < edge || e.MaxX > far || e.MaxZ > far) return false;
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            for (int j = Math.Max(0, (int)Math.Floor(e.MinZ / cm)); j <= Math.Min(n - 1, (int)Math.Ceiling(e.MaxZ / cm)); j++)
+                for (int i = Math.Max(0, (int)Math.Floor(e.MinX / cm)); i <= Math.Min(n - 1, (int)Math.Ceiling(e.MaxX / cm)); i++)
+                    if (e.CliffFrame(i * cm, j * cm, out _, out _, out _) && Wet(w, e, j * n + i)) return false;
             for (int q = 0; q < before; q++)
             {
                 var o = list[q];

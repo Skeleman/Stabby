@@ -45,10 +45,11 @@ static float3 tmDbg;
 static float tmRoof;
 static float4 tmShore;
 static float tmSteep;
+static float tmRaised;
 
 float TmCliff(float2 q)
 {
-    return smoothstep(1.3, 1.7, tmSteep + 0.16 * OrgNoise2(q * (1.0 / 53) + 17.3).x + 0.07 * OrgNoise2(q * (1.0 / 13) + 61.1).x);
+    return max(tmRaised, smoothstep(1.3, 1.7, tmSteep + 0.16 * OrgNoise2(q * (1.0 / 53) + 17.3).x + 0.07 * OrgNoise2(q * (1.0 / 13) + 61.1).x));
 }
 
 struct TmOut { float3 albedo; float3 grad; };
