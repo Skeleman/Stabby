@@ -77,10 +77,11 @@ namespace Stabby.Game
 
         public static void UseQuality(Stabby.World.QualityDef def)
         {
-            var level = def.Pick(System.Environment.GetEnvironmentVariable(QualityVariable));
+            var level = def.Pick(GraphicsSwitches.Arg("quality", QualityVariable));
             graphicsLevel = level;
             GraphicsLevel = level.Id;
             GraphicsQuality = GraphicsScale = level.Scale;
+            GraphicsSwitches.Apply(level);
         }
 
         public static void UseLines(float lines)

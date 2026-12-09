@@ -1,0 +1,69 @@
+using Stabby.World;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace Stabby.Game
+{
+    public static class GraphicsSwitches
+    {
+        public static bool ShadowsOff { get; private set; }
+        static float? renderScale;
+        static int? shadowRes;
+        static UpscalingFilterSelection? filter;
+        static bool hooked;
+
+        public static string Arg(string name, string variable)
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == "-stabby-" + name) return args[i + 1];
+            return System.Environment.GetEnvironmentVariable(variable);
+        }
+
+        public static void Apply(Stabby.World.QualityLevel level)
+        {
+            Restore();
+            var asset = UniversalRenderPipeline.asset;
+            float scale = level.RenderScale;
+            if (float.TryParse(Arg("render-scale", "STABBY_RENDER_SCALE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0) scale = Mathf.Clamp(s, 0.25f, 2f);
+            if (asset != null && scale != 1f)
+            {
+                renderScale = asset.renderScale;
+                filter = asset.upscalingFilter;
+                asset.renderScale = scale;
+                asset.upscalingFilter = scale < 1f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Auto;
+            }
+            if (asset != null && level.ShadowScale < 1f)
+            {
+                shadowRes = asset.mainLightShadowmapResolution;
+                asset.mainLightShadowmapResolution = Mathf.Max(256, Mathf.ClosestPowerOfTwo((int)(shadowRes.Value * level.ShadowScale)));
+            }
+            ShadowsOff = Arg("shadows", "STABBY_SHADOWS") == "off";
+            var off = (Arg("off", "STABBY_OFF") ?? "").Split(',');
+            bool Off(string layer) => System.Array.IndexOf(off, layer) >= 0;
+            if (Off("detail")) Shader.SetGlobalFloat("_StabbyDetailOff", 1);
+            if (Off("relief")) Shader.SetGlobalFloat("_StabbyTmProbe", 2 | 4 | 32768);
+            if (Off("foliage")) Shader.SetGlobalFloat("_StabbyFoliageOff", 1);
+            if (Off("clouds")) Shader.SetGlobalFloat("_StabbyCloudsOff", 1);
+            if (Off("water")) Shader.SetGlobalFloat("_StabbyWaterOff", 1);
+            if (Off("strata")) Shader.SetGlobalFloat("_StabbyWallStrataOff", 1);
+            if (Off("grass")) GrassViewSystem.Paused = true;
+            if (!hooked) { hooked = true; Application.quitting += Restore; }
+        }
+
+        public static void Enforce(Light sun)
+        {
+            if (!ShadowsOff || sun == null || sun.shadows == LightShadows.None) return;
+            sun.shadows = LightShadows.None;
+            TerrainViewSystem.Casting = false;
+        }
+
+        static void Restore()
+        {
+            var asset = UniversalRenderPipeline.asset;
+            if (asset == null) return;
+            if (renderScale != null) { asset.renderScale = renderScale.Value; asset.upscalingFilter = filter.Value; renderScale = null; }
+            if (shadowRes != null) { asset.mainLightShadowmapResolution = shadowRes.Value; shadowRes = null; }
+        }
+    }
+}
