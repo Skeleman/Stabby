@@ -207,17 +207,21 @@ namespace Stabby.World
             if (n == 0) return;
             var lo = new float[n * 3];
             var hi = new float[n * 3];
-            float cell = 0;
+            var sp = new float[n];
+            float cell = 0, grain = 0;
             for (int k = 0; k < n; k++)
             {
                 var p = pieces[k];
-                float r = 0.5f * (Math.Abs(p.C) + Math.Abs(p.S)) * Math.Max(p.Sx, p.Sz) + 0.5f * p.Sy * (Math.Abs(p.L) + Math.Abs(p.B));
+                sp[k] = p.A > 0 ? p.A : Math.Min(p.Sx, Math.Min(p.Sy, p.Sz));
+                float g = 0.9f * sp[k], r = 0.5f * (Math.Abs(p.C) + Math.Abs(p.S)) * Math.Max(p.Sx, p.Sz) + 0.5f * p.Sy * (Math.Abs(p.L) + Math.Abs(p.B)) + g;
                 lo[3 * k] = p.X - r; hi[3 * k] = p.X + r;
-                lo[3 * k + 1] = p.Y; hi[3 * k + 1] = p.Y + p.Sy;
+                lo[3 * k + 1] = p.Y - g; hi[3 * k + 1] = p.Y + p.Sy + g;
                 lo[3 * k + 2] = p.Z - r; hi[3 * k + 2] = p.Z + r;
                 cell += Math.Max(p.Sx, Math.Max(p.Sy, p.Sz));
+                grain += sp[k];
             }
             cell = Math.Max(2 * cell / n, 1e-3f);
+            grain = 1.5f * n / Math.Max(grain, 1e-3f);
             var grid = new Dictionary<long, List<int>>();
             for (int k = 0; k < n; k++)
                 for (int gx = (int)Math.Floor(lo[3 * k] / cell); gx <= (int)Math.Floor(hi[3 * k] / cell); gx++)
@@ -231,10 +235,11 @@ namespace Stabby.World
             var nor = mesh.Normals;
             var ps = pieces.ToArray();
             var cand = new List<int>();
+            uint seed = (uint)Rng.Mix(ps[0].Key ^ 0x5851F42D4C957F2DUL);
             for (int k = 0; k < n; k++)
             {
                 ref readonly var pk = ref ps[k];
-                float span = pk.A > 0 ? pk.A : Math.Min(pk.Sx, Math.Min(pk.Sy, pk.Sz)), reach = 0.9f * span;
+                float span = sp[k];
                 int v0 = starts[k], v1 = starts[k + 1];
                 if (v0 == v1) continue;
                 float bx0 = float.MaxValue, by0 = float.MaxValue, bz0 = float.MaxValue, bx1 = float.MinValue, by1 = float.MinValue, bz1 = float.MinValue;
@@ -245,25 +250,23 @@ namespace Stabby.World
                     bz0 = Math.Min(bz0, pos[3 * v + 2]); bz1 = Math.Max(bz1, pos[3 * v + 2]);
                 }
                 cand.Clear();
-                for (int gx = (int)Math.Floor((bx0 - reach) / cell); gx <= (int)Math.Floor((bx1 + reach) / cell); gx++)
-                    for (int gz = (int)Math.Floor((bz0 - reach) / cell); gz <= (int)Math.Floor((bz1 + reach) / cell); gz++)
+                for (int gx = (int)Math.Floor(bx0 / cell); gx <= (int)Math.Floor(bx1 / cell); gx++)
+                    for (int gz = (int)Math.Floor(bz0 / cell); gz <= (int)Math.Floor(bz1 / cell); gz++)
                         if (grid.TryGetValue(((long)gx << 32) ^ (uint)gz, out var list))
                             foreach (int j in list)
-                                if (j != k && bx1 + reach > lo[3 * j] && bx0 - reach < hi[3 * j] && by1 + reach > lo[3 * j + 1] && by0 - reach < hi[3 * j + 1] && bz1 + reach > lo[3 * j + 2] && bz0 - reach < hi[3 * j + 2] && !cand.Contains(j))
+                                if (j != k && bx1 > lo[3 * j] && bx0 < hi[3 * j] && by1 > lo[3 * j + 1] && by0 < hi[3 * j + 1] && bz1 > lo[3 * j + 2] && bz0 < hi[3 * j + 2] && !cand.Contains(j))
                                     cand.Add(j);
                 bool tube = pk.R == RoundTube;
-                uint seed = (uint)Rng.Mix(pk.Key ^ 0x5851F42D4C957F2DUL);
-                float wob = 1.5f / span;
                 for (int v = v0; v < v1; v++)
                 {
                     float px = pos[3 * v], py = pos[3 * v + 1], pz = pos[3 * v + 2];
                     float nx = nor[3 * v], ny = nor[3 * v + 1], nz = nor[3 * v + 2];
-                    float open = 1, jig = 1 + OccWobble * Noise.Gradient(seed, wob * (px + 0.6f * pz), wob * (py + 0.4f * pz)), r = OccReach * span;
+                    float open = 1, jig = 1 + OccWobble * Noise.Gradient(seed, grain * (px + 0.6f * pz), grain * (py + 0.4f * pz));
                     for (int ci = 0; ci < cand.Count; ci++)
                     {
                         int j = cand[ci];
-                        if (px + reach <= lo[3 * j] || px - reach >= hi[3 * j] || py + reach <= lo[3 * j + 1] || py - reach >= hi[3 * j + 1] || pz + reach <= lo[3 * j + 2] || pz - reach >= hi[3 * j + 2] || Inside(in ps[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz)) continue;
-                        open *= 1 - Shade(in ps[j], px, py, pz, nx, ny, nz, span * jig, r);
+                        if (px <= lo[3 * j] || px >= hi[3 * j] || py <= lo[3 * j + 1] || py >= hi[3 * j + 1] || pz <= lo[3 * j + 2] || pz >= hi[3 * j + 2] || Inside(in ps[j], px + 0.01f * nx, py + 0.01f * ny, pz + 0.01f * nz)) continue;
+                        open *= 1 - Shade(in ps[j], px, py, pz, nx, ny, nz, sp[j] * jig, OccReach * sp[j]);
                     }
                     if (tube) open *= 1 - Hollow(in pk, span, px, py, pz, nx, ny, nz);
                     open *= 1 - 0.35f * Math.Max(0, -ny);
@@ -272,7 +275,7 @@ namespace Stabby.World
             }
         }
 
-        const float OccReach = 1f, OccWobble = 0.2f;
+        const float OccReach = 1f, OccWobble = 0.2f, OccLift = 0.3f;
 
         static float Shade(in StructurePiece p, float px, float py, float pz, float nx, float ny, float nz, float span, float r)
         {
@@ -286,7 +289,9 @@ namespace Stabby.World
             if (ey >= ex && ey >= ez) { c = y > 0 ? -ny : ny; ca = Cover(lx, hx, r); cb = Cover(lz, hz, r); }
             else if (ex >= ez) { float s = lx > 0 ? -1 : 1; c = s * (p.C * nx + p.S * nz); ca = Cover(y, hy, r); cb = Cover(lz, hz, r); }
             else { float s = lz > 0 ? -1 : 1; c = s * (p.C * nz - p.S * nx); ca = Cover(y, hy, r); cb = Cover(lx, hx, r); }
-            return Occ(d / span, c) * ca * cb;
+            float ax = p.C * nx + p.S * nz, az = p.C * nz - p.S * nx, ay = ny + p.L * ax + p.B * az;
+            float lift = Math.Abs(ax) * hx - ax * lx - ay * y - az * lz + Math.Max(ay * hy + Math.Abs(az) * Math.Max(0, 0.5f * p.Sz - p.T * hy), -ay * hy + Math.Abs(az) * (0.5f * p.Sz + p.T * hy));
+            return Occ(d / span, c) * ca * cb * Math.Max(0, Math.Min(1, lift / (OccLift * span)));
         }
 
         static float Cover(float q, float h, float r) => Math.Max(0, Math.Min(q + r, h) - Math.Max(q - r, -h)) / (2 * r);
