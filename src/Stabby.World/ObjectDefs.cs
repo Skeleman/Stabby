@@ -174,7 +174,6 @@ namespace Stabby.World
     {
         public string Id = "";
         public float Scale = 1f, RenderScale = 1f, ShadowScale = 1f;
-        public int DetailOctaves = 6;
 
         public float ScaleAt(float lines) =>
             Scale <= 1f || lines <= Detail.ReferenceLines ? Scale : 1f + (Scale - 1f) * Detail.ReferenceLines / lines;
@@ -409,7 +408,6 @@ namespace Stabby.World
                 if (!(l.Scale >= 0.1f && l.Scale <= 8f)) errors.Add("quality " + l.Id + ": scale must be 0.1-8");
                 if (!(l.RenderScale >= 0.25f && l.RenderScale <= 1f)) errors.Add("quality " + l.Id + ": renderScale must be 0.25-1");
                 if (!(l.ShadowScale >= 0.125f && l.ShadowScale <= 1f)) errors.Add("quality " + l.Id + ": shadowScale must be 0.125-1");
-                if (l.DetailOctaves < 1 || l.DetailOctaves > 6) errors.Add("quality " + l.Id + ": detailOctaves must be 1-6");
             }
             if (!levels.Contains(lib.Quality.Default ?? "")) errors.Add("quality: default " + lib.Quality.Default + " is not a level");
             if (lib.LightCaps.Shadowed < 0 || lib.LightCaps.Unshadowed < 0 || lib.LightCaps.Glow < 0) errors.Add("lightBudget: caps >= 0");

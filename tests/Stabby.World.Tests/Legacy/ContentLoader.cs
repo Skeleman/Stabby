@@ -536,7 +536,6 @@ public static class ContentLoader
         public float Scale { get; set; }
         public float RenderScale { get; set; } = 1f;
         public float ShadowScale { get; set; } = 1f;
-        public int DetailOctaves { get; set; } = 6;
     }
 
     sealed class TerrainEntry
@@ -880,7 +879,7 @@ public static class ContentLoader
                 },
             };
         }
-        if (file.Quality != null) lib.Quality = new QualityDef { Default = file.Quality.Default, Levels = file.Quality.Levels.Select(l => new QualityLevel { Id = l.Id, Scale = l.Scale, RenderScale = l.RenderScale, ShadowScale = l.ShadowScale, DetailOctaves = l.DetailOctaves }).ToList() };
+        if (file.Quality != null) lib.Quality = new QualityDef { Default = file.Quality.Default, Levels = file.Quality.Levels.Select(l => new QualityLevel { Id = l.Id, Scale = l.Scale, RenderScale = l.RenderScale, ShadowScale = l.ShadowScale }).ToList() };
         errors.AddRange(ObjectLibrary.Validate(lib, biomeIds));
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
         lib.Peoples = Stabby.Content.ContentLoader.LoadPeoples(contentRoot, biomeIds, lib.Styles);

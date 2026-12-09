@@ -79,7 +79,6 @@ namespace Stabby.Game
         {
             var level = def.Pick(GraphicsSwitches.Arg("quality", QualityVariable));
             Stabby.Viewer.TerrainLook.FadeScale = def.Pick(null).Scale / level.Scale;
-            Stabby.Viewer.TerrainLook.OctaveCap = level.DetailOctaves;
             graphicsLevel = level;
             GraphicsLevel = level.Id;
             GraphicsQuality = GraphicsScale = level.Scale;

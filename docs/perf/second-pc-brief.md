@@ -26,7 +26,7 @@ You are profiling Stabby, a Unity 6 ECS game (repo Skeleman/Stabby, private; Zac
 
 ## Runtime switches
 Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the env var in brackets.
-- `-stabby-quality low|standard|high` (STABBY_QUALITY): the quality tier. Default high. low scales detail thresholds by 0.6, renders at 0.75 scale with FSR upscaling and halves the sun shadowmap. Terrain surface octaves fade at the high pixel threshold times high scale over tier scale (standard 2x, low 3.3x), and each tier caps the surface octave count (`detailOctaves`: high 5, standard 4, low 3).
+- `-stabby-quality low|standard|high` (STABBY_QUALITY): the quality tier. Default high. low scales detail thresholds by 0.6, renders at 0.75 scale with FSR upscaling and halves the sun shadowmap. Terrain surface octaves fade at the high pixel threshold times high scale over tier scale (standard 2x, low 3.3x).
 - `-stabby-render-scale 0.5` (STABBY_RENDER_SCALE): URP render scale 0.25 to 2, overriding the tier; below 1 it upscales with FSR.
 - `-stabby-shadows off` (STABBY_SHADOWS): no sun shadows and no terrain casters.
 - `-stabby-off detail,relief,foliage,clouds,water,strata,grass` (STABBY_OFF): turns layers off. detail is terrain, object and grass surface detail; relief is terrain parallax and relief; strata is cliff wall strata.
