@@ -195,6 +195,35 @@
             }
           }
         },
+        "ground": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["biome", "layers"],
+            "additionalProperties": false,
+            "properties": {
+              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "layers": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "required": ["material", "coat"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                    "coat": { "enum": ["grass", "soil", "sand", "snow"] },
+                    "slope": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                    "aboveWaterM": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                    "forest": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                    "altitudeM": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+                  }
+                }
+              }
+            }
+          }
+        },
         "rock": {
           "type": "object",
           "required": ["grainAmp", "bumpAmp", "bumpWavelengthM", "bedSpacingM", "bedDepthM", "jointSpacingM", "jointDepthM", "parallax"],
@@ -278,12 +307,13 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "color", "thicknessM", "hardness"],
+        "required": ["id", "name", "thicknessM", "hardness"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "name": { "type": "string" },
           "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "rock": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "thicknessM": { "type": "number", "minimum": 0.5, "maximum": 500 },
           "hardness": { "type": "number", "minimum": 0, "maximum": 0.99 }
         }

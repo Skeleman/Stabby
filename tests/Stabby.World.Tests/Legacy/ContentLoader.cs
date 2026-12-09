@@ -158,6 +158,7 @@ public static class ContentLoader
         public CoatsEntry? Coats { get; set; }
         public StuccosEntry? Stucco { get; set; }
         public List<ToneEntry> Tones { get; set; } = new();
+        public List<GroundEntry> Ground { get; set; } = new();
     }
 
     sealed class StuccosEntry
@@ -218,9 +219,26 @@ public static class ContentLoader
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
-        public string Color { get; set; } = "#ff00ff";
+        public string? Color { get; set; }
+        public string? Rock { get; set; }
         public float ThicknessM { get; set; }
         public float Hardness { get; set; }
+    }
+
+    sealed class GroundEntry
+    {
+        public string Biome { get; set; } = "";
+        public List<GroundLayerEntry> Layers { get; set; } = new();
+    }
+
+    sealed class GroundLayerEntry
+    {
+        public string Material { get; set; } = "";
+        public string Coat { get; set; } = "soil";
+        public float[]? Slope { get; set; }
+        public float[]? AboveWaterM { get; set; }
+        public float[]? Forest { get; set; }
+        public float[]? AltitudeM { get; set; }
     }
 
     sealed class BiomeFile
@@ -335,8 +353,8 @@ public static class ContentLoader
             },
             Strata = file.Strata.Select(s => new StratumDef
             {
-                Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness,
-                Color = uint.Parse(s.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+                Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
+                Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
             Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust }).ToList(),
         };
@@ -344,6 +362,8 @@ public static class ContentLoader
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
         foreach (var name in file.Kit.Keys)
             if (!lib.Kit.ContainsKey(name)) lib.Kit[name] = file.Kit[name];
+        foreach (var s in lib.Strata)
+            if (s.Rock != null && s.Color == 0u && lib.Find(s.Rock) is LibraryMaterial rock) s.Color = rock.Color;
         lib.FillCoats();
         var errors = MaterialLibrary.Validate(lib);
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
@@ -407,6 +427,13 @@ public static class ContentLoader
         }
         foreach (var t in e.Tones)
             d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle, Coat = t.Coat });
+        foreach (var g in e.Ground)
+        {
+            var list = new GroundList { Biome = g.Biome };
+            foreach (var l in g.Layers)
+                list.Layers.Add(new GroundLayer { Material = l.Material, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, l.Coat), Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM });
+            d.Ground.Add(list);
+        }
         return d;
     }
 
