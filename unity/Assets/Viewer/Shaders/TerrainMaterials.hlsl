@@ -4,6 +4,7 @@
 #include "Assets/Viewer/Shaders/Common.hlsl"
 #include "Assets/Viewer/Shaders/Look.hlsl"
 #include "Assets/Viewer/Shaders/Organic.hlsl"
+#include "Assets/Viewer/Shaders/BiomeField.hlsl"
 
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC, _StabbyCoatUV;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
@@ -17,8 +18,6 @@ TEXTURE2D(_StabbyForest);
 SAMPLER(sampler_StabbyForest);
 TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
-TEXTURE2D(_StabbyBiome);
-SAMPLER(sampler_StabbyBiome);
 
 static float tmGrass;
 static float3 tmCoat;
@@ -55,70 +54,6 @@ float TmCliff(float2 q)
 
 struct TmOut { float3 albedo; float3 grad; };
 
-float TmBorderLattice(int x, int z, uint salt)
-{
-    uint h = ((uint)x * 0x8da6b343u) ^ ((uint)z * 0xd8163841u) ^ salt;
-    h ^= h >> 16; h *= 0x7feb352du;
-    h ^= h >> 15; h *= 0x846ca68bu;
-    h ^= h >> 16;
-    return (h >> 8) * (2.0 / 16777216.0) - 1;
-}
-
-float TmBorderValue(float2 p, uint salt)
-{
-    float2 f = floor(p), t = p - f;
-    int2 i = (int2)f;
-    t = t * t * (3 - 2 * t);
-    float lo = lerp(TmBorderLattice(i.x, i.y, salt), TmBorderLattice(i.x + 1, i.y, salt), t.x);
-    float hi = lerp(TmBorderLattice(i.x, i.y + 1, salt), TmBorderLattice(i.x + 1, i.y + 1, salt), t.x);
-    return lerp(lo, hi, t.y);
-}
-
-float2 TmBorderUV(float2 xz, float scale, float offset)
-{
-    float2 p = xz * (scale / max(2 * offset, 1e-9)) * (1.0 / 2.5);
-    return xz * scale + offset + 2 * offset * 0.3 * float2(TmBorderValue(p, 0x2f6bu), TmBorderValue(p, 0x9c41u));
-}
-
-float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
-
-float4 _StabbyBiomeColors[32];
-
-float4 TmBorderWeights(float2 f, float4 k)
-{
-    float4 w = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
-    float4 c = float4(dot(w, (float4)(k == k.x)), dot(w, (float4)(k == k.y)), dot(w, (float4)(k == k.z)), dot(w, (float4)(k == k.w)));
-    w *= c * c;
-    return w / dot(w, 1);
-}
-
-int2 TmFieldCell(float2 uv, out float2 f, out int2 hi)
-{
-    uint nx, ny;
-    _StabbyBiome.GetDimensions(nx, ny);
-    float2 p = uv * float2(nx, ny) - 0.5, b = floor(p);
-    f = p - b;
-    hi = int2(nx, ny) - 1;
-    return (int2)b;
-}
-
-float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
-{
-    int2 hi, b = TmFieldCell(uv, f, hi);
-    xs = clamp(int4(b.x, b.x + 1, b.x, b.x + 1), 0, hi.x);
-    zs = clamp(int4(b.y, b.y, b.y + 1, b.y + 1), 0, hi.y);
-    return float4(LOAD_TEXTURE2D(_StabbyBiome, int2(xs.x, zs.x)).r, LOAD_TEXTURE2D(_StabbyBiome, int2(xs.y, zs.y)).r,
-        LOAD_TEXTURE2D(_StabbyBiome, int2(xs.z, zs.z)).r, LOAD_TEXTURE2D(_StabbyBiome, int2(xs.w, zs.w)).r);
-}
-
-float3 TmBiomeRgb(float2 uv)
-{
-    float2 f;
-    int4 xs, zs;
-    float4 s = TmFieldTexels(uv, f, xs, zs), w = TmBorderWeights(f, s);
-    int4 k = (int4)round(s) & 31;
-    return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
-}
 
 float3 TmBiomeShade(float3 biome, float h)
 {
@@ -293,7 +228,10 @@ float TmStrataWarp(float2 xz, float h)
     float thick = 3.5 * OrgNoise2(float2(h * (1.0 / 23), dot(xz, float2(0.8, 0.6)) * (1.0 / 900)) + 11.7).x;
     float broad = 5 * OrgNoise2(float2(h * (1.0 / 61), dot(xz, float2(0.3, -0.95)) * (1.0 / 1300)) + 47.9).x;
     float fine = 0.6 * OrgNoise2(float2(h * (1.0 / 9), dot(xz, float2(-0.6, 0.8)) * (1.0 / 500)) + 29.3).x;
-    return dip + broad + thick + fine;
+    float fold = 45 * OrgNoise2(xz * (1.0 / 2300) + 8.3).x + 22 * OrgNoise2(xz * (1.0 / 900) + 21.7).x;
+    float pinch = 4.5 * OrgNoise2(float2(h * (1.0 / 15), dot(xz, float2(0.6, -0.8)) * (1.0 / 380)) + 63.1).x;
+    float swell = 0.18 * h * OrgNoise2(xz * (1.0 / 3100) + 37.5).x;
+    return fold + swell + dip + broad + thick + pinch + fine;
 }
 
 TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, float2 duy, float stone)
@@ -307,9 +245,11 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float3 wb = sw.x * fw * OrgN2((wp.xz + orgO.xz) * sw.y + 17.3, fw) * float3(1, sw.y, sw.y);
     float level = wp.y + off + wb.x;
     float4 st = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(level / period, 0.5), dux, duy);
-    float hard = lerp(0.82, st.a, sed);
-    float sf = smoothstep(-0.35, 0.45, OrgNoise2(float2(dot(wp.xz + orgO.xz, float2(0.8, 0.6)) * (1.0 / 240), level * (1.0 / 38)) + 71.3).x);
     float2 cq = wp.xz + orgO.xz;
+    float bt = OrgNoise2(float2(level * (1.0 / 13), dot(cq, float2(0.45, 0.89)) * (1.0 / 1500)) + 83.9).x;
+    float bh = OrgNoise2(float2(level * (1.0 / 29), dot(cq, float2(-0.7, 0.71)) * (1.0 / 2100)) + 19.1).x;
+    float hard = saturate(lerp(0.82, st.a, sed) + 0.12 * bt * sed);
+    float sf = smoothstep(-0.35, 0.45, OrgNoise2(float2(dot(wp.xz + orgO.xz, float2(0.8, 0.6)) * (1.0 / 240), level * (1.0 / 38)) + 71.3).x);
     float cf = TmCliff(cq);
     float cg = cf * smoothstep(0.7, 0.56, n.y + 0.05 * OrgNoise2(cq * (1.0 / 37) + 93.7).x + 0.03 * OrgNoise2(cq * (1.0 / 9) + 41.9).x);
     float bk = layered * lerp(0.08, 1, sed) * lerp(0.3, 1, sf) * cg;
@@ -353,11 +293,12 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float3 lw = Luma;
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
     float3 sw2 = lerp(sm, dot(sm, lw) * float3(1.05, 1, 0.9), 0.4);
-    float3 sc = lerp(st.rgb, sw2, (1 - (1 - 0.62 * smoothstep(0.12, 1.6, fp)) * (0.12 * cg + 0.38 * bk / max(layered, 1e-3))) * layered * (1 - 0.6 * wall));
+    float3 sc = lerp(st.rgb, sw2, (1 - (1 - 0.2 * smoothstep(0.12, 1.6, fp)) * (0.12 * cg + 0.38 * bk / max(layered, 1e-3))) * layered * (1 - 0.6 * wall));
     float sl = max(dot(sc, lw), 1e-3), warm = saturate((sc.r - sc.b) / sl * 4 + 0.35), pinkish = saturate((sc.r - sc.g) / sl * 4);
     float3 pal = lerp(float3(1.02, 1, 0.95), lerp(lerp(float3(1.16, 1.04, 0.8), float3(1.13, 1.05, 0.74), saturate((sc.g - sc.b) / sl * 3 - 0.5)), float3(1.1, 1.01, 0.86), pinkish), warm);
-    float sl2 = lerp(dot(sw2, lw), sl, 0.06 * cg + 0.32 * bk + 0.45 * wall);
+    float sl2 = lerp(dot(sw2, lw), sl, saturate(0.06 * cg + 0.32 * bk + 0.45 * wall + 0.3 * smoothstep(0.12, 1.6, fp) * cf * layered));
     sc = lerp(sc, sl2 * pal, 0.8 * layered);
+    sc *= (1 + 0.3 * layered * OrgFade(1.0 / 13, fp) * bt) * lerp(1, float3(1.08, 1, 0.88), 0.7 * layered * bh);
     [branch] if (wt.w > 0)
     {
         float3 sh = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb;
@@ -569,7 +510,7 @@ float4 TmFleck(float2 p, float2x2 m, float f, float fp, int salt, float rMin, fl
     if (w <= 0) return 0;
     float2 q = mul(m, p) * f, fl = floor(q);
     int2 c = (int2)fl + (int2)(mul(m, orgO.xz) * f);
-    float4 hs = float4(OrgHash(int3(c, salt)), OrgHash(int3(c, salt + 1)), OrgHash(int3(c, salt + 2)), OrgHash(int3(c, salt + 3)));
+    float4 hs = OrgMix4(((uint)c.x * 0x8da6b343u ^ (uint)c.y * 0xd8163841u) ^ ((uint)salt + uint4(0, 1, 2, 3)) * 0xcb1ab31fu) * (1.0 / 4294967296.0);
     if (hs.w > share) return 0;
     float2 u = normalize(OrgGrad(c + int2(salt, 0)) + 1e-4), e = q - fl - (0.3 + 0.4 * hs.xy);
     float r = lerp(rMin, rMax, hs.z * hs.z), st = 1 + hs.w / share;

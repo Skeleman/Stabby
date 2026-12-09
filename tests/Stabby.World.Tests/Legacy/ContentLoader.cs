@@ -254,6 +254,10 @@ public static class ContentLoader
         public float Wet { get; set; }
         public float Slope { get; set; }
         public float High { get; set; }
+        public float Fertile { get; set; }
+        public float Soil { get; set; }
+        public float Flood { get; set; }
+        public Dictionary<string, float>? Rock { get; set; }
     }
 
     static readonly JsonSerializerOptions Options = new()
@@ -285,7 +289,7 @@ public static class ContentLoader
             HeightMinM = b.HeightMinM ?? float.NaN, HeightMaxM = b.HeightMaxM ?? float.NaN,
             WaterWithinM = b.WaterWithinM ?? float.NaN, WaterRiseM = b.WaterRiseM ?? float.NaN, CoastWithinM = b.CoastWithinM ?? float.NaN,
             Color = uint.Parse(b.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
-            Variants = b.Variants.Select(v => new BiomeVariant { Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High }).ToList(),
+            Variants = b.Variants.Select(v => new BiomeVariant { Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High, Fertile = v.Fertile, Soil = v.Soil, Flood = v.Flood, Rock = v.Rock == null ? null : GeoFields.KindNames.Select(k => v.Rock.TryGetValue(k, out var r) ? r : 0f).ToArray() }).ToList(),
         }).ToList();
         var errors = Biomes.Validate(defs);
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
@@ -530,6 +534,8 @@ public static class ContentLoader
     {
         public string Id { get; set; } = "";
         public float Scale { get; set; }
+        public float RenderScale { get; set; } = 1f;
+        public float ShadowScale { get; set; } = 1f;
     }
 
     sealed class TerrainEntry
@@ -873,7 +879,7 @@ public static class ContentLoader
                 },
             };
         }
-        if (file.Quality != null) lib.Quality = new QualityDef { Default = file.Quality.Default, Levels = file.Quality.Levels.Select(l => new QualityLevel { Id = l.Id, Scale = l.Scale }).ToList() };
+        if (file.Quality != null) lib.Quality = new QualityDef { Default = file.Quality.Default, Levels = file.Quality.Levels.Select(l => new QualityLevel { Id = l.Id, Scale = l.Scale, RenderScale = l.RenderScale, ShadowScale = l.ShadowScale }).ToList() };
         errors.AddRange(ObjectLibrary.Validate(lib, biomeIds));
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
         lib.Peoples = Stabby.Content.ContentLoader.LoadPeoples(contentRoot, biomeIds, lib.Styles);

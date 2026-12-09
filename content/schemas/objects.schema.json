@@ -31,7 +31,9 @@
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string", "minLength": 1 },
-              "scale": { "type": "number", "minimum": 0.1, "maximum": 8 }
+              "scale": { "type": "number", "minimum": 0.1, "maximum": 8 },
+              "renderScale": { "type": "number", "minimum": 0.25, "maximum": 1 },
+              "shadowScale": { "type": "number", "minimum": 0.125, "maximum": 1 }
             }
           }
         }

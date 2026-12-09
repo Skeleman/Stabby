@@ -117,7 +117,7 @@ Shader "Stabby/Creature"
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
 
-            #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
+            #include "Assets/Viewer/Shaders/Organic.hlsl"
             #include "Assets/Viewer/Shaders/Contact.hlsl"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
@@ -207,7 +207,7 @@ Shader "Stabby/Creature"
                          + (knot.yzw * float3(5, 5, 2.5)) * (0.03 * fk) + (ripple.yzw * float3(13, 13, 6)) * (0.008 * fr);
                 float3 gw = g.x * ax + g.y * ay + g.z * az;
                 n = normalize(n - (gw - n * dot(gw, n)));
-                tmRough = eye ? 0.12 : 0.9;
+                float rough = eye ? 0.12 : 0.9;
 
                 float size = max(fade.w, 0.1), ground = fade.z;
                 float thick = abs(mm._m10) + abs(mm._m11) + abs(mm._m12);
@@ -235,7 +235,7 @@ Shader "Stabby/Creature"
                 float wrap = eye ? saturate(dot(n, l.direction)) : saturate((dot(n, l.direction) + 0.35) / 1.35);
                 float rim = eye ? 0 : pow(1 - saturate(dot(n, v)), 4) * 0.25 * saturate(dot(-v, l.direction) + 0.3);
                 float3 c = LookColor(albedo, 1) * (l.color * (wrap + rim) * l.shadowAttenuation + (ambient + LocalLights(wp, n, i.positionCS)) * ao);
-                c += eye ? l.color * l.shadowAttenuation * 0.6 * pow(saturate(dot(n, normalize(l.direction + v))), 120) + ambient * 0.05 * pow(1 - saturate(dot(n, v)), 2) : LookSheen(n, v, l.direction, l.color * l.shadowAttenuation, tmRough) * ao * 0.5;
+                c += eye ? l.color * l.shadowAttenuation * 0.6 * pow(saturate(dot(n, normalize(l.direction + v))), 120) + ambient * 0.05 * pow(1 - saturate(dot(n, v)), 2) : LookSheen(n, v, l.direction, l.color * l.shadowAttenuation, rough) * ao * 0.5;
                 return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.local.w), i.positionWS, sky), 1);
             }
             ENDHLSL

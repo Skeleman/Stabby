@@ -35,6 +35,7 @@ namespace Stabby.Game.Editor
                 socket.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
                 System.Environment.SetEnvironmentVariable(GameSettings.PortVariable, ((System.Net.IPEndPoint)socket.LocalEndPoint).Port.ToString());
             }
+            GameSettings.UsePairClients();
             var args = System.Environment.GetCommandLineArgs();
             int at = System.Array.IndexOf(args, "-stabbyShots");
             SessionState.SetString(DirKey, at >= 0 && at + 1 < args.Length ? args[at + 1] : "");

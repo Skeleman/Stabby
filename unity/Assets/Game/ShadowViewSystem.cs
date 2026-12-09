@@ -55,6 +55,7 @@ namespace Stabby.Game
             var cam = Camera.main;
             var asset = UniversalRenderPipeline.asset;
             if (cam == null || asset == null) return;
+            if (GraphicsSwitches.ShadowsOff) GraphicsSwitches.Enforce(RenderSettings.sun);
             var view = DetailView.Refresh(cam);
             float scale = view.PixelsPerMetre / Detail.ReferencePixelsPerMetre * view.Quality;
             float range = Detail.SnapRange(unit.Range * scale, Range);

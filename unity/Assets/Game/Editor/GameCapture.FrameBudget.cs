@@ -43,19 +43,39 @@ namespace Stabby.Game.Editor
             var lines = new List<string>();
             var peak = PeakEye();
             string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast" };
+            var poses = new Dictionary<string, float[]>();
+            string posePath = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_POSES");
+            if (!string.IsNullOrEmpty(posePath))
+            {
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                foreach (var line in System.IO.File.ReadAllLines(posePath))
+                {
+                    var f = line.Split(' ');
+                    if (f.Length != 9) continue;
+                    var n = new float[8];
+                    for (int i = 0; i < 8; i++) n[i] = float.Parse(f[i + 1], inv);
+                    poses[f[0]] = n;
+                }
+                views = new List<string>(poses.Keys).ToArray();
+            }
             for (int v = 0; v < views.Length; v++)
             {
                 string name = views[v];
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = true;
-                if (v == 0) aimed = AimMeadow(cam);
+                if (poses.TryGetValue(name, out var pose))
+                {
+                    aimed = pose[0] > 0;
+                    cam.transform.SetPositionAndRotation(new Vector3(pose[1], pose[2], pose[3]), new Quaternion(pose[4], pose[5], pose[6], pose[7]));
+                }
+                else if (v == 0) aimed = AimMeadow(cam);
                 else if (v == 1) { aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 2); cam.transform.rotation = Quaternion.Euler(4f, cam.transform.eulerAngles.y, 0f); }
                 else if (v == 2) aimed = AimSpikeCanyon(cam, ground, map, new List<Vector4>());
                 else if (v == 3) aimed = AimLake(cam);
                 else if (v == 4) { for (var w = SkyView(cam, null, lines, peak, PinnedMidday, SkyDef.FullMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
                 else { PrecipSystem.PinnedCover = 0.9f; for (var w = DeckView(cam, null, lines, name); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"budget {name}: no view"); continue; }
-                if (v < 4) for (var w = Settle(240); w.MoveNext();) yield return null;
+                if (v < 4 || poses.Count > 0) for (var w = Settle(240); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
@@ -65,7 +85,7 @@ namespace Stabby.Game.Editor
                 var parts = new List<string>();
                 double sum = 0;
                 var layers = new List<string>(BudgetLayers);
-                if (v == 5) layers.Add("deckfog");
+                if (v == 5 && poses.Count == 0) layers.Add("deckfog");
                 layers.AddRange(BaseLayers);
                 layers.AddRange(FoliageLayers);
                 layers.AddRange(FoliagePixelLayers);
@@ -117,7 +137,7 @@ namespace Stabby.Game.Editor
                 double med = baseMs[baseMs.Count / 2];
                 lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base), {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
-                if (v == 5) PrecipSystem.PinnedCover = 0.45f;
+                if (v == 5 && poses.Count == 0) PrecipSystem.PinnedCover = 0.45f;
             }
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
