@@ -168,6 +168,7 @@ namespace Stabby.Game
         BatchMeshID[] meshIds;
         MeshBatch meshBatch;
         bool meshesDone;
+        const double LoadSlice = 0.025;
         readonly List<Mesh> pumped = new List<Mesh>();
         readonly List<int> pumpedIds = new List<int>();
         public const int FoliageLayer = 8;
@@ -660,6 +661,8 @@ namespace Stabby.Game
         {
             if (meshesDone) return true;
             var graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
+            bool loading = !GameStatus.WorldReady;
+            double until = UnityEngine.Time.realtimeSinceStartupAsDouble + LoadSlice;
             while (true)
             {
                 if (meshBatch == null)
@@ -675,13 +678,18 @@ namespace Stabby.Game
                     meshSet.Pack = pack;
                     meshBatch = new MeshBatch(pack);
                 }
-                if (meshBatch.Pump(pumped, pumpedIds))
+                if (meshBatch.Pump(pumped, pumpedIds, loading))
                     for (int i = 0; i < pumped.Count; i++)
                     {
                         meshes[pumpedIds[i]] = pumped[i];
                         meshIds[pumpedIds[i]] = graphics.RegisterMesh(pumped[i]);
                     }
-                if (!meshBatch.Done) { PendingWhy = 2048; return false; }
+                if (!meshBatch.Done)
+                {
+                    if (loading && UnityEngine.Time.realtimeSinceStartupAsDouble < until) continue;
+                    PendingWhy = 2048;
+                    return false;
+                }
                 meshBatch.Dispose();
                 meshBatch = null;
                 meshSet.Pack.Dispose();
