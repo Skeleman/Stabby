@@ -167,7 +167,7 @@ namespace Stabby.Game.Editor
             if (LoadBakeTick(Camera.main)) return;
             bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= GameSettings.Clients.Length;
             if (!ready) return;
-            if (settle == -1) { settle = 240; GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
+            if (settle == -1) { settle = 240; SystemCost.Cut("load"); GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
             if (settle > 0 && --settle > 0) return;
             if (phase == 0 && Loading()) { if (firstStep == 0) { chaseWait++; ChaseWhy(); } return; }
 
