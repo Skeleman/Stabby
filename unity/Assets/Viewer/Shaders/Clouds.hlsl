@@ -13,24 +13,17 @@ TEXTURE2D(_StabbyCloudMap);
 SAMPLER(sampler_StabbyCloudMap);
 float _StabbyDeckOn;
 
-float CloudHash(int2 q, uint mask)
-{
-    uint2 u = (uint2)q & mask;
-    uint h = u.x * 0x8da6b343u ^ u.y * 0xd8163841u;
-    h ^= h >> 13;
-    h *= 0x5bd1e995u;
-    h ^= h >> 15;
-    return (h & 0xffffu) / 65535.0;
-}
-
 float CloudNoise(float2 p, uint mask)
 {
     float2 i = floor(p), f = p - i;
     f = f * f * f * (f * (f * 6 - 15) + 10);
-    int2 c = (int2)i;
-    float a = CloudHash(c, mask), b = CloudHash(c + int2(1, 0), mask);
-    float d = CloudHash(c + int2(0, 1), mask), e = CloudHash(c + int2(1, 1), mask);
-    return lerp(lerp(a, b, f.x), lerp(d, e, f.x), f.y);
+    uint2 u0 = (uint2)(int2)i & mask, u1 = (u0 + 1) & mask;
+    uint4 h = uint4(u0.x, u1.x, u0.x, u1.x) * 0x8da6b343u ^ uint4(u0.y, u0.y, u1.y, u1.y) * 0xd8163841u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    float4 v = (h & 0xffffu) / 65535.0;
+    return lerp(lerp(v.x, v.y, f.x), lerp(v.z, v.w, f.x), f.y);
 }
 
 float CloudBase(float2 p, int octaves)
