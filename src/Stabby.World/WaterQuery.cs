@@ -334,6 +334,18 @@ namespace Stabby.World
 
         public static float Beach(float seaDistanceM) => Grid.Smoothstep(BeachFarM, BeachNearM, seaDistanceM);
 
+        public static float[] BeachGrid(GeneratedWorld w)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var land = new bool[n * n];
+            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
+            var d = WorldSketch.CoastDistance(n, land);
+            var b = new float[d.Length];
+            for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm);
+            return b;
+        }
+
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));

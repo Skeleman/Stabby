@@ -10,7 +10,7 @@ namespace Stabby.World
 {
     public sealed class DetailArrays
     {
-        public float[] Amp, Offsets, Bands;
+        public float[] Amp, Offsets, Bands, Beach;
         public float Period;
         public RiverPiece[] Pieces;
         public int[] Start, Items;
@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 19, Sections = 6, Stored = 3;
+        public const int Format = 20, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -39,6 +39,7 @@ namespace Stabby.World
         {
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
+            detail.Arrays.Beach = WaterQuery.BeachGrid(w);
             var bake = new GroundBake
             {
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
@@ -66,7 +67,7 @@ namespace Stabby.World
                 switch (s)
                 {
                     case 0: o.Raw(Detail.Amp); break;
-                    case 1: o.Raw(Detail.Offsets); break;
+                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); break;
                     case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Bands); o.Float(Detail.Period); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); break;
@@ -135,7 +136,7 @@ namespace Stabby.World
                     switch (s)
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
-                        case 1: d.Offsets = i.Raw<float>(); break;
+                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); break;
                         case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Bands = i.Raw<float>(); d.Period = i.Float(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); break;
                         default: bake.Rest(i); break;
