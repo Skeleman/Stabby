@@ -65,18 +65,6 @@ namespace Stabby.Viewer
 
         public static float3 Unpack(uint u) => new float3((u >> 16) & 255, (u >> 8) & 255, u & 255) / 255f;
 
-                public static float[] Beach(GeneratedWorld w)
-        {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
-            var land = new bool[n * n];
-            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
-            var d = WorldSketch.CoastDistance(n, land);
-            var b = new float[d.Length];
-            for (int i = 0; i < b.Length; i++) b[i] = WaterQuery.Beach(d[i] * cm);
-            return b;
-        }
-
         public static float4 Shade(float3 biome, float h, float ny, float beach)
         {
             if (h <= 0) return new float4(ToLinear(math.lerp(Sand, Sand * 0.6f, math.saturate(-h / 30f))), 0);
@@ -417,7 +405,7 @@ namespace Stabby.Viewer
             return rt;
         }
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null)
         {
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];
@@ -436,7 +424,7 @@ namespace Stabby.Viewer
                 coatB[k] = new Vector4(c.FeatureAmp, 1f / c.FeatureWavelengthM, c.Parallax, c.AlbedoVar);
                 coatR[k] = c.Roughness;
             }
-            float[] off = offsets, water = null, beach = null;
+            float[] off = offsets, water = null;
             byte[] coat = null, forest = null, tone = null;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
@@ -444,7 +432,7 @@ namespace Stabby.Viewer
                 () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
-                () => beach = Beach(w));
+                () => beach ??= WaterQuery.BeachGrid(w));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,

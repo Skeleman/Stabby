@@ -136,6 +136,7 @@ namespace Stabby.Game
     {
         public int Key;
         public float Dist;
+        public bool Offscreen;
         public int CompareTo(TerrainLeaf o) => Dist.CompareTo(o.Dist);
     }
 
@@ -926,13 +927,19 @@ namespace Stabby.Game
         {
             var b = Tree.Box(key);
             float d = math.max(1f, math.distance(Eye, math.clamp(Eye, b.Min, b.Max)));
+            return Offscreen(b) ? d * OffscreenScale : d;
+        }
+
+        bool Offscreen(AABB b)
+        {
             float3 c = 0.5f * (b.Min + b.Max), e = 0.5f * (b.Max - b.Min);
             for (int p = 0; p < Planes.Length; p++)
-                if (math.dot(Planes[p].xyz, c) + math.dot(math.abs(Planes[p].xyz), e) + Planes[p].w < 0) return d * OffscreenScale;
-            return d;
+                if (math.dot(Planes[p].xyz, c) + math.dot(math.abs(Planes[p].xyz), e) + Planes[p].w < 0) return true;
+            return false;
         }
 
         public const float OffscreenScale = 2f;
+        public const float OffscreenOrder = 8f;
 
         public void Execute()
         {
@@ -1008,7 +1015,11 @@ namespace Stabby.Game
                 int key = stack[stack.Length - 1];
                 stack.RemoveAt(stack.Length - 1);
                 if (Split.Contains(key)) PushChildren(ref stack, key);
-                else Leaves.Add(new TerrainLeaf { Key = key, Dist = Tree.Distance(key, Eye) });
+                else
+                {
+                    bool off = Offscreen(Tree.Box(key));
+                    Leaves.Add(new TerrainLeaf { Key = key, Dist = Tree.Distance(key, Eye) * (off ? OffscreenOrder : 1f), Offscreen = off });
+                }
             }
         }
     }
@@ -1524,7 +1535,8 @@ namespace Stabby.Game
             return quads.Allowed(view.PixelsPerMetre, view.Quality);
         }
 
-        static int BuildBudget => math.max(1, JobsUtility.JobWorkerCount / 2);
+        int BuildBudget => math.max(1, JobsUtility.JobWorkerCount / (startupDone ? 2 : 1));
+        bool startupDone;
         const int SlabRows = 2;
         string stage => !look.IsCreated ? "load" : !ready ? "initial" : "lod";
 
@@ -1621,7 +1633,7 @@ namespace Stabby.Game
             t.Mark("color blob");
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
-            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits);
+            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
             t.Mark("strata");
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);
@@ -2276,15 +2288,17 @@ namespace Stabby.Game
                 splitSeen = split.Count;
             }
             double t0 = frame.Elapsed.TotalMilliseconds;
-            int behind = selected ? 0 : 1;
+            int behind = selected ? 0 : 1, viewBehind = behind;
             for (int k = 0; k < leaves.Length; k++)
             {
                 int key = leaves[k].Key;
                 var nd = Node(key);
                 if (nd.Built != 0) continue;
                 behind++;
+                if (!leaves[k].Offscreen) viewBehind++;
                 if (nd.Pending == 0 && pending.Count < BuildBudget) Request(key);
             }
+            if (behind == 0) startupDone = true;
             if (pending.Count < BuildBudget)
                 foreach (int key in split)
                 {
@@ -2315,6 +2329,7 @@ namespace Stabby.Game
             nodesScheduled = true;
             (lodRequests, lodDraw, lodNodes) = (t1 - t0, t2 - t1, frame.Elapsed.TotalMilliseconds - t2);
             GameStatus.TerrainBehind = behind + swellBehind;
+            GameStatus.TerrainViewBehind = viewBehind;
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             ScheduleLods(cam);
