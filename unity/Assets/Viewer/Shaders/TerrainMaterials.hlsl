@@ -292,7 +292,10 @@ float TmStrataWarp(float2 xz, float h)
     float thick = 3.5 * OrgNoise2(float2(h * (1.0 / 23), dot(xz, float2(0.8, 0.6)) * (1.0 / 900)) + 11.7).x;
     float broad = 5 * OrgNoise2(float2(h * (1.0 / 61), dot(xz, float2(0.3, -0.95)) * (1.0 / 1300)) + 47.9).x;
     float fine = 0.6 * OrgNoise2(float2(h * (1.0 / 9), dot(xz, float2(-0.6, 0.8)) * (1.0 / 500)) + 29.3).x;
-    return dip + broad + thick + fine;
+    float fold = 45 * OrgNoise2(xz * (1.0 / 2300) + 8.3).x + 22 * OrgNoise2(xz * (1.0 / 900) + 21.7).x;
+    float pinch = 4.5 * OrgNoise2(float2(h * (1.0 / 15), dot(xz, float2(0.6, -0.8)) * (1.0 / 380)) + 63.1).x;
+    float swell = 0.18 * h * OrgNoise2(xz * (1.0 / 3100) + 37.5).x;
+    return fold + swell + dip + broad + thick + pinch + fine;
 }
 
 TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, float2 duy, float stone)
@@ -306,9 +309,11 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float3 wb = sw.x * fw * OrgN2((wp.xz + orgO.xz) * sw.y + 17.3, fw) * float3(1, sw.y, sw.y);
     float level = wp.y + off + wb.x;
     float4 st = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(level / period, 0.5), dux, duy);
-    float hard = lerp(0.82, st.a, sed);
-    float sf = smoothstep(-0.35, 0.45, OrgNoise2(float2(dot(wp.xz + orgO.xz, float2(0.8, 0.6)) * (1.0 / 240), level * (1.0 / 38)) + 71.3).x);
     float2 cq = wp.xz + orgO.xz;
+    float bt = OrgNoise2(float2(level * (1.0 / 13), dot(cq, float2(0.45, 0.89)) * (1.0 / 1500)) + 83.9).x;
+    float bh = OrgNoise2(float2(level * (1.0 / 29), dot(cq, float2(-0.7, 0.71)) * (1.0 / 2100)) + 19.1).x;
+    float hard = saturate(lerp(0.82, st.a, sed) + 0.12 * bt * sed);
+    float sf = smoothstep(-0.35, 0.45, OrgNoise2(float2(dot(wp.xz + orgO.xz, float2(0.8, 0.6)) * (1.0 / 240), level * (1.0 / 38)) + 71.3).x);
     float cf = TmCliff(cq);
     float cg = cf * smoothstep(0.7, 0.56, n.y + 0.05 * OrgNoise2(cq * (1.0 / 37) + 93.7).x + 0.03 * OrgNoise2(cq * (1.0 / 9) + 41.9).x);
     float bk = layered * lerp(0.08, 1, sed) * lerp(0.3, 1, sf) * cg;
@@ -352,11 +357,12 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float3 lw = Luma;
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
     float3 sw2 = lerp(sm, dot(sm, lw) * float3(1.05, 1, 0.9), 0.4);
-    float3 sc = lerp(st.rgb, sw2, (1 - (1 - 0.62 * smoothstep(0.12, 1.6, fp)) * (0.12 * cg + 0.38 * bk / max(layered, 1e-3))) * layered * (1 - 0.6 * wall));
+    float3 sc = lerp(st.rgb, sw2, (1 - (1 - 0.2 * smoothstep(0.12, 1.6, fp)) * (0.12 * cg + 0.38 * bk / max(layered, 1e-3))) * layered * (1 - 0.6 * wall));
     float sl = max(dot(sc, lw), 1e-3), warm = saturate((sc.r - sc.b) / sl * 4 + 0.35), pinkish = saturate((sc.r - sc.g) / sl * 4);
     float3 pal = lerp(float3(1.02, 1, 0.95), lerp(lerp(float3(1.16, 1.04, 0.8), float3(1.13, 1.05, 0.74), saturate((sc.g - sc.b) / sl * 3 - 0.5)), float3(1.1, 1.01, 0.86), pinkish), warm);
-    float sl2 = lerp(dot(sw2, lw), sl, 0.06 * cg + 0.32 * bk + 0.45 * wall);
+    float sl2 = lerp(dot(sw2, lw), sl, saturate(0.06 * cg + 0.32 * bk + 0.45 * wall + 0.3 * smoothstep(0.12, 1.6, fp) * cf * layered));
     sc = lerp(sc, sl2 * pal, 0.8 * layered);
+    sc *= (1 + 0.3 * layered * OrgFade(1.0 / 13, fp) * bt) * lerp(1, float3(1.08, 1, 0.88), 0.7 * layered * bh);
     [branch] if (wt.w > 0)
     {
         float3 sh = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb;
