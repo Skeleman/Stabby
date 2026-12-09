@@ -111,7 +111,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         }
         float jn = OrgNoise2(xa * 0.27 + 41.7).x;
         float4 cw = TmCoatAt(xa, max(d * _Eye.w, 1e-4), 2);
-        float shore = smoothstep(5.5, 2.5, p.y) * lv.y;
+        float shore = TmSand(p.y, lv.y);
         cw = lerp(cw, float4(0, 0, 1, 0), shore);
         cw = saturate(cw * (1 + 0.2 * (1 - shore) * float4(jn, -jn, jn * 0.3, -jn)));
         cw /= max(dot(cw, 1), 1e-3);

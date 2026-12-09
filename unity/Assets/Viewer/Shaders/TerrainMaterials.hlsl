@@ -1067,6 +1067,11 @@ float TmGrowth(float hw, float j)
     return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
 }
 
+float TmSand(float h, float beach)
+{
+    return smoothstep(3.4, 0.9, h) * beach;
+}
+
 float2 TmWet(float3 wp, float hw, float fp)
 {
     float fw = OrgFade(0.8, fp);
@@ -1111,7 +1116,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float shore = smoothstep(2.1, 0.9, sh) * lv.y;
     float fq = OrgFade(1.7, fp) * (TmP(512) ? 0 : 1);
     float ss = sh + 0.12 * fj * jn.x + 0.08 * OrgLN2(wa, 0.12, 29.7, OrgFade(0.12, fp)).x + 0.25 * fq * OrgLN2(wa, 1.7, 33.1, fq).x;
-    float sb = smoothstep(3.4, 0.9, ss) * lv.y;
+    float sb = TmSand(ss, lv.y);
     coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss) * lv.y);
     tmCoat = coatColor;
     TM_DBG(4, coatColor)
