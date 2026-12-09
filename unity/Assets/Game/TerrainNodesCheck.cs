@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
@@ -25,44 +26,12 @@ namespace Stabby.Game
         {
             if (!VerifyNodes) return;
             verifyDrawn.Clear();
-            for (int r = 0; r < roots.Length; r++) Draw(roots[r]);
-        }
-
-        bool Built(int key) => nodes.TryGetValue(key, out var v) && v.Built != 0;
-
-        bool Coverable(int key)
-        {
-            if (Built(key)) return true;
-            if (!split.Contains(key)) return false;
-            for (int q = 0; q < 4; q++)
-            {
-                int c = tree.Child(key, q);
-                if (c >= 0 && !Coverable(c)) return false;
-            }
-            return true;
-        }
-
-        void Draw(int key)
-        {
-            if (split.Contains(key))
-            {
-                bool all = true;
-                for (int q = 0; q < 4 && all; q++)
-                {
-                    int c = tree.Child(key, q);
-                    all = c < 0 || Coverable(c);
-                }
-                if (all)
-                {
-                    for (int q = 0; q < 4; q++)
-                    {
-                        int c = tree.Child(key, q);
-                        if (c >= 0) Draw(c);
-                    }
-                    return;
-                }
-            }
-            if (Built(key)) verifyDrawn.Add(key);
+            using var drawn = new NativeHashSet<int>(walk.Drawn.Capacity, Allocator.Temp);
+            using var wants = new NativeList<int>(16, Allocator.Temp);
+            using var stats = new NativeArray<int>(TerrainDrawJob.StatCount, Allocator.Temp);
+            (walk.Drawn, walk.Wants, walk.Stats) = (drawn, wants, stats);
+            walk.Execute();
+            foreach (int key in drawn) verifyDrawn.Add(key);
         }
 
         partial void Expect(TerrainNodesJob job)
