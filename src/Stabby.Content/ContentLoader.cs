@@ -661,7 +661,7 @@ namespace Stabby.Content
                 var q = new QualityDef { Default = quality.String("default", ""), Levels = new List<QualityLevel>() };
                 foreach (var l in quality.Objects("levels"))
                 {
-                    q.Levels.Add(new QualityLevel { Id = l.String("id", ""), Scale = l.Float("scale", 0), RenderScale = l.Float("renderScale", 1), ShadowScale = l.Float("shadowScale", 1) });
+                    q.Levels.Add(new QualityLevel { Id = l.String("id", ""), Scale = l.Float("scale", 0), RenderScale = l.Float("renderScale", 1), ShadowScale = l.Float("shadowScale", 1), DetailOctaves = l.Int("detailOctaves", 6) });
                     l.End();
                 }
                 lib.Quality = q;

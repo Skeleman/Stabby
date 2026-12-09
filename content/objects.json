@@ -754,7 +754,7 @@
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "shadowTexels": 1, "farShadePixels": 4, "swellFinePixels": 0.5 },
-  "quality": { "default": "high", "levels": [ { "id": "low", "scale": 0.6, "renderScale": 0.75, "shadowScale": 0.5 }, { "id": "standard", "scale": 1 }, { "id": "high", "scale": 2 } ] },
+  "quality": { "default": "high", "levels": [ { "id": "low", "scale": 0.6, "renderScale": 0.75, "shadowScale": 0.5, "detailOctaves": 3 }, { "id": "standard", "scale": 1, "detailOctaves": 4 }, { "id": "high", "scale": 2, "detailOctaves": 5 } ] },
   "foliage": {
     "wind": { "directionDeg": 60, "strength": 0.35, "gustStrength": 0.5, "gustScaleM": 24, "gustSpeed": 6, "swayHz": 0.9 },
     "grass": { "perM2": 400, "nearPixels": 159.01, "reachPixels": 7.935, "thinPow": 1.2, "widen": 0.9, "widthMaxM": 0.25, "lod1Pixels": 79.5, "lod2Pixels": 31.8, "heightMinM": 0.35, "heightMaxM": 0.85, "widthM": 0.035, "bend": 0.35, "tipLight": 0.45, "translucency": 0.35, "coatMin": 0.35, "slopeMax": 0.7, "clump": 1, "maxBlades": 131072 }
