@@ -22,13 +22,14 @@ namespace Stabby.World
     {
         public string Id;
         public string Name;
-        public float Weight, Wet, Slope, High;
+        public float Weight, Wet, Slope, High, Fertile, Soil, Flood;
+        public float[] Rock;
     }
 
     public static class Biomes
     {
         public const int MaxVariants = 4;
-        public const float VariantWavelengthM = 900f, VariantSlopeFull = 0.5f;
+        public const float VariantWavelengthM = 900f, VariantSlopeFull = 0.5f, VariantFertileSpread = 0.05f, VariantSoilSpreadM = 0.1f;
 
         public static int[] Classify(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, bool[] sea, Hydrology hy, bool[] water)
         {
@@ -152,7 +153,7 @@ namespace Stabby.World
             }
         }
 
-        public static byte[] Variants(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, int[] biome)
+        public static byte[] Variants(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, int[] biome, GeoFields geo = null)
         {
             int n = c.Size, nb = defs.Count;
             var variant = new byte[n * n];
@@ -162,24 +163,40 @@ namespace Stabby.World
             var sum = new double[nb];
             var sq = new double[nb];
             var cnt = new int[nb];
+            var fsum = new double[nb];
+            var fsq = new double[nb];
+            var ssum = new double[nb];
+            var ssq = new double[nb];
             for (int i = 0; i < biome.Length; i++)
             {
                 int b = biome[i];
                 if (b < 0 || defs[b].Variants.Count < 2) continue;
                 sum[b] += height[i]; sq[b] += (double)height[i] * height[i]; cnt[b]++;
+                if (geo == null) continue;
+                fsum[b] += geo.Fertility[i]; fsq[b] += (double)geo.Fertility[i] * geo.Fertility[i];
+                ssum[b] += geo.SoilM[i]; ssq[b] += (double)geo.SoilM[i] * geo.SoilM[i];
             }
             var mean = new float[nb];
             var spread = new float[nb];
+            var fmean = new float[nb];
+            var fspread = new float[nb];
+            var smean = new float[nb];
+            var sspread = new float[nb];
             for (int b = 0; b < nb; b++)
             {
                 if (cnt[b] == 0) continue;
-                double m = sum[b] / cnt[b];
-                mean[b] = (float)m;
-                spread[b] = Math.Max(20f, 2f * (float)Math.Sqrt(Math.Max(0, sq[b] / cnt[b] - m * m)));
+                Spread(sum[b], sq[b], cnt[b], 20f, out mean[b], out spread[b]);
+                Spread(fsum[b], fsq[b], cnt[b], VariantFertileSpread, out fmean[b], out fspread[b]);
+                Spread(ssum[b], ssq[b], cnt[b], VariantSoilSpreadM, out smean[b], out sspread[b]);
             }
+            var kind = new int[nb * MaxVariants];
+            for (int b = 0; b < nb; b++)
+                for (int v = 0; v < defs[b].Variants.Count && v < MaxVariants; v++)
+                    kind[b * MaxVariants + v] = Relief.KindOf(defs[b].Id + "/" + defs[b].Variants[v].Id);
             float cm = c.CellMeters, f = cm / VariantWavelengthM;
             System.Threading.Tasks.Parallel.For(0, n, y =>
             {
+                Span<float> score = stackalloc float[MaxVariants];
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x, b = biome[i];
@@ -192,13 +209,34 @@ namespace Stabby.World
                     float gz = (height[Math.Min(y + 1, n - 1) * n + x] - height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
                     float slope = Clamp((float)Math.Sqrt(gx * gx + gz * gz) / VariantSlopeFull);
                     float high = Math.Max(-1f, Math.Min(1f, (height[i] - mean[b]) / spread[b]));
+                    float fertile = 0f, soil = 0f, flood = 0f;
+                    int rock = 0;
+                    if (geo != null)
+                    {
+                        fertile = Math.Max(-1f, Math.Min(1f, (geo.Fertility[i] - fmean[b]) / fspread[b]));
+                        soil = Math.Max(-1f, Math.Min(1f, (geo.SoilM[i] - smean[b]) / sspread[b]));
+                        flood = geo.Flood(i);
+                        rock = geo.Rock[i];
+                    }
                     int best = 0;
                     float top = float.MinValue;
                     for (int v = 0; v < vs.Count; v++)
                     {
                         var e = vs[v];
-                        float s = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high;
-                        if (s > top) { top = s; best = v; }
+                        score[v] = Noise.Fbm(seeds[b * MaxVariants + v], x * f, y * f, 5) + e.Weight + e.Wet * wet + e.Slope * slope + e.High * high;
+                        if (score[v] > top) { top = score[v]; best = v; }
+                    }
+                    if (geo != null)
+                    {
+                        int k = kind[b * MaxVariants + best];
+                        top = float.MinValue;
+                        for (int v = 0; v < vs.Count; v++)
+                        {
+                            if (kind[b * MaxVariants + v] != k) continue;
+                            var e = vs[v];
+                            float s = score[v] + e.Fertile * fertile + e.Soil * soil + e.Flood * flood + (e.Rock == null ? 0f : e.Rock[rock]);
+                            if (s > top) { top = s; best = v; }
+                        }
                     }
                     variant[i] = (byte)best;
                 }
@@ -207,6 +245,13 @@ namespace Stabby.World
         }
 
         static float Clamp(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        static void Spread(double sum, double sq, int count, float floor, out float mean, out float spread)
+        {
+            double m = sum / count;
+            mean = (float)m;
+            spread = Math.Max(floor, 2f * (float)Math.Sqrt(Math.Max(0, sq / count - m * m)));
+        }
 
         public static string[] ZoneIds(string[] biomeIds, IReadOnlyList<BiomeDef> defs)
         {

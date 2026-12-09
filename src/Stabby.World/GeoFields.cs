@@ -9,10 +9,12 @@ namespace Stabby.World
     public sealed class GeoFields
     {
         public const int KindCount = 5;
+        public static readonly string[] KindNames = { "granite", "limestone", "sandstone", "basalt", "shale" };
         static readonly float[] Weathering = { 0.55f, 0.4f, 0.6f, 0.85f, 1f };
         static readonly float[] Nutrient = { 0.35f, 0.75f, 0.25f, 1f, 0.7f };
         static readonly float[] OreShare = { 1f, 0.45f, 0.1f, 0.7f, 0.25f };
-        const float CoreUplift = 0.42f, BeltUplift = 0.18f, MaxSoilM = 2f;
+        public const float MaxSoilM = 2f;
+        const float CoreUplift = 0.42f, BeltUplift = 0.18f, FloodCells = 6f;
         const float WarpShare = 0.06f, WarpFreq = 5f, FaciesFreq = 3f, BeltNoise = 0.06f, BeltFreq = 8f, EdgeNoise = 0.8f;
         const float LimeBelow = -0.12f, SandAbove = 0.15f, CoastLimeCells = 6f, ValleyShale = 0.6f, PlateauSand = 0.3f;
         const float MesaReach = 4f, VolcanoReach = 2.5f, HotspotReach = 1.3f, PlumeReachM = 1200f;
@@ -21,7 +23,7 @@ namespace Stabby.World
         readonly float cm;
         public readonly byte[] Rock;
         public readonly float[] SoilM, Fertility;
-        readonly float[] toWater, toSea;
+        readonly float[] toWater, toSea, height;
 
         public float SeaDistanceM(int i) => toSea[i] * cm;
 
@@ -30,7 +32,7 @@ namespace Stabby.World
         public GeoFields(GeneratedWorld w)
         {
             var c = w.Config;
-            n = c.Size; cm = c.CellMeters;
+            n = c.Size; cm = c.CellMeters; height = w.Height;
             int cells = n * n;
             Rock = new byte[cells]; SoilM = new float[cells]; Fertility = new float[cells];
             var s = w.Sketch;
@@ -59,7 +61,7 @@ namespace Stabby.World
                     float temp = w.Climate?.TemperatureC != null ? w.Climate.TemperatureC[i] : 10f;
                     float steep = 1f - Grid.Smoothstep(0.15f, 0.7f, t);
                     float weather = Weathering[(int)k] * (0.4f + 0.6f * Grid.Smoothstep(100f, 1200f, rain)) * (0.3f + 0.7f * Grid.Smoothstep(-8f, 12f, temp));
-                    float flood = (1f - Grid.Smoothstep(0f, 6f, toWater[i])) * (1f - Grid.Smoothstep(0.02f, 0.12f, t));
+                    float flood = Flood(i, t);
                     float soil = MaxSoilM * Math.Min(1f, weather * steep + 0.6f * flood);
                     float moist = Grid.Smoothstep(150f, 700f, rain) * (1f - 0.35f * Grid.Smoothstep(2000f, 3500f, rain));
                     float warm = Grid.Smoothstep(-4f, 14f, temp);
@@ -111,6 +113,10 @@ namespace Stabby.World
         public float SoilAt(float xm, float zm) => SoilM[Cell(xm, zm)];
 
         public float FertilityAt(float xm, float zm) => Fertility[Cell(xm, zm)];
+
+        public float Flood(int i) => Flood(i, Tangent(height, i % n, i / n));
+
+        float Flood(int i, float t) => (1f - Grid.Smoothstep(0f, FloodCells, toWater[i])) * (1f - Grid.Smoothstep(0.02f, 0.12f, t));
 
         public float Ore(int i) => OreShare[Rock[i]];
         static readonly float[] CaveRock = { 0.7f, 1.5f, 0.8f, 1.2f, 0.15f };

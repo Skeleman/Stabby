@@ -40,7 +40,21 @@
                 "weight": { "type": "number" },
                 "wet": { "type": "number" },
                 "slope": { "type": "number" },
-                "high": { "type": "number" }
+                "high": { "type": "number" },
+                "fertile": { "type": "number" },
+                "soil": { "type": "number" },
+                "flood": { "type": "number" },
+                "rock": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "granite": { "type": "number" },
+                    "limestone": { "type": "number" },
+                    "sandstone": { "type": "number" },
+                    "basalt": { "type": "number" },
+                    "shale": { "type": "number" }
+                  }
+                }
               }
             }
           }
