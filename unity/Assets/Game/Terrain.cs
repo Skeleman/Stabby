@@ -432,14 +432,15 @@ namespace Stabby.Game
             return b;
         }
 
-        public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
+        public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, int threads, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
         {
+            int slabCount = (c.Cells + rows) / rows, batch = (slabCount + threads - 1) / threads;
             var layout = new TerrainLayoutJob { Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
             var slabs = new TerrainRowsJob
             {
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
-            }.Schedule(b.Slabs, 1, layout);
+            }.Schedule(b.Slabs, batch, layout);
             return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
@@ -1536,6 +1537,7 @@ namespace Stabby.Game
         }
 
         int BuildBudget => math.max(1, JobsUtility.JobWorkerCount / (startupDone ? 2 : 1));
+        int BuildThreads => math.max(1, (JobsUtility.JobWorkerCount - 1) / BuildBudget);
         bool startupDone;
         const int SlabRows = 2;
         string stage => !look.IsCreated ? "load" : !ready ? "initial" : "lod";
@@ -1864,12 +1866,12 @@ namespace Stabby.Game
                     tile.Ix = c.x * t + q % t;
                     tile.Iz = c.y * t + q / t;
                     tile.Fine = fineTiles.Contains(new int2(tile.Ix, tile.Iz));
-                    h = TerrainBuild.Schedule(tile, look, SlabRows, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
+                    h = TerrainBuild.Schedule(tile, look, SlabRows, BuildThreads, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
                     h = new TerrainAppendJob { First = q == 0, From = b.Build.TileVerts, FromTris = b.Build.TileTris, FromBounds = b.Build.TileBounds, Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(h);
                 }
                 b.Handle = h;
             }
-            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, BuildThreads, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
