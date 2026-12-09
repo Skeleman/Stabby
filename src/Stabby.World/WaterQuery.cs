@@ -15,7 +15,7 @@ namespace Stabby.World
     public sealed class WaterQuery
     {
         public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandReachM = 180f;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f;
         public const int SlopeReach = 8;
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         public const float LakeSwellFullCells = 600f;
@@ -332,20 +332,15 @@ namespace Stabby.World
             return t * t * (3 - 2 * t);
         }
 
+        public static float Beach(float seaDistanceM) => Grid.Smoothstep(BeachFarM, BeachNearM, seaDistanceM);
+
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
-            int n = w.Config.Size;
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
-            if (Growth(height - level, 0) < 0.5f) return false;
-            if (level > SeaLevel || height >= SandTopM) return true;
-            int reach = (int)Math.Ceiling(SandReachM / w.Config.CellMeters);
-            for (int dy = -reach; dy <= reach; dy++)
-                for (int dx = -reach; dx <= reach; dx++)
-                {
-                    int ax = x + dx, ay = y + dy;
-                    if (ax >= 0 && ay >= 0 && ax < n && ay < n && w.Sea[ay * n + ax]) return false;
-                }
-            return true;
+            float grass = Growth(height - level, 0);
+            if (level <= SeaLevel && height < SandTopM)
+                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(GeoFields.Of(w).SeaDistanceM(y * w.Config.Size + x));
+            return grass >= 0.5f;
         }
 
         public static float[] LevelGrid(GeneratedWorld w)

@@ -65,9 +65,7 @@ namespace Stabby.Viewer
 
         public static float3 Unpack(uint u) => new float3((u >> 16) & 255, (u >> 8) & 255, u & 255) / 255f;
 
-        public const float BeachNearM = 60, BeachFarM = 180;
-
-        public static float[] Beach(GeneratedWorld w)
+                public static float[] Beach(GeneratedWorld w)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -75,7 +73,7 @@ namespace Stabby.Viewer
             for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
             var d = WorldSketch.CoastDistance(n, land);
             var b = new float[d.Length];
-            for (int i = 0; i < b.Length; i++) b[i] = math.smoothstep(BeachFarM, BeachNearM, d[i] * cm);
+            for (int i = 0; i < b.Length; i++) b[i] = WaterQuery.Beach(d[i] * cm);
             return b;
         }
 
