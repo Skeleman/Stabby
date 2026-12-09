@@ -1551,6 +1551,7 @@ namespace Stabby.Game.Editor
         static System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)> LandformShots(Ground ground)
         {
             var shots = new System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)>();
+            var group = Vector3.zero;
             for (int s = 0; s < 2; s++)
             {
                 int shape = s == 0 ? FeatureEdit.Tor : FeatureEdit.Hoodoo, count = 0, best = -1, bestNear = 0;
@@ -1600,8 +1601,40 @@ namespace Stabby.Game.Editor
                     if (p.y < far.y) far = p;
                 }
                 shots.Add((s == 0 ? "landform-tor-far" : "landform-hoodoos-far", far, target));
+                group = c;
             }
+            ButteNear(ground, group, shots);
             return shots;
+        }
+
+        static void ButteNear(Ground ground, Vector3 group, System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)> shots)
+        {
+            ref var g = ref ground.Blob.Value;
+            int at = -1;
+            float near = float.MaxValue;
+            for (int k = 0; k < g.Edits.Length; k++)
+            {
+                var e = g.Edits[k];
+                if (e.Shape != FeatureEdit.Butte) continue;
+                float d = new Vector2(e.Ax - group.x, e.Az - group.z).sqrMagnitude;
+                if (d < near) { near = d; at = k; }
+            }
+            if (at < 0) return;
+            var b = g.Edits[at];
+            float rise = b.By - b.Ay, away = 2.4f * b.D + 30f;
+            var target = new Vector3(b.Ax, b.Ay + 0.7f * rise, b.Az);
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            var lit = sun != null ? -sun.transform.forward : Vector3.back;
+            lit.y = 0f;
+            lit = lit.sqrMagnitude > 1e-4f ? lit.normalized : Vector3.back;
+            var side = Vector3.Cross(Vector3.up, lit);
+            var eye = new Vector3(b.Ax + lit.x * away, 0f, b.Az + lit.z * away);
+            eye.y = Clear(ground, target, eye, Mathf.Max(ground.HeightAt(eye.x, eye.z) + 2f, b.Ay + 0.45f * rise), 0.3f);
+            shots.Add(("landform-butte-near", eye, target));
+            var edge = new Vector3(b.Ax + (side.x + 0.5f * lit.x) * away, 0f, b.Az + (side.z + 0.5f * lit.z) * away);
+            var top = new Vector3(b.Ax, b.By, b.Az);
+            edge.y = Clear(ground, top, edge, ground.HeightAt(edge.x, edge.z) + 2f, 0.3f);
+            shots.Add(("landform-butte-edge", edge, top));
         }
 
         static float Clear(Ground ground, Vector3 target, Vector3 eye, float y, float from)

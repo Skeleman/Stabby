@@ -89,13 +89,17 @@ namespace Stabby.World
             return best;
         }
 
-        public static float ButteReach(float cap, float apron) => cap * (1f + FeatureEdit.ButteLobe) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteFluteM + FeatureEdit.ButteBand + 1f;
+        public static float ButteWall(float cap) => cap * (1f + FeatureEdit.ButteLobe + FeatureEdit.ButteBay) + FeatureEdit.ButteFluteM + FeatureEdit.ButteSwellM + 0.5f * FeatureEdit.ButteLeanM + FeatureEdit.ButteBlockOutM;
 
-        public static int ButteSite(GeneratedWorld w, StrataField strata, bool[] biomes, int tx, int ty, float reachM, float rise)
+        public static float ButteFoot(float cap, float apron) => cap * (1f + FeatureEdit.ButteLobe) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteFluteM + FeatureEdit.ButteBand + 1f;
+
+        public static float ButteReach(float cap, float apron) => ButteWall(cap) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteBand + 1f;
+
+        public static int ButteSite(GeneratedWorld w, StrataField strata, bool[] biomes, int tx, int ty, float reachM, float footM, float rise)
         {
             int n = w.Config.Size, pad = Pad(w, reachM), best = -1, t = Features.TileCells;
             float cm = w.Config.CellMeters, score = float.MinValue;
-            int reach = Math.Max(1, (int)Math.Ceiling(reachM / cm)), dry = reach + 2;
+            int reach = Math.Max(1, (int)Math.Ceiling(footM / cm)), dry = reach + 2;
             for (int y = ty * t + pad; y < (ty + 1) * t - pad; y++)
                 for (int x = tx * t + pad; x < (tx + 1) * t - pad; x++)
                 {
@@ -110,7 +114,7 @@ namespace Stabby.World
                         }
                     if (hi - lo > ButteReliefM) continue;
                     float v = strata.Hardness(i, w.Height[i] + 0.8f * rise) - (hi - lo) / ButteReliefM;
-                    if (v <= score || Crowded(w, x * cm, y * cm, reachM) || !DryAround(w, x, y, dry)) continue;
+                    if (v <= score || Crowded(w, x * cm, y * cm, footM) || !DryAround(w, x, y, dry)) continue;
                     score = v; best = i;
                 }
             return best;
@@ -135,7 +139,7 @@ namespace Stabby.World
             float roll = r.NextFloat(), cap = r.Range(ButteMinCap, ButteMaxCap), rise = r.Range(ButteMinRise, ButteMaxRise), slope = r.Range(ButteMinSlope, ButteMaxSlope), seed = r.NextFloat();
             if (roll >= ButteChance) return;
             float apron = ButteApron * slope * rise, reach = ButteReach(cap, apron);
-            int site = ButteSite(w, strata, biomes, tx, ty, reach, rise);
+            int site = ButteSite(w, strata, biomes, tx, ty, reach, ButteFoot(cap, apron), rise);
             if (site < 0) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters, cx = site % n, cz = site / n, foot = float.MaxValue;
@@ -163,7 +167,7 @@ namespace Stabby.World
                 float h = strata.Hardness(site, foot + v);
                 if (Math.Abs(v - p) >= ButteGrooveGap && h < second) { second = h; q = v; }
             }
-            output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = reach, H = ButteSink, D = cap, F = pick, P = p, T = q, N = apron * pick / (slope * rise), S = seed, Ax = cx * cm, Bx = cx * cm, Az = cz * cm, Bz = cz * cm, Ay = foot, By = foot + rise });
+            output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = reach, H = ButteSink, W = strata.Hardness(site, foot + 0.5f * rise), Bed = strata.Offset(site), D = cap, F = pick, P = p, T = q, N = apron * pick / (slope * rise), S = seed, Ax = cx * cm, Bx = cx * cm, Az = cz * cm, Bz = cz * cm, Ay = foot, By = foot + rise });
         }
 
         static float Foot(TerrainDetail detail, float cx, float cz, float r, float cm)

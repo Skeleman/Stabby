@@ -718,7 +718,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             Assert.InRange(rise, Landforms.ButteMinRise, Landforms.ButteMaxRise);
             Assert.True(e.Reach(e.Ax, 0.5f * (e.Ay + e.By), e.Az, out var mid) && mid < e.R, "butte core is solid");
             Assert.False(e.Reach(e.Ax, e.By + FeatureEdit.ButteCapM + 1f, e.Az, out var top) && top < e.R, "butte cap stays below its top");
-            float rim = e.D * (1f + FeatureEdit.ButteLobe) + FeatureEdit.ButteFluteM + 1f;
+            float rim = Landforms.ButteWall(e.D) + 1f;
             Assert.False(e.Reach(e.Ax + rim, e.Ay + 0.9f * rise, e.Az, out var side) && side < e.R, "butte walls stand steep above the talus");
         }
         Assert.True(buttes > 0, "seed 2 at 1024 holds a butte; the 256 default has 90 m cells and no flat arid site, and this world is already built for the road tunnel test");

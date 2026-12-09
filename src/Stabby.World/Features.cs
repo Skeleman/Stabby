@@ -105,7 +105,7 @@ namespace Stabby.World
         public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
         public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
         public float MinY => Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H;
-        public float MaxY => Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
+        public float MaxY => Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteCapTilt * CliffDip * 2f * R + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H);
         public float MinZ => Math.Min(Az, Bz) - R - SpreadZ;
         public float MaxZ => Math.Max(Az, Bz) + R + SpreadZ;
 
@@ -146,22 +146,33 @@ namespace Stabby.World
             return dist < R;
         }
 
-        public const float ButteBand = 3f, ButteLobe = 0.14f, ButteLobeM = 24f, ButteFluteM = 1.4f, ButteGrooveM = 2.2f, ButteGrooveW = 2.6f, ButteCapM = 1.5f, ButteNotchM = 9f, ButteNotchIn = 14f, ButteRecess = 0.35f, ButteLumpM = 2.5f;
+        public const float ButteBand = 3f, ButteLobe = 0.08f, ButteLobeM = 24f, ButteFluteM = 1.4f, ButteGrooveM = 2.2f, ButteGrooveW = 2.6f, ButteCapM = 1.5f, ButteNotchM = 9f, ButteNotchIn = 14f, ButteRecess = 0.35f, ButteLumpM = 2.5f, ButteSwellM = 2f, ButteGrooveRunM = 16f, ButteGrooveWaveM = 2f, ButteGrooveBreak = 0.32f, ButteStretch = 0.4f, ButteBay = 0.08f, ButteBayM = 60f, ButteLeanM = 4f, ButteLeanRunM = 40f, ButteBlocks = 0.8f, ButteBlockOutM = 2f, ButteApronVary = 0.3f, ButteSpallM = 5f, ButteSpallIn = 8f, ButteCapTilt = 0.5f;
 
         bool Mesa(float x, float y, float z, out float dist)
         {
             uint seed = Seed;
-            float px = x - Ax, pz = z - Az, rh = (float)Math.Sqrt(px * px + pz * pz), v = y - Ay;
-            float rim = D + D * ButteLobe * (2f * Value(seed, x / ButteLobeM, 0f, z / ButteLobeM) - 1f);
+            float px = x - Ax, pz = z - Az, v = y - Ay;
+            float ex = 2f * Unit(Hash(seed, 11, 0, 0)) - 1f, ez = 2f * Unit(Hash(seed, 12, 0, 0)) - 1f, el = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, st = 1f + ButteStretch * Unit(Hash(seed, 13, 0, 0));
+            float along = (ex * px + ez * pz) / el, across = (ex * pz - ez * px) / el, rh = (float)Math.Sqrt(along * along + across * across * st * st);
+            float dx = CliffDip * (2f * Unit(Hash(seed, 6, 0, 0)) - 1f), dz = CliffDip * (2f * Unit(Hash(seed, 7, 0, 0)) - 1f), dip = -(dx * px + dz * pz);
+            float rim = D * (1f + ButteLobe * (2f * Value(seed, x / ButteLobeM, y / (2.5f * ButteLobeM), z / ButteLobeM) - 1f) + ButteBay * (2f * Value(seed ^ 0x7137449Bu, x / ButteBayM, y / (2f * ButteBayM), z / ButteBayM) - 1f));
             float notch = Smooth(0.58f, 0.72f, Value(seed ^ 0xA54FF53Au, x / 21f, 0f, z / 21f));
-            float rw = rim + ButteFluteM * (2f * Value(seed ^ 0x3C6EF372u, x / 5f, y / 28f, z / 5f) - 1f) - ButteGrooveM * (Groove(v - P) + Groove(v - T)) - ButteRecess * ButteNotchM * notch * Smooth(F, By - Ay, v), g = 0f;
-            if (v < F)
+            float bed = dip + ButteGrooveWaveM * (2f * Value(seed ^ 0x9B05688Cu, x / ButteGrooveRunM, 0f, z / ButteGrooveRunM) - 1f);
+            float wp = Smooth(ButteGrooveBreak, 1f, Value(seed ^ 0x1F83D9ABu, x / ButteGrooveRunM, P / ButteGrooveRunM, z / ButteGrooveRunM));
+            float wt = Smooth(ButteGrooveBreak, 1f, Value(seed ^ 0x1F83D9ABu, x / ButteGrooveRunM, T / ButteGrooveRunM, z / ButteGrooveRunM));
+            float lean = ButteLeanM * (2f * Value(seed ^ 0xE9B5DBA5u, x / ButteLeanRunM, 0f, z / ButteLeanRunM) - 1f) * (v / (By - Ay) - 0.5f);
+            float rw = rim + lean + ButteFluteM * (2f * Value(seed ^ 0x3C6EF372u, x / 5f, y / 28f, z / 5f) - 1f) + ButteSwellM * (2f * Value(seed ^ 0x243F6A88u, x / 30f, y / 22f, z / 30f) - 1f)
+                + Smooth(0.5f * F, F, v) * Math.Min(ButteBlockOutM, ButteBlocks * Blocks(seed, x, y, z, Ay + F, W))
+                - ButteGrooveM * (wp * Groove(v - P - bed) + wt * Groove(v - T - bed)) - ButteRecess * ButteNotchM * notch * Smooth(F, By - Ay, v), g = 0f;
+            float fa = F * (1f - ButteApronVary * Value(seed ^ 0x3956C25Bu, x / 35f, 0f, z / 35f));
+            if (v < fa)
             {
-                float u = (F - v) / F;
-                rw += N * u * u + ButteLumpM * u * (2f * Value(seed ^ 0x510E527Fu, x / 7f, y / 7f, z / 7f) - 1f);
-                g = 2f * N * u / F;
+                float u = (fa - v) / fa, na = N * (1f - ButteApronVary * Value(seed ^ 0x59F111F1u, x / 50f, 0f, z / 50f));
+                rw += na * u * u + ButteLumpM * u * (2f * Value(seed ^ 0x510E527Fu, x / 7f, y / 7f, z / 7f) - 1f);
+                g = 2f * na * u / fa;
             }
-            float top = By + ButteCapM * (2f * Value(seed ^ 0x6A09E667u, x / 40f, 0f, z / 40f) - 1f) - ButteNotchM * notch * Smooth(-ButteNotchIn, -2f, rh - rim);
+            float spall = ButteSpallM * Smooth(-ButteSpallIn, 0f, rh - rw) * Smooth(0.4f, 0.8f, Value(seed ^ 0x923F82A4u, x / 18f, 0f, z / 18f));
+            float top = By + ButteCapTilt * dip + ButteCapM * (2f * Value(seed ^ 0x6A09E667u, x / 40f, 0f, z / 40f) - 1f) - spall - ButteNotchM * notch * Smooth(-ButteNotchIn, -2f, rh - rim);
             float s = Math.Max((rh - rw) / (float)Math.Sqrt(1f + g * g), Math.Max(y - top, Ay - H - y));
             dist = R + s;
             return s < ButteBand;
@@ -306,7 +317,7 @@ namespace Stabby.World
                 if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
             }
             float o = m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
-                + fine * Blocks(seed, x, y, z, foot) + batter;
+                + fine * Blocks(seed, x, y, z, foot, H) + batter;
             o = Math.Max(-reach, Math.Min(reach, o));
             if (Kind == Add)
             {
@@ -319,9 +330,9 @@ namespace Stabby.World
             return s < R;
         }
 
-        float Blocks(uint seed, float x, float y, float z, float foot)
+        float Blocks(uint seed, float x, float y, float z, float foot, float hard)
         {
-            float bed = CliffBedM + CliffBedHardM * H, warp = CliffWarp * (2f * Value(seed ^ 0x510E527Fu, x / CliffWarpM, y / CliffWarpM, z / CliffWarpM) - 1f);
+            float bed = CliffBedM + CliffBedHardM * hard, warp = CliffWarp * (2f * Value(seed ^ 0x510E527Fu, x / CliffWarpM, y / CliffWarpM, z / CliffWarpM) - 1f);
             float ax = 2f * Unit(Hash(seed, 1, 0, 0)) - 1f, az = (Hash(seed, 2, 0, 0) & 1u) == 0u ? (float)Math.Sqrt(1f - ax * ax) : -(float)Math.Sqrt(1f - ax * ax);
             float sk = 0.6f * (2f * Unit(Hash(seed, 3, 0, 0)) - 1f), bx = -az + sk * ax, bz = ax + sk * az, bl = 1f / (float)Math.Sqrt(bx * bx + bz * bz);
             bx *= bl; bz *= bl;
@@ -379,7 +390,7 @@ namespace Stabby.World
 
         public float SlotFloor(float x, float z) => SlotAxis(x, z, out _, out _, out _);
 
-        static float Groove(float dv) => Math.Max(0f, 1f - Sq(dv / ButteGrooveW));
+        static float Groove(float dv) => Math.Max(0f, 1f - Sq(dv / (ButteGrooveW * (dv > 0f ? 0.7f : 1.3f))));
 
         public const float StackBand = 2f, StackLobe = 0.22f, StackLobeM = 11f, StackFluteM = 0.9f, StackLumpM = 1.1f, StackLedgeM = 0.7f, StackNotchM = 1.8f, StackNotchY = 0.7f, StackNotchW = 1.6f, StackFootM = 2.5f, StackShoulderM = 1.2f, StackHoleRough = 0.12f;
 
