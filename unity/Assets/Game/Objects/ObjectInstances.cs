@@ -559,38 +559,43 @@ namespace Stabby.Game
                 }
                 var budget = new FrameBudget(FrameBudget.InstanceUploadBytes);
                 int start = -1, end = -1, flags = 0, from = Pages > 0 ? Cursor.Value % Pages : 0, stop = -1;
-                for (int i = 0; i < Pages; i++)
-                {
-                    int p = from + i < Pages ? from + i : from + i - Pages;
-                    int d = Pending[p];
-                    if (d == 0) continue;
-                    if (start >= 0 && (p < end || p - end > MergeGap))
-                    {
-                        Runs.Add(new int3(start, end, flags));
-                        start = -1;
-                    }
-                    int cost = start < 0 ? Cost(d) : Cost(flags | d) * (p + 1 - start) - Cost(flags) * (end - start);
-                    if (!budget.Take(cost)) { stop = p; break; }
-                    Pending[p] = 0;
-                    if (start < 0) { start = p; flags = 0; }
-                    end = p + 1;
-                    flags |= d;
-                }
+                bool full = false;
+                for (int p = 0; p < Pages && !full; p++)
+                    if (Pending[p] != 0 && IsNear(p) && !Take(p, 0, ref budget, ref start, ref end, ref flags)) full = true;
                 if (start >= 0) Runs.Add(new int3(start, end, flags));
-                if (stop >= 0) Cursor.Value = stop;
-                Left.Value = stop >= 0 && NearLeft(stop) ? 1 : 0;
-            }
-
-            bool NearLeft(int from)
-            {
-                for (int i = 0; i < Pages; i++)
+                start = -1;
+                for (int i = 0; i < Pages && !full; i++)
                 {
                     int p = from + i < Pages ? from + i : from + i - Pages;
                     if (Pending[p] == 0) continue;
-                    float4 s = PageSphere[p];
-                    if (s.w >= 0f && math.distance(s.xyz, Near.xyz) - s.w < Near.w) return true;
+                    if (!Take(p, MergeGap, ref budget, ref start, ref end, ref flags)) { stop = p; break; }
                 }
-                return false;
+                if (start >= 0) Runs.Add(new int3(start, end, flags));
+                if (stop >= 0) Cursor.Value = stop;
+                Left.Value = full ? 1 : 0;
+            }
+
+            bool Take(int p, int gap, ref FrameBudget budget, ref int start, ref int end, ref int flags)
+            {
+                int d = Pending[p];
+                if (start >= 0 && (p < end || p - end > gap))
+                {
+                    Runs.Add(new int3(start, end, flags));
+                    start = -1;
+                }
+                int cost = start < 0 ? Cost(d) : Cost(flags | d) * (p + 1 - start) - Cost(flags) * (end - start);
+                if (!budget.Take(cost)) return false;
+                Pending[p] = 0;
+                if (start < 0) { start = p; flags = 0; }
+                end = p + 1;
+                flags |= d;
+                return true;
+            }
+
+            bool IsNear(int p)
+            {
+                float4 s = PageSphere[p];
+                return s.w >= 0f && math.distance(s.xyz, Near.xyz) - s.w < Near.w;
             }
 
             float4 Bound(int p)

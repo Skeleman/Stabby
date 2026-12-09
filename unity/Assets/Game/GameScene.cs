@@ -18,7 +18,7 @@ namespace Stabby.Game
             bool columns = false;
             foreach (var w in Unity.Entities.World.All)
                 if (w.Name == GameSettings.ViewClient) columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
-            bool ready = cam != null && GameStatus.TerrainBehind == 0 && columns && ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+            bool ready = cam != null && GameStatus.TerrainNearBehind == 0 && columns && ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
             if (now - lastLog >= 1f)
             {
                 lastLog = now;
