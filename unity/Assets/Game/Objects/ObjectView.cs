@@ -1074,7 +1074,7 @@ namespace Stabby.Game
                     continue;
                 }
                 if (!ranges.TryGetValue(key, out var range)) { spawned.Add(key); continue; }
-                if (Since(t0) > StreamMs) { waiting++; why |= 32; continue; }
+                if (pickKeys.Count > 0 && Since(t0) > StreamMs) { waiting++; why |= 32; continue; }
                 if (!budget.Take(range.y)) { waiting++; why |= 16; continue; }
                 pickKeys.Add(key);
                 pickRanges.Add(range);
@@ -1193,6 +1193,25 @@ namespace Stabby.Game
                             if (!Spawned.Contains(key)) Want.Add(key);
                         }
                 }
+                Want.Sort(new NearFirst { Cam = Cam, Tile = Tile });
+            }
+        }
+
+        struct NearFirst : IComparer<long>
+        {
+            public float3 Cam;
+            [ReadOnly] public NativeArray<float> Tile;
+
+            float Distance(long key)
+            {
+                int d = (int)(key >> 40), tx = (int)((key >> 20) & 0xFFFFF), tz = (int)(key & 0xFFFFF);
+                return RectDistance(Cam, tx * Tile[d], tz * Tile[d], Tile[d]);
+            }
+
+            public int Compare(long a, long b)
+            {
+                int c = Distance(a).CompareTo(Distance(b));
+                return c != 0 ? c : a.CompareTo(b);
             }
         }
 

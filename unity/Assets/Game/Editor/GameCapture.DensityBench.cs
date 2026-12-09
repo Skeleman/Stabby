@@ -82,6 +82,7 @@ namespace Stabby.Game.Editor
                 var at = cam.transform;
                 poses[name] = new[] { aimed ? 1f : 0f, at.position.x, at.position.y, at.position.z, at.rotation.x, at.rotation.y, at.rotation.z, at.rotation.w };
                 if (!aimed) { rows.Add($"{seed},{density},{name},{GameSettings.GraphicsLevel},{DensityW},{DensityH},0" + new string(',', DensityHeader.Count(c => c == ',') - 6)); lines.Add($"density {name}: no view"); continue; }
+                for (var w = WarpProbe(cam, name, poses.TryGetValue("town", out var warpFrom) && name != "town" ? warpFrom : null); w.MoveNext();) yield return null;
                 int recollects0 = ObjectViewSystem.Recollects;
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
