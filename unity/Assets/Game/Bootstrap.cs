@@ -104,8 +104,10 @@ namespace Stabby.Game
             return NetworkEndpoint.TryParse(text, port, out host, NetworkFamily.Ipv4);
         }
 
-        static readonly string[] HostClients = { "Client1", "Client2" }, JoinClients = { ViewClient };
-        public static string[] Clients => Joining ? JoinClients : HostClients;
+        public const string ClientsVariable = "STABBY_CLIENTS";
+        static readonly string[] PairClients = { "Client1", "Client2" }, SoloClients = { ViewClient };
+        public static string[] Clients => !Joining && System.Environment.GetEnvironmentVariable(ClientsVariable) == "2" ? PairClients : SoloClients;
+        public static void UsePairClients() => System.Environment.SetEnvironmentVariable(ClientsVariable, "2");
         public const string FullStreamClient = "Client2";
         public const string ViewClient = "Client1";
     }
