@@ -709,8 +709,9 @@ namespace Stabby.World
             for (int it = 0; it < RootSteps; it++)
             {
                 float dt = f.At(axis == 0 ? ax + t : ax, axis == 1 ? ay + t : ay, axis == 2 ? az + t : az);
+                float w = hi - lo;
                 if (dt > 0 == da > 0) { lo = t; da = dt; } else { hi = t; db = dt; }
-                t = lo + (hi - lo) * da / (da - db);
+                t = hi - lo > 0.5f * w ? 0.5f * (lo + hi) : lo + (hi - lo) * da / (da - db);
             }
             float px = axis == 0 ? ax + t : ax, py = axis == 1 ? ay + t : ay, pz = axis == 2 ? az + t : az, e = QefStep;
             q.Sx += px; q.Sy += py; q.Sz += pz;
