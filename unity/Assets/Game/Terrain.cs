@@ -1601,8 +1601,8 @@ namespace Stabby.Game
             return quads.Allowed(view.PixelsPerMetre, view.Quality);
         }
 
-        int BuildBudget => math.max(1, JobsUtility.JobWorkerCount / (startupDone ? 2 : 1));
-        int BuildThreads => math.max(1, (JobsUtility.JobWorkerCount - 1) / BuildBudget);
+        int BuildBudget => WorkBudget.InFlight(startupDone, 1f, 0.45f);
+        int BuildThreads => math.max(1, (WorkBudget.Workers - 1) / BuildBudget);
         bool startupDone;
         const int SlabRows = 2;
         string stage => !look.IsCreated ? "load" : !ready ? "initial" : "lod";
