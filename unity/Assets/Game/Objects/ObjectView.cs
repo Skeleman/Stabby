@@ -164,6 +164,8 @@ namespace Stabby.Game
         float reachQuality;
         Task<MeshSet> meshTask;
         MeshSet meshSet;
+        List<int> meshShapes;
+        bool anyFoliage;
         Mesh[] meshes;
         BatchMeshID[] meshIds;
         MeshBatch meshBatch;
@@ -361,10 +363,7 @@ namespace Stabby.Game
             liveByDef = new int[defs];
             kinds = new ObjectKind[defs];
             rules = new Detail.Rule[defs];
-            var shapes = new List<int>();
-            var keys = new List<ulong>();
-            var parts = new List<ObjectPart>();
-            var impostors = new List<bool>();
+            var shapes = meshShapes;
             var colorBase = new List<float4>();
             var leafBase = new List<float4>();
             var shadows = new List<bool>();
@@ -385,8 +384,6 @@ namespace Stabby.Game
                     });
                     for (int v = 0; v < def.Variants; v++)
                     {
-                        shapes.Add(def.Parts[p].Shape); parts.Add(def.Parts[p]); keys.Add(ObjectMeshes.Key(def.Id, p, v));
-                        impostors.Add(kind.ImpostorPixels > 0 && ObjectPart.IsFoliage(def.Parts[p].Shape));
                         colorBase.Add(ColorBase(def.Parts[p])); leafBase.Add(LeafBase(def.Parts[p])); shadows.Add(lib.PartShadows(def, def.Parts[p]));
                         count++;
                     }
@@ -411,12 +408,35 @@ namespace Stabby.Game
             shadowNative = new NativeArray<bool>(shadowMesh, Allocator.Persistent);
             defPartTable = defParts.ToArray();
             defPartsNative = new NativeArray<ObjectDefPart>(defPartTable, Allocator.Persistent);
-            bool anyFoliage = false;
-            for (int k = 0; k < shapes.Count; k++) { anyFoliage |= foliageMesh[k] = ObjectPart.IsFoliage(shapes[k]); structureMesh[k] = ObjectPart.IsStructure(shapes[k]); }
+            if (count != shapes.Count) throw new InvalidOperationException($"object library changed between mesh start ({shapes.Count} parts) and placement ({count} parts)");
+            for (int k = 0; k < shapes.Count; k++) { foliageMesh[k] = ObjectPart.IsFoliage(shapes[k]); structureMesh[k] = ObjectPart.IsStructure(shapes[k]); }
             int spans = shapes.Count * Stride;
-            meshSet = new MeshSet { Spans = new MeshSpan[spans], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             meshes = new Mesh[spans];
             meshIds = new BatchMeshID[spans];
+            return true;
+        }
+
+        bool StartMeshes()
+        {
+            var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
+            if (lib == null) return false;
+            var shapes = new List<int>();
+            var keys = new List<ulong>();
+            var parts = new List<ObjectPart>();
+            var impostors = new List<bool>();
+            foreach (var def in lib.Objects)
+            {
+                var kind = lib.KindOf(def);
+                for (int p = 0; p < def.Parts.Count; p++)
+                    for (int v = 0; v < def.Variants; v++)
+                    {
+                        shapes.Add(def.Parts[p].Shape); parts.Add(def.Parts[p]); keys.Add(ObjectMeshes.Key(def.Id, p, v));
+                        impostors.Add(kind.ImpostorPixels > 0 && ObjectPart.IsFoliage(def.Parts[p].Shape));
+                        anyFoliage |= ObjectPart.IsFoliage(def.Parts[p].Shape);
+                    }
+            }
+            meshShapes = shapes;
+            meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             var set = meshSet;
             meshTask = Task.Run(() => BuildMeshes(set, shapes, parts, keys, impostors));
             if (anyFoliage) atlasTask = Task.Run(() => LeafAtlas.Build());
@@ -1316,6 +1336,7 @@ namespace Stabby.Game
         {
             if (!JobPoll.Done(scan)) { PendingWhy |= 64; return; }
             DespawnHidden();
+            if (meshShapes == null && !StartMeshes()) { PendingWhy = 128; return; }
             if (!Warm()) { PendingWhy = 128; return; }
             if (field == null && !Prepare()) { PendingWhy = 128; return; }
             using (RegisterMarker.Auto()) if (!Register()) return;
