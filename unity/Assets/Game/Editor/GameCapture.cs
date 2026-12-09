@@ -163,6 +163,7 @@ namespace Stabby.Game.Editor
                 return;
             }
             if (!allSynced && GameStatus.Synced.Count >= GameSettings.Clients.Length) { allSynced = true; GameStatus.Lines["~startup clients"] = $"all clients synced {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
+            if (LoadBakeTick(Camera.main)) return;
             bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= 2;
             if (!ready) return;
             if (settle == -1) { settle = 240; GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
