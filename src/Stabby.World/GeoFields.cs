@@ -23,6 +23,8 @@ namespace Stabby.World
         public readonly float[] SoilM, Fertility;
         readonly float[] toWater, toSea;
 
+        public float SeaDistanceM(int i) => toSea[i] * cm;
+
         public static GeoFields Of(GeneratedWorld w) => w.Geo ?? (w.Geo = new GeoFields(w));
 
         public GeoFields(GeneratedWorld w)
