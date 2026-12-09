@@ -1269,6 +1269,7 @@ namespace Stabby.Game
         const int LakeCells = 32;
         const int LakeBatch = 256;
         const float SunkClarities = 10f;
+        static readonly float NearGroundM = TerrainTree.Size(0);
         public int ApplyVertices = 300000;
         public float ApplyMs = 4f;
         public bool SmoothOnly;
@@ -1826,7 +1827,7 @@ namespace Stabby.Game
                 if (nd.Pending == 0 && pending.Count < BuildBudget) Request(roots[r]);
             }
             rootsReady = missing == 0;
-            if (!rootsReady) GameStatus.TerrainBehind = missing;
+            if (!rootsReady) GameStatus.TerrainBehind = GameStatus.TerrainNearBehind = missing;
         }
 
         void Reset()
@@ -2291,8 +2292,9 @@ namespace Stabby.Game
                 splitSeen = split.Count;
             }
             double t0 = frame.Elapsed.TotalMilliseconds;
-            int behind = selected ? 0 : 1, viewBehind = behind;
-            if (startupDone && pending.Count < BuildBudget) RequestEyeCover(cam.transform.position);
+            int behind = selected ? 0 : 1, viewBehind = behind, nearBehind = behind;
+            float3 eye = cam.transform.position;
+            if (startupDone && pending.Count < BuildBudget) RequestEyeCover(eye);
             for (int k = 0; k < leaves.Length; k++)
             {
                 int key = leaves[k].Key;
@@ -2300,6 +2302,7 @@ namespace Stabby.Game
                 if (nd.Built != 0) continue;
                 behind++;
                 if (!leaves[k].Offscreen) viewBehind++;
+                if (tree.Distance(key, eye) <= NearGroundM) nearBehind++;
                 if (nd.Pending == 0 && pending.Count < BuildBudget) Request(key);
             }
             if (behind == 0) startupDone = true;
@@ -2316,7 +2319,6 @@ namespace Stabby.Game
             var walked = walk.Schedule();
             double t2 = frame.Elapsed.TotalMilliseconds;
             float allowed = Allowed(cam);
-            float3 eye = cam.transform.position;
             float reach = Casting && UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.shadowDistance : 0;
             if (sun == null) sun = RenderSettings.sun != null ? RenderSettings.sun : Array.Find(UnityEngine.Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
             float3 sunDir = sun != null ? (float3)sun.transform.forward : new float3(0, -1, 0);
@@ -2334,6 +2336,7 @@ namespace Stabby.Game
             (lodRequests, lodDraw, lodNodes) = (t1 - t0, t2 - t1, frame.Elapsed.TotalMilliseconds - t2);
             GameStatus.TerrainBehind = behind + swellBehind;
             GameStatus.TerrainViewBehind = viewBehind;
+            GameStatus.TerrainNearBehind = nearBehind;
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             ScheduleLods(cam);
