@@ -9,8 +9,6 @@ TEXTURE2D(_StabbyStrata);
 SAMPLER(sampler_StabbyStrata);
 TEXTURE2D(_StabbySlope);
 SAMPLER(sampler_StabbySlope);
-TEXTURE2D(_StabbyBiome);
-SAMPLER(sampler_StabbyBiome);
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
 

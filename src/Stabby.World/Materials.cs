@@ -82,7 +82,7 @@ namespace Stabby.World
     {
         public static readonly string[] CoatKinds = { "grass", "soil", "sand", "snow" };
         public static readonly string[] StuccoKinds = { "plaster", "adobe" };
-        public const int Sand = 2;
+        public const int Soil = 1, Sand = 2;
 
         public float FadePixels, ParallaxFootprintM, WindDeg;
         public float StrataWobbleM, StrataWobbleWavelengthM;
@@ -141,8 +141,8 @@ namespace Stabby.World
             var px = new byte[cells * 4];
             for (int i = 0; i < cells; i++)
             {
-                int k = w.Sea[i] || w.Biome == null || w.Biome[i] < 0 ? Sand : kind[BiomeBorder.ZoneAt(w, i)];
-                px[i * 4 + (k < 0 ? 0 : k)] = 255;
+                int k = w.Sea[i] ? Sand : w.Biome == null || w.Biome[i] < 0 ? Soil : kind[BiomeBorder.ZoneAt(w, i)];
+                px[i * 4 + (k < 0 ? Soil : k)] = 255;
             }
             if (edits != null && w.Biome != null) StackTops(w, edits, kind, px);
             return px;

@@ -193,8 +193,6 @@ Shader "Stabby/Foliage"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             float4 _StabbySand, _StabbyFieldUV, _StabbyIce;
-            TEXTURE2D(_StabbyBiome);
-            SAMPLER(sampler_StabbyBiome);
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
             float _StabbyStrataPeriod;
