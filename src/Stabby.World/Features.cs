@@ -274,7 +274,7 @@ namespace Stabby.World
         }
 
         public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.05f, CliffSwell = 0.1f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
-        public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.15f, CliffJointM = 12f, CliffJointSpreadM = 12f, CliffJointLean = 0.22f, CliffWarp = 0.12f, CliffWarpM = 24f, CliffBedWave = 0.9f, CliffBedWaveM = 26f, CliffBedWaveYM = 14f, CliffDipMin = 0.07f, CliffJointWave = 0.3f, CliffJointWaveM = 22f, CliffCellWarp = 0.16f, CliffCellWarpM = 7f, CliffStagger = 0.45f, CliffColRunBeds = 3f, CliffRampSteps = 2f;
+        public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.15f, CliffJointM = 8f, CliffJointSpreadM = 6f, CliffJointLean = 0.22f, CliffWarp = 0.12f, CliffWarpM = 24f, CliffBedWave = 0.9f, CliffBedWaveM = 26f, CliffBedWaveYM = 14f, CliffDipMin = 0.07f, CliffJointWave = 0.3f, CliffJointWaveM = 22f, CliffCellWarp = 0.16f, CliffCellWarpM = 7f, CliffColRunBeds = 5f, CliffRampSteps = 2f;
         public const float CliffButtressM = 6.5f, CliffButtressShare = 0.25f, CliffRecessM = 4f, CliffRecessShare = 0.2f, CliffRampM = 1f, CliffLedgeM = 0.8f, CliffLedgeShare = 0.15f, CliffEdgeM = 0.6f, CliffBlockM = 6f, CliffBlockShare = 0.1f, CliffUnderM = 0.8f, CliffJointCutM = 5f, CliffJointCutWM = 1.5f, CliffJointShare = 0.3f, CliffJointRunBeds = 5f, CliffCapM = 5f, CliffCapShare = 0.35f, CliffFootM = 2f, CliffFootBeds = 1f, CliffRockMaxM = 8f, CliffAxisMin = 0.42f;
         public const float CliffStepM = 0.5f, CliffCellM = 2.4f, CliffTiltM = 3.2f, CliffCleftM = 2.2f, CliffCleftWM = 1.4f, CliffCleftShare = 0.45f;
 
@@ -386,19 +386,21 @@ namespace Stabby.World
                 ikj = (int)Math.Floor(k + 0.5f);
                 gk = Math.Min(kk, 1f - kk) * jb;
             }
-            float sg = u / CliffColRunBeds, fsg = (float)Math.Floor(sg), ss = sg - fsg, run = CliffColRunBeds * bed;
-            int isg = (int)fsg;
-            v += CliffJointWave * (2f * Value(seed ^ 0x7C159E3Bu, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM) - 1f) - cw + CliffStagger * (Unit(Hash(seed ^ 0x61C88647u, isg, 0, 0)) - 0.5f);
-            float fu = (float)Math.Floor(u), fv = (float)Math.Floor(v), uu = u - fu, vv = v - fv;
-            int iu = (int)fu, iv = (int)fv, ij = (int)Math.Floor(v + 0.5f);
+            v += CliffJointWave * (2f * Value(seed ^ 0x7C159E3Bu, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM) - 1f) - cw;
+            float fv = (float)Math.Floor(v), vv = v - fv;
+            int iv = (int)fv, ij = (int)Math.Floor(v + 0.5f);
             if (cols > 0)
             {
                 iv = (iv % cols + cols) % cols;
                 ij = (ij % cols + cols) % cols;
             }
+            uint hcol = Hash(seed ^ 0x9B05688Cu, iv, ik, 7);
+            u += Unit(hcol * 0x7FEB352Du);
+            float fu = (float)Math.Floor(u), uu = u - fu, sg = u / CliffColRunBeds + Unit(hcol * 0x846CA68Bu), fsg = (float)Math.Floor(sg), ss = sg - fsg, run = CliffColRunBeds * bed;
+            int iu = (int)fu, isg = (int)fsg;
             float rw = Math.Max(CliffRampM, CliffRampSteps * Step);
             float gj = Math.Min(vv, 1f - vv) * ja, gv = Math.Min(gj, gk), gu = Math.Min(uu, 1f - uu) * bed, gs = Math.Min(ss, 1f - ss) * run, lift = ss * run, side = Smooth(0f, rw, gv), cell = Smooth(0f, rw, Math.Min(gs, gv));
-            uint hcol = Hash(seed ^ 0x9B05688Cu, iv, ik, 7), hbed = Hash(seed ^ 0x1F83D9ABu, iu, 0, 0), hc = Hash(seed ^ 0x6A09E667u, isg, iv, 3 + 2 * ik);
+            uint hbed = Hash(seed ^ 0x1F83D9ABu, iu, iv, 2 * ik), hc = Hash(seed ^ 0x6A09E667u, isg, iv, 3 + 2 * ik);
             int jid = gj <= gk ? ij : ikj, jfam = gj <= gk ? 0 : 1;
             float c = Unit(hcol), o = CliffStepM * (2f * Unit(hbed * 0x5851F42Du) - 1f) * Smooth(0f, rw, gu) + CliffCellM * (2f * Unit(hc * 0x7F4A7C15u) - 1f) * cell;
             o += CliffTiltM * ((Unit(hc * 0x6C8E9CF5u) - 0.5f) * (ss - 0.5f) + (Unit(hc * 0x4F1BBCDDu) - 0.5f) * (vv - 0.5f) + (Unit(hc * 0x3AD6E4B1u) - 0.5f) * (kk - 0.5f)) * cell;

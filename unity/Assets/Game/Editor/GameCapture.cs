@@ -1648,6 +1648,10 @@ namespace Stabby.Game.Editor
         static void CliffNear(Ground ground, Vector3 group, bool sea, System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)> shots)
         {
             ref var g = ref ground.Blob.Value;
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            var lit = sun != null ? -sun.transform.forward : Vector3.back;
+            lit.y = 0f;
+            lit = lit.sqrMagnitude > 1e-4f ? lit.normalized : Vector3.back;
             int at = -1;
             float best = float.MinValue;
             for (int k = 0; k < g.Edits.Length; k++)
@@ -1655,18 +1659,25 @@ namespace Stabby.Game.Editor
                 var e = g.Edits[k];
                 if (e.Shape != FeatureEdit.Cliff || e.Kind != FeatureEdit.Add || (Mathf.Min(e.P, e.T) < WaterQuery.SeaLevel) != sea) continue;
                 float score = e.Ay - Mathf.Min(e.P, e.T) - 0.002f * new Vector2(e.Ax - group.x, e.Az - group.z).magnitude;
+                if (sea && Vector3.Dot(Outward(ground, e), lit) < 0.4f) score -= 1e4f;
                 if (score > best) { best = score; at = k; }
             }
             if (at < 0) return;
             var c = g.Edits[at];
             var mid = new Vector3((c.Ax + c.Bx) * 0.5f, 0f, (c.Az + c.Bz) * 0.5f);
-            var n = new Vector3(c.Bz - c.Az, 0f, c.Ax - c.Bx).normalized;
-            if (ground.HeightAt(mid.x + n.x * 40f, mid.z + n.z * 40f) > ground.HeightAt(mid.x - n.x * 40f, mid.z - n.z * 40f)) n = -n;
+            var n = Outward(ground, c);
             float rim = (c.Ay + c.By) * 0.5f, foot = Mathf.Min(c.P, c.T), rise = rim - foot, away = 2.2f * rise + 40f;
             var target = new Vector3(mid.x, foot + 0.5f * rise, mid.z);
             var eye = mid + n * away;
             eye.y = Clear(ground, target, eye, Mathf.Max(Mathf.Max(ground.HeightAt(eye.x, eye.z), WaterQuery.SeaLevel) + 3f, foot + 0.4f * rise), 0.3f);
             shots.Add((sea ? "landform-sea-cliff" : "landform-cliff-wall", eye, target));
+        }
+
+        static Vector3 Outward(Ground ground, FeatureEdit c)
+        {
+            var mid = new Vector3((c.Ax + c.Bx) * 0.5f, 0f, (c.Az + c.Bz) * 0.5f);
+            var n = new Vector3(c.Bz - c.Az, 0f, c.Ax - c.Bx).normalized;
+            return ground.HeightAt(mid.x + n.x * 40f, mid.z + n.z * 40f) > ground.HeightAt(mid.x - n.x * 40f, mid.z - n.z * 40f) ? -n : n;
         }
 
         static float Clear(Ground ground, Vector3 target, Vector3 eye, float y, float from)
