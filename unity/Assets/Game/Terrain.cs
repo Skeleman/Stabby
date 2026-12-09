@@ -1984,6 +1984,7 @@ namespace Stabby.Game
             built++;
             nd.Pending = 0;
             nd.Built = 1;
+            drawSteady = false;
             MinMaxAABB box = tree.Box(p.Key);
             if (math.any(lo < box.Min - 0.01f) || math.any(hi > box.Max + 0.01f)) UnityEngine.Debug.LogWarning($"terrain node L{l} {c} mesh {lo}..{hi} outside bounds {box.Min}..{box.Max}");
             nd.Entity = Take(nd.Mesh, box, out nd.Caster);
