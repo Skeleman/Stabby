@@ -89,9 +89,9 @@ namespace Stabby.World
             return best;
         }
 
-        public static float ButteWall(float cap) => cap * (1f + FeatureEdit.ButteLobe + FeatureEdit.ButteBay) + FeatureEdit.ButteFluteM + FeatureEdit.ButteSwellM + 0.5f * FeatureEdit.ButteLeanM + FeatureEdit.ButteBlockOutM;
+        public static float ButteWall(float cap) => cap * (1f + FeatureEdit.ButteLobe + FeatureEdit.ButteBay) + FeatureEdit.ButteSwellM + 0.5f * FeatureEdit.ButteLeanM + FeatureEdit.ButteBlockOutM;
 
-        public static float ButteFoot(float cap, float apron) => cap * (1f + FeatureEdit.ButteLobe) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteFluteM + FeatureEdit.ButteBand + 1f;
+        public static float ButteFoot(float cap, float apron) => cap * (1f + FeatureEdit.ButteLobe) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteBand + 1f;
 
         public static float ButteReach(float cap, float apron) => ButteWall(cap) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteBand + 1f;
 
