@@ -216,6 +216,7 @@ namespace Stabby.World
                         var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
                         if (plan == null) continue;
                         plan.Plots = HousePlots(plan);
+                        EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
                         TownWorks(plan);
@@ -1115,6 +1116,19 @@ namespace Stabby.World
             if (best < 0) return;
             p.CraftFrom = best;
             p.CraftArc = craftArc;
+        }
+
+        void EmptyQuarters(TownPlan p)
+        {
+            bool craft = false, harbour = false;
+            foreach (var q in p.Plots)
+            {
+                float x = 0.5f * (q.Ax + q.Bx), z = 0.5f * (q.Az + q.Bz);
+                if (InHarbourQuarter(p, x, z)) harbour = true;
+                else if (InCraftQuarter(p, x, z)) craft = true;
+            }
+            if (!harbour) p.HarbourArc = 0;
+            if (!craft) p.CraftArc = 0;
         }
 
         static int Wedge(int arc, float[] score, bool[] open, bool[] need)
