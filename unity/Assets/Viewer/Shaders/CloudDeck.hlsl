@@ -4,6 +4,7 @@
 #include "Assets/Viewer/Shaders/Sky.hlsl"
 
 float4 _StabbyCloudLight, _StabbyCloudLightDir;
+float4 _StabbyCloudCover;
 float4 _StabbySheetCover, _StabbySheetShape[2], _StabbySheetDrift[2], _StabbyCirrusVeil;
 float _StabbyCloudsOff;
 float _StabbyDeckOn;
@@ -164,6 +165,11 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
     return float4(light * alpha, 1 - alpha);
 }
 
+float3 StabbyCloudUnder(float3 horizon, float3 glow, float toward)
+{
+    return horizon * 0.55 + glow * (1.2 + 2.6 * toward * toward);
+}
+
 float3 StabbySheetOver(float3 d, float3 c, float3 horizon, float toward)
 {
     float4 sh = StabbySheet(0, d, horizon, _StabbyZenith.rgb, _StabbyGlow.rgb, toward);
@@ -256,7 +262,7 @@ float4 StabbyDeck(float3 p)
     float a = side + fog;
     if (a <= 0) return 0;
     float3 light = st.rgb;
-    [branch] if (side * (1 - st.a) > 0 && side > 0.003 && d.y > 0.01 && st.a < 0.995 && cam.y < shape.x) light = lerp(StabbySheetOver(d, StabbySkyColor(d), horizon, toward), st.rgb, st.a);
+    [branch] if (side * (1 - st.a) > 0 && side > 0.003 && d.y > 0.01 && st.a < 0.995 && cam.y < shape.x) light = lerp(StabbySheetOver(d, lerp(StabbySkyColor(d), StabbyCloudUnder(horizon, _StabbyGlow.rgb, toward) * 0.7, saturate(_StabbyCloudCover.x * 1.4)), horizon, toward), st.rgb, st.a);
     return float4((light * side + inCloud * fog) / a, a);
 }
 

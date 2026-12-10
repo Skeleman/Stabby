@@ -5,7 +5,6 @@
 #include "Assets/Viewer/Shaders/CloudDeck.hlsl"
 
 float4 _StabbyCloudShape, _StabbyWeather, _StabbyCloudDrift, _StabbyCloudMapAt;
-float4 _StabbyCloudCover;
 #ifndef STABBY_ORGANIC
 float4 _StabbyDetail;
 #endif
@@ -177,7 +176,7 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     c.phase = 0.55 + 0.9 * pow(saturate(mu), 6) + 0.25 * saturate(mu);
     c.rim = 0.2 + 1.4 * pow(saturate(mu), 4);
     c.sigma = _StabbyCloudLight.w * (1 + c.wet);
-    c.under = horizon * 0.55 + glow * (1.2 + 2.6 * toward * toward);
+    c.under = StabbyCloudUnder(horizon, glow, toward);
     c.over = zenith * 0.75 + horizon * 0.25;
     c.sun = _StabbyCloudLight.rgb;
     // Low rays cross the field sideways, so four procedural steps draw stacked copies of the outline; there the march reads the prefiltered map in many cheap steps.
