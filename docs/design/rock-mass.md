@@ -38,6 +38,11 @@ The list can be evaluated at any point and stores only shapes, so it is a few ki
 - **Resolution fallback.** If edge-aware upsampling isn't enough, add a 1024 stage (for example 60 steps at 512, 30 at 1024, 12 at 2048). That is about 1.7 times today's erosion cost.
 - Collapse runs in drainage-stack order, so the result stays deterministic under Parallel.
 
+### River edges and beds
+
+- A river crossing a hard body cuts slower than the soft rock around it, so it narrows into a gorge or rapids with hard bank cliffs a few metres high. Soft reaches widen into valleys and floodplains.
+- Bed material comes from two values erosion already has: bed hardness and stream power (flow times gradient). Steep reaches over hard rock get bedrock and boulders, middling reaches get gravel and cobble, and slow reaches over soft rock get mud and silt. The beds draw on the ground-list materials, so there is one material path.
+
 ### 3. Faces from hard breaks
 
 Cliffs.Faces sites faces where a hard body's edge meets a height jump. A face spans from the top of the hard layer to the talus contact, so it covers the full scarp height. The slope-threshold siting is removed. The face side-edge rules (19adb2e1) stay. Exposed stone is then mostly hard rock coloured by its kind; exposed soft rock gets soil, scree or gravel from the ground lists.
