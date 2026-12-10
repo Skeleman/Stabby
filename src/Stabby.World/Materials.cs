@@ -11,6 +11,7 @@ namespace Stabby.World
         public uint Color;
         public float ThicknessM;
         public float Hardness;
+        public string Rock;
     }
 
     public sealed class RockSurface
@@ -44,6 +45,22 @@ namespace Stabby.World
         public uint Tone;
         public float Mottle;
         public string Coat;
+    }
+
+    public sealed class GroundLayer
+    {
+        public string Material;
+        public int Coat;
+        public float[] Slope, AboveWaterM, Forest, AltitudeM;
+        public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM };
+        public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM" };
+    }
+
+    public sealed class GroundList
+    {
+        public string Biome;
+        public List<GroundLayer> Layers = new List<GroundLayer>();
+        public const int MaxLayers = 3;
     }
 
     public sealed class SinterDef
@@ -91,6 +108,14 @@ namespace Stabby.World
         public CoatDef[] Coats = new CoatDef[CoatKinds.Length];
         public StuccoDef[] Stucco = new StuccoDef[StuccoKinds.Length];
         public List<BiomeTone> Tones = new List<BiomeTone>();
+        public List<GroundList> Ground = new List<GroundList>();
+
+        public GroundList GroundOf(string biomeId)
+        {
+            foreach (var g in Ground)
+                if (g.Biome == biomeId) return g;
+            return null;
+        }
 
         public BiomeTone ToneOf(string biomeId)
         {
@@ -388,6 +413,10 @@ namespace Stabby.World
             return null;
         }
 
+        public static readonly string[] RockKindIds = { "granite", "limestone", "sandstone", "basalt", "shale" };
+
+        public LibraryMaterial RockMaterial(RockKind kind) => Find(RockKindIds[(int)kind]);
+
         public float[] KitGrime()
         {
             var g = new float[KitNames.Length + 1];
@@ -537,6 +566,10 @@ namespace Stabby.World
                 if (!(m.Grime >= 0f && m.Grime <= 1f)) errors.Add($"materials {m.Id}: grime {m.Grime} outside 0..1");
                 if (m.GlowPattern < 0 || m.GlowPattern >= LibraryMaterial.GlowPatterns.Length) errors.Add($"materials {m.Id}: unknown glowPattern");
             }
+            foreach (var id in RockKindIds)
+                if (!names.Contains(id)) errors.Add($"materials: rock kind '{id}' required");
+            foreach (var s in lib.Strata)
+                if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)
             {
                 if (lib.Kit == null || !lib.Kit.TryGetValue(KitNames[i], out var kitIds) || kitIds == null) { errors.Add($"kit.{KitNames[i]}: required"); continue; }
@@ -563,6 +596,20 @@ namespace Stabby.World
                 if (!(d.ParallaxFootprintM >= 0.001f && d.ParallaxFootprintM <= 1)) errors.Add($"surface.parallaxFootprintM {d.ParallaxFootprintM} outside 0.001..1");
                 if (!(d.WindDeg >= 0 && d.WindDeg < 360)) errors.Add($"surface.windDeg {d.WindDeg} outside 0..360");
                 Amp(errors, "surface.coatPatchAmp", d.CoatPatchAmp);
+                var biomes = new HashSet<string>();
+                foreach (var g in d.Ground)
+                {
+                    if (string.IsNullOrEmpty(g.Biome) || !biomes.Add(g.Biome)) errors.Add($"surface.ground: biome '{g.Biome}' missing or repeated");
+                    if (g.Layers.Count < 1 || g.Layers.Count > GroundList.MaxLayers) errors.Add($"surface.ground {g.Biome}: {g.Layers.Count} layers, expected 1..{GroundList.MaxLayers}");
+                    foreach (var l in g.Layers)
+                    {
+                        if (!names.Contains(l.Material ?? "")) errors.Add($"surface.ground {g.Biome}: unknown material '{l.Material}'");
+                        if (l.Coat < 0 || l.Coat >= SurfaceDetail.CoatKinds.Length) errors.Add($"surface.ground {g.Biome} {l.Material}: unknown coat");
+                        var ramps = l.Ramps;
+                        for (int k = 0; k < ramps.Length; k++)
+                            if (ramps[k] != null && (ramps[k].Length != 2 || !(ramps[k][0] != ramps[k][1]))) errors.Add($"surface.ground {g.Biome} {l.Material}: {GroundLayer.RampNames[k]} needs two different values");
+                    }
+                }
                 Len(errors, "surface.strataWobbleWavelengthM", d.StrataWobbleWavelengthM);
                 Len(errors, "surface.coatPatchWavelengthM", d.CoatPatchWavelengthM);
                 var r = d.Rock;

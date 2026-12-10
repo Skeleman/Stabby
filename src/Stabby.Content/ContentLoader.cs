@@ -381,8 +381,9 @@ namespace Stabby.Content
                 strata.Add(new StratumDef
                 {
                     Id = s.String("id", ""), Name = s.String("name", ""),
-                    Color = Hex(s.String("color", "#ff00ff")),
+                    Color = s.Has("color") || !s.Has("rock") ? Hex(s.String("color", "#ff00ff")) : 0u,
                     ThicknessM = s.Float("thicknessM", 0), Hardness = s.Float("hardness", 0),
+                    Rock = s.Has("rock") ? s.String("rock", "") : null,
                 });
                 s.End();
             }
@@ -400,6 +401,8 @@ namespace Stabby.Content
                 kit.End();
             }
             root.End();
+            foreach (var s in lib.Strata)
+                if (s.Rock != null && s.Color == 0u && lib.Find(s.Rock) is LibraryMaterial rock) s.Color = rock.Color;
             lib.FillCoats();
             Check(MaterialLibrary.Validate(lib), source);
             return lib;
@@ -496,6 +499,22 @@ namespace Stabby.Content
                 string b = t.String("biome", "");
                 d.Tones.Add(new BiomeTone { Biome = b, Tone = Hex(t.String("tone", ""), "materials.json", "surface.tones." + b + ".tone"), Mottle = t.Float("mottle", 0), Coat = t.String("coat", "") });
                 t.End();
+            }
+            foreach (var g in e.Objects("ground"))
+            {
+                var list = new GroundList { Biome = g.String("biome", "") };
+                foreach (var l in g.Objects("layers"))
+                {
+                    list.Layers.Add(new GroundLayer
+                    {
+                        Material = l.String("material", ""), Coat = Array.IndexOf(SurfaceDetail.CoatKinds, l.String("coat", "soil")),
+                        Slope = l.Floats("slope", null), AboveWaterM = l.Floats("aboveWaterM", null),
+                        Forest = l.Floats("forest", null), AltitudeM = l.Floats("altitudeM", null),
+                    });
+                    l.End();
+                }
+                d.Ground.Add(list);
+                g.End();
             }
             e.End();
             return d;

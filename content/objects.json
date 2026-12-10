@@ -267,7 +267,7 @@
         "biomeDensity": [ { "biome": "boreal", "scale": 0.5 }, { "biome": "boreal/fir", "scale": 2 }, { "biome": "boreal/bog", "scale": 0 }, { "biome": "boreal/spruce", "scale": 0.15 } ] }
     },
     {
-      "id": "dry-stone-wall", "name": "Dry-stone wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "dry-stone-wall", "name": "Dry-stone wall", "kind": "structure", "material": "limestone", "variants": 6,
       "parts": [ { "id": "wall", "shape": "dry-stone-wall" } ],
       "placement": { "biomes": ["steppe", "shrubland", "tundra", "temperate-forest", "alpine", "boreal", "cold-desert"], "perHectare": 0.1, "slopeMax": 0.25, "hardnessMin": 0.1, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005,
         "chainMin": 3, "chainMax": 10, "chainCorner": 0.14, "chainGate": 0.07, "chainHead": "wall-head",
