@@ -240,21 +240,22 @@ namespace Stabby.Viewer
 
         static NativeArray<T> Native<T>(int length) where T : struct => new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
-        public static FieldLook Field(TerrainDetail detail, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets)
+        public static int FieldRes(int n) => Math.Min(FieldMax, (n - 1) * FieldTexelsPerCell + 1);
+
+        public static float FieldCells(int n) => (n - 1f) / (FieldRes(n) - 1);
+
+        public static FieldLook Field(NativeArray<float> h, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            int res = Math.Min(FieldMax, (n - 1) * FieldTexelsPerCell + 1);
-            float tc = (n - 1f) / (res - 1), tm = tc * cm;
-            var bed = new List<NativeArray<float>>();
+            int res = FieldRes(n);
+            float tm = FieldCells(n) * cm;
+            var bed = new List<NativeArray<float>> { h };
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
             var biome = default(NativeArray<ushort>);
             try
             {
-                var h = Native<float>(res * res);
-                bed.Add(h);
-                Parallel.For(0, res, k => { var hs = h.AsSpan(); for (int i = 0; i < res; i++) hs[k * res + i] = detail.HeightAt(i * tc, k * tc); });
                 level = Native<float2>(res * res);
                 var top = level;
                 Parallel.For(0, res, k =>
