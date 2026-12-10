@@ -9,7 +9,7 @@ namespace Stabby.World
 {
     public sealed class MeshBake
     {
-        public const int Format = 1, Lods = 3;
+        public const int Format = 2, Lods = 3;
         public const string FileName = "objects.stabbymeshes";
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'M' };
 
@@ -72,14 +72,71 @@ namespace Stabby.World
                 w.Write(key);
                 foreach (var mesh in lods)
                 {
-                    Floats(w, mesh.Positions); Floats(w, mesh.Normals);
-                    if (mesh.Indices == null) w.Write(-1);
-                    else { w.Write(mesh.Indices.Length); var b = new byte[mesh.Indices.Length * 4]; Buffer.BlockCopy(mesh.Indices, 0, b, 0, b.Length); w.Write(b); }
+                    Positions(w, mesh.Positions); Normals(w, mesh.Normals); Indices(w, mesh.Indices, mesh.Positions == null ? 0 : mesh.Positions.Length / 3);
                     Floats(w, mesh.Uvs); Floats(w, mesh.Winds); Floats(w, mesh.Tones); Floats(w, mesh.Pivots);
                 }
             }
             w.Flush();
             return m.ToArray();
+        }
+
+        static void Positions(BinaryWriter w, float[] a)
+        {
+            if (a == null) { w.Write(-1); return; }
+            w.Write(a.Length);
+            var lo = new float[3];
+            var span = new float[3];
+            for (int c = 0; c < 3; c++)
+            {
+                float l = float.MaxValue, h = float.MinValue;
+                for (int i = c; i < a.Length; i += 3) { l = Math.Min(l, a[i]); h = Math.Max(h, a[i]); }
+                lo[c] = a.Length > 0 ? l : 0;
+                span[c] = a.Length > 0 ? h - l : 0;
+                w.Write(lo[c]);
+                w.Write(span[c]);
+            }
+            var q = new ushort[a.Length];
+            for (int i = 0; i < a.Length; i++)
+            {
+                float sp = span[i % 3];
+                q[i] = sp > 0 ? (ushort)Math.Max(0, Math.Min(65535, Math.Round((a[i] - lo[i % 3]) / sp * 65535))) : (ushort)0;
+            }
+            Raw(w, q, q.Length * 2);
+        }
+
+        static void Normals(BinaryWriter w, float[] a)
+        {
+            if (a == null) { w.Write(-1); return; }
+            w.Write(a.Length);
+            var q = new short[a.Length / 3 * 2];
+            for (int v = 0; v < a.Length / 3; v++)
+            {
+                float x = a[3 * v], y = a[3 * v + 1], z = a[3 * v + 2], sum = Math.Abs(x) + Math.Abs(y) + Math.Abs(z);
+                if (sum > 0) { x /= sum; y /= sum; z /= sum; }
+                if (z < 0) { float ox = x; x = (1 - Math.Abs(y)) * (ox >= 0 ? 1 : -1); y = (1 - Math.Abs(ox)) * (y >= 0 ? 1 : -1); }
+                q[2 * v] = (short)Math.Round(Math.Max(-1, Math.Min(1, x)) * 32767);
+                q[2 * v + 1] = (short)Math.Round(Math.Max(-1, Math.Min(1, y)) * 32767);
+            }
+            Raw(w, q, q.Length * 2);
+        }
+
+        static void Indices(BinaryWriter w, int[] a, int vertices)
+        {
+            if (a == null) { w.Write(-1); return; }
+            w.Write(a.Length);
+            bool narrow = vertices <= 65536;
+            w.Write(narrow);
+            if (!narrow) { Raw(w, a, a.Length * 4); return; }
+            var q = new ushort[a.Length];
+            for (int i = 0; i < a.Length; i++) q[i] = (ushort)a[i];
+            Raw(w, q, q.Length * 2);
+        }
+
+        static void Raw(BinaryWriter w, Array a, int bytes)
+        {
+            var b = new byte[bytes];
+            Buffer.BlockCopy(a, 0, b, 0, bytes);
+            w.Write(b);
         }
 
         static void Floats(BinaryWriter w, float[] a)
@@ -111,7 +168,7 @@ namespace Stabby.World
                 for (int l = 0; l < Lods; l++)
                     lods[l] = new ObjectMesh
                     {
-                        Positions = Floats(data, ref o), Normals = Floats(data, ref o), Indices = Ints(data, ref o),
+                        Positions = Positions(data, ref o), Normals = Normals(data, ref o), Indices = Indices(data, ref o),
                         Uvs = Floats(data, ref o), Winds = Floats(data, ref o), Tones = Floats(data, ref o), Pivots = Floats(data, ref o),
                     };
                 parts[key] = lods;
@@ -138,14 +195,64 @@ namespace Stabby.World
             return a;
         }
 
-        static int[] Ints(byte[] data, ref int o)
+        static float Float(byte[] data, ref int o)
+        {
+            if (o + 4 > data.Length) throw new FormatException("mesh bake truncated");
+            float v = BitConverter.ToSingle(data, o);
+            o += 4;
+            return v;
+        }
+
+        static void Need(byte[] data, int o, long bytes)
+        {
+            if (o + bytes > data.Length) throw new FormatException("mesh bake truncated");
+        }
+
+        static float[] Positions(byte[] data, ref int o)
         {
             int n = Int(data, ref o);
             if (n < 0) return null;
-            if (o + n * 4L > data.Length) throw new FormatException("mesh bake truncated");
+            var lo = new float[3];
+            var step = new float[3];
+            for (int c = 0; c < 3; c++) { lo[c] = Float(data, ref o); step[c] = Float(data, ref o) / 65535f; }
+            Need(data, o, n * 2L);
+            var a = new float[n];
+            for (int i = 0; i < n; i++) a[i] = lo[i % 3] + BitConverter.ToUInt16(data, o + 2 * i) * step[i % 3];
+            o += n * 2;
+            return a;
+        }
+
+        static float[] Normals(byte[] data, ref int o)
+        {
+            int n = Int(data, ref o);
+            if (n < 0) return null;
+            int count = n / 3;
+            Need(data, o, count * 4L);
+            var a = new float[n];
+            for (int v = 0; v < count; v++)
+            {
+                float x = BitConverter.ToInt16(data, o + 4 * v) / 32767f, y = BitConverter.ToInt16(data, o + 4 * v + 2) / 32767f, z = 1 - Math.Abs(x) - Math.Abs(y);
+                float t = Math.Max(-z, 0);
+                x += x >= 0 ? -t : t;
+                y += y >= 0 ? -t : t;
+                float len = (float)Math.Sqrt(x * x + y * y + z * z);
+                a[3 * v] = x / len; a[3 * v + 1] = y / len; a[3 * v + 2] = z / len;
+            }
+            o += count * 4;
+            return a;
+        }
+
+        static int[] Indices(byte[] data, ref int o)
+        {
+            int n = Int(data, ref o);
+            if (n < 0) return null;
+            Need(data, o, 1);
+            bool narrow = data[o++] != 0;
+            Need(data, o, n * (narrow ? 2L : 4L));
             var a = new int[n];
-            Buffer.BlockCopy(data, o, a, 0, n * 4);
-            o += n * 4;
+            if (narrow) for (int i = 0; i < n; i++) a[i] = BitConverter.ToUInt16(data, o + 2 * i);
+            else Buffer.BlockCopy(data, o, a, 0, n * 4);
+            o += n * (narrow ? 2 : 4);
             return a;
         }
     }
