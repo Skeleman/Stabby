@@ -40,6 +40,10 @@ namespace Stabby.World
         readonly int[] start;
         readonly short[] which;
         readonly float[] weight;
+        readonly float[] lift, fold, pluton;
+        readonly float rate, plutonHard, plutonFade;
+
+        public float Years { get; set; }
 
         public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h)
         {
@@ -58,13 +62,13 @@ namespace Stabby.World
                 list.Add(new RockBody { Kind = RockBody.Clear, Rock = RockKind.Limestone, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius * (clear + 0.4f), Inner = clear / (clear + 0.4f) });
             }
             foreach (var hl in s.Highlands)
-                if (!hl.Plateau)
+                if (!hl.Plateau && !c.PlateUplift)
                     list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius, Hard = c.SummitHardness });
 
             var ri = Rng.Stream(c.Seed, "rock-intrusion");
             foreach (var r in s.Ranges)
             {
-                if (r.X.Length == 0) continue;
+                if (r.X.Length == 0 || c.PlateUplift) continue;
                 for (int k = ri.Range(0, 3); k > 0; k--)
                 {
                     int p = ri.Range(0, r.X.Length);
@@ -73,7 +77,7 @@ namespace Stabby.World
                 }
             }
             foreach (var g in s.Regions)
-                if (Array.IndexOf(MountainBiomes, g.Biome) >= 0)
+                if (Array.IndexOf(MountainBiomes, g.Biome) >= 0 && !c.PlateUplift)
                     list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = g.X, Y = g.Y, X2 = g.X, Y2 = g.Y, R = g.Radius * ri.Range(0.3f, 0.5f), Hard = StockHardness, Ragged = 0.35f, Seed = ri.NextU32() });
 
             var rd = Rng.Stream(c.Seed, "rock-dike");
@@ -189,6 +193,27 @@ namespace Stabby.World
                 }
             }
             start[n * n] = at;
+            Years = grid.ErosionSteps * grid.TimeStepYears;
+            if (!grid.PlateUplift) return;
+            var plates = Plates.Generate(grid);
+            uint deep = Rng.Stream(grid.Seed, "geology-pluton").NextU32(), wobble = Rng.Stream(grid.Seed, "geology-fold").NextU32();
+            rate = grid.PlateUpliftRate; plutonHard = grid.PlutonHardness; plutonFade = grid.PlutonFadeM;
+            lift = new float[n * n]; fold = new float[n * n]; pluton = new float[n * n];
+            float span = n * f;
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    float u = (x * f + half + 0.5f) / span, v = (y * f + half + 0.5f) / span;
+                    plates.Sample(u, v, out float up, out float squeeze, out float across);
+                    lift[i] = up;
+                    float s = across / grid.FoldWavelength + 0.3f * Noise.Fbm(wobble, u * 10f, v * 10f, 3);
+                    float tri = 1 - Math.Abs(2 * (s - (float)Math.Floor(s)) - 1);
+                    fold[i] = squeeze * (grid.FoldAmplitudeM * (2 * Grid.Smoothstep(0, 1, tri) - 1) + grid.ThrustThrowM * (float)Math.Floor(across / grid.ThrustSpacing));
+                    pluton[i] = grid.PlutonDepthM * (1 + 0.5f * Noise.Fbm(deep, u * 6f, v * 6f, 4)) * (1 - 0.4f * squeeze);
+                }
+            });
         }
 
         float Weight(RockBody b, float x, float y, FaultBlocks faults, int gx, int gy)
@@ -251,7 +276,7 @@ namespace Stabby.World
 
         public float Hardness(int i, float h)
         {
-            float bed = strata.Hardness(i, h);
+            float bed = lift == null ? strata.Hardness(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
             if (a == e) return bed;
             float soft = 1 - bed;
@@ -270,6 +295,14 @@ namespace Stabby.World
                 hard += (b.Hard - hard) * weight[k] * Vertical(b, i, h);
             }
             return hard;
+        }
+
+        float Lithology(int i, float h)
+        {
+            float z = h - lift[i] * rate * Years;
+            float bed = strata.Hardness(i, z + fold[i]);
+            float p = Grid.Smoothstep(pluton[i] - plutonFade, pluton[i] + plutonFade, -z);
+            return bed + Math.Max(0, plutonHard - bed) * p;
         }
 
         public int Strongest(int i, float h)

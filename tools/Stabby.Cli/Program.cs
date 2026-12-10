@@ -335,6 +335,7 @@ WorldConfig Config(ulong seed, int size) => new WorldConfig
 {
     Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size),
     UniformRainMm = float.Parse(Opt("rain", "0"), CultureInfo.InvariantCulture),
+    PlateUplift = opts.ContainsKey("plates"),
 };
 
 void Errors(GeneratedWorld g, GeneratedWorld d)

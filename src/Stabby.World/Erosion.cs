@@ -30,7 +30,7 @@ namespace Stabby.World
                         h[i] = Seabed(c, s, seed, x, y, offshore[i] * c.CellMeters, s.Cliff[i], s.Beach[i]);
                         continue;
                     }
-                    h[i] = 2f + s.Uplift[i] * c.InitialRelief + 25f * (1 + Noise.Fbm(seed, x * 16f / n, y * 16f / n, 3));
+                    h[i] = 2f + s.Uplift[i] * (c.PlateUplift ? c.PlateStartRelief : c.InitialRelief) + 25f * (1 + Noise.Fbm(seed, x * 16f / n, y * 16f / n, 3));
                     float m = inland[i] * c.CellMeters;
                     if (s.Cliff[i] > 0)
                     {
@@ -172,7 +172,7 @@ namespace Stabby.World
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
             {
-                Steps(c, s, rock, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps);
+                Steps(c, s, rock, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps, 0);
                 SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
             }
@@ -203,10 +203,11 @@ namespace Stabby.World
             float[] pc = cl.PrecipitationMm, tc = cl.TemperatureC;
             var start = (float[])hc.Clone();
             var coarseRock = new RockMass(cc, f, bodies, lib);
-            Steps(cc, cs, coarseRock, hc, cl, c.ErosionSteps - fine);
+            Steps(cc, cs, coarseRock, hc, cl, c.ErosionSteps - fine, 0);
             var holdC = new float[m * m];
             Parallel.For(0, m * m, i => holdC[i] = cs.Land[i] ? RockMass.Hold(c, coarseRock.Hardness(i, hc[i])) : 0);
             for (int i = 0; i < m * m; i++) hc[i] = cs.Land[i] ? hc[i] - start[i] : 0;
+            rock.Years = (c.ErosionSteps - fine) * c.TimeStepYears;
             var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
             float half = (f - 1) * 0.5f;
             Parallel.For(0, n, y =>
@@ -234,7 +235,7 @@ namespace Stabby.World
                     h[i] += sum > EdgeFloor ? (w0 * hc[a] + w1 * hc[a + 1] + w2 * hc[a + m] + w3 * hc[a + m + 1]) / sum : guess;
                 }
             });
-            if (fine > 0) Steps(c, s, rock, h, p, fine);
+            if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine);
             else
                 for (int i = 0; i < n * n; i++)
                     if (s.Land[i]) h[i] = Math.Max(MinLandHeight, h[i]);
@@ -348,7 +349,7 @@ namespace Stabby.World
             return cs;
         }
 
-        static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps)
+        static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps, int done)
         {
             float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
@@ -378,11 +379,12 @@ namespace Stabby.World
             });
 
             var hard = new float[n * n];
-            float dt = c.TimeStepYears;
+            float dt = c.TimeStepYears, rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
+                rock.Years = (done + step + 1) * dt;
                 var filled = Drainage.Fill(h, sea, n, 1e-3f, scratch);
                 var recv = Drainage.Receivers(filled, sea, n, c.CellMeters, scratch.Recv);
                 var stack = Drainage.Stack(recv, n, scratch);
@@ -394,7 +396,7 @@ namespace Stabby.World
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
-                        h[i] += s.Uplift[i] * c.MaxUplift * dt;
+                        h[i] += s.Uplift[i] * rate * dt;
                         hard[i] = rock.Hardness(i, h[i]);
                         int r = recv[i];
                         if (r != i) kf[i] = erod[i] * rock.Softness(hard[i]) * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
