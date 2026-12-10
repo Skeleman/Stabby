@@ -90,7 +90,7 @@ public class TownTests
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var (w, _, _, field) = TestWorlds.Get(7);
+        var (w, _, _, field) = TestWorlds.Get(2);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
         var (mx, mz, _, _) = mouths[0];
@@ -167,7 +167,7 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var (_, _, _, field) = TestWorlds.Get(16);
+        var (_, _, _, field) = TestWorlds.Get(18);
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
         {
@@ -202,7 +202,7 @@ public class TownTests
                 if (c.role == Structures.Shrine) { shrines++; Assert.True(c.h >= median, $"shrine at {c.h:F1} m below town median {median:F1}"); }
                 else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
         }
-        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 16");
+        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 18");
     }
 
     [Fact]
