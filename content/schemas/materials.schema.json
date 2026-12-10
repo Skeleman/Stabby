@@ -280,7 +280,18 @@
           "grime": { "type": "number", "minimum": 0, "maximum": 1 },
           "glowPattern": { "enum": ["facet", "cap"] },
           "keepHue": { "type": "boolean" },
-          "rust": { "type": "boolean" }
+          "rust": { "type": "boolean" },
+          "ground": {
+            "type": "object",
+            "required": ["grain"],
+            "additionalProperties": false,
+            "properties": {
+              "grain": { "enum": ["granular", "pebbly", "litter", "peat"] },
+              "normal": { "type": "number", "minimum": 0, "maximum": 3 },
+              "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 },
+              "wet": { "type": "number", "minimum": 0, "maximum": 2 }
+            }
+          }
         }
       }
     },

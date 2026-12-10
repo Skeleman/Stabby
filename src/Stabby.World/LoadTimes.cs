@@ -9,10 +9,13 @@ namespace Stabby.World
         readonly List<string> parts = new List<string>();
         long last;
 
+        public static System.Action<string> Observer { get; set; }
+
         public void Mark(string phase)
         {
             long now = sw.ElapsedMilliseconds;
             lock (parts) { parts.Add($"{phase} {now - last}"); last = now; }
+            Observer?.Invoke(phase);
         }
 
         public void Add(string phase, LoadTimes inner)

@@ -390,7 +390,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false) });
+                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -406,6 +406,14 @@ namespace Stabby.Content
             lib.FillCoats();
             Check(MaterialLibrary.Validate(lib), source);
             return lib;
+        }
+
+        static GroundProfile GroundProfileOf(Json g)
+        {
+            if (g == null) return null;
+            var p = new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, g.String("grain", "")), Normal = g.Float("normal", 1), Roughness = g.Float("roughness", 0.85f), Wet = g.Float("wet", 1) };
+            g.End();
+            return p;
         }
 
         static LiquidDef Liquid(Json e, string path)
