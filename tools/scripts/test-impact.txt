@@ -29,3 +29,4 @@ tools/perf/density-budgets.txt -> DensityBudgetTests
 src/Stabby.World/TollHouse.cs -> TollHouseTests|TownTests|ObjectTests|StructureTests
 src/Stabby.World/Peoples.cs content/peoples.json content/schemas/peoples.schema.json -> PeopleTests|HouseholdTests|HouseholdNameTests|TownTests|ContentParityTests
 src/Stabby.World/Households.cs -> HouseholdTests|HouseholdNameTests|PeopleTests|TownTests
+src/Stabby.World/Aprons.cs -> ApronTests|WorldTests|ObjectTests|CaveTests|PlantSoilTests|ChunkTests
