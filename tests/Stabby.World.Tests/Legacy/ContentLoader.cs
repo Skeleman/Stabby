@@ -42,6 +42,15 @@ public static class ContentLoader
         public string GlowPattern { get; set; } = "facet";
         public bool KeepHue { get; set; }
         public bool Rust { get; set; }
+        public GroundProfileEntry? Ground { get; set; }
+    }
+
+    sealed class GroundProfileEntry
+    {
+        public string Grain { get; set; } = "";
+        public float Normal { get; set; } = 1;
+        public float Roughness { get; set; } = 0.85f;
+        public float Wet { get; set; } = 1;
     }
 
     sealed class LookEntry
@@ -364,7 +373,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
                 Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet } }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;

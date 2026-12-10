@@ -35,7 +35,7 @@ namespace Stabby.Viewer
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
         public NativeArray<ushort> Biome;
-        public Vector4[] Palette, GroundC, GroundS, GroundO;
+        public Vector4[] Palette, GroundC, GroundS, GroundO, GroundP;
 
         public void Dispose()
         {
@@ -203,16 +203,18 @@ namespace Stabby.Viewer
             return table;
         }
 
-        public static void Ground(MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, out Vector4[] c, out Vector4[] s, out Vector4[] o)
+        public static void Ground(MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, out Vector4[] c, out Vector4[] s, out Vector4[] o, out Vector4[] p)
         {
             int m = GroundList.MaxLayers;
             c = new Vector4[PaletteMax * m];
             s = new Vector4[PaletteMax * m];
             o = new Vector4[PaletteMax * m];
+            p = new Vector4[PaletteMax * m];
             for (int i = 0; i < c.Length; i++)
             {
                 c[i] = new Vector4(0, 0, 0, -1);
                 o[i] = Vector4.one;
+                p[i] = new Vector4(-1, 1, 0.85f, 1);
             }
             for (int b = 0; b < defs.Count; b++)
             {
@@ -222,8 +224,11 @@ namespace Stabby.Viewer
                 {
                     var layer = g.Layers[l];
                     int i = (2 + b) * m + l;
-                    float3 rgb = ToLinear(Unpack(lib.Find(layer.Material).Color));
+                    var mat = lib.Find(layer.Material);
+                    float3 rgb = ToLinear(Unpack(mat.Color));
                     c[i] = new Vector4(rgb.x, rgb.y, rgb.z, layer.Coat);
+                    var gp = mat.Ground;
+                    if (gp != null) p[i] = new Vector4(gp.Grain, gp.Normal, gp.Roughness, gp.Wet);
                     var ramps = layer.Ramps;
                     for (int k = 0; k < 4; k++)
                     {
@@ -304,7 +309,7 @@ namespace Stabby.Viewer
                 }
                 level.Dispose();
                 var palette = Palette(lib, defs);
-                Ground(lib, defs, out var gc, out var gs, out var go);
+                Ground(lib, defs, out var gc, out var gs, out var go, out var gpr);
                 biome = Native<ushort>(n * n * 2);
                 var bo = biome;
                 Parallel.For(0, n, y =>
@@ -318,7 +323,7 @@ namespace Stabby.Viewer
                     }
                 });
                 Mips(bed, res);
-                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundS = gs, GroundO = go };
+                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundS = gs, GroundO = go, GroundP = gpr };
             }
             catch
             {
@@ -372,6 +377,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyGroundC", f.GroundC);
             Shader.SetGlobalVectorArray("_StabbyGroundS", f.GroundS);
             Shader.SetGlobalVectorArray("_StabbyGroundO", f.GroundO);
+            Shader.SetGlobalVectorArray("_StabbyGroundP", f.GroundP);
         }
 
         public sealed class FieldUpload : IDisposable

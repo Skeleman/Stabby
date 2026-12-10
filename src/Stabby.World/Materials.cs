@@ -364,7 +364,15 @@ namespace Stabby.World
         public float Glow, Translucency, Grime;
         public int GlowPattern;
         public bool KeepHue, Rust;
+        public GroundProfile Ground;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
+    }
+
+    public sealed class GroundProfile
+    {
+        public static readonly string[] Grains = { "granular", "pebbly", "litter", "peat" };
+        public int Grain;
+        public float Normal = 1, Roughness = 0.85f, Wet = 1;
     }
 
     public sealed class MaterialLibrary
@@ -548,6 +556,13 @@ namespace Stabby.World
                 if (m.Rust && (m.Glow > 0f || m.Translucency > 0f)) errors.Add($"materials {m.Id}: rust set with glow or translucency");
                 if (!(m.Grime >= 0f && m.Grime <= 1f)) errors.Add($"materials {m.Id}: grime {m.Grime} outside 0..1");
                 if (m.GlowPattern < 0 || m.GlowPattern >= LibraryMaterial.GlowPatterns.Length) errors.Add($"materials {m.Id}: unknown glowPattern");
+                if (m.Ground is GroundProfile gp)
+                {
+                    if (gp.Grain < 0 || gp.Grain >= GroundProfile.Grains.Length) errors.Add($"materials {m.Id}: unknown ground.grain");
+                    if (!(gp.Normal >= 0f && gp.Normal <= 3f)) errors.Add($"materials {m.Id}: ground.normal {gp.Normal} outside 0..3");
+                    if (!(gp.Roughness >= 0.05f && gp.Roughness <= 1f)) errors.Add($"materials {m.Id}: ground.roughness {gp.Roughness} outside 0.05..1");
+                    if (!(gp.Wet >= 0f && gp.Wet <= 2f)) errors.Add($"materials {m.Id}: ground.wet {gp.Wet} outside 0..2");
+                }
             }
             foreach (var id in RockKindIds)
                 if (!names.Contains(id)) errors.Add($"materials: rock kind '{id}' required");
@@ -587,6 +602,7 @@ namespace Stabby.World
                     foreach (var l in g.Layers)
                     {
                         if (!names.Contains(l.Material ?? "")) errors.Add($"surface.ground {g.Biome}: unknown material '{l.Material}'");
+                        else if (lib.Find(l.Material).Ground == null) errors.Add($"surface.ground {g.Biome}: material '{l.Material}' has no ground profile");
                         if (l.Coat < 0 || l.Coat >= SurfaceDetail.CoatKinds.Length) errors.Add($"surface.ground {g.Biome} {l.Material}: unknown coat");
                         var ramps = l.Ramps;
                         for (int k = 0; k < ramps.Length; k++)
