@@ -164,6 +164,16 @@ namespace Stabby.Game.Editor
                 return;
             }
             if (!allSynced && GameStatus.Synced.Count >= GameSettings.Clients.Length) { allSynced = true; GameStatus.Lines["~startup clients"] = $"all clients synced {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
+            if (only == "startup")
+            {
+                if (!GameStatus.WorldReady || StartupOccupancy.Running) return;
+                GameStatus.Lines["~startup marks"] = $"startup marks: {GameStatus.Startup}; occupancy {StartupOccupancy.Written ?? "not written"}";
+                dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "out", "unity", "game"));
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "stats.txt"), Status());
+                Finish(0);
+                return;
+            }
             if (LoadBakeTick(Camera.main)) return;
             bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= GameSettings.Clients.Length;
             if (!ready) return;
