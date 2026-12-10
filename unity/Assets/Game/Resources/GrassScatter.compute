@@ -183,7 +183,8 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         Blade bl;
         bl.p0 = float4(p, hgt);
         uint3 re = (uint3)(sqrt(saturate(root)) * 1023 + 0.5);
-        bl.q.x = (uint)(frac(faceA) * 65535) | ((uint)(Rand(cell, 6) * 65535) << 16);
+        float dens = saturate(gw * (1 + 0.4 * lush) - 0.1) * saturate(0.8 + 0.35 * hn + 0.25 * jn);
+        bl.q.x = (uint)(frac(faceA) * 65535) | ((uint)(Rand(cell, 6) * 255) << 16) | ((uint)(dens * 255 + 0.5) << 24);
         bl.q.y = f32tof16(wid) | ((uint)(saturate(col.a) * 255 + 0.5) << 16) | ((uint)(fadeOut * 255 + 0.5) << 24);
         bl.q.z = re.x | (re.y << 10) | (re.z << 20) | (seedHead ? 1u << 30 : 0u);
         bl.q.w = (uint)(leanAmt * 255 + 0.5) | ((uint)(dry * 255 + 0.5) << 8) | ((uint)(n.x * 127.5 + 127.5) << 16) | ((uint)(n.z * 127.5 + 127.5) << 24);

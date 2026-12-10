@@ -44,7 +44,7 @@ Shader "Stabby/GrassBlade"
                 bool head = (b.q.z >> 30) & 1;
                 float tl = level / (float)(segs + 1), h = b.p0.w;
                 float t = head ? (tl <= 0.5 ? tl * 1.44 : 0.72 + (tl - 0.5) * 0.56) : tl;
-                float angle = (b.q.x & 0xffff) * (6.2831853 / 65535), seed = (b.q.x >> 16) * (1.0 / 65535);
+                float angle = (b.q.x & 0xffff) * (6.2831853 / 65535), seed = ((b.q.x >> 16) & 0xff) * (1.0 / 255), dens = (b.q.x >> 24) * (1.0 / 255);
                 float bw = f16tof32(b.q.y), shade = ((b.q.y >> 16) & 0xff) * (1.0 / 255), fade = (b.q.y >> 24) * (1.0 / 255);
                 float3 root = float3(b.q.z & 1023, (b.q.z >> 10) & 1023, (b.q.z >> 20) & 1023) * (1.0 / 1023);
                 root *= root;
@@ -68,7 +68,8 @@ Shader "Stabby/GrassBlade"
                 o.positionWS = pos;
                 o.positionCS = TransformWorldToHClip(pos);
                 float glow = 1 + _GrassLook.y * fade * t * t;
-                o.color = float4(root * glow, fade * (0.3 + 0.4 * frac(seed * 13.7)));
+                float base = 1 - smoothstep(0, (0.3 + 0.35 * dens) * (0.8 + 0.4 * frac(seed * 7.3)), t);
+                o.color = float4(root * glow, fade * (0.2 + 0.6 * dens) * (0.8 + 0.4 * frac(seed * 13.7)) * base * base);
                 o.tint = float4(dryCol * glow, dw);
                 o.look = float4(t, shade, fade, ComputeFogFactor(o.positionCS.z));
                 return o;
@@ -83,8 +84,9 @@ Shader "Stabby/GrassBlade"
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float3 ambient = HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5) * sky;
                 float back = _GrassLook.z * saturate(dot(-l.direction, v)) * i.look.x * i.look.z;
-                float occ = 1 - i.color.a * (1 - smoothstep(0, 0.5, i.look.x));
-                float3 c = (LookColor(lerp(i.color.rgb, i.tint.rgb * (1 + 0.08 * l.shadowAttenuation), saturate(i.tint.a * lerp(0.3, 1.2, l.shadowAttenuation))), 1) * (l.color * (saturate(dot(n, l.direction)) + back) + ambient + LocalLights(i.positionWS, n, i.positionCS)) * occ + LookSheen(n, v, l.direction, l.color, LookRough())) * i.look.y;
+                float3 alb = LookColor(lerp(i.color.rgb, i.tint.rgb * (1 + 0.08 * l.shadowAttenuation), saturate(i.tint.a * lerp(0.3, 1.2, l.shadowAttenuation))), 1);
+                alb = lerp(alb, ContactTint(alb), i.color.a);
+                float3 c = (alb * (l.color * (saturate(dot(n, l.direction)) + back) + ambient + LocalLights(i.positionWS, n, i.positionCS)) + LookSheen(n, v, l.direction, l.color, LookRough())) * i.look.y;
                 return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.look.w), i.positionWS, sky), 1);
             }
             ENDHLSL

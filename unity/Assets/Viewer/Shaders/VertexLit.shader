@@ -412,6 +412,8 @@ Shader "Stabby/VertexLit"
                     float far = smoothstep(0.7, 1, dr);
                     float gust = WindGust(xa, StabbyTime);
                     m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
+                    float sn = OrgNoise2(xa * 0.7 + 17.3).x + 0.5 * OrgNoise2(xa * 2.9 - 5.1).x;
+                    m.albedo = lerp(m.albedo, ContactTint(m.albedo, ice), 0.22 * smoothstep(0.25, 0.85, tmGrass) * saturate(0.7 + 0.5 * sn));
                 }
                 float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                 m.albedo = ContactGround(m.albedo, xv, h, n.y, ice);

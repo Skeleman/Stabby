@@ -13,17 +13,6 @@ float FieldShare(float cover)
     return 1 - (cover < 0 ? smoothstep(0.3, 0.9, -cover) : smoothstep(2, 6, cover));
 }
 
-float3 ContactTint(float3 g, float ice)
-{
-    float l = dot(g, Luma);
-    return max(0, lerp(l.xxx, g, 1.2)) * lerp(0.36, 0.82, ice);
-}
-
-float3 ContactTint(float3 g)
-{
-    return ContactTint(g, 0);
-}
-
 float ContactBed(float2 xz)
 {
     return SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xz * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;

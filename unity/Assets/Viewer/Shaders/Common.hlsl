@@ -46,4 +46,15 @@ float3 Noise(float2 p)
     return float3(v, d);
 }
 
+float3 ContactTint(float3 g, float ice)
+{
+    float l = dot(g, Luma);
+    return max(0, lerp(l.xxx, g, 1.2)) * lerp(0.36, 0.82, ice);
+}
+
+float3 ContactTint(float3 g)
+{
+    return ContactTint(g, 0);
+}
+
 #endif
