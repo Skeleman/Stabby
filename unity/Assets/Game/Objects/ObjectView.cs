@@ -196,7 +196,7 @@ namespace Stabby.Game
         bool settled;
         int recollects;
         float firstMaxMs, recollectMaxMs, partsWaitMax;
-        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, 0.25f, 0.25f);
+        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.5f : 0.25f, 0.25f);
         NativeArray<ObjectDefLod> defLods;
         NativeArray<BatchMeshID> meshIdsNative;
         NativeArray<AABB> boundsNative;
