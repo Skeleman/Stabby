@@ -22,7 +22,7 @@ float WindNoise(float2 p)
 
 float WindGust(float2 xz, float time)
 {
-    float2 p = (xz - _StabbyWind.xy * time * _StabbyGust.y) * _StabbyGust.x;
+    float2 p = (xz - _StabbyGust.yw * time) * _StabbyGust.x;
     return saturate(0.65 * WindNoise(p) + 0.35 * WindNoise(p * 2.3 + 17.1));
 }
 

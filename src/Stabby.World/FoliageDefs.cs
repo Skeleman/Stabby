@@ -11,6 +11,7 @@ namespace Stabby.World
         public float GustScaleM = 24f;
         public float GustSpeed = 6f;
         public float SwayHz = 0.9f;
+        public float Calm = 0.6f, Storm = 2.4f, DriftDeg = 35f, SpeedMs = 3f;
     }
 
     public sealed class GrassDef
@@ -103,6 +104,9 @@ namespace Stabby.World
             if (w.GustScaleM <= 0 || w.GustScaleM > 1000) errors.Add("foliage wind: gustScaleM must be above 0, at most 1000");
             if (w.GustSpeed < 0 || w.GustSpeed > 50) errors.Add("foliage wind: gustSpeed must be 0-50");
             if (w.SwayHz < 0 || w.SwayHz > 5) errors.Add("foliage wind: swayHz must be 0-5");
+            if (w.Calm < 0 || w.Storm < w.Calm || w.Storm > 5) errors.Add("foliage wind: calm and storm must satisfy 0 <= calm <= storm <= 5");
+            if (w.DriftDeg < 0 || w.DriftDeg > 180) errors.Add("foliage wind: driftDeg must be 0-180");
+            if (w.SpeedMs < 0 || w.SpeedMs > 30) errors.Add("foliage wind: speedMs must be 0-30");
             var g = Grass;
             if (g.PerM2 < 0 || g.PerM2 > 400) errors.Add("foliage grass: perM2 must be 0-400");
             if (g.ReachPixels <= 0 || g.NearPixels <= g.ReachPixels || g.ReachAt(g.ReachPixels, Detail.ReferencePixelsPerMetre) > 120) errors.Add("foliage grass: nearPixels must exceed reachPixels > 0, reach at most 120 m at the reference view");

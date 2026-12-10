@@ -36,6 +36,16 @@ namespace Stabby.World
             precip = Step(WetFrom, 1, v);
         }
 
+        public void Wind(ulong seed, double clockS, WindDef w, float cover, float precip, out float angleDeg, out float strength, out float gust, out float groundMs)
+        {
+            ulong key = Rng.Stream(seed, "wind").NextU64();
+            angleDeg = w.DirectionDeg + w.DriftDeg * (2 * Smooth(key, clockS / (4 * SpellS)) - 1);
+            float k = w.Calm + (w.Storm - w.Calm) * Overcast(cover, precip);
+            strength = w.Strength * k;
+            gust = w.GustStrength * k;
+            groundMs = w.SpeedMs * k;
+        }
+
         public float Overcast(float cover, float precip)
         {
             float o = 0.5f * Step(CoverMin + (CoverMax - CoverMin) * 0.5f, CoverMax, cover);

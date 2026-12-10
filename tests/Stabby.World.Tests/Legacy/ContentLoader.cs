@@ -605,6 +605,10 @@ public static class ContentLoader
         public float GustScaleM { get; set; } = D.GustScaleM;
         public float GustSpeed { get; set; } = D.GustSpeed;
         public float SwayHz { get; set; } = D.SwayHz;
+        public float Calm { get; set; } = D.Calm;
+        public float Storm { get; set; } = D.Storm;
+        public float DriftDeg { get; set; } = D.DriftDeg;
+        public float SpeedMs { get; set; } = D.SpeedMs;
     }
 
     sealed class GrassEntry
@@ -898,7 +902,7 @@ public static class ContentLoader
                 Wind = new WindDef
                 {
                     DirectionDeg = w.DirectionDeg, Strength = w.Strength, GustStrength = w.GustStrength,
-                    GustScaleM = w.GustScaleM, GustSpeed = w.GustSpeed, SwayHz = w.SwayHz,
+                    GustScaleM = w.GustScaleM, GustSpeed = w.GustSpeed, SwayHz = w.SwayHz, Calm = w.Calm, Storm = w.Storm, DriftDeg = w.DriftDeg, SpeedMs = w.SpeedMs,
                 },
                 Grass = new GrassDef
                 {
