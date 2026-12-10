@@ -125,7 +125,17 @@ namespace Stabby.World
                 {
                     int b = Math.Min(a + ChannelRows, stop - 1), oa = a * st, ob = b * st;
                     float wa = q[oa + 1], wb = q[ob + 1];
-                    float half = Math.Max(EdgeInM, Math.Min(q[oa + 3], q[ob + 3]) - EdgeInM);
+                    float inner = Math.Min(q[oa + 3], q[ob + 3]);
+                    float sx = q[ob] - q[oa], sz = q[ob + 2] - q[oa + 2], sl = Math.Max(1e-4f, sx * sx + sz * sz);
+                    for (int m = a + 1; m < b; m++)
+                    {
+                        int om = m * st;
+                        float t = Math.Clamp(((q[om] - q[oa]) * sx + (q[om + 2] - q[oa + 2]) * sz) / sl, 0f, 1f);
+                        float dx = q[om] - q[oa] - sx * t, dz = q[om + 2] - q[oa + 2] - sz * t;
+                        float lift = Math.Max(0f, q[om + 1] - (wa + (wb - wa) * t));
+                        inner = Math.Min(inner, q[om + 3] - (float)Math.Sqrt(dx * dx + dz * dz) - BankRun * lift);
+                    }
+                    float half = Math.Max(EdgeInM, inner - EdgeInM);
                     float rise = Math.Max(s.Tops[a] - wa, s.Tops[b] - wb);
                     float ex = Math.Min(Math.Abs(q[oa] - s.BasinX), Math.Abs(q[ob] - s.BasinX)), ez = Math.Min(Math.Abs(q[oa + 2] - s.BasinZ), Math.Abs(q[ob + 2] - s.BasinZ));
                     float near = s.BasinReach + ObjectField.PoolPadM + half + BankRun * Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM) + ChannelRound;
