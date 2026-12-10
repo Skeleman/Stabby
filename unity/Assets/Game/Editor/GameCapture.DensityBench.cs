@@ -69,7 +69,7 @@ namespace Stabby.Game.Editor
                 if (!DensityViewWanted(name)) continue;
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed;
-                if (pinned)
+                if (pinned && !TerrainPickedViews.Contains(name))
                 {
                     if (poses.TryGetValue(name, out var p))
                     {
@@ -81,6 +81,7 @@ namespace Stabby.Game.Editor
                 else aimed = DensityAim(cam, name, ground, map, plans, ref baseEye, ref baseFwd, ref haveBase);
                 var at = cam.transform;
                 poses[name] = new[] { aimed ? 1f : 0f, at.position.x, at.position.y, at.position.z, at.rotation.x, at.rotation.y, at.rotation.z, at.rotation.w };
+                if (TerrainPickedViews.Contains(name)) lines.Add($"density pose {name} " + string.Join(" ", poses[name].Select(f => f.ToString("R", inv))));
                 if (!aimed) { rows.Add($"{seed},{density},{name},{GameSettings.GraphicsLevel},{DensityW},{DensityH},0" + new string(',', DensityHeader.Count(c => c == ',') - 6)); lines.Add($"density {name}: no view"); continue; }
                 for (var w = WarpProbe(cam, name, poses.TryGetValue("town", out var warpFrom) && name != "town" ? warpFrom : null); w.MoveNext();) yield return null;
                 int recollects0 = ObjectViewSystem.Recollects;
@@ -238,7 +239,7 @@ namespace Stabby.Game.Editor
             switch (name)
             {
                 case "forest":
-                    aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 2);
+                    aimed = AimDenseForest(cam, "temperate-forest");
                     cam.transform.rotation = Quaternion.Euler(4f, cam.transform.eulerAngles.y, 0f);
                     break;
                 case "settlement":
@@ -292,7 +293,7 @@ namespace Stabby.Game.Editor
                     }
                     break;
                 case "canyon":
-                    aimed = AimSpikeCanyon(cam, ground, map, new List<Vector4>());
+                    aimed = AimValleyCanyon(cam, ground, map);
                     if (aimed) { baseEye = cam.transform.position; baseFwd = cam.transform.forward; haveBase = true; }
                     break;
                 case "nearcliff":
