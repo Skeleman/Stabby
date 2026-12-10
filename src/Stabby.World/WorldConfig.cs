@@ -4,7 +4,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 352;
+        public const int GeneratorVersion = 353;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -35,7 +35,7 @@ namespace Stabby.World
         public int ErosionSteps = 100;
         public int ErosionSize = 512, FineSteps = 8;
         public float TimeStepYears = 1e5f;
-        public float MaxUplift = 1.9e-3f;
+        public float MaxUplift = 1.9e-3f, UpliftCeilingM = 1050f;
         public float Erodibility = 2.6e-5f;
         public float AreaExponent = 0.45f;
         public float Diffusion = 0.004f;
@@ -50,7 +50,9 @@ namespace Stabby.World
         public float CliffFootDepth = 25f, StrataContrast = 0.5f;
         public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldHardness = 0.75f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;
         public int TalusCells = 4, FaceSamples = 6;
-        public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
+        public float PeakStrength = 1.3f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
+        public float RangeScale = 0.8f, FoothillShare = 0.35f, FoothillReach = 2.4f;
+        public float HillUplift = 0.13f, HillFrequency = 40f, LowRidgeUplift = 0.22f, LowRidgeFrequency = 11f, TerraceStep = 0.05f, TerraceRiser = 0.4f;
         public float RangeTaper = 0.7f, RangeNarrowing = 0.7f, RangeCrestNoise = 0.35f;
         public float HighlandRadiusMin = 0.16f, HighlandRadiusMax = 0.24f, TablelandFall = 0.06f, TablelandRelief = 12f, TablelandShare = 0.5f;
         public float BeachGrade = 0.015f, BeachMeters = 675f, NearShoreDepth = 3f, NearShoreMeters = 60f;

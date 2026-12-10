@@ -767,6 +767,8 @@ namespace Stabby.World
             Valley = new float[n * n];
             ValleyRun = new float[n * n];
             uint crest = Rng.Stream(c.Seed, "range-crests").NextU32();
+            var lowland = Rng.Stream(c.Seed, "lowland-relief");
+            uint hills = lowland.NextU32(), ridges = lowland.NextU32(), belts = lowland.NextU32(), warp = lowland.NextU32();
             var fromSummit = new bool[Ranges.Count];
             var rx = new float[Ranges.Count][];
             var ry = new float[Ranges.Count][];
@@ -789,23 +791,24 @@ namespace Stabby.World
                 {
                     int i = y * n + x;
                     if (!Land[i]) continue;
-                    float u = 0.1f + 0.1f * Noise.Fbm(detail, x * 8f / n, y * 8f / n, 4);
+                    float u = 0.1f + 0.1f * Noise.Fbm(detail, x * 8f / n, y * 8f / n, 4) + LowlandRelief(c, hills, ridges, belts, warp, x / (float)n, y / (float)n);
                     for (int k = 0; k < Ranges.Count; k++)
                     {
                         var r = Ranges[k];
                         float dist = DistanceToPolyline(rx[k], ry[k], x, y, out float along);
-                        if (dist > r.Width * 4) continue;
+                        if (dist > r.Width * 6) continue;
                         float peaks = 1 + c.RangeCrestNoise * Noise.Fbm(crest + (uint)k, x * 20f / n, y * 20f / n, 3);
-                        float strength = r.Strength * peaks, width = r.Width * peaks;
+                        float strength = c.RangeScale * r.Strength * peaks, width = r.Width * peaks;
                         if (fromSummit[k]) { strength *= 1.25f - c.RangeTaper * along; width *= 1.7f * (1 - c.RangeNarrowing * along); }
                         float d = dist / width;
-                        u = Math.Max(u, strength * (float)FMath.Exp(-d * d));
+                        float skirt = d / c.FoothillReach;
+                        u = Math.Max(u, strength * ((1 - c.FoothillShare) * (float)FMath.Exp(-d * d) + c.FoothillShare * (float)FMath.Exp(-skirt * skirt)));
                     }
                     foreach (var hl in Highlands)
                     {
                         float d = (float)Math.Sqrt((x - hl.X) * (x - hl.X) + (y - hl.Y) * (y - hl.Y)) / hl.Radius;
                         u = Math.Max(u, hl.Plateau ? c.ShoulderStrength * (1 - Grid.Smoothstep(0.8f, 1.8f, d))
-                            : c.PeakStrength * (1 - Grid.Smoothstep(0, 1, d)));
+                            : c.PeakStrength * (1 - (1 - c.FoothillShare) * Grid.Smoothstep(0, 1, d) - c.FoothillShare * Grid.Smoothstep(0, c.FoothillReach, d)));
                     }
                     float clear = 1;
                     foreach (var hl in Highlands)
@@ -824,6 +827,18 @@ namespace Stabby.World
                     Uplift[i] = Math.Max(0, u) * (taper + (1 - taper) * Cliff[i]);
                 }
             });
+        }
+
+        static float LowlandRelief(WorldConfig c, uint hills, uint ridges, uint belts, uint warp, float x, float y)
+        {
+            float wx = x + 0.04f * Noise.Fbm(warp, x * 6f, y * 6f, 2), wy = y + 0.04f * Noise.Fbm(warp + 1, x * 6f, y * 6f, 2);
+            float roll = 0.5f + 0.5f * Noise.Fbm(hills, wx * c.HillFrequency, wy * c.HillFrequency, 3);
+            float crest = 1 - Math.Abs(Noise.Fbm(ridges, wx * c.LowRidgeFrequency, wy * c.LowRidgeFrequency, 3));
+            crest *= crest; crest *= crest;
+            float belt = Grid.Smoothstep(-0.2f, 0.35f, Noise.Fbm(belts, x * 5f, y * 5f, 2));
+            float v = (c.HillUplift * roll + c.LowRidgeUplift * belt * crest) / c.TerraceStep;
+            float tread = (float)Math.Floor(v);
+            return c.TerraceStep * (tread + c.TerraceRiser * (v - tread) + (1 - c.TerraceRiser) * Grid.Smoothstep(0.55f, 1f, v - tread));
         }
 
         public static float DistanceToPolyline(float[] xs, float[] ys, float px, float py) => DistanceToPolyline(xs, ys, px, py, out _);
