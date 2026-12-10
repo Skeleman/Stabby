@@ -65,6 +65,7 @@ namespace Stabby.World
         public bool[] IsRiver;
 
         const float SecondsPerYear = 31557600f;
+        const float BedMarginM = 0.05f;
 
         public static float Runoff(WorldConfig c, bool sea, float precipitationMm) => sea ? 0 : c.CellMeters * c.CellMeters * precipitationMm / 1000f / SecondsPerYear;
 
@@ -734,7 +735,7 @@ namespace Stabby.World
                 {
                     int i = seg.Cells[k];
                     if (sea[i] || hy.LakeId[i] >= 0) continue;
-                    h[i] = Math.Min(h[i], Math.Max(Erosion.MinLandHeight, seg.Surface[k] - 0.5f * seg.Depth[k]));
+                    h[i] = Math.Min(h[i], Math.Max(Erosion.MinLandHeight, seg.Surface[k] - 0.5f * seg.Depth[k] - BedMarginM));
                 }
         }
 

@@ -3,6 +3,10 @@
   "offsetAmplitudeM": 18,
   "offsetWavelengthM": 2400,
   "tiltPerKm": 6,
+  "faultSpacingM": 800,
+  "faultThrowM": 40,
+  "faultWanderM": 220,
+  "blockDipPerKm": 230,
   "look": {
     "noiseContrast": 0.12, "albedoVar": 0.08,
     "detailWavelengthM": 0.35, "detailLacunarity": 2.7, "detailOctaves": 5, "detailGain": 0.55,
