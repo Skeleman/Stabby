@@ -898,4 +898,38 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         });
         Assert.Empty(bad.Take(20));
     }
+
+    [Fact]
+    public void MeshBakeReadsBackWhatWasBuiltAndRejectsOtherCode()
+    {
+        var parts = MeshBake.Parts(Objects).Take(12).ToList();
+        var built = parts.Select(p => (MeshBake.PartKey(p.part, p.key), Enumerable.Range(0, MeshBake.Lods).Select(l => ObjectMeshes.Build(p.part, p.key, l)).ToArray())).ToList();
+        var bytes = MeshBake.Write(7, built);
+        Assert.Null(MeshBake.Read(bytes, 8));
+        var back = MeshBake.Read(bytes, 7)!;
+        foreach (var (p, (_, lods)) in parts.Zip(built))
+        {
+            Assert.True(back.TryGet(p.part, p.key, out var got));
+            for (int l = 0; l < MeshBake.Lods; l++)
+            {
+                var pos = lods[l].Positions;
+                Assert.Equal(pos.Length, got[l].Positions.Length);
+                for (int c = 0; c < 3; c++)
+                {
+                    var axis = pos.Where((_, i) => i % 3 == c).ToArray();
+                    float tol = (axis.Max() - axis.Min()) / 65535f + 1e-6f;
+                    for (int i = c; i < pos.Length; i += 3) Assert.InRange(got[l].Positions[i] - pos[i], -tol, tol);
+                }
+                var nrm = lods[l].Normals;
+                for (int i = 0; i < nrm.Length; i += 3)
+                    Assert.True(nrm[i] * got[l].Normals[i] + nrm[i + 1] * got[l].Normals[i + 1] + nrm[i + 2] * got[l].Normals[i + 2] > 0.99999f);
+                Assert.Equal(lods[l].Indices, got[l].Indices);
+                Assert.Equal(lods[l].Tones, got[l].Tones);
+                Assert.Equal(lods[l].Uvs, got[l].Uvs);
+                Assert.Equal(lods[l].Pivots, got[l].Pivots);
+            }
+        }
+        var moved = new ObjectPart { Shape = parts[0].part.Shape, ScaleX = parts[0].part.ScaleX + 1, ScaleY = parts[0].part.ScaleY, ScaleZ = parts[0].part.ScaleZ };
+        Assert.False(back.TryGet(moved, parts[0].key, out _));
+    }
 }

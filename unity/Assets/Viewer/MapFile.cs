@@ -16,6 +16,36 @@ namespace Stabby.Viewer
         public static string PathFor(ulong seed, int size) =>
             Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", $"seed{seed}-{size}{DensitySuffix}.stabbymap"));
 
+        public static string MeshBakePath => Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", MeshBake.FileName));
+
+        public static ulong? MeshCodeKey()
+        {
+            var dir = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "src", "Stabby.World"));
+            if (!Directory.Exists(dir)) return null;
+            var files = new List<(string, byte[])>();
+            foreach (var f in Directory.GetFiles(dir, "*.cs")) files.Add((Path.GetFileName(f), File.ReadAllBytes(f)));
+            return MeshBake.CodeKey(files);
+        }
+
+        public static MeshBake LoadMeshBake(ulong? code)
+        {
+            try { return File.Exists(MeshBakePath) ? MeshBake.Read(File.ReadAllBytes(MeshBakePath), code) : null; }
+            catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException) { return null; }
+        }
+
+        public static void SaveMeshBake(byte[] bytes)
+        {
+            var tmp = MeshBakePath + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(MeshBakePath));
+                File.WriteAllBytes(tmp, bytes);
+                if (File.Exists(MeshBakePath)) File.Delete(MeshBakePath);
+                File.Move(tmp, MeshBakePath);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { UnityEngine.Debug.LogWarning("object mesh bake not saved: " + e.Message); }
+        }
+
         static string DensitySuffix => ContentFiles.ObjectDensity == 1f ? "" : "-d" + ContentFiles.ObjectDensity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
         public static ulong ContentHash() => WorldFile.ContentHash(File.ReadAllBytes(ContentFiles.BiomesPath), File.ReadAllBytes(ContentFiles.MaterialsPath));

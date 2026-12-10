@@ -119,11 +119,17 @@ int Bake()
     File.WriteAllBytes(path, bytes);
     long saveMs = sw.ElapsedMilliseconds;
     sw.Restart();
+    var srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src", "Stabby.World");
+    var meshPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, MeshBake.FileName);
+    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(srcDir, "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
+    File.WriteAllBytes(meshPath, meshBytes);
+    long meshMs = sw.ElapsedMilliseconds;
+    sw.Restart();
     var back = WorldFile.Read(File.ReadAllBytes(path), materials);
     long readMs = sw.ElapsedMilliseconds;
     bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, {violations.Count} violations -> {path}");
+    Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, {violations.Count} violations -> {path}");
     foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
     return same && violations.Count == 0 ? 0 : 1;
 }
