@@ -61,7 +61,7 @@ namespace Stabby.World
         public float Ax, Ay, Az, Bx, By, Bz, R;
         public float W, H, P, T;
         public float D, F, N, S;
-        public float Coarse, Bed, Step;
+        public float Coarse, Bed, Step, Above;
 
         public const float Flare = 0.3f, FlareSpan = 0.16f, Wave = 1.2f, LobeM = 2.5f, LumpM = 1.8f, Riser = 0.55f, Grain = 4.7f, GrainShare = 0.2f;
 
@@ -273,7 +273,7 @@ namespace Stabby.World
             return 1f - Smooth(0.5f * SlotSandM, SlotSandM, y - floor);
         }
 
-        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.05f, CliffSwell = 0.1f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f;
+        public const float CliffSpan = 1.2f, CliffBand = 3f, CliffRimShare = 0.7f, CliffReach = 0.6f, CliffMaxMitre = 0.6f, CliffBulge = 0.05f, CliffSwell = 0.1f, CliffBulgeMaxM = 20f, CliffBatter = 0.12f, CliffTalus = 0.15f, CliffBack = 1.5f, CliffSinkM = 3f, CliffFadeW = 6f, CliffEaseLo = 0.5f, CliffEaseHi = 1.3f, CliffEaseW = 16f, CliffEdgeShare = 0.2f, CliffScreeShare = 0.2f, CliffScreeMaxM = 12f, CliffScreeGrade = 0.7f, CliffLipRunM = 24f, CliffLipLo = 0.2f, CliffLipHi = 0.5f;
         public const float CliffBedM = 4f, CliffBedHardM = 4f, CliffDip = 0.15f, CliffJointM = 8f, CliffJointSpreadM = 6f, CliffJointLean = 0.22f, CliffWarp = 0.12f, CliffWarpM = 24f, CliffBedWave = 0.9f, CliffBedWaveM = 26f, CliffBedWaveYM = 14f, CliffDipMin = 0.07f, CliffJointWave = 0.3f, CliffJointWaveM = 22f, CliffCellWarp = 0.16f, CliffCellWarpM = 7f, CliffColRunBeds = 5f, CliffRampSteps = 2f;
         public const float CliffButtressM = 6.5f, CliffButtressShare = 0.25f, CliffRecessM = 4f, CliffRecessShare = 0.2f, CliffRampM = 1f, CliffLedgeM = 0.8f, CliffLedgeShare = 0.15f, CliffEdgeM = 0.6f, CliffBlockM = 6f, CliffBlockShare = 0.1f, CliffUnderM = 0.8f, CliffJointCutM = 5f, CliffJointCutWM = 1.5f, CliffJointShare = 0.3f, CliffJointRunBeds = 5f, CliffCapM = 5f, CliffCapShare = 0.35f, CliffFootM = 2f, CliffFootBeds = 1f, CliffRockMaxM = 8f, CliffAxisMin = 0.42f;
         public const float CliffStepM = 0.5f, CliffCellM = 2.4f, CliffTiltM = 3.2f, CliffCleftM = 2.2f, CliffCleftWM = 1.4f, CliffCleftShare = 0.45f;
@@ -310,8 +310,11 @@ namespace Stabby.World
             dist = R;
             if (!CliffFrame(x, z, out float t, out float q, out float w)) return false;
             uint seed = Seed;
-            float rim = Lerp(Ay, By, t), foot = Lerp(P, T, t), m = Math.Min(w, CliffBulgeMaxM), fine = Math.Min(1f, w / (2f * CliffFadeW));
-            float batter = -CliffBatter * (1f - 0.5f * H) * (y - 0.5f * (rim + foot)), reach = CliffReach * w, spread = (CliffBulge + CliffSwell) * m + CliffRockMaxM * fine;
+            float rim = Lerp(Ay, By, t), foot = Lerp(P, T, t), rise = Math.Max(0f, rim - foot), m = Math.Min(w, CliffBulgeMaxM), fine = Math.Min(1f, w / (2f * CliffFadeW));
+            float grade = rise / Math.Max(1e-3f, 2f * CliffRimShare * w), ease = Smooth(CliffEaseLo, CliffEaseHi, grade) * Smooth(0f, CliffEaseW, w), reach = CliffReach * w;
+            float lean = Lerp(Math.Max(CliffBatter * (1f - 0.5f * H), reach / Math.Max(1e-3f, 0.5f * rise)), CliffBatter * (1f - 0.5f * H), ease);
+            float edge = Smooth(foot, foot + CliffEdgeShare * rise, y) * Lerp(1f, Smooth(rim, rim - CliffEdgeShare * rise, y), Smooth(CliffLipLo, CliffLipHi, Above)), relief = ease * edge;
+            float batter = -lean * (y - 0.5f * (rim + foot)), spread = ((CliffBulge + CliffSwell) * m + CliffRockMaxM * fine) * relief;
             float sink = CliffSinkM * (1f - Smooth(0f, CliffFadeW, w)), s, top = 0f, floor = 0f;
             if (Kind == Add)
             {
@@ -320,11 +323,12 @@ namespace Stabby.World
             }
             else
             {
-                floor = foot + CliffTalus * Math.Max(0f, CliffRimShare * w - q) + CliffBack * Math.Max(0f, q - CliffRimShare * w);
+                float scree = Math.Min(CliffScreeMaxM, CliffScreeShare * rise) * ease - CliffScreeGrade * Math.Max(0f, q - 0.5f * lean * rise);
+                floor = foot + Math.Max(scree, CliffTalus * Math.Max(0f, CliffRimShare * w - q)) + CliffBack * Math.Max(0f, q - CliffRimShare * w);
                 if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
             }
-            float o = m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
-                + fine * RockFace(seed, x, y, z, 0f, 0f, foot, rim, H) + batter;
+            float o = relief * (m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
+                + fine * RockFace(seed, x, y, z, 0f, 0f, foot, rim, H)) + batter;
             o = Math.Max(-reach, Math.Min(reach, o));
             if (Kind == Add)
             {

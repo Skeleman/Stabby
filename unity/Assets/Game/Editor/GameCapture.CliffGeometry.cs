@@ -23,6 +23,8 @@ namespace Stabby.Game.Editor
             }
             if (!found) { GameStatus.Lines["~cliffgeom"] = GameStatus.Failure = "cliffgeom: no ground"; yield break; }
             GameStatus.HoldCamera = true;
+            cam.fieldOfView = 60f;
+            for (var h = ShowHour(11f); h.MoveNext();) yield return null;
             var poses = new List<(string name, Vector3 eye, Vector3 at)>();
             var given = System.Environment.GetEnvironmentVariable("STABBY_CLIFF_POSES");
             if (!string.IsNullOrEmpty(given))
@@ -39,14 +41,13 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~cliffgeom count"] = $"cliffgeom: {segs.Count} cliff add segments, GV {WorldConfig.GeneratorVersion}";
                 if (segs.Count == 0) { GameStatus.Lines["~cliffgeom"] = GameStatus.Failure = "cliffgeom: no cliff edits and no STABBY_CLIFF_POSES"; yield break; }
                 var groups = CliffGroups(segs);
+                if (System.Environment.GetEnvironmentVariable("STABBY_CLIFF_FACES") == "1") groups = FaceGroups(ground, groups);
                 for (int g = 0; g < Mathf.Min(2, groups.Count); g++) AddCliffPoses(ground, groups[g], ((char)('a' + g)).ToString(), poses);
             }
             var sb = new System.Text.StringBuilder();
             foreach (var p in poses)
                 sb.Append(sb.Length == 0 ? "" : ";").Append(p.name).Append(':').Append(string.Join(",", new[] { p.eye.x, p.eye.y, p.eye.z, p.at.x, p.at.y, p.at.z }.Select(f => f.ToString("F1", CultureInfo.InvariantCulture))));
             GameStatus.Lines["~cliffgeom poses"] = "STABBY_CLIFF_POSES=" + sb;
-            cam.fieldOfView = 60f;
-            for (var h = ShowHour(11f); h.MoveNext();) yield return null;
             var waits = new List<string>();
             foreach (var p in poses)
             {
@@ -84,6 +85,29 @@ namespace Stabby.Game.Editor
             return Enumerable.Range(0, segs.Count).GroupBy(Root).Select(g => g.Select(i => segs[i]).ToList()).OrderByDescending(g => g.Count).ToList();
         }
 
+        static List<List<FeatureEdit>> FaceGroups(Ground ground, List<List<FeatureEdit>> groups)
+        {
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            var lit = sun != null ? -sun.transform.forward : Vector3.back;
+            var scored = new List<(float score, List<FeatureEdit> g)>();
+            foreach (var g in groups)
+            {
+                bool closed = g.Exists(a => g.Exists(b => new Vector2(a.Bx - b.Ax, a.Bz - b.Az).magnitude < 1f)) && g.TrueForAll(a => g.Exists(b => new Vector2(a.Bx - b.Ax, a.Bz - b.Az).magnitude < 1f));
+                if (closed || g.Exists(e => Mathf.Min(e.P, e.T) < WaterQuery.SeaLevel + 2f)) continue;
+                float rise = 0f, facing = 0f, len = 0f;
+                foreach (var e in g)
+                {
+                    float l = new Vector2(e.Bx - e.Ax, e.Bz - e.Az).magnitude;
+                    rise += l * (0.5f * (e.Ay + e.By) - 0.5f * (e.P + e.T));
+                    facing += l * Vector3.Dot(Outward(ground, e), new Vector3(lit.x, 0f, lit.z).normalized);
+                    len += l;
+                }
+                if (facing / len < 0.3f) continue;
+                scored.Add((rise, g));
+            }
+            return scored.OrderByDescending(p => p.score).Select(p => p.g).ToList();
+        }
+
         static void AddCliffPoses(Ground ground, List<FeatureEdit> ring, string tag, List<(string, Vector3, Vector3)> poses)
         {
             Vector2 mid = Vector2.zero;
@@ -104,7 +128,8 @@ namespace Stabby.Game.Editor
             var c = 0.5f * (a + b);
             var u = (b - a).normalized;
             var n = new Vector2(u.y, -u.x);
-            if (Vector2.Dot(n, c - mid) < 0f) n = -n;
+            if (System.Environment.GetEnvironmentVariable("STABBY_CLIFF_FACES") == "1") { var o = Outward(ground, pick); n = new Vector2(o.x, o.z); mid = c; }
+            else if (Vector2.Dot(n, c - mid) < 0f) n = -n;
             float rim = 0.5f * (pick.Ay + pick.By), foot = 0.5f * (pick.P + pick.T);
             var footXZ = c + n * (FeatureEdit.CliffRimShare * pick.W);
             GameStatus.Lines["~cliffgeom " + tag] = $"cliffgeom {tag}: {ring.Count} segments, centre {mid.x:F0},{mid.y:F0} top {top:F0} low {low:F0}; picked segment {a.x:F0},{a.y:F0}-{b.x:F0},{b.y:F0} rim {rim:F0} foot {foot:F0} W {pick.W:F1} normal {n.x:F2},{n.y:F2}";
