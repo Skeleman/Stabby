@@ -27,6 +27,8 @@ A sparse list of rock bodies, each with a shape, a vertical range and a rock kin
 
 Placement follows the sketch: mountains get intrusions and tilted beds, arid uplands get caprock sheets, volcanic regions get basalt sheets. Each kind uses its own named stream.
 
+Summit cores are small hard granite intrusions, a few hundred metres across, on each mountain highland summit and on one or two crest points per range. Each core also carries a lift that raises the erosion uplift ceiling under it, so the core stands above its neighbours as a sharp summit while the hardness slope cap holds it steep. The uplift ceiling is a soft knee, so other summits taper rather than flatten.
+
 The list can be evaluated at any point and stores only shapes, so it is a few kilobytes and can ship with the map. One function, `RockMass.Hardness(x, y, h)`, becomes the single owner of hardness. Strata keep their banding and colour but take hardness from it. The global plateau caprock becomes regional caprock sheets.
 
 ### 2. Erosion that holds cliffs

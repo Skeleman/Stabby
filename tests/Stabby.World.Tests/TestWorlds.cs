@@ -13,7 +13,7 @@ static class TestWorlds
     public static readonly CaveLibrary Caves = ContentLoader.LoadCaves(Root);
     static readonly ConcurrentDictionary<(ulong, int), Lazy<GeneratedWorld>> Worlds = new();
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
-    public const ulong DefaultSeed = 14;
+    public const ulong DefaultSeed = 4;
     public const int DefaultSize = 256;
     static readonly (ulong, int)[] Heavy = [(94, 2048), (3, 2048), (2, 2048), (2, 1024), (1, 1024), .. Seeds(1, 16, 512), .. Seeds(1, 20, 256)];
 

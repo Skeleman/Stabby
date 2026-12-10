@@ -28,7 +28,7 @@ public class WorldFileTests
     [Fact]
     public void MesasSurviveTheFileForCliffWalls()
     {
-        var host = TestWorlds.Fresh(14, 256);
+        var host = TestWorlds.Fresh(TestWorlds.DefaultSeed, 256);
         var loaded = WorldFile.Read(WorldFile.Write(host), Materials);
         loaded.SketchInBackground();
         Assert.NotEmpty(host.Sketch.Mesas);

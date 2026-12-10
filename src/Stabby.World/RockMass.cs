@@ -10,7 +10,7 @@ namespace Stabby.World
         public static readonly string[] KindNames = { "intrusion", "dike", "caprock", "tilted", "basin", "clear" };
         public byte Kind;
         public RockKind Rock;
-        public float X, Y, X2, Y2, R, Lo = float.MinValue, Hi = float.MaxValue, Hard, Ragged, Inner;
+        public float X, Y, X2, Y2, R, Lo = float.MinValue, Hi = float.MaxValue, Hard, Ragged, Inner, Lift;
         public int Bx, By;
         public uint Seed;
 
@@ -57,9 +57,19 @@ namespace Stabby.World
                 float clear = hl.Plateau ? 1.4f : 1.6f;
                 list.Add(new RockBody { Kind = RockBody.Clear, Rock = RockKind.Limestone, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius * (clear + 0.4f), Inner = clear / (clear + 0.4f) });
             }
+            var rk = Rng.Stream(c.Seed, "rock-core");
+            var sites = new List<(float x, float y)>();
             foreach (var hl in s.Highlands)
-                if (!hl.Plateau)
-                    list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius, Hard = c.SummitHardness });
+                if (!hl.Plateau) sites.Add((hl.X, hl.Y));
+            foreach (var r in s.Ranges)
+                if (r.X.Length >= 3)
+                    for (int k = rk.Range(1, 3); k > 0; k--)
+                    {
+                        int p = rk.Range(r.X.Length / 5, r.X.Length - r.X.Length / 5);
+                        sites.Add((r.X[p], r.Y[p]));
+                    }
+            foreach (var (x, y) in sites)
+                list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = x, Y = y, X2 = x, Y2 = y, R = c.CoreRadiusM / cm * rk.Range(0.8f, 1.2f), Hard = c.CoreHardness, Lift = c.CoreLiftM * rk.Range(0.7f, 1.2f), Ragged = 0.3f, Seed = rk.NextU32() });
 
             var ri = Rng.Stream(c.Seed, "rock-intrusion");
             foreach (var r in s.Ranges)
@@ -270,6 +280,14 @@ namespace Stabby.World
                 hard += (b.Hard - hard) * weight[k] * Vertical(b, i, h);
             }
             return hard;
+        }
+
+        public float Lift(int i)
+        {
+            float lift = 0;
+            for (int k = start[i], e = start[i + 1]; k < e; k++)
+                lift = Math.Max(lift, bodies[which[k]].Lift * weight[k]);
+            return lift;
         }
 
         public int Strongest(int i, float h)

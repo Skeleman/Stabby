@@ -42,7 +42,7 @@ public class DensityBudgetTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void DoubleDensityDoublesScatterAndBarelyMovesStructures()
     {
-        var p = TestWorlds.Default;
+        var p = TestWorlds.Place(15);
         var lib1 = TestWorlds.Objects;
         var lib2 = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList()).ScaleDensity(2f);
         var f2 = new ObjectField(p.W, p.Detail, p.Edits, lib2);

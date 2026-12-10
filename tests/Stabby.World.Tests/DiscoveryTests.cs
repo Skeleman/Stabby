@@ -302,7 +302,7 @@ public class DiscoveryTests
     public void LoneInnsStandOnRoadShouldersFarFromTowns()
     {
         int inn = Objects.Objects.FindIndex(o => o.Id == "lone-inn");
-        var (w, _, _, field) = World(3);
+        var (w, _, _, field) = World(4);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var all = field.Discoveries();
         var inns = all.Where(o => o.Def == inn).ToArray();
@@ -650,11 +650,11 @@ public class DiscoveryTests
     public void BonesLieOnSteadyDryGround()
     {
         int bones = Objects.Objects.FindIndex(o => o.Id == "bones");
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = World(3);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == bones).ToArray();
-        output.WriteLine($"default: {found.Length} bones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
-        Assert.True(found.Length > 0, "TestWorlds.Default placed no bones");
+        output.WriteLine($"seed 3: {found.Length} bones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
+        Assert.True(found.Length > 0, "seed 3 placed no bones; the default seed 4 has none");
         foreach (var c in found)
         {
             Assert.True(field.Fitness(ObjectField.Bones, c.X, c.Z) > float.MinValue);
@@ -821,7 +821,7 @@ public class DiscoveryTests
     [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
-        var placed = TestWorlds.Default;
+        var placed = TestWorlds.Place(2);
         var w = placed.W;
         var field = placed.Field;
         var sands = field.QuicksandPools();

@@ -701,9 +701,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround()
+    public void ButtesOnSeed8At1024StandAsFlatToppedSolidOnDryAridGround()
     {
-        var (w, _, edits, _) = TestWorlds.Get(2, 1024);
+        var (w, _, edits, _) = TestWorlds.Get(8, 1024);
         int n = w.Config.Size, buttes = 0;
         float cm = w.Config.CellMeters;
         foreach (var e in edits)
