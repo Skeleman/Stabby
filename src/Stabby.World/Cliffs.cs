@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static class Cliffs
     {
-        public const float StepM = 16f, MarchM = 4f, MinWidthM = 20f, WidthCells = 0.6f, WidthShare = 0.4f, MinCapM = 6f, CapShrink = 0.7f, MinDropM = 8f, TaperRing = 3f, RadiusM = 2f, MinSpanShare = 0.3f, CoastMidShare = 0.5f, CoastMinSlope = 0.6f, CoastMask = 0.5f, GradM = 3f;
+        public const float StepM = 16f, MarchM = 4f, MinWidthM = 20f, WidthCells = 0.6f, WidthShare = 0.4f, MinCapM = 6f, CapShrink = 0.7f, MinDropM = 8f, TaperRing = 3f, EndRing = 6f, RadiusM = 2f, MinSpanShare = 0.3f, CoastMidShare = 0.5f, CoastMinSlope = 0.6f, CoastMask = 0.5f, GradM = 3f;
         public const float FaceMinSlope = 1.2f, FaceKeepSlope = 0.6f, FaceRunM = 40f, FaceMinDropM = 45f, FaceMinHard = 0.315f, FaceKeepHard = 0.255f, FaceHardStepM = 2f, FaceClaimM = 240f, FaceMaxM = 1280f, FaceMinM = 128f;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, StrataField strata, List<FeatureEdit> list)
@@ -241,6 +241,7 @@ namespace Stabby.World
             var rim = new float[count];
             var foot = new float[count];
             var lip = new float[count];
+            var sink = new float[count];
             var blocked = new bool[count];
             for (int i = 0; i < count; i++)
             {
@@ -264,6 +265,7 @@ namespace Stabby.World
             }
             if (!closed) blocked[0] = blocked[count - 1] = true;
             var segs = new List<FeatureEdit>();
+            float Sunk(int k, float[] h) => 0.5f * (rim[k] + foot[k]) + sink[k] * (h[k] - 0.5f * (rim[k] + foot[k]));
             for (bool changed = true; changed;)
             {
                 changed = false;
@@ -271,13 +273,14 @@ namespace Stabby.World
                 for (int i = 0; i < count; i++)
                 {
                     float near = float.MaxValue;
-                    for (int k = 0; k < count && k <= 2 * (int)TaperRing; k++)
+                    for (int k = 0; k < count && k <= Math.Max(2 * (int)TaperRing, (int)EndRing); k++)
                         if (blocked[(i + k) % count] || blocked[(i + count - k) % count]) { near = k; break; }
                     wide[i] = blocked[i] ? 0f : Math.Min(cap[i], full * FeatureEdit.Smooth(0f, TaperRing, near));
                     float o = FeatureEdit.CliffRimShare * wide[i];
                     rim[i] = detail.Sample(vx[i] - o * mx[i], vz[i] - o * mz[i]);
                     foot[i] = detail.Sample(vx[i] + o * mx[i], vz[i] + o * mz[i]);
                     lip[i] = Math.Max(0f, detail.Sample(vx[i] - (o + FeatureEdit.CliffLipRunM) * mx[i], vz[i] - (o + FeatureEdit.CliffLipRunM) * mz[i]) - rim[i]) / FeatureEdit.CliffLipRunM;
+                    sink[i] = FeatureEdit.Smooth(0f, EndRing, near);
                     if (blocked[i]) continue;
                     if (rim[i] - foot[i] < MinDropM * wide[i] / full || !Features.DryAt(w, (vx[i] - o * mx[i]) / cm, (vz[i] - o * mz[i]) / cm) || !Open(w, vx[i] + o * mx[i], vz[i] + o * mz[i], sea, foot[i]))
                     { blocked[i] = true; changed = true; }
@@ -299,7 +302,7 @@ namespace Stabby.World
                     var e = new FeatureEdit
                     {
                         Kind = FeatureEdit.Add, Shape = FeatureEdit.Cliff, R = RadiusM, W = Math.Max(wa, wb), N = wa >= wb ? 1f - wb / wa : wa / wb - 1f, H = hard, S = s, Bed = bed,
-                        Ax = vx[i], Ay = rim[i], Az = vz[i], Bx = vx[j], By = rim[j], Bz = vz[j], P = foot[i], T = foot[j], D = d, F = f, Above = 0.5f * (lip[i] + lip[j])
+                        Ax = vx[i], Ay = Sunk(i, rim), Az = vz[i], Bx = vx[j], By = Sunk(j, rim), Bz = vz[j], P = Sunk(i, foot), T = Sunk(j, foot), D = d, F = f, Above = 0.5f * (lip[i] + lip[j])
                     };
                     if (!Fits(w, detail, e, list, before)) { blocked[i] = blocked[j] = true; changed = true; continue; }
                     segs.Add(e);
