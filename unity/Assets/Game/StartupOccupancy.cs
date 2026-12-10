@@ -10,7 +10,7 @@ namespace Stabby.Game
 {
     public static class StartupOccupancy
     {
-        const int StepMs = 100, CapSeconds = 180;
+        const int StepMs = 100, CapSeconds = 180, ScanSteps = 10;
         const double ShownBusySeconds = 0.05;
         const uint SnapThread = 4, QueryLimited = 0x0800;
 
@@ -68,7 +68,7 @@ namespace Stabby.Game
                 lock (gate)
                 {
                     Close();
-                    marks.Clear();
+                    lock (marks) marks.Clear();
                     stepEnds.Clear();
                     sampleSum = sampleMax = 0;
                     Written = null;
@@ -96,7 +96,7 @@ namespace Stabby.Game
         {
             if (!running) return;
             uint tid = GetCurrentThreadId();
-            lock (gate) if (running) marks.Add((Now(), tid, name));
+            lock (marks) if (running) marks.Add((Now(), tid, name));
         }
 
         public static void Finish(string name)
@@ -144,6 +144,16 @@ namespace Stabby.Game
         {
             int step = stepEnds.Count;
             stepEnds.Add(Now());
+            if (step % ScanSteps != 0)
+            {
+                foreach (var t in tracks.Values)
+                {
+                    if (!QueryThreadCycleTime(t.Handle, out ulong c)) continue;
+                    if (c > t.Last) t.Busy.Add((step, c - t.Last));
+                    t.Last = c;
+                }
+                return;
+            }
             var snap = CreateToolhelp32Snapshot(SnapThread, 0);
             if (snap == new IntPtr(-1)) return;
             try
@@ -226,7 +236,9 @@ namespace Stabby.Game
             }
             shown.Sort((a, b) => a.Name == "main" ? -1 : b.Name == "main" ? 1 : string.CompareOrdinal(a.Name, b.Name));
             var at = new string[steps];
-            foreach (var m in marks)
+            List<(double T, uint Tid, string Name)> seen;
+            lock (marks) seen = new List<(double, uint, string)>(marks);
+            foreach (var m in seen)
             {
                 int s = stepEnds.BinarySearch(m.T);
                 if (s < 0) s = ~s;
