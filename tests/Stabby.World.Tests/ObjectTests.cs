@@ -898,4 +898,27 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         });
         Assert.Empty(bad.Take(20));
     }
+
+    [Fact]
+    public void MeshBakeReadsBackWhatWasBuiltAndRejectsOtherCode()
+    {
+        var parts = MeshBake.Parts(Objects).Take(12).ToList();
+        var built = parts.Select(p => (MeshBake.PartKey(p.part, p.key), Enumerable.Range(0, MeshBake.Lods).Select(l => ObjectMeshes.Build(p.part, p.key, l)).ToArray())).ToList();
+        var bytes = MeshBake.Write(7, built);
+        Assert.Null(MeshBake.Read(bytes, 8));
+        var back = MeshBake.Read(bytes, 7)!;
+        foreach (var (p, (_, lods)) in parts.Zip(built))
+        {
+            Assert.True(back.TryGet(p.part, p.key, out var got));
+            for (int l = 0; l < MeshBake.Lods; l++)
+            {
+                Assert.Equal(lods[l].Positions, got[l].Positions);
+                Assert.Equal(lods[l].Indices, got[l].Indices);
+                Assert.Equal(lods[l].Uvs, got[l].Uvs);
+                Assert.Equal(lods[l].Pivots, got[l].Pivots);
+            }
+        }
+        var moved = new ObjectPart { Shape = parts[0].part.Shape, ScaleX = parts[0].part.ScaleX + 1, ScaleY = parts[0].part.ScaleY, ScaleZ = parts[0].part.ScaleZ };
+        Assert.False(back.TryGet(moved, parts[0].key, out _));
+    }
 }

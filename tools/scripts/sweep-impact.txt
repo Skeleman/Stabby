@@ -145,3 +145,4 @@ src/Stabby.World/VolcanoChecks.cs sketch,sites,roads
 src/Stabby.World/VolcanoPools.cs sites,roads
 src/Stabby.World/CameraBoom.cs surface
 src/Stabby.World/TollHouse.cs objects,sites,roads
+src/Stabby.World/MeshBake.cs objects
