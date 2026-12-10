@@ -596,7 +596,7 @@ namespace Stabby.Game
             {
                 set.DisposeLists();
                 while (set.Packs.TryDequeue(out var p)) p.Dispose();
-                foreach (var t in pending) t?.ContinueWith(x => { if (x.Status == TaskStatus.RanToCompletion) x.Result.DisposeLists(); });
+                foreach (var t in pending) t?.ContinueWith(x => { if (x.IsCompleted && x.Status == TaskStatus.RanToCompletion) x.Result.DisposeLists(); });
                 throw;
             }
             return set;
