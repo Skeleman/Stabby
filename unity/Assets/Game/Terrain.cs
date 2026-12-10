@@ -1809,7 +1809,9 @@ namespace Stabby.Game
             lookBake = BlobBake<TerrainLookData>.Start(prepared.Look);
             yield return "blob";
             foreach (string step in TerrainLook.StrataSteps(prepared.Strata)) yield return step;
+            readyTimes.Mark("strata");
             while (!lookBake.IsCompleted) yield return "blob wait";
+            readyTimes.Mark("blob");
             lookReady = lookBake.Take();
             Shader.SetGlobalFloat("_StabbyCellMeters", ground.Blob.Value.CellMeters);
             tree = new TerrainTree
@@ -1858,7 +1860,7 @@ namespace Stabby.Game
             fielding = prepared.Field;
             prepared.Field = null;
             look = lookReady;
-            readyTimes.Mark("load");
+            readyTimes.Mark("pool");
         }
 
         void FineNodes()
