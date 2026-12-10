@@ -205,7 +205,7 @@ Shader "Stabby/Foliage"
             #include "Assets/Viewer/Shaders/Bark.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-            #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/FarShade.hlsl"
 
             struct Varyings
@@ -345,7 +345,7 @@ Shader "Stabby/Foliage"
                 float leafy = imp ? trans : leaf ? 1 : 0;
                 float3 sun = lerp(1, float3(1.1, 1.04, 0.86), leafy * saturate(ndl) * (imp ? 0.35 : 1)), cool = lerp(1, lerp(float3(0.84, 0.93, 1.06), 1, ao * ao), leafy);
                 float3 c = albedo * (direct * diffuse * lerp(0.6, 1, ao) * sun + (ambient * cool + LocalLights(wp, n, i.positionCS)) * (leaf && !imp ? lerp(0.3, 1.15, ao) : ao)) + albedo * float3(1.1, 1.2, 0.55) * 1.35 * glow * back * trans;
-                return half4(StabbyDeckMix(MixFogColor(c, unity_FogColor.rgb * sky, i.fog), i.positionWS, sky), alpha);
+                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.fog), alpha);
             }
             ENDHLSL
         }

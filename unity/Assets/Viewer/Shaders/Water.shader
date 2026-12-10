@@ -39,7 +39,6 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-            #include "Assets/Viewer/Shaders/Clouds.hlsl"
             #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
 
             float4 _StabbyFieldUV;
@@ -875,7 +874,7 @@ Shader "Stabby/Water"
                 if (river && i.fall.y > 0 && L3.w >= 0) alpha *= smoothstep(0, PoolShore, depth);
                 if (i.curt.x < 0.001) alpha *= 1 - saturate(i.curt.w);
                 float clear = dot(trans, 1.0 / 3) * (1 - fres) * (1 - foam * 0.7) * (1 - opacity) * (1 - film);
-                return half4(StabbyDeckMix(lerp(StabbyMixFog(c, i.positionWS, i.fog), c, clear), i.positionWS, 1), alpha);
+                return half4(lerp(StabbyMixFog(c, i.positionWS, i.fog), c, clear), alpha);
             }
 
             half4 frag(Varyings i) : SV_Target

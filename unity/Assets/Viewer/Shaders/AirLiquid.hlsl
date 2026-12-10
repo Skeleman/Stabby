@@ -4,7 +4,6 @@
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-#include "Assets/Viewer/Shaders/Clouds.hlsl"
 
 float3 AirLiquidLight(float3 wp, float3 v, float4 positionCS)
 {
@@ -17,6 +16,6 @@ float3 AirLiquidLight(float3 wp, float3 v, float4 positionCS)
     return sky * 0.9 + floorLift + l.color * cave * sun * (0.6 + 0.9 * fwd) + LocalLightsWrap(wp, v, positionCS, 1);
 }
 
-half3 AirLiquidFog(half3 c, float3 wp, float fog) { return StabbyDeckMix(StabbyMixFog(c, wp, fog), wp, 1); }
+half3 AirLiquidFog(half3 c, float3 wp, float fog) { return StabbyMixFog(c, wp, fog); }
 
 #endif
