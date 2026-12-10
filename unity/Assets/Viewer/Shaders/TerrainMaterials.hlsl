@@ -31,6 +31,8 @@ static float tmMid;
 static float4 tmGP;
 static float tmGA;
 static float3 tmGC;
+static int tmGI;
+float4 _StabbyGroundP[96];
 #if defined(STABBY_TERRAIN_DEBUG)
 float _StabbyTerrainDebug;
 float4 _StabbyDebugColors[32];
@@ -646,36 +648,42 @@ float3 TmLichen(float2 p, float3 c, float fp, float share)
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
 {
     float2 p = wp.xz;
+    float4 G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI].x);
+    float bx = B.x * (1 - 0.45 * G.x + 0.7 * G.y - 0.75 * G.z - G.w);
     float fpk = OrgFade(B.y, fp);
     float2 gp, gq;
     float ring, tint, ring2, tint2;
     float pk = B.z * fpk * saturate(2 - fp * OrgRefPx() * _StabbySurface.y);
     if (pk > 0)
     {
-        float nv = max(dot(v, n), 0.3), top = B.x * 0.35 / B.y;
+        float nv = max(dot(v, n), 0.3), top = bx * 0.35 / B.y;
         float2 q = p;
         for (int k = 0; k < 2; k++)
         {
-            float hq = max(TmPebbles(q, B.y, B.x, 21, gp, ring, tint), TmPebbles(q, B.y * 2.3, B.x, 41, gq, ring2, tint2)) - top;
+            float hq = max(TmPebbles(q, B.y, bx, 21, gp, ring, tint), TmPebbles(q, B.y * 2.3, bx, 41, gq, ring2, tint2)) - top;
             q = p + v.xz * (hq * pk / nv);
         }
         p = q;
     }
     float h1 = 0, h2 = 0, fq = OrgFade(B.y * 2.3, fp);
     gp = 0; gq = 0; ring = 0; ring2 = 0; tint = 0; tint2 = 0;
-    [branch] if (fpk > 0) h1 = TmPebbles(p, B.y, B.x * fpk, 21, gp, ring, tint);
-    [branch] if (fq > 0) h2 = TmPebbles(p, B.y * 2.3, B.x * fq, 41, gq, ring2, tint2);
+    [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(p, B.y, bx * fpk, 21, gp, ring, tint);
+    [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(p, B.y * 2.3, bx * fq, 41, gq, ring2, tint2);
     TM_DBGMAX(37, saturate(max(h1, h2) / max(B.x, 1e-4)))
-    float3 clod = A.x * cb;
-    float fg = OrgRungW(2, fp);
+    G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI].x);
+    float3 clod = A.x * cb * (1 - 0.3 * G.z - 0.6 * G.w);
+    float fg = OrgRungW(2, fp), ga = A.z * fg * (1 + 0.8 * G.x - 0.4 * G.z - 0.65 * G.w);
     float3 grain = OrgLN2(p, OrgF(2), 9.1, fg);
-    float2 g = clod.yz + (h1 >= h2 ? gp : gq) + 0.4 * A.z * fg * grain.yz;
+    float2 g = clod.yz + (h1 >= h2 ? gp : gq) + 0.4 * ga * grain.yz;
     float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
     float3 soil = TmSoilTone(base);
-    float3 c = soil * (1 + A.z * fg * grain.x) * (1 + (0.6 - 0.4 * cold) * clod.x * TmCoatF());
-    float3 stone = lerp(float3(0.32, 0.29, 0.25), float3(0.22, 0.2, 0.18), tint * 2 + 0.5);
+    float3 c = soil * (1 + ga * grain.x) * (1 + (0.6 - 0.4 * cold) * clod.x * TmCoatF());
     float pw = h1 >= h2 ? fpk * step(1e-6, h1) : fq * step(1e-6, h2);
     float t = h1 >= h2 ? tint : tint2;
+    float ia = 1 / max(tmGA, 1e-3);
+    float3 stone = lerp(float3(0.32, 0.29, 0.25), float3(0.22, 0.2, 0.18), tint * 2 + 0.5);
+    stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
+    stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
     c = lerp(c, stone * (1 + B.w * t), pw);
     c *= 1 - 0.35 * max(ring * fpk, ring2 * fq) * (1 - pw);
     [branch] if (cold > 0.01)
@@ -1041,7 +1049,7 @@ float2 TmWet(float3 wp, float hw, float fp)
 
 float4 _StabbyGroundC[96], _StabbyGroundS[96], _StabbyGroundO[96];
 
-struct TmGroundOut { float3 c; float a; float4 k; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; };
 
 TmGroundOut TmGround(float2 wa, float fp, float4 g)
 {
@@ -1049,6 +1057,7 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g)
     r.c = 0;
     r.a = 0;
     r.k = 0;
+    r.i = 0;
     float2 f;
     int4 xs, zs;
     float4 s = TmFieldTexels(TmCoatUV(wa), f, xs, zs), w = TmBorderWeights(f, s);
@@ -1058,7 +1067,8 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g)
     float na = OrgLN2(wa, f5, 83.3, 1).x, nb = OrgLN2(wa, f5, 87.9, 1).x;
     float nd = 0.45 * w4 * OrgLN2(wa, f4, 89.1, w4).x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
     float3 nz = float3(na, nb, -0.7 * (na + nb)) + nd;
-    float e = 0.02 + saturate(0.08 * fp);
+    float e = 0.02 + saturate(0.08 * fp), bw = 0;
+    int bi = 0;
     [unroll] for (int t = 0; t < 4; t++)
     {
         float3 c = 0;
@@ -1073,11 +1083,15 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g)
             c = lerp(c, C.rgb, lw);
             a = lerp(a, 1, lw);
             k = lerp(k, (float4)(float4(0, 1, 2, 3) == C.a), lw);
+            float lt = w[t] * lw;
+            bi = lt > bw ? i : bi;
+            bw = max(bw, lt);
         }
         r.c += w[t] * c;
         r.a += w[t] * a;
         r.k += w[t] * k;
     }
+    r.i = bi;
     return r;
 }
 
@@ -1114,6 +1128,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TmGroundOut gd = TmGround(wa, fp, float4(sqrt(saturate(1 - n.y * n.y)) / max(n.y, 0.05), hw, fo.r + fo.g, wp.y));
     tmGA = gd.a;
     tmGC = gd.c;
+    tmGI = gd.i;
     coatColor = coatColor * (1 - gd.a) + gd.c;
     grassColor = grassColor * (1 - gd.a) + gd.c;
     TM_DBG(60, gd.c)
@@ -1180,7 +1195,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     e.grad = 0;
     [branch] if (!TmP(1024) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
     float3 bank = lerp(coatColor, e.albedo, ew);
-    tmRough = m * tmRough + c * (dot(cw, _StabbyCoatRough) + 0.5 * _StabbyLook.w * br);
+    float cr = dot(cw, _StabbyCoatRough);
+    cr += gd.a * (_StabbyGroundP[gd.i].z - cr) * (1 - sb);
+    tmRough = m * tmRough + c * (cr + 0.5 * _StabbyLook.w * br);
     tmGP = TmGroundPatch(wp.xz + orgO.xz, fp);
     if (c > 0.01)
     {
@@ -1230,7 +1247,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         }
         tmGrass = c * up * cw.x * (1 - cov);
         o.albedo += c * lerp(bank * (1 + 0.1 * mr.x), k.albedo, up);
-        o.grad += c * (up * k.grad + (1 - up) * ew * e.grad);
+        o.grad += c * (up * k.grad * (1 + gd.a * (_StabbyGroundP[gd.i].y - 1)) + (1 - up) * ew * e.grad);
         TM_DBGN(24, n, ew * e.grad)
     }
     TM_DBG(31, scr.xxx)
@@ -1265,8 +1282,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         float damp = wd.y;
         tmGrass *= 1 - 0.85 * smoothstep(0.45, 1, wet);
         float lum = dot(o.albedo, Luma);
-        o.albedo = max(0, lerp(lum, o.albedo, 1 + 0.3 * wet + 0.12 * damp)) * (1 - 0.38 * wet - 0.15 * damp);
-        tmRough *= 1 - 0.55 * wet - 0.12 * damp;
+        float wr = 1 + gd.a * (_StabbyGroundP[gd.i].w - 1);
+        o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * wet + 0.12 * damp) * wr)) * (1 - min(0.8, (0.38 * wet + 0.15 * damp) * wr));
+        tmRough *= max(0.08, 1 - (0.55 * wet + 0.12 * damp) * wr);
         TM_DBG(11, damp.xxx)
         TM_DBG(56, float3(wet, damp, 0))
     }
