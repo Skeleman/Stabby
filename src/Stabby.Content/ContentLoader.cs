@@ -288,11 +288,20 @@ namespace Stabby.Content
                 });
                 foreach (var v in b.Objects("variants"))
                 {
-                    defs[defs.Count - 1].Variants.Add(new BiomeVariant
+                    var variant = new BiomeVariant
                     {
                         Id = v.String("id", ""), Name = v.String("name", ""), Weight = v.Float("weight", 0),
                         Wet = v.Float("wet", 0), Slope = v.Float("slope", 0), High = v.Float("high", 0),
-                    });
+                        Fertile = v.Float("fertile", 0), Soil = v.Float("soil", 0), Flood = v.Float("flood", 0),
+                    };
+                    var rock = v.Object("rock");
+                    if (rock != null)
+                    {
+                        variant.Rock = new float[GeoFields.KindNames.Length];
+                        for (int k = 0; k < variant.Rock.Length; k++) variant.Rock[k] = rock.Float(GeoFields.KindNames[k], 0);
+                        rock.End();
+                    }
+                    defs[defs.Count - 1].Variants.Add(variant);
                     v.End();
                 }
                 b.End();
@@ -671,7 +680,7 @@ namespace Stabby.Content
                 var q = new QualityDef { Default = quality.String("default", ""), Levels = new List<QualityLevel>() };
                 foreach (var l in quality.Objects("levels"))
                 {
-                    q.Levels.Add(new QualityLevel { Id = l.String("id", ""), Scale = l.Float("scale", 0) });
+                    q.Levels.Add(new QualityLevel { Id = l.String("id", ""), Scale = l.Float("scale", 0), RenderScale = l.Float("renderScale", 1), ShadowScale = l.Float("shadowScale", 1) });
                     l.End();
                 }
                 lib.Quality = q;

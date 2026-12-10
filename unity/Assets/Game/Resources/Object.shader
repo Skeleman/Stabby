@@ -320,13 +320,18 @@ Shader "Stabby/Object"
                 return depth * cf * (dh.x * ta + dh.y * tb);
             }
 
+            float JointOcc(float open, float3 p)
+            {
+                float on = OrgRP3(p, OrgF(0), 0, 0).x + 0.5 * OrgRP3(p, OrgF(1), 4.1, 1).x;
+                return saturate((1 - open) * (1.2 + 0.7 * on));
+            }
+
             float Dressed(inout float3 albedo, float4 tone, float3 wp, float hue)
             {
                 float lum = dot(albedo, float3(0.3, 0.59, 0.11));
                 float3 tint = lerp(float3(1.04, 0.98, 0.9), float3(1.08, 0.95, 0.8), 0.5 + 0.5 * tone.z);
                 albedo = lerp(lum * tint, albedo, hue) * (1 + 0.22 * tone.y);
-                float on = OrgRP3(wp, OrgF(0), 0, 0).x + 0.5 * OrgRP3(wp, OrgF(1), 4.1, 1).x;
-                float occ = saturate((1 - saturate(tone.x * 2 - 1)) * (1.2 + 0.7 * on));
+                float occ = JointOcc(saturate(tone.x * 2 - 1), wp);
                 albedo = lerp(albedo, albedo * float3(0.5, 0.47, 0.43), occ);
                 return occ;
             }
@@ -406,12 +411,12 @@ Shader "Stabby/Object"
                 return lerp(albedo, dot(albedo, Luma) * 1.12 * float3(1.03, 1, 0.94), bleach);
             }
 
-            float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float3 v, float3 wp, out float occ)
+            float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, out float occ)
             {
                 int mat = (int)floor(tone.x * 0.5);
                 grimeAmp = _StabbyGrime[min(mat, 15)].x;
                 float open = saturate((tone.x - 2 * mat) * 2 - 1);
-                float3 sd = float3(th.w * 37.1, th.w * 11.3, th.w * 23.7);
+                float3 sd = float3(so * 37.1, so * 11.3, so * 23.7);
                 float3 pg = q - g * dot(q, g) * 0.9 + sd;
                 float4 big = OrgNoise3(q * 1.1 + sd, int3(0, 0, 0)), mid = OrgRP3(q, OrgF(0), sd + 3.1, 0);
                 float4 str = OrgRP3(pg, OrgF(1), 0, 1), fib = OrgRP3(pg, OrgF(2), 7.7, 2);
@@ -731,7 +736,8 @@ Shader "Stabby/Object"
                 }
                 grad -= n * dot(grad, n);
                 n = normalize(n - grad);
-                occ = max(saturate((1 - open) * (1.2 + 0.7 * (big.x + 0.5 * mid.x))), shade);
+                float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
+                occ = max(JointOcc(open, wp - float3(o2.x, 0, o2.y)), shade);
                 return lerp(a, a * float3(0.5, 0.47, 0.43), occ);
             }
 
@@ -828,7 +834,7 @@ Shader "Stabby/Object"
                 }
                 else if (base.a < 0.5 && i.tone.x > 1.75)
                 {
-                    albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), normalize(_WorldSpaceCameraPos - wp), wp, occ);
+                    albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), i.seed.y, normalize(_WorldSpaceCameraPos - wp), wp, occ);
                     float grow = max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
                     [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
                     {

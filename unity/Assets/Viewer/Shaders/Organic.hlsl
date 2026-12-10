@@ -16,6 +16,14 @@ uint OrgHashU(uint3 p)
     return h;
 }
 
+uint4 OrgMix4(uint4 h)
+{
+    h ^= h >> 15; h *= 0x2c1b3c6du;
+    h ^= h >> 12; h *= 0x297a2d39u;
+    h ^= h >> 15;
+    return h;
+}
+
 float OrgHash(int3 p) { return OrgHashU((uint3)p) * (1.0 / 4294967296.0); }
 float OrgHash(int2 p) { return OrgHash(int3(p, 0)); }
 
@@ -30,11 +38,13 @@ float3 OrgNoise2(float2 p, int2 s)
     float2 fl = floor(p), f = p - fl;
     int2 i = (int2)fl + s;
     float2 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
-    float2 ga = OrgGrad(i), gb = OrgGrad(i + int2(1, 0)), gc = OrgGrad(i + int2(0, 1)), gd = OrgGrad(i + int2(1, 1));
-    float a = dot(ga, f), b = dot(gb, f - float2(1, 0)), c = dot(gc, f - float2(0, 1)), d = dot(gd, f - 1);
-    float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
-    float2 g = ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * float2(k1 + k4 * u.y, k2 + k4 * u.x);
-    return 2 * float3(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y, g);
+    uint2 m = (uint2)i * uint2(0x8da6b343u, 0xd8163841u);
+    uint4 hh = OrgMix4(uint4(m.x, m.x + 0x8da6b343u, m.x, m.x + 0x8da6b343u) ^ uint4(m.y, m.y, m.y + 0xd8163841u, m.y + 0xd8163841u));
+    float4 gx = float4(hh & 0xffffu) * (2.0 / 65535) - 1, gy = float4(hh >> 16) * (2.0 / 65535) - 1;
+    float4 w = gx * (f.x - float4(0, 1, 0, 1)) + gy * (f.y - float4(0, 0, 1, 1));
+    float4 W = float4(1 - u.x, u.x, 1 - u.x, u.x) * float4(1 - u.y, 1 - u.y, u.y, u.y);
+    float2 g = float2(dot(gx, W), dot(gy, W)) + du * float2(lerp(w.y - w.x, w.w - w.z, u.y), lerp(w.z - w.x, w.w - w.y, u.x));
+    return 2 * float3(dot(w, W), g);
 }
 
 float3 OrgNoise2(float2 p) { return OrgNoise2(p, int2(0, 0)); }
@@ -44,11 +54,13 @@ float4 OrgNoise3(float3 p, int3 s)
     float3 fl = floor(p), f = p - fl;
     int3 i = (int3)fl + s;
     float3 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
-    float a = OrgHash(i), b = OrgHash(i + int3(1, 0, 0)), c = OrgHash(i + int3(0, 1, 0)), d = OrgHash(i + int3(1, 1, 0));
-    float e = OrgHash(i + int3(0, 0, 1)), g = OrgHash(i + int3(1, 0, 1)), h = OrgHash(i + int3(0, 1, 1)), k = OrgHash(i + int3(1, 1, 1));
-    float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
-    float v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
-    float3 gr = du * float3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
+    uint3 m = (uint3)i * uint3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    uint4 xy = uint4(m.x, m.x + 0x8da6b343u, m.x, m.x + 0x8da6b343u) ^ uint4(m.y, m.y, m.y + 0xd8163841u, m.y + 0xd8163841u);
+    float4 h0 = OrgMix4(xy ^ m.z) * (1.0 / 4294967296.0), h1 = OrgMix4(xy ^ (m.z + 0xcb1ab31fu)) * (1.0 / 4294967296.0);
+    float2 ux = float2(1 - u.x, u.x), uy = float2(1 - u.y, u.y), uz = float2(1 - u.z, u.z);
+    float4 wxy = ux.xyxy * uy.xxyy, wyz = uy.xyxy * uz.xxyy, wxz = ux.xyxy * uz.xxyy;
+    float v = dot(lerp(h0, h1, u.z), wxy);
+    float3 gr = du * float3(dot(float4(h0.yw - h0.xz, h1.yw - h1.xz), wyz), dot(float4(h0.zw - h0.xy, h1.zw - h1.xy), wxz), dot(h1 - h0, wxy));
     return float4(2 * v - 1, 2 * gr);
 }
 
@@ -303,9 +315,11 @@ float3 OrgCells2(float2 l, float f, float c, float jitter)
         for (int x = -1; x <= 1; x++)
         {
             int2 cell = i + int2(x, y);
-            float2 o = float2(x, y) + 0.5 + jitter * (float2(OrgHash(int3(cell, 3)), OrgHash(int3(cell, 5))) - 0.5) - fr;
+            uint m = (uint)cell.x * 0x8da6b343u ^ (uint)cell.y * 0xd8163841u;
+            float3 hc = OrgMix4(m ^ uint4(3 * 0xcb1ab31fu, 5 * 0xcb1ab31fu, 7 * 0xcb1ab31fu, 0)).xyz * (1.0 / 4294967296.0);
+            float2 o = float2(x, y) + 0.5 + jitter * (hc.xy - 0.5) - fr;
             float d = dot(o, o);
-            if (d < d1) { d2 = d1; d1 = d; id = OrgHash(int3(cell, 7)); }
+            if (d < d1) { d2 = d1; d1 = d; id = hc.z; }
             else if (d < d2) d2 = d;
         }
     d1 = sqrt(d1);

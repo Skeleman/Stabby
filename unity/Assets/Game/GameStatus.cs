@@ -7,13 +7,13 @@ namespace Stabby.Game
         public static readonly Dictionary<string, string> Lines = new Dictionary<string, string>();
         public static readonly Dictionary<string, System.Func<string>> Live = new Dictionary<string, System.Func<string>>();
         public static readonly HashSet<string> Synced = new HashSet<string>();
-        public static int Capsules, TerrainBehind, ToolFrame = -100, ToolFrames, TerrainVertices;
+        public static int Capsules, TerrainBehind, TerrainViewBehind, TerrainNearBehind, ToolFrame = -100, ToolFrames, TerrainVertices;
         public static float TerrainMs;
         public static bool TerrainBuilt, WorldReady, HoldCamera;
         public static string TerrainStage;
         static string failure;
         public static string Failure { get => failure; set { failure = value; if (value != null) UnityEngine.Debug.LogError("Stabby failure: " + value); } }
-        public static int Frames, SlowFrames;
+        public static int Frames, SlowFrames, LoadFrames, LoadSlow, LoadStalls;
         public static float WorstMs, WorstPlayMs;
         public static string WorstWhy;
         public const int ToolSettleFrames = 10;

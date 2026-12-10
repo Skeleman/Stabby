@@ -47,7 +47,7 @@ namespace Stabby.World
             {
                 int ax = f >> 1, ua = (ax + 1) % 3, va = (ax + 2) % 3;
                 float sg = (f & 1) == 0 ? 1 : -1;
-                bool bottom = ax == 1 && sg < 0;
+                bool bottom = ax == 1 && sg < 0, soft = sg > 0 ? hi[ax] < h[ax] : lo[ax] > -h[ax];
                 var gu = g[ua]; var gv = g[va];
                 var vid = new int[gu.Length * gv.Length];
                 for (int i = 0; i < gu.Length; i++)
@@ -61,6 +61,7 @@ namespace Stabby.World
                         if (dl > 1e-7f) for (int k = 0; k < 3; k++) q[k] = c[k] + (q[k] - c[k]) * (r / dl);
                         float ux = q[0] / hx, uy = q[1] / hy, uz = q[2] / hz;
                         long key = ((long)Math.Round(ux * 20000) + 40000) * 6400000000L + ((long)Math.Round(uy * 20000) + 40000) * 80000L + ((long)Math.Round(uz * 20000) + 40000);
+                        if (!soft) key ^= (long)(f + 1) << 56;
                         if (bottom || !weld.TryGetValue(key, out int id))
                         {
                             id = pos.Count / 3;

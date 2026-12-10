@@ -95,6 +95,7 @@ namespace Stabby.Game.Editor
                 $"walk line from {start.x:F1},{start.y:F1} along {d.x:F2},{d.y:F2}: {land * 100:F0}% land, relief {relief:F0} m, FOV {cam.fieldOfView:F0}, {target.width}x{target.height}, quality {DetailView.Current.Quality:F2}, {recs.Count} system markers over {Unity.Entities.World.All.Count} worlds",
             };
             lines.Add($"load {MeshBudget.Report()}");
+            SystemCost.Cut("ready to walk");
             try
             {
                 foreach (var (label, from, length, speed) in new[] { ("normal", 0f, NormalWalkM, GameSettings.WalkSpeed), ("fast", NormalWalkM, FastWalkM, FastWalkMps) })
@@ -140,6 +141,7 @@ namespace Stabby.Game.Editor
                         yield return null;
                     }
                     if (profile) UnityEngine.Profiling.Profiler.enabled = false;
+                    SystemCost.Cut($"walk {label}");
                     lines.Add(WalkReport(label, speed, length, frames));
                     lines.Add(ChurnReport(label, churn0, Churn(), Time.realtimeSinceStartup - churnT0) + "; " + GfxMemory.Delta(gfx0, gfx.Snap()));
                     lines.Add($"{label} {MeshBudget.Report()}");
@@ -150,6 +152,7 @@ namespace Stabby.Game.Editor
                 }
                 var end = start + d * (NormalWalkM + FastWalkM);
                 var jump = TeleportSpot(ground, end, d);
+                SystemCost.Cut("walk settle");
                 PlaceServerPlayers(server, jump);
                 var jfoot = new Vector3(jump.x, GroundHeight(jump.x, jump.y), jump.y);
                 var jfwd = new Vector3(d.x, 0, d.y);
@@ -180,6 +183,7 @@ namespace Stabby.Game.Editor
                     settled = Loading() ? 0 : settled + 1;
                 }
                 float filled = Time.realtimeSinceStartup - t0;
+                SystemCost.Cut("teleport fill");
                 lines.Add($"teleport {Vector2.Distance(end, jump):F0} m to {jump.x:F0},{jump.y:F0}: view filled in {filled:F2} s ({fill.Count} frames{(settled < 3 ? ", timed out" : "")})");
                 lines.Add(WalkReport("teleport fill", 0, 0, fill));
                 lines.Add($"teleport fill {MeshBudget.Report()}");

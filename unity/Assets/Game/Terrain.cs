@@ -136,6 +136,7 @@ namespace Stabby.Game
     {
         public int Key;
         public float Dist;
+        public bool Offscreen;
         public int CompareTo(TerrainLeaf o) => Dist.CompareTo(o.Dist);
     }
 
@@ -431,14 +432,15 @@ namespace Stabby.Game
             return b;
         }
 
-        public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
+        public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, int threads, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
         {
+            int slabCount = (c.Cells + rows) / rows, batch = (slabCount + threads - 1) / threads;
             var layout = new TerrainLayoutJob { Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
             var slabs = new TerrainRowsJob
             {
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
-            }.Schedule(b.Slabs, 1, layout);
+            }.Schedule(b.Slabs, batch, layout);
             return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
@@ -926,13 +928,19 @@ namespace Stabby.Game
         {
             var b = Tree.Box(key);
             float d = math.max(1f, math.distance(Eye, math.clamp(Eye, b.Min, b.Max)));
+            return Offscreen(b) ? d * OffscreenScale : d;
+        }
+
+        bool Offscreen(AABB b)
+        {
             float3 c = 0.5f * (b.Min + b.Max), e = 0.5f * (b.Max - b.Min);
             for (int p = 0; p < Planes.Length; p++)
-                if (math.dot(Planes[p].xyz, c) + math.dot(math.abs(Planes[p].xyz), e) + Planes[p].w < 0) return d * OffscreenScale;
-            return d;
+                if (math.dot(Planes[p].xyz, c) + math.dot(math.abs(Planes[p].xyz), e) + Planes[p].w < 0) return true;
+            return false;
         }
 
         public const float OffscreenScale = 2f;
+        public const float OffscreenOrder = 8f;
 
         public void Execute()
         {
@@ -1008,7 +1016,11 @@ namespace Stabby.Game
                 int key = stack[stack.Length - 1];
                 stack.RemoveAt(stack.Length - 1);
                 if (Split.Contains(key)) PushChildren(ref stack, key);
-                else Leaves.Add(new TerrainLeaf { Key = key, Dist = Tree.Distance(key, Eye) });
+                else
+                {
+                    bool off = Offscreen(Tree.Box(key));
+                    Leaves.Add(new TerrainLeaf { Key = key, Dist = Tree.Distance(key, Eye) * (off ? OffscreenOrder : 1f), Offscreen = off });
+                }
             }
         }
     }
@@ -1021,14 +1033,75 @@ namespace Stabby.Game
         [ReadOnly] public NativeHashSet<int> Split;
         [ReadOnly] public NativeList<int> Roots;
         public NativeHashSet<int> Drawn;
+        public NativeList<int> Wants;
+        public NativeArray<int> Stats;
+        public bool Balanced;
+        public const int Jumps = 0, Held = 1, StatCount = 2;
 
         public void Execute()
         {
-            Drawn.Clear();
-            for (int r = 0; r < Roots.Length; r++) Draw(Roots[r]);
+            var held = new NativeHashSet<int>(64, Allocator.Temp);
+            Wants.Clear();
+            while (true)
+            {
+                Drawn.Clear();
+                for (int r = 0; r < Roots.Length; r++) Draw(Roots[r], held);
+                int count = held.Count, jumps = CountJumps(held);
+                Stats[Jumps] = jumps;
+                if (jumps == 0 || !Balanced || held.Count == count) break;
+            }
+            Stats[Held] = held.Count;
         }
 
         bool Built(int key) => Nodes.TryGetValue(key, out var v) && v.Built != 0;
+
+        int CountJumps(NativeHashSet<int> held)
+        {
+            int jumps = 0;
+            var keys = Drawn.ToNativeArray(Allocator.Temp);
+            for (int k = 0; k < keys.Length; k++)
+            {
+                int key = keys[k], l = Tree.Level(key);
+                if (l > TerrainTree.Root - 2) continue;
+                var c = Tree.Cell(key, l);
+                float s = TerrainTree.Size(l), x0 = c.x * s - 0.5f, z0 = c.y * s - 0.5f, x1 = c.x * s + s + 0.5f, z1 = c.y * s + s + 0.5f, cx = c.x * s + 0.5f * s, cz = c.y * s + 0.5f * s;
+                if (Jump(held, key, l, x0, cz) || Jump(held, key, l, x1, cz) || Jump(held, key, l, cx, z0) || Jump(held, key, l, cx, z1)) jumps++;
+            }
+            return jumps;
+        }
+
+        bool Jump(NativeHashSet<int> held, int key, int l, float x, float z)
+        {
+            int nb = DrawnAt(x, z, out int nl);
+            if (nb < 0 || nl <= l + 1) return false;
+            if (!Balanced) return true;
+            int toward = Tree.At(x, z, nl - 1);
+            Want(toward);
+            for (int q = 0; q < 4; q++) Want(Tree.Child(nb, q));
+            int a = key;
+            while (a >= 0 && Tree.Level(a) < nl - 1) a = Tree.Parent(a);
+            while (a >= 0 && !Built(a)) a = Tree.Parent(a);
+            if (a >= 0) held.Add(a);
+            return true;
+        }
+
+        void Want(int key)
+        {
+            if (key < 0 || Built(key) || !Split.Contains(Tree.Parent(key)) || Coverable(key)) return;
+            for (int i = 0; i < Wants.Length; i++) if (Wants[i] == key) return;
+            Wants.Add(key);
+        }
+
+        int DrawnAt(float x, float z, out int l)
+        {
+            for (l = TerrainTree.Root; l >= 0; l--)
+            {
+                int key = Tree.At(x, z, l);
+                if (key < 0) return -1;
+                if (Drawn.Contains(key)) return key;
+            }
+            return -1;
+        }
 
         bool Coverable(int key)
         {
@@ -1042,9 +1115,9 @@ namespace Stabby.Game
             return true;
         }
 
-        void Draw(int key)
+        void Draw(int key, NativeHashSet<int> held)
         {
-            if (Split.Contains(key))
+            if (Split.Contains(key) && !held.Contains(key))
             {
                 bool all = true;
                 for (int q = 0; q < 4 && all; q++)
@@ -1057,7 +1130,7 @@ namespace Stabby.Game
                     for (int q = 0; q < 4; q++)
                     {
                         int c = Tree.Child(key, q);
-                        if (c >= 0) Draw(c);
+                        if (c >= 0) Draw(c, held);
                     }
                     return;
                 }
@@ -1257,6 +1330,7 @@ namespace Stabby.Game
         const int LakeCells = 32;
         const int LakeBatch = 256;
         const float SunkClarities = 10f;
+        static readonly float NearGroundM = TerrainTree.Size(0);
         public int ApplyVertices = 300000;
         public float ApplyMs = 4f;
         public bool SmoothOnly;
@@ -1264,6 +1338,7 @@ namespace Stabby.Game
         public static int CastMask = -1;
         public static long ChunkBytes, NativeBytes;
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
+        public static int JumpFrames, JumpMax, JumpNow, HeldFrames, HeldMax, HeldNow, WantsRequested;
         float viewPpm = 1000, viewQuality = 1;
         GeneratedWorld lakeWorld;
         float swellAmp, swellFinePx;
@@ -1284,7 +1359,7 @@ namespace Stabby.Game
         {
             public BlobBuilder Look;
             public StrataLook Strata;
-            public FieldLook Field;
+            public Task<FieldLook> Field;
             public int[] Offset, Dim;
             public float2[] Range;
             public float Deep;
@@ -1370,6 +1445,8 @@ namespace Stabby.Game
         public bool Loading => loading != null || look.IsCreated;
         Prepared prepared;
         TerrainLook.FieldUpload upload;
+        Task<FieldLook> fielding;
+        long fieldAt;
         const int UploadBytes = 2 << 20;
         BlobAssetReference<TerrainLookData> look, lookReady;
         BlobBake<TerrainLookData> lookBake;
@@ -1378,6 +1455,7 @@ namespace Stabby.Game
         NativeHashSet<int> split, drawn, drawNext, fine;
         NativeHashSet<int2> fineTiles;
         NativeList<TerrainLeaf> leaves;
+        readonly HashSet<int> eyeChain = new();
         NativeList<int> roots;
         NativeList<Entity> spare;
         Entity prototype, casterPrototype;
@@ -1399,7 +1477,8 @@ namespace Stabby.Game
         NativeHashSet<int> drawnSeen;
         NativeList<TerrainWrite> nodeWrites;
         NativeList<int> nodeEvicts;
-        NativeArray<int> nodeStats;
+        NativeArray<int> nodeStats, drawStats;
+        NativeList<int> drawWants;
         int splitSeen, drawVersion;
         float3 lodEye;
         quaternion lodTurn;
@@ -1446,6 +1525,7 @@ namespace Stabby.Game
                 lodEvicts = lodDeferred = lodShadows = 0;
                 if (nodesScheduled) ApplyNodes();
                 if (SmoothOnly != builtSmooth) Reset();
+                if (fielding != null && fielding.IsCompleted) TakeField();
                 if (upload != null && upload.Step()) upload = null;
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
@@ -1490,7 +1570,7 @@ namespace Stabby.Game
             if (ms > worstMs) { worstMs = ms; GameStatus.Lines["terrain~"] = $"terrain worst update {worstMs:F1} ms ({stage}: {Parts()})"; }
         }
 
-        string Status() => $"terrain nodes {shownDrawn} drawn, {shownSunk} sunk hidden, {shownWanted} wanted, {shownBehind} behind, {built} built, {built - evicted} live, {shownVertices} drawn vertices, {shownCasting} casting ({shownCast} vertices), by level {string.Join("/", shownLevels)}, casting by level {string.Join("/", castLevels)}";
+        string Status() => $"terrain nodes {shownDrawn} drawn, {shownSunk} sunk hidden, {shownWanted} wanted, {shownBehind} behind, {built} built, {built - evicted} live, {shownVertices} drawn vertices, {shownCasting} casting ({shownCast} vertices), by level {string.Join("/", shownLevels)}, casting by level {string.Join("/", castLevels)}, balance jumps {JumpNow} now, {JumpFrames} frames max {JumpMax}, held {HeldNow} now, {HeldFrames} frames max {HeldMax}, {WantsRequested} wants";
 
         string Parts() => loadPart ?? $"upload {partUpload:F1}, collect {partCollect:F1}, roots {partRoots:F1}, statics {partStatics:F1}, steam {partSteam:F1}, clock {partClock:F1}, lods {partLods:F1} ms ({LodParts()}), {frameVertices} vertices";
 
@@ -1524,7 +1604,10 @@ namespace Stabby.Game
             return quads.Allowed(view.PixelsPerMetre, view.Quality);
         }
 
-        static int BuildBudget => math.max(1, JobsUtility.JobWorkerCount / 2);
+        int BuildBudget => WorkBudget.InFlight(startupDone, 1f, 0.45f);
+        int BuildThreads => math.max(1, (WorkBudget.Workers - 1) / BuildBudget);
+        bool startupDone;
+        float began;
         const int SlabRows = 2;
         string stage => !look.IsCreated ? "load" : !ready ? "initial" : "lod";
 
@@ -1552,6 +1635,7 @@ namespace Stabby.Game
             float amp = swellAmp = WaterSwell.PeakAmplitude(WaterSwell.Lake);
             float finePx = swellFinePx = quads.SwellFinePixels;
             since.Restart();
+            began = UnityEngine.Time.realtimeSinceStartup;
             preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
             packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist, eye, ppm, amp, finePx));
         }
@@ -1611,6 +1695,12 @@ namespace Stabby.Game
             int n = world.Config.Size;
             var t = new LoadTimes();
             var p = new Prepared { Times = t };
+            var lib = ContentFiles.Materials(materials);
+            t.Mark("materials");
+            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
+            t.Mark("strata");
+            var strataOffsets = p.Strata.Offsets;
+            p.Field = Task.Run(() => TerrainLook.Field(detail, world, defs, lib, strataOffsets));
             Pyramid(world, detail, edits, p);
             t.Mark("pyramid");
             p.Look = new BlobBuilder(Allocator.Persistent);
@@ -1619,10 +1709,6 @@ namespace Stabby.Game
             var arr = p.Look.Allocate(ref root.Colors, world.Height.Length);
             for (int i = 0; i < arr.Length; i++) arr[i] = TerrainLook.BaseColor(world, defs, i);
             t.Mark("color blob");
-            var lib = ContentFiles.Materials(materials);
-            t.Mark("materials");
-            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits);
-            t.Mark("strata");
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
@@ -1632,9 +1718,16 @@ namespace Stabby.Game
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++) lake[y * n + x] = WaterQuery.LakeHeight(world, x, y);
             t.Mark("lake heights");
-            p.Field = TerrainLook.Field(detail, world, defs, lib, p.Strata.Offsets);
-            t.Mark("field");
             return p;
+        }
+
+        void TakeField()
+        {
+            var task = fielding;
+            fielding = null;
+            fieldAt = since.ElapsedMilliseconds;
+            if (!task.IsCompletedSuccessfully) { UnityEngine.Debug.LogException(task.Exception); return; }
+            upload = new TerrainLook.FieldUpload(task.Result, UploadBytes);
         }
 
         static bool SameOffsets(MaterialLibrary a, MaterialLibrary b) =>
@@ -1716,7 +1809,9 @@ namespace Stabby.Game
             lookBake = BlobBake<TerrainLookData>.Start(prepared.Look);
             yield return "blob";
             foreach (string step in TerrainLook.StrataSteps(prepared.Strata)) yield return step;
+            readyTimes.Mark("strata");
             while (!lookBake.IsCompleted) yield return "blob wait";
+            readyTimes.Mark("blob");
             lookReady = lookBake.Take();
             Shader.SetGlobalFloat("_StabbyCellMeters", ground.Blob.Value.CellMeters);
             tree = new TerrainTree
@@ -1737,6 +1832,8 @@ namespace Stabby.Game
             nodeWrites = new NativeList<TerrainWrite>(256, Allocator.Persistent);
             nodeEvicts = new NativeList<int>(64, Allocator.Persistent);
             nodeStats = new NativeArray<int>(TerrainNodesJob.StatCount, Allocator.Persistent);
+            drawStats = new NativeArray<int>(TerrainDrawJob.StatCount, Allocator.Persistent);
+            drawWants = new NativeList<int>(16, Allocator.Persistent);
             leaves = new NativeList<TerrainLeaf>(1024, Allocator.Persistent);
             planes = new NativeArray<float4>(6, Allocator.Persistent);
             roots = new NativeList<int>(16, Allocator.Persistent);
@@ -1760,10 +1857,10 @@ namespace Stabby.Game
                 while ((Fill() >= 0 || spare.Length < 2 * SpareFill) && frame.Elapsed.TotalMilliseconds < ApplyMs);
                 yield return $"pool {Fill()}/{spare.Length}";
             }
-            upload = new TerrainLook.FieldUpload(prepared.Field, UploadBytes);
+            fielding = prepared.Field;
             prepared.Field = null;
             look = lookReady;
-            readyTimes.Mark("load");
+            readyTimes.Mark("pool");
         }
 
         void FineNodes()
@@ -1811,7 +1908,7 @@ namespace Stabby.Game
                 if (nd.Pending == 0 && pending.Count < BuildBudget) Request(roots[r]);
             }
             rootsReady = missing == 0;
-            if (!rootsReady) GameStatus.TerrainBehind = missing;
+            if (!rootsReady) GameStatus.TerrainBehind = GameStatus.TerrainNearBehind = missing;
         }
 
         void Reset()
@@ -1852,12 +1949,12 @@ namespace Stabby.Game
                     tile.Ix = c.x * t + q % t;
                     tile.Iz = c.y * t + q / t;
                     tile.Fine = fineTiles.Contains(new int2(tile.Ix, tile.Iz));
-                    h = TerrainBuild.Schedule(tile, look, SlabRows, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
+                    h = TerrainBuild.Schedule(tile, look, SlabRows, BuildThreads, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
                     h = new TerrainAppendJob { First = q == 0, From = b.Build.TileVerts, FromTris = b.Build.TileTris, FromBounds = b.Build.TileBounds, Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(h);
                 }
                 b.Handle = h;
             }
-            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, b.Build, b.Verts, b.Tris, b.Bounds);
+            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, BuildThreads, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -1969,6 +2066,7 @@ namespace Stabby.Game
             built++;
             nd.Pending = 0;
             nd.Built = 1;
+            drawSteady = false;
             MinMaxAABB box = tree.Box(p.Key);
             if (math.any(lo < box.Min - 0.01f) || math.any(hi > box.Max + 0.01f)) UnityEngine.Debug.LogWarning($"terrain node L{l} {c} mesh {lo}..{hi} outside bounds {box.Min}..{box.Max}");
             nd.Entity = Take(nd.Mesh, box, out nd.Caster);
@@ -2116,7 +2214,7 @@ namespace Stabby.Game
 
         void Statics()
         {
-            if (ready || !rootsReady || upload != null) return;
+            if (ready || !rootsReady || upload != null || fielding != null) return;
             if (water == null)
             {
                 if (!rootsMarked) { rootsMarked = true; readyTimes.Mark("roots"); }
@@ -2131,7 +2229,7 @@ namespace Stabby.Game
             readyTimes.Mark("statics");
             water.Dispose();
             water = null;
-            GameStatus.Lines["terrain~ready"] = $"terrain ready at {since.ElapsedMilliseconds} ms ({readyTimes})";
+            GameStatus.Lines["terrain~ready"] = $"terrain ready at {since.ElapsedMilliseconds} ms, began {began:F1} s since start, field at {fieldAt} ms ({readyTimes})";
             prepared = null;
             ready = true;
             GameStatus.TerrainBuilt = true;
@@ -2276,15 +2374,27 @@ namespace Stabby.Game
                 splitSeen = split.Count;
             }
             double t0 = frame.Elapsed.TotalMilliseconds;
-            int behind = selected ? 0 : 1;
+            int behind = selected ? 0 : 1, viewBehind = behind, nearBehind = behind;
+            float3 eye = cam.transform.position;
+            if (startupDone && pending.Count < BuildBudget) RequestEyeCover(eye);
+            for (int k = 0; k < drawWants.Length && pending.Count < BuildBudget; k++)
+            {
+                var nd = Node(drawWants[k]);
+                if (nd.Built != 0 || nd.Pending != 0 || !split.Contains(tree.Parent(drawWants[k]))) continue;
+                Request(drawWants[k]);
+                WantsRequested++;
+            }
             for (int k = 0; k < leaves.Length; k++)
             {
                 int key = leaves[k].Key;
                 var nd = Node(key);
                 if (nd.Built != 0) continue;
                 behind++;
+                if (!leaves[k].Offscreen) viewBehind++;
+                if (tree.Distance(key, eye) <= NearGroundM) nearBehind++;
                 if (nd.Pending == 0 && pending.Count < BuildBudget) Request(key);
             }
+            if (behind == 0) startupDone = true;
             if (pending.Count < BuildBudget)
                 foreach (int key in split)
                 {
@@ -2293,12 +2403,11 @@ namespace Stabby.Game
                     if (nd.Built == 0 && nd.Pending == 0) Request(key);
                 }
             double t1 = frame.Elapsed.TotalMilliseconds;
-            var walk = new TerrainDrawJob { Tree = tree, Nodes = nodes, Split = split, Roots = roots, Drawn = drawNext };
+            var walk = new TerrainDrawJob { Tree = tree, Nodes = nodes, Split = split, Roots = roots, Drawn = drawNext, Wants = drawWants, Stats = drawStats, Balanced = true };
             Expect(walk);
             var walked = walk.Schedule();
             double t2 = frame.Elapsed.TotalMilliseconds;
             float allowed = Allowed(cam);
-            float3 eye = cam.transform.position;
             float reach = Casting && UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.shadowDistance : 0;
             if (sun == null) sun = RenderSettings.sun != null ? RenderSettings.sun : Array.Find(UnityEngine.Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
             float3 sunDir = sun != null ? (float3)sun.transform.forward : new float3(0, -1, 0);
@@ -2315,9 +2424,42 @@ namespace Stabby.Game
             nodesScheduled = true;
             (lodRequests, lodDraw, lodNodes) = (t1 - t0, t2 - t1, frame.Elapsed.TotalMilliseconds - t2);
             GameStatus.TerrainBehind = behind + swellBehind;
+            GameStatus.TerrainViewBehind = viewBehind;
+            GameStatus.TerrainNearBehind = nearBehind;
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             ScheduleLods(cam);
+        }
+
+        void RequestEyeCover(float3 eye)
+        {
+            eyeChain.Clear();
+            float r = 0.5f * TerrainTree.Size(0);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int l = TerrainTree.Root; l > 0; l--)
+                    {
+                        int key = tree.At(eye.x + dx * r, eye.z + dz * r, l);
+                        if (key < 0 || !split.Contains(key)) break;
+                        eyeChain.Add(key);
+                    }
+            if (eyeChain.Count == 0) return;
+            for (int k = 0; k < leaves.Length && pending.Count < BuildBudget; k++)
+            {
+                int key = leaves[k].Key;
+                var nd = Node(key);
+                if (nd.Built == 0 && nd.Pending == 0 && GatesEye(key)) Request(key);
+            }
+        }
+
+        bool GatesEye(int key)
+        {
+            for (int p = tree.Parent(key); p >= 0; p = tree.Parent(p))
+            {
+                if (eyeChain.Contains(p)) return true;
+                if (Node(p).Built != 0) return false;
+            }
+            return false;
         }
 
         partial void Expect(TerrainDrawJob walk);
@@ -2355,7 +2497,8 @@ namespace Stabby.Game
                 nd.Cast = 0;
                 nodes[key] = nd;
             }
-            int sunk = nodeStats[TerrainNodesJob.Sunk];
+            int sunk = nodeStats[TerrainNodesJob.Sunk], jumps = drawStats[TerrainDrawJob.Jumps], held = drawStats[TerrainDrawJob.Held];
+            (JumpFrames, JumpMax, JumpNow, HeldFrames, HeldMax, HeldNow) = (JumpFrames + (jumps > 0 ? 1 : 0), math.max(JumpMax, jumps), jumps, HeldFrames + (held > 0 ? 1 : 0), math.max(HeldMax, held), held);
             (drawSteady, drawVersion) = (nodeStats[TerrainNodesJob.Version] == drawVersion, nodeStats[TerrainNodesJob.Version]);
             (lodEvicts, lodDeferred, lodShadows) = (evicts, nodeEvicts.Length - evicts, nodeStats[TerrainNodesJob.Shadows]);
             (shownDrawn, shownSunk, shownVertices, shownCasting, shownCast) = (drawn.Count - sunk, sunk, nodeStats[TerrainNodesJob.Vertices], nodeStats[TerrainNodesJob.Casting], nodeStats[TerrainNodesJob.CastVertices]);
@@ -2366,7 +2509,7 @@ namespace Stabby.Game
 
         bool LodCurrent(Camera cam) => selected && math.distancesq(cam.transform.position, lodEye) < 0.0001f && math.abs(math.dot(((quaternion)cam.transform.rotation).value, lodTurn.value)) > 0.999999f && cam.fieldOfView == lodFov;
 
-        public bool Settled(Camera cam) => upload == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && swellBehind == 0 && drawSteady;
+        public bool Settled(Camera cam) => upload == null && fielding == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && swellBehind == 0 && drawSteady;
 
         void ScheduleLods(Camera cam)
         {
@@ -2520,8 +2663,9 @@ namespace Stabby.Game
             pending.Clear();
             foreach (var b in buffers) b.Dispose();
             buffers.Clear();
-            Owned.Release(preparing, p => { p.Look.Dispose(); p.Field?.Dispose(); });
-            prepared?.Field?.Dispose();
+            Owned.Release(preparing, p => { p.Look.Dispose(); Owned.Release(p.Field, f => f.Dispose()); });
+            if (prepared != null) Owned.Release(prepared.Field, f => f.Dispose());
+            Owned.Release(fielding, f => f.Dispose());
             upload?.Dispose();
             lookBake.Release();
             foreach (var mesh in meshes.Values) Release(mesh);
@@ -2545,6 +2689,8 @@ namespace Stabby.Game
             if (nodeWrites.IsCreated) nodeWrites.Dispose();
             if (nodeEvicts.IsCreated) nodeEvicts.Dispose();
             if (nodeStats.IsCreated) nodeStats.Dispose();
+            if (drawStats.IsCreated) drawStats.Dispose();
+            if (drawWants.IsCreated) drawWants.Dispose();
             if (leaves.IsCreated) leaves.Dispose();
             if (planes.IsCreated) planes.Dispose();
             if (roots.IsCreated) roots.Dispose();

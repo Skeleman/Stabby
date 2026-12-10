@@ -53,6 +53,8 @@ namespace Stabby.Viewer
 
         public const int FieldTexelsPerCell = 4, FieldMax = 2048;
 
+        public static float FadeScale = 1f;
+
         static Texture2D strataTexture, coatTexture, forestTexture, levelTexture, toneTexture;
 
         public static byte[] Forest;
@@ -64,18 +66,6 @@ namespace Stabby.Viewer
         public static float3 ToLinear(float3 c) => math.select(math.pow((c + 0.055f) / 1.055f, 2.4f), c / 12.92f, c <= 0.04045f);
 
         public static float3 Unpack(uint u) => new float3((u >> 16) & 255, (u >> 8) & 255, u & 255) / 255f;
-
-                public static float[] Beach(GeneratedWorld w)
-        {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
-            var land = new bool[n * n];
-            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
-            var d = WorldSketch.CoastDistance(n, land);
-            var b = new float[d.Length];
-            for (int i = 0; i < b.Length; i++) b[i] = WaterQuery.Beach(d[i] * cm);
-            return b;
-        }
 
         public static float4 Shade(float3 biome, float h, float ny, float beach)
         {
@@ -138,7 +128,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyWaterLevel", levelTexture);
             Shader.SetGlobalFloat("_StabbyStrataPeriod", s.PeriodM);
             Shader.SetGlobalVector("_StabbyCoatUV", new Vector4(1f / (s.CellM * s.N), 0.5f / s.N, 0, 0));
-            Shader.SetGlobalVector("_StabbySurface", s.Surface);
+            Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * FadeScale, s.Surface.y, s.Surface.z, s.Surface.w));
             Shader.SetGlobalVector("_StabbyDetail", s.Detail);
             Shader.SetGlobalVector("_StabbyStrataWobble", s.Wobble);
             Shader.SetGlobalVector("_StabbyRockA", s.RockA);
@@ -454,7 +444,7 @@ namespace Stabby.Viewer
             return rt;
         }
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null)
         {
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];
@@ -473,7 +463,7 @@ namespace Stabby.Viewer
                 coatB[k] = new Vector4(c.FeatureAmp, 1f / c.FeatureWavelengthM, c.Parallax, c.AlbedoVar);
                 coatR[k] = c.Roughness;
             }
-            float[] off = offsets, water = null, beach = null;
+            float[] off = offsets, water = null;
             byte[] coat = null, forest = null, tone = null;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
@@ -481,7 +471,7 @@ namespace Stabby.Viewer
                 () => tone = d.ToneWeights(w),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
-                () => beach = Beach(w));
+                () => beach ??= WaterQuery.BeachGrid(w));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,

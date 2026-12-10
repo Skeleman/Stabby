@@ -129,6 +129,7 @@
       { "biome": "temperate-forest/oak",    "tone": "#6f5a37", "mottle": 0.4, "coat": "temperate-forest-coat" },
       { "biome": "temperate-forest/beech",  "tone": "#8a7f5c", "mottle": 0.25, "coat": "temperate-forest-coat" },
       { "biome": "temperate-forest/meadow", "tone": "#608143", "mottle": 0.35, "coat": "temperate-forest-coat" },
+      { "biome": "temperate-forest/conifer", "tone": "#5c4a33", "mottle": 0.45, "coat": "temperate-forest-coat" },
       { "biome": "desert/reg",              "tone": "#c4ae88", "mottle": 0.4, "coat": "desert-coat" },
       { "biome": "desert/hamada",           "tone": "#ad8f68", "mottle": 0.4, "coat": "desert-coat" },
       { "biome": "savanna/open",            "tone": "#ad864e", "mottle": 0.3, "coat": "savanna-coat" },

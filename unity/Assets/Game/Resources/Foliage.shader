@@ -199,7 +199,8 @@ Shader "Stabby/Foliage"
             TEXTURE2D(_StabbyStrata);
             SAMPLER(sampler_StabbyStrata);
 
-            #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
+            #include "Assets/Viewer/Shaders/Look.hlsl"
+            #include "Assets/Viewer/Shaders/Organic.hlsl"
             #include "Assets/Viewer/Shaders/Contact.hlsl"
             #include "Assets/Viewer/Shaders/Bark.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"

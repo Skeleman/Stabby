@@ -10,7 +10,7 @@ namespace Stabby.World
 {
     public sealed class DetailArrays
     {
-        public float[] Amp, Offsets, Bands;
+        public float[] Amp, Offsets, Bands, Beach;
         public float Period;
         public RiverPiece[] Pieces;
         public int[] Start, Items;
@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 19, Sections = 6, Stored = 3;
+        public const int Format = 21, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -39,6 +39,7 @@ namespace Stabby.World
         {
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
+            detail.Arrays.Beach = WaterQuery.BeachGrid(w);
             var bake = new GroundBake
             {
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
@@ -66,7 +67,7 @@ namespace Stabby.World
                 switch (s)
                 {
                     case 0: o.Raw(Detail.Amp); break;
-                    case 1: o.Raw(Detail.Offsets); break;
+                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); break;
                     case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Bands); o.Float(Detail.Period); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); break;
@@ -135,7 +136,7 @@ namespace Stabby.World
                     switch (s)
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
-                        case 1: d.Offsets = i.Raw<float>(); break;
+                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); break;
                         case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Bands = i.Raw<float>(); d.Period = i.Float(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); break;
                         default: bake.Rest(i); break;
@@ -266,7 +267,7 @@ namespace Stabby.World
             {
                 o.Int(e.Kind); o.Int(e.Shape);
                 o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
-                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed);
+                o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed); o.Float(e.Above);
                 o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
             }
         }
@@ -279,7 +280,7 @@ namespace Stabby.World
                 {
                     Kind = i.Int(), Shape = i.Int(),
                     Ax = i.Float(), Ay = i.Float(), Az = i.Float(), Bx = i.Float(), By = i.Float(), Bz = i.Float(), R = i.Float(),
-                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(),
+                    W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(), Above = i.Float(),
                     Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
                 };
             return edits;

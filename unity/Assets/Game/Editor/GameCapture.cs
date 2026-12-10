@@ -116,6 +116,7 @@ namespace Stabby.Game.Editor
             int port = FreeUdpPort();
             System.Environment.SetEnvironmentVariable(GameSettings.PortVariable, port.ToString());
             Debug.Log($"GameCapture: using UDP port {port}");
+            if (string.IsNullOrEmpty(only) || only == "creatures") GameSettings.UsePairClients();
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             SessionState.SetBool(Key, true);
             EditorApplication.update += Poll;
@@ -163,9 +164,10 @@ namespace Stabby.Game.Editor
                 return;
             }
             if (!allSynced && GameStatus.Synced.Count >= GameSettings.Clients.Length) { allSynced = true; GameStatus.Lines["~startup clients"] = $"all clients synced {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
-            bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= 2;
+            if (LoadBakeTick(Camera.main)) return;
+            bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= GameSettings.Clients.Length;
             if (!ready) return;
-            if (settle == -1) { settle = 240; GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
+            if (settle == -1) { settle = 240; SystemCost.Cut("load"); GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
             if (settle > 0 && --settle > 0) return;
             if (phase == 0 && Loading()) { if (firstStep == 0) { chaseWait++; ChaseWhy(); } return; }
 
@@ -209,7 +211,7 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~bench far blades"] = GrassViewSystem.Counts();
                 GameStatus.Lines["~bench far shadows"] = ShadowBench(cam, "far", true);
                 GameStatus.HoldCamera = true;
-                phase = only == "arch" ? 1 : only == "cliffs" ? 50 : only == "scale" ? 120 : only == "rock" ? 7 : only == "coast" ? 9 : only == "grass" ? 8 : only == "biomes" ? 9 : only == "beach" ? 40 : only == "forest" ? 60 : only == "river" ? 80 : only == "water" ? 140 : only == "structure" ? 24 : only == "floor" ? 26 + BiomeShots.Length : only == "inn" ? 160 : only == "discovery" ? 180 : only == "camp" ? 190 : only == "hermit" ? 230 : only == "shrine" ? 240 : only == "ruin" ? 260 : only == "spring" ? 270 : only == "vents" ? 320 : only == "bog" ? 330 : only == "mesas" ? 340 : only == "creatures" ? 200 : only == "creaturebench" ? 250 : only == "landforms" ? 220 : only == "creaturefar" ? 280 : only == "fastwalk" ? 290 : only == "species" ? 310 : only == "fairyring" ? 300 : only == "wolfden" ? 400 : only == "controls" ? 350 : only == "terrainfix" ? 360 : only == "rockbeds" ? 370 : only == "liquids" ? 380 : only == "watertint" ? 390 : only == "brainbench" ? 420 : only == "desires" ? 430 : only == "rivermouth" ? 440 : only == "waterfall" ? 450 : only == "siting" ? 460 : only == "shadowtiers" ? 470 : only == "sprayshadows" ? 480 : only == "farhills" ? 490 : only == "detail" ? 500 : only == "geyserpool" ? 510 : only == "daynight" ? 520 : only == "lightbudget" ? 540 : only == "waterlook" ? 550 : only == "lightreceivers" ? 560 : only == "firelight" ? 570 : only == "caves" ? 580 : only == "lightscale" ? 590 : only == "oceandetail" ? 600 : only == "waterlights" ? 610 : only == "creaturememory" ? 620 : only == "rigdump" ? 630 : only == "creatureskin" ? 640 : only == "cavemouth" ? 650 : only == "cavelights" ? 660 : only == "caveice" ? 670 : only == "dungeon" ? 680 : only == "dungeons" ? 690 : only == "mines" ? 700 : only == "dungeonlinks" ? 710 : only == "towns" ? 720 : only == "roads" ? 730 : only == "cavelava" ? 740 : only == "cavefalls" ? 750 : only == "overlook" ? 760 : only == "wallheads" ? 770 : only == "bones" ? 820 : only == "creaturesyoung" ? 900 : only == "boulder" ? 780 : only == "salttower" ? 800 : only == "fallsmist" ? 910 : only == "oceannormals" ? 920 : only == "fallsseam" ? 930 : only == "mouthedge" ? 940 : only == "cliffstripes" ? 950 : only == "wakes" ? 870 : only == "quicksand" ? 830 : only == "playtest" ? 970 : only == "kittour" ? 960 : only == "coastfall" ? 980 : only == "oasis" ? 860 : only == "fallentree" ? 850 : only == "loneinn" ? 810 : only == "monument" ? 990 : only == "butte" ? 1000 : only == "cenote" ? 1010 : only == "shipwreck" ? 1020 : only == "seastacks" ? 1040 : only == "volcano" ? 1030 : only == "slotcanyon" ? 1050 : only == "dunes" ? 1060 :                 phase = only == "arch" ? 1 : only == "cliffs" ? 50 : only == "scale" ? 120 : only == "rock" ? 7 : only == "coast" ? 9 : only == "grass" ? 8 : only == "biomes" ? 9 : only == "beach" ? 40 : only == "forest" ? 60 : only == "river" ? 80 : only == "water" ? 140 : only == "structure" ? 24 : only == "floor" ? 26 + BiomeShots.Length : only == "inn" ? 160 : only == "discovery" ? 180 : only == "camp" ? 190 : only == "hermit" ? 230 : only == "shrine" ? 240 : only == "ruin" ? 260 : only == "spring" ? 270 : only == "vents" ? 320 : only == "bog" ? 330 : only == "mesas" ? 340 : only == "creatures" ? 200 : only == "creaturebench" ? 250 : only == "landforms" ? 220 : only == "creaturefar" ? 280 : only == "fastwalk" ? 290 : only == "species" ? 310 : only == "fairyring" ? 300 : only == "wolfden" ? 400 : only == "controls" ? 350 : only == "terrainfix" ? 360 : only == "rockbeds" ? 370 : only == "liquids" ? 380 : only == "watertint" ? 390 : only == "brainbench" ? 420 : only == "desires" ? 430 : only == "rivermouth" ? 440 : only == "waterfall" ? 450 : only == "siting" ? 460 : only == "shadowtiers" ? 470 : only == "sprayshadows" ? 480 : only == "farhills" ? 490 : only == "detail" ? 500 : only == "geyserpool" ? 510 : only == "daynight" ? 520 : only == "lightbudget" ? 540 : only == "waterlook" ? 550 : only == "lightreceivers" ? 560 : only == "firelight" ? 570 : only == "caves" ? 580 : only == "lightscale" ? 590 : only == "oceandetail" ? 600 : only == "waterlights" ? 610 : only == "creaturememory" ? 620 : only == "rigdump" ? 630 : only == "creatureskin" ? 640 : only == "cavemouth" ? 650 : only == "cavelights" ? 660 : only == "caveice" ? 670 : only == "dungeon" ? 680 : only == "dungeons" ? 690 : only == "mines" ? 700 : only == "dungeonlinks" ? 710 : only == "towns" ? 720 : only == "roads" ? 730 : only == "cavelava" ? 740 : only == "cavefalls" ? 750 : only == "overlook" ? 760 : only == "wallheads" ? 770 : only == "bones" ? 820 : only == "creaturesyoung" ? 900 : only == "boulder" ? 780 : only == "salttower" ? 800 : only == "fallsmist" ? 910 : only == "oceannormals" ? 920 : only == "fallsseam" ? 930 : only == "mouthedge" ? 940 : only == "cliffstripes" ? 950 : only == "wakes" ? 870 : only == "quicksand" ? 830 : only == "playtest" ? 970 : only == "kittour" ? 960 : only == "coastfall" ? 980 : only == "oasis" ? 860 : only == "fallentree" ? 850 : only == "loneinn" ? 810 : only == "monument" ? 990 : only == "butte" ? 1000 : only == "cenote" ? 1010 : only == "shipwreck" ? 1020 : only == "seastacks" ? 1040 : only == "volcano" ? 1030 : only == "slotcanyon" ? 1050 : only == "dunes" ? 1060 : only == "glacial" ? 1070 : only == "delta" ? 1080 : only == "hotspots" ? 1090 : only == "hotspotvents" ? 1100 : only == "trails" ? 1110 : only == "biomeborders" ? 1120 : only == "clouds" ? 1130 : only == "rain" ? 1140 : only == "stairs" ? 1150 : only == "watchtower" ? 1160 : only == "sunkentemple" ? 1170 : only == "ancienttree" ? 1180 : only == "fumarole" ? 1190 : only == "greatmushroom" ? 1200 : only == "lodestone" ? 1210 : only == "surfaces" ? 1220 : only == "playerview" ? 1221 : only == "sunshimmer" ? 1222 : only == "houselight" ? 1223 : only == "detailspike" ? 1230 : only == "trees" ? 1240 : only == "impbelow" ? 1270 : only == "framebudget" ? 1280 : only == "wallstrata" ? 1250 : only == "foliage" ? 1260 : only == "shadowsheet" ? 1290 : only == "rockviews" ? 1300 : only == "vertexpack" ? 1310 : only == "petrifiedforest" ? 1320 : only == "biomevariety" ? 1330 : only == "burntcamp" ? 1340 : only == "townpairs" ? 1360 : only == "density" ? 1370 : only == "farshade" ? 1380 : only == "rivlake" ? 1390 : only == "farcity" ? 1400 : only == "buildingstyles" ? 1440 : only == "pooloutline" ? 1410 : only == "groundpads" ? 1420 : only == "townbatch" ? 1460 : only == "landmark" ? 1485 : only == "padwalls" ? 1470 : only == "airmist" ? 1475 : only == "hiproof" ? 1490 : only == "tollhouse" ? 1500 : only == "townoutlines" ? 1510 : only == "trailground" ? 1520 : only == "districts" ? 1530 : only == "gradesteps" ? 1540 : only == "bladetone" ? 1550 : only == "cliffgeom" ? 1430 : only == "remotesites" ? 1560 : only == "pathcontrast" ? 1535 : only == "groundvariety" ? 1570 : only == "materialviewer" ? 1580 : only == "groundlists" ? 1590 : 1;
+                phase = only == "arch" ? 1 : only == "cliffs" ? 50 : only == "scale" ? 120 : only == "rock" ? 7 : only == "coast" ? 9 : only == "grass" ? 8 : only == "biomes" ? 9 : only == "beach" ? 40 : only == "forest" ? 60 : only == "river" ? 80 : only == "water" ? 140 : only == "structure" ? 24 : only == "floor" ? 26 + BiomeShots.Length : only == "inn" ? 160 : only == "discovery" ? 180 : only == "camp" ? 190 : only == "hermit" ? 230 : only == "shrine" ? 240 : only == "ruin" ? 260 : only == "spring" ? 270 : only == "vents" ? 320 : only == "bog" ? 330 : only == "mesas" ? 340 : only == "creatures" ? 200 : only == "creaturebench" ? 250 : only == "landforms" ? 220 : only == "creaturefar" ? 280 : only == "fastwalk" ? 290 : only == "species" ? 310 : only == "fairyring" ? 300 : only == "wolfden" ? 400 : only == "controls" ? 350 : only == "terrainfix" ? 360 : only == "rockbeds" ? 370 : only == "liquids" ? 380 : only == "watertint" ? 390 : only == "brainbench" ? 420 : only == "desires" ? 430 : only == "rivermouth" ? 440 : only == "waterfall" ? 450 : only == "siting" ? 460 : only == "shadowtiers" ? 470 : only == "sprayshadows" ? 480 : only == "farhills" ? 490 : only == "detail" ? 500 : only == "geyserpool" ? 510 : only == "daynight" ? 520 : only == "lightbudget" ? 540 : only == "waterlook" ? 550 : only == "lightreceivers" ? 560 : only == "firelight" ? 570 : only == "caves" ? 580 : only == "lightscale" ? 590 : only == "oceandetail" ? 600 : only == "waterlights" ? 610 : only == "creaturememory" ? 620 : only == "rigdump" ? 630 : only == "creatureskin" ? 640 : only == "cavemouth" ? 650 : only == "cavelights" ? 660 : only == "caveice" ? 670 : only == "dungeon" ? 680 : only == "dungeons" ? 690 : only == "mines" ? 700 : only == "dungeonlinks" ? 710 : only == "towns" ? 720 : only == "roads" ? 730 : only == "cavelava" ? 740 : only == "cavefalls" ? 750 : only == "overlook" ? 760 : only == "wallheads" ? 770 : only == "bones" ? 820 : only == "creaturesyoung" ? 900 : only == "boulder" ? 780 : only == "salttower" ? 800 : only == "fallsmist" ? 910 : only == "oceannormals" ? 920 : only == "fallsseam" ? 930 : only == "mouthedge" ? 940 : only == "cliffstripes" ? 950 : only == "wakes" ? 870 : only == "quicksand" ? 830 : only == "playtest" ? 970 : only == "kittour" ? 960 : only == "coastfall" ? 980 : only == "oasis" ? 860 : only == "fallentree" ? 850 : only == "loneinn" ? 810 : only == "monument" ? 990 : only == "butte" ? 1000 : only == "cenote" ? 1010 : only == "shipwreck" ? 1020 : only == "seastacks" ? 1040 : only == "volcano" ? 1030 : only == "slotcanyon" ? 1050 : only == "dunes" ? 1060 :                 phase = only == "arch" ? 1 : only == "cliffs" ? 50 : only == "scale" ? 120 : only == "rock" ? 7 : only == "coast" ? 9 : only == "grass" ? 8 : only == "biomes" ? 9 : only == "beach" ? 40 : only == "forest" ? 60 : only == "river" ? 80 : only == "water" ? 140 : only == "structure" ? 24 : only == "floor" ? 26 + BiomeShots.Length : only == "inn" ? 160 : only == "discovery" ? 180 : only == "camp" ? 190 : only == "hermit" ? 230 : only == "shrine" ? 240 : only == "ruin" ? 260 : only == "spring" ? 270 : only == "vents" ? 320 : only == "bog" ? 330 : only == "mesas" ? 340 : only == "creatures" ? 200 : only == "creaturebench" ? 250 : only == "landforms" ? 220 : only == "creaturefar" ? 280 : only == "fastwalk" ? 290 : only == "species" ? 310 : only == "fairyring" ? 300 : only == "wolfden" ? 400 : only == "controls" ? 350 : only == "terrainfix" ? 360 : only == "rockbeds" ? 370 : only == "liquids" ? 380 : only == "watertint" ? 390 : only == "brainbench" ? 420 : only == "desires" ? 430 : only == "rivermouth" ? 440 : only == "waterfall" ? 450 : only == "siting" ? 460 : only == "shadowtiers" ? 470 : only == "sprayshadows" ? 480 : only == "farhills" ? 490 : only == "detail" ? 500 : only == "geyserpool" ? 510 : only == "daynight" ? 520 : only == "lightbudget" ? 540 : only == "waterlook" ? 550 : only == "lightreceivers" ? 560 : only == "firelight" ? 570 : only == "caves" ? 580 : only == "lightscale" ? 590 : only == "oceandetail" ? 600 : only == "waterlights" ? 610 : only == "creaturememory" ? 620 : only == "rigdump" ? 630 : only == "creatureskin" ? 640 : only == "cavemouth" ? 650 : only == "cavelights" ? 660 : only == "caveice" ? 670 : only == "dungeon" ? 680 : only == "dungeons" ? 690 : only == "mines" ? 700 : only == "dungeonlinks" ? 710 : only == "towns" ? 720 : only == "roads" ? 730 : only == "cavelava" ? 740 : only == "cavefalls" ? 750 : only == "overlook" ? 760 : only == "wallheads" ? 770 : only == "bones" ? 820 : only == "creaturesyoung" ? 900 : only == "boulder" ? 780 : only == "salttower" ? 800 : only == "fallsmist" ? 910 : only == "oceannormals" ? 920 : only == "fallsseam" ? 930 : only == "mouthedge" ? 940 : only == "cliffstripes" ? 950 : only == "wakes" ? 870 : only == "quicksand" ? 830 : only == "playtest" ? 970 : only == "kittour" ? 960 : only == "coastfall" ? 980 : only == "oasis" ? 860 : only == "fallentree" ? 850 : only == "loneinn" ? 810 : only == "monument" ? 990 : only == "butte" ? 1000 : only == "cenote" ? 1010 : only == "shipwreck" ? 1020 : only == "seastacks" ? 1040 : only == "volcano" ? 1030 : only == "slotcanyon" ? 1050 : only == "dunes" ? 1060 : only == "glacial" ? 1070 : only == "delta" ? 1080 : only == "hotspots" ? 1090 : only == "hotspotvents" ? 1100 : only == "trails" ? 1110 : only == "biomeborders" ? 1120 : only == "clouds" ? 1130 : only == "rain" ? 1140 : only == "stairs" ? 1150 : only == "watchtower" ? 1160 : only == "sunkentemple" ? 1170 : only == "ancienttree" ? 1180 : only == "fumarole" ? 1190 : only == "greatmushroom" ? 1200 : only == "lodestone" ? 1210 : only == "surfaces" ? 1220 : only == "playerview" ? 1221 : only == "sunshimmer" ? 1222 : only == "houselight" ? 1223 : only == "detailspike" ? 1230 : only == "trees" ? 1240 : only == "impbelow" ? 1270 : only == "framebudget" ? 1280 : only == "wallstrata" ? 1250 : only == "foliage" ? 1260 : only == "shadowsheet" ? 1290 : only == "rockviews" ? 1300 : only == "vertexpack" ? 1310 : only == "petrifiedforest" ? 1320 : only == "biomevariety" ? 1330 : only == "burntcamp" ? 1340 : only == "townpairs" ? 1360 : only == "density" ? 1370 : only == "farshade" ? 1380 : only == "rivlake" ? 1390 : only == "farcity" ? 1400 : only == "buildingstyles" ? 1440 : only == "pooloutline" ? 1410 : only == "groundpads" ? 1420 : only == "townbatch" ? 1460 : only == "landmark" ? 1485 : only == "padwalls" ? 1470 : only == "airmist" ? 1475 : only == "hiproof" ? 1490 : only == "tollhouse" ? 1500 : only == "townoutlines" ? 1510 : only == "trailground" ? 1520 : only == "districts" ? 1530 : only == "gradesteps" ? 1540 : only == "bladetone" ? 1550 : only == "cliffgeom" ? 1430 : only == "remotesites" ? 1560 : only == "pathcontrast" ? 1535 : only == "groundvariety" ? 1570 : only == "farstrata" ? 1590 : only == "materialviewer" ? 1580 : only == "groundlists" ? 1600 : 1;
             }
             while (phase >= 160 && phase < 160 + InnShots.Length)
             {
@@ -597,7 +599,8 @@ namespace Stabby.Game.Editor
             if (phase == 1520) { if (job == null) job = TrailGroundTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 1535) { if (job == null) job = PathContrastTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 1570) { if (job == null) job = GroundVarietyTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
-            if (phase == 1590) { if (job == null) job = GroundListsTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
+            if (phase == 1600) { if (job == null) job = GroundListsTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
+            if (phase == 1590) { if (job == null) job = FarStrataTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 1580) { if (job == null) job = MaterialViewerTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 1530) { if (job == null) job = DistrictTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 1540) { if (job == null) job = GradeStepsTour(cam, dir); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
@@ -1552,6 +1555,7 @@ namespace Stabby.Game.Editor
         static System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)> LandformShots(Ground ground)
         {
             var shots = new System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)>();
+            var group = Vector3.zero;
             for (int s = 0; s < 2; s++)
             {
                 int shape = s == 0 ? FeatureEdit.Tor : FeatureEdit.Hoodoo, count = 0, best = -1, bestNear = 0;
@@ -1604,8 +1608,77 @@ namespace Stabby.Game.Editor
                     }
                     shots.Add(((s == 0 ? "landform-tor" : "landform-hoodoos") + tag, far, target));
                 }
+                group = c;
             }
+            ButteNear(ground, group, shots);
+            CliffNear(ground, group, false, shots);
+            CliffNear(ground, group, true, shots);
             return shots;
+        }
+
+        static void ButteNear(Ground ground, Vector3 group, System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)> shots)
+        {
+            ref var g = ref ground.Blob.Value;
+            int at = -1;
+            float near = float.MaxValue;
+            for (int k = 0; k < g.Edits.Length; k++)
+            {
+                var e = g.Edits[k];
+                if (e.Shape != FeatureEdit.Butte) continue;
+                float d = new Vector2(e.Ax - group.x, e.Az - group.z).sqrMagnitude;
+                if (d < near) { near = d; at = k; }
+            }
+            if (at < 0) return;
+            var b = g.Edits[at];
+            float rise = b.By - b.Ay, away = 2.4f * b.D + 30f;
+            var target = new Vector3(b.Ax, b.Ay + 0.7f * rise, b.Az);
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            var lit = sun != null ? -sun.transform.forward : Vector3.back;
+            lit.y = 0f;
+            lit = lit.sqrMagnitude > 1e-4f ? lit.normalized : Vector3.back;
+            var side = Vector3.Cross(Vector3.up, lit);
+            var eye = new Vector3(b.Ax + lit.x * away, 0f, b.Az + lit.z * away);
+            eye.y = Clear(ground, target, eye, Mathf.Max(ground.HeightAt(eye.x, eye.z) + 2f, b.Ay + 0.45f * rise), 0.3f);
+            shots.Add(("landform-butte-near", eye, target));
+            var edge = new Vector3(b.Ax + (side.x + 0.5f * lit.x) * away, 0f, b.Az + (side.z + 0.5f * lit.z) * away);
+            var top = new Vector3(b.Ax, b.By, b.Az);
+            edge.y = Clear(ground, top, edge, ground.HeightAt(edge.x, edge.z) + 2f, 0.3f);
+            shots.Add(("landform-butte-edge", edge, top));
+        }
+
+        static void CliffNear(Ground ground, Vector3 group, bool sea, System.Collections.Generic.List<(string name, Vector3 eye, Vector3 target)> shots)
+        {
+            ref var g = ref ground.Blob.Value;
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            var lit = sun != null ? -sun.transform.forward : Vector3.back;
+            lit.y = 0f;
+            lit = lit.sqrMagnitude > 1e-4f ? lit.normalized : Vector3.back;
+            int at = -1;
+            float best = float.MinValue;
+            for (int k = 0; k < g.Edits.Length; k++)
+            {
+                var e = g.Edits[k];
+                if (e.Shape != FeatureEdit.Cliff || e.Kind != FeatureEdit.Add || (Mathf.Min(e.P, e.T) < WaterQuery.SeaLevel) != sea) continue;
+                float score = e.Ay - Mathf.Min(e.P, e.T) - 0.002f * new Vector2(e.Ax - group.x, e.Az - group.z).magnitude;
+                if (sea && Vector3.Dot(Outward(ground, e), lit) < 0.4f) score -= 1e4f;
+                if (score > best) { best = score; at = k; }
+            }
+            if (at < 0) return;
+            var c = g.Edits[at];
+            var mid = new Vector3((c.Ax + c.Bx) * 0.5f, 0f, (c.Az + c.Bz) * 0.5f);
+            var n = Outward(ground, c);
+            float rim = (c.Ay + c.By) * 0.5f, foot = Mathf.Min(c.P, c.T), rise = rim - foot, away = 2.2f * rise + 40f;
+            var target = new Vector3(mid.x, foot + 0.5f * rise, mid.z);
+            var eye = mid + n * away;
+            eye.y = Clear(ground, target, eye, Mathf.Max(Mathf.Max(ground.HeightAt(eye.x, eye.z), WaterQuery.SeaLevel) + 3f, foot + 0.4f * rise), 0.3f);
+            shots.Add((sea ? "landform-sea-cliff" : "landform-cliff-wall", eye, target));
+        }
+
+        static Vector3 Outward(Ground ground, FeatureEdit c)
+        {
+            var mid = new Vector3((c.Ax + c.Bx) * 0.5f, 0f, (c.Az + c.Bz) * 0.5f);
+            var n = new Vector3(c.Bz - c.Az, 0f, c.Ax - c.Bx).normalized;
+            return ground.HeightAt(mid.x + n.x * 40f, mid.z + n.z * 40f) > ground.HeightAt(mid.x - n.x * 40f, mid.z - n.z * 40f) ? -n : n;
         }
 
         static float Clear(Ground ground, Vector3 target, Vector3 eye, float y, float from)
@@ -1794,7 +1867,7 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        static readonly string[] InnShots = { "inn-far", "inn-mid", "inn-door", "inn-interior", "inn-site", "inn-roof-close", "inn-roof-side" };
+        static readonly string[] InnShots = { "inn-far", "inn-mid", "inn-door", "inn-interior", "inn-site", "inn-roof-close", "inn-roof-side", "inn-plaster" };
 
         static bool AimInn(Camera cam, int mode)
         {
@@ -1832,6 +1905,7 @@ namespace Stabby.Game.Editor
                 else if (mode == 3) { eye = door - across * 1.3f * k + up * (floor + 1.65f * k); target = centre - across * 0.4f * part.ScaleZ * l.DoorZ * s + along * (centre - door).magnitude * 0.2f + up * (floor + 0.9f * k); }
                 else if (mode == 6) { float side = l.DoorX > 0 ? -1 : 1; target = centre + across * (part.ScaleZ * l.DoorZ * s + 0.5f * k) + up * (floor + 3f * k); eye = target + along * side * 5f * k + across * 1.8f * k + up * 0.6f * k; }
                 else if (mode == 5) { float side = l.DoorX > 0 ? -1 : 1; target = centre + across * (part.ScaleZ * l.DoorZ * s + 0.6f * k) + along * side * 2.2f * k + up * (floor + 2.3f * k); eye = target + across * 2.6f * k + along * side * 1.3f * k + up * 0.9f * k; }
+                else if (mode == 7) { float side = l.DoorX > 0 ? -1 : 1; target = door + along * side * 2.4f * k + up * (floor + 0.75f * k); eye = target + across * 1.7f * k + along * side * 0.35f * k + up * 0.25f * k; }
                 else { target = pos + up * 1.5f; eye = target + across * 0.8f * s + along * 0.35f * s + up * 0.85f * s; }
                 if (mode != 3)
                 {

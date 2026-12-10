@@ -33,7 +33,7 @@ namespace Stabby.World
                 {
                     FeatureEdit c = adds[k], h = carves[k];
                     string at = $"cliff at {c.Ax:F0},{c.Az:F0}";
-                    if (c.Ax != h.Ax || c.Ay != h.Ay || c.Az != h.Az || c.Bx != h.Bx || c.By != h.By || c.Bz != h.Bz || c.R != h.R || c.W != h.W || c.H != h.H || c.P != h.P || c.T != h.T || c.D != h.D || c.F != h.F || c.N != h.N)
+                    if (c.Ax != h.Ax || c.Ay != h.Ay || c.Az != h.Az || c.Bx != h.Bx || c.By != h.By || c.Bz != h.Bz || c.R != h.R || c.W != h.W || c.H != h.H || c.P != h.P || c.T != h.T || c.D != h.D || c.F != h.F || c.N != h.N || c.Above != h.Above)
                     { e.Add(at + " add and carve halves differ"); return; }
                     if (!(c.W > 0f) || Math.Abs(c.N) > 1f) { e.Add(at + " has no width"); return; }
                     if (Math.Abs(c.D) > FeatureEdit.CliffMaxMitre + 1e-3f || Math.Abs(c.F) > FeatureEdit.CliffMaxMitre + 1e-3f) { e.Add($"{at} turns too sharply for its joints ({c.D:F2}, {c.F:F2})"); return; }
@@ -42,7 +42,7 @@ namespace Stabby.World
                     int j0 = Math.Max(0, (int)Math.Floor(c.MinZ / cm)), j1 = Math.Min(n - 1, (int)Math.Ceiling(c.MaxZ / cm));
                     for (int j = j0; j <= j1; j++)
                         for (int i = i0; i <= i1; i++)
-                            if (c.CliffFrame(i * cm, j * cm, out _, out _, out _) && !Features.Dry(w, j * n + i)) { e.Add(at + " stands in water"); return; }
+                            if (c.CliffFrame(i * cm, j * cm, out _, out _, out _) && Cliffs.Wet(w, c, j * n + i)) { e.Add(at + " stands in water"); return; }
                     for (int end = 0; end < 2; end++)
                     {
                         float x = end == 0 ? c.Ax : c.Bx, z = end == 0 ? c.Az : c.Bz, wd = end == 0 ? c.CliffWidthA : c.CliffWidthB, rim = end == 0 ? c.Ay : c.By, foot = end == 0 ? c.P : c.T;

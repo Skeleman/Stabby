@@ -115,7 +115,7 @@ public class BiomeBorderTests
     public void ShaderWarpMatchesTheWorldSample()
     {
         var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-        var hlsl = File.ReadAllText(Path.Combine(root, "..", "unity", "Assets", "Viewer", "Shaders", "TerrainMaterials.hlsl"));
+        var hlsl = File.ReadAllText(Path.Combine(root, "..", "unity", "Assets", "Viewer", "Shaders", "BiomeField.hlsl"));
         var cs = File.ReadAllText(Path.Combine(root, "..", "src", "Stabby.World", "BiomeBorder.cs"));
         foreach (var token in new[] { "0x8da6b343u", "0xd8163841u", "0x7feb352du", "0x846ca68bu", "0x2f6bu", "0x9c41u", "16777216" })
         {

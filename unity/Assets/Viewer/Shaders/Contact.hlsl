@@ -2,6 +2,7 @@
 #define STABBY_CONTACT
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
+#include "Assets/Viewer/Shaders/BiomeField.hlsl"
 
 TEXTURE2D(_StabbyContact);
 SAMPLER(sampler_StabbyContact);

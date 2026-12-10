@@ -295,12 +295,12 @@ namespace Stabby.Game
 
         public bool Done => next >= pack.Count && !slot.Busy;
 
-        public bool Pump(List<Mesh> meshes, List<int> ids)
+        public bool Pump(List<Mesh> meshes, List<int> ids, bool wait = false)
         {
             meshes.Clear();
             ids.Clear();
             bool got = false;
-            if (slot.Done && MeshBudget.Take(cost, count))
+            if (wait ? slot.Busy : slot.Done && MeshBudget.Take(cost, count))
             {
                 slot.Finish();
                 for (int i = 0; i < count; i++)
