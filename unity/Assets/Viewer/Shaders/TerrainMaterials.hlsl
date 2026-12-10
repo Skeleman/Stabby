@@ -1146,6 +1146,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
+    m *= 1 - gd.a * smoothstep(0.85, 0.95, sl);
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)
