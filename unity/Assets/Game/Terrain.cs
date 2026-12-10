@@ -1359,7 +1359,7 @@ namespace Stabby.Game
         {
             public BlobBuilder Look;
             public StrataLook Strata;
-            public FieldLook Field;
+            public Task<FieldLook> Field;
             public int[] Offset, Dim;
             public float2[] Range;
             public float Deep;
@@ -1445,6 +1445,8 @@ namespace Stabby.Game
         public bool Loading => loading != null || look.IsCreated;
         Prepared prepared;
         TerrainLook.FieldUpload upload;
+        Task<FieldLook> fielding;
+        long fieldAt;
         const int UploadBytes = 2 << 20;
         BlobAssetReference<TerrainLookData> look, lookReady;
         BlobBake<TerrainLookData> lookBake;
@@ -1523,6 +1525,7 @@ namespace Stabby.Game
                 lodEvicts = lodDeferred = lodShadows = 0;
                 if (nodesScheduled) ApplyNodes();
                 if (SmoothOnly != builtSmooth) Reset();
+                if (fielding != null && fielding.IsCompleted) TakeField();
                 if (upload != null && upload.Step()) upload = null;
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
@@ -1604,6 +1607,7 @@ namespace Stabby.Game
         int BuildBudget => WorkBudget.InFlight(startupDone, 1f, 0.45f);
         int BuildThreads => math.max(1, (WorkBudget.Workers - 1) / BuildBudget);
         bool startupDone;
+        float began;
         const int SlabRows = 2;
         string stage => !look.IsCreated ? "load" : !ready ? "initial" : "lod";
 
@@ -1631,6 +1635,7 @@ namespace Stabby.Game
             float amp = swellAmp = WaterSwell.PeakAmplitude(WaterSwell.Lake);
             float finePx = swellFinePx = quads.SwellFinePixels;
             since.Restart();
+            began = UnityEngine.Time.realtimeSinceStartup;
             preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
             packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist, eye, ppm, amp, finePx));
         }
@@ -1690,6 +1695,12 @@ namespace Stabby.Game
             int n = world.Config.Size;
             var t = new LoadTimes();
             var p = new Prepared { Times = t };
+            var lib = ContentFiles.Materials(materials);
+            t.Mark("materials");
+            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
+            t.Mark("strata");
+            var strataOffsets = p.Strata.Offsets;
+            p.Field = Task.Run(() => TerrainLook.Field(detail, world, defs, lib, strataOffsets));
             Pyramid(world, detail, edits, p);
             t.Mark("pyramid");
             p.Look = new BlobBuilder(Allocator.Persistent);
@@ -1698,10 +1709,6 @@ namespace Stabby.Game
             var arr = p.Look.Allocate(ref root.Colors, world.Height.Length);
             for (int i = 0; i < arr.Length; i++) arr[i] = TerrainLook.BaseColor(world, defs, i);
             t.Mark("color blob");
-            var lib = ContentFiles.Materials(materials);
-            t.Mark("materials");
-            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
-            t.Mark("strata");
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
@@ -1711,9 +1718,16 @@ namespace Stabby.Game
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++) lake[y * n + x] = WaterQuery.LakeHeight(world, x, y);
             t.Mark("lake heights");
-            p.Field = TerrainLook.Field(detail, world, defs, lib, p.Strata.Offsets);
-            t.Mark("field");
             return p;
+        }
+
+        void TakeField()
+        {
+            var task = fielding;
+            fielding = null;
+            fieldAt = since.ElapsedMilliseconds;
+            if (!task.IsCompletedSuccessfully) { UnityEngine.Debug.LogException(task.Exception); return; }
+            upload = new TerrainLook.FieldUpload(task.Result, UploadBytes);
         }
 
         static bool SameOffsets(MaterialLibrary a, MaterialLibrary b) =>
@@ -1795,7 +1809,9 @@ namespace Stabby.Game
             lookBake = BlobBake<TerrainLookData>.Start(prepared.Look);
             yield return "blob";
             foreach (string step in TerrainLook.StrataSteps(prepared.Strata)) yield return step;
+            readyTimes.Mark("strata");
             while (!lookBake.IsCompleted) yield return "blob wait";
+            readyTimes.Mark("blob");
             lookReady = lookBake.Take();
             Shader.SetGlobalFloat("_StabbyCellMeters", ground.Blob.Value.CellMeters);
             tree = new TerrainTree
@@ -1841,10 +1857,10 @@ namespace Stabby.Game
                 while ((Fill() >= 0 || spare.Length < 2 * SpareFill) && frame.Elapsed.TotalMilliseconds < ApplyMs);
                 yield return $"pool {Fill()}/{spare.Length}";
             }
-            upload = new TerrainLook.FieldUpload(prepared.Field, UploadBytes);
+            fielding = prepared.Field;
             prepared.Field = null;
             look = lookReady;
-            readyTimes.Mark("load");
+            readyTimes.Mark("pool");
         }
 
         void FineNodes()
@@ -2198,7 +2214,7 @@ namespace Stabby.Game
 
         void Statics()
         {
-            if (ready || !rootsReady || upload != null) return;
+            if (ready || !rootsReady || upload != null || fielding != null) return;
             if (water == null)
             {
                 if (!rootsMarked) { rootsMarked = true; readyTimes.Mark("roots"); }
@@ -2213,7 +2229,7 @@ namespace Stabby.Game
             readyTimes.Mark("statics");
             water.Dispose();
             water = null;
-            GameStatus.Lines["terrain~ready"] = $"terrain ready at {since.ElapsedMilliseconds} ms ({readyTimes})";
+            GameStatus.Lines["terrain~ready"] = $"terrain ready at {since.ElapsedMilliseconds} ms, began {began:F1} s since start, field at {fieldAt} ms ({readyTimes})";
             prepared = null;
             ready = true;
             GameStatus.TerrainBuilt = true;
@@ -2493,7 +2509,7 @@ namespace Stabby.Game
 
         bool LodCurrent(Camera cam) => selected && math.distancesq(cam.transform.position, lodEye) < 0.0001f && math.abs(math.dot(((quaternion)cam.transform.rotation).value, lodTurn.value)) > 0.999999f && cam.fieldOfView == lodFov;
 
-        public bool Settled(Camera cam) => upload == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && swellBehind == 0 && drawSteady;
+        public bool Settled(Camera cam) => upload == null && fielding == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && swellBehind == 0 && drawSteady;
 
         void ScheduleLods(Camera cam)
         {
@@ -2647,8 +2663,9 @@ namespace Stabby.Game
             pending.Clear();
             foreach (var b in buffers) b.Dispose();
             buffers.Clear();
-            Owned.Release(preparing, p => { p.Look.Dispose(); p.Field?.Dispose(); });
-            prepared?.Field?.Dispose();
+            Owned.Release(preparing, p => { p.Look.Dispose(); Owned.Release(p.Field, f => f.Dispose()); });
+            if (prepared != null) Owned.Release(prepared.Field, f => f.Dispose());
+            Owned.Release(fielding, f => f.Dispose());
             upload?.Dispose();
             lookBake.Release();
             foreach (var mesh in meshes.Values) Release(mesh);
