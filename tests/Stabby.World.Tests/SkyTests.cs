@@ -253,6 +253,25 @@ public class SkyTests
     }
 
     [Fact]
+    public void WindRisesWithStormAndDriftsSmoothly()
+    {
+        var w = Sky.Weather;
+        var d = new WindDef();
+        w.Wind(3, 0, d, w.CoverMin, 0, out _, out float calm, out float calmGust, out _);
+        w.Wind(3, 0, d, w.CoverMax, 1, out _, out float storm, out float stormGust, out _);
+        Assert.True(storm > 3 * calm && stormGust > 3 * calmGust);
+        for (double t = 0; t < 100000; t += 53)
+        {
+            w.At(3, t, out float c, out float p);
+            w.At(3, t + 1, out float c1, out float p1);
+            w.Wind(3, t, d, c, p, out float a, out float s, out _, out _);
+            w.Wind(3, t + 1, d, c1, p1, out float a1, out float s1, out _, out _);
+            Assert.InRange(a, d.DirectionDeg - d.DriftDeg, d.DirectionDeg + d.DriftDeg);
+            Assert.True(Math.Abs(a1 - a) < 0.1f && Math.Abs(s1 - s) < 0.02f, $"jump at {t}");
+        }
+    }
+
+    [Fact]
     public void OvercastFollowsCoverAndRain()
     {
         var w = Sky.Weather;

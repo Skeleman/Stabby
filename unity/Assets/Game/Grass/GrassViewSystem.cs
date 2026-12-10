@@ -111,10 +111,6 @@ namespace Stabby.Game
                 return;
             }
             grass = lib.Foliage.Grass;
-            var wind = lib.Foliage.Wind;
-            float a = wind.DirectionDeg * Mathf.Deg2Rad;
-            Shader.SetGlobalVector("_StabbyWind", new Vector4(Mathf.Cos(a), Mathf.Sin(a), wind.Strength, wind.SwayHz));
-            Shader.SetGlobalVector("_StabbyGust", new Vector4(1f / wind.GustScaleM, wind.GustSpeed, wind.GustStrength, 0));
             kernel = scatter.FindKernel("Scatter");
             blades = new GraphicsBuffer(GraphicsBuffer.Target.Structured, grass.MaxBlades * LodTris.Length, 32) { name = "Grass blades" };
             counts = new GraphicsBuffer(GraphicsBuffer.Target.Raw | GraphicsBuffer.Target.CopySource, reset.Length, 4) { name = "Grass counts" };
