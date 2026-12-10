@@ -196,7 +196,7 @@ namespace Stabby.Game
         bool settled;
         int recollects;
         float firstMaxMs, recollectMaxMs, partsWaitMax;
-        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.5f : 0.25f, 0.25f);
+        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt && GameStatus.ObjectMeshesBuilt ? 0.5f : 0.25f, 0.25f);
         NativeArray<ObjectDefLod> defLods;
         NativeArray<BatchMeshID> meshIdsNative;
         NativeArray<AABB> boundsNative;
@@ -561,6 +561,7 @@ namespace Stabby.Game
                     }
                     set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
                 }
+                GameStatus.ObjectMeshesBuilt = true;
                 Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on builds), up to {most} batches ahead, {Environment.ProcessorCount} cores");
             }
             catch

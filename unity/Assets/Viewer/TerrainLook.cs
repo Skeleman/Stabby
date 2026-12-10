@@ -205,9 +205,11 @@ namespace Stabby.Viewer
 
         public static int PaletteSlot(GeneratedWorld w, int i) => w.Sea[i] ? 0 : w.Biome != null && w.Biome[i] >= 0 ? 2 + w.Biome[i] : 1;
 
+        static ParallelOptions Width(Func<int> width) => new ParallelOptions { MaxDegreeOfParallelism = width?.Invoke() ?? -1 };
+
         static NativeArray<T> Native<T>(int length) where T : struct => new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
-        public static FieldLook Field(TerrainDetail detail, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets)
+        public static FieldLook Field(TerrainDetail detail, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, Func<int> width = null)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -221,10 +223,10 @@ namespace Stabby.Viewer
             {
                 var h = Native<float>(res * res);
                 bed.Add(h);
-                Parallel.For(0, res, k => { var hs = h.AsSpan(); for (int i = 0; i < res; i++) hs[k * res + i] = detail.HeightAt(i * tc, k * tc); });
+                Parallel.For(0, res, Width(width), k => { var hs = h.AsSpan(); for (int i = 0; i < res; i++) hs[k * res + i] = detail.HeightAt(i * tc, k * tc); });
                 level = Native<float2>(res * res);
                 var top = level;
-                Parallel.For(0, res, k =>
+                Parallel.For(0, res, Width(width), k =>
                 {
                     ReadOnlySpan<float> hs = h.AsReadOnlySpan();
                     var ls = top.AsSpan();
@@ -242,7 +244,7 @@ namespace Stabby.Viewer
                         int p = prev, cur = size;
                         var src = level;
                         var dst = Native<float2>(cur * cur);
-                        Parallel.For(0, cur, k =>
+                        Parallel.For(0, cur, Width(width), k =>
                         {
                             ReadOnlySpan<float2> ss = src.AsReadOnlySpan();
                             var ds = dst.AsSpan();
@@ -260,7 +262,7 @@ namespace Stabby.Viewer
                     mips.Add(px);
                     var lv = level;
                     int side = size;
-                    Parallel.For(0, side, k =>
+                    Parallel.For(0, side, Width(width), k =>
                     {
                         ReadOnlySpan<float2> ls = lv.AsReadOnlySpan();
                         var ps = px.AsSpan();
@@ -272,7 +274,7 @@ namespace Stabby.Viewer
                 var palette = Palette(lib, defs);
                 biome = Native<ushort>(n * n * 2);
                 var bo = biome;
-                Parallel.For(0, n, y =>
+                Parallel.For(0, n, Width(width), y =>
                 {
                     var bs = bo.AsSpan();
                     for (int q = y * n, end = q + n; q < end; q++)
@@ -282,7 +284,7 @@ namespace Stabby.Viewer
                         bs[2 * q + 1] = (ushort)math.f32tof16(offsets[q]);
                     }
                 });
-                Mips(bed, res);
+                Mips(bed, res, width);
                 return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette };
             }
             catch
@@ -293,7 +295,7 @@ namespace Stabby.Viewer
             }
         }
 
-        static void Mips(List<NativeArray<float>> mips, int res)
+        static void Mips(List<NativeArray<float>> mips, int res, Func<int> width)
         {
             for (int p = res; p > 1;)
             {
@@ -301,7 +303,7 @@ namespace Stabby.Viewer
                 var src = mips[mips.Count - 1];
                 var dst = Native<float>(cur * cur);
                 mips.Add(dst);
-                Parallel.For(0, cur, k =>
+                Parallel.For(0, cur, Width(width), k =>
                 {
                     ReadOnlySpan<float> ss = src.AsReadOnlySpan();
                     var ds = dst.AsSpan();

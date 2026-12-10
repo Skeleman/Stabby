@@ -1494,7 +1494,7 @@ namespace Stabby.Game
         BatchMaterialID material, waterMaterial, mistMaterial;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
-        bool ready, rootsReady, rootsMarked, builtSmooth;
+        bool ready, rootsReady, rootsMarked, fieldMarked, builtSmooth;
         float worstMs, worstLoadMs, worstLodsMs, worstCollectMs;
         string loadPart = "";
         LoadTimes readyTimes;
@@ -1526,7 +1526,11 @@ namespace Stabby.Game
                 if (nodesScheduled) ApplyNodes();
                 if (SmoothOnly != builtSmooth) Reset();
                 if (fielding != null && fielding.IsCompleted) TakeField();
-                if (upload != null && upload.Step()) upload = null;
+                while (upload != null)
+                {
+                    if (upload.Step()) upload = null;
+                    else if (ready || frame.Elapsed.TotalMilliseconds >= ApplyMs) break;
+                }
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
                 TopUp();
@@ -1700,7 +1704,7 @@ namespace Stabby.Game
             p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
             t.Mark("strata");
             var strataOffsets = p.Strata.Offsets;
-            p.Field = Task.Run(() => TerrainLook.Field(detail, world, defs, lib, strataOffsets));
+            p.Field = Task.Run(() => TerrainLook.Field(detail, world, defs, lib, strataOffsets, FieldWidth));
             Pyramid(world, detail, edits, p);
             t.Mark("pyramid");
             p.Look = new BlobBuilder(Allocator.Persistent);
@@ -1720,6 +1724,8 @@ namespace Stabby.Game
             t.Mark("lake heights");
             return p;
         }
+
+        static int FieldWidth() => GameStatus.ObjectMeshesBuilt ? -1 : WorkBudget.InFlight(false, 0.5f, 0.5f);
 
         void TakeField()
         {
@@ -2214,10 +2220,12 @@ namespace Stabby.Game
 
         void Statics()
         {
-            if (ready || !rootsReady || upload != null || fielding != null) return;
+            if (ready || !rootsReady) return;
+            if (!rootsMarked) { rootsMarked = true; readyTimes.Mark("roots"); }
+            if (upload != null || fielding != null) return;
             if (water == null)
             {
-                if (!rootsMarked) { rootsMarked = true; readyTimes.Mark("roots"); }
+                if (!fieldMarked) { fieldMarked = true; readyTimes.Mark("field"); }
                 if (packing == null || !packing.IsCompleted) return;
                 if (packing.IsFaulted) { GameStatus.Failure = packing.Exception.ToString(); return; }
                 water = packing.Result;

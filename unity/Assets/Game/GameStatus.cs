@@ -9,7 +9,7 @@ namespace Stabby.Game
         public static readonly HashSet<string> Synced = new HashSet<string>();
         public static int Capsules, TerrainBehind, TerrainViewBehind, TerrainNearBehind, ToolFrame = -100, ToolFrames, TerrainVertices;
         public static float TerrainMs;
-        public static bool TerrainBuilt, WorldReady, HoldCamera;
+        public static bool TerrainBuilt, WorldReady, HoldCamera, ObjectMeshesBuilt;
         public static string TerrainStage;
         static string failure;
         public static string Failure { get => failure; set { failure = value; if (value != null) UnityEngine.Debug.LogError("Stabby failure: " + value); } }
