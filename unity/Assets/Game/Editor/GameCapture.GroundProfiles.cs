@@ -11,7 +11,7 @@ namespace Stabby.Game.Editor
 
         static System.Collections.IEnumerator GroundProfilesTour(Camera cam, string dir)
         {
-            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../out/gp-poses-seed" + GameSettings.ActiveSeed + ".txt"));
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../out/gp2-poses-seed" + GameSettings.ActiveSeed + ".txt"));
             if (!File.Exists(path))
             {
                 Ground ground = default;
@@ -35,7 +35,7 @@ namespace Stabby.Game.Editor
                     return (TerrainLook.Forest[b] + TerrainLook.Forest[b + 1]) / 255f;
                 }
                 var lines = new System.Collections.Generic.List<string>();
-                int Find(string name, System.Func<string, float, float, bool> want, float slopeLo, float slopeHi)
+                int Find(string name, System.Func<string, float, float, bool> want, float slopeLo, float slopeHi, System.Func<Vector3, Vector3, bool> ok = null, bool fromBelow = false)
                 {
                     float best = float.MaxValue;
                     Vector3 at = default;
@@ -50,12 +50,15 @@ namespace Stabby.Game.Editor
                         float gx = (ground.HeightAt(x + 4f, z) - ground.HeightAt(x - 4f, z)) / 8f, gz = (ground.HeightAt(x, z + 4f) - ground.HeightAt(x, z - 4f)) / 8f;
                         float slope = Mathf.Sqrt(gx * gx + gz * gz);
                         if (slope < slopeLo || slope > slopeHi) continue;
+                        var dn = slope > 0.05f ? new Vector3(-gx, 0, -gz).normalized : new Vector3(0.894f, 0f, 0.447f);
+                        if (fromBelow) dn = -dn;
+                        if (ok != null && !ok(new Vector3(x, h, z), dn)) continue;
                         count++;
                         float d = new Vector2(x - home.x, z - home.z).sqrMagnitude;
                         if (d >= best) continue;
                         best = d;
                         at = new Vector3(x, h, z);
-                        down = slope > 0.05f ? new Vector3(-gx, 0, -gz).normalized : new Vector3(0.894f, 0f, 0.447f);
+                        down = dn;
                     }
                     GameStatus.Lines["~gp " + name] = name + ": " + count + " candidates" + (count > 0 ? ", pick " + at : "");
                     if (count == 0) return 0;
@@ -69,12 +72,14 @@ namespace Stabby.Game.Editor
                     }
                     return count;
                 }
-                Find("gp-gravel", (zn, h, f) => (zn.Contains("steppe") || zn.Contains("shrubland")) && h > 6f, 0.62f, 0.82f);
-                Find("gp-scree", (zn, h, f) => zn.StartsWith("alpine") && h > 6f, 0.62f, 0.82f);
-                Find("gp-litter", (zn, h, f) => (zn.Contains("forest") || zn.Contains("boreal")) && h > 6f && f > 0.5f, 0f, 0.3f);
-                Find("gp-earth", (zn, h, f) => zn.Contains("steppe") && h > 6f, 0.22f, 0.3f);
-                Find("gp-loam", (zn, h, f) => (zn.Contains("temperate-rain") || zn.Contains("wetland")) && h > 0.2f && h < 3f, 0f, 0.2f);
-                if (Find("gp-sand", (zn, h, f) => zn.Contains("desert") && h > 0.5f, 0f, 0.35f) == 0) Find("gp-sand", (zn, h, f) => h > 0.3f && h < 1.5f, 0f, 0.1f);
+                float SlopeAt(float x, float z)
+                {
+                    float gx = (ground.HeightAt(x + 4f, z) - ground.HeightAt(x - 4f, z)) / 8f, gz = (ground.HeightAt(x, z + 4f) - ground.HeightAt(x, z - 4f)) / 8f;
+                    return Mathf.Sqrt(gx * gx + gz * gz);
+                }
+                Find("gp-scree", (zn, h, f) => zn.StartsWith("alpine") && h > 6f, 0.62f, 0.82f, (a, d) => SlopeAt(a.x + d.x * 12f, a.z + d.z * 12f) > 1.1f, true);
+                Find("gp-pavement", (zn, h, f) => zn.StartsWith("desert") && h > 2f, 0.2f, 0.3f);
+                if (Find("gp-litter", (zn, h, f) => (zn.Contains("forest") || zn.Contains("boreal")) && h > 6f && f > 0.5f, 0f, 0.3f, (a, d) => ForestAt(a.x - d.x * 14f, a.z - d.z * 14f) < 0.15f && ForestAt(a.x - d.x * 7f, a.z - d.z * 7f) < 0.35f && ForestAt(a.x - d.x * 3f, a.z - d.z * 3f) < 0.55f) == 0) Find("gp-litter", (zn, h, f) => (zn.Contains("forest") || zn.Contains("boreal")) && h > 6f && f > 0.4f, 0f, 0.4f, (a, d) => ForestAt(a.x - d.x * 14f, a.z - d.z * 14f) < 0.3f && ForestAt(a.x - d.x * 7f, a.z - d.z * 7f) < 0.45f);
                 GameStatus.Lines["~gp zones"] = "zones: " + string.Join(" ", map.Zones);
                 File.WriteAllLines(path, lines);
             }
