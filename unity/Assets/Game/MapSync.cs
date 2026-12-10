@@ -125,7 +125,6 @@ namespace Stabby.Game
         BlobBake<PackedChunks> packBake;
         BlobBake<GroundData> groundBake;
         GroundParts filled;
-        List<BiomeDef> defs;
         WorldStore.Entry entry;
 
         public WorldStore.Entry Shared => entry;
@@ -135,7 +134,7 @@ namespace Stabby.Game
         protected override void OnCreate()
         {
             GameStatus.Mark("server");
-            defs = ContentFiles.Biomes();
+            var defs = ContentFiles.Biomes();
             var lib = ContentFiles.Materials(ContentFiles.MaterialsPath);
             var objects = ContentFiles.Objects(defs);
             GameStatus.Mark("content");
@@ -275,7 +274,6 @@ namespace Stabby.Game
                 if (p.Fill.IsFaulted) { Enabled = false; prepared = null; WorldStore.Fail(entry); GameStatus.Failure = p.Fill.Exception.ToString(); return; }
                 filled = p.Fill.Result;
                 GameStatus.Mark("fill");
-                TerrainViewSystem.Prime(p.Map, filled, defs);
                 groundBake = BlobBake<GroundData>.Start(filled.Blob);
             }
             if (!groundBake.IsCompleted) return;
