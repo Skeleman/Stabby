@@ -150,7 +150,8 @@ namespace Stabby.World
             var h = Erosion.InitialHeight(c, sketch);
             bool terrainOnly = c.UniformRainMm > 0;
             var rocks = RockMass.Place(c, materials, sketch, h);
-            Erosion.Run(c, sketch, materials, rocks, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
+            var rock = new RockMass(c, 1, rocks, materials);
+            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
             Erosion.FlattenTableland(c, sketch, h);
             Erosion.CarveLakes(c, sketch, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
@@ -162,7 +163,7 @@ namespace Stabby.World
             var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             stage?.Invoke("climate");
             Erosion.DeepenNearShore(c, sea, h);
-            var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark);
+            var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, rock);
             stage?.Invoke("hydrology");
 
             var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, RockBodies = rocks, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes };

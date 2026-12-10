@@ -48,8 +48,8 @@ namespace Stabby.World
         public float PlateauHeight = 60f, CaprockHardness = 0.995f;
         public float CliffRise = 90f, CliffTiltMeters = 1800f, CliffStepMeters = 18f;
         public float CliffFootDepth = 25f, StrataContrast = 0.5f;
-        public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldHardness = 0.75f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f;
-        public int TalusCells = 1, FaceSamples = 6;
+        public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldHardness = 0.75f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;
+        public int TalusCells = 4, FaceSamples = 6;
         public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
         public float RangeTaper = 0.7f, RangeNarrowing = 0.7f, RangeCrestNoise = 0.35f;
         public float HighlandRadiusMin = 0.16f, HighlandRadiusMax = 0.24f, TablelandFall = 0.06f, TablelandRelief = 12f, TablelandShare = 0.5f;
@@ -60,6 +60,7 @@ namespace Stabby.World
         public float LakeMinAreaM2 = 15000f;
         public float RiverMinDischarge = 0.028f;
         public float RiverWidthAtUnitFlow = 85f, RiverWidthExponent = 1f;
+        public float RiverSoftBed = 1.2f, RiverHardBed = 0.55f, RiverGorgeSteep = 0.7f, RiverGorgeRise = 3f;
         public float RiverFlatSlope = 0.02f, RiverLowlandWiden = 1f, RiverBankRise = 3f, RiverBankRisePerWidth = 0.05f, RiverBankWidths = 1.5f, RiverLeveePeak = 0.15f;
         public float MeanderMaxCells = 0.9f, MeanderWidths = 2.5f, MeanderWavelengthWidths = 12f, MeanderMinWavelengthCells = 4f;
         public float MeanderReachHalfWidths = 1.6f, RiverSmoothWidths = 3f;

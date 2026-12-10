@@ -166,13 +166,13 @@ namespace Stabby.World
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
-        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate)
+        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate)
         {
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
             {
-                Steps(c, s, new RockMass(c, 1, bodies, lib), h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps);
+                Steps(c, s, rock, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps);
                 SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
             }
@@ -207,7 +207,6 @@ namespace Stabby.World
             var holdC = new float[m * m];
             Parallel.For(0, m * m, i => holdC[i] = cs.Land[i] ? RockMass.Hold(c, coarseRock.Hardness(i, hc[i])) : 0);
             for (int i = 0; i < m * m; i++) hc[i] = cs.Land[i] ? hc[i] - start[i] : 0;
-            var rock = new RockMass(c, 1, bodies, lib);
             var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
             float half = (f - 1) * 0.5f;
             Parallel.For(0, n, y =>
@@ -413,8 +412,10 @@ namespace Stabby.World
                     float f = kf[i];
                     h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
                     float top = rock.MaxTop(c, i, hr, h[i], len, slope[i]);
+                    float held = Math.Min(h[i], hr + slope[i] * RockMass.SlopeFactor(c, hard[i]) * len);
+                    if (top < held && RockMass.Hold(c, hard[i]) >= c.TalusHold) Talus(c, n, rock, recv, sea, q, h, i, held - top, top);
                     if (top > hr + slope[i] * c.SoftRockSlope * len) top = Math.Min(top, MassTop(c, n, recv, sea, h, r, len, slope[i]));
-                    if (top < h[i]) Talus(c, n, recv, sea, h, i, h[i] - top, top);
+                    h[i] = Math.Min(h[i], top);
                 }
 
                 Diffuse(c, s, diffuse, hard, h, sea, src);
@@ -516,16 +517,17 @@ namespace Stabby.World
             return h[j] + slope * c.MassRockSlope * run;
         }
 
-        static void Talus(WorldConfig c, int n, int[] recv, bool[] sea, float[] h, int i, float load, float top)
+        static void Talus(WorldConfig c, int n, RockMass rock, int[] recv, bool[] sea, float[] q, float[] h, int i, float load, float top)
         {
             h[i] = top;
             for (int k = 0, j = i; k < c.TalusCells && load > 0; k++)
             {
                 int r = recv[j];
-                if (r == j || sea[r]) return;
+                if (r == j || sea[r] || q[r] > c.TalusChannelM3) return;
                 float rest = top - c.TalusRepose * Drainage.StepLength(n, j, r, c.CellMeters);
                 if (rest <= h[r]) return;
                 float add = Math.Min(load, rest - h[r]);
+                if (RockMass.Hold(c, rock.Hardness(r, h[r] + add)) >= c.TalusHold) return;
                 h[r] += add;
                 load -= add;
                 top = h[r];
