@@ -622,6 +622,8 @@ namespace Stabby.World
                         if (shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy && !inside) { e.Add($"{at}: smithy at {m.X:F0},{m.Z:F0} outside the craft quarter"); return; }
                         if (crafted && !inside) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} labelled craft outside the quarter"); return; }
                     }
+                string quarterFault = QuarterFault(p, w.Objects.Towns[p.Town]);
+                if (quarterFault != null) { e.Add($"{at}: {quarterFault}"); return; }
                 string harbourFault = HarbourFault(field, p, w.Objects.Towns[p.Town], w.Config.CellMeters);
                 if (harbourFault != null) { e.Add($"{at}: {harbourFault}"); return; }
                 foreach (var m in p.Members)
@@ -717,6 +719,17 @@ namespace Stabby.World
             if (l > 1e-6f) { dx /= l; dz /= l; }
             ax = m.X - dx * half; az = m.Z - dz * half; bx = m.X + dx * half; bz = m.Z + dz * half;
             return half;
+        }
+
+        static string QuarterFault(TownPlan p, TownDef t)
+        {
+            for (int k = 0; k < t.Districts.Count; k++)
+            {
+                int role = t.Districts[k].Role;
+                if ((role != TownDistrict.Craft || p.CraftArc <= 0) && (role != TownDistrict.Harbour || p.HarbourArc <= 0)) continue;
+                if (Array.IndexOf(p.PlotDistricts, k) < 0) return $"{TownDistrict.RoleNames[role]} district holds no plots";
+            }
+            return null;
         }
 
         static string HarbourFault(ObjectField field, TownPlan p, TownDef t, float cm)
