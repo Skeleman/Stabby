@@ -32,7 +32,7 @@ static float4 tmGP;
 static float tmGA;
 static float3 tmGC;
 static int tmGI;
-float4 _StabbyGroundP[96];
+float4 _StabbyGroundP[128];
 #if defined(STABBY_TERRAIN_DEBUG)
 float _StabbyTerrainDebug;
 float4 _StabbyDebugColors[32];
@@ -1047,26 +1047,27 @@ float2 TmWet(float3 wp, float hw, float fp)
     return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
 }
 
-float4 _StabbyGroundC[96], _StabbyGroundS[96], _StabbyGroundO[96];
+float4 _StabbyGroundC[128], _StabbyGroundS[128], _StabbyGroundO[128], _StabbyGroundR[128];
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float d; };
 
-TmGroundOut TmGround(float2 wa, float fp, float4 g)
+TmGroundOut TmGround(float2 wa, float fp, float4 g, float rest, float3 rk)
 {
     TmGroundOut r;
     r.c = 0;
     r.a = 0;
+    r.d = 0;
     r.k = 0;
     r.i = 0;
     float2 f;
     int4 xs, zs;
     float4 s = TmFieldTexels(TmCoatUV(wa), f, xs, zs), w = TmBorderWeights(f, s);
-    int4 slot = ((int4)round(s) & 31) * 3;
+    int4 slot = ((int4)round(s) & 31) * 4;
     [branch] if (TmP(8192) || max(max(_StabbyGroundC[slot.x].a, _StabbyGroundC[slot.y].a), max(_StabbyGroundC[slot.z].a, _StabbyGroundC[slot.w].a)) < 0) return r;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
     float na = OrgLN2(wa, f5, 83.3, 1).x, nb = OrgLN2(wa, f5, 87.9, 1).x;
     float nd = 0.45 * w4 * OrgLN2(wa, f4, 89.1, w4).x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
-    float3 nz = float3(na, nb, -0.7 * (na + nb)) + nd;
+    float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd;
     float e = 0.02 + saturate(0.08 * fp), bw = 0;
     int bi = 0;
     [unroll] for (int t = 0; t < 4; t++)
@@ -1074,14 +1075,16 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g)
         float3 c = 0;
         float a = 0;
         float4 k = 0;
-        [unroll] for (int l = 0; l < 3; l++)
+        float d = 0;
+        [unroll] for (int l = 0; l < 4; l++)
         {
             int i = slot[t] + l;
-            float4 C = _StabbyGroundC[i];
+            float4 C = _StabbyGroundC[i], R = _StabbyGroundR[i];
             float4 q = saturate(g * _StabbyGroundS[i] + _StabbyGroundO[i]);
-            float lw = C.a < 0 ? 0 : smoothstep(0.5 - e, 0.5 + e, q.x * q.y * q.z * q.w + 0.3 * nz[l]);
-            c = lerp(c, C.rgb, lw);
+            float lw = C.a < 0 ? 0 : smoothstep(0.5 - e, 0.5 + e, q.x * q.y * q.z * q.w * saturate(R.z - abs(rest - R.x) * R.y) + 0.3 * nz[l]);
+            c = lerp(c, lerp(C.rgb, rk, R.w), lw);
             a = lerp(a, 1, lw);
+            d = lerp(d, R.y > 0 ? 1 : 0, lw);
             k = lerp(k, (float4)(float4(0, 1, 2, 3) == C.a), lw);
             float lt = w[t] * lw;
             bi = lt > bw ? i : bi;
@@ -1090,6 +1093,7 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g)
         r.c += w[t] * c;
         r.a += w[t] * a;
         r.k += w[t] * k;
+        r.d += w[t] * d;
     }
     r.i = bi;
     return r;
@@ -1125,7 +1129,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float2 lv = SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).rg;
     float hw = wp.y - lv.x;
     float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
-    TmGroundOut gd = TmGround(wa, fp, float4(sqrt(saturate(1 - n.y * n.y)) / max(n.y, 0.05), hw, fo.r + fo.g, wp.y));
+    float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
+    TmGroundOut gd = TmGround(wa, fp, float4(sqrt(saturate(1 - n.y * n.y)) / max(n.y, 0.05), hw, fo.r + fo.g, wp.y), fo.a, rk);
     tmGA = gd.a;
     tmGC = gd.c;
     tmGI = gd.i;
@@ -1169,7 +1174,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
-    m *= 1 - gd.a * smoothstep(0.85, 0.95, sl);
+    m *= 1 - max(gd.a * smoothstep(0.85, 0.95, sl), gd.d * smoothstep(0.6, 0.8, sl));
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)

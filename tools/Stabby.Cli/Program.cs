@@ -60,6 +60,7 @@ int Gen()
     Save(Path.Combine(dir, "map.png"), map);
     Save(Path.Combine(dir, "sketch.png"), sk);
     Save(Path.Combine(dir, "rockmass.png"), Render.RockMassMap(w, scale));
+    Save(Path.Combine(dir, "rest.png"), Render.RestMap(w, scale));
     if (w.Biome != null)
     {
         var bio = Render.BiomeMap(w, biomes, scale);

@@ -247,7 +247,7 @@ namespace Stabby.World
                 Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
                 Climate = new ClimateField { TemperatureC = new float[cells], PrecipitationMm = new float[cells] },
                 Biome = biomeIds == null ? null : new int[cells], BiomeIds = biomeIds, Materials = materials,
-                Variant = biomeIds == null ? null : new byte[cells],
+                Variant = biomeIds == null ? null : new byte[cells], Rest = new byte[cells],
             };
         }
 

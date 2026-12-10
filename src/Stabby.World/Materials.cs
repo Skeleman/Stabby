@@ -51,7 +51,7 @@ namespace Stabby.World
     {
         public string Material;
         public int Coat;
-        public float[] Slope, AboveWaterM, Forest, AltitudeM;
+        public float[] Slope, AboveWaterM, Forest, AltitudeM, Rest;
         public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM };
         public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM" };
     }
@@ -60,7 +60,7 @@ namespace Stabby.World
     {
         public string Biome;
         public List<GroundLayer> Layers = new List<GroundLayer>();
-        public const int MaxLayers = 3;
+        public const int MaxLayers = 4;
     }
 
     public sealed class SinterDef
@@ -288,7 +288,7 @@ namespace Stabby.World
                                 }
                             px[i * 4 + c] = (byte)Math.Round(Saturate(s / wsum) * 255f);
                         }
-                        px[i * 4 + 3] = 255;
+                        px[i * 4 + 3] = w.Rest != null ? w.Rest[i] : (byte)0;
                     }
                 return raw;
             }, _ => { });
@@ -372,7 +372,7 @@ namespace Stabby.World
     {
         public static readonly string[] Grains = { "granular", "pebbly", "litter", "peat" };
         public int Grain;
-        public float Normal = 1, Roughness = 0.85f, Wet = 1;
+        public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock;
     }
 
     public sealed class MaterialLibrary
@@ -607,6 +607,7 @@ namespace Stabby.World
                         var ramps = l.Ramps;
                         for (int k = 0; k < ramps.Length; k++)
                             if (ramps[k] != null && (ramps[k].Length != 2 || !(ramps[k][0] != ramps[k][1]))) errors.Add($"surface.ground {g.Biome} {l.Material}: {GroundLayer.RampNames[k]} needs two different values");
+                        if (l.Rest != null && (l.Rest.Length != 2 || !(l.Rest[0] >= 0 && l.Rest[0] < l.Rest[1] && l.Rest[1] <= 1))) errors.Add($"surface.ground {g.Biome} {l.Material}: rest needs a grade band lo < hi in 0..1");
                     }
                 }
                 Len(errors, "surface.strataWobbleWavelengthM", d.StrataWobbleWavelengthM);
