@@ -63,7 +63,7 @@ namespace Stabby.World
     {
         public const float MacroM = 180f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, RockM = 10f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
-        public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f;
+        public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f, CoastFold = 3f;
         public const float NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CragAlongM = 50f, CragAcrossM = 18f, CragJutM = 24f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
@@ -516,6 +516,8 @@ namespace Stabby.World
             float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
             float k = CoastWarpCells * (1 - Grid.Smoothstep(0, CoastBandM, e)) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
             if (k <= 0) return b;
+            float sx = Base(c, gx + 0.5f, gz) - Base(c, gx - 0.5f, gz), sz = Base(c, gx, gz + 0.5f) - Base(c, gx, gz - 0.5f);
+            k = Math.Min(k, CoastBandM / (CoastFold * (float)Math.Sqrt(sx * sx + sz * sz) + 1e-6f));
             float u = gx / CoastWaveCells, v = gz / CoastWaveCells;
             float dx = Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.CoastSeed, u, v)));
             float dz = Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.CoastSeed, u + 57.31f, v - 23.17f)));
