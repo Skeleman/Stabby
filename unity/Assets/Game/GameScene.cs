@@ -30,7 +30,7 @@ namespace Stabby.Game
             bool timedOut = now - builtAt > ReadyTimeoutSeconds;
             if (!ready && !timedOut) return;
             GameStatus.WorldReady = true;
-            Debug.Log($"world ready t={now - builtAt:F1} after terrain built ({now:F1} s since start), {(ready ? "passed" : "timed out")}, mesh build wait {meshWait:F1} s");
+            Debug.Log($"world ready t={now - builtAt:F1} after terrain built ({now:F1} s since start), {(ready ? "passed" : "timed out")}, mesh build wait {meshWait:F1} s; load frames {GameStatus.LoadFrames}, {GameStatus.LoadSlow} over 33 ms, {GameStatus.LoadStalls} over 100 ms; {(GameStatus.Lines.TryGetValue(GameSettings.ViewClient, out var map) ? map : "")}; {(GameStatus.Lines.TryGetValue("terrain~prep", out var prep) ? prep : "")}; {(GameStatus.Lines.TryGetValue("terrain~ready", out var tr) ? tr : "")}");
         }
 
         void OnGUI()

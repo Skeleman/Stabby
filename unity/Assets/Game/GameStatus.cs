@@ -13,7 +13,7 @@ namespace Stabby.Game
         public static string TerrainStage;
         static string failure;
         public static string Failure { get => failure; set { failure = value; if (value != null) UnityEngine.Debug.LogError("Stabby failure: " + value); } }
-        public static int Frames, SlowFrames;
+        public static int Frames, SlowFrames, LoadFrames, LoadSlow, LoadStalls;
         public static float WorstMs, WorstPlayMs;
         public static string WorstWhy;
         public const int ToolSettleFrames = 10;
