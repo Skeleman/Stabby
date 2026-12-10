@@ -13,14 +13,29 @@ namespace Stabby.World
         public const string FileName = "objects.stabbymeshes";
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'M' };
 
-        readonly Dictionary<ulong, ObjectMesh[]> parts;
+        readonly byte[] data;
+        readonly Dictionary<ulong, int> parts;
         public readonly ulong Code;
 
-        MeshBake(ulong code, Dictionary<ulong, ObjectMesh[]> parts) { Code = code; this.parts = parts; }
+        MeshBake(ulong code, byte[] data, Dictionary<ulong, int> parts) { Code = code; this.data = data; this.parts = parts; }
 
         public int Count => parts.Count;
 
-        public bool TryGet(ObjectPart p, ulong key, out ObjectMesh[] lods) => parts.TryGetValue(PartKey(p, key), out lods);
+        public bool Has(ObjectPart p, ulong key) => parts.ContainsKey(PartKey(p, key));
+
+        public bool TryGet(ObjectPart p, ulong key, out ObjectMesh[] lods)
+        {
+            lods = null;
+            if (!parts.TryGetValue(PartKey(p, key), out int o)) return false;
+            lods = new ObjectMesh[Lods];
+            for (int l = 0; l < Lods; l++)
+                lods[l] = new ObjectMesh
+                {
+                    Positions = Positions(data, ref o), Normals = Normals(data, ref o), Indices = Indices(data, ref o),
+                    Uvs = Floats(data, ref o), Winds = Floats(data, ref o), Tones = Floats(data, ref o), Pivots = Floats(data, ref o),
+                };
+            return true;
+        }
 
         public static ulong PartKey(ObjectPart p, ulong key)
         {
@@ -159,21 +174,36 @@ namespace Stabby.World
             if (Int(data, ref o) != Lods) return null;
             int count = Int(data, ref o);
             if (count < 0) return null;
-            var parts = new Dictionary<ulong, ObjectMesh[]>(count);
+            var parts = new Dictionary<ulong, int>(count);
             for (int k = 0; k < count; k++)
             {
+                Need(data, o, 8);
                 ulong key = BitConverter.ToUInt64(data, o);
                 o += 8;
-                var lods = new ObjectMesh[Lods];
+                parts[key] = o;
                 for (int l = 0; l < Lods; l++)
-                    lods[l] = new ObjectMesh
-                    {
-                        Positions = Positions(data, ref o), Normals = Normals(data, ref o), Indices = Indices(data, ref o),
-                        Uvs = Floats(data, ref o), Winds = Floats(data, ref o), Tones = Floats(data, ref o), Pivots = Floats(data, ref o),
-                    };
-                parts[key] = lods;
+                {
+                    Skip(data, ref o, 24, 2, 0);
+                    Skip(data, ref o, 0, 0, 4);
+                    int n = Int(data, ref o);
+                    if (n >= 0) { Need(data, o, 1); bool narrow = data[o++] != 0; o += Bytes(data, o, n * (narrow ? 2L : 4L)); }
+                    for (int f = 0; f < 4; f++) Skip(data, ref o, 0, 4, 0);
+                }
             }
-            return new MeshBake(stored, parts);
+            return new MeshBake(stored, data, parts);
+        }
+
+        static void Skip(byte[] data, ref int o, int head, int each, int perVertex)
+        {
+            int n = Int(data, ref o);
+            if (n < 0) return;
+            o += Bytes(data, o, head + (long)n * each + (long)(n / 3) * perVertex);
+        }
+
+        static int Bytes(byte[] data, int o, long bytes)
+        {
+            Need(data, o, bytes);
+            return (int)bytes;
         }
 
         static int Int(byte[] data, ref int o)
