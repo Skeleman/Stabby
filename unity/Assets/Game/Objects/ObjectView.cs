@@ -484,7 +484,7 @@ namespace Stabby.Game
                 if (bake != null && bake.TryGet(parts[b0 + k], keys[b0 + k], out var lods)) Array.Copy(lods, 0, built, k * Lods, Lods);
                 else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
             if (missing.Count > 0)
-                Parallel.For(0, missing.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
+                Parallel.For(0, missing.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? (WorkBudget.Workers <= 8 ? 0.5f : 1f) : 0f, 0.25f) }, i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
             var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Built = built };
             into.Fresh();
             try
@@ -562,7 +562,7 @@ namespace Stabby.Game
             var save = new List<(ulong, ObjectMesh[])>(count);
             void Fill(int from)
             {
-                int ahead = WorkBudget.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
+                int ahead = WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.17f : 0f, 0.01f);
                 most = Math.Max(most, ahead);
                 for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
             }
