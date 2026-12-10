@@ -482,40 +482,23 @@ namespace Stabby.World
             float norm = (float)Math.Sqrt(tx * tx + ty * ty) + 1e-6f;
             tx *= TiltPerKm * cm / 1000f / norm;
             ty *= TiltPerKm * cm / 1000f / norm;
-            var f = Rng.Stream(c.Seed, "strata-faults");
-            uint fs = f.NextU32(), ws = f.NextU32();
-            float block = Math.Max(1f, FaultSpacingM) / cm, wander = FaultWanderM / cm, dip = BlockDipPerKm * cm / 1000f;
-            bool faults = FaultThrowM > 0 || dip > 0;
+            var fb = Faults(c);
+            bool faults = FaultThrowM > 0 || fb.Dip > 0;
             var off = new float[n * n];
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
-                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y + (faults ? Block(fs, ws, x, y, block, wander, dip) : 0f);
+                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y + (faults ? fb.Offset(x, y, out _, out _) : 0f);
             });
             return off;
         }
 
-        static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
-
-        float Block(uint fs, uint ws, float x, float y, float block, float wander, float dip)
+        public FaultBlocks Faults(WorldConfig c)
         {
-            float wl = 1f / block;
-            float gx = (x + wander * Noise.Fbm(ws, x * wl, y * wl, 2)) * wl, gy = (y + wander * Noise.Fbm(ws ^ 0x9E3779B9u, x * wl, y * wl, 2)) * wl;
-            int ix = (int)Math.Floor(gx), iy = (int)Math.Floor(gy), bx = ix, by = iy;
-            float best = float.MaxValue, cx = 0, cy = 0;
-            for (int dj = -1; dj <= 1; dj++)
-                for (int di = -1; di <= 1; di++)
-                {
-                    uint h = Noise.Hash(fs, ix + di, iy + dj);
-                    float px = ix + di + 0.15f + 0.7f * Unit(h), py = iy + dj + 0.15f + 0.7f * Unit(Noise.Hash(h, 1, 7));
-                    float d = (gx - px) * (gx - px) + (gy - py) * (gy - py);
-                    if (d >= best) continue;
-                    best = d; bx = ix + di; by = iy + dj; cx = px; cy = py;
-                }
-            uint k = Noise.Hash(fs ^ 0x85EBCA6Bu, bx, by);
-            float ax = 2f * Unit(Noise.Hash(k, 2, 0)) - 1f, az = 2f * Unit(Noise.Hash(k, 3, 0)) - 1f, len = (float)Math.Sqrt(ax * ax + az * az) + 1e-6f;
-            float amt = dip * (0.25f + 0.75f * Unit(Noise.Hash(k, 4, 0))) / len;
-            return FaultThrowM * (2f * Unit(k) - 1f) + amt * (ax * (x - cx * block) + az * (y - cy * block));
+            float cm = c.CellMeters;
+            var f = Rng.Stream(c.Seed, "strata-faults");
+            uint fs = f.NextU32(), ws = f.NextU32();
+            return new FaultBlocks(fs, ws, Math.Max(1f, FaultSpacingM) / cm, FaultWanderM / cm, BlockDipPerKm * cm / 1000f, FaultThrowM);
         }
 
         public static List<string> Validate(MaterialLibrary lib)
@@ -723,6 +706,42 @@ namespace Stabby.World
         }
     }
 
+    public readonly struct FaultBlocks
+    {
+        readonly uint fs, ws;
+        readonly float block, wander, throwM;
+        public readonly float Dip;
+
+        public FaultBlocks(uint fs, uint ws, float block, float wander, float dip, float throwM)
+        {
+            this.fs = fs; this.ws = ws; this.block = block; this.wander = wander; Dip = dip; this.throwM = throwM;
+        }
+
+        static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
+
+        public float Offset(float x, float y, out int bx, out int by)
+        {
+            float wl = 1f / block;
+            float gx = (x + wander * Noise.Fbm(ws, x * wl, y * wl, 2)) * wl, gy = (y + wander * Noise.Fbm(ws ^ 0x9E3779B9u, x * wl, y * wl, 2)) * wl;
+            int ix = (int)Math.Floor(gx), iy = (int)Math.Floor(gy);
+            bx = ix; by = iy;
+            float best = float.MaxValue, cx = 0, cy = 0;
+            for (int dj = -1; dj <= 1; dj++)
+                for (int di = -1; di <= 1; di++)
+                {
+                    uint h = Noise.Hash(fs, ix + di, iy + dj);
+                    float px = ix + di + 0.15f + 0.7f * Unit(h), py = iy + dj + 0.15f + 0.7f * Unit(Noise.Hash(h, 1, 7));
+                    float d = (gx - px) * (gx - px) + (gy - py) * (gy - py);
+                    if (d >= best) continue;
+                    best = d; bx = ix + di; by = iy + dj; cx = px; cy = py;
+                }
+            uint k = Noise.Hash(fs ^ 0x85EBCA6Bu, bx, by);
+            float ax = 2f * Unit(Noise.Hash(k, 2, 0)) - 1f, az = 2f * Unit(Noise.Hash(k, 3, 0)) - 1f, len = (float)Math.Sqrt(ax * ax + az * az) + 1e-6f;
+            float amt = Dip * (0.25f + 0.75f * Unit(Noise.Hash(k, 4, 0))) / len;
+            return throwM * (2f * Unit(k) - 1f) + amt * (ax * (x - cx * block) + az * (y - cy * block));
+        }
+    }
+
     public sealed class StrataField
     {
         const float BandStepM = 0.5f, BandBlendM = 4f;
@@ -745,7 +764,10 @@ namespace Stabby.World
             double soft = 0, total = 0;
             foreach (var st in lib.Strata) { soft += (1 - st.Hardness * c.StrataContrast) * st.ThicknessM; total += st.ThicknessM; }
             norm = (float)(total / soft);
+            foreach (float b in band) Max = Math.Max(Max, b);
         }
+
+        public readonly float Max;
 
         public float Hardness(int i, float h)
         {

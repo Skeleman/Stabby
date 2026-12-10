@@ -49,6 +49,21 @@ static class Render
         return Draw(w, scale, i => w.Sea[i] ? SeaColor : RockColors[g.Rock[i]], true);
     }
 
+    static readonly uint[] RockBodyColors = { 0xC0392B, 0x7D3C98, 0xE67E22, 0x2E86C1, 0x27AE60 };
+
+    public static (int w, int h, uint[] px) RockMassMap(GeneratedWorld w, int scale)
+    {
+        if (w.RockBodies == null || w.Materials == null) return Draw(w, scale, i => w.Sea[i] ? SeaColor : 0x808080, true);
+        var rock = new RockMass(w.Config, 1, w.RockBodies, w.Materials);
+        return Draw(w, scale, i =>
+        {
+            if (w.Sea[i]) return SeaColor;
+            float hd = rock.Hardness(i, w.Height[i]);
+            int b = rock.Strongest(i, w.Height[i]);
+            return b < 0 ? Lerp(0xF4F0E6, 0x3C3C3C, hd) : Lerp(0xFFFFFF, RockBodyColors[w.RockBodies[b].Kind], 0.3f + 0.7f * hd);
+        }, true);
+    }
+
     public static (int w, int h, uint[] px) FertilityMap(GeneratedWorld w, int scale)
     {
         var g = GeoFields.Of(w);
