@@ -71,6 +71,7 @@ namespace Stabby.Game.Editor
                 Find("gl-dry", (zn, h) => (zn.Contains("steppe") || zn.Contains("shrubland") || zn.Contains("savanna")) && h > 6f, 0.3f, 0.5f);
                 Find("gl-wet", (zn, h) => (zn.Contains("wetland") || zn.Contains("bog")) && h > 1f, 0f, 0.2f);
                 Find("gl-snow", (zn, h) => (zn.Contains("alpine") || zn.Contains("boreal")) && h > 820f, 0f, 0.4f);
+                Find("gl-desert", (zn, h) => zn.StartsWith("desert") && h > 6f, 0f, 0.3f);
                 File.WriteAllLines(path, lines);
             }
             GameStatus.Lines["~groundlists"] = "groundlists: GV " + WorldConfig.GeneratorVersion + ", poses " + path + "\n" + File.ReadAllText(path);
