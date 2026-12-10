@@ -64,7 +64,7 @@ test PeopleTests.PeoplesLoadWithEveryHabitatAndMatchTheSchema 2 loads peoples.js
 test PeopleTests.TownsGetOneCapitalOnePrimaryPerPeopleAndMixes 5 reads town ranks and mixes on the cached default world
 test HouseholdTests.EveryTownHomeHoldsOneConsistentHousehold 5 builds households on the cached default world and decodes town chunks in parallel for the fault check
 test HouseholdNameTests.HouseholdsCarryCultureNamesAndOwnedJobs 5 names and jobs on the cached default world and decodes town chunks for the job map
-test DiscoveryTests.FeaturePassDiscoveriesMatchTheFinalEdits 50 routes roads, reruns the feature pass and compares discoveries; pays the cached default world build when it runs first in a filtered run
+test DiscoveryTests.FeaturePassDiscoveriesStayValidOnTheFinalEdits 50 routes roads, places boulders and checks each feature-pass discovery on the final field; pays the cached default world build when it runs first in a filtered run
 test WorldTests.MountainsCastRainShadows 20 generates twenty 256 worlds in parallel and compares windward and lee rain
 test WorldTests.SomeLargeRiversSplitIntoDeltas 5 generates twenty 256 worlds in parallel and checks their deltas; deltas form on only some seeds, so Default alone cannot cover them
 test CarvedMeshTests.SkipPathMatchesFullPathInLabyrinthChunks 20 meshes two labyrinth chunks on a 512 world both ways
