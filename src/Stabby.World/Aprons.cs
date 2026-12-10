@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static class Aprons
     {
-        public const float SourceSlope = 1f, FootSlope = 0.45f, Repose = 0.72f, ToeShare = 0.4f, Share = 0.35f, ShareSwing = 0.5f, ShareNoiseM = 900f, MinRiseM = 20f, MaxDropM = 60f, WalkM = 400f, MinRaiseM = 0.25f, PadM = 60f, FlowLoM2 = 2e5f, FlowHiM2 = Mesas.FlowAreaM2, FanCos = 0.5f;
+        public const float SourceSlope = 1f, FootSlope = 0.45f, Repose = 0.58f, ToeShare = 0.4f, Share = 0.2f, ShareSwing = 0.5f, ShareNoiseM = 900f, MinRiseM = 20f, MaxDropM = 28f, WalkM = 400f, MinRaiseM = 0.25f, PadM = 60f, FlowLoM2 = 2e5f, FlowHiM2 = Mesas.FlowAreaM2, FanCos = 0.5f;
         const int BlurCells = 3, SmoothPasses = 2;
 
         public static int Raise(WorldConfig c, WorldSketch s, bool[] sea, float[] h)
@@ -14,6 +14,7 @@ namespace Stabby.World
             float cm = c.CellMeters;
             uint salt = Rng.Stream(c.Seed, "debris-aprons").NextU32();
             var skip = Skip(c, s);
+            var bare = Bare(h, n, cm);
             var keep = Keep(n, Mesas.Flow(c, sea, h));
             var drop = new float[n * n];
             var foots = new float[n * n];
@@ -70,7 +71,7 @@ namespace Stabby.World
             Parallel.For(0, n * n, i =>
             {
                 up[i] = h[i];
-                if (sea[i] || skip[i] || add[i] <= 0f) return;
+                if (sea[i] || skip[i] || bare[i] || add[i] <= 0f) return;
                 up[i] = h[i] + add[i] * keep[i];
                 near[i] = 1f;
             });
@@ -81,7 +82,7 @@ namespace Stabby.World
             {
                 Box(up, tmp, n, 1, n, 1);
                 Box(tmp, up, n, n, 1, 1);
-                Parallel.For(0, n * n, i => up[i] = near[i] > 0f && !sea[i] && !skip[i] ? Math.Max(h[i], up[i]) : h[i]);
+                Parallel.For(0, n * n, i => up[i] = near[i] > 0f && !sea[i] && !skip[i] && !bare[i] ? Math.Max(h[i], up[i]) : h[i]);
             }
             int raised = 0;
             object gate = new object();
@@ -96,6 +97,34 @@ namespace Stabby.World
                 lock (gate) raised += k;
             });
             return raised;
+        }
+
+        static bool[] Bare(float[] h, int n, float cm)
+        {
+            float drop = Features.MouthDropM(cm);
+            var mouth = new bool[n * n];
+            var bare = new bool[n * n];
+            Parallel.For(1, n - 1, y =>
+            {
+                for (int x = 1; x < n - 1; x++)
+                {
+                    int i = y * n + x;
+                    float gx = (h[i + 1] - h[i - 1]) / (2f * cm), gz = (h[i + n] - h[i - n]) / (2f * cm);
+                    bare[i] = gx * gx + gz * gz >= Cliffs.FaceKeepSlope * Cliffs.FaceKeepSlope;
+                    for (int k = 0; k < 8 && !mouth[i]; k++) mouth[i] = (h[i] - h[i + Grid.DY[k] * n + Grid.DX[k]]) / Grid.Dist[k] > drop;
+                }
+            });
+            Parallel.For(1, n - 1, y =>
+            {
+                for (int x = 1; x < n - 1; x++)
+                {
+                    int i = y * n + x;
+                    for (int dy = -1; dy <= 1 && !bare[i]; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                            if (mouth[i + dy * n + dx]) { bare[i] = true; break; }
+                }
+            });
+            return bare;
         }
 
         static float[] Keep(int n, float[] flow)

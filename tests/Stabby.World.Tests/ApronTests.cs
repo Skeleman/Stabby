@@ -19,7 +19,7 @@ public class ApronTests
             for (int x = 0; x < n; x++)
             {
                 int i = y * n + x;
-                h[i] = x < 40 ? 200f : x <= 46 ? 200f - 30f * (x - 40) : 20f - 0.5f * (x - 46);
+                h[i] = x < 40 ? 200f : x <= 52 ? 200f - 15f * (x - 40) : 20f - 0.5f * (x - 52);
                 sea[i] = x == n - 1;
             }
         var before = (float[])h.Clone();
@@ -29,7 +29,7 @@ public class ApronTests
         for (int x = 0; x < 41; x++) Assert.Equal(before[row + x], h[row + x]);
         float foot = 20f, cap = Math.Min(Aprons.Share * (1f + Aprons.ShareSwing) * 180f, Aprons.MaxDropM) + 0.01f;
         float last = float.MaxValue;
-        for (int x = 47; x < n - 2; x++)
+        for (int x = 53; x < n - 2; x++)
         {
             float a = h[row + x] - before[row + x], b = h[row + x + 1] - before[row + x + 1];
             Assert.True(h[row + x] - foot <= cap, $"apron at x {x} rises {h[row + x] - foot} m over the foot");

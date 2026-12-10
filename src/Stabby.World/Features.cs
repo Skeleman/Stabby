@@ -1453,11 +1453,13 @@ namespace Stabby.World
             }
         }
 
+        internal static float MouthDropM(float cm) => Math.Min(CaveMinDrop, CaveMinDrop / ReferenceCellM * cm);
+
         internal static int Steepest(GeneratedWorld w, int i)
         {
             if (!Dry(w, i)) return -1;
             int n = w.Config.Size, dir = -1;
-            float most = Math.Min(CaveMinDrop, CaveMinDrop / ReferenceCellM * w.Config.CellMeters);
+            float most = MouthDropM(w.Config.CellMeters);
             for (int k = 0; k < 8; k++)
             {
                 int j = i + Grid.DY[k] * n + Grid.DX[k];
