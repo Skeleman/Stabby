@@ -82,7 +82,7 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class ObjectViewSystem : SystemBase
     {
-        public const int Lods = 3, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
+        public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
         internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
@@ -475,10 +475,15 @@ namespace Stabby.Game
 
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<ObjectMesh[]> BuildBatch(List<ObjectPart> parts, List<ulong> keys, int b0, int bn) => Task.Run(() =>
+        static Task<ObjectMesh[]> BuildBatch(List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Task.Run(() =>
         {
             var built = new ObjectMesh[bn * Lods];
-            Parallel.For(0, bn * Lods, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, j => built[j] = ObjectMeshes.Build(parts[b0 + j / Lods], keys[b0 + j / Lods], j % Lods));
+            var missing = new List<int>();
+            for (int k = 0; k < bn; k++)
+                if (bake != null && bake.TryGet(parts[b0 + k], keys[b0 + k], out var lods)) Array.Copy(lods, 0, built, k * Lods, Lods);
+                else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
+            if (missing.Count > 0)
+                Parallel.For(0, missing.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
             return built;
         });
 
@@ -488,12 +493,16 @@ namespace Stabby.Game
             int count = shapes.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
             var pending = new Task<ObjectMesh[]>[batches];
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            double waited = 0;
+            double waited = 0, loadS = 0;
+            var bake = Stabby.Viewer.MapFile.LoadMeshBake(Stabby.Viewer.MapFile.MeshCodeKey());
+            loadS = clock.Elapsed.TotalSeconds;
+            int baked = bake?.Count ?? 0, rebuilt = 0;
+            var save = new List<(ulong, ObjectMesh[])>(count);
             void Fill(int from)
             {
                 int ahead = WorkBudget.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
-                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(parts, keys, next * batch, Math.Min(batch, count - next * batch));
+                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
             }
             Fill(0);
             try
@@ -510,6 +519,10 @@ namespace Stabby.Game
                     set.Fresh();
                     for (int k = b0; k < b0 + bn; k++)
                     {
+                        var lodsK = new ObjectMesh[Lods];
+                        Array.Copy(built, (k - b0) * Lods, lodsK, 0, Lods);
+                        if (bake == null || !bake.TryGet(parts[k], keys[k], out _)) rebuilt++;
+                        save.Add((MeshBake.PartKey(parts[k], keys[k]), lodsK));
                         for (int l = 0; l < Lods; l++)
                         {
                             var m = built[(k - b0) * Lods + l];
@@ -527,6 +540,7 @@ namespace Stabby.Game
                             var idx = m.Indices;
                             int uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0;
                             bool flip = m.Uvs == null && outward < 0;
+                            if (flip) idx = (int[])idx.Clone();
                             if (flip) for (int t = 0; t < idx.Length; t += 3) (idx[t + 1], idx[t + 2]) = (idx[t + 2], idx[t + 1]);
                             int f = Floats(uvs), start = set.Vertices.Length;
                             set.Vertices.ResizeUninitialized(start + vc * f);
@@ -561,7 +575,8 @@ namespace Stabby.Game
                     }
                     set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
                 }
-                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on builds), up to {most} batches ahead, {Environment.ProcessorCount} cores");
+                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on builds, {loadS:F1} s loading bake of {baked}, {rebuilt} rebuilt), up to {most} batches ahead, {Environment.ProcessorCount} cores");
+                if (rebuilt > 0) Stabby.Viewer.MapFile.SaveMeshBake(MeshBake.Write(Stabby.Viewer.MapFile.MeshCodeKey() ?? bake?.Code ?? 0, save));
             }
             catch
             {

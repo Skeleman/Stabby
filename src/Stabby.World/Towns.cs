@@ -216,6 +216,7 @@ namespace Stabby.World
                         var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
                         if (plan == null) continue;
                         plan.Plots = HousePlots(plan);
+                        EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
                         TownWorks(plan);
@@ -292,6 +293,22 @@ namespace Stabby.World
             foreach (var o in TollHouses())
                 if (TollPlot(o, out var plot)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
+        }
+
+        FeatureEdit[] allTreads;
+
+        bool OnTreads(in FeatureEdit plot)
+        {
+            var treads = allTreads ??= TreadEdits();
+            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz);
+            for (int j = 0; j < 25; j++)
+            {
+                float a = (j % 5 - 2) * 0.25f * len, b = (j / 5 - 2) * 0.5f * plot.W, x = cx + ux * a - uz * b, z = cz + uz * a + ux * b;
+                foreach (var t in treads)
+                    if (t.Under(x, z)) return true;
+            }
+            return false;
         }
 
         bool FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
@@ -717,9 +734,24 @@ namespace Stabby.World
                 int pick = (int)(h % (ulong)(kit.Count + 1));
                 if (pick == kit.Count || kit[pick] < 0) continue;
                 var pl = lib.Objects[kit[pick]].Placement;
+                if (NearLaneTip(plan, x, z, footprint[kit[pick]] * pl.SizeMinM + RoadHalfM)) continue;
                 Facing(plan.Ux, plan.Uz, out float qa, out float qb);
                 TryMember(plan, kit[pick], x, z, pl.SizeMinM, qa, qb);
             }
+        }
+
+        static bool NearLaneTip(TownPlan plan, float x, float z, float reach)
+        {
+            var l = plan.Lanes;
+            for (int k = 0; k + 1 < l.Length; k += 2)
+            {
+                float ex = l[k], ez = l[k + 1];
+                if ((ex - x) * (ex - x) + (ez - z) * (ez - z) >= reach * reach || (ex == plan.X && ez == plan.Z)) continue;
+                int ends = 0;
+                for (int e = 0; e + 1 < l.Length; e += 2) if (l[e] == ex && l[e + 1] == ez) ends++;
+                if (ends == 1) return true;
+            }
+            return false;
         }
 
         static float[] ClipLanes(float[] l, float cx, float cz, Func<float, float, bool> inside)
@@ -1084,6 +1116,19 @@ namespace Stabby.World
             if (best < 0) return;
             p.CraftFrom = best;
             p.CraftArc = craftArc;
+        }
+
+        void EmptyQuarters(TownPlan p)
+        {
+            bool craft = false, harbour = false;
+            foreach (var q in p.Plots)
+            {
+                float x = 0.5f * (q.Ax + q.Bx), z = 0.5f * (q.Az + q.Bz);
+                if (InHarbourQuarter(p, x, z)) harbour = true;
+                else if (InCraftQuarter(p, x, z)) craft = true;
+            }
+            if (!harbour) p.HarbourArc = 0;
+            if (!craft) p.CraftArc = 0;
         }
 
         static int Wedge(int arc, float[] score, bool[] open, bool[] need)
