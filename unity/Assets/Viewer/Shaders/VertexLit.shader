@@ -42,7 +42,6 @@ Shader "Stabby/VertexLit"
             #include "Assets/Game/Grass/Wind.hlsl"
             #include "Assets/Viewer/Shaders/Clock.hlsl"
             #include "Contact.hlsl"
-            #include "Clouds.hlsl"
             #include "FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -427,7 +426,7 @@ Shader "Stabby/VertexLit"
                 float sky = saturate(i.sky.x);
                 float3 c = (LookColor(m.albedo, 1) * (sky * (l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + ambient) + LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap)) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
                 [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
-                return half4(StabbyDeckMix(MixFogColor(c, i.fog.rgb * sky, i.fog.w), float3(xv.x, h, xv.y), sky), 1);
+                return half4(MixFogColor(c, i.fog.rgb * sky, i.fog.w), 1);
             }
             ENDHLSL
         }
