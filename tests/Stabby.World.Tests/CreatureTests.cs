@@ -262,7 +262,8 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void HerdsFindWaterGrassAndBeds()
     {
-        var plan = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
+        var p = TestWorlds.Place(2);
+        var plan = CreaturePlan.Build(p.W, p.Detail.Cells, Lib, Pools(p));
         var herds = plan.GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(g => g.First()).ToList();
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
         {

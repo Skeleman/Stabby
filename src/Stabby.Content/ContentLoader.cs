@@ -319,6 +319,10 @@ namespace Stabby.Content
                 OffsetAmplitudeM = root.Float("offsetAmplitudeM", 0),
                 OffsetWavelengthM = root.Float("offsetWavelengthM", 0),
                 TiltPerKm = root.Float("tiltPerKm", 0),
+                FaultSpacingM = root.Float("faultSpacingM", 0),
+                FaultThrowM = root.Float("faultThrowM", 0),
+                FaultWanderM = root.Float("faultWanderM", 0),
+                BlockDipPerKm = root.Float("blockDipPerKm", 0),
             };
             var surface = root.Object("surface");
             lib.Surface = surface == null ? null : Surface(surface);

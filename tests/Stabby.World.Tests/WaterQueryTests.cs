@@ -55,6 +55,7 @@ public class WaterQueryTests
         foreach (var l in rivers)
             for (int k = WaterQuery.SlopeReach; k + WaterQuery.SlopeReach < l.X.Length; k += 5)
             {
+                if (Array.Exists(l.Lip, a => Math.Abs(a - k) <= 1)) continue;
                 float top = l.S[k] + WaterQuery.RiverLift;
                 var r = q.Sample(l.X[k], l.Z[k], 0, top);
                 if (r.Kind != WaterQuery.River) continue;

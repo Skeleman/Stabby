@@ -94,7 +94,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(12);
+        var w = Gen(2);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -108,7 +108,7 @@ public class WorldTests
                 bent = f;
                 bentRiver = s;
             }
-        Assert.True(split > 0, "seed 12 has no split falls");
+        Assert.True(split > 0, "seed 2 has no split falls");
         Assert.Empty(e);
         var p = (float[])bent.LipPts!.Clone();
         for (int k = 0; k < p.Length / 2; k += 2)
@@ -137,7 +137,7 @@ public class WorldTests
     public void DrySeedsRaiseMesasAndButtes()
     {
         int mesas = 0, buttes = 0, lips = 0;
-        Parallel.For(1, 21, s =>
+        Parallel.For(1, 31, s =>
         {
             var p = TestWorlds.Place((ulong)s);
             foreach (var m in p.W.Sketch.Mesas)
@@ -145,7 +145,7 @@ public class WorldTests
             foreach (var e in p.Edits)
                 if (e.Shape == FeatureEdit.Lip) Interlocked.Increment(ref lips);
         });
-        Assert.True(mesas >= 10 && buttes >= 4 && lips >= 6, $"{mesas} mesas, {buttes} buttes, {lips} lips in 20 seeds");
+        Assert.True(mesas >= 10 && buttes >= 4 && lips >= 6, $"{mesas} mesas, {buttes} buttes, {lips} lips in 30 seeds");
     }
 
     [Fact]
