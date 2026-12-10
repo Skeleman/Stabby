@@ -140,6 +140,23 @@ namespace Stabby.World
 
         public string BridgeFault(float x0, float z0, float x1, float z1, out float h0, out float h1, out float arch) => BridgeFault(x0, z0, x1, z1, out h0, out h1, out arch, false);
 
+        bool OverWork(float x0, float z0, float x1, float z1, float len)
+        {
+            int pieces = Math.Max(1, (int)Math.Ceiling(len / BridgeSampleM));
+            foreach (var p in TownPlans())
+                foreach (var o in p.Works)
+                {
+                    float g = Math.Max(MillClearM / Structures.WaterMillM * o.Size, Structures.QuayLengthM + QuayHalfM) + RoadHalfM;
+                    if (PointSegment2(o.X, o.Z, x0, z0, x1, z1) >= g * g) continue;
+                    for (int k = 0; k <= pieces; k++)
+                    {
+                        float t = (float)k / pieces;
+                        if (WorkUnder(p, townQuay, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, RoadHalfM)) return true;
+                    }
+                }
+            return false;
+        }
+
         string BridgeFault(float x0, float z0, float x1, float z1, out float h0, out float h1, out float arch, bool quick)
         {
             h0 = h1 = arch = 0;
@@ -147,6 +164,7 @@ namespace Stabby.World
             float dx = x1 - x0, dz = z1 - z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
             if (len > lib.Roads.SpanM) return "spans too far";
             if (len < cm) return "is too short";
+            if (OverWork(x0, z0, x1, z1, len)) return "passes over a town work";
             string a = Abutment(x0, z0, out h0);
             if (a != null) return "abutment " + a;
             a = Abutment(x1, z1, out h1);
