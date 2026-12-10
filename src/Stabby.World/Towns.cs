@@ -294,6 +294,22 @@ namespace Stabby.World
             return pads.ToArray();
         }
 
+        FeatureEdit[] allTreads;
+
+        bool OnTreads(in FeatureEdit plot)
+        {
+            var treads = allTreads ??= TreadEdits();
+            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
+            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz);
+            for (int j = 0; j < 25; j++)
+            {
+                float a = (j % 5 - 2) * 0.25f * len, b = (j / 5 - 2) * 0.5f * plot.W, x = cx + ux * a - uz * b, z = cz + uz * a + ux * b;
+                foreach (var t in treads)
+                    if (t.Under(x, z)) return true;
+            }
+            return false;
+        }
+
         bool FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
         {
             float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
@@ -717,9 +733,24 @@ namespace Stabby.World
                 int pick = (int)(h % (ulong)(kit.Count + 1));
                 if (pick == kit.Count || kit[pick] < 0) continue;
                 var pl = lib.Objects[kit[pick]].Placement;
+                if (NearLaneTip(plan, x, z, footprint[kit[pick]] * pl.SizeMinM + RoadHalfM)) continue;
                 Facing(plan.Ux, plan.Uz, out float qa, out float qb);
                 TryMember(plan, kit[pick], x, z, pl.SizeMinM, qa, qb);
             }
+        }
+
+        static bool NearLaneTip(TownPlan plan, float x, float z, float reach)
+        {
+            var l = plan.Lanes;
+            for (int k = 0; k + 1 < l.Length; k += 2)
+            {
+                float ex = l[k], ez = l[k + 1];
+                if ((ex - x) * (ex - x) + (ez - z) * (ez - z) >= reach * reach || (ex == plan.X && ez == plan.Z)) continue;
+                int ends = 0;
+                for (int e = 0; e + 1 < l.Length; e += 2) if (l[e] == ex && l[e + 1] == ez) ends++;
+                if (ends == 1) return true;
+            }
+            return false;
         }
 
         static float[] ClipLanes(float[] l, float cx, float cz, Func<float, float, bool> inside)
