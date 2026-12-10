@@ -32,67 +32,51 @@ namespace Stabby.Game.Editor
                 float cm = map.Config.CellMeters;
                 int n = map.Config.Size;
                 var lines = new System.Collections.Generic.List<string>();
-                void Find(string name, System.Func<string, float, bool> want, float up, float slopeM)
+                void Find(string name, System.Func<string, float, bool> want, float slopeLo, float slopeHi)
                 {
-                    float best = float.MaxValue;
-                    Vector3 eye = default, look = default;
-                    for (int cz = 8; cz < n - 8; cz += 3)
-                    for (int cx = 8; cx < n - 8; cx += 3)
+                    float best = float.MaxValue, bestH = 0;
+                    string bestZone = "";
+                    Vector3 at = default;
+                    int count = 0;
+                    for (int cz = 8; cz < n - 8; cz += 2)
+                    for (int cx = 8; cx < n - 8; cx += 2)
                     {
                         float x = (cx + 0.5f) * cm, z = (cz + 0.5f) * cm, h = ground.HeightAt(x, z);
                         int zi = BiomeBorder.ZoneAt(map, cz * n + cx);
                         if (zi < 0 || zi >= map.Zones.Length || !want(map.Zones[zi], h)) continue;
-                        float lx = x + GroundListsLookM, lz = z + GroundListsLookM * 0.5f, hl = ground.HeightAt(lx, lz);
-                        if (Mathf.Abs(hl - h) > slopeM) continue;
+                        float gx = (ground.HeightAt(x + 4f, z) - ground.HeightAt(x - 4f, z)) / 8f, gz = (ground.HeightAt(x, z + 4f) - ground.HeightAt(x, z - 4f)) / 8f;
+                        float slope = Mathf.Sqrt(gx * gx + gz * gz);
+                        if (slope < slopeLo || slope > slopeHi) continue;
+                        count++;
                         float d = new Vector2(x - home.x, z - home.z).sqrMagnitude;
                         if (d >= best) continue;
                         best = d;
-                        eye = new Vector3(x, h + up, z);
-                        look = new Vector3(lx, hl, lz);
+                        at = new Vector3(x, h, z);
+                        bestH = slope;
+                        bestZone = map.Zones[zi];
                     }
-                    if (best < float.MaxValue) lines.Add(PoseLine(name, eye, Quaternion.LookRotation(look - eye)));
-                }
-                Find("gl-forest", (zn, h) => (zn.Contains("boreal") || zn.Contains("temperate-forest")) && !zn.Contains("bog") && !zn.Contains("meadow") && h > 6f, 2.5f, 4f);
-                Find("gl-meadow", (zn, h) => (zn.Contains("meadow") || zn.Contains("steppe")) && h > 6f, 2.5f, 3f);
-                Find("gl-wet", (zn, h) => (zn.Contains("wetland") || zn.Contains("bog")) && h > 1f, 3f, 3f);
-                Find("gl-snow", (zn, h) => zn.Contains("alpine") && h > 720f, 4f, 14f);
-                var far = new Vector3(home.x - 300f, ground.HeightAt(home.x - 300f, home.z - 300f) + 520f, home.z - 300f);
-                lines.Add(PoseLine("gl-far", far, Quaternion.LookRotation(new Vector3(home.x + 2600f, 80f, home.z + 2600f) - far)));
-                int wall = field == null ? -1 : field.Library.Objects.FindIndex(o => o.Id == "dry-stone-wall");
-                if (wall >= 0)
-                {
-                    float best = float.MaxValue;
-                    Vector3 at = default;
-                    float chunk = field.ChunkMeters;
-                    int hx = (int)(home.x / chunk), hz = (int)(home.z / chunk);
-                    for (int r = 0; r < 16 && best == float.MaxValue; r++)
-                    for (int cz = hz - r; cz <= hz + r; cz++)
-                    for (int cx = hx - r; cx <= hx + r; cx++)
+                    GameStatus.Lines["~gl " + name] = name + ": " + count + " candidates" + (count > 0 ? ", pick " + at + " slope " + bestH + " zone " + bestZone : "");
+                    if (count == 0) return;
+                    var dir = new Vector3(0.894f, 0f, 0.447f);
+                    foreach (var (tag, up) in new[] { ("near", 2f), ("mid", 15f) })
                     {
-                        if (Mathf.Max(Mathf.Abs(cx - hx), Mathf.Abs(cz - hz)) != r || cx < 0 || cz < 0 || cx >= field.ChunksAcross || cz >= field.ChunksAcross) continue;
-                        foreach (var o in field.Chunk(cx, cz))
-                        {
-                            if (o.Def != wall) continue;
-                            float d = new Vector2(o.X - home.x, o.Z - home.z).sqrMagnitude;
-                            if (d < best) { best = d; at = new Vector3(o.X, o.Y, o.Z); }
-                        }
-                    }
-                    if (best < float.MaxValue)
-                    {
-                        var eye = at + new Vector3(-7f, 2.2f, -5f);
+                        var eye = at + Vector3.up * up;
+                        var look = at + dir * (up / Mathf.Tan(30f * Mathf.Deg2Rad));
+                        look.y = ground.HeightAt(look.x, look.z);
                         eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 1.7f);
-                        lines.Add(PoseLine("gl-wall", eye, Quaternion.LookRotation(at + Vector3.up * 0.6f - eye)));
+                        lines.Add(PoseLine(name + "-" + tag, eye, Quaternion.LookRotation(look - eye)));
                     }
                 }
+                Find("gl-forest", (zn, h) => (zn.Contains("boreal") || zn.Contains("temperate-forest")) && !zn.Contains("bog") && !zn.Contains("meadow") && h > 6f, 0.05f, 0.35f);
+                Find("gl-dry", (zn, h) => (zn.Contains("steppe") || zn.Contains("shrubland") || zn.Contains("savanna")) && h > 6f, 0.3f, 0.5f);
+                Find("gl-wet", (zn, h) => (zn.Contains("wetland") || zn.Contains("bog")) && h > 1f, 0f, 0.2f);
+                Find("gl-snow", (zn, h) => (zn.Contains("alpine") || zn.Contains("boreal")) && h > 820f, 0f, 0.4f);
                 File.WriteAllLines(path, lines);
             }
             GameStatus.Lines["~groundlists"] = "groundlists: GV " + WorldConfig.GeneratorVersion + ", poses " + path + "\n" + File.ReadAllText(path);
+            GrassViewSystem.Paused = true;
             for (var w = PoseReplay(cam, dir, path, GroundListsHour); w.MoveNext();) yield return null;
-            var dbg = Path.Combine(Path.GetDirectoryName(path), "gl-poses-g60.txt");
-            File.WriteAllLines(dbg, System.Array.ConvertAll(File.ReadAllLines(path), l => l.Replace("gl-", "gl60-")));
-            Stabby.Viewer.Editor.TerrainColour.SetMode(60);
-            for (var w = PoseReplay(cam, dir, dbg, GroundListsHour); w.MoveNext();) yield return null;
-            Stabby.Viewer.Editor.TerrainColour.SetMode(0);
+            GrassViewSystem.Paused = false;
         }
     }
 }
