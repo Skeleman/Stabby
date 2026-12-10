@@ -1049,7 +1049,7 @@ float2 TmWet(float3 wp, float hw, float fp)
 
 float4 _StabbyGroundC[128], _StabbyGroundS[128], _StabbyGroundO[128], _StabbyGroundR[128];
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float d; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float d; float h; };
 
 TmGroundOut TmGround(float2 wa, float fp, float4 g, float rest, float3 rk)
 {
@@ -1057,6 +1057,7 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g, float rest, float3 rk)
     r.c = 0;
     r.a = 0;
     r.d = 0;
+    r.h = 0;
     r.k = 0;
     r.i = 0;
     float2 f;
@@ -1096,6 +1097,7 @@ TmGroundOut TmGround(float2 wa, float fp, float4 g, float rest, float3 rk)
         r.d += w[t] * d;
     }
     r.i = bi;
+    r.h = na + nd;
     return r;
 }
 
@@ -1174,7 +1176,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
-    m *= 1 - max(gd.a * smoothstep(0.85, 0.95, sl), gd.d * smoothstep(0.6, 0.8, sl));
+    float rep = lerp(0.9, lerp(0.73, 0.82, fo.a), gd.d / max(gd.a, 1e-3));
+    float dh = 14 * (sl - rep) + 0.6 * gd.h - 0.8 * br;
+    m *= 1 - gd.a * saturate(dh / (0.12 + saturate(0.08 * fp)) + 0.5);
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)
