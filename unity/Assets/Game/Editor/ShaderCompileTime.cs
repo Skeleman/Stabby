@@ -20,6 +20,8 @@ namespace Stabby.Game.Editor
             {
                 var shader = Shader.Find(name);
                 if (shader == null) { Debug.LogError("Shader not found " + name); failed = true; continue; }
+                foreach (var m in typeof(ShaderUtil).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
+                    if (m.Name == "GetVariantCount" && m.GetParameters().Length == 3) { var a = new object[] { shader, false, 0UL }; m.Invoke(null, a); Debug.Log("SHADERVARIANTS " + name + " " + a[2]); }
                 var pass = ShaderUtil.GetShaderData(shader).GetSubshader(0).GetPass(0);
                 foreach (var set in sets)
                 {

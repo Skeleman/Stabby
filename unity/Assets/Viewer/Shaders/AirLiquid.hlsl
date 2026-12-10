@@ -4,7 +4,7 @@
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-#include "Assets/Viewer/Shaders/Clouds.hlsl"
+#include "Assets/Viewer/Shaders/CloudDeck.hlsl"
 
 float3 AirLiquidLight(float3 wp, float3 v, float4 positionCS)
 {

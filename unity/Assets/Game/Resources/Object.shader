@@ -71,7 +71,7 @@ Shader "Stabby/Object"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-            #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/CloudDeck.hlsl"
             #include "Assets/Viewer/Shaders/FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };

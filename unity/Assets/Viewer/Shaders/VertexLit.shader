@@ -42,7 +42,7 @@ Shader "Stabby/VertexLit"
             #include "Assets/Game/Grass/Wind.hlsl"
             #include "Assets/Viewer/Shaders/Clock.hlsl"
             #include "Contact.hlsl"
-            #include "Clouds.hlsl"
+            #include "CloudDeck.hlsl"
             #include "FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };

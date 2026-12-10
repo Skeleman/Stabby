@@ -205,7 +205,7 @@ Shader "Stabby/Foliage"
             #include "Assets/Viewer/Shaders/Bark.hlsl"
             #include "Assets/Viewer/Shaders/LocalLights.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-            #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/CloudDeck.hlsl"
             #include "Assets/Viewer/Shaders/FarShade.hlsl"
 
             struct Varyings

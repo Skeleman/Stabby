@@ -39,7 +39,7 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/Look.hlsl"
             #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
-            #include "Assets/Viewer/Shaders/Clouds.hlsl"
+            #include "Assets/Viewer/Shaders/CloudDeck.hlsl"
             #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
 
             float4 _StabbyFieldUV;
