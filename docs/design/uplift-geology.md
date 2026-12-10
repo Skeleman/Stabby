@@ -102,6 +102,24 @@ Status: design for Zach's review (12-10). Generation only. Load time and map siz
 - Shots (2048, seeds 3 and 4): the single horn above each range is gone. Belts read as long, even ridgelines with forested lowland in front, but flanks are still fluted badland walls, and seed 3 keeps a blocky massif where a plateau shoulder survives.
 - New violations with the switch on: seed 3 has one cliff crossing a road at 512 and a 6 m near-field jump at 2048. Card 2 fixes them before switching on.
 
+## Card 2 results (hillslope diffusion)
+
+With the switch on, `Erosion.Diffuse` runs extra passes so linear diffusion scales by `PlateDiffusion` (20). The pass count comes from the capped per-pass rate, so it is the same at 512 and 2048. Rate still scales by softness, so hard rock keeps its edges.
+
+| 512, seeds 3 / 4 | old | card 1 | card 2 |
+|---|---|---|---|
+| peak | 1915 / 1919 m | 898 / 1213 m | 1154 / 1381 m |
+| top summit clearance | 682 / 681 m | 393 / 153 m | 424 / 151 m |
+| land > 35° | 21.5 / 22.1% | 27.7 / 22.4% | 19.6 / 15.8% |
+| land > 54° | 10.6 / 8.9% | 9.1 / 8.6% | 2.2 / 2.5% |
+| generate | 2.5 / 2.1 s | 2.4 / 2.2 s | 2.4 / 2.5 s |
+
+- Diffusion ×4 and ×10 move the numbers part of the way. With ×20 both seeds reach the peak target and land below today's steep share.
+- Soft cover over the belts (lower hardness near the lithology top) changed nothing measurable, alone or with diffusion, so it was removed.
+- Both card-1 failures are gone: seed 3 has no cliff crossing a road at 512 and no near-field jump at 2048.
+- At 2048 (generate 9.4 / 8.5 s vs 9.8 / 8.5 s old; maps 41 / 42 MB, read back in about 0.1 s), new violations remain. Seed 3: alpine has one variant on 80% of its cells, and one mesa measures 202 m against a sketched 302 m. Seed 4: one ground pad is 0.13 m off level. The seed 4 town-wall failure comes from main.
+- Shots: foothills now read as slopes with forested lowland in front. Seed 4 flanks are still fluted, but less so.
+
 ## Cards in order
 
 1. **Prototype** (this branch): `WorldConfig.PlateUplift` switch, off by default. Includes plates, co-evolving erosion from near sea level, 3D lithology in `RockMass.Hardness`, and intrusions skipped. CLI `--plates 1`. No GV bump while off.

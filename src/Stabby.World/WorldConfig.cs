@@ -56,6 +56,7 @@ namespace Stabby.World
         public float PlateBeltWidth = 0.09f, PlateRiftWidth = 0.05f, PlateBeltStrength = 1f, PlateRiftDepth = 0.7f, PlateBaseUplift = 0.12f, PlateInward = 0.5f;
         public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.0e-3f, PlateStartRelief = 30f;
         public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.3f, PlutonFadeM = 200f;
+        public float PlateDiffusion = 20f;
         public float RangeTaper = 0.7f, RangeNarrowing = 0.7f, RangeCrestNoise = 0.35f;
         public float HighlandRadiusMin = 0.16f, HighlandRadiusMax = 0.24f, TablelandFall = 0.06f, TablelandRelief = 12f, TablelandShare = 0.5f;
         public float BeachGrade = 0.015f, BeachMeters = 675f, NearShoreDepth = 3f, NearShoreMeters = 60f;

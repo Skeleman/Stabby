@@ -543,21 +543,24 @@ namespace Stabby.World
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
             var rate = hard;
             Parallel.For(0, n * n, i => rate[i] = sea[i] ? 0 : Math.Min(MaxDiffuseRate, k * diffuse[i]) * (1 - hard[i]));
-            Array.Copy(h, src, h.Length);
-            Parallel.For(1, n - 1, y =>
+            for (int pass = 0, passes = c.PlateUplift ? Math.Max(1, (int)Math.Ceiling(Math.Min(k, MaxDiffuseRate) * c.PlateDiffusion / MaxDiffuseRate)) : 1; pass < passes; pass++)
             {
-                for (int x = 1; x < n - 1; x++)
+                Array.Copy(h, src, h.Length);
+                Parallel.For(1, n - 1, y =>
                 {
-                    int i = y * n + x;
-                    if (sea[i]) continue;
-                    float wi = rate[i], wall = s.Cliff[i] * src[i], flux = 0;
-                    flux += Flow(sea, src, rate, i, i - 1, wi, wall);
-                    flux += Flow(sea, src, rate, i, i + 1, wi, wall);
-                    flux += Flow(sea, src, rate, i, i - n, wi, wall);
-                    flux += Flow(sea, src, rate, i, i + n, wi, wall);
-                    h[i] = src[i] + flux;
-                }
-            });
+                    for (int x = 1; x < n - 1; x++)
+                    {
+                        int i = y * n + x;
+                        if (sea[i]) continue;
+                        float wi = rate[i], wall = s.Cliff[i] * src[i], flux = 0;
+                        flux += Flow(sea, src, rate, i, i - 1, wi, wall);
+                        flux += Flow(sea, src, rate, i, i + 1, wi, wall);
+                        flux += Flow(sea, src, rate, i, i - n, wi, wall);
+                        flux += Flow(sea, src, rate, i, i + n, wi, wall);
+                        h[i] = src[i] + flux;
+                    }
+                });
+            }
         }
 
         static float Flow(bool[] sea, float[] src, float[] rate, int i, int j, float wi, float wall) =>
