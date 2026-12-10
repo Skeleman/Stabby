@@ -151,7 +151,7 @@ namespace Stabby.Game
             float reachM = grass.ReachAt(grass.ReachPixels / q, ppm), nearM = grass.ReachAt(grass.NearPixels / q, ppm);
             float lod1M = grass.ReachAt(grass.Lod1Pixels / q, ppm), lod2M = grass.ReachAt(grass.Lod2Pixels / q, ppm);
             float clumpFullM = Detail.Reach(grass.ClumpM, 2f * grass.ClumpPixels / q, ppm), clumpZeroM = Detail.Reach(grass.ClumpM, grass.ClumpPixels / q, ppm);
-            Shader.SetGlobalVector(GrassFarId, new Vector4(reachM, grass.TipLight / 3f, 0, 0));
+            Shader.SetGlobalVector(GrassFarId, new Vector4(reachM, grass.TipLight / 3f, grass.Clump > 0 ? clumpZeroM : 0, 1f / grass.ClumpM));
             terrain.NearMeshes(eye, reachM + grass.HeightMaxM, near);
             if (near.Count != lastNear)
             {

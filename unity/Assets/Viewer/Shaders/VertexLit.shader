@@ -235,6 +235,7 @@ Shader "Stabby/VertexLit"
                     m.albedo = a * (1 - 0.1 * crack);
                     tmRough = lerp(lerp(tmRough, _StabbySinterB.w, crust), 0.2, 0.7 * outlet);
                     tmGrass *= 1 - bleach;
+                    tmGrassRoot *= 1 - bleach;
                     n = normalize(n - grad);
                 }
                 [branch] if (i.sinter < -0.01)
@@ -277,6 +278,7 @@ Shader "Stabby/VertexLit"
                     m.albedo = lerp(m.albedo, a, cover);
                     tmRough = lerp(tmRough, lerp(0.8, _StabbyPeatWet.w, wet), cover);
                     tmGrass *= 1 - cover;
+                    tmGrassRoot *= 1 - cover;
                     n = normalize(n - grad * cover);
                 }
                 [branch] if (i.peat.x > 0.01 && i.peat.y > 0.5)
@@ -380,6 +382,7 @@ Shader "Stabby/VertexLit"
                     m.albedo = lerp(m.albedo, a, cover);
                     tmRough = lerp(tmRough, saturate(rough), cover);
                     tmGrass *= 1 - cover;
+                    tmGrassRoot *= 1 - cover;
                     n = normalize(n - grad * cover);
                 }
                 float wrap = 0, ice = 0, glint = 0;
@@ -399,13 +402,14 @@ Shader "Stabby/VertexLit"
                     m.albedo = lerp(m.albedo, a, cover);
                     tmRough = lerp(tmRough, lerp(0.15, 0.06, glass), cover);
                     tmGrass *= 1 - cover;
+                    tmGrassRoot *= 1 - cover;
                     wrap = _StabbyIce.w * cover * (1 - glass);
                     ice = cover;
                     glint = glass * cover;
                     ao = lerp(ao, 1, 0.85 * cover);
                     n = normalize(n - grad * cover);
                 }
-                [branch] if (_StabbyGrassFar.x > 0 && tmGrass > 0.01)
+                [branch] if (_StabbyGrassFar.x > 0 && tmGrassRoot > 0.01)
                 {
                     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                     float dr = distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / _StabbyGrassFar.x;
@@ -414,6 +418,22 @@ Shader "Stabby/VertexLit"
                     m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
                     float sn = OrgNoise2(xa * 0.7 + 17.3).x + 0.5 * OrgNoise2(xa * 2.1 - 5.1).x;
                     m.albedo = lerp(m.albedo, ContactTint(m.albedo, ice), 0.22 * smoothstep(0.25, 0.85, tmGrass) * saturate(0.7 + 0.5 * sn));
+                    float dm = dr * _StabbyGrassFar.x;
+                    [branch] if (dm < _StabbyGrassFar.z)
+                    {
+                        float2 cg = xa * _StabbyGrassFar.w, cf = frac(cg);
+                        int2 ci = (int2)floor(cg);
+                        float best = 9;
+                        [unroll] for (int j = 0; j < 9; j++)
+                        {
+                            int2 co = int2(j % 3 - 1, j / 3 - 1);
+                            uint hc = OrgHashU(uint3((uint)(ci.x + co.x), (uint)(ci.y + co.y), 0x6c1du));
+                            float2 dv = co + float2(hc & 0xffff, hc >> 16) * (1.0 / 65535) - cf;
+                            best = min(best, dot(dv, dv));
+                        }
+                        float pw = smoothstep(0.42, 0.12, sqrt(best) + 0.08 * sn) * smoothstep(1, 0.7, dm / _StabbyGrassFar.z) * smoothstep(0.01, 0.12, tmGrassRoot) * (1 - 0.6 * smoothstep(0.3, 0.8, tmGrass));
+                        m.albedo = lerp(m.albedo, ContactTint(m.albedo, ice), 0.55 * pw);
+                    }
                 }
                 float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                 m.albedo = ContactGround(m.albedo, xv, h, n.y, ice);

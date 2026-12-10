@@ -19,7 +19,7 @@ SAMPLER(sampler_StabbyForest);
 TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
 
-static float tmGrass;
+static float tmGrass, tmGrassRoot;
 static float3 tmCoat;
 
 bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0; }
@@ -1111,6 +1111,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     o.albedo = 0;
     o.grad = 0;
     tmGrass = 0;
+    tmGrassRoot = 0;
     if (m > 0.01) TmAdd(o, TmRock(wp, n, v, fp, off, dux, duy, stone), m);
     [branch] if (stone > 0.01 && !TmP(2048)) TmStoneCover(o, wp, n, cw, fp, stone, m);
     float c = 1 - m;
@@ -1172,6 +1173,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
             k.grad += bare * 0.12 * float3(g2.y, 0, g2.z);
         }
         tmGrass = c * up * cw.x * (1 - cov);
+        tmGrassRoot = c * up * cw.x * (1 - 0.75 * cov);
         o.albedo += c * lerp(bank * (1 + 0.1 * mr.x), k.albedo, up);
         o.grad += c * (up * k.grad + (1 - up) * ew * e.grad);
         TM_DBGN(24, n, ew * e.grad)
