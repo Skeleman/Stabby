@@ -117,7 +117,10 @@ With the switch on, `Erosion.Diffuse` runs extra passes so linear diffusion scal
 - Diffusion ×4 and ×10 move the numbers part of the way. With ×20 both seeds reach the peak target and land below today's steep share.
 - Soft cover over the belts (lower hardness near the lithology top) changed nothing measurable, alone or with diffusion, so it was removed.
 - Both card-1 failures are gone: seed 3 has no cliff crossing a road at 512 and no near-field jump at 2048.
-- At 2048 (generate 9.4 / 8.5 s vs 9.8 / 8.5 s old; maps 41 / 42 MB, read back in about 0.1 s), new violations remain. Seed 3: alpine has one variant on 80% of its cells, and one mesa measures 202 m against a sketched 302 m. Seed 4: one ground pad is 0.13 m off level. The seed 4 town-wall failure comes from main.
+- At 2048 (generate 9.4 / 8.6 s vs 8.5 / 8.4 s old; maps 41 / 42 MB vs 48 / 44 MB old, read back in about 0.1 s), new violations remain. Seed 3: alpine has one variant on 80% of its cells, and one mesa measures 202 m against a sketched 302 m. Seed 4: one ground pad is 0.13 m off level. The seed 4 town-wall failure comes from main.
+  - Alpine variant: heath scores low slope and scree scores steep, high ground (content/biomes.json). Lower, gentler alpine lets heath win. This is a content tuning question for card 2's switch-on, not a code defect.
+  - Mesa width: the cap is intact, a flat top with a cliff on every side, about 200 m across. The sketched width (2 × `Mesas.Extent`) adds the full outline-noise allowance, and this mesa's noise pulls its outline in. It misses the tolerance by 2 m (100 m off, 98 m allowed). The new terrain only moved where the mesa sits.
+  - Pad off level: the same class as the seed 107 toll plot and the seed 5 roadmap item. A house plot meets another edit, so the walked surface is not flat.
 - Shots: foothills now read as slopes with forested lowland in front. Seed 4 flanks are still fluted, but less so.
 
 ## Cards in order
