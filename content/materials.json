@@ -144,7 +144,7 @@
       { "biome": "tundra", "layers": [
         { "material": "sedge-turf", "coat": "grass", "aboveWaterM": [3, 1] },
         { "material": "lichen-mat", "coat": "grass", "altitudeM": [120, 40] },
-        { "material": "stone-debris", "coat": "soil", "slope": [0.2, 0.35] }
+        { "material": "stone-debris", "coat": "soil", "slope": [0.6, 0.85] }
       ] },
       { "biome": "boreal", "layers": [
         { "material": "moss", "coat": "grass" },
@@ -169,16 +169,16 @@
       { "biome": "steppe", "layers": [
         { "material": "dry-grass", "coat": "grass" },
         { "material": "dry-earth", "coat": "soil", "slope": [0.18, 0.3] },
-        { "material": "gravel", "coat": "soil", "slope": [0.28, 0.35] }
+        { "material": "gravel", "coat": "soil", "slope": [0.6, 0.85] }
       ] },
       { "biome": "alpine", "layers": [
-        { "material": "stone-debris", "coat": "soil", "slope": [0.2, 0.35] },
-        { "material": "snow", "coat": "snow", "altitudeM": [650, 800], "slope": [0.35, 0.2] }
+        { "material": "stone-debris", "coat": "soil", "slope": [0.6, 0.85] },
+        { "material": "snow", "coat": "snow", "altitudeM": [650, 800], "slope": [0.85, 0.6] }
       ] },
       { "biome": "shrubland", "layers": [
         { "material": "dry-earth", "coat": "soil" },
         { "material": "dry-grass", "coat": "grass", "slope": [0.2, 0.08] },
-        { "material": "gravel", "coat": "soil", "slope": [0.25, 0.35] }
+        { "material": "gravel", "coat": "soil", "slope": [0.6, 0.85] }
       ] },
       { "biome": "cold-desert", "layers": [
         { "material": "desert-pavement", "coat": "soil" },
