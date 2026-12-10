@@ -411,12 +411,12 @@ Shader "Stabby/Object"
                 return lerp(albedo, dot(albedo, Luma) * 1.12 * float3(1.03, 1, 0.94), bleach);
             }
 
-            float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float3 v, float3 wp, out float occ)
+            float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, out float occ)
             {
                 int mat = (int)floor(tone.x * 0.5);
                 grimeAmp = _StabbyGrime[min(mat, 15)].x;
                 float open = saturate((tone.x - 2 * mat) * 2 - 1);
-                float3 sd = float3(th.w * 37.1, th.w * 11.3, th.w * 23.7);
+                float3 sd = float3(so * 37.1, so * 11.3, so * 23.7);
                 float3 pg = q - g * dot(q, g) * 0.9 + sd;
                 float4 big = OrgNoise3(q * 1.1 + sd, int3(0, 0, 0)), mid = OrgRP3(q, OrgF(0), sd + 3.1, 0);
                 float4 str = OrgRP3(pg, OrgF(1), 0, 1), fib = OrgRP3(pg, OrgF(2), 7.7, 2);
@@ -834,7 +834,7 @@ Shader "Stabby/Object"
                 }
                 else if (base.a < 0.5 && i.tone.x > 1.75)
                 {
-                    albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), normalize(_WorldSpaceCameraPos - wp), wp, occ);
+                    albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), i.seed.y, normalize(_WorldSpaceCameraPos - wp), wp, occ);
                     float grow = max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
                     [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
                     {
