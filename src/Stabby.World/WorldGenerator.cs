@@ -34,6 +34,7 @@ namespace Stabby.World
         public int HeightScale = -1;
         public List<VolcanoSketch> Cones;
         public List<MesaSketch> MesaShapes;
+        public List<RockBody> RockBodies;
 
         public void SketchInBackground(bool runtime = false)
         {
@@ -148,7 +149,8 @@ namespace Stabby.World
             var sea = Erosion.SeaOf(sketch.Land);
             var h = Erosion.InitialHeight(c, sketch);
             bool terrainOnly = c.UniformRainMm > 0;
-            Erosion.Run(c, sketch, materials, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
+            var rocks = RockMass.Place(c, materials, sketch, h);
+            Erosion.Run(c, sketch, materials, rocks, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
             Erosion.FlattenTableland(c, sketch, h);
             Erosion.CarveLakes(c, sketch, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
@@ -163,7 +165,7 @@ namespace Stabby.World
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark);
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, RockBodies = rocks, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;

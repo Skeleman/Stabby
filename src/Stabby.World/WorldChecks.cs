@@ -113,6 +113,7 @@ namespace Stabby.World
                 if (w.Sea[i] && w.Height[i] >= 0) { e.Add($"sea cell {i} is above sea level"); break; }
 
             CheckRills(w, e);
+            CheckRockMass(w, e);
 
             int bad = FirstUndrained(w);
             if (bad >= 0) e.Add($"cell {bad} never drains to the sea");
@@ -125,6 +126,33 @@ namespace Stabby.World
                 if (hy.DischargeM3s[r] + 1e-6f < hy.DischargeM3s[i] && !w.Sea[r] && !IsDeltaApex(hy, i))
                 { e.Add($"discharge drops from {i} to {r}"); break; }
             }
+        }
+
+        public const int RockCheckGrid = 256;
+
+        static void CheckRockMass(GeneratedWorld w, List<string> e)
+        {
+            var bodies = w.RockBodies;
+            if (bodies == null || w.Materials == null) return;
+            if (bodies.Count > RockMass.MaxBodies) e.Add($"{bodies.Count} rock bodies, limit {RockMass.MaxBodies}");
+            foreach (var b in bodies)
+            {
+                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged);
+                if (!finite || b.Kind > RockBody.Clear || !(b.Inner >= 0 && b.Inner < 1) || !(b.R > 0) || !(b.Hard >= 0 && b.Hard <= 1) || !(b.Lo <= b.Hi) || b.Ragged < 0 || b.Ragged >= 1)
+                { e.Add($"rock body {RockBody.KindNames[Math.Min(b.Kind, RockBody.Clear)]} at {b.X:F0},{b.Y:F0} is malformed"); return; }
+            }
+            int n = w.Config.Size, g = Math.Min(n, RockCheckGrid), f = n / g;
+            var c = w.Config.Clone();
+            c.Size = g; c.CellMeters *= f;
+            var rock = new RockMass(c, f, bodies, w.Materials);
+            for (int y = 0; y < g; y++)
+                for (int x = 0; x < g; x++)
+                {
+                    int i = (y * f + f / 2) * n + x * f + f / 2;
+                    if (w.Sea[i]) continue;
+                    float hd = rock.Hardness(x, y, w.Height[i]);
+                    if (!(hd >= 0 && hd <= 1)) { e.Add($"rock hardness {hd} at cell {i} is outside 0..1"); return; }
+                }
         }
 
         static void CheckRills(GeneratedWorld w, List<string> e)
@@ -2497,7 +2525,7 @@ namespace Stabby.World
                     swell[k] += 0.5 * (Math.Abs(R(px + Broad, pz) + R(px - Broad, pz) - 2 * c0) + Math.Abs(R(px, pz + Broad) + R(px, pz - Broad) - 2 * c0));
                     count[k]++;
                 }
-            const int MinSamples = 48;
+            const int MinSamples = 64;
             for (int k1 = 0; k1 < Relief.Kinds; k1++)
                 for (int k2 = k1 + 1; k2 < Relief.Kinds; k2++)
                 {

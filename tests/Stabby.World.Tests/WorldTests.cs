@@ -207,7 +207,7 @@ public class WorldTests
     public void AuthoredEditsAreHonoured()
     {
         var c = Cfg(11);
-        var s = WorldGenerator.Generate(c, Biomes, Materials).Sketch;
+        var s = WorldSketch.Generate(c);
         var big = s.Landmasses[0];
         s.Regions.Clear();
         s.Regions.Add(new RegionSketch { Biome = "desert", X = big.X, Y = big.Y, Radius = big.Radius * 0.5f });
