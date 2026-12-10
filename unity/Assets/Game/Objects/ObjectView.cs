@@ -104,6 +104,7 @@ namespace Stabby.Game
             public Vector4[] Centers;
             public int[] Slots;
             public int SlotCount;
+            public ObjectMesh[] Built;
             public MeshPack Pack;
             public readonly ConcurrentQueue<MeshPack> Packs = new ConcurrentQueue<MeshPack>();
 
@@ -475,7 +476,7 @@ namespace Stabby.Game
 
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<ObjectMesh[]> BuildBatch(List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Task.Run(() =>
+        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Task.Run(() =>
         {
             var built = new ObjectMesh[bn * Lods];
             var missing = new List<int>();
@@ -484,14 +485,75 @@ namespace Stabby.Game
                 else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
             if (missing.Count > 0)
                 Parallel.For(0, missing.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
-            return built;
+            var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Built = built };
+            into.Fresh();
+            try
+            {
+                for (int k = b0; k < b0 + bn; k++)
+                {
+                for (int l = 0; l < Lods; l++)
+                {
+                    var m = built[(k - b0) * Lods + l];
+                    int vc = m.VertexCount, at = k * Stride + l;
+                    float[] p = m.Positions, q = m.Normals;
+                    Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity, mid = Vector3.zero;
+                    for (int v = 0; v < vc; v++)
+                    {
+                        var pv = new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]);
+                        lo = Vector3.Min(lo, pv); hi = Vector3.Max(hi, pv); mid += pv;
+                    }
+                    mid /= Mathf.Max(1, vc);
+                    float outward = 0;
+                    for (int v = 0; v < vc; v++) outward += Vector3.Dot(new Vector3(q[3 * v], q[3 * v + 1], q[3 * v + 2]), new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]) - mid);
+                    var idx = m.Indices;
+                    int uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0;
+                    bool flip = m.Uvs == null && outward < 0;
+                    if (flip) idx = (int[])idx.Clone();
+                    if (flip) for (int t = 0; t < idx.Length; t += 3) (idx[t + 1], idx[t + 2]) = (idx[t + 2], idx[t + 1]);
+                    int f = Floats(uvs), start = into.Vertices.Length;
+                    into.Vertices.ResizeUninitialized(start + vc * f);
+                    var dst = into.Vertices.AsArray();
+                    for (int v = 0; v < vc; v++)
+                    {
+                        int o = start + v * f;
+                        for (int c = 0; c < 3; c++)
+                        {
+                            dst[o + c] = p[3 * v + c];
+                            dst[o + 3 + c] = flip ? -q[3 * v + c] : q[3 * v + c];
+                        }
+                        if (uvs == 2)
+                        {
+                            for (int c = 0; c < 4; c++) { dst[o + 6 + c] = m.Uvs[4 * v + c]; dst[o + 10 + c] = m.Winds[4 * v + c]; }
+                            var pv = m.Pivots;
+                            dst[o + 14] = pv != null ? Halves(pv[4 * v], pv[4 * v + 1]) : Halves(p[3 * v], p[3 * v + 1]);
+                            dst[o + 15] = pv != null ? Halves(pv[4 * v + 2], pv[4 * v + 3]) : Halves(p[3 * v + 2], 1);
+                        }
+                        else if (uvs == 1)
+                        {
+                            for (int c = 0; c < 4; c++) dst[o + 6 + c] = m.Tones[4 * v + c];
+                        }
+                    }
+                    Begin(into, at, start, vc, uvs);
+                    foreach (var i in idx) Push(into, at, i);
+                    End(into, at);
+                    if (l == 0) into.Bounds[k] = new AABB { Center = (lo + hi) * 0.5f, Extents = (hi - lo) * (m.Uvs != null ? 0.56f : 0.5f) };
+                }
+                    into.Slots[k] = -1;
+                }
+            }
+            catch
+            {
+                into.DisposeLists();
+                throw;
+            }
+            return into;
         });
 
         static async Task<MeshSet> BuildMeshes(MeshSet set, List<int> shapes, List<ObjectPart> parts, List<ulong> keys, List<bool> impostors)
         {
             const int batch = 128;
             int count = shapes.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
-            var pending = new Task<ObjectMesh[]>[batches];
+            var pending = new Task<MeshSet>[batches];
             var clock = System.Diagnostics.Stopwatch.StartNew();
             double waited = 0, loadS = 0;
             var bake = Stabby.Viewer.MapFile.LoadMeshBake(Stabby.Viewer.MapFile.MeshCodeKey());
@@ -502,12 +564,12 @@ namespace Stabby.Game
             {
                 int ahead = WorkBudget.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
-                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
+                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
             }
+            for (int i = 0; i < set.Spans.Length; i++) set.Spans[i].Uvs = -1;
             Fill(0);
             try
             {
-                for (int i = 0; i < set.Spans.Length; i++) set.Spans[i].Uvs = -1;
                 for (int b = 0; b < batches; b++)
                 {
                     double w0 = clock.Elapsed.TotalSeconds;
@@ -516,61 +578,13 @@ namespace Stabby.Game
                     pending[b] = null;
                     Fill(b + 1);
                     int b0 = b * batch, bn = Math.Min(batch, count - b0);
-                    set.Fresh();
+                    set.Vertices = built.Vertices; set.Narrow = built.Narrow; set.Wide = built.Wide;
                     for (int k = b0; k < b0 + bn; k++)
                     {
                         var lodsK = new ObjectMesh[Lods];
-                        Array.Copy(built, (k - b0) * Lods, lodsK, 0, Lods);
-                        if (bake == null || !bake.TryGet(parts[k], keys[k], out _)) rebuilt++;
+                        Array.Copy(built.Built, (k - b0) * Lods, lodsK, 0, Lods);
+                        if (bake == null || !bake.Has(parts[k], keys[k])) rebuilt++;
                         save.Add((MeshBake.PartKey(parts[k], keys[k]), lodsK));
-                        for (int l = 0; l < Lods; l++)
-                        {
-                            var m = built[(k - b0) * Lods + l];
-                            int vc = m.VertexCount, at = k * Stride + l;
-                            float[] p = m.Positions, q = m.Normals;
-                            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity, mid = Vector3.zero;
-                            for (int v = 0; v < vc; v++)
-                            {
-                                var pv = new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]);
-                                lo = Vector3.Min(lo, pv); hi = Vector3.Max(hi, pv); mid += pv;
-                            }
-                            mid /= Mathf.Max(1, vc);
-                            float outward = 0;
-                            for (int v = 0; v < vc; v++) outward += Vector3.Dot(new Vector3(q[3 * v], q[3 * v + 1], q[3 * v + 2]), new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]) - mid);
-                            var idx = m.Indices;
-                            int uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0;
-                            bool flip = m.Uvs == null && outward < 0;
-                            if (flip) idx = (int[])idx.Clone();
-                            if (flip) for (int t = 0; t < idx.Length; t += 3) (idx[t + 1], idx[t + 2]) = (idx[t + 2], idx[t + 1]);
-                            int f = Floats(uvs), start = set.Vertices.Length;
-                            set.Vertices.ResizeUninitialized(start + vc * f);
-                            var dst = set.Vertices.AsArray();
-                            for (int v = 0; v < vc; v++)
-                            {
-                                int o = start + v * f;
-                                for (int c = 0; c < 3; c++)
-                                {
-                                    dst[o + c] = p[3 * v + c];
-                                    dst[o + 3 + c] = flip ? -q[3 * v + c] : q[3 * v + c];
-                                }
-                                if (uvs == 2)
-                                {
-                                    for (int c = 0; c < 4; c++) { dst[o + 6 + c] = m.Uvs[4 * v + c]; dst[o + 10 + c] = m.Winds[4 * v + c]; }
-                                    var pv = m.Pivots;
-                                    dst[o + 14] = pv != null ? Halves(pv[4 * v], pv[4 * v + 1]) : Halves(p[3 * v], p[3 * v + 1]);
-                                    dst[o + 15] = pv != null ? Halves(pv[4 * v + 2], pv[4 * v + 3]) : Halves(p[3 * v + 2], 1);
-                                }
-                                else if (uvs == 1)
-                                {
-                                    for (int c = 0; c < 4; c++) dst[o + 6 + c] = m.Tones[4 * v + c];
-                                }
-                            }
-                            Begin(set, at, start, vc, uvs);
-                            foreach (var i in idx) Push(set, at, i);
-                            End(set, at);
-                            if (l == 0) set.Bounds[k] = new AABB { Center = (lo + hi) * 0.5f, Extents = (hi - lo) * (m.Uvs != null ? 0.56f : 0.5f) };
-                        }
-                        set.Slots[k] = -1;
                         if (impostors[k] && set.Spans[k * Stride].Uvs > 0) Impostor(set, k);
                     }
                     set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
@@ -582,6 +596,7 @@ namespace Stabby.Game
             {
                 set.DisposeLists();
                 while (set.Packs.TryDequeue(out var p)) p.Dispose();
+                foreach (var t in pending) t?.ContinueWith(x => { if (x.Status == TaskStatus.RanToCompletion) x.Result.DisposeLists(); });
                 throw;
             }
             return set;
