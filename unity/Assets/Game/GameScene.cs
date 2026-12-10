@@ -9,6 +9,8 @@ namespace Stabby.Game
         GUIStyle style;
         float builtAt = -1f, lastLog = -10f, lastSeen = -1f, meshWait;
 
+        void Start() => GameStatus.Mark("scene");
+
         void Update()
         {
             if (GameStatus.WorldReady || !GameStatus.TerrainBuilt) return;

@@ -1,5 +1,8 @@
 using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -21,6 +24,9 @@ namespace Stabby.Game
         static readonly float[] tileTop = new float[Tiles * Tiles];
         static BlobAssetReference<GroundData> groundBlob;
         static float tileM;
+        static NativeArray<float> tops;
+        static JobHandle topsHandle;
+        static bool topsPending;
         static RenderTexture map;
         static Material material;
         static CommandBuffer cmd;
@@ -39,6 +45,7 @@ namespace Stabby.Game
 
         public static void Disable()
         {
+            StopTops();
             RenderPipelineManager.beginCameraRendering -= Draw;
             Shader.SetGlobalVector(AtId, Vector4.zero);
             Shader.SetGlobalFloat(DeckOnId, 0);
@@ -50,17 +57,47 @@ namespace Stabby.Game
             material = null;
         }
 
+        [BurstCompile]
+        struct TileTopJob : IJobParallelFor
+        {
+            public Ground G;
+            public float TileM;
+            [WriteOnly] public NativeArray<float> Tops;
+
+            public void Execute(int t)
+            {
+                int i = t % Tiles, k = t / Tiles;
+                G.Range(i * TileM, k * TileM, (i + 1) * TileM, (k + 1) * TileM, out _, out float hi);
+                Tops[t] = hi + ClutterM;
+            }
+        }
+
         public static void SetGround(Ground g)
         {
+            if (topsPending && JobPoll.Done(topsHandle))
+            {
+                topsPending = false;
+                tops.CopyTo(tileTop);
+                tops.Dispose();
+                tileM = g.Top / Tiles;
+            }
             if (groundBlob == g.Blob || !g.Blob.IsCreated) return;
+            StopTops();
             groundBlob = g.Blob;
-            tileM = g.Top / Tiles;
-            for (int k = 0; k < Tiles; k++)
-                for (int i = 0; i < Tiles; i++)
-                {
-                    g.Range(i * tileM, k * tileM, (i + 1) * tileM, (k + 1) * tileM, out _, out float hi);
-                    tileTop[k * Tiles + i] = hi + ClutterM;
-                }
+            tileM = 0;
+            tops = new NativeArray<float>(Tiles * Tiles, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            topsHandle = new TileTopJob { G = g, TileM = g.Top / Tiles, Tops = tops }.Schedule(Tiles * Tiles, 1);
+            topsPending = true;
+            JobHandle.ScheduleBatchedJobs();
+        }
+
+        static void StopTops()
+        {
+            if (!topsPending) return;
+            JobPoll.Teardown(topsHandle);
+            tops.Dispose();
+            topsPending = false;
+            groundBlob = default;
         }
 
         static bool DeckShows(Camera cam, Vector3 p)
