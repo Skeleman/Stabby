@@ -144,25 +144,25 @@
       { "biome": "tundra", "layers": [
         { "material": "sedge-turf", "coat": "grass", "aboveWaterM": [3, 1] },
         { "material": "lichen-mat", "coat": "grass", "altitudeM": [120, 40] },
-        { "material": "gravel", "coat": "soil", "rest": [0.5, 0.8] },
+        { "material": "gravel", "coat": "soil", "rest": [0.36, 0.8] },
         { "material": "stone-debris", "coat": "soil", "rest": [0.02, 0.32] }
       ] },
       { "biome": "boreal", "layers": [
         { "material": "moss", "coat": "grass" },
-        { "material": "needle-litter", "coat": "soil", "forest": [0.25, 0.6] },
+        { "material": "stony-soil", "coat": "soil", "rest": [0.36, 0.8] },
         { "material": "stone-debris", "coat": "soil", "rest": [0.02, 0.32] },
         { "material": "snow", "coat": "snow", "altitudeM": [560, 700] }
       ] },
       { "biome": "temperate-forest", "layers": [
         { "material": "herb-floor", "coat": "grass" },
         { "material": "leaf-litter", "coat": "soil", "forest": [0.3, 0.7] },
-        { "material": "moss", "coat": "grass", "aboveWaterM": [5, 1], "forest": [0.2, 0.5] },
+        { "material": "stony-soil", "coat": "soil", "rest": [0.36, 0.8] },
         { "material": "stone-debris", "coat": "soil", "rest": [0.02, 0.32] }
       ] },
       { "biome": "temperate-rain", "layers": [
         { "material": "moss", "coat": "grass" },
         { "material": "leaf-litter", "coat": "soil", "forest": [0.4, 0.75] },
-        { "material": "wet-loam", "coat": "soil", "aboveWaterM": [1.5, 0.3] },
+        { "material": "stony-soil", "coat": "soil", "rest": [0.36, 0.8] },
         { "material": "stone-debris", "coat": "soil", "rest": [0.02, 0.32] }
       ] },
       { "biome": "wetland", "layers": [
@@ -173,7 +173,7 @@
       { "biome": "steppe", "layers": [
         { "material": "dry-grass", "coat": "grass" },
         { "material": "dry-earth", "coat": "soil", "slope": [0.18, 0.3] },
-        { "material": "gravel", "coat": "soil", "rest": [0.5, 0.8] },
+        { "material": "gravel", "coat": "soil", "rest": [0.36, 0.8] },
         { "material": "stone-debris", "coat": "soil", "rest": [0.02, 0.32] }
       ] },
       { "biome": "alpine", "layers": [
@@ -185,7 +185,7 @@
       { "biome": "shrubland", "layers": [
         { "material": "dry-earth", "coat": "soil" },
         { "material": "dry-grass", "coat": "grass", "slope": [0.2, 0.08] },
-        { "material": "gravel", "coat": "soil", "rest": [0.5, 0.8] },
+        { "material": "gravel", "coat": "soil", "rest": [0.36, 0.8] },
         { "material": "stone-debris", "coat": "soil", "rest": [0.02, 0.32] }
       ] },
       { "biome": "cold-desert", "layers": [
@@ -410,8 +410,9 @@
     { "id": "desert-pavement",  "name": "Desert pavement",  "color": "#6e5440", "ground": { "grain": "pebbly", "normal": 1.3, "roughness": 0.8, "wet": 1.0 } },
     { "id": "clay-pan",         "name": "Clay pan",         "color": "#cfc2a8", "ground": { "grain": "peat", "normal": 0.6, "roughness": 0.85, "wet": 1.4 } },
     { "id": "tidal-mud",        "name": "Tidal mud",        "color": "#5e5444", "ground": { "grain": "peat", "normal": 0.5, "roughness": 0.45, "wet": 1.8 } },
-    { "id": "stone-debris",     "name": "Stone debris",     "color": "#7d776e", "ground": { "grain": "pebbly", "normal": 1.6, "roughness": 0.9, "wet": 1.3, "rock": 0.7 } },
+    { "id": "stone-debris",     "name": "Stone debris",     "color": "#8c867c", "ground": { "grain": "pebbly", "normal": 2.0, "roughness": 0.92, "wet": 1.3, "rock": 0.4 } },
     { "id": "silt",             "name": "Silt",             "color": "#8e8676", "ground": { "grain": "granular", "normal": 0.6, "roughness": 0.7, "wet": 1.5 } },
+    { "id": "stony-soil",       "name": "Stony soil",       "color": "#76664f", "ground": { "grain": "pebbly", "normal": 1.2, "roughness": 0.88, "wet": 1.2, "rock": 0.2 } },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },
     { "id": "petrified-bark",   "name": "Petrified bark",   "color": "#7a766f" },
     { "id": "agate-rust",       "name": "Agate rust",       "color": "#8c3d25", "keepHue": true },

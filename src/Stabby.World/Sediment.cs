@@ -7,6 +7,7 @@ namespace Stabby.World
     {
         public const float TalusHardGrade = 0.06f, TalusSoftGrade = 0.24f, ColluviumGrade = 0.42f, GravelGrade = 0.6f, SiltGrade = 0.94f;
         public const float MinRestM = 0.4f, RaisedM = 2f, CarvedM = 12f;
+        public const int SmoothCells = 2;
         public readonly float[] Depth, Grain, Scratch, Load;
         public float[] Top;
 
@@ -57,14 +58,31 @@ namespace Stabby.World
             }
         }
 
-        public byte[] Grades(float[] h, bool[] sea)
+        public byte[] Grades(int n, float[] h, bool[] sea)
         {
             var g = new byte[h.Length];
-            Parallel.For(0, h.Length, i =>
+            Parallel.For(0, n, y =>
             {
-                if (sea[i] || Depth[i] < MinRestM) return;
-                if (Top != null && (h[i] - Top[i] > RaisedM || Top[i] - h[i] > CarvedM)) return;
-                g[i] = (byte)(1 + Math.Round(254f * Math.Max(0f, Math.Min(1f, Grain[i] / Depth[i]))));
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    if (sea[i]) continue;
+                    if (Top != null && (h[i] - Top[i] > RaisedM || Top[i] - h[i] > CarvedM)) continue;
+                    float d = 0, gr = 0;
+                    int k = 0, m = 0;
+                    for (int dy = Math.Max(0, y - SmoothCells); dy <= Math.Min(n - 1, y + SmoothCells); dy++)
+                        for (int dx = Math.Max(0, x - SmoothCells); dx <= Math.Min(n - 1, x + SmoothCells); dx++)
+                        {
+                            int j = dy * n + dx;
+                            if (sea[j]) continue;
+                            d += Depth[j];
+                            gr += Grain[j];
+                            k++;
+                            if (Depth[j] >= MinRestM) m++;
+                        }
+                    if (2 * m <= k) continue;
+                    g[i] = (byte)(1 + Math.Round(254f * Math.Max(0f, Math.Min(1f, gr / d))));
+                }
             });
             return g;
         }
