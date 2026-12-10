@@ -101,6 +101,20 @@ namespace Stabby.Game
     }
 
     [BurstCompile]
+    struct TerrainFieldJob : IJobParallelFor
+    {
+        public Ground.NearCells Cells;
+        public int Res;
+        public float Tc, Cm;
+        [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float> Heights;
+
+        public void Execute(int k)
+        {
+            for (int i = 0; i < Res; i++) Heights[k * Res + i] = NearField.Sample(Cells, i * Tc * Cm, k * Tc * Cm);
+        }
+    }
+
+    [BurstCompile]
     struct TerrainWriteJob : IJob
     {
         [ReadOnly] public NativeList<TerrainWrite> Writes;
@@ -1359,7 +1373,7 @@ namespace Stabby.Game
         {
             public BlobBuilder Look;
             public StrataLook Strata;
-            public Task<FieldLook> Field;
+            public Func<NativeArray<float>, FieldLook> Field;
             public int[] Offset, Dim;
             public float2[] Range;
             public float Deep;
@@ -1446,6 +1460,9 @@ namespace Stabby.Game
         Prepared prepared;
         TerrainLook.FieldUpload upload;
         Task<FieldLook> fielding;
+        NativeArray<float> fieldHeights;
+        JobHandle fieldHandle;
+        bool fieldScheduled;
         long fieldAt;
         const int UploadBytes = 2 << 20;
         BlobAssetReference<TerrainLookData> look, lookReady;
@@ -1526,7 +1543,11 @@ namespace Stabby.Game
                 if (nodesScheduled) ApplyNodes();
                 if (SmoothOnly != builtSmooth) Reset();
                 if (fielding != null && fielding.IsCompleted) TakeField();
-                if (upload != null && upload.Step()) upload = null;
+                while (upload != null)
+                {
+                    if (upload.Step()) upload = null;
+                    else if (ready || frame.Elapsed.TotalMilliseconds >= ApplyMs) break;
+                }
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
                 TopUp();
@@ -1636,6 +1657,13 @@ namespace Stabby.Game
             float finePx = swellFinePx = quads.SwellFinePixels;
             since.Restart();
             began = UnityEngine.Time.realtimeSinceStartup;
+            if (fieldScheduled) JobPoll.Teardown(fieldHandle);
+            if (fieldHeights.IsCreated) fieldHeights.Dispose();
+            int n = world.Config.Size, res = TerrainLook.FieldRes(n);
+            fieldHeights = new NativeArray<float>(res * res, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = TerrainLook.FieldCells(n), Cm = world.Config.CellMeters, Heights = fieldHeights }.Schedule(res, 4);
+            fieldScheduled = true;
+            JobHandle.ScheduleBatchedJobs();
             preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
             packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist, eye, ppm, amp, finePx));
         }
@@ -1700,7 +1728,7 @@ namespace Stabby.Game
             p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
             t.Mark("strata");
             var strataOffsets = p.Strata.Offsets;
-            p.Field = Task.Run(() => TerrainLook.Field(detail, world, defs, lib, strataOffsets));
+            p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets);
             Pyramid(world, detail, edits, p);
             t.Mark("pyramid");
             p.Look = new BlobBuilder(Allocator.Persistent);
@@ -1857,10 +1885,16 @@ namespace Stabby.Game
                 while ((Fill() >= 0 || spare.Length < 2 * SpareFill) && frame.Elapsed.TotalMilliseconds < ApplyMs);
                 yield return $"pool {Fill()}/{spare.Length}";
             }
-            fielding = prepared.Field;
-            prepared.Field = null;
-            look = lookReady;
             readyTimes.Mark("pool");
+            while (!JobPoll.Done(fieldHandle)) yield return "field heights";
+            fieldScheduled = false;
+            var heights = fieldHeights;
+            var make = prepared.Field;
+            fieldHeights = default;
+            prepared.Field = null;
+            fielding = Task.Run(() => make(heights));
+            look = lookReady;
+            readyTimes.Mark("heights");
         }
 
         void FineNodes()
@@ -2663,8 +2697,9 @@ namespace Stabby.Game
             pending.Clear();
             foreach (var b in buffers) b.Dispose();
             buffers.Clear();
-            Owned.Release(preparing, p => { p.Look.Dispose(); Owned.Release(p.Field, f => f.Dispose()); });
-            if (prepared != null) Owned.Release(prepared.Field, f => f.Dispose());
+            Owned.Release(preparing, p => p.Look.Dispose());
+            if (fieldScheduled) JobPoll.Teardown(fieldHandle);
+            if (fieldHeights.IsCreated) fieldHeights.Dispose();
             Owned.Release(fielding, f => f.Dispose());
             upload?.Dispose();
             lookBake.Release();
