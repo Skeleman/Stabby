@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Stabby.Viewer
 {
@@ -16,17 +17,22 @@ namespace Stabby.Viewer
 
         void Update()
         {
-            if (Input.GetMouseButton(1))
+            var mouse = Mouse.current;
+            var kb = Keyboard.current;
+            if (mouse == null || kb == null) return;
+            if (mouse.rightButton.isPressed)
             {
-                yaw += Input.GetAxis("Mouse X") * 3f;
-                pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 3f, -89f, 89f);
+                var d = mouse.delta.ReadValue() * 0.1f;
+                yaw += d.x * 3f;
+                pitch = Mathf.Clamp(pitch - d.y * 3f, -89f, 89f);
             }
             transform.rotation = Quaternion.Euler(pitch, yaw, 0);
-            Speed = Mathf.Clamp(Speed * (1f + Input.mouseScrollDelta.y * 0.1f), 5f, 20000f);
-            float s = Speed * (Input.GetKey(KeyCode.LeftShift) ? 10f : 1f) * Time.deltaTime;
-            float up = (Input.GetKey(KeyCode.E) ? 1f : 0f) - (Input.GetKey(KeyCode.Q) ? 1f : 0f);
-            var move = new Vector3(Input.GetAxisRaw("Horizontal"), up, Input.GetAxisRaw("Vertical"));
-            transform.position += transform.rotation * move * s;
+            Speed = Mathf.Clamp(Speed * (1f + mouse.scroll.ReadValue().y / 120f * 0.1f), 5f, 20000f);
+            float s = Speed * (kb.leftShiftKey.isPressed ? 10f : 1f) * Time.deltaTime;
+            float up = (kb.eKey.isPressed ? 1f : 0f) - (kb.qKey.isPressed ? 1f : 0f);
+            float right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1f : 0f);
+            float fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1f : 0f);
+            transform.position += transform.rotation * new Vector3(right, up, fwd) * s;
         }
     }
 }

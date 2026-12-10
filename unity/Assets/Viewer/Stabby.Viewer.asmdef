@@ -1,6 +1,6 @@
 {
   "name": "Stabby.Viewer",
   "rootNamespace": "Stabby.Viewer",
-  "references": ["Stabby.World", "Stabby.Content", "Unity.Mathematics"],
+  "references": ["Stabby.World", "Stabby.Content", "Unity.Mathematics", "Unity.InputSystem"],
   "autoReferenced": true
 }

@@ -8,6 +8,7 @@ using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Stabby.Game
 {
@@ -409,7 +410,7 @@ namespace Stabby.Game
                 if (!deltas.Removed(id)) { target = id; has = true; break; }
             string want = has ? $"E: {field.Library.Objects[ObjectIds.Def(target)].Verb} {ObjectDeltaApply.Name(field, target)}" : "nothing to take in reach";
             if (want != prompt) { prompt = want; Status(); }
-            if (has && Input.GetKeyDown(KeyCode.E)) Request(target);
+            if (has && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) Request(target);
             float now = (float)SystemAPI.Time.ElapsedTime;
             if (pickWanted || pickSlot.Busy || gather.Busy || now < nextPick) return;
             nextPick = now + PickSeconds;
