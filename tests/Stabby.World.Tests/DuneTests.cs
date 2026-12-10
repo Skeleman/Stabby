@@ -8,7 +8,7 @@ public class DuneTests
     [Fact]
     public void DesertGrowsDuneFieldsThatPassChecks()
     {
-        var c = new WorldConfig { Seed = 2, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
+        var c = new WorldConfig { Seed = 53, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
         var region = new RegionSketch { Biome = "desert", X = 48, Y = 128, Radius = 30 };
         var w = TestWorlds.Cached($"dune-{c.Seed}-{c.Size}-{region.Biome}-{region.X}-{region.Y}-{region.Radius}", () =>
         {

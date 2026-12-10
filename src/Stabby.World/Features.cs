@@ -1386,7 +1386,7 @@ namespace Stabby.World
             });
         }
 
-        public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f, ArchFootMin = 1.3f, ArchRiseMax = 0.45f, ArchRiseLo = 0.25f, ArchRiseHi = 0.4f, ArchFoot = 1.7f, ArchKnee = 1.3f, ArchCrown = 1.1f, ArchSink = 0.8f, ArchSway = 0.03f, ArchSag = 0.025f, ArchLump = 0.25f;
+        public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f, ArchFootMin = 1.3f, ArchRiseMax = 0.45f, ArchLopsided = 0.4f, ArchRiseLo = 0.25f, ArchRiseHi = 0.4f, ArchFoot = 1.7f, ArchKnee = 1.3f, ArchCrown = 1.1f, ArchSink = 0.8f, ArchSway = 0.03f, ArchSag = 0.025f, ArchLump = 0.25f;
         public const int FlowSteps = 3;
 
         public static bool Channel(GeneratedWorld w, int i) => w.Water.IsRiver[i] || (!w.Sea[i] && w.Water.LakeId[i] < 0 && w.Height[i] > 0 && w.Water.DischargeM3s[i] >= DryBedShare * w.Config.RiverMinDischarge);
@@ -1431,7 +1431,7 @@ namespace Stabby.World
                     if (Math.Min(pax, pbx) < x0 || Math.Max(pax, pbx) > x1 || Math.Min(paz, pbz) < z0 || Math.Max(paz, pbz) > z1) continue;
                     if (!DryAt(w, pax, paz) || !DryAt(w, pbx, pbz) || !DryAt(w, pax + sx * leg, paz + sz * leg) || !DryAt(w, pbx - sx * leg, pbz - sz * leg)) continue;
                     float qa = detail.HeightAt(pax, paz), qb = detail.HeightAt(pbx, pbz), score = Math.Min(qa, qb) - detail.HeightAt(x, y);
-                    if (score <= best) continue;
+                    if (score <= best || Math.Abs(qa - qb) > ArchLopsided * span) continue;
                     float ground = Math.Max(qa, qb);
                     for (int s = 1; s < 8; s++) ground = Math.Max(ground, detail.HeightAt(pax + (pbx - pax) * s / 8f, paz + (pbz - paz) * s / 8f));
                     if (Math.Max(qa, qb) + span * rise - crown < ground + ArchClearM) continue;

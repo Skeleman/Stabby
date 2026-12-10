@@ -2087,7 +2087,7 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        static readonly string[] MesaShots = { "mesa", "butte" };
+        static readonly string[] MesaShots = { "mesa", "butte", "gorge" };
         const string MesaVariable = "STABBY_MESA_AT";
 
         static bool AimMesa(Camera cam, int mode)
