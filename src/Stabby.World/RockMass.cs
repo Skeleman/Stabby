@@ -29,7 +29,7 @@ namespace Stabby.World
         public const float BedThicknessM = 8f, BedHardness = 0.5f, BasinHardness = 0.05f, FadeM = 3f, BedFadeM = 2f, RaggedWavelengthM = 1600f;
         public const float CoastCapFloor = 0.5f, CliffSlopeFrom = 0.95f, CliffSlopeTo = 0.995f;
         public const int MaxBodies = 512;
-        static readonly string[] AridBiomes = { "desert", "dunes", "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
+        static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
         static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
         static readonly string[] BasinBiomes = { "wetland", "bog", "mangrove", "meadow" };
 

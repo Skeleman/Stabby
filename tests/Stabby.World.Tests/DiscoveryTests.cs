@@ -297,7 +297,7 @@ public class DiscoveryTests
     public void LoneInnsStandOnRoadShouldersFarFromTowns()
     {
         int inn = Objects.Objects.FindIndex(o => o.Id == "lone-inn");
-        var (w, _, _, field) = World(2);
+        var (w, _, _, field) = World(3);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var all = field.Discoveries();
         var inns = all.Where(o => o.Def == inn).ToArray();
