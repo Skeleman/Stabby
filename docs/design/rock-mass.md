@@ -58,6 +58,15 @@ These are candidate fields derived from rock mass plus erosion. Features go wher
 
 Existing landmark arches and totems are re-sited onto these scores. A site with no good score gets no arch.
 
+## Provinces, materials and biome
+
+- **Provinces.** Sketch regions become provinces. Each carries a rock suite (which bodies get placed there), a climate bias (a rainfall and temperature nudge) and the biome it should become.
+- **Order.** Provinces, then rock bodies, then erosion (hardness, rainfall, temperature, and a small wind term), then climate from the land with the province bias, then biome from climate plus rock with a province pull. Nothing feeds back to an earlier stage.
+- **Borders follow the land.** The province pull is one tuning value. The target is "mostly as drawn, with believable exceptions": a lake in a desert province greens its shore, and a high peak gets scrub or snow.
+- **Rock kind sets materials.** The bare-stone colour, plus the soil and debris it weathers to: granite to grit, sandstone to sand, basalt to dark clay, shale to grey mud and flaky scree, limestone to thin pale soil. Biome adds coats on upward faces.
+- **Relief is rock kind times climate.** Joint pattern from the rock kind; frost-shattered, rounded or wind-scoured from the climate.
+- **Sister biomes.** Biomes that share a climate split by ground (sand supply, rocky ranges), and every feature checks its own conditions, so nothing bleeds across a border.
+
 ## Cards (in order)
 
 1. **Rock mass stage**: bodies, the `Hardness` owner, a debug map. No erosion change yet. Small. Opus.
