@@ -3,6 +3,7 @@ src/Stabby.World/SketchHotspots.cs all
 src/Stabby.World/Mesas.cs all
 src/Stabby.World/Glacial.cs all
 src/Stabby.World/Erosion.cs all
+src/Stabby.World/Sediment.cs all
 src/Stabby.World/Drainage.cs all
 src/Stabby.World/Climate.cs all
 src/Stabby.World/LiquidCodes.cs all
