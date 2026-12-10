@@ -767,6 +767,7 @@ namespace Stabby.World
             Valley = new float[n * n];
             ValleyRun = new float[n * n];
             uint crest = Rng.Stream(c.Seed, "range-crests").NextU32();
+            var plates = c.PlateUplift ? Plates.Generate(c) : null;
             var fromSummit = new bool[Ranges.Count];
             var rx = new float[Ranges.Count][];
             var ry = new float[Ranges.Count][];
@@ -790,7 +791,8 @@ namespace Stabby.World
                     int i = y * n + x;
                     if (!Land[i]) continue;
                     float u = 0.1f + 0.1f * Noise.Fbm(detail, x * 8f / n, y * 8f / n, 4);
-                    for (int k = 0; k < Ranges.Count; k++)
+                    if (plates != null) plates.Sample((x + 0.5f) / n, (y + 0.5f) / n, out u, out _, out _);
+                    for (int k = 0; k < Ranges.Count && plates == null; k++)
                     {
                         var r = Ranges[k];
                         float dist = DistanceToPolyline(rx[k], ry[k], x, y, out float along);
@@ -803,6 +805,7 @@ namespace Stabby.World
                     }
                     foreach (var hl in Highlands)
                     {
+                        if (plates != null && !hl.Plateau) continue;
                         float d = (float)Math.Sqrt((x - hl.X) * (x - hl.X) + (y - hl.Y) * (y - hl.Y)) / hl.Radius;
                         u = Math.Max(u, hl.Plateau ? c.ShoulderStrength * (1 - Grid.Smoothstep(0.8f, 1.8f, d))
                             : c.PeakStrength * (1 - Grid.Smoothstep(0, 1, d)));

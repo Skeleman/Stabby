@@ -11,6 +11,7 @@ src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
 src/Stabby.World/Materials.cs all
 src/Stabby.World/RockMass.cs all
+src/Stabby.World/Plates.cs all
 src/Stabby.World/WorldGenerator.cs all
 src/Stabby.World/WorldConfig.cs all
 src/Stabby.World/Core.cs all
