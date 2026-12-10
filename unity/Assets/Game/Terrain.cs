@@ -1680,36 +1680,17 @@ namespace Stabby.Game
                     if (HasLand(world, cx, cy)) blocks.Add(new int2(cx, cy));
             var pack = Pack(sp =>
             {
-                for (int b0 = 0; b0 < blocks.Count; b0 += LakeBatch)
+                List<MeshParts> rivers = null;
+                MeshParts sea = null;
+                Parallel.Invoke(() => Lakes(world, blocks, sp, wm, lean, eye, ppm, amp, finePx, t), () =>
                 {
-                    int b = b0;
-                    var lakes = new MeshParts[Math.Min(LakeBatch, blocks.Count - b)];
-                    var swells = new (bool Swelling, bool Fine, float3 Lo, float3 Hi)[lakes.Length];
-                    Parallel.For(0, lakes.Length, k =>
-                    {
-                        lakes[k] = LakeBlockPart(world, blocks[b + k], eye, ppm, amp, finePx, out bool swelling, out bool fine, out float3 lo, out float3 hi);
-                        swells[k] = (swelling, fine, lo, hi);
-                    });
-                    WaterGeometry.ShareLakeConstants(lakes);
-                    for (int k = 0; k < lakes.Length; k++)
-                    {
-                        if (lakes[k] == null) continue;
-                        if (swells[k].Swelling)
-                        {
-                            sp.Swells[sp.Kinds.Count] = sp.SwellBlocks.Count;
-                            sp.SwellBlocks.Add((blocks[b + k], swells[k].Fine, swells[k].Lo, swells[k].Hi));
-                        }
-                        sp.Add(lakes[k], wm, 0, Casts(lakes[k]), lean);
-                    }
-                    sp.Flush();
-                }
-                t.Mark("lakes");
-                var rivers = WaterGeometry.Rivers(world, detail, mists);
-                t.Mark("rivers");
-                rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks, mists));
-                var sea = WaterGeometry.Sea(n, world.Config.CellMeters);
-                if (!mist) mists.Clear();
-                t.Mark("brooks sea");
+                    rivers = WaterGeometry.Rivers(world, detail, mists);
+                    t.Mark("rivers");
+                    rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks, mists));
+                    sea = WaterGeometry.Sea(n, world.Config.CellMeters);
+                    if (!mist) mists.Clear();
+                    t.Mark("brooks sea");
+                });
                 foreach (var part in rivers) sp.Add(part, wm, 0, Casts(part), lean);
                 foreach (var part in mists) sp.Add(part, mm, WaterGeometry.MistPad, true);
                 sp.Add(sea, wm, 0, Casts(sea), lean);
@@ -1717,6 +1698,34 @@ namespace Stabby.Game
             t.Mark("pack");
             pack.Times = t;
             return pack;
+        }
+
+        static void Lakes(GeneratedWorld world, List<int2> blocks, StaticPack sp, BatchMaterialID wm, bool lean, float3 eye, float ppm, float amp, float finePx, LoadTimes t)
+        {
+            for (int b0 = 0; b0 < blocks.Count; b0 += LakeBatch)
+            {
+                int b = b0;
+                var lakes = new MeshParts[Math.Min(LakeBatch, blocks.Count - b)];
+                var swells = new (bool Swelling, bool Fine, float3 Lo, float3 Hi)[lakes.Length];
+                Parallel.For(0, lakes.Length, k =>
+                {
+                    lakes[k] = LakeBlockPart(world, blocks[b + k], eye, ppm, amp, finePx, out bool swelling, out bool fine, out float3 lo, out float3 hi);
+                    swells[k] = (swelling, fine, lo, hi);
+                });
+                WaterGeometry.ShareLakeConstants(lakes);
+                for (int k = 0; k < lakes.Length; k++)
+                {
+                    if (lakes[k] == null) continue;
+                    if (swells[k].Swelling)
+                    {
+                        sp.Swells[sp.Kinds.Count] = sp.SwellBlocks.Count;
+                        sp.SwellBlocks.Add((blocks[b + k], swells[k].Fine, swells[k].Lo, swells[k].Hi));
+                    }
+                    sp.Add(lakes[k], wm, 0, Casts(lakes[k]), lean);
+                }
+                sp.Flush();
+            }
+            t.Mark("lakes");
         }
 
         static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits)
@@ -1735,18 +1744,27 @@ namespace Stabby.Game
             p.Look = new BlobBuilder(Allocator.Persistent);
             ref var root = ref p.Look.ConstructRoot<TerrainLookData>();
             root.N = n;
-            var arr = p.Look.Allocate(ref root.Colors, world.Height.Length);
-            for (int i = 0; i < arr.Length; i++) arr[i] = TerrainLook.BaseColor(world, defs, i);
-            t.Mark("color blob");
+            var colors = new float3[world.Height.Length];
+            var lakes = new float[n * n];
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0, i = y * n; x < n; x++, i++)
+                {
+                    colors[i] = TerrainLook.BaseColor(world, defs, i);
+                    lakes[i] = WaterQuery.LakeHeight(world, x, y);
+                }
+            });
+            t.Mark("colors lakes");
+            var arr = p.Look.Allocate(ref root.Colors, colors.Length);
+            for (int i = 0; i < arr.Length; i++) arr[i] = colors[i];
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
             var beach = p.Look.Allocate(ref root.Beach, p.Strata.Beach.Length);
             for (int i = 0; i < beach.Length; i++) beach[i] = p.Strata.Beach[i];
-            var lake = p.Look.Allocate(ref root.Lake, n * n);
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++) lake[y * n + x] = WaterQuery.LakeHeight(world, x, y);
-            t.Mark("lake heights");
+            var lake = p.Look.Allocate(ref root.Lake, lakes.Length);
+            for (int i = 0; i < lake.Length; i++) lake[i] = lakes[i];
+            t.Mark("blob");
             return p;
         }
 

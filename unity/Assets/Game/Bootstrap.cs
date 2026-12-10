@@ -15,6 +15,7 @@ namespace Stabby.Game
                 CreateLocalWorld(defaultWorldName);
                 return true;
             }
+            StartupOccupancy.Begin(UnityEngine.Time.realtimeSinceStartup);
             GameStatus.Mark("bootstrap");
             UnityEngine.Application.runInBackground = true;
             NetworkStreamReceiveSystem.DriverConstructor = new WideWindowDriver();

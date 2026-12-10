@@ -20,7 +20,11 @@ namespace Stabby.Game
         public static bool AfterTool => UnityEngine.Time.frameCount - ToolFrame <= ToolSettleFrames;
         public static string Startup = "";
 
-        public static void Mark(string phase) => Startup += $"{(Startup.Length > 0 ? ", " : "")}{phase} {UnityEngine.Time.realtimeSinceStartup:F2} f{UnityEngine.Time.frameCount}";
+        public static void Mark(string phase)
+        {
+            StartupOccupancy.Mark(phase);
+            Startup += $"{(Startup.Length > 0 ? ", " : "")}{phase} {UnityEngine.Time.realtimeSinceStartup:F2} f{UnityEngine.Time.frameCount}";
+        }
 
         public static bool Line(string key, out string line)
         {
