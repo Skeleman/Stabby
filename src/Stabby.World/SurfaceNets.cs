@@ -681,8 +681,7 @@ namespace Stabby.World
             if (Math.Abs(f.At(qx, qy, qz)) > QefSlack * f.S)
             {
                 float ux = fx, uy = fy, uz = fz;
-                Project(ref f, ref ux, ref uy, ref uz);
-                Project(ref f, ref ux, ref uy, ref uz);
+                for (int it = 0; it < 8 && Math.Abs(f.At(ux, uy, uz)) > QefSlack * f.S; it++) Project(ref f, ref ux, ref uy, ref uz);
                 if (Math.Abs(f.At(ux, uy, uz)) < Math.Abs(f.At(fx, fy, fz))) { fx = ux; fy = uy; fz = uz; }
                 return;
             }

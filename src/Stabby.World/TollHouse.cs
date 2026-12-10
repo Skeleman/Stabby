@@ -253,7 +253,7 @@ namespace Stabby.World
                     if (Crowded(x, z, r, sites, placed)) continue;
                     Facing(qx - x, qz - z, out float qa, out float qb);
                     var c = new ObjectInstance { Def = d, Variant = style, Size = size, X = x, Y = y, Z = z, Qw = qa, Qy = qb };
-                    if (!TollPlot(c, out var plot) || !FitPad(plot, RoadHalfM + PadRoadM, style, solid, new List<FeatureEdit>())) continue;
+                    if (!TollPlot(c, out var plot) || OnTreads(plot) || !FitPad(plot, RoadHalfM + PadRoadM, style, solid, new List<FeatureEdit>())) continue;
                     c.Y = plot.Ay - pl.Sink * size;
                     o = c;
                     return true;

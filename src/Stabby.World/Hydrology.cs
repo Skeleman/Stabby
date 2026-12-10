@@ -424,6 +424,7 @@ namespace Stabby.World
                     }
                     float baseY = stage[e], bx = lx + dx * FallBaseOffsetM, bz = lz + dz * FallBaseOffsetM;
                     if (Wet(c, sea, hy, bx, bz)) baseY = Math.Max(baseY, hy.WaterSurface[CellAt(c, bx, bz)]);
+                    if (t >= 0) baseY = PoolWater(c, sea, hy, MakeFall(seg, big, lx, lz, stage[k], bx, bz, baseY, dx, dz));
                     if (t < 0 || stage[k] - baseY < FallMinDrop || InJunction(c, seg, hy, lx, lz)) { k = e - 1; continue; }
                     var fall = MakeFall(seg, big, lx, lz, stage[k], bx, bz, baseY, dx, dz);
                     while (seg.Falls.Count > 0 && Overlaps(fall, seg.Falls[seg.Falls.Count - 1]))
@@ -438,6 +439,17 @@ namespace Stabby.World
                 }
                 k = e - 1;
             }
+        }
+
+        static float PoolWater(WorldConfig c, bool[] sea, Hydrology hy, in RiverFall f)
+        {
+            float y = f.BaseY, far = f.PoolCentre + f.PoolRadius;
+            for (float a = FallBaseOffsetM; a <= far; a += Math.Min(1f, 0.5f * c.CellMeters))
+            {
+                float x = f.LipX + f.DirX * a, z = f.LipZ + f.DirZ * a;
+                if (Wet(c, sea, hy, x, z)) y = Math.Max(y, hy.WaterSurface[CellAt(c, x, z)]);
+            }
+            return y;
         }
 
         static RiverFall MakeFall(RiverSegment seg, int big, float lx, float lz, float lipY, float bx, float bz, float baseY, float dx, float dz)
