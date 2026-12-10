@@ -57,28 +57,33 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void FeaturePassDiscoveriesMatchTheFinalEdits()
+    public void FeaturePassDiscoveriesStayValidOnTheFinalEdits()
     {
         int seen = 0;
         var kinds = new HashSet<int>();
-        var recomputed = new ObjectInstance[5][];
-        Parallel.For(1, 5, s => { var p = TestWorlds.Place((ulong)s); recomputed[s] = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Discoveries(); });
-        for (ulong seed = 1; seed <= 4; seed++)
+        var faults = new string?[5];
+        var sited = new ObjectInstance[5][];
+        Parallel.For(1, 5, s =>
         {
-            var shared = TestWorlds.Place(seed).Sites;
-            var fresh = recomputed[seed];
-            Assert.NotNull(shared);
-            Assert.Equal(fresh.Length, shared.Length);
-            for (int i = 0; i < fresh.Length; i++)
+            var place = TestWorlds.Place((ulong)s);
+            var scratch = new List<ObjectColumn>();
+            var boulders = place.Field.Boulders();
+            sited[s] = place.Sites;
+            foreach (var o in place.Sites)
             {
-                Assert.Equal(fresh[i].Id, shared[i].Id);
-                Assert.Equal(fresh[i].Def, shared[i].Def);
-                Assert.Equal(fresh[i].Variant, shared[i].Variant);
-                Assert.Equal((fresh[i].X, fresh[i].Y, fresh[i].Z, fresh[i].Size), (shared[i].X, shared[i].Y, shared[i].Z, shared[i].Size));
-                Assert.Equal((fresh[i].Qx, fresh[i].Qy, fresh[i].Qz, fresh[i].Qw), (shared[i].Qx, shared[i].Qy, shared[i].Qz, shared[i].Qw));
+                string id = TestWorlds.Objects.Objects[o.Def].Id;
+                float r = place.Field.Footprint(o.Def) * o.Size;
+                if (boulders.Any(e => e.MaxX >= o.X - r && e.MinX <= o.X + r && e.MaxZ >= o.Z - r && e.MinZ <= o.Z + r)) { faults[s] = $"seed {s}: {id} at {o.X:0},{o.Z:0} sits under a boulder"; return; }
+                var fault = WorldChecks.LandmarkFault(place.W, place.Field, o, scratch);
+                if (fault != null) { faults[s] = $"seed {s}: {id} at {o.X:0},{o.Z:0} {fault} on the final edits"; return; }
             }
-            seen += fresh.Length;
-            kinds.UnionWith(fresh.Select(o => o.Def));
+        });
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            Assert.NotNull(sited[seed]);
+            Assert.True(faults[seed] == null, faults[seed]);
+            seen += sited[seed].Length;
+            kinds.UnionWith(sited[seed].Select(o => o.Def));
         }
         Assert.True(seen > 0);
         var missing = Enumerable.Range(0, Objects.Objects.Count).Where(d => Objects.Objects[d].Placement.Discovery > 0 && Objects.Objects[d].Id != "sunken-temple" && Objects.Objects[d].Id != "fumarole-field" && !kinds.Contains(d)).Select(d => Objects.Objects[d].Id).ToList();
