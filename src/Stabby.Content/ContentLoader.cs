@@ -1041,6 +1041,7 @@ namespace Stabby.Content
                 DirectionDeg = w.Float("directionDeg", d.DirectionDeg), Strength = w.Float("strength", d.Strength),
                 GustStrength = w.Float("gustStrength", d.GustStrength), GustScaleM = w.Float("gustScaleM", d.GustScaleM),
                 GustSpeed = w.Float("gustSpeed", d.GustSpeed), SwayHz = w.Float("swayHz", d.SwayHz),
+                Calm = w.Float("calm", d.Calm), Storm = w.Float("storm", d.Storm), DriftDeg = w.Float("driftDeg", d.DriftDeg), SpeedMs = w.Float("speedMs", d.SpeedMs),
             };
             w.End();
             return r;

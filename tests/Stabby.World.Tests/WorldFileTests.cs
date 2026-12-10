@@ -10,7 +10,7 @@ public class WorldFileTests
 
     [Theory]
     [InlineData(42UL)]
-    [InlineData(70UL)]
+    [InlineData(101UL)]
     public void BakedWorldLoadsBackStable(ulong seed)
     {
         var host = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) }, Biomes, Materials);

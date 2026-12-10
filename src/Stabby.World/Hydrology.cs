@@ -69,7 +69,7 @@ namespace Stabby.World
 
         public static float Runoff(WorldConfig c, bool sea, float precipitationMm) => sea ? 0 : c.CellMeters * c.CellMeters * precipitationMm / 1000f / SecondsPerYear;
 
-        public static Hydrology Build(WorldConfig c, float[] h, bool[] sea, float[] precipitationMm, bool[] keepDry)
+        public static Hydrology Build(WorldConfig c, float[] h, bool[] sea, float[] precipitationMm, bool[] keepDry, RockMass rock = null)
         {
             int n = c.Size;
             var hy = new Hydrology();
@@ -107,7 +107,7 @@ namespace Stabby.World
             RiverDeltas.Carve(c, h, sea, hy, runoff, keepDry);
             foreach (var lake in hy.Lakes) if (lake.Outlet >= 0) lake.Outflow = hy.DischargeM3s[lake.Outlet];
             BuildSegments(c, sea, hy);
-            CarveBeds(c, h, sea, hy);
+            CarveBeds(c, h, sea, hy, rock);
             Shelves(c, h, sea, hy);
             Cover(c, h, sea, hy);
             return hy;
@@ -693,7 +693,7 @@ namespace Stabby.World
             return sea[i] || hy.LakeId[i] >= 0;
         }
 
-        static void CarveBeds(WorldConfig c, float[] h, bool[] sea, Hydrology hy)
+        static void CarveBeds(WorldConfig c, float[] h, bool[] sea, Hydrology hy, RockMass rock)
         {
             int n = c.Size;
             var cut = (float[])h.Clone();
@@ -705,8 +705,10 @@ namespace Stabby.World
                 {
                     float ax = seg.X[k], ay = seg.Y[k], bx = seg.X[k + 1], by = seg.Y[k + 1];
                     float width = Math.Max(seg.Width[k], seg.Width[k + 1]);
-                    float wet = width * 0.5f / c.CellMeters, reach = wet * (1 + c.RiverBankWidths), peak = wet + (reach - wet) * c.RiverLeveePeak;
-                    float rise = c.RiverBankRise + width * c.RiverBankRisePerWidth;
+                    float hold = rock == null ? 0 : RockMass.Hold(c, rock.Hardness(seg.Cells[k], seg.Surface[k]));
+                    float wet = width * 0.5f / c.CellMeters * (c.RiverSoftBed + (c.RiverHardBed - c.RiverSoftBed) * hold);
+                    float reach = wet * (1 + c.RiverBankWidths * (1 - c.RiverGorgeSteep * hold)), peak = wet + (reach - wet) * c.RiverLeveePeak;
+                    float rise = (c.RiverBankRise + width * c.RiverBankRisePerWidth) * (1 + c.RiverGorgeRise * hold);
                     int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, bx) - reach)), x1 = Math.Min(n - 1, (int)Math.Ceiling(Math.Max(ax, bx) + reach));
                     int y0 = Math.Max(0, (int)Math.Floor(Math.Min(ay, by) - reach)), y1 = Math.Min(n - 1, (int)Math.Ceiling(Math.Max(ay, by) + reach));
                     float ex = bx - ax, ey = by - ay, ee = ex * ex + ey * ey;

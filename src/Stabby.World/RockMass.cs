@@ -27,7 +27,7 @@ namespace Stabby.World
         public const float StockRadiusM = 700f, StockHardness = 0.5f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.55f;
         public const float SheetThicknessM = 40f, SheetHardness = 0.45f, BasaltFloorM = 15f, BasaltSheetM = 80f, BasaltHardness = 0.45f, PlumeRadiusM = 1500f;
         public const float BedThicknessM = 8f, BedHardness = 0.5f, BasinHardness = 0.05f, FadeM = 3f, BedFadeM = 2f, RaggedWavelengthM = 1600f;
-        public const float CoastCapFloor = 0.5f, CliffSlopeFrom = 0.95f, CliffSlopeTo = 0.995f;
+        public const float CoastCapFloor = 0.5f;
         public const int MaxBodies = 512;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
         static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
@@ -286,7 +286,25 @@ namespace Stabby.World
 
         public float Softness(float hard) => strata.Softness(hard);
 
-        public float SlopeFactor(WorldConfig c, float hard) =>
-            (1 + c.StrataSlope * Math.Min(hard, strata.Max)) * (1 + c.CliffSlope * Grid.Smoothstep(CliffSlopeFrom, CliffSlopeTo, hard));
+        public static float Hold(WorldConfig c, float hard)
+        {
+            float t = Math.Min(1f, Math.Max(0f, hard / c.HoldHardness));
+            return t * t;
+        }
+
+        public static float SlopeFactor(WorldConfig c, float hard) => c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * Hold(c, hard);
+
+        public float MaxTop(WorldConfig c, int i, float bottom, float top, float run, float slope)
+        {
+            if (top - bottom <= slope * c.SoftRockSlope * run) return top;
+            float dz = (top - bottom) / c.FaceSamples, z = bottom;
+            for (int k = 0; k < c.FaceSamples; k++, z += dz)
+            {
+                float rise = slope * SlopeFactor(c, Hardness(i, z + 0.5f * dz)), need = dz / rise;
+                if (need >= run) return z + rise * run;
+                run -= need;
+            }
+            return top;
+        }
     }
 }

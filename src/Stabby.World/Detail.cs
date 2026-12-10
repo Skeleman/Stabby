@@ -30,23 +30,25 @@ namespace Stabby.World
                 () => offsets = strata ? w.Materials.Offsets(w.Config) : new float[n * n],
                 () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, n, cm, out index, out items); });
             var relief = Relief.Build(w, out var reliefScale);
+            float soft = w.Config.SoftRockSlope * cm;
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    float dist = amp[i], lo = float.MaxValue, hi = float.MinValue;
+                    float dist = amp[i], lo = float.MaxValue, hi = float.MinValue, low = float.MaxValue, hc = h[i];
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
-                            float v = h[Clamp(y + dy) * n + Clamp(x + dx)];
-                            lo = Math.Min(lo, v); hi = Math.Max(hi, v);
+                            float k = soft * (dx != 0 && dy != 0 ? 1.41421356f : dx != 0 || dy != 0 ? 1f : 0f);
+                            float u = h[Clamp(y + dy) * n + Clamp(x + dx)], v = Math.Max(hc - k, Math.Min(hc + k, u));
+                            low = Math.Min(low, u); lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                         }
-                    if (lo <= 0) { amp[i] = 0; continue; }
+                    if (low <= 0) { amp[i] = 0; continue; }
                     float a = 2f + 0.12f * (hi - lo);
                     a *= Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, dist);
                     if (reliefScale != null) a *= reliefScale[i];
-                    amp[i] = Math.Min(Math.Min(a, 40f), 0.6f * lo);
+                    amp[i] = Math.Min(Math.Min(a, 40f), 0.6f * low);
                 }
             });
             Dunes.Build(w, index, out var dunes, out var specs);

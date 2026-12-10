@@ -3,6 +3,7 @@ using System.Linq;
 using Stabby.Game;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
 namespace Stabby.Viewer.Editor
@@ -193,10 +194,12 @@ namespace Stabby.Viewer.Editor
             {
                 if (owner == null || frame == Time.frameCount || !Application.isPlaying) return;
                 frame = Time.frameCount;
-                if (!Input.GetMouseButtonDown(0) || !(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))) return;
+                var mouse = Mouse.current;
+                var kb = Keyboard.current;
+                if (mouse == null || kb == null || !mouse.leftButton.wasPressedThisFrame || !(kb.leftAltKey.isPressed || kb.rightAltKey.isPressed)) return;
                 var cam = Camera.main;
                 if (cam == null) return;
-                Vector2 px = Input.mousePosition;
+                Vector2 px = mouse.position.ReadValue();
                 px -= cam.pixelRect.position;
                 var w = owner;
                 EditorApplication.delayCall += () => w.RunProbe(cam, px);

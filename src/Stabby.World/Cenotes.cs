@@ -53,7 +53,7 @@ namespace Stabby.World
                 if (near || Landforms.Crowded(w, px, pz, Reach) || !Landforms.DryAround(w, x, y, dry)) continue;
                 var q = new Rng(Rng.Mix(seed ^ (ulong)i * 0x9E3779B97F4A7C15UL));
                 var e = Build(detail, px, pz, cm, ref q);
-                if (e.Ay - e.F > ReliefM + 2f || !Features.Inside(e, cm) || Clashes(e, list)) continue;
+                if (e.Ay - e.F > ReliefM + 2f || !Features.Inside(e, cm) || Clashes(e, list) || Landforms.TileFull(list, e, cm)) continue;
                 list.Add(e);
                 placed.Add(e);
             }

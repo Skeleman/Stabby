@@ -31,6 +31,13 @@ namespace Stabby.World
             return true;
         }
 
+        public static bool TileFull(List<FeatureEdit> list, FeatureEdit e, float cm)
+        {
+            int tile = Features.TileOf(e, cm), used = 0;
+            foreach (var x in list) if (Of(x.Shape) && Features.TileOf(x, cm) == tile) used++;
+            return used >= TileBudget;
+        }
+
         public static bool[] BiomeMask(GeneratedWorld w, string[] ids)
         {
             var mask = new bool[w.BiomeIds == null ? 0 : w.BiomeIds.Length];

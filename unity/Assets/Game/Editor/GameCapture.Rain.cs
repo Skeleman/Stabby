@@ -35,6 +35,36 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~rain"] = string.Join("\n", lines);
         }
 
+        static System.Collections.IEnumerator WindTour(Camera cam, string dir)
+        {
+            GameStatus.HoldCamera = true;
+            cam.fieldOfView = 60f;
+            var lines = new List<string>();
+            var low = new Vector3(home.x, GroundHeight(home.x, home.z) + 1.8f, home.z);
+            Vector3? aim = null;
+            var field = ViewWorld()?.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
+            for (int k = 0; k < 1800 && field == null; k++) { yield return null; field = ViewWorld()?.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field; }
+            if (field != null && TreeSpot(field, out var under, out var outward, out var why))
+            {
+                var d = Vector3.ProjectOnPlane(outward - under, Vector3.up).normalized;
+                var p = under + d * 18f;
+                low = new Vector3(p.x, GroundHeight(p.x, p.z) + 1.7f, p.z);
+                aim = under + Vector3.up * 3f;
+                lines.Add(why);
+            }
+            var weather = DayNightSystem.Loaded.Weather;
+            foreach (var (name, cover, precip) in new[] { ("wind-calm", weather.CoverMin, 0f), ("wind-storm", weather.CoverMax, 1f) })
+            {
+                PrecipSystem.PinnedCover = cover;
+                PrecipSystem.PinnedPrecip = precip;
+                for (var w = PrecipView(cam, dir, lines, low, name, PinnedMidday, aim); w.MoveNext();) yield return null;
+                lines.Add($"{name}: wind {PrecipSystem.WindDeg:F1} deg, strength {PrecipSystem.WindStrength:F2}, gust {PrecipSystem.WindGust:F2}, ground {PrecipSystem.WindMs:F2} m/s");
+            }
+            PrecipSystem.PinnedPrecip = null;
+            PrecipSystem.PinnedCover = null;
+            GameStatus.Lines["~wind"] = string.Join("\n", lines);
+        }
+
         static bool ShelterSpot(out Vector3 inside, out Vector3 outside, out string why)
         {
             inside = outside = default;

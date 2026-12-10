@@ -70,7 +70,7 @@
       "properties": {
         "wind": {
           "type": "object",
-          "required": ["directionDeg", "strength", "gustStrength", "gustScaleM", "gustSpeed", "swayHz"],
+          "required": ["directionDeg", "strength", "gustStrength", "gustScaleM", "gustSpeed", "swayHz", "calm", "storm", "driftDeg", "speedMs"],
           "additionalProperties": false,
           "properties": {
             "directionDeg": { "type": "number" },
@@ -78,7 +78,11 @@
             "gustStrength": { "type": "number", "minimum": 0, "maximum": 2 },
             "gustScaleM": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
             "gustSpeed": { "type": "number", "minimum": 0, "maximum": 50 },
-            "swayHz": { "type": "number", "minimum": 0, "maximum": 5 }
+            "swayHz": { "type": "number", "minimum": 0, "maximum": 5 },
+            "calm": { "type": "number", "minimum": 0, "maximum": 5 },
+            "storm": { "type": "number", "minimum": 0, "maximum": 5 },
+            "driftDeg": { "type": "number", "minimum": 0, "maximum": 180 },
+            "speedMs": { "type": "number", "minimum": 0, "maximum": 30 }
           }
         },
         "grass": {
