@@ -15,6 +15,7 @@ namespace Stabby.Game
                 CreateLocalWorld(defaultWorldName);
                 return true;
             }
+            GameStatus.Mark("bootstrap");
             UnityEngine.Application.runInBackground = true;
             NetworkStreamReceiveSystem.DriverConstructor = new WideWindowDriver();
             if (GameSettings.Joining)
@@ -35,6 +36,7 @@ namespace Stabby.Game
             AutoConnectPort = GameSettings.ActivePort;
             CreateServerWorld("Server");
             foreach (var name in GameSettings.Clients) CreateClientWorld(name);
+            GameStatus.Mark("worlds");
             return true;
         }
     }

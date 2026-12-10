@@ -18,6 +18,9 @@ namespace Stabby.Game
         public static string WorstWhy;
         public const int ToolSettleFrames = 10;
         public static bool AfterTool => UnityEngine.Time.frameCount - ToolFrame <= ToolSettleFrames;
+        public static string Startup = "";
+
+        public static void Mark(string phase) => Startup += $"{(Startup.Length > 0 ? ", " : "")}{phase} {UnityEngine.Time.realtimeSinceStartup:F2} f{UnityEngine.Time.frameCount}";
 
         public static bool Line(string key, out string line)
         {

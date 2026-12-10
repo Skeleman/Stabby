@@ -1657,6 +1657,7 @@ namespace Stabby.Game
             float finePx = swellFinePx = quads.SwellFinePixels;
             since.Restart();
             began = UnityEngine.Time.realtimeSinceStartup;
+            GameStatus.Mark("terrain");
             if (fieldScheduled) JobPoll.Teardown(fieldHandle);
             if (fieldHeights.IsCreated) fieldHeights.Dispose();
             int n = world.Config.Size, res = TerrainLook.FieldRes(n);
@@ -2263,7 +2264,7 @@ namespace Stabby.Game
             readyTimes.Mark("statics");
             water.Dispose();
             water = null;
-            GameStatus.Lines["terrain~ready"] = $"terrain ready at {since.ElapsedMilliseconds} ms, began {began:F1} s since start, field at {fieldAt} ms ({readyTimes})";
+            GameStatus.Lines["terrain~ready"] = $"terrain ready at {since.ElapsedMilliseconds} ms, began {began:F1} s since start (startup s: {GameStatus.Startup}), field at {fieldAt} ms ({readyTimes})";
             prepared = null;
             ready = true;
             GameStatus.TerrainBuilt = true;

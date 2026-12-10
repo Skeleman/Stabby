@@ -133,9 +133,11 @@ namespace Stabby.Game
 
         protected override void OnCreate()
         {
+            GameStatus.Mark("server");
             var defs = ContentFiles.Biomes();
             var lib = ContentFiles.Materials(ContentFiles.MaterialsPath);
             var objects = ContentFiles.Objects(defs);
+            GameStatus.Mark("content");
             string path = MapFile.PathFor(GameSettings.ActiveSeed, GameSettings.Size);
             gen = Task.Run(() =>
             {
@@ -251,6 +253,7 @@ namespace Stabby.Game
                 if (!gen.IsCompleted) return;
                 if (gen.IsFaulted) { GameStatus.Failure = gen.Exception.InnerException is MapFileException m ? $"{World.Name}: {m.Message}" : gen.Exception.ToString(); gen = null; Enabled = false; return; }
                 prepared = gen.Result;
+                GameStatus.Mark("map");
                 entry = prepared.Entry;
                 gen = null;
                 packBake = BlobBake<PackedChunks>.Start(prepared.Packed);
@@ -259,6 +262,7 @@ namespace Stabby.Game
             {
                 if (!packBake.IsCompleted) return;
                 packed = packBake.Take();
+                GameStatus.Mark("chunks");
                 int n = prepared.Map.Config.Size, mound = prepared.Mound;
                 if (mound >= 0) EntityManager.CreateSingleton(new SpawnPoint { XZ = new float2(mound % n, mound / n) * prepared.Map.Config.CellMeters });
                 EntityManager.CreateSingleton(new ChunkStore { Blob = packed });
@@ -269,6 +273,7 @@ namespace Stabby.Game
                 if (!p.Fill.IsCompleted) return;
                 if (p.Fill.IsFaulted) { Enabled = false; prepared = null; WorldStore.Fail(entry); GameStatus.Failure = p.Fill.Exception.ToString(); return; }
                 filled = p.Fill.Result;
+                GameStatus.Mark("fill");
                 groundBake = BlobBake<GroundData>.Start(filled.Blob);
             }
             if (!groundBake.IsCompleted) return;
@@ -276,6 +281,7 @@ namespace Stabby.Game
             prepared = null;
             Parts = filled;
             ground = Ground.Create(EntityManager, groundBake.Take());
+            GameStatus.Mark("ground");
             WorldStore.Publish(entry, filled, ground);
             Map = p.Map;
             int size = Map.Config.Size;
@@ -355,6 +361,7 @@ namespace Stabby.Game
                 }
                 chunks = i.Chunks;
                 hostSeed = i.Seed;
+                GameStatus.Mark("info");
                 clock = Stopwatch.StartNew();
                 Load(true);
             }
@@ -539,6 +546,7 @@ namespace Stabby.Game
                 }
                 ground = Ground.Create(EntityManager, shared.Ground);
                 GameStatus.Lines[World.Name] += ", shares host world";
+                GameStatus.Mark("client");
                 GameStatus.Synced.Add(World.Name);
                 Parts = shared.Parts;
                 Map = shared.Map;
