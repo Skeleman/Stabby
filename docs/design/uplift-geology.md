@@ -123,6 +123,12 @@ With the switch on, `Erosion.Diffuse` runs extra passes so linear diffusion scal
   - Pad off level: the same class as the seed 107 toll plot and the seed 5 roadmap item. A house plot meets another edit, so the walked surface is not flat.
 - Shots: foothills now read as slopes with forested lowland in front. Seed 4 flanks are still fluted, but less so.
 
+## Relief card (GV 357, seed 3)
+
+Card 2's x20 diffusion rounded mountains into clay. Mountain (h > 300 m) |laplacian| p90 at 512 is 0.49 at x20 and 2.23 at x1. At strata contrast 0.5 the hardest band holds only 0.37, under `TalusHold`, so plate worlds had no hard faces and almost no talus. A per-pass rate of 0.24 also left one-cell modes almost undamped (factor -0.92).
+
+Changes: `PlateDiffusion` 20 -> 6, `StrataContrast` 0.5 -> 0.8 (limestone and basalt bands now hold faces), `MaxDiffuseRate` 0.24 -> 0.125 (more passes, so the same diffusion damps checkerboards). At 2048, sharp-foot cells (a 28-42 degree apron next to a face over 60 degrees) go from 432 to 9432 and peaks stay at 1.0-1.2 km. A Hold-gated diffusion variant made broken faces but failed the rill check.
+
 ## Cards in order
 
 1. **Prototype** (this branch): `WorldConfig.PlateUplift` switch, off by default. Includes plates, co-evolving erosion from near sea level, 3D lithology in `RockMass.Hardness`, and intrusions skipped. CLI `--plates 1`. No GV bump while off.
