@@ -8,7 +8,7 @@ namespace Stabby.World
         public const float TalusHardGrade = 0.06f, TalusSoftGrade = 0.24f, ColluviumGrade = 0.42f, GravelGrade = 0.6f, SiltGrade = 0.94f;
         public const float MinRestM = 0.4f, RaisedM = 2f, CarvedM = 12f;
         public const int SmoothCells = 2;
-        public readonly float[] Depth, Grain, Scratch, Load;
+        public readonly float[] Depth, Grain, Scratch;
         public float[] Top;
 
         public Sediment(int cells)
@@ -16,7 +16,6 @@ namespace Stabby.World
             Depth = new float[cells];
             Grain = new float[cells];
             Scratch = new float[cells];
-            Load = new float[cells];
         }
 
         public static float TalusGrade(float hard) => TalusSoftGrade + (TalusHardGrade - TalusSoftGrade) * Math.Max(0f, Math.Min(1f, hard));
@@ -37,24 +36,29 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public void Settle(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] q, float[] filled, float[] h)
+        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] filled, float[] h, float[] flux, Sediment sed)
         {
-            var flux = Load;
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i];
                 float f = flux[i];
                 flux[i] = 0;
                 if (sea[i] || f <= 0) continue;
-                float slope = r == i ? 0 : (h[i] - h[r]) / Drainage.StepLength(n, i, r, c.CellMeters);
-                float keep = r == i || filled[i] - Scratch[i] > 0.01f ? 0 : Math.Max(0f, Math.Min(1f, slope / c.SettleSlope));
-                float share = keep <= 0 ? 1 : c.SettleShare * (1 - keep);
-                if (share > 0)
+                if (r == i || filled[i] - h[i] > 0.01f)
                 {
-                    Add(i, f * share, SiltGrade + (GravelGrade - SiltGrade) * keep);
-                    f -= f * share;
+                    sed?.Add(i, f, SiltGrade);
+                    continue;
                 }
-                if (r != i && !sea[r]) flux[r] += f;
+                float slope = Math.Max(0f, (h[i] - h[r]) / Drainage.StepLength(n, i, r, c.CellMeters));
+                float spare = f - c.TransportCapacity * power[i] * slope;
+                if (spare > 0)
+                {
+                    float dep = Math.Min(c.DepositShare * spare, c.DepositMaxM);
+                    h[i] += dep;
+                    f -= dep;
+                    sed?.Add(i, dep, SiltGrade + (GravelGrade - SiltGrade) * Math.Min(1f, slope / c.SettleSlope));
+                }
+                if (!sea[r]) flux[r] += f;
             }
         }
 

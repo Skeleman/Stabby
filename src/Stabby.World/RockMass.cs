@@ -31,7 +31,7 @@ namespace Stabby.World
         public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float CoastCapFloor = 0.5f;
+        public const float CoastCapFloor = 0.5f, JointContrast = 0.18f;
         public const int MaxBodies = 512;
         const float BandStepM = 0.5f, BandBlendM = 4f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
@@ -41,6 +41,8 @@ namespace Stabby.World
         readonly int n, f;
         readonly float fineCm, period, edgeCells;
         readonly uint edgeSeed;
+        readonly float[] joint;
+        public readonly Joints Joints;
         readonly List<RockBody> bodies;
         readonly float[] off, band;
         readonly float norm;
@@ -181,6 +183,13 @@ namespace Stabby.World
             edgeCells = EdgeNoiseM / fineCm * (1 - Grid.Smoothstep(0.25f * EdgeWavelengthM, 0.5f * EdgeWavelengthM, fineCm));
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
+            Joints = new Joints(grid.Seed);
+            joint = new float[n * n];
+            float cellM = grid.CellMeters;
+            Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++) joint[y * n + x] = Joints.Block((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm, cellM);
+            });
             Parallel.For(0, n, y =>
             {
                 var row = new List<(int, short, float)>();
@@ -352,6 +361,12 @@ namespace Stabby.World
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
         public float Hardness(int i, float h)
+        {
+            float hard = Massive(i, h);
+            return Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
+        }
+
+        float Massive(int i, float h)
         {
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
