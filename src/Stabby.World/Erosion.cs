@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float MinLandHeight = 0.5f;
         public const float CorridorGradient = 0.003f;
         public const int OffshoreBlurPasses = 4;
-        const float MaxDiffuseRate = 0.24f, EdgeFloor = 1e-4f;
+        const float MaxDiffuseRate = 0.125f, EdgeFloor = 1e-4f;
         const int MaxMassCells = 32;
 
         public static float[] InitialHeight(WorldConfig c, WorldSketch s)

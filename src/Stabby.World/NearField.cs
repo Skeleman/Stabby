@@ -570,6 +570,7 @@ namespace Stabby.World
                 if (!mask.Has(k - s0)) continue;
                 var q = c.Piece(c.PieceAt(k));
                 Project(q, x, z, out float d, out float t);
+                if (q.Fr <= 0 && q.Ax == q.Lx && q.Az == q.Lz && (q.Ux != 0 || q.Uz != 0)) t = 0;
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w);
                 if (d >= wb + f) continue;
                 float s = q.Sa + (q.Sb - q.Sa) * t, top = SmoothMax(h, s + Rise(w), 1f);
