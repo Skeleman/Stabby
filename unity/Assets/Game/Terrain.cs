@@ -1459,7 +1459,6 @@ namespace Stabby.Game
         const int LakeBatch = 256;
         const float SunkClarities = 10f;
         static readonly float NearGroundM = TerrainTree.Size(0);
-        public int ApplyVertices = 300000;
         public float ApplyMs = 4f;
         public bool SmoothOnly;
         public static bool Casting = true, HideSunk = true, SprayShadows = true;
@@ -1481,6 +1480,7 @@ namespace Stabby.Game
         Task<StaticPack> swelling;
         StaticPack swellPack;
         readonly List<(Mesh Mesh, BatchMeshID Id)> swellRetire = new List<(Mesh, BatchMeshID)>();
+        readonly MeshPool swellPool = new MeshPool();
         int swellBehind, swellRebuilds;
 
         sealed class Prepared
@@ -2015,8 +2015,9 @@ namespace Stabby.Game
                 do
                 {
                     int k = Fill();
-                    if (k >= 0) Pool(k);
-                    else Spare();
+                    if (k < 0) Spare();
+                    else if (Afford(k)) Pool(k);
+                    else break;
                 }
                 while ((Fill() >= 0 || spare.Length < 2 * SpareFill) && frame.Elapsed.TotalMilliseconds < ApplyMs);
                 yield return $"pool {Fill()}/{spare.Length}";
@@ -2154,11 +2155,37 @@ namespace Stabby.Game
             };
         }
 
-        bool Spend(int vertices)
+        bool Spend(int vertices, long bytes, int made)
         {
-            if (frameVertices > 0 && (frameVertices + vertices > ApplyVertices || frame.Elapsed.TotalMilliseconds > ApplyMs)) return false;
+            if (frameVertices > 0 && frame.Elapsed.TotalMilliseconds > ApplyMs) return false;
+            if (!MeshBudget.Take(bytes, made)) return false;
             frameVertices += vertices;
             return true;
+        }
+
+        int PickTier(int nv, int ni)
+        {
+            int need = TerrainTree.Tier(nv, ni);
+            for (int k = need; need >= 0 && k <= need + PoolReach && k < TerrainTree.Tiers; k++)
+                if (pool[k].Count > 0) return k;
+            return need;
+        }
+
+        static long MeshBytes(int vertices, int indices) => vertices * (long)UnsafeUtility.SizeOf<TerrainPacked>() + indices * 4L;
+
+        bool Afford(Pending p)
+        {
+            int nv = p.Verts.Length, ni = p.Tris.Length, tier = PickTier(nv, ni);
+            if (tier < 0) return Spend(nv, 2 * MeshBytes(nv, ni), 1);
+            TerrainTree.Capacity(tier, out int v, out int i);
+            int made = pool[tier].Count == 0 ? 1 : 0;
+            return Spend(nv, MeshBytes(nv, i) + made * MeshBytes(v, i), made);
+        }
+
+        bool Afford(int tier)
+        {
+            TerrainTree.Capacity(tier, out int v, out int i);
+            return MeshBudget.Take(MeshBytes(v, i), 1);
         }
 
         void Collect()
@@ -2168,8 +2195,8 @@ namespace Stabby.Game
                 var p = pending[k];
                 if (!p.Handle.IsCompleted) continue;
                 bool stale = p.Generation != generation;
-                if (!stale && !Spend(TerrainTree.Vertices)) return;
                 JobPoll.Done(p.Handle);
+                if (!stale && !Afford(p)) return;
                 pending.RemoveAt(k--);
                 if (p.Verts.Capacity > p.VertCap) { NativeAllocs++; NativeBytes += (long)p.Verts.Capacity * UnsafeUtility.SizeOf<TerrainVertex>(); }
                 if (p.Tris.Capacity > p.TriCap) { NativeAllocs++; NativeBytes += p.Tris.Capacity * 4L; }
@@ -2199,9 +2226,7 @@ namespace Stabby.Game
             var c = tree.Cell(p.Key, l);
             float3 lo = p.Bounds[0], hi = p.Bounds[1];
             int nv = p.Verts.Length, ni = p.Tris.Length;
-            int need = TerrainTree.Tier(nv, ni), tier = need, capacity = ni;
-            for (int k = need; need >= 0 && k <= need + PoolReach && k < TerrainTree.Tiers; k++)
-                if (pool[k].Count > 0) { tier = k; break; }
+            int tier = PickTier(nv, ni), capacity = ni;
             Mesh mesh;
             if (tier >= 0)
             {
@@ -2307,8 +2332,8 @@ namespace Stabby.Game
             PoolTarget(quads.Allowed(viewPpm, viewQuality));
             int k = Fill();
             if (k < 0) return;
+            if (frame.Elapsed.TotalMilliseconds > ApplyMs || !Afford(k)) return;
             TerrainTree.Capacity(k, out int v, out _);
-            if (frameVertices + v > ApplyVertices || frame.Elapsed.TotalMilliseconds > ApplyMs) return;
             frameVertices += v;
             Pool(k);
         }
@@ -2455,14 +2480,14 @@ namespace Stabby.Game
             steamDone = true;
         }
 
-        static StaticPack Pack(Action<StaticPack> fill)
+        static StaticPack Pack(Action<StaticPack> fill, MeshPool pool = null)
         {
             var sp = new StaticPack();
             try
             {
                 fill(sp);
                 sp.Flush();
-                sp.Batch = new MeshBatch(sp.Pack, true);
+                sp.Batch = new MeshBatch(sp.Pack, true, pool);
             }
             catch
             {

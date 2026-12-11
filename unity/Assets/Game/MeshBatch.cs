@@ -204,39 +204,173 @@ namespace Stabby.Game
 
     public static class MeshBudget
     {
-        public const int Vertices = 300000, Meshes = 48;
+        public const int Meshes = 48, LoadScale = 8;
+        public static long Bytes { get; private set; } = For(System.Environment.ProcessorCount);
+        public static long Limit => Loaded() ? Bytes : Bytes * LoadScale;
+        static bool loaded;
 
-        static int frame = -1, vertices, meshes, denied;
+        static bool Loaded()
+        {
+            if (!GameStatus.TerrainBuilt) loaded = false;
+            else if (!loaded && (GameStatus.WorldReady || ObjectViewSystem.Pending == 0)) loaded = true;
+            return loaded;
+        }
+
+        static int frame = -1, meshes, denied;
+        static long bytes;
         public static int Frames, Saturated, DeniedMax;
-        public static long DeniedTotal;
+        public static long DeniedTotal, MaxBytes, TotalBytes;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Size()
+        {
+            int cores = SystemInfo.processorCount;
+            if (int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_UPLOAD_CORES"), out int forced) && forced > 0) cores = forced;
+            Bytes = For(cores);
+        }
+
+        public static long For(int cores) => cores <= 8 ? 2L << 20 : cores <= 16 ? 4L << 20 : 8L << 20;
 
         public static void Reset()
         {
             Frames = Saturated = DeniedMax = 0;
-            DeniedTotal = 0;
+            DeniedTotal = MaxBytes = TotalBytes = 0;
         }
 
-        public static string Report() => $"mesh budget: {Saturated} of {Frames} applying frames saturated, queue when saturated mean {(Saturated > 0 ? DeniedTotal / (double)Saturated : 0):F1} max {DeniedMax} batches";
+        public static string Report() => $"mesh budget {Bytes >> 20} MB (load x{LoadScale}): {Saturated} of {Frames} applying frames saturated, queue when saturated mean {(Saturated > 0 ? DeniedTotal / (double)Saturated : 0):F1} max {DeniedMax}, upload max {MaxBytes / 1048576.0:F2} MB a frame, total {TotalBytes / 1048576.0:F1} MB";
 
-        public static bool Take(int v, int m)
+        public static bool Take(long b, int m)
         {
             int f = Time.frameCount;
             if (f != frame)
             {
                 frame = f;
-                vertices = meshes = denied = 0;
+                meshes = denied = 0;
+                bytes = 0;
                 Frames++;
             }
-            if (meshes > 0 && (vertices + v > Vertices || meshes + m > Meshes))
+            if ((bytes > 0 || meshes > 0) && (bytes + b > Limit || meshes + m > Meshes))
             {
                 if (denied++ == 0) Saturated++;
                 DeniedTotal++;
                 if (denied > DeniedMax) DeniedMax = denied;
                 return false;
             }
-            vertices += v;
+            bytes += b;
             meshes += m;
+            TotalBytes += b;
+            if (bytes > MaxBytes) MaxBytes = bytes;
             return true;
+        }
+    }
+
+    public sealed class MeshPool : IDisposable
+    {
+        sealed class Entry
+        {
+            public Mesh Mesh;
+            public GraphicsBuffer Verts, Indices;
+            public long Key;
+            public int VertexCap, IndexCap;
+        }
+
+        const int KeepFree = 64;
+        const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+        readonly List<Entry> free = new List<Entry>();
+        readonly Dictionary<Mesh, Entry> owned = new Dictionary<Mesh, Entry>();
+        public int Made, Reused;
+
+        public static long Cost(in MeshPiece p) => p.VertexCount * (long)p.Floats * 4 + p.IndexCount * (p.Wide ? 4L : 2L);
+
+        public bool Fits(MeshPack pack, in MeshPiece p)
+        {
+            long key = Key(pack, p);
+            foreach (var e in free)
+                if (Suits(e, key, p)) return true;
+            return false;
+        }
+
+        static bool Suits(Entry e, long key, in MeshPiece p) => e.Key == key && e.VertexCap >= p.VertexCount && e.IndexCap >= p.IndexCount && e.VertexCap <= 2 * p.VertexCount + 256;
+
+        public Mesh Fill(MeshPack pack, in MeshPiece p, Bounds box, string name)
+        {
+            long key = Key(pack, p);
+            int best = -1;
+            for (int i = 0; i < free.Count; i++)
+                if (Suits(free[i], key, p) && (best < 0 || free[i].VertexCap < free[best].VertexCap)) best = i;
+            Entry e;
+            if (best >= 0)
+            {
+                e = free[best];
+                free[best] = free[free.Count - 1];
+                free.RemoveAt(free.Count - 1);
+                Reused++;
+            }
+            else e = Make(pack, p, key);
+            e.Verts.SetData(pack.Vertices.AsArray(), p.Vertex, 0, p.VertexCount * p.Floats);
+            if (p.Wide) e.Indices.SetData(pack.Wide.AsArray(), p.Index, 0, p.IndexCount);
+            else e.Indices.SetData(pack.Narrow.AsArray(), p.Index, 0, p.IndexCount);
+            e.Mesh.SetSubMesh(0, new SubMeshDescriptor(0, p.IndexCount) { bounds = box, vertexCount = p.VertexCount }, Quiet);
+            e.Mesh.bounds = box;
+            e.Mesh.name = name;
+            return e.Mesh;
+        }
+
+        Entry Make(MeshPack pack, in MeshPiece p, long key)
+        {
+            int vc = p.VertexCount + p.VertexCount / 4 + 64, ic = (p.IndexCount + p.IndexCount / 4 + 2) / 3 * 3 + 3;
+            if (!p.Wide) vc = math.min(vc, 65535);
+            var mesh = new Mesh();
+            mesh.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
+            mesh.indexBufferTarget |= GraphicsBuffer.Target.Raw;
+            mesh.SetVertexBufferParams(vc, pack.Attrs.AsArray().GetSubArray(p.Attr, p.AttrCount));
+            mesh.SetIndexBufferParams(ic, p.Wide ? IndexFormat.UInt32 : IndexFormat.UInt16);
+            mesh.subMeshCount = 1;
+            mesh.UploadMeshData(true);
+            var e = new Entry { Mesh = mesh, Verts = mesh.GetVertexBuffer(0), Indices = mesh.GetIndexBuffer(), Key = key, VertexCap = vc, IndexCap = ic };
+            owned[mesh] = e;
+            Made++;
+            return e;
+        }
+
+        static long Key(MeshPack pack, in MeshPiece p)
+        {
+            long k = p.Wide ? 1 : 2;
+            for (int i = 0; i < p.AttrCount; i++)
+            {
+                var a = pack.Attrs[p.Attr + i];
+                k = k * 1000003 + ((int)a.attribute * 32 + (int)a.format) * 8 + a.dimension;
+            }
+            return k;
+        }
+
+        public bool Owns(Mesh mesh) => owned.ContainsKey(mesh);
+
+        public bool Return(Mesh mesh)
+        {
+            if (!owned.TryGetValue(mesh, out var e)) return false;
+            if (free.Count < KeepFree)
+            {
+                free.Add(e);
+                return true;
+            }
+            owned.Remove(mesh);
+            Drop(e);
+            return true;
+        }
+
+        static void Drop(Entry e)
+        {
+            e.Verts.Dispose();
+            e.Indices.Dispose();
+            UnityEngine.Object.Destroy(e.Mesh);
+        }
+
+        public void Dispose()
+        {
+            foreach (var e in owned.Values) Drop(e);
+            owned.Clear();
+            free.Clear();
         }
     }
 
@@ -266,16 +400,31 @@ namespace Stabby.Game
                 d.SetSubMesh(0, new SubMeshDescriptor(0, p.IndexCount));
                 return;
             }
+            d.SetSubMesh(0, new SubMeshDescriptor(0, p.IndexCount) { bounds = Box(Vertices, p), firstVertex = 0, vertexCount = p.VertexCount }, MeshUpdateFlags.DontRecalculateBounds);
+        }
+
+        public static Bounds Box(NativeArray<float> vertices, in MeshPiece p)
+        {
             float3 lo = float.MaxValue, hi = float.MinValue;
             for (int v = 0, o = p.Vertex; v < p.VertexCount; v++, o += p.Floats)
             {
-                var q = new float3(Vertices[o], Vertices[o + 1], Vertices[o + 2]);
+                var q = new float3(vertices[o], vertices[o + 1], vertices[o + 2]);
                 lo = math.min(lo, q);
                 hi = math.max(hi, q);
             }
-            var box = p.VertexCount > 0 ? new Bounds((lo + hi) * 0.5f, hi - lo) : default;
-            d.SetSubMesh(0, new SubMeshDescriptor(0, p.IndexCount) { bounds = box, firstVertex = 0, vertexCount = p.VertexCount }, MeshUpdateFlags.DontRecalculateBounds);
+            return p.VertexCount > 0 ? new Bounds((lo + hi) * 0.5f, hi - lo) : default;
         }
+    }
+
+    [BurstCompile]
+    struct MeshBoundsJob : IJobParallelFor
+    {
+        [ReadOnly] public NativeArray<float> Vertices;
+        [ReadOnly] public NativeArray<MeshPiece> Pieces;
+        public int First;
+        [WriteOnly] public NativeArray<Bounds> Boxes;
+
+        public void Execute(int i) => Boxes[i] = MeshFillJob.Box(Vertices, Pieces[First + i]);
     }
 
     public sealed class MeshBatch : IDisposable
@@ -284,13 +433,18 @@ namespace Stabby.Game
         readonly List<Mesh> made = new List<Mesh>();
         JobSlot slot;
         Mesh.MeshDataArray data;
+        NativeArray<Bounds> boxes;
         readonly bool gpuOnly;
-        int next, first, count, cost;
+        readonly MeshPool pool;
+        int next, first, count;
+        long bytes;
+        public bool Blocked { get; private set; }
 
-        public MeshBatch(MeshPack pack, bool gpuOnly = false)
+        public MeshBatch(MeshPack pack, bool gpuOnly = false, MeshPool pool = null)
         {
             this.pack = pack;
             this.gpuOnly = gpuOnly;
+            this.pool = pool;
         }
 
         public bool Done => next >= pack.Count && !slot.Busy;
@@ -300,19 +454,33 @@ namespace Stabby.Game
             meshes.Clear();
             ids.Clear();
             bool got = false;
-            if (wait ? slot.Busy : slot.Done && MeshBudget.Take(cost, count))
+            Blocked = slot.Busy && (wait || slot.Done) && !MeshBudget.Take(bytes, NewMeshes());
+            if (slot.Busy && (wait || slot.Done) && !Blocked)
             {
                 slot.Finish();
-                for (int i = 0; i < count; i++)
+                if (pool != null)
                 {
-                    made.Add(new Mesh { name = pack.Names[first + i] });
-                    ids.Add(pack.Pieces[first + i].Id);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var p = pack.Pieces[first + i];
+                        made.Add(pool.Fill(pack, p, boxes[i], pack.Names[first + i]));
+                        ids.Add(p.Id);
+                    }
+                    boxes.Dispose();
                 }
-                Mesh.ApplyAndDisposeWritableMeshData(data, made);
-                foreach (var m in made)
+                else
                 {
-                    m.bounds = m.GetSubMesh(0).bounds;
-                    if (gpuOnly) m.UploadMeshData(true);
+                    for (int i = 0; i < count; i++)
+                    {
+                        made.Add(new Mesh { name = pack.Names[first + i] });
+                        ids.Add(pack.Pieces[first + i].Id);
+                    }
+                    Mesh.ApplyAndDisposeWritableMeshData(data, made);
+                    foreach (var m in made)
+                    {
+                        m.bounds = m.GetSubMesh(0).bounds;
+                        if (gpuOnly) m.UploadMeshData(true);
+                    }
                 }
                 meshes.AddRange(made);
                 made.Clear();
@@ -322,14 +490,29 @@ namespace Stabby.Game
             return got;
         }
 
+        int NewMeshes()
+        {
+            if (pool == null) return count;
+            int n = 0;
+            for (int i = 0; i < count; i++)
+                if (!pool.Fits(pack, pack.Pieces[first + i])) n++;
+            return n;
+        }
+
         void Schedule()
         {
             var pieces = pack.Pieces;
             first = next;
-            cost = 0;
-            while (next < pieces.Length && (next == first || (cost + pieces[next].VertexCount <= MeshBudget.Vertices && next - first < MeshBudget.Meshes)))
-                cost += pieces[next++].VertexCount;
+            bytes = 0;
+            while (next < pieces.Length && (next == first || (bytes + MeshPool.Cost(pieces[next]) <= MeshBudget.Limit && next - first < MeshBudget.Meshes)))
+                bytes += MeshPool.Cost(pieces[next++]);
             count = next - first;
+            if (pool != null)
+            {
+                boxes = new NativeArray<Bounds>(count, Allocator.Persistent);
+                slot.Start(new MeshBoundsJob { Vertices = pack.Vertices.AsArray(), Pieces = pieces.AsArray(), First = first, Boxes = boxes }.Schedule(count, 4));
+                return;
+            }
             data = Mesh.AllocateWritableMeshData(count);
             slot.Start(new MeshFillJob
             {
@@ -341,7 +524,8 @@ namespace Stabby.Game
         {
             if (!slot.Busy) return;
             slot.Finish();
-            data.Dispose();
+            if (pool != null) boxes.Dispose();
+            else data.Dispose();
         }
     }
 }
