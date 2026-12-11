@@ -1028,11 +1028,9 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
 }
 
-float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
+float2 TmFallLine(float2 wa, float3 n, float fp, float pn)
 {
-    float3 c = gd.c / max(gd.a, 1e-3);
     float sl = length(n.xz), st = saturate(4 * sl), fs = OrgF(-4), fc = OrgF(-5), ws = OrgFade(fs, fp), str = 0, gl = 0;
-    float pn = OrgL2(wa, 0.7 * fc, 47.9).x;
     [branch] if (st > 0)
     {
         float2 d = n.xz / max(sl, 1e-4);
@@ -1047,15 +1045,19 @@ float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
             {
                 float2 q = float2(dot(wa, float2(-dir.y, dir.x)), 0.15 * dot(wa, dir));
                 gl += aw[k] * OrgL2(q + float2(1.5 * pn, 0), fc, 71.9 + 5.3 * k).x;
-                [branch] if (ws > 0) str += aw[k] * OrgL2(q, fs, 61.3 + 7.1 * k).x;
+                [branch] if (ws > 0) str += aw[k] * OrgL2(q + float2(0.6 * pn, 0), fs, 61.3 + 7.1 * k).x;
             }
         }
-        str *= ws * st;
-        gl *= st;
     }
+    return st * float2(ws * str, gl);
+}
+
+float3 TmGroundFar(TmGroundOut gd, float3 n, float fw, float pn)
+{
+    float3 c = gd.c / max(gd.a, 1e-3);
     float fan = smoothstep(0.7, 0.92, n.y) * (1 - smoothstep(0.95, 0.995, n.y));
-    float3 cf = lerp(c, gd.mix, gd.far.y * saturate(0.5 + pn)) * (1 + 0.28 * gd.far.y * pn);
-    cf *= 1 + gd.far.x * (0.6 * str + 0.45 * gl - 0.3 * (1 - n.y) + 0.22 * fan * saturate(0.5 + pn));
+    float3 cf = lerp(c, gd.mix, gd.far.y * saturate(0.5 + pn)) * (1 + 0.4 * gd.far.y * pn);
+    cf *= 1 + gd.far.x * (-0.3 * (1 - n.y) + 0.3 * fan * saturate(0.5 + pn));
     return lerp(c, cf, fw) * gd.a;
 }
 
@@ -1109,8 +1111,14 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, gd);
-    float gfw = 1 - OrgFade(OrgF(0), fp);
-    [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, wa, n, fp, gfw);
+    float gfw = 1 - OrgFade(OrgF(0), fp), gpn = 0;
+    float2 fln = 0;
+    [branch] if (gfw > 0)
+    {
+        gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
+        fln = TmFallLine(wa, n, fp, gpn);
+        [branch] if (gd.a > 0) gd.c = TmGroundFar(gd, n, gfw, gpn);
+    }
     tmGA = gd.a;
     tmGC = gd.c;
     tmGI = gd.i;
@@ -1255,7 +1263,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TM_DBG(7, float3(tmGP.y, tmGP.z, tmGP.x))
     TM_DBG(55, float3(tf * tf, c * silt, m))
     TM_DBG(9, c * silt)
-    o.albedo *= tf * tf;
+    o.albedo *= tf * tf * (1 + gfw * (gd.far.x + 0.7 * (1 - gd.a)) * (0.9 * fln.x + 0.7 * fln.y));
     o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * tmGP.x - 0.25 * tmGP.y)));
     lum = dot(o.albedo, Luma);
     o.albedo = lerp(o.albedo, lum * float3(1.22, 1.07, 0.84), 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y));
