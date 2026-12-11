@@ -6,7 +6,7 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
-    public const ulong MazeSeed = 5;
+    public const ulong MazeSeed = 6;
 
     readonly ITestOutputHelper output;
 
