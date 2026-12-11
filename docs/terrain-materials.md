@@ -127,7 +127,10 @@ terrain elevation.
 - `coverOrder` (0-9): who covers whom. A higher order wins the border score by
   0.1 per step.
 - `coverage` (0.1-1): how much of the material shows where it wins; the rest
-  shows the coat underneath it. Litter is 0.6.
+  shows the coat underneath it, or the `under` material. Litter is 0.3.
+- `under`: a ground material whose colour fills the uncovered part instead of
+  the biome coat (litter names `forest-soil`, so brown soil shows between
+  patches in any biome). Object contact tone reads it too.
 - `edge`: the border profile.
   - `soft`: blends across the whole cell like the old bilinear coat texture,
     no break-up (the four biome coats).
@@ -135,6 +138,11 @@ terrain elevation.
     turf).
   - `sparse`: normal width, amplitude 0.7 (litter).
   - `crisp`: normal width, no break-up (sand, snow, earths, gravel, debris).
+- `warp` (0-1): where a warped material lies within 40 m (four diagonal
+  index probes), the whole index lookup shifts by large-scale noise (the
+  shared octaves near 135, 50 and 18 m) times the warp, so that material's
+  edges wander tens of metres off the cell grid in patches. This is main's
+  old snow-only coat warp, now available to any material. Snow is 1, sand 0.35.
 
 ### One transition rule
 

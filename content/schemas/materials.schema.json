@@ -316,6 +316,8 @@
               "coverage": { "type": "number", "minimum": 0.1, "maximum": 1 },
               "edge": { "enum": ["soft", "tufted", "sparse", "crisp"] },
               "leafShare": { "type": "number", "minimum": 0, "maximum": 1 },
+              "warp": { "type": "number", "minimum": 0, "maximum": 1 },
+              "under": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "biomeTone": { "type": "boolean" },
               "repose": { "type": "number", "minimum": 0.5, "maximum": 1 },
               "far": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 }

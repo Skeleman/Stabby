@@ -483,7 +483,8 @@ namespace Stabby.World
         public static readonly string[] Edges = { "soft", "tufted", "sparse", "crisp" };
         public int Grain, Coat = SurfaceDetail.Soil, Family = 1, Edge, CoverOrder;
         public bool BiomeTone;
-        public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
+        public string Under;
+        public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Warp, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
     }
 
     public sealed class MaterialLibrary
@@ -687,6 +688,8 @@ namespace Stabby.World
                     if (gp.CoverOrder < 0 || gp.CoverOrder > 9) errors.Add($"materials {m.Id}: ground.coverOrder {gp.CoverOrder} outside 0..9");
                     if (!(gp.Coverage >= 0.1f && gp.Coverage <= 1f)) errors.Add($"materials {m.Id}: ground.coverage {gp.Coverage} outside 0.1..1");
                     if (!(gp.LeafShare >= 0f && gp.LeafShare <= 1f)) errors.Add($"materials {m.Id}: ground.leafShare {gp.LeafShare} outside 0..1");
+                    if (!(gp.Warp >= 0f && gp.Warp <= 1f)) errors.Add($"materials {m.Id}: ground.warp {gp.Warp} outside 0..1");
+                    if (gp.Under != null && !lib.GroundTable().Exists(u => u.Id == gp.Under && u.Ground.Under == null)) errors.Add($"materials {m.Id}: ground.under {gp.Under} is not a ground material without its own under");
                     if (!(gp.FarStreak >= 0f && gp.FarStreak <= 1f) || !(gp.FarPatch >= 0f && gp.FarPatch <= 1f)) errors.Add($"materials {m.Id}: ground.far outside 0..1");
                     if (!(gp.Repose >= 0.5f && gp.Repose <= 1f)) errors.Add($"materials {m.Id}: ground.repose {gp.Repose} outside 0.5..1");
                 }

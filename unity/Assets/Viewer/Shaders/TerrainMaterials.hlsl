@@ -1140,7 +1140,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float sl = n.y;
     float cf = saturate(cw.x + cw.y), fd = 0;
     [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, fo);
-    float2 fl2 = float2(0, rt ? cf * fd : gd.lit);
+    float2 fl2 = float2(0, rt ? cf * fd : gd.lit.y);
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
@@ -1204,7 +1204,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
             nd = fo.g / max(fo.r + fo.g, 1e-3);
         }
         else if (TmP(64)) fl2.x = 0;
-        else if (!rt) fl2.x = gd.lit;
+        else if (!rt) fl2.x = gd.lit.x;
         float cov = TmLitter(k, wp, fo, fp, fl2.x, nd);
         TM_DBG(33, cov.xxx)
         TM_DBG(41, can.xxx)

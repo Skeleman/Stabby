@@ -66,14 +66,31 @@ float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float lit; float leaf; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
-uint3 TmGroundCode(float code)
+uint4 TmGroundCode(float code)
 {
     uint cc = (uint)code;
-    return uint3(cc & 3, (cc >> 2) & 3, cc >> 4);
+    return uint4(cc & 3, (cc >> 2) & 3, (cc >> 4) & 1, cc >> 5);
+}
+
+float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
+{
+    float2 b = floor(p);
+    f = p - b;
+    int2 i0 = (int2)b;
+    int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
+    return round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
+        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
+}
+
+float TmGroundWarp(float4 s)
+{
+    float4 k;
+    [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2) : 0;
+    return max(max(k.x, k.y), max(k.z, k.w)) / 15.0;
 }
 
 void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
@@ -85,14 +102,23 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     int sh = (int)lod;
     int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
-    float na = OrgLN2(wa, f5, 83.3, 1).x, nb = OrgLN2(wa, f5, 87.9, 1).x;
+    float na = OrgLN2(wa, f5, 83.3, 1).x, nb = OrgLN2(wa, f5, 87.9, 1).x, f6 = OrgF(-6);
     float3 n4 = OrgLN2(wa, f4, 89.1, w4);
     float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
-    float2 p = TmCoatUV(wa) * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), b = floor(p), f = p - b;
-    int2 i0 = (int2)b;
-    int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
-    float4 s = round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
-        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
+    float2 cu = _StabbyCoatUV.x * (hi + 1), p = TmCoatUV(wa) * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
+    float4 s = TmGroundTaps(p, sh, hi, f);
+    [branch] if (!flat)
+    {
+        float cd = 40 * cu.x;
+        float wn = max(TmGroundWarp(s), TmGroundWarp(TmGroundTaps(p + float2(cd, cd), sh, hi, fq).xxxx));
+        wn = max(wn, max(TmGroundWarp(TmGroundTaps(p - float2(cd, cd), sh, hi, fq).xxxx), TmGroundWarp(TmGroundTaps(p + float2(cd, -cd), sh, hi, fq).xxxx)));
+        wn = max(wn, TmGroundWarp(TmGroundTaps(p + float2(-cd, cd), sh, hi, fq).xxxx));
+        [branch] if (wn > 0)
+        {
+            float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
+            s = TmGroundTaps(p + wn * sw * cu, sh, hi, f);
+        }
+    }
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
     float4 w = TmBorderWeights(f, s);
     int4 id = min((int4)s, 63);
@@ -102,7 +128,7 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     float e = 0.14 + saturate(0.15 * fp * _StabbyCoatUV.x * nx);
     [unroll] for (int t = 0; t < 4; t++)
     {
-        uint eg = (uint)_StabbyGroundF[id[t]].w;
+        uint eg = (uint)_StabbyGroundF[id[t]].w & 3;
         sc[t] = w[t] + 0.45 * nz[id[t] & 3] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
         ew[t] = flat || eg != 0 ? 1 : 0.5 / e;
     }
@@ -117,25 +143,25 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
         {
             int j = id[u];
             float4 C = _StabbyGroundC[j], R = _StabbyGroundR[j], F = _StabbyGroundF[j];
-            uint3 g = TmGroundCode(C.a);
-            uint eg = (uint)F.w;
+            uint4 g = TmGroundCode(C.a);
+            uint eg = (uint)F.w & 3;
             float amp = flat ? 0 : (eg == 1 ? 0.35 : eg == 2 ? 0.7 : 0);
             float cov = saturate(F.z + amp * 1.3 * nd);
             r.k += bw[u] * (float4)(uint4(0, 1, 2, 3) == g.x);
             r.fam += bw[u] * float2(g.x == 1 || g.x == 2, g.x == 0 || g.x == 3 || g.y == 2);
             [branch] if (g.z == 0)
             {
-                float cu = bw[u] * cov;
-                r.c += cu * lerp(C.rgb, rk, R.x);
-                r.a += cu;
+                float cu = bw[u] * cov, ub = g.w > 0 ? bw[u] - cu : 0;
+                r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
+                r.a += cu + ub;
                 r.rep += bw[u] * R.z;
                 cs += bw[u];
                 r.far += bw[u] * F.xy;
                 r.i = bw[u] > best ? j : r.i;
                 best = max(best, bw[u]);
-                float ov = g.y == 2 && F.z < 1 ? cu : 0;
+                float2 ov = g.y == 2 && F.z < 1 ? float2(cu + ub, cu) : 0;
                 r.lit += ov;
-                r.leaf += ov * R.w;
+                r.leaf += ov.x * R.w;
             }
         }
         bool col = on[u] && TmGroundCode(_StabbyGroundC[id[u]].a).z == 0;
@@ -144,7 +170,7 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     }
     r.mix /= max(mw, 1e-3);
     r.rep /= max(cs, 1e-3);
-    r.leaf /= max(r.lit, 1e-3);
+    r.leaf /= max(r.lit.x, 1e-3);
     r.h = na + nd;
 }
 
@@ -168,10 +194,10 @@ void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out
     {
         float wu = s[u] < 254.5 ? w[u] : 0;
         float4 C = _StabbyGroundC[id[u]];
-        uint3 g = TmGroundCode(C.a);
-        float wc = g.z == 0 ? wu * _StabbyGroundF[id[u]].z : 0;
-        c += wc * lerp(C.rgb, rk, _StabbyGroundR[id[u]].x);
-        a += wc;
+        uint4 g = TmGroundCode(C.a);
+        float wc = g.z == 0 ? wu * _StabbyGroundF[id[u]].z : 0, ub = g.z == 0 && g.w > 0 ? wu - wc : 0;
+        c += wc * lerp(C.rgb, rk, _StabbyGroundR[id[u]].x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
+        a += wc + ub;
         k += wu * (float4)(uint4(0, 1, 2, 3) == g.x);
     }
 }

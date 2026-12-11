@@ -216,10 +216,11 @@ namespace Stabby.Viewer
                 var gp = mat?.Ground;
                 if (gp == null) { p[i] = new Vector4(-1, 1, 0.85f, 1); r[i] = new Vector4(0, 0, 0.9f, 0); continue; }
                 float3 rgb = ToLinear(Unpack(mat.Color));
-                c[i] = new Vector4(rgb.x, rgb.y, rgb.z, gp.Coat + 4 * gp.Family + (gp.BiomeTone ? 16 : 0));
+                int under = gp.Under == null ? 0 : table.FindIndex(u => u.Id == gp.Under) + 1;
+                c[i] = new Vector4(rgb.x, rgb.y, rgb.z, gp.Coat + 4 * gp.Family + (gp.BiomeTone ? 16 : 0) + 32 * under);
                 p[i] = new Vector4(gp.Grain, gp.Normal, gp.Roughness, gp.Wet);
                 r[i] = new Vector4(gp.Rock, 0.1f * gp.CoverOrder, gp.Repose, gp.LeafShare);
-                f[i] = new Vector4(gp.FarStreak, gp.FarPatch, gp.Coverage, gp.Edge);
+                f[i] = new Vector4(gp.FarStreak, gp.FarPatch, gp.Coverage, gp.Edge + 4 * Mathf.Round(gp.Warp * 15));
             }
         }
 
