@@ -899,7 +899,7 @@ namespace Stabby.World
                 for (int i = i0; i <= i1; i++)
                 {
                     int c = j * n + i;
-                    if (!w.Sea[c] && w.Water.LakeId[c] < 0) continue;
+                    if (!w.Sea[c] && w.Water.Lake(c) < 0) continue;
                     float qx0 = i * cm - e.Ax, qz0 = j * cm - e.Az;
                     float t = ll > 0 ? Math.Max(0f, Math.Min(1f, (qx0 * fx + qz0 * fz) / ll)) : 0f;
                     float qx = qx0 - t * fx, qz = qz0 - t * fz;

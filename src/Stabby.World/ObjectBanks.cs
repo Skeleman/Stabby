@@ -149,13 +149,13 @@ namespace Stabby.World
 
         int MarginLake(int gx, int gz)
         {
-            int own = w.Water.LakeId[gz * n + gx], found = -1;
+            int own = w.Water.Lake(gz * n + gx), found = -1;
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int j = az * n + ax, l = w.Water.LakeId[j];
+                    int j = az * n + ax, l = w.Water.Lake(j);
                     if (l != own && !w.Sea[j]) found = l >= 0 ? l : own;
                 }
             return found;

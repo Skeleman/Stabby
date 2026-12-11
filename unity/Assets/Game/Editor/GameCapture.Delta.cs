@@ -70,7 +70,7 @@ namespace Stabby.Game.Editor
             var up = new Vector3(branch.X[Mathf.Max(0, k - 6)] * cm, 0, branch.Y[Mathf.Max(0, k - 6)] * cm);
             var along = (mouth - up).normalized;
             var side = new Vector3(along.z, 0, -along.x);
-            mouth.y = hy.WaterSurface[branch.Cells[k]];
+            mouth.y = map.Surface(branch.Cells[k]);
             var eye2 = mouth - along * 90f + side * 25f;
             eye2.y = Mathf.Max(ground.HeightAt(eye2.x, eye2.z), mouth.y) + 22f;
             cam.transform.SetPositionAndRotation(eye2, Quaternion.LookRotation(mouth + along * 30f - eye2));

@@ -202,6 +202,9 @@ namespace Stabby.Game
                 rows[cy] = u.Row.ToArray();
                 return u;
             }, pool.Add);
+            var water = WorldChunks.PackWater(w, out _);
+            lengths[a * a] = water.Length;
+            total = water.Length;
             for (int cy = 0; cy < a; cy++) total += rows[cy].Length;
             var b = new BlobBuilder(Allocator.Persistent);
             ref var root = ref b.ConstructRoot<PackedChunks>();
@@ -224,6 +227,7 @@ namespace Stabby.Game
                 for (int j = 0; j < z.Length; j++) bytes[at + j] = z[j];
                 at += z.Length;
             }
+            for (int j = 0; j < water.Length; j++) bytes[at + j] = water[j];
             return b;
         }
 
@@ -473,9 +477,15 @@ namespace Stabby.Game
                     int differ = 0;
                     Parallel.For(0, got.Count, () => pool.TryTake(out var spare) ? spare : new Buffers(), (j, _, u) =>
                     {
-                        int k = got[j], cx = k % a, cy = k / a, len = ChunkInbox.Length(slots[k]), raw = WorldChunks.Bytes(n, WorldConfig.CellMetersFor(n), cx, cy);
+                        int k = got[j], cx = k % a, cy = k / a, len = ChunkInbox.Length(slots[k]);
                         if (u.Packed.Length < len) u.Packed = new byte[len];
                         NativeArray<byte>.Copy(arena, slots[k].Start, u.Packed, 0, len);
+                        if (WorldChunks.IsWater(n, k))
+                        {
+                            if (WorldChunks.Checksum(WorldChunks.InflateWater(u.Packed, 0, len)) != host[k]) Interlocked.Increment(ref differ);
+                            return u;
+                        }
+                        int raw = WorldChunks.Bytes(n, WorldConfig.CellMetersFor(n), cx, cy);
                         ChunkZip.Inflate(u.Packed, 0, len, raw, u.Raw);
                         if (WorldChunks.Checksum(u.Raw, raw) != host[k]) Interlocked.Increment(ref differ);
                         return u;
@@ -495,12 +505,13 @@ namespace Stabby.Game
                     int k = got[j], cx = k % a, cy = k / a, len = ChunkInbox.Length(slots[k]);
                     if (u.Packed.Length < len) u.Packed = new byte[len];
                     NativeArray<byte>.Copy(arena, slots[k].Start, u.Packed, 0, len);
+                    if (WorldChunks.IsWater(n, k)) { WorldChunks.UnpackWater(w, u.Packed, 0, len); return u; }
                     ChunkZip.Inflate(u.Packed, 0, len, WorldChunks.Bytes(n, WorldConfig.CellMetersFor(n), cx, cy), u.Raw);
                     WorldChunks.Unpack(w, cx, cy, u.Raw, 0);
                     return u;
                 }, pool.Add);
                 w.Config.Seed = hs;
-                if (got.Count > 0) { WorldChunks.Relink(w); w.Bake = null; }
+                if (got.Count > 0) w.Bake = null;
                 var sums = w.Bake?.Sums ?? WorldChunks.Checksums(w);
                 int bad = 0;
                 for (int k = 0; k < sums.Length; k++) if (sums[k] != host[k]) bad++;

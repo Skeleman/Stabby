@@ -90,7 +90,7 @@ namespace Stabby.Game.Editor
                 for (int k = 1; k < r.Cells.Count; k++)
                 {
                     if (LakeAt(map, r.Cells[k - 1]) || !LakeAt(map, r.Cells[k])) continue;
-                    var m = map.Water.Lakes[map.Water.LakeId[r.Cells[k]]].Mix;
+                    var m = map.Water.Lakes[map.Water.Lake(r.Cells[k])].Mix;
                     var p = r.Mix[k - 1];
                     float gap = (Mathf.Abs(p.A - m.A) + Mathf.Abs(p.B - m.B) + Mathf.Abs(p.C - m.C)) * Mathf.Log(1 + r.Discharge[k - 1]);
                     if (gap > step) { step = gap; inflow = r; mouth = k; }
@@ -100,13 +100,13 @@ namespace Stabby.Game.Editor
             {
                 int c = inflow.Cells[mouth], u = inflow.Cells[Mathf.Max(0, mouth - 4)];
                 var along = new Vector2(c % n - u % n, c / n - u / n).normalized;
-                var mid = new Vector3(c % n * cm, map.Water.WaterSurface[c], c / n * cm);
+                var mid = new Vector3(c % n * cm, map.Surface(c), c / n * cm);
                 var eye = mid + new Vector3(along.x, 0, along.y) * 140f + Vector3.up * 60f;
                 eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 40f);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(mid - eye));
-                var lm = map.Water.Lakes[map.Water.LakeId[c]].Mix;
+                var lm = map.Water.Lakes[map.Water.Lake(c)].Mix;
                 var rm = inflow.Mix[mouth - 1];
-                GameStatus.Lines["~watertint inflow"] = $"river {inflow.Id} enters lake {map.Water.LakeId[c]} at {mid.x:F0},{mid.z:F0}, Q {inflow.Discharge[mouth - 1]:F1}, river mix {rm.A:F2}/{rm.B:F2}/{rm.C:F2}, lake mix {lm.A:F2}/{lm.B:F2}/{lm.C:F2}";
+                GameStatus.Lines["~watertint inflow"] = $"river {inflow.Id} enters lake {map.Water.Lake(c)} at {mid.x:F0},{mid.z:F0}, Q {inflow.Discharge[mouth - 1]:F1}, river mix {rm.A:F2}/{rm.B:F2}/{rm.C:F2}, lake mix {lm.A:F2}/{lm.B:F2}/{lm.C:F2}";
                 for (var e = TintPair(cam, dir, "watertint-inflow"); e.MoveNext();) yield return null;
                 eye = mid + new Vector3(along.x, 0, along.y) * 50f + Vector3.up * 22f;
                 eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 12f);
@@ -118,7 +118,7 @@ namespace Stabby.Game.Editor
             else GameStatus.Lines["~watertint inflow"] = "no river enters a lake";
         }
 
-        static bool LakeAt(GeneratedWorld map, int i) => map.Water.LakeId != null && map.Water.LakeId[i] >= 0;
+        static bool LakeAt(GeneratedWorld map, int i) => map.Water.Lake(i) >= 0;
 
         static System.Collections.IEnumerator TintPair(Camera cam, string dir, string name)
         {

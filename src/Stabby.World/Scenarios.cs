@@ -34,7 +34,7 @@ namespace Stabby.World
                 for (int i = 0; i < n * n; i++)
                 {
                     int r = hy.Receiver[i];
-                    if (!hy.IsRiver[i] || !hy.IsRiver[r] || hy.DischargeM3s[i] < q) continue;
+                    if (!hy.River(i) || !hy.River(r) || hy.DischargeM3s[i] < q) continue;
                     if (Crosses(range, i % n, i / n, r % n, r / n) && ReachesSea(w, r)) return i;
                 }
             return -1;
@@ -48,7 +48,7 @@ namespace Stabby.World
                 for (int i = 0; i < n * n; i++)
                 {
                     int r = hy.Receiver[i];
-                    if (!hy.IsRiver[i] || Inside(h, n, i) || !Inside(h, n, r)) continue;
+                    if (!hy.River(i) || Inside(h, n, i) || !Inside(h, n, r)) continue;
                     int c = r, steps = 0;
                     while (Inside(h, n, c) && hy.Receiver[c] != c && steps++ < n * 4) c = hy.Receiver[c];
                     if (!Inside(h, n, c) && ReachesSea(w, c)) return r;
@@ -65,7 +65,7 @@ namespace Stabby.World
                 int c = lake.Outlet;
                 for (int k = 0; k < 4 && !w.Sea[c]; k++)
                 {
-                    if (hy.IsRiver[c] && hy.LakeId[c] < 0) return ReachesSea(w, c) ? lake.Outlet : -1;
+                    if (hy.River(c) && hy.Lake(c) < 0) return ReachesSea(w, c) ? lake.Outlet : -1;
                     c = hy.Receiver[c];
                 }
             }
@@ -86,7 +86,7 @@ namespace Stabby.World
                         {
                             int j = v * n + u;
                             if (w.Sea[j] || !Coastal(w, n, u, v)) continue;
-                            if (s.Beach[j] >= 0.5f && s.Cliff[j] < 0.2f || w.Water.IsRiver[j]) return i;
+                            if (s.Beach[j] >= 0.5f && s.Cliff[j] < 0.2f || w.Water.River(j)) return i;
                         }
                 }
             return -1;
@@ -119,7 +119,7 @@ namespace Stabby.World
             foreach (var l in s.Landmarks)
             {
                 int i = (int)l.Y * n + (int)l.X;
-                if (w.Sea[i] || w.Water.LakeId[i] >= 0 || w.Water.IsRiver[i]) return -1;
+                if (w.Sea[i] || w.Water.Lake(i) >= 0 || w.Water.River(i)) return -1;
             }
             return centre;
         }

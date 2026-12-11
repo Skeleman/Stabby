@@ -20,7 +20,7 @@ namespace Stabby.Game.Editor
             int n = map.Config.Size, cx = (int)(x / cm), cz = (int)(z / cm);
             if (cx < 0 || cz < 0 || cx >= n || cz >= n) return -1;
             int i = cz * n + cx;
-            if (map.Sea[i] || map.Biome[i] < 0 || map.Water.WaterSurface[i] > map.HeightOf(i) + 0.05f) return -1;
+            if (map.Sea[i] || map.Biome[i] < 0 || map.Surface(i) > map.HeightOf(i) + 0.05f) return -1;
             return Stabby.World.BiomeBorder.ZoneAt(map, i);
         }
 

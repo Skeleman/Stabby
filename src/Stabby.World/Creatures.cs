@@ -528,7 +528,7 @@ namespace Stabby.World
                 Look = def.RunSpeed * HerdMind.LookSeconds, Dart = def.Dart * (float)(Math.PI / 180),
             };
 
-        public static bool Wet(GeneratedWorld w, int i) => w.Sea[i] || w.Water.LakeId[i] >= 0 || w.Water.IsRiver[i];
+        public static bool Wet(GeneratedWorld w, int i) => w.Sea[i] || w.Water.Lake(i) >= 0 || w.Water.River(i);
 
         public static WaterGround Ground(GeneratedWorld w)
         {
@@ -787,8 +787,8 @@ namespace Stabby.World
                             if (slope < steep) { steep = slope; qx = tx; qz = tz; }
                         }
                         if (!(steep <= limit)) continue;
-                        float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - w.Water.WaterSurface[j]);
-                        spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.LakeId[j] >= 0 ? 0 : RiverCost) });
+                        float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - w.Surface(j));
+                        spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.Lake(j) >= 0 ? 0 : RiverCost) });
                     }
                 }
             return spots;
@@ -860,7 +860,7 @@ namespace Stabby.World
             return Math.Abs((ex != 0 ? x : z) - edge) <= EdgeM + 0.01f;
         }
 
-        public static bool Drinkable(GeneratedWorld w, int i) => !w.Sea[i] && (w.Water.LakeId[i] >= 0 || w.Water.IsRiver[i]);
+        public static bool Drinkable(GeneratedWorld w, int i) => !w.Sea[i] && (w.Water.Lake(i) >= 0 || w.Water.River(i));
 
         public static bool Cover(GeneratedWorld w, int i)
         {

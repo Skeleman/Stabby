@@ -27,7 +27,7 @@ namespace Stabby.Game.Editor
                         for (int x = x0; x < x0 + BorderWindow; x++)
                         {
                             int i = z * n + x, c = map.Biome[i];
-                            if (map.Sea[i] || c < 0 || map.Water.WaterSurface[i] > map.HeightOf(i) + 0.05f) { ok = false; break; }
+                            if (map.Sea[i] || c < 0 || map.Surface(i) > map.HeightOf(i) + 0.05f) { ok = false; break; }
                             if (a < 0) a = c; else if (c != a && b < 0) b = c; else if (c != a && c != b) { ok = false; break; }
                             lo = Mathf.Min(lo, map.HeightOf(i));
                             hi = Mathf.Max(hi, map.HeightOf(i));

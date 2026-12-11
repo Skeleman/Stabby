@@ -75,14 +75,14 @@ namespace Stabby.World
             float probe = OasisMargin(r) + OasisBasinM;
             if (x - probe < 0 || z - probe < 0 || x + probe >= worldM || z + probe >= worldM) return float.NegativeInfinity;
             int c = Cell(z) * n + Cell(x);
-            if (!OasisBiome(c, hot, cold, steppe) || w.Sea[c] || w.Water.LakeId[c] >= 0) return float.NegativeInfinity;
+            if (!OasisBiome(c, hot, cold, steppe) || w.Sea[c] || w.Water.Lake(c) >= 0) return float.NegativeInfinity;
             float centre = GroundAt(detail, cm, x, z), sum = 0f;
             for (int p = 0; p < 8; p++)
             {
                 FanDir(p, 0.70710678f, out float ux, out float uz);
                 float px = x + ux * OasisBasinM, pz = z + uz * OasisBasinM;
                 int i = Cell(pz) * n + Cell(px);
-                if (!OasisBiome(i, hot, cold, steppe) || w.Sea[i] || w.Water.LakeId[i] >= 0) return float.NegativeInfinity;
+                if (!OasisBiome(i, hot, cold, steppe) || w.Sea[i] || w.Water.Lake(i) >= 0) return float.NegativeInfinity;
                 sum += GroundAt(detail, cm, px, pz);
             }
             return sum / 8f - centre;
@@ -100,7 +100,7 @@ namespace Stabby.World
                     float rr = ring == 0 ? r + OasisLipM : ring == 1 ? probe : OasisRiverM, px = x + ux * rr, pz = z + uz * rr;
                     if (RiverGap(px, pz) <= OasisRiverM - rr) return false;
                     if (ring == 2) continue;
-                    if (w.Water.LakeId[Cell(pz) * n + Cell(px)] >= 0) return false;
+                    if (w.Water.Lake(Cell(pz) * n + Cell(px)) >= 0) return false;
                     float g = GroundAt(detail, cm, px, pz);
                     low = Math.Min(low, g); high = Math.Max(high, g);
                 }

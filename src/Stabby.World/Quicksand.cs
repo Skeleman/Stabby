@@ -52,7 +52,7 @@ namespace Stabby.World
                 float px = x + ux * QuicksandWetM, pz = z + uz * QuicksandWetM;
                 if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) continue;
                 int i = Cell(pz) * n + Cell(px);
-                if (!w.Sea[i] && w.Water.LakeId[i] >= 0) return true;
+                if (!w.Sea[i] && w.Water.Lake(i) >= 0) return true;
             }
             return false;
         }
@@ -102,7 +102,7 @@ namespace Stabby.World
             var wet = new bool[n * n];
             for (int i = 0; i < wet.Length; i++)
             {
-                wet[i] = !w.Sea[i] && w.Water.LakeId[i] >= 0;
+                wet[i] = !w.Sea[i] && w.Water.Lake(i) >= 0;
                 for (int k = blockStart[i]; !wet[i] && k < blockStart[i + 1]; k++) wet[i] = blockItems[k] >= 0;
             }
             var row = new bool[n * n];

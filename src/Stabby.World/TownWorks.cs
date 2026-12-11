@@ -57,7 +57,7 @@ namespace Stabby.World
                     float along = (x - plan.X) * plan.Ux + (z - plan.Z) * plan.Uz, across = (x - plan.X) * plan.Uz - (z - plan.Z) * plan.Ux;
                     if (Math.Abs(across) < pad + RoadHalfM + WorkStepM && Math.Abs(along) > plan.PlazaM) continue;
                     int i = Cell(z) * n + Cell(x);
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverUnder(x, z, pad, out _, out _)) continue;
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverUnder(x, z, pad, out _, out _)) continue;
                     float y = float.MinValue, low = float.MaxValue;
                     for (int k = 0; k < 16; k++)
                         for (float s = 0.5f; s <= 1f; s += 0.5f)
@@ -149,7 +149,7 @@ namespace Stabby.World
                 if (bx < 0 || bz < 0 || bx >= worldM || bz >= worldM) continue;
                 if (!RiverUnder(wx, wz, 0, out float surf, out _)) continue;
                 int i = Cell(bz) * n + Cell(bx);
-                if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverUnder(bx, bz, 0, out _, out _)) continue;
+                if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverUnder(bx, bz, 0, out _, out _)) continue;
                 float y = Math.Max(GroundAt(detail, cm, bx, bz), surf + MillLiftM);
                 if (y - surf > MillDipM) continue;
                 bool fits = true;
@@ -275,7 +275,7 @@ namespace Stabby.World
                 for (int i = Math.Max(1, cx - r); i <= Math.Min(n - 2, cx + r); i++)
                 {
                     int c = j * n + i;
-                    if (w.Sea[c] || w.Water.LakeId[c] >= 0) continue;
+                    if (w.Sea[c] || w.Water.Lake(c) >= 0) continue;
                     float x = i * cm, z = j * cm, d2 = (x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z);
                     if (d2 > reach * reach || GroundAt(detail, cm, x, z) > maxY) continue;
                     float ux = 0, uz = 0;
@@ -310,7 +310,7 @@ namespace Stabby.World
         {
             quay = default;
             int i = Cell(pz) * n + Cell(px);
-            if (w.Water.LakeId[i] >= 0 || RiverUnder(px, pz, 0, out _, out _)) return false;
+            if (w.Water.Lake(i) >= 0 || RiverUnder(px, pz, 0, out _, out _)) return false;
             float y = Math.Max(GroundAt(detail, cm, px, pz), QuayMinY);
             if (y > QuayMaxY) return false;
             float lx = px - ux * Structures.QuayLandM, lz = pz - uz * Structures.QuayLandM, lg = GroundAt(detail, cm, lx, lz);
@@ -335,7 +335,7 @@ namespace Stabby.World
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM || GroundAt(detail, cm, x, z) > -depth) return false;
             int cx = Cell(x), cz = Cell(z);
-            if (w.Water.LakeId[cz * n + cx] >= 0) return false;
+            if (w.Water.Lake(cz * n + cx) >= 0) return false;
             for (int j = Math.Max(0, cz - 1); j <= Math.Min(n - 1, cz + 1); j++)
                 for (int i = Math.Max(0, cx - 1); i <= Math.Min(n - 1, cx + 1); i++)
                     if (w.Sea[j * n + i]) return true;

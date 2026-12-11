@@ -57,7 +57,7 @@ namespace Stabby.Game.Editor
                 for (int k = 1; k < r.Cells.Count; k++)
                 {
                     if (LakeAt(map, r.Cells[k - 1]) || !LakeAt(map, r.Cells[k])) continue;
-                    var lm = map.Water.Lakes[map.Water.LakeId[r.Cells[k]]].Mix;
+                    var lm = map.Water.Lakes[map.Water.Lake(r.Cells[k])].Mix;
                     var p = r.Mix[k - 1];
                     float gap = (Mathf.Abs(p.A - lm.A) + Mathf.Abs(p.B - lm.B) + Mathf.Abs(p.C - lm.C)) * Mathf.Log(1 + r.Discharge[k - 1]);
                     if (gap > step) { step = gap; inflow = r; at = k; }
@@ -66,8 +66,8 @@ namespace Stabby.Game.Editor
             if (inflow == null) yield break;
             int c = inflow.Cells[at], u = inflow.Cells[Mathf.Max(0, at - 4)];
             var dir2 = new Vector2(c % n - u % n, c / n - u / n).normalized;
-            var mid = new Vector3(c % n * cm, map.Water.WaterSurface[c], c / n * cm);
-            var lake = map.Water.Lakes[map.Water.LakeId[c]];
+            var mid = new Vector3(c % n * cm, map.Surface(c), c / n * cm);
+            var lake = map.Water.Lakes[map.Water.Lake(c)];
             GameStatus.Lines["~rivermouth lagoon"] = $"river {inflow.Id} enters lake {lake.Id} at {mid.x:F0},{mid.z:F0}, outlet {lake.Outlet % n * cm:F0},{lake.Outlet / n * cm:F0}";
             var eye2 = mid + new Vector3(dir2.x, 0, dir2.y) * 50f + Vector3.up * 22f;
             eye2.y = Mathf.Max(eye2.y, ground.HeightAt(eye2.x, eye2.z) + 12f);

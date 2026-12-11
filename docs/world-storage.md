@@ -9,8 +9,8 @@ through 4096 and 6144.
 
 ## Where the bytes go today
 
-- Disk, raw: about 35 B/cell. The chunks hold 12 (height, water surface,
-  discharge, lake id, biome, flags, rest, ground). The ground bake holds 23
+- Disk, raw: about 29 B/cell. The chunks hold 6 (height, biome, flags, rest,
+  ground) plus the sparse water block. The ground bake holds 23
   (Amp, Offsets, Beach as float32, Relief and PieceStart as 4 B, Dune 2,
   Hard 1).
 - Memory: about 130 B/cell (estimated from allocations, not profiled). The
@@ -66,10 +66,14 @@ per-cell Relink and water tint passes are gone from load.
 ## Staged plan
 
 1. Drop in-memory duplicates. No format or generator change.
-2. Bake water as features and drop the water surface, discharge, lake id,
-   receiver, river and rest planes (12 to 5 B/cell). Load skips Relink and
-   the water tint pass. Format bumps only; a test proves the baked features
-   equal Relink's output.
+2. Done: water is baked as features and the water surface, discharge, lake
+   id, receiver and river planes are gone (12 to 6 B/cell; rest stays, it
+   holds sediment grades). `WaterBlock` stores lakes as cell runs, river
+   segments, deltas and three sparse `CellMap`s (lake cover, off-river
+   surfaces, channel flow ends), sent as one extra checksummed chunk.
+   `Hydrology.Lake`, `River`, `Cover`, `Surface`, `Channel` and `FlowEnd`
+   answer per cell from 16x16 bins. Load skips Relink and the water tint
+   pass. `WaterBlockTests` proves the index equals the generation grids.
 3. Sea from height, after a land-height check.
 4. Grid strides in `WorldConfig`: zone grid, climate on nodes, look textures
    at 45 m. GeneratorVersion bump; biome checks and border shots.

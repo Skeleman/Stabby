@@ -1226,7 +1226,7 @@ namespace Stabby.Game.Editor
                 {
                     int x = i % n, z = i / n;
                     if (x < 1 || z < 1 || x >= n - 1 || z >= n - 1) continue;
-                    if (map.Water.LakeId[i + 1] == pick.Id && map.Water.LakeId[i - 1] == pick.Id && map.Water.LakeId[i + n] == pick.Id && map.Water.LakeId[i - n] == pick.Id) continue;
+                    if (map.Water.Lake(i + 1) == pick.Id && map.Water.Lake(i - 1) == pick.Id && map.Water.Lake(i + n) == pick.Id && map.Water.Lake(i - n) == pick.Id) continue;
                     float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                     if (d < bestD) { bestD = d; edge = i; }
                 }
@@ -1262,7 +1262,7 @@ namespace Stabby.Game.Editor
                         var edge = new Vector3(r.X[k] * cm, r.Surface[k], r.Y[k] * cm) + side * (r.Width[k] * 0.5f);
                         var dry = edge + side * 20f;
                         int i = NearField.CellOf(dry.x, dry.z, cm, n);
-                        if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Biome[i] < 0 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
+                        if (map.Sea[i] || map.Water.Lake(i) >= 0 || map.Biome[i] < 0 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
                         float d = (new Vector2(edge.x, edge.z) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d >= bestD) continue;
                         bestD = d;
