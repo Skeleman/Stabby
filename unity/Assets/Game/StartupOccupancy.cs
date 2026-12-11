@@ -10,7 +10,7 @@ namespace Stabby.Game
 {
     public static class StartupOccupancy
     {
-        const int StepMs = 100, CapSeconds = 180;
+        const int StepMs = 100, CapSeconds = 180, ScanSteps = 10;
         const double ShownBusySeconds = 0.05;
         const uint SnapThread = 4, QueryLimited = 0x0800;
 
@@ -54,6 +54,7 @@ namespace Stabby.Game
         static uint mainTid, pid;
         static string folder;
         static bool running, finishing, sampling;
+        static double sampleSum, sampleMax;
 
         public static bool Running => timer != null;
         public static string Written { get; private set; }
@@ -61,13 +62,15 @@ namespace Stabby.Game
         public static void Begin(float realtimeSinceStartup)
         {
             if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+            if (Environment.GetEnvironmentVariable("STABBY_CAPTURE_ONLY") != "startup") return;
             try
             {
                 lock (gate)
                 {
                     Close();
-                    marks.Clear();
+                    lock (marks) marks.Clear();
                     stepEnds.Clear();
+                    sampleSum = sampleMax = 0;
                     Written = null;
                     finishing = false;
                     pid = (uint)Process.GetCurrentProcess().Id;
@@ -93,7 +96,7 @@ namespace Stabby.Game
         {
             if (!running) return;
             uint tid = GetCurrentThreadId();
-            lock (gate) if (running) marks.Add((Now(), tid, name));
+            lock (marks) if (running) marks.Add((Now(), tid, name));
         }
 
         public static void Finish(string name)
@@ -121,7 +124,11 @@ namespace Stabby.Game
                 sampling = true;
                 try
                 {
+                    long t0 = Stopwatch.GetTimestamp();
                     Sample();
+                    double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+                    sampleSum += ms;
+                    sampleMax = Math.Max(sampleMax, ms);
                     if (finishing || Now() - originS > CapSeconds) Stop();
                 }
                 catch (Exception e)
@@ -137,6 +144,16 @@ namespace Stabby.Game
         {
             int step = stepEnds.Count;
             stepEnds.Add(Now());
+            if (step % ScanSteps != 0)
+            {
+                foreach (var t in tracks.Values)
+                {
+                    if (!QueryThreadCycleTime(t.Handle, out ulong c)) continue;
+                    if (c > t.Last) t.Busy.Add((step, c - t.Last));
+                    t.Last = c;
+                }
+                return;
+            }
             var snap = CreateToolhelp32Snapshot(SnapThread, 0);
             if (snap == new IntPtr(-1)) return;
             try
@@ -219,7 +236,9 @@ namespace Stabby.Game
             }
             shown.Sort((a, b) => a.Name == "main" ? -1 : b.Name == "main" ? 1 : string.CompareOrdinal(a.Name, b.Name));
             var at = new string[steps];
-            foreach (var m in marks)
+            List<(double T, uint Tid, string Name)> seen;
+            lock (marks) seen = new List<(double, uint, string)>(marks);
+            foreach (var m in seen)
             {
                 int s = stepEnds.BinarySearch(m.T);
                 if (s < 0) s = ~s;
@@ -241,7 +260,7 @@ namespace Stabby.Game
             string path = Path.Combine(folder, "startup-occupancy.csv");
             File.WriteAllText(path, sb.ToString());
             Written = path;
-            UnityEngine.Debug.Log($"startup occupancy: {steps} steps, {shown.Count} threads shown, written to {path}");
+            UnityEngine.Debug.Log($"startup occupancy: {steps} steps, {shown.Count} threads shown, sample {sampleSum / Math.Max(1, steps):F2} ms mean {sampleMax:F2} ms max, written to {path}");
         }
     }
 }
