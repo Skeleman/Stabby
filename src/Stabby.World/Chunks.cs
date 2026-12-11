@@ -8,11 +8,11 @@ namespace Stabby.World
     public static class WorldChunks
     {
         public const int Size = 64;
-        public const int Version = 6;
+        public const int Version = 7;
         public const int HeadBytes = 8, CellBytes = 6, NodeBytes = 2;
         public const int MaxBytes = HeadBytes + Size * Size * (CellBytes + NodeBytes);
         public const float ClimateMeters = 45f;
-        const int SeaFlag = 16, VariantShift = 6;
+        const int VariantShift = 6;
 
         [ThreadStatic] static float[] nodeT, nodeP;
 
@@ -121,6 +121,17 @@ namespace Stabby.World
             return sums;
         }
 
+        public static bool SeaFromHeight(GeneratedWorld w, int i) => w.Height[i] < WaterQuery.SeaLevel && w.Water.Lake(i) < 0;
+
+        public static void DeriveSea(GeneratedWorld w)
+        {
+            int n = w.Config.Size;
+            Parallel.For(0, n, y =>
+            {
+                for (int i = y * n, e = i + n; i < e; i++) w.Sea[i] = SeaFromHeight(w, i);
+            });
+        }
+
         public static int Count(int n) => Across(n) * Across(n) + 1;
 
         public static bool IsWater(int n, int k) => k == Across(n) * Across(n);
@@ -199,7 +210,7 @@ namespace Stabby.World
                     int biome = w.Biome != null ? w.Biome[i] : -1;
                     if (biome >= ChunkCodes.NoBiome) throw new InvalidOperationException($"biome {biome} does not fit a byte");
                     data[bp + j] = (byte)(biome < 0 ? ChunkCodes.NoBiome : biome);
-                    data[fp + j] = (byte)((w.Sea[i] ? SeaFlag : 0) | (w.Variant != null ? w.Variant[i] << VariantShift : 0));
+                    data[fp + j] = (byte)(w.Variant != null ? w.Variant[i] << VariantShift : 0);
                     data[rp + j] = w.Rest != null ? w.Rest[i] : (byte)0;
                     data[gp + j] = w.Ground != null ? w.Ground[i] : SurfaceDetail.NoGround;
                 }
@@ -240,7 +251,6 @@ namespace Stabby.World
                     w.Height[i] = (float)((low + ph) * step);
                     if (w.Biome != null) { int b = data[bp + j]; w.Biome[i] = b == ChunkCodes.NoBiome ? -1 : b; }
                     int flags = data[fp + j];
-                    w.Sea[i] = (flags & SeaFlag) != 0;
                     if (w.Variant != null) w.Variant[i] = (byte)(flags >> VariantShift);
                     if (w.Rest != null) w.Rest[i] = data[rp + j];
                     if (w.Ground != null) w.Ground[i] = data[gp + j];

@@ -56,6 +56,7 @@ public class ChunkTests
         var stale = Differing(hostSums, WorldChunks.Checksums(peer));
         Assert.NotEmpty(stale);
         foreach (int k in stale) Stream(host, peer, k);
+        WorldChunks.DeriveSea(peer);
         peer.Config.Seed = host.Config.Seed;
 
         Assert.Equal(hostSums, WorldChunks.Checksums(peer));

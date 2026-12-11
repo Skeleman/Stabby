@@ -74,6 +74,7 @@ public class WorldFileTests
         var peer = WorldFile.Empty(new WorldConfig { Seed = 42, Size = 128, CellMeters = host.Config.CellMeters }, host.BiomeIds, Materials);
         peer.ZoneIds = host.Zones;
         for (int k = 0; k < WorldChunks.Count(128); k++) ChunkTests.Stream(host, peer, k);
+        WorldChunks.DeriveSea(peer);
         Assert.Equal(WorldChunks.Checksums(host), WorldChunks.Checksums(peer));
         Assert.Empty(WorldChecks.Run(peer));
     }
