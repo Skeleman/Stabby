@@ -1746,7 +1746,7 @@ namespace Stabby.Game
             p.Look = new BlobBuilder(Allocator.Persistent);
             ref var root = ref p.Look.ConstructRoot<TerrainLookData>();
             root.N = n;
-            var colors = new float3[world.Height.Length];
+            var colors = new float3[world.Config.Size * world.Config.Size];
             Parallel.For(0, n, y =>
             {
                 for (int i = y * n, e = i + n; i < e; i++) colors[i] = TerrainLook.BaseColor(world, defs, i);
@@ -1840,10 +1840,18 @@ namespace Stabby.Game
             return false;
         }
 
+        void ReleaseDetail()
+        {
+            if (preparing != null || packing != null) return;
+            var map = World.GetExistingSystemManaged<ClientMapSystem>();
+            if (map?.Map != null && map.Parts != null) map.Parts.Release(map.Map, ground.Blob);
+        }
+
         IEnumerator<string> Load()
         {
             var task = preparing;
             preparing = null;
+            ReleaseDetail();
             if (!task.IsCompletedSuccessfully) { UnityEngine.Debug.LogException(task.Exception); yield break; }
             prepared = task.Result;
             GameStatus.Lines["terrain~prep"] = $"terrain prepared at {since.ElapsedMilliseconds} ms ({prepared.Times})";
@@ -2270,6 +2278,7 @@ namespace Stabby.Game
                 if (packing.IsFaulted) { GameStatus.Failure = packing.Exception.ToString(); return; }
                 water = packing.Result;
                 packing = null;
+                ReleaseDetail();
                 readyTimes.Add("water", water.Times);
                 SwellSetup(water);
             }

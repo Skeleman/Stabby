@@ -166,7 +166,7 @@ namespace Stabby.Game
                     float ang = start + a * (2 * math.PI / Angles);
                     var p = new float2(t.X + math.cos(ang) * radius, t.Z + math.sin(ang) * radius);
                     if (!DryAround(w, p.x, p.y)) continue;
-                    float cost = float.IsNaN(t.Y) ? a : math.abs(w.Height[CaveBrooks.CellOf(w, p.x, p.y)] - t.Y);
+                    float cost = float.IsNaN(t.Y) ? a : math.abs(w.HeightOf(CaveBrooks.CellOf(w, p.x, p.y)) - t.Y);
                     if (cost < best) { best = cost; spot = p; }
                 }
                 if (best < float.MaxValue) return true;

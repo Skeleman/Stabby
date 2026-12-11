@@ -39,11 +39,11 @@ namespace Stabby.Game.Editor
                 for (int x = 2; x < n - 2; x++)
                 {
                     int i = z * n + x;
-                    if (map.Sea[i] || map.Height[i] < 3) continue;
+                    if (map.Sea[i] || map.HeightOf(i) < 3) continue;
                     var p = new Vector2(x * cm, z * cm);
                     float d = (p - new Vector2(home.x, home.z)).sqrMagnitude;
                     if (d > 2000f * 2000f) continue;
-                    float gx = (map.Height[i + 1] - map.Height[i - 1]) / (2 * cm), gz = (map.Height[i + n] - map.Height[i - n]) / (2 * cm);
+                    float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm);
                     if (gx * gx + gz * gz < 0.5f) continue;
                     float a = Slope(p, 2f);
                     int k = a > 40f && a < 60f && Mathf.Abs(Slope(p, 6f) - 50f) < 8f ? 0 : a > 70f ? 1 : -1;

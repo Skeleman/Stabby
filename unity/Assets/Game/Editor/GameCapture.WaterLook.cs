@@ -88,7 +88,7 @@ namespace Stabby.Game.Editor
                     var off = -land.normalized;
                     int ox = x + Mathf.RoundToInt(off.x * 60f / cm), oy = y + Mathf.RoundToInt(off.y * 60f / cm);
                     if (ox < 0 || oy < 0 || ox >= n || oy >= n || !map.Sea[oy * n + ox]) continue;
-                    float shelf = -map.Height[oy * n + ox];
+                    float shelf = -map.HeightOf(oy * n + ox);
                     if (shelf < 1.5f || shelf > 7f) continue;
                     float d = HomeD(i);
                     if (d < best) { best = d; coast = i; }

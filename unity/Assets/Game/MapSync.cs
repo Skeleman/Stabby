@@ -88,7 +88,7 @@ namespace Stabby.Game
             {
                 if (--e.Refs > 0) return;
                 entries.Remove(e);
-                if (e.Ground.IsCreated) e.Ground.Dispose();
+                GroundParts.Dispose(e.Parts, e.Ground);
                 e.Ground = default;
                 e.Map = null;
                 e.Parts = null;
@@ -331,7 +331,7 @@ namespace Stabby.Game
             EntityManager.CompleteAllTrackedJobs();
             groundBake.Release();
             if (shared != null) WorldStore.Release(shared);
-            else if (ground.IsCreated) ground.Dispose();
+            else GroundParts.Dispose(synced, ground);
             if (borrowed != null) WorldStore.Release(borrowed);
             if (mine == null) Owned.Release(gen, r => { if (r.Item3 != null) WorldStore.Release(r.Item3); });
             if (Map == null && synced == null && shared == null) Owned.Release(finish, r => { if (r.Item3 != null) WorldStore.Release(r.Item3); else if (r.Item1 == 0) r.Item2.Blob.Dispose(); });
