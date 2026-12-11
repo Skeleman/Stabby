@@ -68,9 +68,8 @@ float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatU
 
 struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; };
 
-TmGroundOut TmGroundAt(float2 wa, float fp, float3 rk)
+void TmGroundAt(float2 wa, float fp, float3 rk, out TmGroundOut r)
 {
-    TmGroundOut r;
     r.c = 0;
     r.a = 0;
     r.k = 0;
@@ -89,7 +88,7 @@ TmGroundOut TmGroundAt(float2 wa, float fp, float3 rk)
     int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
     float4 s = round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
         LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
-    [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return r;
+    [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
     float4 w = TmBorderWeights(f, s);
     int4 id = (int4)s;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
@@ -120,7 +119,6 @@ TmGroundOut TmGroundAt(float2 wa, float fp, float3 rk)
     }
     r.mix /= max(dot(w, (float4)(id < 255)), 1e-3);
     r.h = na + nd;
-    return r;
 }
 
 float3 TmBiomeRgb(float2 uv)

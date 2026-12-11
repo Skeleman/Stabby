@@ -1027,22 +1027,6 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
 }
 
-float TmGrowth(float hw, float j)
-{
-    return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
-}
-
-float2 TmWet(float3 wp, float hw, float fp)
-{
-    float fw = OrgFade(0.8, fp);
-    float3 tide = OrgLN2(wp.xz, 0.11, 7.7, 1);
-    float3 dry = OrgLN2(wp.xz, 0.8, 29.1, fw);
-    float t = saturate(hw / (1.75 + 0.35 * tide.x));
-    float edge = smoothstep(0.2, 1, t);
-    float wet = (1 - smoothstep(0.12, 1, t)) * saturate(1 + edge * (0.5 * fw * dry.x + 0.12 * tide.x));
-    return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
-}
-
 float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
 {
     float3 c = gd.c / max(gd.a, 1e-3);
@@ -1067,6 +1051,23 @@ float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
     cf *= 1 + gd.far.x * (0.32 * str - 0.2 * (1 - n.y) + 0.12 * fan * saturate(0.5 + pn));
     return lerp(c, cf, fw) * gd.a;
 }
+
+float TmGrowth(float hw, float j)
+{
+    return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
+}
+
+float2 TmWet(float3 wp, float hw, float fp)
+{
+    float fw = OrgFade(0.8, fp);
+    float3 tide = OrgLN2(wp.xz, 0.11, 7.7, 1);
+    float3 dry = OrgLN2(wp.xz, 0.8, 29.1, fw);
+    float t = saturate(hw / (1.75 + 0.35 * tide.x));
+    float edge = smoothstep(0.2, 1, t);
+    float wet = (1 - smoothstep(0.12, 1, t)) * saturate(1 + edge * (0.5 * fw * dry.x + 0.12 * tide.x));
+    return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
+}
+
 
 TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
 {
@@ -1100,7 +1101,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
-    [branch] if (!TmP(8192)) gd = TmGroundAt(wa, fp, rk);
+    [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp);
     [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, wa, n, fp, gfw);
     tmGA = gd.a;

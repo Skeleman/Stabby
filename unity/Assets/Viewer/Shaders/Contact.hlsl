@@ -38,7 +38,8 @@ float3 ContactRock()
 float3 ContactColor(float2 xz, float h, float ice)
 {
     float3 g = ToLinear(TmBiomeRgb(TmBiomeUV(xz, _StabbyFieldUV)));
-    TmGroundOut gd = TmGroundAt(xz, 1, ContactRock());
+    TmGroundOut gd;
+    TmGroundAt(xz, 1, ContactRock(), gd);
     g = g * (1 - gd.a) + gd.c;
     g = lerp(g, ToLinear(_StabbySand.rgb), smoothstep(6, 2, h));
     g = lerp(g, ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));

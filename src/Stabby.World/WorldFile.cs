@@ -242,13 +242,15 @@ namespace Stabby.World
                 LakeId = new int[cells], IsRiver = new bool[cells],
             };
             for (int i = 0; i < cells; i++) { hy.Receiver[i] = i; hy.LakeId[i] = -1; }
-            return new GeneratedWorld
+            var w = new GeneratedWorld
             {
                 Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
                 Climate = new ClimateField { TemperatureC = new float[cells], PrecipitationMm = new float[cells] },
                 Biome = biomeIds == null ? null : new int[cells], BiomeIds = biomeIds, Materials = materials,
                 Variant = biomeIds == null ? null : new byte[cells], Rest = new byte[cells], Ground = biomeIds == null ? null : new byte[cells],
             };
+            if (w.Ground != null) Array.Fill(w.Ground, SurfaceDetail.NoGround);
+            return w;
         }
 
         static string[] Ids(byte[] data, ref int o, int count, string what)
