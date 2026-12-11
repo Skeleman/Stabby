@@ -90,7 +90,7 @@ public class TownTests
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var (w, _, _, field) = TestWorlds.Get(3);
+        var (w, _, _, field) = TestWorlds.Get(1);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
         var (mx, mz, _, _) = mouths[0];
