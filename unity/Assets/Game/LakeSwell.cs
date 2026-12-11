@@ -145,7 +145,7 @@ namespace Stabby.Game
             BatchMaterialID wm = waterMaterial;
             bool lean = wm != material;
             swellBehind = 1;
-            swelling = Task.Run(() => Pack(sp =>
+            swelling = GroundTasks.Start(() => Pack(sp =>
             {
                 var parts = new MeshParts[n];
                 for (int k = 0; k < n; k++) parts[k] = WaterGeometry.Lakes(world, cells[k].x, cells[k].y, LakeCells, true, fines[k] ? WaterQuery.LakeSwellSplit : 1);

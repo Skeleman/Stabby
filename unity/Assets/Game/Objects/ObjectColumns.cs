@@ -439,7 +439,7 @@ namespace Stabby.Game
                     if (w == null || parts == null) return;
                     var objects = lib;
                     System.Func<ObjectField> make = () => parts.Objects(w, objects);
-                    fieldTask = entry == null ? Task.Run(make) : WorldStore.Objects(entry, make);
+                    fieldTask = entry == null ? GroundTasks.Start(make) : WorldStore.Objects(entry, make);
                     return;
                 }
                 if (!fieldTask.IsCompleted) return;
@@ -632,7 +632,7 @@ namespace Stabby.Game
             return started;
         }
 
-        static Task<Converted> StartConvert(ObjectField field, ColumnShapes table, int region) => Task.Run(() => Convert(field, table, region));
+        static Task<Converted> StartConvert(ObjectField field, ColumnShapes table, int region) => GroundTasks.Start(() => Convert(field, table, region));
 
         static Converted Convert(ObjectField field, ColumnShapes table, int index)
         {

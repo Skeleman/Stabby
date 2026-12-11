@@ -1914,7 +1914,7 @@ namespace Stabby.Game
             var make = prepared.Field;
             fieldHeights = default;
             prepared.Field = null;
-            fielding = Task.Run(() => make(heights));
+            fielding = GroundTasks.Start(() => make(heights));
             look = lookReady;
             readyTimes.Mark("heights");
         }
@@ -2317,7 +2317,7 @@ namespace Stabby.Game
                     bool lean = wm != material;
                     var lk = look;
                     float lcm = ground.Blob.Value.CellMeters;
-                    steaming = Task.Run(() => Pack(sp =>
+                    steaming = GroundTasks.Start(() => Pack(sp =>
                     {
                         var l = new List<MeshParts>();
                         var w = new List<MeshParts>();

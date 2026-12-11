@@ -62,7 +62,7 @@ namespace Stabby.Game
 
         public static Task<ObjectField> Objects(Entry e, Func<ObjectField> build)
         {
-            lock (entries) return e.Objects ??= Task.Run(build);
+            lock (entries) return e.Objects ??= GroundTasks.Start(build);
         }
 
         public static Entry Find(ulong[] sums)
@@ -340,6 +340,7 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
+            GroundTasks.Flush();
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             int chunks = -1;
             foreach (var (info, e) in SystemAPI.Query<RefRO<WorldInfoRpc>>().WithAll<ReceiveRpcCommandRequest>().WithEntityAccess())

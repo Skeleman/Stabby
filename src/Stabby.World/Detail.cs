@@ -74,9 +74,9 @@ namespace Stabby.World
             view = new NearView<NearArrays>(cells);
         }
 
-        public void Release<T>(GeneratedWorld w, T near, object owner = null) where T : struct, ICountedCells
+        public void Release<T>(GeneratedWorld w, T near) where T : struct, ICountedCells
         {
-            var v = new NearView<T>(near, owner);
+            var v = new NearView<T>(near);
             if (v.N != n || v.PieceCount != cells.PieceCount || v.DuneCount != cells.DuneCount) throw new ArgumentException("the replacement cells do not match this terrain detail");
             view = v;
             w.Near = v;
@@ -277,12 +277,10 @@ namespace Stabby.World
     public sealed class NearView<T> : NearView where T : struct, ICountedCells
     {
         readonly T c;
-        readonly object owner;
 
-        public NearView(T cells, object owner = null) { c = cells; this.owner = owner; }
+        public NearView(T cells) { c = cells; }
 
         public T Cells => c;
-        public object Owner => owner;
         public override int N => c.N;
         public override float CellMeters => c.CellMeters;
         public override uint Seed => c.Seed;

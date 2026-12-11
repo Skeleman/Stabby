@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Threading;
 using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Entities;
@@ -247,25 +249,41 @@ namespace Stabby.Game
         public void Release(GeneratedWorld w, BlobAssetReference<GroundData> ground)
         {
             if (Detail.Released || !ground.IsCreated) return;
-            Detail.Release(w, new Ground.NearCells { Blob = ground }, new GroundOwner(ground));
+            Detail.Release(w, new Ground.NearCells { Blob = ground });
         }
 
         public static void Dispose(GroundParts parts, BlobAssetReference<GroundData> ground)
         {
-            if (ground.IsCreated && (parts == null || !parts.Detail.Released)) ground.Dispose();
+            if (!ground.IsCreated) return;
+            if (parts != null && parts.Detail.Released) GroundTasks.Retire(ground);
+            else ground.Dispose();
+        }
+    }
+
+    public static class GroundTasks
+    {
+        const int DrainMs = 10000;
+        static int busy;
+        static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
+
+        public static Task Start(Action f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { f(); } finally { Interlocked.Decrement(ref busy); } }); }
+
+        public static Task<T> Start<T>(Func<T> f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { return f(); } finally { Interlocked.Decrement(ref busy); } }); }
+
+        public static Task<T> Start<T>(Func<Task<T>> f) { Interlocked.Increment(ref busy); return Task.Run(async () => { try { return await f(); } finally { Interlocked.Decrement(ref busy); } }); }
+
+        public static void Retire(BlobAssetReference<GroundData> blob)
+        {
+            retired.Enqueue(blob);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (Volatile.Read(ref busy) > 0 && clock.ElapsedMilliseconds < DrainMs) Thread.Sleep(1);
+            Flush();
         }
 
-        sealed class GroundOwner
+        public static void Flush()
         {
-            BlobAssetReference<GroundData> blob;
-
-            public GroundOwner(BlobAssetReference<GroundData> blob) { this.blob = blob; }
-
-            ~GroundOwner()
-            {
-                if (blob.IsCreated) blob.Dispose();
-                blob = default;
-            }
+            if (Volatile.Read(ref busy) > 0) return;
+            while (retired.TryDequeue(out var b)) if (b.IsCreated) b.Dispose();
         }
     }
 
