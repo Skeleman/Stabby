@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Stabby.Viewer.Editor;
 using Stabby.World;
 using UnityEngine;
 
@@ -58,6 +59,13 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~cliffgeom waits"] = "cliffgeom stream wait past 240 frames (s): " + string.Join(", ", waits);
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, "cliffgeom-" + p.name);
+                foreach (var d in (System.Environment.GetEnvironmentVariable("STABBY_CLIFF_DEBUG") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    TerrainColour.SetMode(int.Parse(d, CultureInfo.InvariantCulture));
+                    Shot(cam, null, "warmup");
+                    Shot(cam, dir, "cliffgeom-" + p.name + "-d" + d);
+                }
+                TerrainColour.SetMode(0);
             }
         }
 
