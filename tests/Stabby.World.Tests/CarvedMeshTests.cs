@@ -118,4 +118,63 @@ public class CarvedMeshTests
         Assert.Contains(list.Items, e => e.Kind == FeatureEdit.Carve);
         output.WriteLine($"{count} vertices, {tris.Count / 3} triangles in {parts.Length} slabs match one pass");
     }
+
+    struct FaceMesh : ISimplifyMesh
+    {
+        public List<float> V;
+        public List<int> T;
+        public int[] I;
+        public float[] F;
+
+        public int VertexCount => V.Count / 6;
+        public int CornerCount => T.Count;
+        public float X(int v) => V[6 * v];
+        public float Y(int v) => V[6 * v + 1];
+        public float Z(int v) => V[6 * v + 2];
+        public float NY(int v) => V[6 * v + 4];
+        public int Corner(int k) => T[k];
+        public void SetCorner(int k, int v) => T[k] = v;
+        public void Truncate(int corners) => T.RemoveRange(corners, T.Count - corners);
+        public void Begin(int ints, int floats) { I = new int[ints]; F = new float[floats]; }
+        public int GetInt(int k) => I[k];
+        public void SetInt(int k, int v) => I[k] = v;
+        public float GetFloat(int k) => F[k];
+        public void SetFloat(int k, float v) => F[k] = v;
+    }
+
+    static Dictionary<(int, int), int> EdgeUses(List<int> tris)
+    {
+        var uses = new Dictionary<(int, int), int>();
+        for (int t = 0; t < tris.Count; t += 3)
+            for (int q = 0; q < 3; q++)
+            {
+                int a = tris[t + q], b = tris[t + (q + 1) % 3];
+                var key = (Math.Min(a, b), Math.Max(a, b));
+                uses[key] = uses.GetValueOrDefault(key) + 1;
+            }
+        return uses;
+    }
+
+    [Fact]
+    public void FaceSimplifyKeepsOutlineAndClosure()
+    {
+        var p = TestWorlds.Place(MazeSeed);
+        var maze = Array.Find(p.Graphs, g => g.Class == "labyrinth")!;
+        float sm = NearField.NodeStep(0), size = NearField.NodeSize(0);
+        var node = maze.Nodes[0];
+        float x0 = (float)Math.Floor(node.X / size) * size, z0 = (float)Math.Floor(node.Z / size) * size;
+        var list = new EditArray { Items = p.Edits.Where(e => e.MeshedIn(sm, x0, z0, x0 + size, z0 + size)).Select(e => e.AtStep(sm)).ToArray() };
+        var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
+        var a = new NetsBuffers();
+        SurfaceNets.Edited(new DetailColumns { Detail = p.Detail, StepM = sm }, list, c, ref a);
+        var uses = EdgeUses(a.Tris); var open = uses.Where(u => u.Value == 1).Select(u => u.Key).ToHashSet(); int bad = uses.Count(u => u.Value > 2);
+        int before = a.Tris.Count / 3;
+        var mesh = new FaceMesh { V = a.Verts, T = a.Tris };
+        Simplify.Faces(ref mesh, Simplify.FaceToleranceM * sm, x0 + 2 * sm, z0 + 2 * sm, x0 + size - sm, z0 + size - sm);
+        var after = EdgeUses(a.Tris);
+        Assert.True(a.Tris.Count / 3 < before, "no triangles removed");
+        Assert.True(after.Count(u => u.Value > 2) <= bad, $"non-manifold edges {after.Count(u => u.Value > 2)} > {bad}");
+        Assert.Equal(open, after.Where(u => u.Value == 1).Select(u => u.Key).ToHashSet());
+        output.WriteLine($"{before} -> {a.Tris.Count / 3} triangles, {open.Count} open edges kept, {bad} non-manifold before");
+    }
 }

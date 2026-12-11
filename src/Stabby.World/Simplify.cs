@@ -1,0 +1,208 @@
+using System;
+
+namespace Stabby.World
+{
+    public interface ISimplifyMesh
+    {
+        int VertexCount { get; }
+        int CornerCount { get; }
+        float X(int v);
+        float Y(int v);
+        float Z(int v);
+        float NY(int v);
+        int Corner(int k);
+        void SetCorner(int k, int v);
+        void Truncate(int corners);
+        void Begin(int ints, int floats);
+        int GetInt(int k);
+        void SetInt(int k, int v);
+        float GetFloat(int k);
+        void SetFloat(int k, float v);
+    }
+
+    public static class Simplify
+    {
+        public const float FaceToleranceM = 0.2f;
+        public const float GroundNy = 0.6f;
+        const int Passes = 10, Link = 32;
+        const float FlipDot = 0.3f;
+
+        public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
+        {
+            int nv = m.VertexCount, nt = m.CornerCount / 3;
+            int locked = 0, stamp = nv, start = 2 * nv, adj = 3 * nv + 1, link = adj + 3 * nt;
+            m.Begin(link + 2 * Link, 11 * nv);
+            for (int v = 0; v < nv; v++)
+            {
+                float x = m.X(v), z = m.Z(v);
+                bool edge = x < x0 || x > x1 || z < z0 || z > z1;
+                m.SetInt(locked + v, edge || m.NY(v) > GroundNy ? 1 : 0);
+                m.SetInt(stamp + v, -1);
+                for (int q = 0; q < 11; q++) m.SetFloat(11 * v + q, 0);
+            }
+            for (int t = 0; t < nt; t++) AddPlane(ref m, t);
+            float tol2 = tolerance * tolerance;
+            for (int pass = 0; pass < Passes; pass++)
+            {
+                Adjacency(ref m, nv, nt, start, adj);
+                int done = 0;
+                for (int t = 0; t < nt; t++)
+                    for (int e = 0; e < 3; e++)
+                    {
+                        int a = m.Corner(3 * t);
+                        if (a < 0) break;
+                        int v = m.Corner(3 * t + e), u = m.Corner(3 * t + (e + 1) % 3);
+                        if (m.GetInt(locked + v) != 0 || m.GetInt(stamp + v) == pass || m.GetInt(stamp + u) == pass) continue;
+                        if (Error(ref m, v, m.X(u), m.Y(u), m.Z(u)) > tol2) continue;
+                        if (!Safe(ref m, v, u, start, adj, link)) continue;
+                        Collapse(ref m, v, u, start, adj, stamp, pass);
+                        done++;
+                    }
+                if (done * 100 < nt) break;
+            }
+            int kept = 0;
+            for (int t = 0; t < nt; t++)
+            {
+                if (m.Corner(3 * t) < 0) continue;
+                for (int q = 0; q < 3; q++) m.SetCorner(3 * kept + q, m.Corner(3 * t + q));
+                kept++;
+            }
+            m.Truncate(3 * kept);
+        }
+
+        static void AddPlane<T>(ref T m, int t) where T : struct, ISimplifyMesh
+        {
+            int a = m.Corner(3 * t), b = m.Corner(3 * t + 1), c = m.Corner(3 * t + 2);
+            float ax = m.X(a), ay = m.Y(a), az = m.Z(a);
+            float ux = m.X(b) - ax, uy = m.Y(b) - ay, uz = m.Z(b) - az, vx = m.X(c) - ax, vy = m.Y(c) - ay, vz = m.Z(c) - az;
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            float len = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (len < 1e-12f) return;
+            float w = 0.5f * len;
+            nx /= len; ny /= len; nz /= len;
+            float d = -(nx * ax + ny * ay + nz * az);
+            for (int q = 0; q < 3; q++)
+            {
+                int o = 11 * m.Corner(3 * t + q);
+                Add(ref m, o, w * nx * nx); Add(ref m, o + 1, w * nx * ny); Add(ref m, o + 2, w * nx * nz); Add(ref m, o + 3, w * nx * d);
+                Add(ref m, o + 4, w * ny * ny); Add(ref m, o + 5, w * ny * nz); Add(ref m, o + 6, w * ny * d);
+                Add(ref m, o + 7, w * nz * nz); Add(ref m, o + 8, w * nz * d); Add(ref m, o + 9, w * d * d); Add(ref m, o + 10, w);
+            }
+        }
+
+        static void Add<T>(ref T m, int k, float v) where T : struct, ISimplifyMesh => m.SetFloat(k, m.GetFloat(k) + v);
+
+        static float Error<T>(ref T m, int v, float x, float y, float z) where T : struct, ISimplifyMesh
+        {
+            int o = 11 * v;
+            float w = m.GetFloat(o + 10);
+            if (w <= 0) return float.MaxValue;
+            float e = m.GetFloat(o) * x * x + 2 * m.GetFloat(o + 1) * x * y + 2 * m.GetFloat(o + 2) * x * z + 2 * m.GetFloat(o + 3) * x
+                + m.GetFloat(o + 4) * y * y + 2 * m.GetFloat(o + 5) * y * z + 2 * m.GetFloat(o + 6) * y
+                + m.GetFloat(o + 7) * z * z + 2 * m.GetFloat(o + 8) * z + m.GetFloat(o + 9);
+            return e / w;
+        }
+
+        static void Adjacency<T>(ref T m, int nv, int nt, int start, int adj) where T : struct, ISimplifyMesh
+        {
+            for (int v = 0; v <= nv; v++) m.SetInt(start + v, 0);
+            for (int t = 0; t < nt; t++)
+            {
+                if (m.Corner(3 * t) < 0) continue;
+                for (int q = 0; q < 3; q++) { int k = start + m.Corner(3 * t + q) + 1; m.SetInt(k, m.GetInt(k) + 1); }
+            }
+            for (int v = 0; v < nv; v++) m.SetInt(start + v + 1, m.GetInt(start + v + 1) + m.GetInt(start + v));
+            for (int t = 0; t < nt; t++)
+            {
+                if (m.Corner(3 * t) < 0) continue;
+                for (int q = 0; q < 3; q++)
+                {
+                    int k = start + m.Corner(3 * t + q), at = m.GetInt(k);
+                    m.SetInt(adj + at, t);
+                    m.SetInt(k, at + 1);
+                }
+            }
+            for (int v = nv; v > 0; v--) m.SetInt(start + v, m.GetInt(start + v - 1));
+            m.SetInt(start, 0);
+        }
+
+        static bool Safe<T>(ref T m, int v, int u, int start, int adj, int link) where T : struct, ISimplifyMesh
+        {
+            int nv = 0, shared = 0;
+            for (int s = m.GetInt(start + v), e = m.GetInt(start + v + 1); s < e; s++)
+            {
+                int t = m.GetInt(adj + s);
+                if (m.Corner(3 * t) < 0) continue;
+                bool hasU = false;
+                for (int q = 0; q < 3; q++) hasU |= m.Corner(3 * t + q) == u;
+                for (int q = 0; q < 3; q++)
+                {
+                    int c = m.Corner(3 * t + q);
+                    if (c == v || c == u) continue;
+                    bool seen = false;
+                    for (int r = 0; r < nv; r++) seen |= m.GetInt(link + r) == c;
+                    if (!seen) { if (nv == Link) return false; m.SetInt(link + nv++, c); }
+                }
+                if (hasU) continue;
+                if (!Keeps(ref m, t, v, u)) return false;
+            }
+            int nu = 0;
+            for (int s = m.GetInt(start + u), e = m.GetInt(start + u + 1); s < e; s++)
+            {
+                int t = m.GetInt(adj + s);
+                if (m.Corner(3 * t) < 0) continue;
+                for (int q = 0; q < 3; q++)
+                {
+                    int c = m.Corner(3 * t + q);
+                    if (c == v || c == u) continue;
+                    bool seen = false;
+                    for (int r = 0; r < nu; r++) seen |= m.GetInt(link + Link + r) == c;
+                    if (seen) continue;
+                    if (nu == Link) return false;
+                    m.SetInt(link + Link + nu++, c);
+                    for (int r = 0; r < nv; r++) if (m.GetInt(link + r) == c) { shared++; break; }
+                }
+            }
+            return shared == 2;
+        }
+
+        static bool Keeps<T>(ref T m, int t, int v, int u) where T : struct, ISimplifyMesh
+        {
+            float ox = 0, oy = 0, oz = 0, px = 0, py = 0, pz = 0;
+            Normal(ref m, t, v, v, ref ox, ref oy, ref oz);
+            Normal(ref m, t, v, u, ref px, ref py, ref pz);
+            float lo = (float)Math.Sqrt(ox * ox + oy * oy + oz * oz), lp = (float)Math.Sqrt(px * px + py * py + pz * pz);
+            if (lp < 1e-6f * (lo + 1e-6f)) return false;
+            return ox * px + oy * py + oz * pz > FlipDot * lo * lp;
+        }
+
+        static void Normal<T>(ref T m, int t, int v, int u, ref float nx, ref float ny, ref float nz) where T : struct, ISimplifyMesh
+        {
+            int a = m.Corner(3 * t), b = m.Corner(3 * t + 1), c = m.Corner(3 * t + 2);
+            if (a == v) a = u;
+            if (b == v) b = u;
+            if (c == v) c = u;
+            float ux = m.X(b) - m.X(a), uy = m.Y(b) - m.Y(a), uz = m.Z(b) - m.Z(a), vx = m.X(c) - m.X(a), vy = m.Y(c) - m.Y(a), vz = m.Z(c) - m.Z(a);
+            nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx;
+        }
+
+        static void Collapse<T>(ref T m, int v, int u, int start, int adj, int stamp, int pass) where T : struct, ISimplifyMesh
+        {
+            for (int s = m.GetInt(start + v), e = m.GetInt(start + v + 1); s < e; s++)
+            {
+                int t = m.GetInt(adj + s);
+                if (m.Corner(3 * t) < 0) continue;
+                bool hasU = false;
+                for (int q = 0; q < 3; q++)
+                {
+                    int c = m.Corner(3 * t + q);
+                    hasU |= c == u;
+                    m.SetInt(stamp + c, pass);
+                }
+                if (hasU) { m.SetCorner(3 * t, -1); continue; }
+                for (int q = 0; q < 3; q++) if (m.Corner(3 * t + q) == v) m.SetCorner(3 * t + q, u);
+            }
+            for (int q = 0; q < 11; q++) Add(ref m, 11 * u + q, m.GetFloat(11 * v + q));
+        }
+    }
+}
