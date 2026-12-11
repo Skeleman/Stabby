@@ -980,7 +980,7 @@ namespace Stabby.World
             return false;
         }
 
-        public const float SharpBend = 0.06f, BarLead = 0.15f, BendShare = 0.7f, SteepGradient = 0.04f, StepRatio = 2.5f, StepShare = 0.8f, PlungeFrac = 0.25f, CutBankAt = 0.3f;
+        public const float SharpBend = 0.06f, BarLead = 0.15f, BendShare = 0.7f, SteepGradient = 0.04f, StepRatio = 2.5f, StepShare = 0.8f, PlungeFrac = 0.25f, CutBankAt = 0.3f, WallSlopeSkip = 0.5f;
         public const int MinBends = 6, MinSteep = 4, StepWindow = 16;
 
         static void CheckRiverShape(GeneratedWorld w, TerrainDetail d, List<string> e)
@@ -1010,6 +1010,7 @@ namespace Stabby.World
                 float jx = q.Ax + nx * bank, jz = q.Az + nz * bank, kx = q.Ax - nx * bank, kz = q.Az - nz * bank;
                 if (Foreign(pieces, box, p, jx, jz) || Foreign(pieces, box, p, kx, kz)) continue;
                 if (w.Water.LakeId[NearField.CellOf(jx, jz, cm, n)] >= 0 || w.Water.LakeId[NearField.CellOf(kx, kz, cm, n)] >= 0) continue;
+                if (d.Smooth(jx, jz) - d.Smooth(kx, kz) > WallSlopeSkip * depth) continue;
                 bends++;
                 if (d.Sample(ix, iz) - d.Sample(ox, oz) >= BarLead * depth && d.Sample(kx, kz) > d.Sample(jx, jz)) cut++;
             }
