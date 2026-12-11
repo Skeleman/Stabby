@@ -220,10 +220,10 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Contains(e, m => m.Contains("young creature " + orphan.Id + " has no adult"));
     }
 
-    static GeneratedWorld PlanWorld => TestWorlds.Default.W;
-    static NearArrays PlanCells => TestWorlds.Default.Detail.Cells;
+    static GeneratedWorld PlanWorld => TestWorlds.Place(14).W;
+    static NearArrays PlanCells => TestWorlds.Place(14).Detail.Cells;
     static float[] PlanPools => PoolsOnce.Value;
-    static readonly Lazy<float[]> PoolsOnce = new(() => Pools(TestWorlds.Default));
+    static readonly Lazy<float[]> PoolsOnce = new(() => Pools(TestWorlds.Place(14)));
     static readonly Lazy<NearArrays> BareCells = new(() => new TerrainDetail(PlanWorld).Cells);
     static readonly Lazy<List<CreatureSpawn>> BarePlan = new(() => CreaturePlan.Build(PlanWorld, BareCells.Value, Lib, PlanPools));
 
@@ -233,7 +233,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SpringAndMudPoolsGetSparseDrinkSpots()
     {
-        Assert.True(PlanPools.Length > 0, "default world has no spring or mud pool");
+        Assert.True(PlanPools.Length > 0, "seed 14 has no spring or mud pool");
         CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools, out var drinks);
         var bare = CreaturePlan.Drinks(PlanWorld, PlanCells, Lib, null);
         int pooled = drinks.Count - bare.Count, pools = PlanPools.Length / CreaturePlan.PoolStride;
@@ -250,7 +250,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SpawnPlanPassesWorldChecks()
     {
-        Assert.Empty(WorldChecks.Creatures(PlanWorld, Lib, TestWorlds.Default.Detail, PlanPools));
+        Assert.Empty(WorldChecks.Creatures(PlanWorld, Lib, TestWorlds.Place(14).Detail, PlanPools));
         var plan = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
         Assert.NotEmpty(plan);
         var deer = Lib.Body("deer")!;

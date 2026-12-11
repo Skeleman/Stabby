@@ -407,7 +407,7 @@ namespace Stabby.World
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return;
             AddRun(sx, sz, fx[0], fz[0], list);
             EmitRuns(runs, joins, list, true);
-            if (town && CutsCanyon(lx[end], lz[end], ex, ez)) return;
+            if (town && (CutsCanyon(lx[end], lz[end], tx, tz) || CutsCanyon(tx, tz, ex, ez))) return;
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list);
             Commit(bored);
@@ -575,7 +575,7 @@ namespace Stabby.World
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
-            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || CutsCanyon(lx[end], lz[end], ex, ez))) return false;
+            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || CutsCanyon(lx[end], lz[end], tx, tz) || CutsCanyon(tx, tz, ex, ez))) return false;
             for (int r = 1; r < runs.Count; r++)
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
@@ -591,7 +591,7 @@ namespace Stabby.World
             float g = RoadHalfM + RoadClearM;
             foreach (var f in edits)
             {
-                if (f.Shape != FeatureEdit.SlotCanyon || Math.Max(x0, x1) + g < f.MinX || Math.Min(x0, x1) - g > f.MaxX || Math.Max(z0, z1) + g < f.MinZ || Math.Min(z0, z1) - g > f.MaxZ) continue;
+                if ((f.Shape != FeatureEdit.SlotCanyon && f.Shape != FeatureEdit.Cliff) || Math.Max(x0, x1) + g < f.MinX || Math.Min(x0, x1) - g > f.MaxX || Math.Max(z0, z1) + g < f.MinZ || Math.Min(z0, z1) - g > f.MaxZ) continue;
                 int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 2f));
                 for (int k = 0; k <= steps; k++)
                 {
@@ -901,7 +901,7 @@ namespace Stabby.World
                 var runs = Runs(path, jumps, out var joins);
                 var (fx, fz) = runs[0];
                 var (lx, lz) = runs[runs.Count - 1];
-                if (CutsCanyon(ax, az, fx[0], fz[0]) || CutsCanyon(lx[lx.Count - 1], lz[lz.Count - 1], bx, bz)) continue;
+                if (CutsCanyon(fx[0], fz[0], aox, aoz) || CutsCanyon(aox, aoz, ax, az) || CutsCanyon(lx[lx.Count - 1], lz[lz.Count - 1], box, boz) || CutsCanyon(box, boz, bx, bz)) continue;
                 Gateway(fx[0], fz[0], aox, aoz, ax, az, RoadHalfM, list);
                 EmitRuns(runs, joins, list, false);
                 Gateway(lx[lx.Count - 1], lz[lz.Count - 1], box, boz, bx, bz, RoadHalfM, list);
