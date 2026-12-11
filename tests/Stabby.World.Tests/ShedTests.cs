@@ -35,4 +35,15 @@ public class ShedTests
         }
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10)));
     }
+
+    [Fact]
+    public void PackRefusesAShedWorld()
+    {
+        var p = TestWorlds.Default;
+        var w = Copy(p.W);
+        w.Water = Copy(p.W.Water);
+        w.Shed();
+        Assert.Throws<InvalidOperationException>(() => WorldChunks.Pack(w, 0, 0));
+        Assert.Throws<InvalidOperationException>(() => WorldChunks.Checksums(w));
+    }
 }

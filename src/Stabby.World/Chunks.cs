@@ -67,6 +67,7 @@ namespace Stabby.World
 
         public static ulong[] Checksums(GeneratedWorld w)
         {
+            Whole(w);
             FitHeights(w);
             int a = Across(w.Config.Size);
             var sums = new ulong[a * a];
@@ -111,8 +112,14 @@ namespace Stabby.World
             return data;
         }
 
+        static void Whole(GeneratedWorld w)
+        {
+            if (w.IsShed) throw new InvalidOperationException("the world was shed after loading, so its chunks can no longer be packed or summed");
+        }
+
         public static int Pack(GeneratedWorld w, int cx, int cy, byte[] data, int at)
         {
+            Whole(w);
             var c = w.Config;
             int n = c.Size, scale = w.HeightScale >= 0 ? w.HeightScale : FitHeights(w);
             double step = ChunkCodes.Step(scale);

@@ -37,8 +37,11 @@ namespace Stabby.World
         public List<RockBody> RockBodies;
         public RockMass Rock;
 
+        [NonSerialized] public bool IsShed;
+
         public void Shed()
         {
+            IsShed = true;
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
             if (Climate != null) Climate = new ClimateField { PrecipitationMm = Climate.PrecipitationMm };
             if (Water != null) { Water.Receiver = null; Water.DischargeM3s = null; }
