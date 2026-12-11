@@ -1056,6 +1056,15 @@ float TmGrowth(float hw, float j)
     return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
 }
 
+float TmNearW(float fp)
+{
+#if defined(STABBY_TERRAIN_FAR)
+    return 0;
+#else
+    return _StabbyFarTier.y > 0 ? 1 - smoothstep(_StabbyFarTier.x, _StabbyFarTier.y, fp * OrgRefPx()) : 1;
+#endif
+}
+
 float2 TmWet(float3 wp, float hw, float fp)
 {
     float fw = OrgFade(0.8, fp);
@@ -1065,16 +1074,6 @@ float2 TmWet(float3 wp, float hw, float fp)
     float edge = smoothstep(0.2, 1, t);
     float wet = (1 - smoothstep(0.12, 1, t)) * saturate(1 + edge * (0.5 * fw * dry.x + 0.12 * tide.x));
     return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
-}
-
-
-float TmNearW(float fp)
-{
-#if defined(STABBY_TERRAIN_FAR)
-    return 0;
-#else
-    return _StabbyFarTier.y > 0 ? 1 - smoothstep(_StabbyFarTier.x, _StabbyFarTier.y, fp * OrgRefPx()) : 1;
-#endif
 }
 
 TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
