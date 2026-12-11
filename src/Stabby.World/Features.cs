@@ -17,7 +17,7 @@ namespace Stabby.World
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, NeckSteps = 1.5f;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
@@ -46,6 +46,16 @@ namespace Stabby.World
                 var r = this;
                 r.Step = stepM;
                 return r;
+            }
+            if (Shape == Hoodoo && P > 0f)
+            {
+                float hold = NeckSteps * stepM + N, cut = P + D;
+                if (R * (1f - Flare - cut) >= hold || cut <= 0f) return this;
+                var h = this;
+                float k = Math.Max(0f, Math.Min(1f, (1f - Flare - hold / R) / cut));
+                h.P *= k;
+                h.D *= k;
+                return h;
             }
             if (Shape != Boulder || R >= MinMeshSteps * stepM || R < FadeSteps * stepM) return this;
             var e = this;
