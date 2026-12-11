@@ -73,9 +73,9 @@ namespace Stabby.World
 
         static NearArrays Near(GeneratedWorld w, DetailArrays a)
         {
-            RockMass.Joints(w.Config.Seed, out float jax, out float jaz, out float jbx, out float jbz);
+            var j = new Joints(w.Config.Seed);
             return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-coast").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(),
-                jax, jaz, jbx, jbz, w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeMask(w));
+                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeMask(w));
         }
 
         static byte[] Hard(GeneratedWorld w)
