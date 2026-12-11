@@ -833,7 +833,7 @@ namespace Stabby.World
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int l = w.Water.LakeId[az * n + ax];
+                    int l = w.Water.Lake(az * n + ax);
                     if (l >= 0 && (ax == gx && az == gz || g < w.Water.Lakes[l].Level)) return true;
                 }
             return false;
@@ -1028,7 +1028,7 @@ namespace Stabby.World
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
                     int j = az * n + ax;
                     if (w.Sea[j] && (j == i || y < ShoreClearM)) return false;
-                    int lake = w.Water.LakeId[j];
+                    int lake = w.Water.Lake(j);
                     if (!bank && lake >= 0 && (j == i || y < w.Water.Lakes[lake].Level + ShoreClearM)) return false;
                 }
             for (int k = blockStart[i]; k < blockStart[i + 1]; k++)

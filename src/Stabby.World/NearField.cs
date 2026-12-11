@@ -204,6 +204,16 @@ namespace Stabby.World
                 l.K[k] = 0.25f * raw[Math.Max(0, k - 1)] + 0.5f * raw[k] + 0.25f * raw[Math.Min(m - 1, k + 1)];
         }
 
+        static bool PoolOutlet(RiverLine l, float[] along, int k, float cm)
+        {
+            for (int f = 0; f < l.Lip.Length; f++)
+            {
+                int lip = l.Lip[f];
+                if (k >= lip && along[k] - along[lip] <= Reach(Math.Max(l.W[k], l.W[k + 1]), cm) + PoolReach(l.Falls[f].PoolCentre, l.Falls[f].PoolRadius) + l.Falls[f].ShelfHalf + l.Falls[f].ShelfBow) return true;
+            }
+            return false;
+        }
+
         static float[] Along(RiverLine l)
         {
             int m = l.X.Length;
@@ -283,7 +293,7 @@ namespace Stabby.World
                 while (lead < l.X.Length && Lake(w, n, cm, l.X[lead], l.Z[lead])) lead++;
                 for (int k = 0; k + 1 < l.X.Length; k++)
                 {
-                    if (k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1]))) continue;
+                    if (k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && !PoolOutlet(l, along, k, cm)) continue;
                     var q = new RiverPiece
                     {
                         Ax = l.X[k], Az = l.Z[k], Bx = l.X[k + 1], Bz = l.Z[k + 1],
@@ -373,7 +383,7 @@ namespace Stabby.World
         static bool Lake(GeneratedWorld w, int n, float cm, float x, float z)
         {
             int i = CellOf(x, z, cm, n);
-            return w.Water.LakeId[i] >= 0;
+            return w.Water.Lake(i) >= 0;
         }
 
         static void Smooth(List<float> p)

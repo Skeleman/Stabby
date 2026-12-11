@@ -41,7 +41,7 @@ namespace Stabby.World
                 site[d] = pl.Bank == null ? -1 : BankSites.Of(pl.Bank);
                 if (site[d] >= 0) reach = Math.Max(reach, pl.ClusterRadiusM);
             }
-            var c = detail.Cells;
+            var c = detail.View;
             float span = WorldChunks.Size * cm;
             start = new int[across * across + 1];
             items = null;
@@ -71,7 +71,7 @@ namespace Stabby.World
         {
             var def = lib.Objects[d];
             var pl = def.Placement;
-            var c = detail.Cells;
+            var c = detail.View;
             int site = bankSite[d], ordinal = 0;
             for (int k = bankStart[chunk]; k < bankStart[chunk + 1]; k++)
             {
@@ -124,7 +124,7 @@ namespace Stabby.World
 
         bool RiverSite(int site, float x, float z, float ground, float size)
         {
-            if (!BankSites.Nearest(detail.Cells, x, z, out var q, out float d, out float t)) return false;
+            if (!detail.View.Nearest(x, z, out var q, out float d, out float t)) return false;
             float w = q.Wa + (q.Wb - q.Wa) * t, s = q.Sa + (q.Sb - q.Sa) * t, bank = NearField.Bank(w);
             if (!BankSites.InBand(site, ground - s)) return false;
             float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, el = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -149,13 +149,13 @@ namespace Stabby.World
 
         int MarginLake(int gx, int gz)
         {
-            int own = w.Water.LakeId[gz * n + gx], found = -1;
+            int own = w.Water.Lake(gz * n + gx), found = -1;
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int j = az * n + ax, l = w.Water.LakeId[j];
+                    int j = az * n + ax, l = w.Water.Lake(j);
                     if (l != own && !w.Sea[j]) found = l >= 0 ? l : own;
                 }
             return found;

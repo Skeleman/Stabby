@@ -159,8 +159,8 @@ namespace Stabby.Game.Editor
                     for (int x = 8; x < n - 8; x += 4)
                     {
                         int i = z * n + x;
-                        if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Biome[i] < 0 || map.Height[i] < 3 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
-                        if (Mathf.Abs(map.Height[i + 4] - map.Height[i - 4]) > 0.4f * cm || Mathf.Abs(map.Height[i + 4 * n] - map.Height[i - 4 * n]) > 0.4f * cm) continue;
+                        if (map.Sea[i] || map.Water.Lake(i) >= 0 || map.Biome[i] < 0 || map.HeightOf(i) < 3 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
+                        if (Mathf.Abs(map.HeightOf(i + 4) - map.HeightOf(i - 4)) > 0.4f * cm || Mathf.Abs(map.HeightOf(i + 4 * n) - map.HeightOf(i - 4 * n)) > 0.4f * cm) continue;
                         cands.Add(((new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude, i));
                     }
                 cands.Sort((a, b) => a.d.CompareTo(b.d));
@@ -252,7 +252,7 @@ namespace Stabby.Game.Editor
                     if (map.Sea[i]) continue;
                     var p = new Vector2(x * cm, z * cm);
                     if ((p - new Vector2(home.x, home.z)).sqrMagnitude > 2000f * 2000f) continue;
-                    float gx = map.Height[i + 1] - map.Height[i - 1], gz = map.Height[i + n] - map.Height[i - n];
+                    float gx = map.HeightOf(i + 1) - map.HeightOf(i - 1), gz = map.HeightOf(i + n) - map.HeightOf(i - n);
                     if (gx * gx + gz * gz < 4f * cm * cm) continue;
                     var d = -new Vector2(gx, gz).normalized;
                     float rise = ground.HeightAt(p.x - d.x * 12f, p.y - d.y * 12f) - ground.HeightAt(p.x + d.x * 12f, p.y + d.y * 12f);

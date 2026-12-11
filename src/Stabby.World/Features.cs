@@ -1301,7 +1301,7 @@ namespace Stabby.World
             return false;
         }
 
-        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.LakeId[i] < 0 && !w.Water.IsRiver[i] && w.Height[i] > 0;
+        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.Height[i] > 0;
 
         static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {
@@ -1399,17 +1399,11 @@ namespace Stabby.World
         public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f, ArchFootMin = 1.3f, ArchRiseMax = 0.45f, ArchLopsided = 0.4f, ArchRiseLo = 0.25f, ArchRiseHi = 0.4f, ArchFoot = 1.7f, ArchKnee = 1.3f, ArchCrown = 1.1f, ArchSink = 0.8f, ArchSway = 0.03f, ArchSag = 0.025f, ArchLump = 0.25f;
         public const int FlowSteps = 3;
 
-        public static bool Channel(GeneratedWorld w, int i) => w.Water.IsRiver[i] || (!w.Sea[i] && w.Water.LakeId[i] < 0 && w.Height[i] > 0 && w.Water.DischargeM3s[i] >= DryBedShare * w.Config.RiverMinDischarge);
+        public static bool Channel(GeneratedWorld w, int i) => w.Water.Channel(i);
 
         public static bool FlowDir(GeneratedWorld w, int i, out float fx, out float fz)
         {
-            int n = w.Config.Size, j = i;
-            for (int k = 0; k < FlowSteps; k++)
-            {
-                int r = w.Water.Receiver[j];
-                if (r < 0 || r == j) break;
-                j = r;
-            }
+            int n = w.Config.Size, j = w.Water.FlowEnd(i);
             fx = j % n - i % n; fz = j / n - i / n;
             float len = (float)Math.Sqrt(fx * fx + fz * fz);
             if (len <= 0) return false;

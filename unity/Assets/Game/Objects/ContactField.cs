@@ -128,7 +128,7 @@ namespace Stabby.Game
             for (int k = 0; k < list.Length; k++)
             {
                 int i = k, c = list[k];
-                work[k] = Task.Run(() =>
+                work[k] = GroundTasks.Start(() =>
                 {
                     var sw = Stopwatch.StartNew();
                     var t = ObjectChunks.Contacts(field, c % n, c / n);

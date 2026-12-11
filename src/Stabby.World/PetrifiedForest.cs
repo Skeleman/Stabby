@@ -69,7 +69,7 @@ namespace Stabby.World
         {
             if (x < PetrifiedRimM || z < PetrifiedRimM || x >= worldM - PetrifiedRimM || z >= worldM - PetrifiedRimM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0) return float.MinValue;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MinValue;
             if (!(Woods(x, z) <= PetrifiedWoods) || RiverGap(x, z) < PetrifiedRiverM) return float.MinValue;
             var fit = siteFits[PetrifiedForest];
             float y = GroundAt(detail, cm, x, z), rim = 0;
@@ -114,7 +114,7 @@ namespace Stabby.World
                     Rotate(o, (p.X + a * p.C) * o.Size, 0, (p.Z + a * p.S) * o.Size, out float rx, out _, out float rz);
                     float px = o.X + rx, pz = o.Z + rz;
                     int i = Cell(pz) * n + Cell(px);
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0) return "has a log in water";
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0) return "has a log in water";
                     if (PieceOffGround(p, o, foot, px, pz, def.Placement.SiteFit)) return "has a log floating or buried";
                 }
             }

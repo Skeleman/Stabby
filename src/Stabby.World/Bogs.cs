@@ -65,7 +65,7 @@ namespace Stabby.World
             float probe = BogReach(r, 0f, BogSteadyM + BogDipM + BogTopM + BogHeadM);
             if (x - probe < 0 || z - probe < 0 || x + probe >= worldM || z + probe >= worldM || !fits(Cell(z) * n + Cell(x))) return false;
             int c = Cell(z) * n + Cell(x);
-            if (w.Sea[c] || w.Water.LakeId[c] >= 0 || RiverGap(x, z) <= riverM) return false;
+            if (w.Sea[c] || w.Water.Lake(c) >= 0 || RiverGap(x, z) <= riverM) return false;
             float low = GroundAt(detail, cm, x, z), high = low;
             for (int ring = 0; ring < 2; ring++)
                 for (int p = 0; p < 8; p++)
@@ -73,7 +73,7 @@ namespace Stabby.World
                     FanDir(p, 0.70710678f, out float ux, out float uz);
                     float rr = ring == 0 ? r + BogLipM : probe, px = x + ux * rr, pz = z + uz * rr;
                     int i = Cell(pz) * n + Cell(px);
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverGap(px, pz) <= riverM) return false;
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverGap(px, pz) <= riverM) return false;
                     if (flush && ring == 1) continue;
                     float g = GroundAt(detail, cm, px, pz);
                     low = Math.Min(low, g); high = Math.Max(high, g);

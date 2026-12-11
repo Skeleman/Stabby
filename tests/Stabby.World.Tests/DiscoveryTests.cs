@@ -593,7 +593,7 @@ public class DiscoveryTests
             for (int k = 0; k < treads.Length; k++)
             {
                 ObjectField.Rotate(c, 0, 0, (Structures.TempleStepZ + (k + 0.5f) * Structures.TempleStepRun) * u, out float rx, out _, out float rz);
-                int lake = w.Water.LakeId[(int)((c.Z + rz) / w.Config.CellMeters + 0.5f) * w.Config.Size + (int)((c.X + rx) / w.Config.CellMeters + 0.5f)];
+                int lake = w.Water.Lake((int)((c.Z + rz) / w.Config.CellMeters + 0.5f) * w.Config.Size + (int)((c.X + rx) / w.Config.CellMeters + 0.5f));
                 if (lake >= 0) level = Math.Max(level, w.Water.Lakes[lake].Level);
                 treads[k] = (c.Y + (Structures.TempleTop - Structures.TempleStepRise * (k + 1)) * u, field.GroundAt(c.X + rx, c.Z + rz));
             }

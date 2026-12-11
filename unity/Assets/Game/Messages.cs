@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Threading;
 using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Entities;
@@ -94,7 +96,7 @@ namespace Stabby.Game
 
         public void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(Cells, x0, z0, x1, z1, out lo, out hi);
 
-        public struct NearCells : INearCells
+        public struct NearCells : ICountedCells
         {
             public BlobAssetReference<GroundData> Blob;
             public int N => Blob.Value.N;
@@ -116,6 +118,8 @@ namespace Stabby.Game
             public DuneSpec DuneRegion(int r) => Blob.Value.DuneSpecs[r];
             public uint Relief(int i) => Blob.Value.Relief.Length == 0 ? 0u : Blob.Value.Relief[i];
             public float LakeLevel(int i) => Blob.Value.LakeLevel.Length == 0 ? NearField.NoLake : Blob.Value.LakeLevel[i];
+            public int PieceCount => Blob.Value.Pieces.Length;
+            public int DuneCount => Blob.Value.Dune.Length;
         }
 
         public static GroundParts Fill(GeneratedWorld w)
@@ -241,6 +245,43 @@ namespace Stabby.Game
 
         public ObjectField Objects(GeneratedWorld w, ObjectLibrary lib) => Live != null ? Live.Fresh(Edits, Discoveries) : new ObjectField(w, Detail, Edits, lib, Discoveries).Adopt(Field);
         public BlobBuilder Blob;
+
+        public void Release(GeneratedWorld w, BlobAssetReference<GroundData> ground)
+        {
+            if (Detail.Released || !ground.IsCreated) return;
+            Detail.Release(w, new Ground.NearCells { Blob = ground });
+        }
+
+        public static void Dispose(GroundParts parts, BlobAssetReference<GroundData> ground)
+        {
+            if (!ground.IsCreated) return;
+            if (parts != null && parts.Detail.Released) GroundTasks.Retire(ground);
+            else ground.Dispose();
+        }
+    }
+
+    public static class GroundTasks
+    {
+        static int busy;
+        static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
+
+        public static Task Start(Action f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { f(); } finally { Interlocked.Decrement(ref busy); } }); }
+
+        public static Task<T> Start<T>(Func<T> f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { return f(); } finally { Interlocked.Decrement(ref busy); } }); }
+
+        public static Task<T> Start<T>(Func<Task<T>> f) { Interlocked.Increment(ref busy); return Task.Run(async () => { try { return await f(); } finally { Interlocked.Decrement(ref busy); } }); }
+
+        public static void Retire(BlobAssetReference<GroundData> blob)
+        {
+            retired.Enqueue(blob);
+            Flush();
+        }
+
+        public static void Flush()
+        {
+            if (Volatile.Read(ref busy) > 0) return;
+            while (retired.TryDequeue(out var b)) if (b.IsCreated) b.Dispose();
+        }
     }
 
     public static class Owned

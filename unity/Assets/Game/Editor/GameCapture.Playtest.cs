@@ -35,7 +35,7 @@ namespace Stabby.Game.Editor
                 for (int i = PlaytestRing + 1; i < n - PlaytestRing - 1; i++)
                 {
                     int c = j * n + i;
-                    if (!w.Water.IsRiver[c] || w.Water.LakeId[c] >= 0) continue;
+                    if (!w.Water.River(c) || w.Water.Lake(c) >= 0) continue;
                     rivers++;
                     var at = new float2(i, j) * cm;
                     float d = math.distance(at, home2);
@@ -79,7 +79,7 @@ namespace Stabby.Game.Editor
                 for (int di = -1; di <= 1; di++)
                 {
                     int c = (j + dj) * n + i + di;
-                    if (w.Sea[c] || w.Water.LakeId[c] >= 0 || w.Water.IsRiver[c]) return false;
+                    if (w.Sea[c] || w.Water.Lake(c) >= 0 || w.Water.River(c)) return false;
                 }
             return true;
         }

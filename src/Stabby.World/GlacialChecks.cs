@@ -18,7 +18,7 @@ namespace Stabby.World
                 for (int k = 0; k < m.Kettles.Count; k += 4)
                 {
                     int cx = Math.Min(n - 1, (int)Math.Round(m.Kettles[k] / cm)), cz = Math.Min(n - 1, (int)Math.Round(m.Kettles[k + 1] / cm));
-                    if (w.Water.LakeId[cz * n + cx] < 0) { e.Add($"kettle at {m.Kettles[k]:F0},{m.Kettles[k + 1]:F0} of {at} holds no water"); return; }
+                    if (w.Water.Lake(cz * n + cx) < 0) { e.Add($"kettle at {m.Kettles[k]:F0},{m.Kettles[k + 1]:F0} of {at} holds no water"); return; }
                 }
                 float reach = Glacial.Reach(m);
                 int x0 = Math.Max(0, (int)Math.Floor((m.X - reach) / cm)), x1 = Math.Min(n - 1, (int)Math.Ceiling((m.X + reach) / cm));
@@ -28,7 +28,7 @@ namespace Stabby.World
                     {
                         int i = z * n + x;
                         if (Glacial.Ridge(m, x * cm, z * cm) <= Glacial.CrestM) continue;
-                        if (w.Water.IsRiver[i]) { e.Add($"{at} raises its crest across a river at {x * cm:F0},{z * cm:F0}"); return; }
+                        if (w.Water.River(i)) { e.Add($"{at} raises its crest across a river at {x * cm:F0},{z * cm:F0}"); return; }
                         if (w.Sketch.Landmark[i]) { e.Add($"{at} raises its crest over a landmark at {x * cm:F0},{z * cm:F0}"); return; }
                     }
             }

@@ -35,7 +35,7 @@ namespace Stabby.Game.Editor
                 {
                     int i = z * n + x;
                     if (map.Sea[i]) continue;
-                    float h = map.Height[i];
+                    float h = map.HeightOf(i);
                     if (h > bestPeak) { bestPeak = h; peak = new Vector3(x * cm, h, z * cm); }
                     if (h > bestSea)
                         for (int k = 0; k < 4; k++)
@@ -45,7 +45,7 @@ namespace Stabby.Game.Editor
                             bestSea = h; sea = new Vector3(x * cm, h, z * cm); seaDir = new Vector3(dx, 0, dz).normalized;
                             break;
                         }
-                    float gx = (map.Height[i + 1] - map.Height[i - 1]) / (2 * cm), gz = (map.Height[i + n] - map.Height[i - n]) / (2 * cm);
+                    float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm);
                     if (gx * gx + gz * gz < 2f || h < 5) continue;
                     float d = new Vector2(x * cm - home.x, z * cm - home.z).sqrMagnitude;
                     if (d >= bestNear) continue;

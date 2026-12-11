@@ -229,7 +229,7 @@ namespace Stabby.Viewer
                         if (id < 0) continue;
                         var lk = world.Water.Lakes[id];
                         var m = WaterTint.MixAt(lk, n, X - 0.5f, Y - 0.5f);
-                        h += ch; a += m.A; b += m.B; c += m.C; depth += Mathf.Max(0, ch - world.Height[j * n + i]); count++;
+                        h += ch; a += m.A; b += m.B; c += m.C; depth += Mathf.Max(0, ch - world.HeightOf(j * n + i)); count++;
                         if (liquid < 0) liquid = lk.Liquid;
                     }
                 count = Mathf.Max(count, 1);

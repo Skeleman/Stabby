@@ -713,7 +713,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             Assert.Equal(FeatureEdit.Add, e.Kind);
             int i = (int)(e.Az / cm) * n + (int)(e.Ax / cm);
             Assert.Contains(w.BiomeIds[w.Biome[i]], Mesas.Biomes);
-            Assert.False(w.Sea[i] || w.Water.IsRiver[i] || w.Water.LakeId[i] >= 0);
+            Assert.False(w.Sea[i] || w.Water.River(i) || w.Water.Lake(i) >= 0);
             float rise = e.By - e.Ay;
             Assert.InRange(rise, Landforms.ButteMinRise, Landforms.ButteMaxRise);
             Assert.True(e.Reach(e.Ax, 0.5f * (e.Ay + e.By), e.Az, out var mid) && mid < e.R, "butte core is solid");

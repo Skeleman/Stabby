@@ -114,7 +114,7 @@ namespace Stabby.World
                 if (PointOffGround(o.X + ax, o.Z + az, o.Y, float.NegativeInfinity, (Structures.TreeRoofM - TreeHeadM) * u, out _)) return "hollow is blocked";
             }
             int cx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), cz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f));
-            if (w.Sea[cz * n + cx] || w.Water.LakeId[cz * n + cx] >= 0) return "lies in water";
+            if (w.Sea[cz * n + cx] || w.Water.Lake(cz * n + cx) >= 0) return "lies in water";
             if (RiverGap(o.X, o.Z) <= 8f * u + 1) return "lies on a river bed";
             float sr = SiteRadius(o);
             foreach (var f in edits)

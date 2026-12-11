@@ -26,7 +26,6 @@ namespace Stabby.Game
         public int N;
         public BlobArray<float3> Colors;
         public BlobArray<float> Offsets;
-        public BlobArray<float> Lake;
         public BlobArray<float> Beach;
     }
 
@@ -870,7 +869,8 @@ namespace Stabby.Game
                 var p = Verts[v];
                 float gx = math.clamp(p.Pos.x / cm, 0, top), gy = math.clamp(p.Pos.z / cm, 0, top);
                 int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
-                float off = TerrainLook.Bilinear(look.Offsets[a], look.Offsets[a + 1], look.Offsets[a + n], look.Offsets[a + n + 1], gx - ax, gy - ay);
+                ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
+                float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
                 var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
                 float cover = Cover(edits, columns, p.Pos, out float stone, out float boulderBase, out bool boulder, out bool earth), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos));
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
@@ -1735,7 +1735,9 @@ namespace Stabby.Game
             var p = new Prepared { Times = t };
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
-            p.Strata = TerrainLook.Strata(world, lib, defs, SameOffsets(world.Materials, lib) ? detail.Offsets : null, edits, detail.Arrays?.Beach);
+            bool same = SameOffsets(world.Materials, lib);
+            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.Beach);
+            if (detail.Arrays != null) detail.Arrays.Beach = null;
             t.Mark("strata");
             var strataOffsets = p.Strata.Offsets;
             p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets);
@@ -1744,26 +1746,19 @@ namespace Stabby.Game
             p.Look = new BlobBuilder(Allocator.Persistent);
             ref var root = ref p.Look.ConstructRoot<TerrainLookData>();
             root.N = n;
-            var colors = new float3[world.Height.Length];
-            var lakes = new float[n * n];
+            var colors = new float3[world.Config.Size * world.Config.Size];
             Parallel.For(0, n, y =>
             {
-                for (int x = 0, i = y * n; x < n; x++, i++)
-                {
-                    colors[i] = TerrainLook.BaseColor(world, defs, i);
-                    lakes[i] = WaterQuery.LakeHeight(world, x, y);
-                }
+                for (int i = y * n, e = i + n; i < e; i++) colors[i] = TerrainLook.BaseColor(world, defs, i);
             });
-            t.Mark("colors lakes");
+            t.Mark("colors");
             var arr = p.Look.Allocate(ref root.Colors, colors.Length);
             for (int i = 0; i < arr.Length; i++) arr[i] = colors[i];
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
-            var offs = p.Look.Allocate(ref root.Offsets, p.Strata.Offsets.Length);
+            var offs = p.Look.Allocate(ref root.Offsets, same ? 0 : p.Strata.Offsets.Length);
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
             var beach = p.Look.Allocate(ref root.Beach, p.Strata.Beach.Length);
             for (int i = 0; i < beach.Length; i++) beach[i] = p.Strata.Beach[i];
-            var lake = p.Look.Allocate(ref root.Lake, lakes.Length);
-            for (int i = 0; i < lake.Length; i++) lake[i] = lakes[i];
             t.Mark("blob");
             return p;
         }
@@ -1845,10 +1840,18 @@ namespace Stabby.Game
             return false;
         }
 
+        void ReleaseDetail()
+        {
+            if (preparing != null || packing != null) return;
+            var map = World.GetExistingSystemManaged<ClientMapSystem>();
+            if (map?.Map != null && map.Parts != null) map.Parts.Release(map.Map, ground.Blob);
+        }
+
         IEnumerator<string> Load()
         {
             var task = preparing;
             preparing = null;
+            ReleaseDetail();
             if (!task.IsCompletedSuccessfully) { UnityEngine.Debug.LogException(task.Exception); yield break; }
             prepared = task.Result;
             GameStatus.Lines["terrain~prep"] = $"terrain prepared at {since.ElapsedMilliseconds} ms ({prepared.Times})";
@@ -1911,7 +1914,7 @@ namespace Stabby.Game
             var make = prepared.Field;
             fieldHeights = default;
             prepared.Field = null;
-            fielding = Task.Run(() => make(heights));
+            fielding = GroundTasks.Start(() => make(heights));
             look = lookReady;
             readyTimes.Mark("heights");
         }
@@ -2275,6 +2278,7 @@ namespace Stabby.Game
                 if (packing.IsFaulted) { GameStatus.Failure = packing.Exception.ToString(); return; }
                 water = packing.Result;
                 packing = null;
+                ReleaseDetail();
                 readyTimes.Add("water", water.Times);
                 SwellSetup(water);
             }
@@ -2313,7 +2317,7 @@ namespace Stabby.Game
                     bool lean = wm != material;
                     var lk = look;
                     float lcm = ground.Blob.Value.CellMeters;
-                    steaming = Task.Run(() => Pack(sp =>
+                    steaming = GroundTasks.Start(() => Pack(sp =>
                     {
                         var l = new List<MeshParts>();
                         var w = new List<MeshParts>();

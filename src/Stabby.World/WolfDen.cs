@@ -322,7 +322,7 @@ namespace Stabby.World
                     {
                         int ax = gx + dx, az = gz + dz;
                         if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                        int lake = w.Water.LakeId[az * n + ax];
+                        int lake = w.Water.Lake(az * n + ax);
                         if (lake >= 0 && ((dx == 0 && dz == 0) || ground < w.Water.Lakes[lake].Level)) return "den rock stands in water";
                     }
                 if (RiverGap(x, z) <= r + 1) return "den rock lies on a river bed";

@@ -452,7 +452,7 @@ namespace Stabby.World
                 float px = x + r * ux * len, pz = z + r * uz * len;
                 if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return false;
                 int i = Math.Min(n - 1, (int)(pz / cm)) * n + Math.Min(n - 1, (int)(px / cm));
-                if (w.Sea[i] || ((!shore || k == 4) && w.Water.LakeId[i] >= 0)) return false;
+                if (w.Sea[i] || ((!shore || k == 4) && w.Water.Lake(i) >= 0)) return false;
             }
             foreach (var l in Towns)
             {
@@ -793,7 +793,7 @@ namespace Stabby.World
                     float px = x + ux * rout, pz = z + uz * rout;
                     if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return "pool reaches past the world edge";
                     int i = Cell(pz) * n + Cell(px);
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverGap(px, pz) <= 0) return "pool stands in water";
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverGap(px, pz) <= 0) return "pool stands in water";
                 }
                 foreach (var f in edits)
                     if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && x + rout >= f.MinX && x - rout <= f.MaxX && z + rout >= f.MinZ && z - rout <= f.MaxZ) return "pool overlaps a terrain feature";
