@@ -115,6 +115,8 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         cw = lerp(cw, float4(0, 0, 1, 0), shore);
         cw = saturate(cw * (1 + 0.2 * (1 - shore) * float4(jn, -jn, jn * 0.3, -jn)));
         cw /= max(dot(cw, 1), 1e-3);
+        TmGroundOut gd = TmGroundAt(xa, max(d * _Eye.w, 1e-4), ContactRock());
+        cw = cw * (1 - gd.a) + gd.k;
         float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);
         float up = saturate((min(n.y, fn.y) - 0.35) / 0.35);
         float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(xa), 0);
@@ -157,6 +159,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float fp = max(d * _Eye.w, 1e-4);
         float4 tk = TmTone(xa, fp);
         color = lerp(color, tk.rgb, tk.a);
+        color = color * (1 - gd.a) + gd.c;
         float3 root = color;
         [branch] if (_StabbyDetailOff <= 0)
         {

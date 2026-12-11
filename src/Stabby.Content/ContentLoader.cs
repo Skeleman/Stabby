@@ -411,7 +411,9 @@ namespace Stabby.Content
         static GroundProfile GroundProfileOf(Json g)
         {
             if (g == null) return null;
-            var p = new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, g.String("grain", "")), Normal = g.Float("normal", 1), Roughness = g.Float("roughness", 0.85f), Wet = g.Float("wet", 1), Rock = g.Float("rock", 0) };
+            var p = new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, g.String("grain", "")), Normal = g.Float("normal", 1), Roughness = g.Float("roughness", 0.85f), Wet = g.Float("wet", 1), Rock = g.Float("rock", 0), Coat = Array.IndexOf(SurfaceDetail.CoatKinds, g.String("coat", "soil")), Height = g.Float("height", 0), Repose = g.Float("repose", 0.9f) };
+            var far = g.Floats("far", null);
+            if (far != null && far.Length == 2) { p.FarStreak = far[0]; p.FarPatch = far[1]; }
             g.End();
             return p;
         }
@@ -515,7 +517,7 @@ namespace Stabby.Content
                 {
                     list.Layers.Add(new GroundLayer
                     {
-                        Material = l.String("material", ""), Coat = Array.IndexOf(SurfaceDetail.CoatKinds, l.String("coat", "soil")),
+                        Material = l.String("material", ""),
                         Slope = l.Floats("slope", null), AboveWaterM = l.Floats("aboveWaterM", null),
                         Forest = l.Floats("forest", null), AltitudeM = l.Floats("altitudeM", null), Rest = l.Floats("rest", null),
                     });

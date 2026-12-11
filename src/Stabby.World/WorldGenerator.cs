@@ -23,7 +23,7 @@ namespace Stabby.World
         public Hydrology Water;
         public int[] Biome;
         public string[] BiomeIds;
-        public byte[] Variant, Rest;
+        public byte[] Variant, Rest, Ground;
         public string[] ZoneIds;
         public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
@@ -112,6 +112,7 @@ namespace Stabby.World
             else { f.Mix((ulong)BiomeIds.Length); foreach (var id in BiomeIds) f.S(id); }
             f.Is(Variant);
             f.Is(Rest);
+            f.Is(Ground);
             if (ZoneIds == null) f.Mix(0);
             else { f.Mix((ulong)ZoneIds.Length); foreach (var id in ZoneIds) f.S(id); }
             return f.H;
@@ -180,6 +181,7 @@ namespace Stabby.World
             WorldChunks.Quantise(w);
             w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome, new GeoFields(w));
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
+            w.Ground = SurfaceDetail.GroundIndices(w);
             stage?.Invoke("biomes");
             return w;
         }

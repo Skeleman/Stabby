@@ -6,7 +6,7 @@
 #include "Assets/Viewer/Shaders/Organic.hlsl"
 #include "Assets/Viewer/Shaders/BiomeField.hlsl"
 
-float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC, _StabbyCoatUV;
+float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 float4 _StabbyRoadA[4], _StabbyRoadB[4], _StabbyRoadC[4], _StabbyRoadD[4], _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
@@ -14,8 +14,6 @@ TEXTURE2D(_StabbyCoat);
 SAMPLER(sampler_StabbyCoat);
 TEXTURE2D(_StabbyWaterLevel);
 SAMPLER(sampler_StabbyWaterLevel);
-TEXTURE2D(_StabbyForest);
-SAMPLER(sampler_StabbyForest);
 TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
 
@@ -32,7 +30,6 @@ static float4 tmGP;
 static float tmGA;
 static float3 tmGC;
 static int tmGI;
-float4 _StabbyGroundP[128];
 #if defined(STABBY_TERRAIN_DEBUG)
 float _StabbyTerrainDebug;
 float4 _StabbyDebugColors[32];
@@ -65,7 +62,6 @@ float3 TmBiomeShade(float3 biome, float h)
     return ToLinear(h <= 0 ? lerp(sand, sand * 0.6, saturate(-h / 30)) : lerp(biome, sand, smoothstep(2.8, 1.2, h)));
 }
 
-float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
 
 float TmGroove(float x, float width, out float slope)
 {
@@ -1047,58 +1043,29 @@ float2 TmWet(float3 wp, float hw, float fp)
     return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
 }
 
-float4 _StabbyGroundC[128], _StabbyGroundS[128], _StabbyGroundO[128], _StabbyGroundR[128];
-
-struct TmGroundOut { float3 c; float a; float4 k; int i; float d; float h; };
-
-TmGroundOut TmGround(float2 wa, float fp, float4 g, float rest, float3 rk)
+float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
 {
-    TmGroundOut r;
-    r.c = 0;
-    r.a = 0;
-    r.d = 0;
-    r.h = 0;
-    r.k = 0;
-    r.i = 0;
-    float2 f;
-    int4 xs, zs;
-    float4 s = TmFieldTexels(TmCoatUV(wa), f, xs, zs), w = TmBorderWeights(f, s);
-    int4 slot = ((int4)round(s) & 31) * 4;
-    [branch] if (TmP(8192) || max(max(_StabbyGroundC[slot.x].a, _StabbyGroundC[slot.y].a), max(_StabbyGroundC[slot.z].a, _StabbyGroundC[slot.w].a)) < 0) return r;
-    float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
-    float na = OrgLN2(wa, f5, 83.3, 1).x, nb = OrgLN2(wa, f5, 87.9, 1).x;
-    float nd = 0.45 * w4 * OrgLN2(wa, f4, 89.1, w4).x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
-    float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd;
-    float e = 0.02 + saturate(0.08 * fp), bw = 0;
-    int bi = 0;
-    [unroll] for (int t = 0; t < 4; t++)
+    float3 c = gd.c / max(gd.a, 1e-3);
+    float sl = length(n.xz), st = saturate(4 * sl), fs = OrgF(-4), ws = OrgFade(fs, fp) * st, str = 0;
+    [branch] if (ws > 0)
     {
-        float3 c = 0;
-        float a = 0;
-        float4 k = 0;
-        float d = 0;
-        [unroll] for (int l = 0; l < 4; l++)
+        float2 d = n.xz / max(sl, 1e-4);
+        float3 aw = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));
+        aw *= aw * aw;
+        aw *= aw;
+        aw /= dot(aw, 1);
+        [unroll] for (int k = 0; k < 3; k++)
         {
-            int i = slot[t] + l;
-            float4 C = _StabbyGroundC[i], R = _StabbyGroundR[i];
-            float4 q = saturate(g * _StabbyGroundS[i] + _StabbyGroundO[i]);
-            float lw = C.a < 0 ? 0 : smoothstep(0.5 - e, 0.5 + e, q.x * q.y * q.z * q.w * saturate(R.z - abs(rest - R.x) * R.y) + 0.3 * nz[l]);
-            c = lerp(c, lerp(C.rgb, rk, R.w), lw);
-            a = lerp(a, 1, lw);
-            d = lerp(d, R.y > 0 ? 1 : 0, lw);
-            k = lerp(k, (float4)(float4(0, 1, 2, 3) == C.a), lw);
-            float lt = w[t] * lw;
-            bi = lt > bw ? i : bi;
-            bw = max(bw, lt);
+            float2 dir = k == 0 ? float2(1, 0) : k == 1 ? float2(0.5, 0.866) : float2(-0.5, 0.866);
+            [branch] if (aw[k] > 0.02) str += aw[k] * OrgL2(float2(dot(wa, float2(-dir.y, dir.x)), 0.15 * dot(wa, dir)), fs, 61.3 + 7.1 * k).x;
         }
-        r.c += w[t] * c;
-        r.a += w[t] * a;
-        r.k += w[t] * k;
-        r.d += w[t] * d;
+        str *= ws;
     }
-    r.i = bi;
-    r.h = na + nd;
-    return r;
+    float pn = OrgL2(wa, 0.7 * OrgF(-5), 47.9).x;
+    float fan = smoothstep(0.7, 0.92, n.y) * (1 - smoothstep(0.95, 0.995, n.y));
+    float3 cf = lerp(c, gd.mix, gd.far.y * saturate(0.5 + pn)) * (1 + 0.1 * gd.far.y * pn);
+    cf *= 1 + gd.far.x * (0.32 * str - 0.2 * (1 - n.y) + 0.12 * fan * saturate(0.5 + pn));
+    return lerp(c, cf, fw) * gd.a;
 }
 
 TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
@@ -1132,7 +1099,10 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float hw = wp.y - lv.x;
     float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
-    TmGroundOut gd = TmGround(wa, fp, float4(sqrt(saturate(1 - n.y * n.y)) / max(n.y, 0.05), hw, fo.r + fo.g, wp.y), fo.a, rk);
+    TmGroundOut gd = (TmGroundOut)0;
+    [branch] if (!TmP(8192)) gd = TmGroundAt(wa, fp, rk);
+    float gfw = 1 - OrgFade(OrgF(0), fp);
+    [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, wa, n, fp, gfw);
     tmGA = gd.a;
     tmGC = gd.c;
     tmGI = gd.i;
@@ -1176,7 +1146,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
-    float rep = lerp(0.9, lerp(0.73, 0.82, fo.a), gd.d / max(gd.a, 1e-3));
+    float rep = gd.rep / max(gd.a, 1e-3);
     float dh = 14 * (sl - rep) + 0.6 * gd.h - 0.8 * br;
     m *= 1 - gd.a * saturate(dh / (0.12 + saturate(0.08 * fp)) + 0.5);
     TmOut o;
