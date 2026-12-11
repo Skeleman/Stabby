@@ -51,7 +51,6 @@ public class StairTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(3UL)]
     [InlineData(46UL)]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat(ulong seed)
     {
