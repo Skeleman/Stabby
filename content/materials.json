@@ -142,67 +142,78 @@
     ],
     "ground": [
       { "biome": "tundra", "layers": [
-        { "material": "sedge-turf", "coat": "grass", "aboveWaterM": [3, 1] },
-        { "material": "lichen-mat", "coat": "grass", "altitudeM": [120, 40] },
-        { "material": "stone-debris", "coat": "soil", "slope": [0.6, 0.85] }
+        { "material": "sedge-turf", "aboveWaterM": [3, 1] },
+        { "material": "lichen-mat", "altitudeM": [120, 40] },
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "boreal", "layers": [
-        { "material": "moss", "coat": "grass" },
-        { "material": "needle-litter", "coat": "soil", "forest": [0.25, 0.6] },
-        { "material": "snow", "coat": "snow", "altitudeM": [560, 700] }
+        { "material": "moss" },
+        { "material": "needle-litter", "forest": [0.25, 0.6] },
+        { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
+        { "material": "snow", "altitudeM": [560, 700] }
       ] },
       { "biome": "temperate-forest", "layers": [
-        { "material": "herb-floor", "coat": "grass" },
-        { "material": "leaf-litter", "coat": "soil", "forest": [0.3, 0.7] },
-        { "material": "moss", "coat": "grass", "aboveWaterM": [5, 1], "forest": [0.2, 0.5] }
+        { "material": "herb-floor" },
+        { "material": "leaf-litter", "forest": [0.3, 0.7] },
+        { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
+        { "material": "moss", "aboveWaterM": [5, 1], "forest": [0.2, 0.5] }
       ] },
       { "biome": "temperate-rain", "layers": [
-        { "material": "moss", "coat": "grass" },
-        { "material": "leaf-litter", "coat": "soil", "forest": [0.4, 0.75] },
-        { "material": "wet-loam", "coat": "soil", "aboveWaterM": [1.5, 0.3] }
+        { "material": "moss" },
+        { "material": "leaf-litter", "forest": [0.4, 0.75] },
+        { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
+        { "material": "wet-loam", "aboveWaterM": [1.5, 0.3] }
       ] },
       { "biome": "wetland", "layers": [
-        { "material": "sedge-turf", "coat": "grass" },
-        { "material": "sphagnum", "coat": "grass", "slope": [0.15, 0.05] },
-        { "material": "peat-ground", "coat": "soil", "aboveWaterM": [1.5, 0.4] }
+        { "material": "sedge-turf" },
+        { "material": "sphagnum", "slope": [0.15, 0.05] },
+        { "material": "peat-ground", "aboveWaterM": [1.5, 0.4] }
       ] },
       { "biome": "steppe", "layers": [
-        { "material": "dry-grass", "coat": "grass" },
-        { "material": "dry-earth", "coat": "soil", "slope": [0.18, 0.3] },
-        { "material": "gravel", "coat": "soil", "slope": [0.6, 0.85] }
+        { "material": "dry-grass" },
+        { "material": "dry-earth", "slope": [0.18, 0.3] },
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "alpine", "layers": [
-        { "material": "stone-debris", "coat": "soil", "slope": [0.6, 0.85] },
-        { "material": "snow", "coat": "snow", "altitudeM": [650, 800], "slope": [0.85, 0.6] }
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
+        { "material": "silt", "rest": [0.8, 1] },
+        { "material": "snow", "altitudeM": [620, 760], "slope": [1.2, 0.75] }
       ] },
       { "biome": "shrubland", "layers": [
-        { "material": "dry-earth", "coat": "soil" },
-        { "material": "dry-grass", "coat": "grass", "slope": [0.2, 0.08] },
-        { "material": "gravel", "coat": "soil", "slope": [0.6, 0.85] }
+        { "material": "dry-earth" },
+        { "material": "dry-grass", "slope": [0.2, 0.08] },
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "cold-desert", "layers": [
-        { "material": "desert-pavement", "coat": "soil" },
-        { "material": "sand", "coat": "sand", "slope": [0.15, 0.05] },
-        { "material": "clay-pan", "coat": "soil", "aboveWaterM": [3, 1] }
+        { "material": "desert-pavement" },
+        { "material": "sand", "slope": [0.15, 0.05] },
+        { "material": "clay-pan", "aboveWaterM": [3, 1] }
       ] },
       { "biome": "desert", "layers": [
-        { "material": "sand", "coat": "sand" },
-        { "material": "desert-pavement", "coat": "soil", "slope": [0.12, 0.25] },
-        { "material": "clay-pan", "coat": "soil", "aboveWaterM": [3, 1] }
+        { "material": "sand" },
+        { "material": "desert-pavement", "slope": [0.12, 0.25] },
+        { "material": "clay-pan", "aboveWaterM": [3, 1] }
       ] },
       { "biome": "savanna", "layers": [
-        { "material": "dry-grass", "coat": "grass" },
-        { "material": "red-earth", "coat": "soil", "forest": [0.15, 0.35] },
-        { "material": "clay-pan", "coat": "soil", "aboveWaterM": [3, 1] }
+        { "material": "dry-grass" },
+        { "material": "red-earth", "forest": [0.15, 0.35] },
+        { "material": "clay-pan", "aboveWaterM": [3, 1] }
       ] },
       { "biome": "tropical-forest", "layers": [
-        { "material": "herb-floor", "coat": "grass" },
-        { "material": "leaf-litter", "coat": "soil", "forest": [0.3, 0.7] },
-        { "material": "red-earth", "coat": "soil", "slope": [0.15, 0.3] }
+        { "material": "herb-floor" },
+        { "material": "leaf-litter", "forest": [0.3, 0.7] },
+        { "material": "red-earth", "slope": [0.15, 0.3] }
       ] },
       { "biome": "mangrove", "layers": [
-        { "material": "tidal-mud", "coat": "soil" },
-        { "material": "leaf-litter", "coat": "soil", "forest": [0.3, 0.6] }
+        { "material": "tidal-mud" },
+        { "material": "leaf-litter", "forest": [0.3, 0.6] }
       ] }
     ],
     "rock": {
@@ -379,30 +390,32 @@
     { "id": "dirt-road",        "name": "Dirt road",        "color": "#8a7860" },
     { "id": "rut-dirt",         "name": "Rut dirt",         "color": "#5e5040" },
     { "id": "loam",             "name": "Loam",             "color": "#3a2c20" },
-    { "id": "wet-loam",         "name": "Wet loam",         "color": "#3a2e24", "ground": { "grain": "peat", "normal": 0.8, "roughness": 0.6, "wet": 1.6 } },
+    { "id": "wet-loam",         "name": "Wet loam",         "color": "#3a2e24", "ground": { "grain": "peat", "coat": "soil", "normal": 0.8, "roughness": 0.6, "wet": 1.6 } },
     { "id": "granite",          "name": "Granite",          "color": "#8e8783" },
     { "id": "limestone",        "name": "Limestone",        "color": "#8f8b82" },
     { "id": "sandstone",        "name": "Sandstone",        "color": "#a59580" },
     { "id": "basalt",           "name": "Basalt",           "color": "#6e6c69" },
     { "id": "shale",            "name": "Shale",            "color": "#75706a" },
-    { "id": "moss",             "name": "Moss",             "color": "#6e7a36", "ground": { "grain": "peat", "normal": 0.8, "roughness": 0.75, "wet": 1.3 } },
-    { "id": "needle-litter",    "name": "Needle litter",    "color": "#63492f", "ground": { "grain": "litter", "normal": 1.0, "roughness": 0.82, "wet": 0.8 } },
-    { "id": "leaf-litter",      "name": "Leaf litter",      "color": "#7a5434", "ground": { "grain": "litter", "normal": 1.2, "roughness": 0.8, "wet": 0.8 } },
-    { "id": "dry-grass",        "name": "Dry grass",        "color": "#b4a272", "ground": { "grain": "litter", "normal": 0.9, "roughness": 0.9, "wet": 0.9 } },
-    { "id": "gravel",           "name": "Gravel",           "color": "#857f74", "ground": { "grain": "pebbly", "normal": 1.5, "roughness": 0.88, "wet": 1.3 } },
-    { "id": "sand",             "name": "Sand",             "color": "#c9b08a", "ground": { "grain": "granular", "normal": 0.8, "roughness": 0.92, "wet": 0.9 } },
-    { "id": "peat-ground",      "name": "Peat ground",      "color": "#3e2f22", "ground": { "grain": "peat", "normal": 0.7, "roughness": 0.6, "wet": 1.6 } },
-    { "id": "snow",             "name": "Snow",             "color": "#eef1f4", "ground": { "grain": "granular", "normal": 0.6, "roughness": 0.6, "wet": 0.5 } },
-    { "id": "lichen-mat",       "name": "Lichen mat",       "color": "#b9b79a", "ground": { "grain": "granular", "normal": 0.9, "roughness": 0.9, "wet": 0.9 } },
-    { "id": "sphagnum",         "name": "Sphagnum",         "color": "#8c8a3c", "ground": { "grain": "peat", "normal": 0.7, "roughness": 0.7, "wet": 1.5 } },
-    { "id": "sedge-turf",       "name": "Sedge turf",       "color": "#8a8650", "ground": { "grain": "litter", "normal": 1.0, "roughness": 0.85, "wet": 1.1 } },
-    { "id": "herb-floor",       "name": "Herb floor",       "color": "#4a5e2c", "ground": { "grain": "litter", "normal": 1.0, "roughness": 0.85, "wet": 1.0 } },
-    { "id": "red-earth",        "name": "Red earth",        "color": "#9a5636", "ground": { "grain": "granular", "normal": 1.0, "roughness": 0.9, "wet": 1.1 } },
-    { "id": "dry-earth",        "name": "Dry earth",        "color": "#8a7458", "ground": { "grain": "granular", "normal": 1.0, "roughness": 0.92, "wet": 1.0 } },
-    { "id": "desert-pavement",  "name": "Desert pavement",  "color": "#6e5440", "ground": { "grain": "pebbly", "normal": 1.3, "roughness": 0.8, "wet": 1.0 } },
-    { "id": "clay-pan",         "name": "Clay pan",         "color": "#cfc2a8", "ground": { "grain": "peat", "normal": 0.6, "roughness": 0.85, "wet": 1.4 } },
-    { "id": "tidal-mud",        "name": "Tidal mud",        "color": "#5e5444", "ground": { "grain": "peat", "normal": 0.5, "roughness": 0.45, "wet": 1.8 } },
-    { "id": "stone-debris",     "name": "Stone debris",     "color": "#7d776e", "ground": { "grain": "pebbly", "normal": 1.6, "roughness": 0.9, "wet": 1.3 } },
+    { "id": "moss",             "name": "Moss",             "color": "#6e7a36", "ground": { "grain": "peat", "coat": "grass", "normal": 0.8, "roughness": 0.75, "wet": 1.3 } },
+    { "id": "needle-litter",    "name": "Needle litter",    "color": "#63492f", "ground": { "grain": "litter", "coat": "soil", "normal": 1.0, "roughness": 0.82, "wet": 0.8 } },
+    { "id": "leaf-litter",      "name": "Leaf litter",      "color": "#7a5434", "ground": { "grain": "litter", "coat": "soil", "normal": 1.2, "roughness": 0.8, "wet": 0.8 } },
+    { "id": "dry-grass",        "name": "Dry grass",        "color": "#b4a272", "ground": { "grain": "litter", "coat": "grass", "normal": 0.9, "roughness": 0.9, "wet": 0.9 } },
+    { "id": "gravel",           "name": "Gravel",           "color": "#857f74", "ground": { "grain": "pebbly", "coat": "soil", "normal": 1.5, "roughness": 0.88, "wet": 1.3, "rock": 0.1, "height": 0.2, "repose": 0.785, "far": [0.75, 0.45] } },
+    { "id": "sand",             "name": "Sand",             "color": "#c9b08a", "ground": { "grain": "granular", "coat": "sand", "normal": 0.8, "roughness": 0.92, "wet": 0.9, "far": [0.35, 0.3] } },
+    { "id": "peat-ground",      "name": "Peat ground",      "color": "#3e2f22", "ground": { "grain": "peat", "coat": "soil", "normal": 0.7, "roughness": 0.6, "wet": 1.6 } },
+    { "id": "snow",             "name": "Snow",             "color": "#eef1f4", "ground": { "grain": "granular", "coat": "snow", "normal": 0.6, "roughness": 0.6, "wet": 0.5, "far": [0.45, 0.2] } },
+    { "id": "lichen-mat",       "name": "Lichen mat",       "color": "#b9b79a", "ground": { "grain": "granular", "coat": "grass", "normal": 0.9, "roughness": 0.9, "wet": 0.9 } },
+    { "id": "sphagnum",         "name": "Sphagnum",         "color": "#8c8a3c", "ground": { "grain": "peat", "coat": "grass", "normal": 0.7, "roughness": 0.7, "wet": 1.5 } },
+    { "id": "sedge-turf",       "name": "Sedge turf",       "color": "#8a8650", "ground": { "grain": "litter", "coat": "grass", "normal": 1.0, "roughness": 0.85, "wet": 1.1 } },
+    { "id": "herb-floor",       "name": "Herb floor",       "color": "#4a5e2c", "ground": { "grain": "litter", "coat": "grass", "normal": 1.0, "roughness": 0.85, "wet": 1.0 } },
+    { "id": "red-earth",        "name": "Red earth",        "color": "#9a5636", "ground": { "grain": "granular", "coat": "soil", "normal": 1.0, "roughness": 0.9, "wet": 1.1, "far": [0.4, 0.5] } },
+    { "id": "dry-earth",        "name": "Dry earth",        "color": "#8a7458", "ground": { "grain": "granular", "coat": "soil", "normal": 1.0, "roughness": 0.92, "wet": 1.0, "far": [0.4, 0.5] } },
+    { "id": "desert-pavement",  "name": "Desert pavement",  "color": "#6e5440", "ground": { "grain": "pebbly", "coat": "soil", "normal": 1.3, "roughness": 0.8, "wet": 1.0, "far": [0.5, 0.5] } },
+    { "id": "clay-pan",         "name": "Clay pan",         "color": "#cfc2a8", "ground": { "grain": "peat", "coat": "soil", "normal": 0.6, "roughness": 0.85, "wet": 1.4 } },
+    { "id": "tidal-mud",        "name": "Tidal mud",        "color": "#5e5444", "ground": { "grain": "peat", "coat": "soil", "normal": 0.5, "roughness": 0.45, "wet": 1.8 } },
+    { "id": "stone-debris",     "name": "Stone debris",     "color": "#8c867c", "ground": { "grain": "pebbly", "coat": "soil", "normal": 2.0, "roughness": 0.92, "wet": 1.3, "rock": 0.4, "height": 0.3, "repose": 0.73, "far": [0.9, 0.5] } },
+    { "id": "silt",             "name": "Silt",             "color": "#8e8676", "ground": { "grain": "granular", "coat": "soil", "normal": 0.6, "roughness": 0.7, "wet": 1.5, "repose": 0.82, "far": [0.5, 0.35] } },
+    { "id": "stony-soil",       "name": "Stony soil",       "color": "#76664f", "ground": { "grain": "pebbly", "coat": "soil", "normal": 1.2, "roughness": 0.88, "wet": 1.2, "rock": 0.2, "height": 0.1, "repose": 0.8, "far": [0.6, 0.5] } },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },
     { "id": "petrified-bark",   "name": "Petrified bark",   "color": "#7a766f" },
     { "id": "agate-rust",       "name": "Agate rust",       "color": "#8c3d25", "keepHue": true },

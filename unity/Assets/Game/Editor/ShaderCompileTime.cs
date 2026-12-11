@@ -34,6 +34,8 @@ namespace Stabby.Game.Editor
                     var sw = Stopwatch.StartNew();
                     var data = pass.CompileVariant(ShaderType.Fragment, keywords, ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
                     sw.Stop();
+                    var bytes = Environment.GetEnvironmentVariable("STABBY_SHADER_BYTES");
+                    if (!string.IsNullOrEmpty(bytes) && data.Success) System.IO.File.WriteAllBytes(System.IO.Path.Combine(bytes, name.Replace('/', '_') + ".dxbc"), data.ShaderData);
                     var s = sw.Elapsed.TotalSeconds;
                     var over = budget > 0 && s > budget;
                     failed |= !data.Success || over;

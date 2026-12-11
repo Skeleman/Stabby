@@ -51,6 +51,11 @@ public static class ContentLoader
         public float Normal { get; set; } = 1;
         public float Roughness { get; set; } = 0.85f;
         public float Wet { get; set; } = 1;
+        public float Rock { get; set; }
+        public string Coat { get; set; } = "soil";
+        public float Height { get; set; }
+        public float Repose { get; set; } = 0.9f;
+        public float[]? Far { get; set; }
     }
 
     sealed class LookEntry
@@ -247,11 +252,11 @@ public static class ContentLoader
     sealed class GroundLayerEntry
     {
         public string Material { get; set; } = "";
-        public string Coat { get; set; } = "soil";
         public float[]? Slope { get; set; }
         public float[]? AboveWaterM { get; set; }
         public float[]? Forest { get; set; }
         public float[]? AltitudeM { get; set; }
+        public float[]? Rest { get; set; }
     }
 
     sealed class BiomeFile
@@ -373,7 +378,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
                 Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet } }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Height = m.Ground.Height, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f } }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -448,7 +453,7 @@ public static class ContentLoader
         {
             var list = new GroundList { Biome = g.Biome };
             foreach (var l in g.Layers)
-                list.Layers.Add(new GroundLayer { Material = l.Material, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, l.Coat), Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM });
+                list.Layers.Add(new GroundLayer { Material = l.Material, Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM, Rest = l.Rest });
             d.Ground.Add(list);
         }
         return d;

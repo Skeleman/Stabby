@@ -9,6 +9,31 @@ Line numbers in `TerrainMaterials.hlsl` are from `origin/b/ground-lists`
 albedo; L is linear luminance (0 to 1), the number that decides whether two
 layers read apart after lighting.
 
+## 0. Indexed ground (GV 356)
+
+The per-biome lists are now rules, not layers. Sections 1-3 describe the old
+4-layer path and are kept as history.
+
+- Generation (`SurfaceDetail.GroundIndices`) picks one ground material per
+  cell. A biome lists any number of rules (`surface.ground`). Each rule ramps
+  on slope, height above water, forest, altitude and rest grade, jittered by
+  the "ground" stream. The last passing rule wins, so content order is the
+  priority. The index is a rank in `MaterialLibrary.GroundTable` (materials
+  with a `ground` profile, max 64); 255 means no material, so the biome coat
+  shows. It is stored in the chunk after the rest byte.
+- The forest texture alpha carries the index, with three 2x2-majority mips
+  built when the look loads.
+- `TmGroundAt` (`BiomeField.hlsl`) loads the 4 nearest indices at the mip
+  that fits the footprint. Each material scores its bilinear weight, plus
+  shared 50/18/1 m noise, plus its profile `height`. The highest score wins
+  over a footprint-widened band. Terrain, grass, object coats and contact
+  colour all read this one result.
+- The profile holds the coat kind, `height`, `repose` (the rock rule's n.y
+  limit) and `far` [streak, patch]. Far structure is one rule for every
+  material: as the fine grain fades, the terrain hands over to tone streaks
+  along the fall line, colour patches with neighbouring materials, and
+  macro-normal shading (`TmGroundFar`).
+
 ## 1. How a ground pixel gets its look today
 
 - A list layer holds only a colour and a coat kind (`TerrainLook.Ground`,

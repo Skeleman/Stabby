@@ -166,13 +166,13 @@ namespace Stabby.World
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
-        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate)
+        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null)
         {
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
             {
-                Steps(c, s, rock, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps, 0);
+                Steps(c, s, rock, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps, 0, sed);
                 SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
             }
@@ -235,7 +235,7 @@ namespace Stabby.World
                     h[i] += sum > EdgeFloor ? (w0 * hc[a] + w1 * hc[a + 1] + w2 * hc[a + m] + w3 * hc[a + m + 1]) / sum : guess;
                 }
             });
-            if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine);
+            if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine, sed);
             else
                 for (int i = 0; i < n * n; i++)
                     if (s.Land[i]) h[i] = Math.Max(MinLandHeight, h[i]);
@@ -349,7 +349,7 @@ namespace Stabby.World
             return cs;
         }
 
-        static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps, int done)
+        static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps, int done, Sediment sed = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
@@ -390,6 +390,8 @@ namespace Stabby.World
                 var stack = Drainage.Stack(recv, n, scratch);
                 var q = Drainage.Accumulate(stack, recv, runoff, scratch.Acc);
 
+                bool rec = sed != null && done + step >= c.ErosionSteps - c.FineSteps;
+                if (rec) Array.Clear(sed.Load, 0, sed.Load.Length);
                 var kf = src;
                 Parallel.For(0, n, y =>
                 {
@@ -402,6 +404,7 @@ namespace Stabby.World
                         if (r != i) kf[i] = erod[i] * rock.Softness(hard[i]) * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
                 });
+                if (rec) Array.Copy(h, sed.Scratch, h.Length);
 
                 foreach (int i in stack)
                 {
@@ -411,16 +414,32 @@ namespace Stabby.World
                     float hr = sea[r] ? s.Cliff[i] * h[i] : h[r];
                     if (h[i] <= hr) continue;
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
-                    float f = kf[i];
+                    float f = kf[i], h0 = h[i];
                     h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
+                    if (rec) sed.Load[i] = h0 - h[i];
                     float top = rock.MaxTop(c, i, hr, h[i], len, slope[i]);
                     float held = Math.Min(h[i], hr + slope[i] * RockMass.SlopeFactor(c, hard[i]) * len);
-                    if (top < held && RockMass.Hold(c, hard[i]) >= c.TalusHold) Talus(c, n, rock, recv, sea, q, h, i, held - top, top);
+                    if (top < held && RockMass.Hold(c, hard[i]) >= c.TalusHold) Talus(c, n, rock, recv, sea, q, h, i, held - top, top, rec ? sed : null, hard[i]);
                     if (top > hr + slope[i] * c.SoftRockSlope * len) top = Math.Min(top, MassTop(c, n, recv, sea, h, r, len, slope[i]));
+                    if (rec && h[i] > top && !sea[r] && q[r] <= c.TalusChannelM3) sed.Add(r, h[i] - top, Sediment.TalusGrade(hard[i]));
                     h[i] = Math.Min(h[i], top);
+                    if (rec) sed.Strip(i, h0 - h[i]);
                 }
 
+                if (rec)
+                {
+                    sed.Settle(c, n, stack, recv, sea, q, filled, h);
+                    Array.Copy(h, sed.Scratch, h.Length);
+                }
                 Diffuse(c, s, diffuse, hard, h, sea, src);
+                if (rec)
+                    Parallel.For(0, n * n, i =>
+                    {
+                        if (sea[i]) return;
+                        float dh = h[i] - sed.Scratch[i];
+                        if (dh > 0) sed.Add(i, dh, Sediment.ColluviumGrade);
+                        else sed.Strip(i, -dh);
+                    });
                 Parallel.For(0, n, y =>
                 {
                     for (int i = y * n, end = i + n; i < end; i++)
@@ -519,7 +538,7 @@ namespace Stabby.World
             return h[j] + slope * c.MassRockSlope * run;
         }
 
-        static void Talus(WorldConfig c, int n, RockMass rock, int[] recv, bool[] sea, float[] q, float[] h, int i, float load, float top)
+        static void Talus(WorldConfig c, int n, RockMass rock, int[] recv, bool[] sea, float[] q, float[] h, int i, float load, float top, Sediment sed, float hard)
         {
             h[i] = top;
             for (int k = 0, j = i; k < c.TalusCells && load > 0; k++)
@@ -531,6 +550,7 @@ namespace Stabby.World
                 float add = Math.Min(load, rest - h[r]);
                 if (RockMass.Hold(c, rock.Hardness(r, h[r] + add)) >= c.TalusHold) return;
                 h[r] += add;
+                sed?.Add(r, add, Sediment.TalusGrade(hard));
                 load -= add;
                 top = h[r];
                 j = r;
