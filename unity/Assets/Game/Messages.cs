@@ -55,9 +55,10 @@ namespace Stabby.Game
     {
         public int N, EditAcross;
         public uint Seed, GullySeed, RockSeed, CoastSeed, CragSeed, RiverSeed;
+        public float JointAx, JointAz, JointBx, JointBz;
         public float CellMeters, Top;
         public BlobArray<float> Height, Amp, Offset;
-        public BlobArray<byte> Hard;
+        public BlobArray<byte> Hard, Bare;
         public BlobArray<int> PieceStart, PieceItems;
         public BlobArray<RiverPiece> Pieces;
         public BlobArray<ushort> Dune;
@@ -107,10 +108,15 @@ namespace Stabby.Game
             public uint CoastSeed => Blob.Value.CoastSeed;
             public uint CragSeed => Blob.Value.CragSeed;
             public uint RiverSeed => Blob.Value.RiverSeed;
+            public float JointAx => Blob.Value.JointAx;
+            public float JointAz => Blob.Value.JointAz;
+            public float JointBx => Blob.Value.JointBx;
+            public float JointBz => Blob.Value.JointBz;
             public float Height(int i) => Blob.Value.Height[i];
             public float Amp(int i) => Blob.Value.Amp[i];
             public float Offset(int i) => Blob.Value.Offset[i];
             public float Hard(int i) => Blob.Value.Hard.Length == 0 ? NearField.NoHard : Blob.Value.Hard[i] * (1f / 255f);
+            public float Bare(int i) => Blob.Value.Bare.Length == 0 ? 0 : Blob.Value.Bare[i] * (1f / 255f);
             public int PieceStart(int cell) => Blob.Value.PieceStart[cell];
             public int PieceAt(int k) => Blob.Value.PieceItems[k];
             public RiverPiece Piece(int p) => Blob.Value.Pieces[p];
@@ -142,6 +148,10 @@ namespace Stabby.Game
             root.CoastSeed = c.CoastSeed;
             root.CragSeed = c.CragSeed;
             root.RiverSeed = c.RiverSeed;
+            root.JointAx = c.JointAx;
+            root.JointAz = c.JointAz;
+            root.JointBx = c.JointBx;
+            root.JointBz = c.JointBz;
             root.CellMeters = c.CellMeters;
             root.Top = (n - 1) * c.CellMeters;
             var h = b.Allocate(ref root.Height, nn);
@@ -150,6 +160,8 @@ namespace Stabby.Game
             for (int i = 0; i < nn; i++) { h[i] = c.Height(i); a[i] = c.Amp(i); o[i] = c.Offset(i); }
             var hard = b.Allocate(ref root.Hard, c.HardCount);
             for (int i = 0; i < c.HardCount; i++) hard[i] = c.HardByte(i);
+            var bare = b.Allocate(ref root.Bare, c.BareCount);
+            for (int i = 0; i < c.BareCount; i++) bare[i] = c.BareByte(i);
             var start = b.Allocate(ref root.PieceStart, nn + 1);
             for (int i = 0; i <= nn; i++) start[i] = c.PieceStart(i);
             var items = b.Allocate(ref root.PieceItems, c.IndexLength);

@@ -17,12 +17,12 @@ namespace Stabby.World
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, NeckSteps = 1.5f;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
             var e = AtStep(stepM);
-            return e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM;
+            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM;
         }
 
         public bool FineIn(float x0, float z0, float x1, float z1)
@@ -315,26 +315,71 @@ namespace Stabby.World
             z = Az + uz * a - ux * q;
         }
 
+        bool CliffColumn(float x, float z, out float q, out float w, out float rim, out float foot, out float rise, out float m, out float fine, out float ease, out float reach, out float lean, out float sink)
+        {
+            rim = foot = rise = m = fine = ease = reach = lean = sink = 0f;
+            if (!CliffFrame(x, z, out float t, out q, out w)) return false;
+            rim = Lerp(Ay, By, t); foot = Lerp(P, T, t); rise = Math.Max(0f, rim - foot); m = Math.Min(w, CliffBulgeMaxM); fine = Math.Min(1f, w / (2f * CliffFadeW));
+            float grade = rise / Math.Max(1e-3f, 2f * CliffRimShare * w);
+            ease = Smooth(CliffEaseLo, CliffEaseHi, grade) * Smooth(0f, CliffEaseW, w);
+            reach = CliffReach * w;
+            lean = Lerp(Math.Max(CliffBatter * (1f - 0.5f * H), reach / Math.Max(1e-3f, 0.5f * rise)), CliffBatter * (1f - 0.5f * H), ease);
+            sink = CliffSinkM * (1f - Smooth(0f, CliffFadeW, w));
+            return true;
+        }
+
+        static float CliffTop(float rim, float q, float w) => rim - CliffBack * Math.Max(0f, -q - CliffRimShare * w);
+
+        static float CliffFloor(float foot, float rise, float ease, float lean, float q, float w)
+        {
+            float scree = Math.Min(CliffScreeMaxM, CliffScreeShare * rise) * ease - CliffScreeGrade * Math.Max(0f, q - 0.5f * lean * rise);
+            return foot + Math.Max(scree, CliffTalus * Math.Max(0f, CliffRimShare * w - q)) + CliffBack * Math.Max(0f, q - CliffRimShare * w);
+        }
+
+        public void Column(float x, float z, out float lo, out float hi)
+        {
+            lo = MinY;
+            hi = MaxY;
+            if (Shape != Cliff) return;
+            if (!CliffColumn(x, z, out float q, out float w, out float rim, out float foot, out float rise, out float m, out float fine, out float ease, out float reach, out float lean, out float sink))
+            {
+                lo = float.MaxValue;
+                hi = float.MinValue;
+                return;
+            }
+            float mid = 0.5f * (rim + foot), spread = ((CliffBulge + CliffSwell) * m + CliffRockMaxM * fine) * ease + ColumnSlackM;
+            if (Kind == Add)
+            {
+                float need = q - CliffBand + sink;
+                hi = Math.Min(hi, CliffTop(rim, q, w) + CliffBand - sink + ColumnSlackM);
+                if (reach + ColumnSlackM <= need) hi = float.MinValue;
+                else if (-reach <= need && lean > ColumnLeanMin) hi = Math.Min(hi, mid + (spread - need) / lean);
+                return;
+            }
+            float lim = q + R - sink;
+            lo = Math.Max(lo, CliffFloor(foot, rise, ease, lean, q, w) + sink - R - ColumnSlackM);
+            if (-reach >= lim + ColumnSlackM) lo = float.MaxValue;
+            else if (reach >= lim && lean > ColumnLeanMin) lo = Math.Max(lo, mid - (lim + spread) / lean);
+        }
+
+        public const float ColumnSlackM = 0.25f, ColumnLeanMin = 0.01f;
+
         bool Face(float x, float y, float z, out float dist)
         {
             dist = R;
-            if (!CliffFrame(x, z, out float t, out float q, out float w)) return false;
+            if (!CliffColumn(x, z, out float q, out float w, out float rim, out float foot, out float rise, out float m, out float fine, out float ease, out float reach, out float lean, out float sink)) return false;
             uint seed = Seed;
-            float rim = Lerp(Ay, By, t), foot = Lerp(P, T, t), rise = Math.Max(0f, rim - foot), m = Math.Min(w, CliffBulgeMaxM), fine = Math.Min(1f, w / (2f * CliffFadeW));
-            float grade = rise / Math.Max(1e-3f, 2f * CliffRimShare * w), ease = Smooth(CliffEaseLo, CliffEaseHi, grade) * Smooth(0f, CliffEaseW, w), reach = CliffReach * w;
-            float lean = Lerp(Math.Max(CliffBatter * (1f - 0.5f * H), reach / Math.Max(1e-3f, 0.5f * rise)), CliffBatter * (1f - 0.5f * H), ease);
             float edge = Smooth(foot, foot + CliffEdgeShare * rise, y) * Lerp(1f, Smooth(rim, rim - CliffEdgeShare * rise, y), Smooth(CliffLipLo, CliffLipHi, Above)), relief = ease * edge;
             float batter = -lean * (y - 0.5f * (rim + foot)), spread = ((CliffBulge + CliffSwell) * m + CliffRockMaxM * fine) * relief;
-            float sink = CliffSinkM * (1f - Smooth(0f, CliffFadeW, w)), s, top = 0f, floor = 0f;
+            float s, top = 0f, floor = 0f;
             if (Kind == Add)
             {
-                top = rim - CliffBack * Math.Max(0f, -q - CliffRimShare * w);
+                top = CliffTop(rim, q, w);
                 if (Math.Max(q - Math.Min(reach, batter + spread), y - top) + sink >= CliffBand) return false;
             }
             else
             {
-                float scree = Math.Min(CliffScreeMaxM, CliffScreeShare * rise) * ease - CliffScreeGrade * Math.Max(0f, q - 0.5f * lean * rise);
-                floor = foot + Math.Max(scree, CliffTalus * Math.Max(0f, CliffRimShare * w - q)) + CliffBack * Math.Max(0f, q - CliffRimShare * w);
+                floor = CliffFloor(foot, rise, ease, lean, q, w);
                 if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
             }
             float o = relief * (m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
@@ -1027,7 +1072,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.Shape != FeatureEdit.Trail && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
+                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
                     if (e.Fine && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
