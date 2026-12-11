@@ -156,6 +156,7 @@ namespace Stabby.World
         public uint CragSeed => view.CragSeed;
         public float Height(int cell) => view.Height(cell);
         public float Amplitude(int cell) => view.Amp(cell);
+        public float Outcrop(int cell) => NearField.OutcropWeight(view.Bare(cell), view.Hard(cell));
         public float[] Offsets => released ? null : cells.Offsets;
 
         const int MemoBits = 16;
@@ -273,6 +274,7 @@ namespace Stabby.World
         public abstract float Height(int i);
         public abstract float Amp(int i);
         public abstract float Hard(int i);
+        public abstract float Bare(int i);
         public abstract int Dune(int i);
         public abstract RiverPiece Piece(int p);
         public abstract float Sample(float x, float z);
@@ -308,6 +310,7 @@ namespace Stabby.World
         public override float Height(int i) => c.Height(i);
         public override float Amp(int i) => c.Amp(i);
         public override float Hard(int i) => c.Hard(i);
+        public override float Bare(int i) => c.Bare(i);
         public override int Dune(int i) => c.Dune(i);
         public override RiverPiece Piece(int p) => c.Piece(p);
         public override float Sample(float x, float z) => NearField.Sample(c, x, z);

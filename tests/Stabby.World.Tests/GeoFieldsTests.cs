@@ -32,6 +32,7 @@ public class CaveRockTests
     static readonly string? Report = Environment.GetEnvironmentVariable("CAVE_ROCK_REPORT");
 
     [Fact]
+    [Trait("Category", "Sweep")]
     public void CavesFavourLimestoneAndBasaltAndAvoidShale()
     {
         var caves = new int[GeoFields.KindCount];

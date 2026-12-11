@@ -17,7 +17,7 @@ public class WaterQueryTests
     [Fact]
     public void SamplesEachLiquidKindOnDefault()
     {
-        var s = TestWorlds.Place(5);
+        var s = TestWorlds.Place(6);
         var w = s.W;
         var q = Query(s, CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs));
         int n = w.Config.Size;

@@ -308,7 +308,7 @@ namespace Stabby.World
                     if (float.IsNaN(b[o])) c.CellRange(k * cn + i, out _, out b[o], out b[o + 1], out _, out b[o + 2]);
                     hi = Math.Max(hi, b[o]); amp = Math.Max(amp, b[o + 1]); whi = Math.Max(whi, b[o + 2]);
                 }
-            hi += NearField.DetailReach * amp;
+            hi += NearField.ReachUp(amp);
             return Math.Max(hi, whi);
         }
 

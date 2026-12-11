@@ -1,4 +1,5 @@
 test WorldTests.TwentySeedsPassEveryCheck 80 checks twenty cached 256 placements; Category=Sweep, skipped while sweeps run
+test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
 test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 checks the cached seed 3 world at game scale and its placed features
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 12 checks twelve cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along all rivers of a world

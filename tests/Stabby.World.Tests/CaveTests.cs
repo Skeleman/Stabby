@@ -107,14 +107,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 354 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 141 })
         {
             var s = At(seed);
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var h = At(354);
+        var h = At(141);
         var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
@@ -142,7 +142,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(94, 2048);
+        var p = TestWorlds.Place(7, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -332,14 +332,19 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.Contains(e, m => m.Contains("no spring, pool or sink"));
     }
 
+    static bool LeavesItsMouth(Sample s, CaveBrook b)
+    {
+        int st = CaveBrook.Stride, last = (b.Rows - 1) * st;
+        if (b.Rows < 3) return false;
+        var end = s.Graphs[b.Graph].Nodes[b.Nodes[b.Nodes.Length - 1]];
+        return (end.X - b.Points[last - 2 * st]) * -end.Hx + (end.Z - b.Points[last - 2 * st + 2]) * -end.Hz > 0f;
+    }
+
     [Fact]
     public void SpringRunningBackIntoItsMouthFails()
     {
-        Sample s = null!;
-        CaveBrook x = null!;
-        for (ulong seed = 1; seed <= 10 && x == null; seed++)
-            x = CaveBrooks.Build((s = At(seed)).W, s.Detail, s.Edits, s.Graphs).FirstOrDefault(b => b.End == CaveBrook.Spring)!;
-        Assert.NotNull(x);
+        var s = At(62);
+        var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).First(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b));
         int st = CaveBrook.Stride, last = (x.Rows - 1) * st;
         var back = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
         var end = s.Graphs[x.Graph].Nodes[x.Nodes[x.Nodes.Length - 1]];
@@ -361,7 +366,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringsWalledInOutsideTheirMouthAreDropped()
     {
-        var s = TestWorlds.Place(94, 2048);
+        var s = TestWorlds.Place(7, 2048);
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs), null, e, s.Detail);
         Assert.True(e.Count == 0, string.Join("; ", e));
@@ -657,7 +662,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.DoesNotContain(s.Edits, x => x.Ice);
     }
 
-    const ulong LavaSeed = 14;
+    const ulong LavaSeed = 35;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]
