@@ -294,7 +294,7 @@ namespace Stabby.World
 
         float RangeHi(float x0, float z0, float x1, float z1)
         {
-            var c = detail.Cells;
+            var c = detail.View;
             int cn = c.N, across = (cn + RangeBlock - 1) / RangeBlock;
             NearField.Window(cn, c.CellMeters, x0, z0, x1, z1, out int i0, out int i1, out int k0, out int k1);
             rangeBlocks ??= new float[across * across][];
@@ -305,7 +305,7 @@ namespace Stabby.World
                     ref var b = ref rangeBlocks[k / RangeBlock * across + i / RangeBlock];
                     if (b == null) { b = new float[RangeBlock * RangeBlock * 3]; for (int j = 0; j < b.Length; j += 3) b[j] = float.NaN; }
                     int o = (k % RangeBlock * RangeBlock + i % RangeBlock) * 3;
-                    if (float.IsNaN(b[o])) NearField.CellRange(c, k * cn + i, out _, out b[o], out b[o + 1], out _, out b[o + 2]);
+                    if (float.IsNaN(b[o])) c.CellRange(k * cn + i, out _, out b[o], out b[o + 1], out _, out b[o + 2]);
                     hi = Math.Max(hi, b[o]); amp = Math.Max(amp, b[o + 1]); whi = Math.Max(whi, b[o + 2]);
                 }
             hi += NearField.DetailReach * amp;

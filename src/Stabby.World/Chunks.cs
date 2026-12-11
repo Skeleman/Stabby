@@ -114,7 +114,7 @@ namespace Stabby.World
 
         static void Whole(GeneratedWorld w)
         {
-            if (w.IsShed) throw new InvalidOperationException("the world was shed after loading, so its chunks can no longer be packed or summed");
+            if (w.IsShed || w.Height == null) throw new InvalidOperationException("the world was shed or released after loading, so its chunks can no longer be packed or summed");
         }
 
         public static int Pack(GeneratedWorld w, int cx, int cy, byte[] data, int at)

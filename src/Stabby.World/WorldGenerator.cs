@@ -38,6 +38,13 @@ namespace Stabby.World
         public RockMass Rock;
 
         [NonSerialized] public bool IsShed;
+        [NonSerialized] public NearView Near;
+
+        public float HeightOf(int i)
+        {
+            var h = Height;
+            return h != null ? h[i] : Near.Height(i);
+        }
 
         public void Shed()
         {

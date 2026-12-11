@@ -8,11 +8,13 @@ namespace Stabby.World
     {
         public const float WetFadeCells = 3f;
 
-        readonly NearArrays cells;
+        NearArrays cells;
+        NearView view;
         readonly float cm;
         readonly int n;
-        readonly DetailArrays arrays;
-        readonly int[] starts;
+        DetailArrays arrays;
+        int[] starts;
+        bool released;
 
         public TerrainDetail(GeneratedWorld w)
         {
@@ -58,6 +60,7 @@ namespace Stabby.World
             arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Pieces = pieces.ToArray(), Start = index, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief };
             starts = lineStarts.ToArray();
             cells = Near(w, arrays);
+            view = new NearView<NearArrays>(cells);
         }
 
         public TerrainDetail(GeneratedWorld w, DetailArrays stored)
@@ -68,7 +71,24 @@ namespace Stabby.World
                 throw new FormatException($"stored terrain detail does not fit a {n}x{n} world");
             arrays = stored;
             cells = Near(w, stored);
+            view = new NearView<NearArrays>(cells);
         }
+
+        public void Release<T>(GeneratedWorld w, T near, object owner = null) where T : struct, ICountedCells
+        {
+            var v = new NearView<T>(near, owner);
+            if (v.N != n || v.PieceCount != cells.PieceCount || v.DuneCount != cells.DuneCount) throw new ArgumentException("the replacement cells do not match this terrain detail");
+            view = v;
+            w.Near = v;
+            w.Height = null;
+            released = true;
+            cells = default;
+            arrays = null;
+            starts = null;
+        }
+
+        public bool Released => released;
+        public NearView View => view;
 
         static NearArrays Near(GeneratedWorld w, DetailArrays a) =>
             new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-coast").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(),
@@ -89,11 +109,11 @@ namespace Stabby.World
 
         public float HardAt(float gx, float gy)
         {
-            if (arrays.Hard.Length == 0) return NearField.NoHard;
+            var c = view;
             float x = Math.Max(0, Math.Min(n - 1, gx)), y = Math.Max(0, Math.Min(n - 1, gy));
             int ax = Math.Min(n - 2, (int)x), ay = Math.Min(n - 2, (int)y), i = ay * n + ax;
             float tx = x - ax, ty = y - ay;
-            float a = cells.Hard(i) + (cells.Hard(i + 1) - cells.Hard(i)) * tx, b = cells.Hard(i + n) + (cells.Hard(i + n + 1) - cells.Hard(i + n)) * tx;
+            float a = c.Hard(i) + (c.Hard(i + 1) - c.Hard(i)) * tx, b = c.Hard(i + n) + (c.Hard(i + n + 1) - c.Hard(i + n)) * tx;
             return a + (b - a) * ty;
         }
 
@@ -115,15 +135,15 @@ namespace Stabby.World
 
         public int Size => n;
         public float CellMeters => cm;
-        public NearArrays Cells => cells;
-        public uint Seed => cells.Seed;
-        public uint GullySeed => cells.GullySeed;
-        public uint RockSeed => cells.RockSeed;
-        public uint CoastSeed => cells.CoastSeed;
-        public uint CragSeed => cells.CragSeed;
-        public float Height(int cell) => cells.Height(cell);
-        public float Amplitude(int cell) => cells.Amp(cell);
-        public float[] Offsets => cells.Offsets;
+        public NearArrays Cells => released ? throw new InvalidOperationException("the terrain detail was released after loading; read it through View") : cells;
+        public uint Seed => view.Seed;
+        public uint GullySeed => view.GullySeed;
+        public uint RockSeed => view.RockSeed;
+        public uint CoastSeed => view.CoastSeed;
+        public uint CragSeed => view.CragSeed;
+        public float Height(int cell) => view.Height(cell);
+        public float Amplitude(int cell) => view.Amp(cell);
+        public float[] Offsets => released ? null : cells.Offsets;
 
         const int MemoBits = 16;
         static int serial;
@@ -141,7 +161,7 @@ namespace Stabby.World
 
         public float Sample(float x, float z)
         {
-            if (!Memoize) return NearField.Sample(cells, x, z);
+            if (!Memoize) return view.Sample(x, z);
             long key = ((long)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
             var m = memo ??= new Memo[1 << MemoBits];
             ulong hsh = (ulong)key * 0x9E3779B97F4A7C15UL;
@@ -153,32 +173,33 @@ namespace Stabby.World
                 me = id;
             }
             if (e.Id == me && e.Key == key) return e.Value;
-            float v = NearField.Sample(cells, x, z);
+            float v = view.Sample(x, z);
             e.Key = key;
             e.Id = me;
             e.Value = v;
             return v;
         }
-        public float Smooth(float x, float z) => NearField.Smooth(cells, x, z);
+        public float Smooth(float x, float z) => view.Smooth(x, z);
         public float HeightAt(float gx, float gy) => Sample(gx * cm, gy * cm);
-        public float DuneAt(float x, float z) => Dunes.At(cells, x, z);
-        public bool HasDunes => cells.DuneCount > 0;
-        public int DunePack(int cell) => cells.Dune(cell);
+        public float DuneAt(float x, float z) => view.DuneAt(x, z);
+        public bool HasDunes => view.DuneCount > 0;
+        public int DunePack(int cell) => view.Dune(cell);
 
         public bool DuneNear(float x0, float z0, float x1, float z1)
         {
-            if (cells.DuneCount == 0) return false;
+            var c = view;
+            if (c.DuneCount == 0) return false;
             int a0 = Math.Max(0, (int)Math.Floor(x0 / cm)), a1 = Math.Min(n - 1, (int)Math.Ceiling(x1 / cm));
             int b0 = Math.Max(0, (int)Math.Floor(z0 / cm)), b1 = Math.Min(n - 1, (int)Math.Ceiling(z1 / cm));
             for (int y = b0; y <= b1; y++)
                 for (int x = a0; x <= a1; x++)
-                    if (cells.Dune(y * n + x) != 0) return true;
+                    if (c.Dune(y * n + x) != 0) return true;
             return false;
         }
 
         public void ChunkRange<TEdits>(TEdits edits, float x0, float z0, float size, float pad, out float lo, out float hi) where TEdits : struct, IEditList
         {
-            NearField.Range(cells, x0, z0, x0 + size, z0 + size, out lo, out hi);
+            view.Range(x0, z0, x0 + size, z0 + size, out lo, out hi);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
@@ -217,7 +238,75 @@ namespace Stabby.World
         }
     }
 
-    public readonly struct NearArrays : INearCells
+    public interface ICountedCells : INearCells
+    {
+        int PieceCount { get; }
+        int DuneCount { get; }
+    }
+
+    public abstract class NearView
+    {
+        public abstract int N { get; }
+        public abstract float CellMeters { get; }
+        public abstract uint Seed { get; }
+        public abstract uint GullySeed { get; }
+        public abstract uint RockSeed { get; }
+        public abstract uint CoastSeed { get; }
+        public abstract uint CragSeed { get; }
+        public abstract int PieceCount { get; }
+        public abstract int DuneCount { get; }
+        public abstract float Height(int i);
+        public abstract float Amp(int i);
+        public abstract float Hard(int i);
+        public abstract int Dune(int i);
+        public abstract RiverPiece Piece(int p);
+        public abstract float Sample(float x, float z);
+        public abstract float Smooth(float x, float z);
+        public abstract float DuneAt(float x, float z);
+        public abstract void Range(float x0, float z0, float x1, float z1, out float lo, out float hi);
+        public abstract void CellRange(int cell, out float h, out float top, out float amp, out float wlo, out float whi);
+        public abstract bool Nearest(float x, float z, out RiverPiece q, out float d, out float t);
+        public abstract TResult Run<TResult>(INearWork<TResult> work);
+    }
+
+    public interface INearWork<TResult>
+    {
+        TResult Run<T>(T cells) where T : struct, INearCells;
+    }
+
+    public sealed class NearView<T> : NearView where T : struct, ICountedCells
+    {
+        readonly T c;
+        readonly object owner;
+
+        public NearView(T cells, object owner = null) { c = cells; this.owner = owner; }
+
+        public T Cells => c;
+        public object Owner => owner;
+        public override int N => c.N;
+        public override float CellMeters => c.CellMeters;
+        public override uint Seed => c.Seed;
+        public override uint GullySeed => c.GullySeed;
+        public override uint RockSeed => c.RockSeed;
+        public override uint CoastSeed => c.CoastSeed;
+        public override uint CragSeed => c.CragSeed;
+        public override int PieceCount => c.PieceCount;
+        public override int DuneCount => c.DuneCount;
+        public override float Height(int i) => c.Height(i);
+        public override float Amp(int i) => c.Amp(i);
+        public override float Hard(int i) => c.Hard(i);
+        public override int Dune(int i) => c.Dune(i);
+        public override RiverPiece Piece(int p) => c.Piece(p);
+        public override float Sample(float x, float z) => NearField.Sample(c, x, z);
+        public override float Smooth(float x, float z) => NearField.Smooth(c, x, z);
+        public override float DuneAt(float x, float z) => Dunes.At(c, x, z);
+        public override void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(c, x0, z0, x1, z1, out lo, out hi);
+        public override void CellRange(int cell, out float h, out float top, out float amp, out float wlo, out float whi) => NearField.CellRange(c, cell, out h, out top, out amp, out wlo, out whi);
+        public override bool Nearest(float x, float z, out RiverPiece q, out float d, out float t) => BankSites.Nearest(c, x, z, out q, out d, out t);
+        public override TResult Run<TResult>(INearWork<TResult> work) => work.Run(c);
+    }
+
+    public readonly struct NearArrays : ICountedCells
     {
         readonly float[] h, amp, off;
         readonly byte[] hard;
