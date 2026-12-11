@@ -47,9 +47,7 @@ namespace Stabby.World
         float Height(int i);
         float Amp(int i);
         float Offset(int i);
-        float Period { get; }
-        int Bands { get; }
-        float Band(int k);
+        float Hard(int i);
         int PieceStart(int cell);
         int PieceAt(int k);
         RiverPiece Piece(int p);
@@ -64,7 +62,7 @@ namespace Stabby.World
         public const float MacroM = 180f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, RockM = 10f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
         public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f, CoastFold = 3f;
-        public const float NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
+        public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CragAlongM = 50f, CragAcrossM = 18f, CragJutM = 24f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
@@ -875,7 +873,7 @@ namespace Stabby.World
             float slope2 = gx * gx + gz * gz, slope = (float)Math.Sqrt(slope2), inv = 1f / (float)Math.Sqrt(slope2 + 1e-6f);
             float dx = -gx * inv, dz = -gz * inv;
             float off = Lerp2(c.Offset(az * n + ax), c.Offset(az * n + bx), c.Offset(bz * n + ax), c.Offset(bz * n + bx), tx, tz);
-            float hard = Hardness(c, b + off), sf = Grid.Smoothstep(0.05f, 0.6f, slope);
+            float hard = Lerp2(c.Hard(az * n + ax), c.Hard(az * n + bx), c.Hard(bz * n + ax), c.Hard(bz * n + bx), tx, tz), sf = Grid.Smoothstep(0.05f, 0.6f, slope);
             float ga = Math.Min(GullyDepthM * (0.4f + 1 - hard) * sf, 0.25f * a);
             float ra = Math.Min(0.25f + 0.5f * hard * sf, 0.1f * a);
             float fine = 0;
@@ -956,16 +954,6 @@ namespace Stabby.World
         {
             int n = c.N;
             return 0.5f * (c.Height(Clamp(z + 1, n) * n + x) - c.Height(Clamp(z - 1, n) * n + x));
-        }
-
-        static float Hardness<T>(T c, float h) where T : struct, INearCells
-        {
-            int bands = c.Bands;
-            float u = h / c.Period;
-            u = (u - (float)Math.Floor(u)) * bands;
-            int k = Math.Min(bands - 1, (int)u);
-            float t = u - k;
-            return c.Band(k) + (c.Band((k + 1) % bands) - c.Band(k)) * t;
         }
 
         static float Ridge(float g) => 1 + CreaseSoft - (float)Math.Sqrt(g * g + CreaseSoft * CreaseSoft);

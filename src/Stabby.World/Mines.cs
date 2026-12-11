@@ -11,7 +11,7 @@ namespace Stabby.World
 
         public static bool IsMine(CaveGraph g) => g.Class == Class;
 
-        public static void Place(GeneratedWorld w, TerrainDetail detail, StrataField strata, List<FeatureEdit> list, List<CaveGraph> caves)
+        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list, List<CaveGraph> caves)
         {
             if (detail == null || w.Height == null) return;
             var r = Rng.Stream(w.Config.Seed, "mines");
@@ -33,7 +33,7 @@ namespace Stabby.World
                         {
                             int i = y * n + x, dir = Features.Steepest(w, i);
                             if (dir < 0 || (dir & 1) != 0) continue;
-                            float score = strata.Hardness(i, w.Height[i]) - RangeGap(w, x, y) + OreWeight * geo.Ore(i);
+                            float score = mass.Hardness(i, w.Height[i]) - RangeGap(w, x, y) + OreWeight * geo.Ore(i);
                             if (score > best) { best = score; code = i * 8 + dir; }
                         }
                     if (code >= 0) picks.Add(new KeyValuePair<float, int>(best, code));

@@ -1208,7 +1208,7 @@ namespace Stabby.World
             var list = new List<FeatureEdit>();
             if (w.Biome == null || 16f < MinRadiusSteps * LatticeStepM) return list.ToArray();
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
-            var strata = new StrataField(w.Config, w.Materials);
+            var mass = RockMass.Of(w);
             int tiles = w.Config.Size / TileCells;
             ulong ro = Rng.Stream(w.Config.Seed, "overhangs").NextU64(), ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
             ulong rk = Rng.Stream(w.Config.Seed, "cave-rock").NextU64(), rd = Rng.Stream(w.Config.Seed, "cave-speleothems").NextU64(), rf = Rng.Stream(w.Config.Seed, "cave-flowstone").NextU64();
@@ -1244,19 +1244,19 @@ namespace Stabby.World
                     if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
                     r = new Rng(Rng.Mix(ru + t));
                     tile.Clear();
-                    Undercut(w, detail, strata, tx, ty, ref r, tile);
+                    Undercut(w, detail, mass, tx, ty, ref r, tile);
                     if (tile.Count == 0 || !Overlaps(tile[0], list, from)) Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rb + t));
                     tile.Clear();
-                    Landforms.Butte(w, detail, strata, buttes, tx, ty, ref r, tile);
+                    Landforms.Butte(w, detail, mass, buttes, tx, ty, ref r, tile);
                     if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rt + t));
                     tile.Clear();
-                    Landforms.Tor(w, detail, strata, tors, tx, ty, ref r, tile);
+                    Landforms.Tor(w, detail, mass, tors, tx, ty, ref r, tile);
                     if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rh + t));
                     tile.Clear();
-                    Landforms.Hoodoo(w, detail, strata, hoodoos, tx, ty, ref r, tile);
+                    Landforms.Hoodoo(w, detail, mass, hoodoos, tx, ty, ref r, tile);
                     if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rl + t));
                     tile.Clear();
@@ -1264,13 +1264,13 @@ namespace Stabby.World
                     if (tile.Count == 0 || !Overlaps(tile[0], list, from)) Keep(w, tile, list, craters);
                     from = list.Count;
                 }
-            Mines.Place(w, detail, strata, list, caves);
+            Mines.Place(w, detail, mass, list, caves);
             foreach (var crater in craters)
                 if (!Overlaps(crater, list, 0)) list.Add(crater);
             Cenotes.Place(w, detail, list);
             SeaStacks.Place(w, detail, list);
             SlotCanyons.Place(w, detail, list);
-            Cliffs.Place(w, detail, strata, list);
+            Cliffs.Place(w, detail, mass, list);
             return list.ToArray();
         }
 
@@ -1329,7 +1329,7 @@ namespace Stabby.World
             });
         }
 
-        static void Undercut(GeneratedWorld w, TerrainDetail detail, StrataField strata, int tx, int ty, ref Rng r, List<FeatureEdit> output)
+        static void Undercut(GeneratedWorld w, TerrainDetail detail, RockMass mass, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {
             float roll = r.NextFloat(), radius = r.Range(16f, 22f), length = r.Range(80f, 140f);
             if (roll >= UndercutChance) return;
@@ -1367,8 +1367,8 @@ namespace Stabby.World
             for (float y = foot + 0.5f * radius; y <= top - 1.2f * radius; y += 1f)
             {
                 float cap = 0;
-                for (int s = 0; s <= 4; s++) cap += strata.Hardness(best, y + radius * (0.6f + 0.25f * s));
-                float v = cap / 5f - strata.Hardness(best, y);
+                for (int s = 0; s <= 4; s++) cap += mass.Hardness(best, y + radius * (0.6f + 0.25f * s));
+                float v = cap / 5f - mass.Hardness(best, y);
                 if (v > score) { score = v; y0 = y; }
             }
             if (score <= UndercutContrast) return;

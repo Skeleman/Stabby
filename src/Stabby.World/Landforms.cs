@@ -59,7 +59,7 @@ namespace Stabby.World
             return true;
         }
 
-        public static int TorSite(GeneratedWorld w, TerrainDetail detail, StrataField strata, bool[] biomes, int tx, int ty, float size, float ux, float uz)
+        public static int TorSite(GeneratedWorld w, TerrainDetail detail, RockMass mass, bool[] biomes, int tx, int ty, float size, float ux, float uz)
         {
             int n = w.Config.Size, pad = Pad(w, (1.5f + TorJoint) * TorMaxR), best = -1, t = Features.TileCells;
             float score = float.MinValue;
@@ -73,13 +73,13 @@ namespace Stabby.World
                     if (!crest || !DryAround(w, x, y, 1)) continue;
                     float lo = TorBase(detail, x, y, size, ux, uz, w.Config.CellMeters, out float hi);
                     if (hi - lo > TorDrop * size) continue;
-                    float v = strata.Hardness(i, w.Height[i]);
+                    float v = mass.Hardness(i, w.Height[i]);
                     if (v > score) { score = v; best = i; }
                 }
             return best;
         }
 
-        public static int HoodooSite(GeneratedWorld w, StrataField strata, bool[] biomes, int tx, int ty)
+        public static int HoodooSite(GeneratedWorld w, RockMass mass, bool[] biomes, int tx, int ty)
         {
             int n = w.Config.Size, pad = Pad(w, (HoodooSpread + 1.5f * HoodooCap) * HoodooMaxR), best = -1, t = Features.TileCells;
             float score = float.MinValue, rise = 0.5f * (HoodooMinRise + HoodooMaxRise) * HoodooMaxR;
@@ -89,7 +89,7 @@ namespace Stabby.World
                 {
                     int i = y * n + x, b = w.Biome[i];
                     if (b < 0 || !biomes[b] || !Features.Dry(w, i)) continue;
-                    float h = w.Height[i], v = strata.Hardness(i, h + rise) - strata.Hardness(i, h + 0.5f * rise);
+                    float h = w.Height[i], v = mass.Hardness(i, h + rise) - mass.Hardness(i, h + 0.5f * rise);
                     if (v <= score || !DryAround(w, x, y, reach)) continue;
                     score = v; best = i;
                 }
@@ -102,7 +102,7 @@ namespace Stabby.World
 
         public static float ButteReach(float cap, float apron) => ButteWall(cap) + apron + FeatureEdit.ButteLumpM + FeatureEdit.ButteBand + 1f;
 
-        public static int ButteSite(GeneratedWorld w, StrataField strata, bool[] biomes, int tx, int ty, float reachM, float footM, float rise)
+        public static int ButteSite(GeneratedWorld w, RockMass mass, bool[] biomes, int tx, int ty, float reachM, float footM, float rise)
         {
             int n = w.Config.Size, pad = Pad(w, reachM), best = -1, t = Features.TileCells;
             float cm = w.Config.CellMeters, score = float.MinValue;
@@ -120,7 +120,7 @@ namespace Stabby.World
                             lo = Math.Min(lo, h); hi = Math.Max(hi, h);
                         }
                     if (hi - lo > ButteReliefM) continue;
-                    float v = strata.Hardness(i, w.Height[i] + 0.8f * rise) - (hi - lo) / ButteReliefM;
+                    float v = mass.Hardness(i, w.Height[i] + 0.8f * rise) - (hi - lo) / ButteReliefM;
                     if (v <= score || Crowded(w, x * cm, y * cm, footM) || !DryAround(w, x, y, dry)) continue;
                     score = v; best = i;
                 }
@@ -141,12 +141,12 @@ namespace Stabby.World
             return Volcanoes.Near(sketch, x, z) < reachM;
         }
 
-        public static void Butte(GeneratedWorld w, TerrainDetail detail, StrataField strata, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
+        public static void Butte(GeneratedWorld w, TerrainDetail detail, RockMass mass, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {
             float roll = r.NextFloat(), cap = r.Range(ButteMinCap, ButteMaxCap), rise = r.Range(ButteMinRise, ButteMaxRise), slope = r.Range(ButteMinSlope, ButteMaxSlope), seed = r.NextFloat();
             if (roll >= ButteChance) return;
             float apron = ButteApron * slope * rise, reach = ButteReach(cap, apron);
-            int site = ButteSite(w, strata, biomes, tx, ty, reach, ButteFoot(cap, apron), rise);
+            int site = ButteSite(w, mass, biomes, tx, ty, reach, ButteFoot(cap, apron), rise);
             if (site < 0) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters, cx = site % n, cz = site / n, foot = float.MaxValue;
@@ -160,21 +160,21 @@ namespace Stabby.World
             float jump = float.MinValue;
             for (int v = lo; v <= hi; v++)
             {
-                float j = strata.Hardness(site, foot + v + 3f) - strata.Hardness(site, foot + v - 3f);
+                float j = mass.Hardness(site, foot + v + 3f) - mass.Hardness(site, foot + v - 3f);
                 if (j > jump) { jump = j; pick = v; }
             }
             float soft = float.MaxValue, second = float.MaxValue, p = pick + 0.5f * (rise - pick), q = p;
             for (float v = pick + 6f; v <= rise - 6f; v += 1f)
             {
-                float h = strata.Hardness(site, foot + v);
+                float h = mass.Hardness(site, foot + v);
                 if (h < soft) { soft = h; p = v; }
             }
             for (float v = pick + 6f; v <= rise - 6f; v += 1f)
             {
-                float h = strata.Hardness(site, foot + v);
+                float h = mass.Hardness(site, foot + v);
                 if (Math.Abs(v - p) >= ButteGrooveGap && h < second) { second = h; q = v; }
             }
-            output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = reach, H = ButteSink, W = strata.Hardness(site, foot + 0.5f * rise), Bed = strata.Offset(site), D = cap, F = pick, P = p, T = q, N = apron * pick / (slope * rise), S = seed, Ax = cx * cm, Bx = cx * cm, Az = cz * cm, Bz = cz * cm, Ay = foot, By = foot + rise });
+            output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = reach, H = ButteSink, W = mass.Hardness(site, foot + 0.5f * rise), Bed = mass.Offset(site), D = cap, F = pick, P = p, T = q, N = apron * pick / (slope * rise), S = seed, Ax = cx * cm, Bx = cx * cm, Az = cz * cm, Bz = cz * cm, Ay = foot, By = foot + rise });
         }
 
         static float Foot(TerrainDetail detail, float cx, float cz, float r, float cm)
@@ -205,7 +205,7 @@ namespace Stabby.World
             x /= l; z /= l;
         }
 
-        public static void Tor(GeneratedWorld w, TerrainDetail detail, StrataField strata, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
+        public static void Tor(GeneratedWorld w, TerrainDetail detail, RockMass mass, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {
             float roll = r.NextFloat(), r0 = r.Range(TorMinR, TorMaxR), layerRoll = r.NextFloat(), splitRoll = r.NextFloat(), dx = r.Range(-1f, 1f), dz = r.Range(-1f, 1f), seed = r.NextFloat();
             var shift = new float[TorLayers * 6];
@@ -214,7 +214,7 @@ namespace Stabby.World
             Unit(ref dx, ref dz);
             float bx = dx - dz * TorTurn * Away(shift[2]), bz = dz + dx * TorTurn * Away(shift[2]), bs = r0 * (1f + 0.08f * shift[3]);
             Unit(ref bx, ref bz);
-            int site = TorSite(w, detail, strata, biomes, tx, ty, bs, bx, bz);
+            int site = TorSite(w, detail, mass, biomes, tx, ty, bs, bx, bz);
             if (site < 0) return;
             int n = w.Config.Size, layers = 3 + (int)(layerRoll * (TorLayers - 2));
             float cm = w.Config.CellMeters, cx = site % n, cz = site / n;
@@ -259,14 +259,14 @@ namespace Stabby.World
         static void Slab(List<FeatureEdit> output, Rock k, float wide, float x, float y, float z, float ux, float uz, float len)
             => output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = k.Round, W = Math.Max(wide, 0.01f), H = k.Core, T = k.Taper, D = k.Dome, N = k.Lump, S = k.Seed, Ax = x - ux * len, Ay = y, Az = z - uz * len, Bx = x + ux * len, By = y, Bz = z + uz * len });
 
-        public static void Hoodoo(GeneratedWorld w, TerrainDetail detail, StrataField strata, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
+        public static void Hoodoo(GeneratedWorld w, TerrainDetail detail, RockMass mass, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {
             float roll = r.NextFloat();
             int count = 3 + (int)(r.NextFloat() * (HoodooCount - 2));
             var pick = new float[HoodooCount * 12];
             for (int k = 0; k < pick.Length; k++) pick[k] = r.Range(-1f, 1f);
             if (roll >= HoodooChance) return;
-            int site = HoodooSite(w, strata, biomes, tx, ty);
+            int site = HoodooSite(w, mass, biomes, tx, ty);
             if (site < 0) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters, bx = site % n, bz = site / n;

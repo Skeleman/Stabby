@@ -688,7 +688,7 @@ namespace Stabby.World
             }
             if (relief > Math.Max(SpringReliefM, VentReliefM) || RiverGap(x, z) < SpringRiverM || UnderMesa(x, z, 0)) return 0;
             float s = SlopeStepM, gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s), gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
-            float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs), hard = strata.Hardness(Cell(z) * n + Cell(x), y) / contrast;
+            float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs), hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             for (int k = 0; k < vents.Length; k++)
             {
                 if ((mask & (1 << k)) == 0) continue;

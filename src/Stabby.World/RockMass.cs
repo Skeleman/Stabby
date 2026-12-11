@@ -29,6 +29,7 @@ namespace Stabby.World
         public const float BedThicknessM = 8f, BedHardness = 0.5f, BasinHardness = 0.05f, FadeM = 3f, BedFadeM = 2f, RaggedWavelengthM = 1600f;
         public const float CoastCapFloor = 0.5f;
         public const int MaxBodies = 512;
+        const float BandStepM = 0.5f, BandBlendM = 4f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
         static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
         static readonly string[] BasinBiomes = { "wetland", "bog", "mangrove", "meadow" };
@@ -36,7 +37,8 @@ namespace Stabby.World
         readonly int n, f;
         readonly float fineCm, period;
         readonly List<RockBody> bodies;
-        readonly StrataField strata;
+        readonly float[] off, band;
+        readonly float norm;
         readonly int[] start;
         readonly short[] which;
         readonly float[] weight;
@@ -152,7 +154,8 @@ namespace Stabby.World
             n = grid.Size; f = factor; bodies = list;
             fineCm = grid.CellMeters / f;
             period = lib.PeriodM;
-            strata = new StrataField(grid, lib);
+            off = lib.Offsets(grid);
+            band = Bands(grid, lib, out norm);
             var faults = lib.Faults(grid);
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
@@ -262,7 +265,7 @@ namespace Stabby.World
         {
             if (b.Kind == RockBody.Tilted)
             {
-                float u = (h + strata.Offset(i) - b.Lo) / period;
+                float u = (h + off[i] - b.Lo) / period;
                 u = (u - (float)Math.Floor(u)) * period;
                 return Grid.Smoothstep(0, BedFadeM, u) * (1 - Grid.Smoothstep(b.Hi - b.Lo - BedFadeM, b.Hi - b.Lo, u));
             }
@@ -272,11 +275,41 @@ namespace Stabby.World
             return v;
         }
 
+        public static RockMass Of(GeneratedWorld w) => w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials));
+
+        static float[] Bands(WorldConfig c, MaterialLibrary lib, out float norm)
+        {
+            var ids = lib.Bands(BandStepM);
+            int count = ids.Length, reach = (int)(BandBlendM / BandStepM);
+            var band = new float[count];
+            for (int k = 0; k < count; k++)
+            {
+                float sum = 0;
+                for (int d = -reach; d <= reach; d++) sum += lib.Strata[ids[((k + d) % count + count) % count]].Hardness;
+                band[k] = sum / (2 * reach + 1) * c.StrataContrast;
+            }
+            double soft = 0, total = 0;
+            foreach (var st in lib.Strata) { soft += (1 - st.Hardness * c.StrataContrast) * st.ThicknessM; total += st.ThicknessM; }
+            norm = (float)(total / soft);
+            return band;
+        }
+
+        float Bed(int i, float h)
+        {
+            float u = (h + off[i]) / period;
+            u = (u - (float)Math.Floor(u)) * band.Length;
+            int k = Math.Min(band.Length - 1, (int)u);
+            float t = u - k;
+            return band[k] + (band[(k + 1) % band.Length] - band[k]) * t;
+        }
+
+        public float Offset(int i) => off[i];
+
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
         public float Hardness(int i, float h)
         {
-            float bed = lift == null ? strata.Hardness(i, h) : Lithology(i, h);
+            float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
             if (a == e) return bed;
             float soft = 1 - bed;
@@ -300,7 +333,7 @@ namespace Stabby.World
         float Lithology(int i, float h)
         {
             float z = h - lift[i] * rate * Years;
-            float bed = strata.Hardness(i, z + fold[i]);
+            float bed = Bed(i, z + fold[i]);
             float p = Grid.Smoothstep(pluton[i] - plutonFade, pluton[i] + plutonFade, -z);
             return bed + Math.Max(0, plutonHard - bed) * p;
         }
@@ -317,7 +350,7 @@ namespace Stabby.World
             return best;
         }
 
-        public float Softness(float hard) => strata.Softness(hard);
+        public float Softness(float hard) => (1 - hard) * norm;
 
         public static float Hold(WorldConfig c, float hard)
         {

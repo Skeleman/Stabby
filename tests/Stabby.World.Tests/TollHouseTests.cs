@@ -7,7 +7,7 @@ public class TollHouseTests
     [Fact]
     public void RiverTownBridgesGetATollHouseBesideTheRoad()
     {
-        var (w, _, _, field) = TestWorlds.Get(36);
+        var (w, _, _, field) = TestWorlds.Get(2);
         var plans = field.TownPlans();
         var tolls = field.TollHouses();
         Assert.NotEmpty(tolls);

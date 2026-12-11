@@ -76,7 +76,7 @@ static class Render
     public static (int w, int h, uint[] px) RockMassMap(GeneratedWorld w, int scale)
     {
         if (w.RockBodies == null || w.Materials == null) return Draw(w, scale, i => w.Sea[i] ? SeaColor : 0x808080, true);
-        var rock = new RockMass(w.Config, 1, w.RockBodies, w.Materials);
+        var rock = RockMass.Of(w);
         return Draw(w, scale, i =>
         {
             if (w.Sea[i]) return SeaColor;
