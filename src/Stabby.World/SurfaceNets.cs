@@ -435,15 +435,18 @@ namespace Stabby.World
         {
             int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w;
             float s = c.StepM;
+            const int b = Features.ColumnBlock;
+            Span<float> d = stackalloc float[b], hole = stackalloc float[b], low = stackalloc float[b], kk = stackalloc float[b], cut = stackalloc float[b];
             for (int k = k0; k < k1; k++)
                 for (int i = 0; i < hw; i++)
                 {
                     int n = nodes + 3 * (k * hw + i), off = sink.GetInt(n + 2);
                     float h = H(ref sink, rw, i, k), l = sink.GetFloat(sl + k * hw + i), x = (bx + i) * s, z = (bz + k) * s;
-                    for (int j = sink.GetInt(n), end = sink.GetInt(n + 1); j <= end; j++)
+                    for (int j = sink.GetInt(n), end = sink.GetInt(n + 1); j <= end; j += b)
                     {
-                        float y = j * s;
-                        sink.SetNode(off + j, Features.Edit(edits, (h - y) / l, x, y, z));
+                        int m = Math.Min(b, end - j + 1);
+                        Features.EditColumn(edits, h, l, x, z, s, j, m, d, hole, low, kk, cut);
+                        for (int t = 0; t < m; t++) sink.SetNode(off + j + t, d[t]);
                     }
                 }
         }
@@ -603,10 +606,41 @@ namespace Stabby.World
                 if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); }
                 else if (yHi > yLo) bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
             }
+            const int b = Features.ColumnBlock;
+            Span<float> up = stackalloc float[b], down = stackalloc float[b], hole = stackalloc float[b], low = stackalloc float[b], k = stackalloc float[b], sink = stackalloc float[b];
+            int ub = bottom, un = 0, db = 0, dn = 0;
             lo = bottom;
-            while (lo <= top && Features.Edit(edits, (h - lo * s) / l, x, lo * s, z) > 0) lo++;
+            while (lo <= top)
+            {
+                if (lo >= ub + un)
+                {
+                    ub = lo;
+                    un = Math.Min(b, top - lo + 1);
+                    Features.EditColumn(edits, h, l, x, z, s, ub, un, up, hole, low, k, sink);
+                }
+                if (!(up[lo - ub] > 0)) break;
+                lo++;
+            }
             hi = top;
-            while (hi >= lo && !(Features.Edit(edits, (h - hi * s) / l, x, hi * s, z) > 0)) hi--;
+            while (hi >= lo)
+            {
+                float v;
+                if (hi >= ub && hi < ub + un) v = up[hi - ub];
+                else
+                {
+                    if (hi < db || hi >= db + dn)
+                    {
+                        int a = Math.Max(lo, hi - b + 1);
+                        if (hi >= ub + un) a = Math.Max(a, ub + un);
+                        db = a;
+                        dn = hi - a + 1;
+                        Features.EditColumn(edits, h, l, x, z, s, db, dn, down, hole, low, k, sink);
+                    }
+                    v = down[hi - db];
+                }
+                if (v > 0) break;
+                hi--;
+            }
         }
 
         static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, int ci, int j, int ck, float s,
