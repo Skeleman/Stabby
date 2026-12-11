@@ -1111,14 +1111,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, gd);
-    float gfw = 1 - OrgFade(OrgF(0), fp), gpn = 0;
-    float2 fln = 0;
-    [branch] if (gfw > 0)
-    {
-        gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
-        fln = TmFallLine(wa, n, fp, gpn);
-        [branch] if (gd.a > 0) gd.c = TmGroundFar(gd, n, gfw, gpn);
-    }
+    float gfw = 1 - OrgFade(OrgF(0), fp), gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
+    float2 fln = TmFallLine(wa, n, fp, gpn);
+    [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, n, gfw, gpn);
     tmGA = gd.a;
     tmGC = gd.c;
     tmGI = gd.i;
@@ -1263,7 +1258,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TM_DBG(7, float3(tmGP.y, tmGP.z, tmGP.x))
     TM_DBG(55, float3(tf * tf, c * silt, m))
     TM_DBG(9, c * silt)
-    o.albedo *= tf * tf * (1 + gfw * (gd.far.x + 0.7 * (1 - gd.a)) * (0.9 * fln.x + 0.7 * fln.y));
+    o.albedo *= tf * tf * clamp(1 + (0.35 + 0.65 * gfw) * (gd.far.x + 0.8 * (1 - gd.a)) * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
     o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * tmGP.x - 0.25 * tmGP.y)));
     lum = dot(o.albedo, Luma);
     o.albedo = lerp(o.albedo, lum * float3(1.22, 1.07, 0.84), 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y));
