@@ -1536,7 +1536,7 @@ namespace Stabby.World
         bool TryLamp(TownPlan plan, int d, float x, float z, float size, float fx, float fz)
         {
             float r = footprint[d] * size, c = (float)Math.Sqrt((x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z));
-            if (c - r < plan.SquareM + TownLampEdgeM || plan.SquareGap(x, z) < r + TownLampEdgeM || c + r > plan.Radius - TownLampEdgeM) return false;
+            if (c - r < plan.SquareM + TownLampEdgeM || plan.SquareGap(x, z) < r + TownLampEdgeM || c + r > plan.Radius - TownLampEdgeM || !plan.Inside(x, z, r + TownLampEdgeM)) return false;
             foreach (var m in plan.Members)
             {
                 float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + (m.Def == d ? TownLampSpaceM : TownLampEdgeM);
@@ -1589,6 +1589,7 @@ namespace Stabby.World
             int b = w.Biome[Cell(z) * n + Cell(x)];
             if (b < 0 || !t.Biomes.Contains(w.BiomeIds[b])) return float.MaxValue;
             if (detail.DuneNear(x - radius, z - radius, x + radius, z + radius)) return float.MaxValue;
+            if (Volcanoes.Near(w.Sketch, x, z) < radius) return float.MaxValue;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0;
             for (int ring = 1; ring <= 2; ring++)
                 for (int k = 0; k < TownRing; k++)
