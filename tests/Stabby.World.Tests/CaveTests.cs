@@ -142,7 +142,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(103, 2048);
+        var p = TestWorlds.Place(5, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -657,7 +657,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.DoesNotContain(s.Edits, x => x.Ice);
     }
 
-    const ulong LavaSeed = 16;
+    const ulong LavaSeed = 337;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]

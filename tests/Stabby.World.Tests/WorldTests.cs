@@ -94,7 +94,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(2);
+        var w = Gen(14);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -108,7 +108,7 @@ public class WorldTests
                 bent = f;
                 bentRiver = s;
             }
-        Assert.True(split > 0, "seed 2 has no split falls");
+        Assert.True(split > 0, "seed 14 has no split falls");
         Assert.Empty(e);
         var p = (float[])bent.LipPts!.Clone();
         for (int k = 0; k < p.Length / 2; k += 2)
