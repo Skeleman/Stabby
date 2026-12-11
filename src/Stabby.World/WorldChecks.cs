@@ -115,6 +115,8 @@ namespace Stabby.World
 
             CheckRills(w, e);
             CheckRockMass(w, e);
+            CheckRest(w, e);
+            CheckGround(w, e);
 
             int bad = FirstUndrained(w);
             if (bad >= 0) e.Add($"cell {bad} never drains to the sea");
@@ -154,6 +156,26 @@ namespace Stabby.World
                     float hd = rock.Hardness(x, y, w.Height[i]);
                     if (!(hd >= 0 && hd <= 1)) { e.Add($"rock hardness {hd} at cell {i} is outside 0..1"); return; }
                 }
+        }
+
+        static void CheckRest(GeneratedWorld w, List<string> e)
+        {
+            if (w.Rest == null) return;
+            if (w.Rest.Length != w.Height.Length) { e.Add($"rest grid has {w.Rest.Length} cells, expected {w.Height.Length}"); return; }
+            int bad = 0, at = -1;
+            for (int i = 0; i < w.Rest.Length; i++)
+                if (w.Sea[i] && w.Rest[i] != 0) { bad++; at = at < 0 ? i : at; }
+            if (bad > 0) e.Add($"{bad} sea cells carry rested material, first at cell {at}");
+        }
+
+        static void CheckGround(GeneratedWorld w, List<string> e)
+        {
+            if (w.Ground == null) return;
+            if (w.Ground.Length != w.Height.Length) { e.Add($"ground grid has {w.Ground.Length} cells, expected {w.Height.Length}"); return; }
+            int count = w.Materials?.GroundTable().Count ?? 0, bad = 0, at = -1;
+            for (int i = 0; i < w.Ground.Length; i++)
+                if (w.Ground[i] != SurfaceDetail.NoGround && (w.Ground[i] >= count || w.Sea[i])) { bad++; at = at < 0 ? i : at; }
+            if (bad > 0) e.Add($"{bad} cells carry a ground index outside the table or at sea, first at cell {at}");
         }
 
         static void CheckRills(GeneratedWorld w, List<string> e)

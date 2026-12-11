@@ -23,7 +23,7 @@ namespace Stabby.World
         public Hydrology Water;
         public int[] Biome;
         public string[] BiomeIds;
-        public byte[] Variant;
+        public byte[] Variant, Rest, Ground;
         public string[] ZoneIds;
         public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
@@ -111,6 +111,8 @@ namespace Stabby.World
             if (BiomeIds == null) f.Mix(0);
             else { f.Mix((ulong)BiomeIds.Length); foreach (var id in BiomeIds) f.S(id); }
             f.Is(Variant);
+            f.Is(Rest);
+            f.Is(Ground);
             if (ZoneIds == null) f.Mix(0);
             else { f.Mix((ulong)ZoneIds.Length); foreach (var id in ZoneIds) f.S(id); }
             return f.H;
@@ -151,7 +153,9 @@ namespace Stabby.World
             bool terrainOnly = c.UniformRainMm > 0;
             var rocks = RockMass.Place(c, materials, sketch, h);
             var rock = new RockMass(c, 1, rocks, materials);
-            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)));
+            var sed = new Sediment(h.Length);
+            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
+            sed.Top = (float[])h.Clone();
             Erosion.FlattenTableland(c, sketch, h);
             Erosion.CarveLakes(c, sketch, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
@@ -166,7 +170,7 @@ namespace Stabby.World
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, rock);
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, RockBodies = rocks, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, RockBodies = rocks, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea) };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
@@ -177,6 +181,7 @@ namespace Stabby.World
             WorldChunks.Quantise(w);
             w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome, new GeoFields(w));
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
+            w.Ground = SurfaceDetail.GroundIndices(w);
             stage?.Invoke("biomes");
             return w;
         }

@@ -16,6 +16,7 @@ namespace Stabby.Viewer
         public float[] Hardness;
         public float PeriodM;
         public byte[] Coat, Forest, Tone;
+        public byte[][] ForestMips;
         public float[] WaterLevel, Beach;
         public int N;
         public float CellM;
@@ -35,7 +36,7 @@ namespace Stabby.Viewer
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
         public NativeArray<ushort> Biome;
-        public Vector4[] Palette, GroundC, GroundS, GroundO, GroundP;
+        public Vector4[] Palette, GroundC, GroundP, GroundR, GroundF;
 
         public void Dispose()
         {
@@ -101,8 +102,9 @@ namespace Stabby.Viewer
             coatTexture.Apply(false, true);
             yield return "strata coats";
             if (forestTexture != null) UnityEngine.Object.Destroy(forestTexture);
-            forestTexture = new Texture2D(s.N, s.N, TextureFormat.RGBA32, false, true) { name = "Forest", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            forestTexture = new Texture2D(s.N, s.N, TextureFormat.RGBA32, 1 + s.ForestMips.Length, true) { name = "Forest", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             forestTexture.SetPixelData(s.Forest, 0);
+            for (int k = 0; k < s.ForestMips.Length; k++) forestTexture.SetPixelData(s.ForestMips[k], k + 1);
             Forest = s.Forest;
             ForestN = s.N;
             ForestCellM = s.CellM;
@@ -203,41 +205,26 @@ namespace Stabby.Viewer
             return table;
         }
 
-        public static void Ground(MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, out Vector4[] c, out Vector4[] s, out Vector4[] o, out Vector4[] p)
+        const int GroundMips = 3;
+
+        public static void Ground(MaterialLibrary lib, out Vector4[] c, out Vector4[] p, out Vector4[] r, out Vector4[] f)
         {
-            int m = GroundList.MaxLayers;
-            c = new Vector4[PaletteMax * m];
-            s = new Vector4[PaletteMax * m];
-            o = new Vector4[PaletteMax * m];
-            p = new Vector4[PaletteMax * m];
-            for (int i = 0; i < c.Length; i++)
+            int m = SurfaceDetail.MaxGround;
+            c = new Vector4[m];
+            p = new Vector4[m];
+            r = new Vector4[m];
+            f = new Vector4[m];
+            var table = lib?.GroundTable();
+            for (int i = 0; i < m; i++)
             {
-                c[i] = new Vector4(0, 0, 0, -1);
-                o[i] = Vector4.one;
-                p[i] = new Vector4(-1, 1, 0.85f, 1);
-            }
-            for (int b = 0; b < defs.Count; b++)
-            {
-                var g = lib?.Surface?.GroundOf(defs[b].Id);
-                if (g == null) continue;
-                for (int l = 0; l < g.Layers.Count; l++)
-                {
-                    var layer = g.Layers[l];
-                    int i = (2 + b) * m + l;
-                    var mat = lib.Find(layer.Material);
-                    float3 rgb = ToLinear(Unpack(mat.Color));
-                    c[i] = new Vector4(rgb.x, rgb.y, rgb.z, layer.Coat);
-                    var gp = mat.Ground;
-                    if (gp != null) p[i] = new Vector4(gp.Grain, gp.Normal, gp.Roughness, gp.Wet);
-                    var ramps = layer.Ramps;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        if (ramps[k] == null) continue;
-                        float sc = 1f / (ramps[k][1] - ramps[k][0]);
-                        s[i][k] = sc;
-                        o[i][k] = -ramps[k][0] * sc;
-                    }
-                }
+                var mat = table != null && i < table.Count ? table[i] : null;
+                var gp = mat?.Ground;
+                if (gp == null) { p[i] = new Vector4(-1, 1, 0.85f, 1); r[i] = new Vector4(0, 0, 0.9f, 0); continue; }
+                float3 rgb = ToLinear(Unpack(mat.Color));
+                c[i] = new Vector4(rgb.x, rgb.y, rgb.z, gp.Coat);
+                p[i] = new Vector4(gp.Grain, gp.Normal, gp.Roughness, gp.Wet);
+                r[i] = new Vector4(gp.Rock, gp.Height, gp.Repose, 0);
+                f[i] = new Vector4(gp.FarStreak, gp.FarPatch, 0, 0);
             }
         }
 
@@ -309,7 +296,7 @@ namespace Stabby.Viewer
                 }
                 level.Dispose();
                 var palette = Palette(lib, defs);
-                Ground(lib, defs, out var gc, out var gs, out var go, out var gpr);
+                Ground(lib, out var gc, out var gpr, out var grr, out var gfr);
                 biome = Native<ushort>(n * n * 2);
                 var bo = biome;
                 Parallel.For(0, n, y =>
@@ -323,7 +310,7 @@ namespace Stabby.Viewer
                     }
                 });
                 Mips(bed, res);
-                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundS = gs, GroundO = go, GroundP = gpr };
+                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr };
             }
             catch
             {
@@ -375,9 +362,9 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbySand", new Vector4(Sand.x, Sand.y, Sand.z, 0));
             Shader.SetGlobalVectorArray("_StabbyBiomeColors", f.Palette);
             Shader.SetGlobalVectorArray("_StabbyGroundC", f.GroundC);
-            Shader.SetGlobalVectorArray("_StabbyGroundS", f.GroundS);
-            Shader.SetGlobalVectorArray("_StabbyGroundO", f.GroundO);
             Shader.SetGlobalVectorArray("_StabbyGroundP", f.GroundP);
+            Shader.SetGlobalVectorArray("_StabbyGroundR", f.GroundR);
+            Shader.SetGlobalVectorArray("_StabbyGroundF", f.GroundF);
         }
 
         public sealed class FieldUpload : IDisposable
@@ -479,10 +466,12 @@ namespace Stabby.Viewer
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
                 () => beach ??= WaterQuery.BeachGrid(w));
+            var mips = new List<byte[]>();
+            for (int k = 0, m = w.Config.Size; k < GroundMips && m > 1; k++, m /= 2) mips.Add(SurfaceDetail.GroundMip(k == 0 ? forest : mips[k - 1], m));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Coat = coat, Forest = forest, Tone = tone, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Coat = coat, Forest = forest, ForestMips = mips.ToArray(), Tone = tone, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),

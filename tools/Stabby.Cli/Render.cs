@@ -49,6 +49,28 @@ static class Render
         return Draw(w, scale, i => w.Sea[i] ? SeaColor : RockColors[g.Rock[i]], true);
     }
 
+    public static (int w, int h, uint[] px) RestMap(GeneratedWorld w, int scale) =>
+        Draw(w, scale, i =>
+        {
+            if (w.Sea[i]) return SeaColor;
+            int r = w.Rest != null ? w.Rest[i] : 0;
+            if (r == 0) return 0x303030u;
+            float g = (r - 1) / 254f;
+            uint red = (uint)(255 * (1 - g)), blue = (uint)(255 * g), green = (uint)(255 * (1 - 2 * Math.Abs(g - 0.5f)));
+            return (red << 16) | (green << 8) | blue;
+        }, true);
+
+    public static (int w, int h, uint[] px) GroundMap(GeneratedWorld w, int scale)
+    {
+        var t = w.Materials?.GroundTable();
+        return Draw(w, scale, i =>
+        {
+            if (w.Sea[i]) return SeaColor;
+            int g = w.Ground != null ? w.Ground[i] : SurfaceDetail.NoGround;
+            return t == null || g >= t.Count ? 0x2E5A1Eu : t[g].Color & 0xFFFFFFu;
+        }, false);
+    }
+
     static readonly uint[] RockBodyColors = { 0xC0392B, 0x7D3C98, 0xE67E22, 0x2E86C1, 0x27AE60 };
 
     public static (int w, int h, uint[] px) RockMassMap(GeneratedWorld w, int scale)

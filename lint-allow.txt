@@ -32,6 +32,8 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassGreen colour patches sc
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmTone biome tone mottle is a macro pattern at the coat patch wavelength, like TmGrassGreen
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGroundPatch damp, dry, worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldCell floor picks the 4 field texels for the border weights; callers pass the border-warped UV, so no straight line shows
+unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundAt floor picks the 4 index texels and the mip level; the height blend with grain noise breaks the texel grid, so no straight line shows
+unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTone floor picks the 4 index texels for contact tone only; bilinear weights under an object base never show a line
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmFleck fleck cells are a structural Voronoi lattice, warped by the caller
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmSwash swash ripples are wind-aligned waves warped by noise inside the phase
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWet waterline step is a height threshold softened by noise

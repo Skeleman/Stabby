@@ -50,8 +50,7 @@ namespace Stabby.World
     public sealed class GroundLayer
     {
         public string Material;
-        public int Coat;
-        public float[] Slope, AboveWaterM, Forest, AltitudeM;
+        public float[] Slope, AboveWaterM, Forest, AltitudeM, Rest;
         public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM };
         public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM" };
     }
@@ -60,7 +59,6 @@ namespace Stabby.World
     {
         public string Biome;
         public List<GroundLayer> Layers = new List<GroundLayer>();
-        public const int MaxLayers = 3;
     }
 
     public sealed class SinterDef
@@ -288,11 +286,99 @@ namespace Stabby.World
                                 }
                             px[i * 4 + c] = (byte)Math.Round(Saturate(s / wsum) * 255f);
                         }
-                        px[i * 4 + 3] = 255;
+                        px[i * 4 + 3] = w.Ground != null ? w.Ground[i] : NoGround;
                     }
                 return raw;
             }, _ => { });
             return px;
+        }
+
+        public const byte NoGround = 255;
+        public const int MaxGround = 64;
+        const float RestEdge = 0.03f;
+
+        public static byte[] GroundIndices(GeneratedWorld w)
+        {
+            int n = w.Config.Size, cells = w.Height.Length;
+            var g = new byte[cells];
+            for (int i = 0; i < cells; i++) g[i] = NoGround;
+            var lib = w.Materials;
+            if (lib?.Surface == null || w.Biome == null || w.BiomeIds == null) return g;
+            var table = lib.GroundTable();
+            var rules = new GroundLayer[w.BiomeIds.Length][];
+            var ids = new byte[w.BiomeIds.Length][];
+            for (int b = 0; b < rules.Length; b++)
+            {
+                var list = lib.Surface.GroundOf(w.BiomeIds[b]);
+                if (list == null) continue;
+                rules[b] = list.Layers.ToArray();
+                ids[b] = new byte[rules[b].Length];
+                for (int l = 0; l < rules[b].Length; l++) ids[b][l] = (byte)table.IndexOf(lib.Find(rules[b][l].Material));
+            }
+            var forest = ForestWeights(w, w.Objects, w.Biomes);
+            var level = WaterQuery.LevelGrid(w);
+            uint salt = (uint)Rng.Stream(w.Config.Seed, "ground").NextU64();
+            float cm = w.Config.CellMeters;
+            Parallel.For(0, n, y =>
+            {
+                var q = new float[4];
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x, b = w.Biome[i];
+                    if (w.Sea[i] || b < 0 || rules[b] == null) continue;
+                    float gx = (w.Height[y * n + Math.Min(x + 1, n - 1)] - w.Height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
+                    float gz = (w.Height[Math.Min(y + 1, n - 1) * n + x] - w.Height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
+                    q[0] = (float)Math.Sqrt(gx * gx + gz * gz);
+                    q[1] = w.Height[i] - level[i];
+                    q[2] = (forest[i * 4] + forest[i * 4 + 1]) / 255f;
+                    q[3] = w.Height[i];
+                    float grade = w.Rest == null ? 0 : w.Rest[i] / 255f;
+                    var rs = rules[b];
+                    for (int l = 0; l < rs.Length; l++)
+                    {
+                        var ramps = rs[l].Ramps;
+                        float v = 1;
+                        for (int k = 0; k < 4; k++)
+                            if (ramps[k] != null) v *= Saturate((q[k] - ramps[k][0]) / (ramps[k][1] - ramps[k][0]));
+                        var rest = rs[l].Rest;
+                        if (rest != null) v *= Saturate((0.5f * (rest[1] - rest[0]) + RestEdge - Math.Abs(grade - 0.5f * (rest[0] + rest[1]))) * (0.5f / RestEdge));
+                        float jit = 0.7f * Noise.Gradient(salt + (uint)l * 0x9E3779B9u, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x5bd1e995u + (uint)l, x * 1.1f, y * 1.1f);
+                        if (v + 0.3f * jit > 0.5f) g[i] = ids[b][l];
+                    }
+                }
+            });
+            return g;
+        }
+
+        public static byte[] GroundMip(byte[] px, int n)
+        {
+            int h = Math.Max(n / 2, 1);
+            var o = new byte[h * h * 4];
+            var k = new byte[4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < h; x++)
+                {
+                    int j = (y * h + x) * 4;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int s = 0;
+                        for (int q = 0; q < 4; q++)
+                        {
+                            int i = ((Math.Min(2 * y + (q >> 1), n - 1)) * n + Math.Min(2 * x + (q & 1), n - 1)) * 4 + c;
+                            if (c < 3) s += px[i]; else k[q] = px[i];
+                        }
+                        if (c < 3) o[j + c] = (byte)((s + 2) >> 2);
+                    }
+                    int best = 0, bc = 0;
+                    for (int q = 0; q < 4; q++)
+                    {
+                        int cnt = 0;
+                        for (int r = 0; r < 4; r++) if (k[r] == k[q]) cnt++;
+                        if (cnt > bc) { bc = cnt; best = q; }
+                    }
+                    o[j + 3] = k[best];
+                }
+            return o;
         }
 
         static float Saturate(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -371,8 +457,8 @@ namespace Stabby.World
     public sealed class GroundProfile
     {
         public static readonly string[] Grains = { "granular", "pebbly", "litter", "peat" };
-        public int Grain;
-        public float Normal = 1, Roughness = 0.85f, Wet = 1;
+        public int Grain, Coat = SurfaceDetail.Soil;
+        public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Height, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
     }
 
     public sealed class MaterialLibrary
@@ -413,6 +499,14 @@ namespace Stabby.World
         public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3, 2 };
         public const int KitColors = 55;
         public Dictionary<string, List<string>> Kit = new Dictionary<string, List<string>>();
+
+        public List<LibraryMaterial> GroundTable()
+        {
+            var t = new List<LibraryMaterial>();
+            foreach (var m in Materials)
+                if (m.Ground != null) t.Add(m);
+            return t;
+        }
 
         public LibraryMaterial Find(string id)
         {
@@ -562,8 +656,13 @@ namespace Stabby.World
                     if (!(gp.Normal >= 0f && gp.Normal <= 3f)) errors.Add($"materials {m.Id}: ground.normal {gp.Normal} outside 0..3");
                     if (!(gp.Roughness >= 0.05f && gp.Roughness <= 1f)) errors.Add($"materials {m.Id}: ground.roughness {gp.Roughness} outside 0.05..1");
                     if (!(gp.Wet >= 0f && gp.Wet <= 2f)) errors.Add($"materials {m.Id}: ground.wet {gp.Wet} outside 0..2");
+                    if (gp.Coat < 0 || gp.Coat >= SurfaceDetail.CoatKinds.Length) errors.Add($"materials {m.Id}: unknown ground.coat");
+                    if (!(gp.Height >= -1f && gp.Height <= 1f)) errors.Add($"materials {m.Id}: ground.height {gp.Height} outside -1..1");
+                    if (!(gp.FarStreak >= 0f && gp.FarStreak <= 1f) || !(gp.FarPatch >= 0f && gp.FarPatch <= 1f)) errors.Add($"materials {m.Id}: ground.far outside 0..1");
+                    if (!(gp.Repose >= 0.5f && gp.Repose <= 1f)) errors.Add($"materials {m.Id}: ground.repose {gp.Repose} outside 0.5..1");
                 }
             }
+            if (lib.GroundTable().Count > SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround}");
             foreach (var id in RockKindIds)
                 if (!names.Contains(id)) errors.Add($"materials: rock kind '{id}' required");
             foreach (var s in lib.Strata)
@@ -598,15 +697,15 @@ namespace Stabby.World
                 foreach (var g in d.Ground)
                 {
                     if (string.IsNullOrEmpty(g.Biome) || !biomes.Add(g.Biome)) errors.Add($"surface.ground: biome '{g.Biome}' missing or repeated");
-                    if (g.Layers.Count < 1 || g.Layers.Count > GroundList.MaxLayers) errors.Add($"surface.ground {g.Biome}: {g.Layers.Count} layers, expected 1..{GroundList.MaxLayers}");
+                    if (g.Layers.Count < 1) errors.Add($"surface.ground {g.Biome}: no layers");
                     foreach (var l in g.Layers)
                     {
                         if (!names.Contains(l.Material ?? "")) errors.Add($"surface.ground {g.Biome}: unknown material '{l.Material}'");
                         else if (lib.Find(l.Material).Ground == null) errors.Add($"surface.ground {g.Biome}: material '{l.Material}' has no ground profile");
-                        if (l.Coat < 0 || l.Coat >= SurfaceDetail.CoatKinds.Length) errors.Add($"surface.ground {g.Biome} {l.Material}: unknown coat");
                         var ramps = l.Ramps;
                         for (int k = 0; k < ramps.Length; k++)
                             if (ramps[k] != null && (ramps[k].Length != 2 || !(ramps[k][0] != ramps[k][1]))) errors.Add($"surface.ground {g.Biome} {l.Material}: {GroundLayer.RampNames[k]} needs two different values");
+                        if (l.Rest != null && (l.Rest.Length != 2 || !(l.Rest[0] >= 0 && l.Rest[0] < l.Rest[1] && l.Rest[1] <= 1))) errors.Add($"surface.ground {g.Biome} {l.Material}: rest needs a grade band lo < hi in 0..1");
                     }
                 }
                 Len(errors, "surface.strataWobbleWavelengthM", d.StrataWobbleWavelengthM);
