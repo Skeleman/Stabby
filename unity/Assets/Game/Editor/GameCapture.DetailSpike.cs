@@ -108,7 +108,7 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 var p = cam.transform.position;
                 int blades = BladeTotal();
-                GameStatus.Lines[$"~grass probe {k}"] = $"grass probe {(k == -2 ? "old meadow aim" : k == -1 ? "grass close-up" : "flat grass " + k)}: eye {p.x:F0},{p.y:F0},{p.z:F0}, {p.y - GroundHeight(p.x, p.z):F1} m above ground, coat tex {(Shader.GetGlobalTexture("_StabbyCoat") != null ? "set" : "missing")}, {GrassViewSystem.Counts()}";
+                GameStatus.Lines[$"~grass probe {k}"] = $"grass probe {(k == -2 ? "old meadow aim" : k == -1 ? "grass close-up" : "flat grass " + k)}: eye {p.x:F0},{p.y:F0},{p.z:F0}, {p.y - GroundHeight(p.x, p.z):F1} m above ground, {GrassViewSystem.Counts()}";
                 if (k >= 0 && blades > 20000) break;
             }
             if (BladeTotal() == 0) { GameStatus.Lines["~grass bench"] = GameStatus.Failure = "grass bench: no view drew blades"; yield break; }

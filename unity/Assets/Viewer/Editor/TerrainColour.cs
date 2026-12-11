@@ -48,7 +48,7 @@ namespace Stabby.Viewer.Editor
         {
             new Mode { Id = 0, Name = "Off", Group = "Colour", Source = "debug keyword off, zero cost" },
             new Mode { Id = 1, Name = "Biome id", Group = "Colour", Source = "_StabbyBiome palette slot, legend colours" },
-            new Mode { Id = 2, Name = "Coat weights", Group = "Colour", Source = "TmCoatAt: grass green, soil brown, sand yellow, snow white" },
+            new Mode { Id = 2, Name = "Coat weights", Group = "Colour", Source = "ground index coat kinds: grass green, soil brown, sand yellow, snow white" },
             new Mode { Id = 3, Name = "Base coat (palette)", Group = "Colour", Source = "_StabbyBiomeColors[slot], coat border lattice blend (TmBiomeRgb)" },
             new Mode { Id = 5, Name = "Tone weight", Group = "Colour", Source = "TmTone alpha: mottle x noise (materials.json tones)" },
             new Mode { Id = 4, Name = "Toned coat", Group = "Colour", Source = "lerp(palette, tone rgb, tone weight)" },
@@ -378,7 +378,7 @@ namespace Stabby.Viewer.Editor
             Step(rows, "2 tone rgb", reads[52], "_StabbyTone (materials.json tones)");
             rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "   tone weight {0:F3} (TmTone: mottle x noise)", reads[51].g)));
             Step(rows, "3 toned coat", reads[54], "lerp(palette, tone, weight)");
-            rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "4 coat weights grass {0:F2} soil {1:F2} sand {2:F2} snow {3:F2} (TmCoatAt)", reads[50].r, reads[50].g, reads[50].b, reads[51].r)));
+            rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "4 coat weights grass {0:F2} soil {1:F2} sand {2:F2} snow {3:F2} (ground index)", reads[50].r, reads[50].g, reads[50].b, reads[51].r)));
             rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "   growth {0:F2} silt {1:F2} rock mix {2:F2} (TmGrowth, TmRock)", reads[51].b, reads[55].g, reads[55].b)));
             Step(rows, "5 albedo before patch", reads[57], "TmGrass/TmSoil/TmSand/TmSnow + overlays");
             rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "6 patch tone tf^2 {0:F3}; patch dry {1:F2} worn {2:F2} wet {3:F2} (TmGroundPatch)", reads[55].r, reads[7].r, reads[7].g, reads[7].b)));

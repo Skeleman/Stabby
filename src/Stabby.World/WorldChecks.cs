@@ -177,9 +177,10 @@ namespace Stabby.World
             if (w.Ground == null) return;
             if (w.Ground.Length != w.Height.Length) { e.Add($"ground grid has {w.Ground.Length} cells, expected {w.Height.Length}"); return; }
             int count = w.Materials?.GroundTable().Count ?? 0, bad = 0, at = -1;
+            if (count == 0 || w.Biome == null) return;
             for (int i = 0; i < w.Ground.Length; i++)
-                if (w.Ground[i] != SurfaceDetail.NoGround && (w.Ground[i] >= count || w.Sea[i])) { bad++; at = at < 0 ? i : at; }
-            if (bad > 0) e.Add($"{bad} cells carry a ground index outside the table or at sea, first at cell {at}");
+                if (w.Ground[i] >= count) { bad++; at = at < 0 ? i : at; }
+            if (bad > 0) e.Add($"{bad} cells carry no ground index or one outside the table, first at cell {at}");
         }
 
         static void CheckRills(GeneratedWorld w, List<string> e)

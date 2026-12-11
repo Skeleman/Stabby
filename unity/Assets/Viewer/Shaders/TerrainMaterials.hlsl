@@ -10,8 +10,6 @@ float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 float4 _StabbyRoadA[4], _StabbyRoadB[4], _StabbyRoadC[4], _StabbyRoadD[4], _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
-TEXTURE2D(_StabbyCoat);
-SAMPLER(sampler_StabbyCoat);
 TEXTURE2D(_StabbyWaterLevel);
 SAMPLER(sampler_StabbyWaterLevel);
 TEXTURE2D(_StabbyTone);
@@ -454,24 +452,6 @@ float TmChroma(float3 c)
     return (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3);
 }
 
-float4 TmCoatAt(float2 wa, float fp, int octaves)
-{
-    float2 cq = TmCoatUV(wa), cd = 40 * _StabbyCoatUV.x;
-    float4 cw = SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq, 0);
-    float near = cw.w + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + cd, 0).w + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq - cd, 0).w
-        + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + float2(cd.x, -cd.y), 0).w + SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + float2(-cd.x, cd.y), 0).w;
-    float4 cs = cw;
-    [branch] if (near > 0)
-    {
-        float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
-        float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz;
-        if (octaves > 1) sw += 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz;
-        if (octaves > 2) sw += 0.3 / f4 * OrgFade(f4, fp) * OrgLN2(wa, f4, 67.1, 1).yz;
-        cs = SAMPLE_TEXTURE2D_LOD(_StabbyCoat, sampler_StabbyCoat, cq + sw * _StabbyCoatUV.x, 0);
-    }
-    return lerp(cw, cs, saturate(4 * (cw.w + cs.w)));
-}
-
 float4 TmTone(float2 wa, float fp)
 {
     float2 f;
@@ -894,12 +874,12 @@ float TmFloorCover(float2 p, float4 fo, float fp, float d)
     return max(a, 0.6 * smoothstep(0.55, 0.95, d));
 }
 
-float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov)
+float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float nd)
 {
     [branch] if (cov > 0.01)
     {
         float2 p = wp.xz;
-        float nd = fo.g / max(fo.r + fo.g, 1e-3), bd = 1 - nd;
+        float bd = 1 - nd;
         float fh = OrgFade(0.5, fp), fd = OrgFade(1.6, fp);
         float3 hm = OrgLN2(p, 0.5, 27.1, fh), dr = OrgLN2(p, 1.6, 29.3, fd);
         float sd = smoothstep(0.05, 0.75, fo.r + fo.g), wf = smoothstep(0.1, 0.6, fo.b);
@@ -1099,7 +1079,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float2 wa = wp.xz + orgO.xz;
     float fj = OrgFade(0.27, fp) * (TmP(512) ? 0 : 1);
     float3 jn = OrgN2(wa * 0.27 + 41.7, fj);
-    float4 cw = TmCoatAt(wa, fp, 3);
     float4 tk = 0;
     [branch] if (!TmP(512)) tk = TmTone(wa, fp);
     coatColor = lerp(coatColor, tk.rgb, tk.a);
@@ -1110,7 +1089,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
-    [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, gd);
+    [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, TmP(262144), gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
     float2 fln = TmFallLine(wa, n, fp, gpn);
     [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, n, gfw, gpn);
@@ -1124,18 +1103,26 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float shore = smoothstep(2.1, 0.9, sh) * lv.y;
     float fq = OrgFade(1.7, fp) * (TmP(512) ? 0 : 1);
     float ss = sh + 0.12 * fj * jn.x + 0.08 * OrgLN2(wa, 0.12, 29.7, OrgFade(0.12, fp)).x + 0.25 * fq * OrgLN2(wa, 1.7, 33.1, fq).x;
-    float sb = smoothstep(3.4, 0.9, ss) * lv.y;
-    coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss) * lv.y);
+    bool rt = TmP(65536);
+    float sb = 0;
+    [branch] if (rt)
+    {
+        sb = smoothstep(3.4, 0.9, ss) * lv.y;
+        coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss) * lv.y);
+    }
     tmCoat = coatColor;
     TM_DBG(4, coatColor)
     TM_DBG(54, coatColor)
     TM_DBG(5, tk.aaa)
     TM_DBG(52, tk.rgb)
+    float4 cw = gd.k;
+    float gm = 1 - saturate(dot(cw, 1));
+    cw.y += gm;
+    gd.fam.x += gm;
     cw = saturate(cw * (1 + 0.2 * fj * (1 - shore) * float4(jn.x, -jn.x, jn.x * 0.3, -jn.x)));
     cw /= max(dot(cw, 1), 1e-3);
     cw *= cw * cw;
     cw /= max(dot(cw, 1), 1e-6);
-    cw = cw * (1 - gd.a) + gd.k;
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
     float gr = TmGrowth(hw, jn.x);
     cw.y += cw.x * (1 - gr);
@@ -1152,14 +1139,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     [branch] if (cw.w > 0) br += cw.w * (0.3 * OrgLN2(wa, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * OrgLN2(wa, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * OrgLN2(wa, f4, 77.1, 1).x);
     float sl = n.y;
     float cf = saturate(cw.x + cw.y), fd = 0;
-    [branch] if (!TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, fo);
-    float2 fl2 = float2(0, cf * fd);
+    [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, fo);
+    float2 fl2 = float2(0, rt ? cf * fd : gd.lit);
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
-    float rep = gd.rep / max(gd.a, 1e-3);
-    float dh = 14 * (sl - rep) + 0.6 * gd.h - 0.8 * br;
-    m *= 1 - gd.a * saturate(dh / (0.12 + saturate(0.08 * fp)) + 0.5);
+    float dh = 14 * (sl - gd.rep) + 0.6 * gd.h - 0.8 * br;
+    m *= 1 - gd.a * TmCover(dh, 0.12 + saturate(0.08 * fp));
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)
@@ -1196,17 +1182,30 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         float3 cb = 0;
         [branch] if (!TmP(16384)) cb = TmCoatBump(wp.xz, fp);
         TM_DBGN(20, n, float3(cb.y, 0, cb.z))
-        bool ko = !TmP(32);
-        if (ko && cw.x > 0.02) TmAdd(k, TmGrass(wp, grassColor, fp, _StabbyCoatA[0], _StabbyCoatB[0], cb), cw.x);
-        if (ko && cw.y > 0.02) TmAdd(k, TmSoil(wp, n, v, coatColor, fp, _StabbyCoatA[1], _StabbyCoatB[1], cb), cw.y);
-        if (ko && cw.z > 0.02) TmAdd(k, TmSand(wp, n, v, coatColor, fp, shore, hw, _StabbyCoatA[2], _StabbyCoatB[2], cb), cw.z);
-        if (ko && cw.w > 0.02) TmAdd(k, TmSnow(wp, n, coatColor, fp, _StabbyCoatA[3], _StabbyCoatB[3], cb), cw.w);
+        bool ko = !TmP(32), fa = TmP(131072);
+        [branch] if (ko && (fa || gd.fam.y > 0.02))
+        {
+            if (cw.x > 0.02) TmAdd(k, TmGrass(wp, grassColor, fp, _StabbyCoatA[0], _StabbyCoatB[0], cb), cw.x);
+            if (cw.w > 0.02) TmAdd(k, TmSnow(wp, n, coatColor, fp, _StabbyCoatA[3], _StabbyCoatB[3], cb), cw.w);
+        }
+        [branch] if (ko && (fa || gd.fam.x > 0.02))
+        {
+            if (cw.y > 0.02) TmAdd(k, TmSoil(wp, n, v, coatColor, fp, _StabbyCoatA[1], _StabbyCoatB[1], cb), cw.y);
+            if (cw.z > 0.02) TmAdd(k, TmSand(wp, n, v, coatColor, fp, shore, hw, _StabbyCoatA[2], _StabbyCoatB[2], cb), cw.z);
+        }
         float kept = (cw.x > 0.02 ? cw.x : 0) + (cw.y > 0.02 ? cw.y : 0) + (cw.z > 0.02 ? cw.z : 0) + (cw.w > 0.02 ? cw.w : 0);
         k.albedo += lerp(coatColor, grassColor, cw.x) * (1 - kept);
         float can = smoothstep(0.08, 0.35, fo.r + fo.g) * cw.x;
         k.albedo = lerp(k.albedo, dot(k.albedo, Luma) * float3(1.25, 0.95, 0.68) * 0.67, 0.15 * can);
-        [branch] if (!TmP(256) && !TmP(64) && cf > 0) fl2.x = cf * TmFloorCover(wp.xz, fo, fp, fd);
-        float cov = TmLitter(k, wp, fo, fp, fl2.x);
+        float nd = 1 - gd.leaf;
+        [branch] if (rt && !TmP(256) && !TmP(64) && cf > 0)
+        {
+            fl2.x = cf * TmFloorCover(wp.xz, fo, fp, fd);
+            nd = fo.g / max(fo.r + fo.g, 1e-3);
+        }
+        else if (TmP(64)) fl2.x = 0;
+        else if (!rt) fl2.x = gd.lit;
+        float cov = TmLitter(k, wp, fo, fp, fl2.x, nd);
         TM_DBG(33, cov.xxx)
         TM_DBG(41, can.xxx)
         TM_DBG(42, fl2.xxx)

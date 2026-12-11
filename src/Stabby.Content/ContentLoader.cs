@@ -411,7 +411,9 @@ namespace Stabby.Content
         static GroundProfile GroundProfileOf(Json g)
         {
             if (g == null) return null;
-            var p = new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, g.String("grain", "")), Normal = g.Float("normal", 1), Roughness = g.Float("roughness", 0.85f), Wet = g.Float("wet", 1), Rock = g.Float("rock", 0), Coat = Array.IndexOf(SurfaceDetail.CoatKinds, g.String("coat", "soil")), Height = g.Float("height", 0), Repose = g.Float("repose", 0.9f) };
+            var p = new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, g.String("grain", "")), Normal = g.Float("normal", 1), Roughness = g.Float("roughness", 0.85f), Wet = g.Float("wet", 1), Rock = g.Float("rock", 0), Coat = Array.IndexOf(SurfaceDetail.CoatKinds, g.String("coat", "soil")), Repose = g.Float("repose", 0.9f),
+                Family = Array.IndexOf(GroundProfile.Families, g.String("family", "")), CoverOrder = g.Int("coverOrder", 0), Coverage = g.Float("coverage", 1), Edge = Array.IndexOf(GroundProfile.Edges, g.String("edge", "soft")),
+                LeafShare = g.Float("leafShare", 0), BiomeTone = g.Bool("biomeTone", false) };
             var far = g.Floats("far", null);
             if (far != null && far.Length == 2) { p.FarStreak = far[0]; p.FarPatch = far[1]; }
             g.End();
@@ -474,6 +476,10 @@ namespace Stabby.Content
                 r.End();
             }
             else d.Rock = null;
+            var shore = e.Object("shore");
+            if (shore != null) { d.ShoreMaterial = shore.String("material", ""); d.ShoreAboveWaterM = shore.Float("aboveWaterM", 2.2f); shore.End(); }
+            var litter = e.Object("litter");
+            if (litter != null) { d.NeedleLitter = litter.String("needle", ""); d.LeafLitter = litter.String("leaf", ""); d.LitterCue = litter.Float("cue", 0.45f); litter.End(); }
             var coats = e.Object("coats");
             for (int k = 0; k < SurfaceDetail.CoatKinds.Length; k++)
             {
@@ -481,7 +487,7 @@ namespace Stabby.Content
                 if (c == null) { d.Coats[k] = null; continue; }
                 d.Coats[k] = new CoatDef
                 {
-                    Id = SurfaceDetail.CoatKinds[k], Biomes = c.Strings("biomes", new List<string>()),
+                    Id = SurfaceDetail.CoatKinds[k], Material = c.String("material", ""), Biomes = c.Strings("biomes", new List<string>()),
                     BumpAmp = c.Float("bumpAmp", 0),
                     GrainAmp = Nan(c, "grainAmp"),
                     FeatureAmp = c.Float("featureAmp", 0), FeatureWavelengthM = c.Float("featureWavelengthM", 0),
