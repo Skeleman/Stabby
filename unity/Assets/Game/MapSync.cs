@@ -511,7 +511,7 @@ namespace Stabby.Game
                     return u;
                 }, pool.Add);
                 w.Config.Seed = hs;
-                if (got.Count > 0) w.Bake = null;
+                if (got.Count > 0) { WorldChunks.DeriveSea(w); w.Bake = null; }
                 var sums = w.Bake?.Sums ?? WorldChunks.Checksums(w);
                 int bad = 0;
                 for (int k = 0; k < sums.Length; k++) if (sums[k] != host[k]) bad++;

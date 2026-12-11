@@ -113,6 +113,9 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++)
                 if (w.Sea[i] && w.Height[i] >= 0) { e.Add($"sea cell {i} is above sea level"); break; }
 
+            for (int i = 0; i < n * n; i++)
+                if (w.Sea[i] != WorldChunks.SeaFromHeight(w, i)) { e.Add($"cell {i} at {w.Height[i]:F2} m disagrees with sea from height (sea {w.Sea[i]}, lake {hy.Lake(i)})"); break; }
+
             CheckRills(w, e);
             CheckRockMass(w, e);
             CheckRest(w, e);

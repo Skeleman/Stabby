@@ -41,8 +41,8 @@ Water features:
 - Rivers: the segments Relink builds today (path, surface, discharge, width,
   depth, falls, shelves, mix, end, downstream). The river piece index moves to
   45 m bins. Discharge at a point comes from the nearest piece.
-- Sea: sea level 0. Needs a check that land never drops below
-  `Erosion.MinLandHeight`.
+- Sea: sea level 0; a cell is sea when its height is below it and it is not
+  in a lake.
 - Drainage receivers are not stored; nothing at runtime needs them once
   segments, outlets and tints are baked.
 
@@ -74,7 +74,11 @@ per-cell Relink and water tint passes are gone from load.
    `Hydrology.Lake`, `River`, `Cover`, `Surface`, `Channel` and `FlowEnd`
    answer per cell from 16x16 bins. Load skips Relink and the water tint
    pass. `WaterBlockTests` proves the index equals the generation grids.
-3. Sea from height, after a land-height check.
+3. Done: sea comes from height. The chunk flags no longer carry it; load
+   sets `Sea` to height below sea level outside lakes
+   (`WorldChunks.SeaFromHeight`), and a core check holds generation to that
+   rule. Generated sea sits at -1 m or lower; land below 0 is always lake
+   floor.
 4. Grid strides in `WorldConfig`: zone grid, climate on nodes, look textures
    at 45 m. GeneratorVersion bump; biome checks and border shots.
 5. u16 height in memory plus the 2D predictor. Chunk version bump.
