@@ -8,24 +8,24 @@ namespace Stabby.World
         public const float StepM = 16f, MarchM = 4f, MinWidthM = 20f, WidthCells = 0.6f, WidthShare = 0.4f, MinCapM = 6f, CapShrink = 0.7f, MinDropM = 8f, TaperRing = 3f, EndRing = 6f, RadiusM = 2f, MinSpanShare = 0.3f, CoastMidShare = 0.5f, CoastMinSlope = 0.6f, CoastMask = 0.5f, GradM = 3f;
         public const float FaceMinSlope = 1.2f, FaceKeepSlope = 0.6f, FaceRunM = 40f, FaceMinDropM = 45f, FaceMinHard = 0.315f, FaceKeepHard = 0.255f, FaceHardStepM = 2f, FaceClaimM = 240f, FaceMaxM = 1280f, FaceMinM = 128f;
 
-        public static void Place(GeneratedWorld w, TerrainDetail detail, StrataField strata, List<FeatureEdit> list)
+        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
         {
             if (detail == null || w.Height == null || w.Sketch == null) return;
             var r = Rng.Stream(w.Config.Seed, "cliffs");
             foreach (var b in w.Sketch.Mesas)
             {
                 float s = r.NextFloat();
-                if (!b.Butte) Wall(w, detail, strata, b, s, list);
+                if (!b.Butte) Wall(w, detail, mass, b, s, list);
             }
             foreach (var sh in w.Sketch.Shores)
             {
                 float s = r.NextFloat();
-                if (sh.Cliff) Coast(w, detail, strata, sh, s, list);
+                if (sh.Cliff) Coast(w, detail, mass, sh, s, list);
             }
-            Faces(w, detail, strata, list);
+            Faces(w, detail, mass, list);
         }
 
-        static void Coast(GeneratedWorld w, TerrainDetail detail, StrataField strata, ShoreSketch sh, float s, List<FeatureEdit> list)
+        static void Coast(GeneratedWorld w, TerrainDetail detail, RockMass mass, ShoreSketch sh, float s, List<FeatureEdit> list)
         {
             if (w.Sketch.Cliff == null) return;
             int n = w.Config.Size, r = (int)Math.Ceiling(sh.Radius), start = -1, sea = -1;
@@ -45,7 +45,7 @@ namespace Stabby.World
             float sx = (sea % n) - (start % n), sz = (sea / n) - (start / n);
             int most = (int)Math.Ceiling(4f * Math.PI * sh.Radius * cm / StepM);
             if (!Line(w, detail, mid, px, pz, sx, sz, CoastMinSlope, most, i => w.Sketch.Cliff[i] >= CoastMask, out var vx, out var vz)) return;
-            float hard = strata != null ? strata.Hardness(start, mid) : 0.5f, bed = strata != null ? strata.Offset(start) : 0f;
+            float hard = mass != null ? mass.Hardness(start, mid) : 0.5f, bed = mass != null ? mass.Offset(start) : 0f;
             Build(w, detail, vx, vz, false, true, Math.Max(MinWidthM, WidthCells * cm), hard, bed, s, list);
         }
 
@@ -73,9 +73,9 @@ namespace Stabby.World
             return true;
         }
 
-        static void Faces(GeneratedWorld w, TerrainDetail detail, StrataField strata, List<FeatureEdit> list)
+        static void Faces(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
         {
-            if (strata == null || w.Sketch.Cliff == null) return;
+            if (mass == null || w.Sketch.Cliff == null) return;
             var r = Rng.Stream(w.Config.Seed, "stone-faces");
             int n = w.Config.Size, m = Features.MarginCells + 1, most = (int)Math.Ceiling(FaceMaxM / StepM);
             float cm = w.Config.CellMeters, full = Math.Max(MinWidthM, WidthCells * cm), run = Math.Max(FaceRunM, cm);
@@ -89,7 +89,7 @@ namespace Stabby.World
                     float gx = (w.Height[i + 1] - w.Height[i - 1]) / (2f * cm), gz = (w.Height[i + n] - w.Height[i - n]) / (2f * cm), g = (float)Math.Sqrt(gx * gx + gz * gz);
                     if (g < FaceKeepSlope) continue;
                     float hi = detail.HeightAt(x + run * gx / (g * cm), y + run * gz / (g * cm)), lo = detail.HeightAt(x - run * gx / (g * cm), y - run * gz / (g * cm));
-                    float hard = Hardness(strata, i, lo, hi);
+                    float hard = Hardness(mass, i, lo, hi);
                     if (hard < FaceKeepHard) continue;
                     keep[i] = true;
                     if (g >= FaceMinSlope && hi - lo >= FaceMinDropM && hard >= FaceMinHard) seeds.Add(((hi - lo) * hard, i, lo, hi));
@@ -108,15 +108,15 @@ namespace Stabby.World
                 if (!ok || (vx.Length - 1) * StepM < FaceMinM) continue;
                 for (int k = 0; k < vx.Length; k++) Claim(claimed, n, (int)Math.Round(vx[k] / cm), (int)Math.Round(vz[k] / cm), claim);
                 int c = (int)Math.Round(vz[vx.Length / 2] / cm) * n + (int)Math.Round(vx[vx.Length / 2] / cm);
-                Build(w, detail, vx, vz, false, false, full, Hardness(strata, c, sd.lo, sd.hi), strata.Offset(c), s, list);
+                Build(w, detail, vx, vz, false, false, full, Hardness(mass, c, sd.lo, sd.hi), mass.Offset(c), s, list);
             }
         }
 
-        static float Hardness(StrataField strata, int i, float lo, float hi)
+        static float Hardness(RockMass mass, int i, float lo, float hi)
         {
             float sum = 0f;
             int k = 0;
-            for (float h = lo; h <= hi || k == 0; h += FaceHardStepM, k++) sum += strata.Hardness(i, h);
+            for (float h = lo; h <= hi || k == 0; h += FaceHardStepM, k++) sum += mass.Hardness(i, h);
             return sum / k;
         }
 
@@ -187,7 +187,7 @@ namespace Stabby.World
             return pts;
         }
 
-        static void Wall(GeneratedWorld w, TerrainDetail detail, StrataField strata, MesaSketch b, float s, List<FeatureEdit> list)
+        static void Wall(GeneratedWorld w, TerrainDetail detail, RockMass mass, MesaSketch b, float s, List<FeatureEdit> list)
         {
             float cm = w.Config.CellMeters, ext = Mesas.Extent(b), d0 = b.Cap / (2f * Mesas.CliffGrade);
             int n = w.Config.Size, per = Math.Max(3, (int)Math.Ceiling(1.6f * ext / StepM)), count = 4 * per, before = list.Count;
@@ -223,7 +223,7 @@ namespace Stabby.World
             float full = Math.Min(Math.Max(MinWidthM, WidthCells * cm), WidthShare * b.Half);
             if (full < MinCapM) return;
             int ci = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.X / cm))), cj = Math.Max(0, Math.Min(n - 1, (int)Math.Round(b.Z / cm)));
-            float hard = strata != null ? strata.Hardness(cj * n + ci, b.Top - 0.5f * b.Cap) : 0.5f, bed = strata != null ? strata.Offset(cj * n + ci) : 0f;
+            float hard = mass != null ? mass.Hardness(cj * n + ci, b.Top - 0.5f * b.Cap) : 0.5f, bed = mass != null ? mass.Offset(cj * n + ci) : 0f;
             Build(w, detail, vx, vz, true, false, full, hard, bed, s, list);
         }
 

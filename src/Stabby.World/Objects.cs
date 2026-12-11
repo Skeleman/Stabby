@@ -155,7 +155,6 @@ namespace Stabby.World
         readonly GeneratedWorld w;
         readonly TerrainDetail detail;
         readonly ObjectLibrary lib;
-        readonly StrataField strata;
         readonly int n, across;
         readonly float cm, worldM, contrast;
         readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream;
@@ -222,7 +221,6 @@ namespace Stabby.World
             stepStream = Rng.Stream(w.Config.Seed, "objects-grade-step").NextU64();
             caveCarves = CaveCarves(solid);
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
-            strata = new StrataField(w.Config, w.Materials);
             contrast = w.Config.StrataContrast > 0 ? w.Config.StrataContrast : 1f;
             int defs = lib.Objects.Count, biomes = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
             shapes = PartShapes.Of(lib);
@@ -924,7 +922,7 @@ namespace Stabby.World
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);
-            float hard = strata.Hardness(i, y) / contrast;
+            float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
             if (!Clear(i, gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
             if (undergrowth[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;

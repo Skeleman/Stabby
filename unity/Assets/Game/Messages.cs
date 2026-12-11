@@ -51,10 +51,11 @@ namespace Stabby.Game
 
     public struct GroundData
     {
-        public int N, Bands, EditAcross;
+        public int N, EditAcross;
         public uint Seed, GullySeed, RockSeed, CoastSeed, CragSeed, RiverSeed;
-        public float CellMeters, Top, Period;
-        public BlobArray<float> Height, Amp, Offset, Band;
+        public float CellMeters, Top;
+        public BlobArray<float> Height, Amp, Offset;
+        public BlobArray<byte> Hard;
         public BlobArray<int> PieceStart, PieceItems;
         public BlobArray<RiverPiece> Pieces;
         public BlobArray<ushort> Dune;
@@ -104,12 +105,10 @@ namespace Stabby.Game
             public uint CoastSeed => Blob.Value.CoastSeed;
             public uint CragSeed => Blob.Value.CragSeed;
             public uint RiverSeed => Blob.Value.RiverSeed;
-            public float Period => Blob.Value.Period;
-            public int Bands => Blob.Value.Bands;
             public float Height(int i) => Blob.Value.Height[i];
             public float Amp(int i) => Blob.Value.Amp[i];
             public float Offset(int i) => Blob.Value.Offset[i];
-            public float Band(int k) => Blob.Value.Band[k];
+            public float Hard(int i) => Blob.Value.Hard.Length == 0 ? NearField.NoHard : Blob.Value.Hard[i] * (1f / 255f);
             public int PieceStart(int cell) => Blob.Value.PieceStart[cell];
             public int PieceAt(int k) => Blob.Value.PieceItems[k];
             public RiverPiece Piece(int p) => Blob.Value.Pieces[p];
@@ -140,15 +139,13 @@ namespace Stabby.Game
             root.CragSeed = c.CragSeed;
             root.RiverSeed = c.RiverSeed;
             root.CellMeters = c.CellMeters;
-            root.Period = c.Period;
-            root.Bands = c.Bands;
             root.Top = (n - 1) * c.CellMeters;
             var h = b.Allocate(ref root.Height, nn);
             var a = b.Allocate(ref root.Amp, nn);
             var o = b.Allocate(ref root.Offset, nn);
             for (int i = 0; i < nn; i++) { h[i] = c.Height(i); a[i] = c.Amp(i); o[i] = c.Offset(i); }
-            var band = b.Allocate(ref root.Band, c.Bands);
-            for (int k = 0; k < c.Bands; k++) band[k] = c.Band(k);
+            var hard = b.Allocate(ref root.Hard, c.HardCount);
+            for (int i = 0; i < c.HardCount; i++) hard[i] = c.HardByte(i);
             var start = b.Allocate(ref root.PieceStart, nn + 1);
             for (int i = 0; i <= nn; i++) start[i] = c.PieceStart(i);
             var items = b.Allocate(ref root.PieceItems, c.IndexLength);
