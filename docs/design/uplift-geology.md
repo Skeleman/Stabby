@@ -125,9 +125,9 @@ With the switch on, `Erosion.Diffuse` runs extra passes so linear diffusion scal
 
 ## Relief card (GV 357, seed 3)
 
-Card 2's x20 diffusion rounded mountains into clay. Mountain (h > 300 m) |laplacian| p90 at 512 is 0.49 at x20 and 2.23 at x1. At strata contrast 0.5 the hardest band holds only 0.37, under `TalusHold`, so plate worlds had no hard faces and almost no talus. A per-pass rate of 0.24 also left one-cell modes almost undamped (factor -0.92).
+Card 2's x20 diffusion rounded mountains into clay. Mountain (h > 300 m) |laplacian| p90 at 512 is 0.49 at x20 and 2.23 at x1. The hardest strata band is 0.46, so Hold peaked at 0.37, under `TalusHold`. Plate worlds therefore had no rock-held faces and almost no talus. A per-pass rate of 0.24 also left one-cell modes almost undamped (factor -0.92).
 
-Changes: `PlateDiffusion` 20 -> 6, `StrataContrast` 0.5 -> 0.8 (limestone and basalt bands now hold faces), `MaxDiffuseRate` 0.24 -> 0.125 (more passes, so the same diffusion damps checkerboards). At 2048, sharp-foot cells (a 28-42 degree apron next to a face over 60 degrees) go from 432 to 9432 and peaks stay at 1.0-1.2 km. A Hold-gated diffusion variant made broken faces but failed the rill check.
+Changes: `PlateDiffusion` 20 -> 6, `HoldHardness` 0.75 -> 0.5 (limestone and basalt bands hold faces; strata contrast stays, so cave rock is unchanged), `MaxDiffuseRate` 0.24 -> 0.125 (more passes, so the same diffusion damps checkerboards). At 2048, sharp-foot cells (a 28-42 degree apron next to a face over 60 degrees) go from 432 to 6730 and the peak stays near 1.4 km. Raising `StrataContrast` to 0.8 instead gave 9432 but moved caves off their pinned seeds. A Hold-gated diffusion variant made broken faces but failed the rill check.
 
 ## Cards in order
 

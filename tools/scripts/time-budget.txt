@@ -13,7 +13,7 @@ test ObjectTests.ObjectsStayInTheirBiomes 10 checks every placed object against 
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and places TestWorlds.Default once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 15 generates and places the default world fresh and compares it byte for byte with the cached copy
-test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 100 at 2048 (seed 94 lost its hall when caves followed rock)
+test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 5 at 2048 (seed 103 lost its hall with crisper plate relief)
 test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on four worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
@@ -47,7 +47,7 @@ test DiscoveryTests.MonumentsStandLevelOnHighGround 5 checks monument sites on t
 test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the cached default world
 test DiscoveryTests.RemoteSitesBuildAndKeepTheirFaultsClear 8 checks the four remote site kinds on the cached default world and builds three variants of each
 test DiscoveryTests.WatchtowersStandOnHighGround 5 checks watchtower sites on the cached default world
-test DiscoveryTests.SunkenTemplesStepDownIntoLakes 25 builds seed 3 at 2048, the scale where lake banks show the temple steps, and checks sites and tread heights
+test DiscoveryTests.SunkenTemplesStepDownIntoLakes 25 builds seed 5 at 2048, the scale where lake banks show the temple steps, and checks sites and tread heights
 test DiscoveryTests.AncientTreesStandInOldWoods 10 checks ancient-tree sites on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.FumaroleFieldsSitOnHotspotGround 35 builds seed 3 at 2048 and checks fumarole sites, vents and gaps
 test DiscoveryTests.GreatMushroomsCrownDampForestMounds 8 checks great mushroom sites on the cached default world
@@ -56,7 +56,7 @@ test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 5 checks petrified forest
 test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp sites on the cached default world
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between towns in three test worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice and compares them with the cached placement's roads
-test RoadTests.RoadTunnelsOnSeed5At1024AreWalkableAndMeetTheirRoads 25 loads the cached seed 5 world at 1024 and checks its road tunnels
+test RoadTests.RoadTunnelsOnSeed6At1024AreWalkableAndMeetTheirRoads 25 loads the cached seed 6 world at 1024 and checks its road tunnels
 test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the default world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search

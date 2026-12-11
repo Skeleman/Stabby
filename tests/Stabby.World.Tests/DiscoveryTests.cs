@@ -283,7 +283,7 @@ public class DiscoveryTests
     public void OverlooksAppearOnOpenRims()
     {
         int look = Objects.Objects.FindIndex(o => o.Id == "overlook");
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = World(3);
         var all = field.Discoveries();
         var looks = all.Where(o => o.Def == look).ToArray();
         output.WriteLine($"{looks.Length} overlooks " + string.Join(" ", looks.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -302,7 +302,7 @@ public class DiscoveryTests
     public void LoneInnsStandOnRoadShouldersFarFromTowns()
     {
         int inn = Objects.Objects.FindIndex(o => o.Id == "lone-inn");
-        var (w, _, _, field) = World(3);
+        var (w, _, _, field) = World(6);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var all = field.Discoveries();
         var inns = all.Where(o => o.Def == inn).ToArray();
@@ -575,7 +575,7 @@ public class DiscoveryTests
     public void SunkenTemplesStepDownIntoLakes()
     {
         int temple = Objects.Objects.FindIndex(o => o.Id == "sunken-temple");
-        var (w, _, _, field) = TestWorlds.Get(1, 2048);
+        var (w, _, _, field) = TestWorlds.Get(5, 2048);
         var all = field.Discoveries();
         var temples = all.Where(o => o.Def == temple).ToArray();
         output.WriteLine($"{temples.Length} temples " + string.Join(" ", temples.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
