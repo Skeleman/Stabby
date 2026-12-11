@@ -230,6 +230,15 @@ namespace Stabby.World
 
         static float Ground(TerrainDetail detail, float x, float z, float cm) => detail.HeightAt(x / cm, z / cm);
 
+        internal static bool Crosses(IEnumerable<FeatureEdit> edits, List<FeatureEdit> list)
+        {
+            foreach (var c in edits)
+                if (c.Shape == FeatureEdit.SlotCanyon)
+                    foreach (var e in list)
+                        if (e.MinX < c.MaxX && e.MaxX > c.MinX && e.MinZ < c.MaxZ && e.MaxZ > c.MinZ) return true;
+            return false;
+        }
+
         static bool Clashes(List<FeatureEdit> built, List<FeatureEdit> list)
         {
             foreach (var e in built)

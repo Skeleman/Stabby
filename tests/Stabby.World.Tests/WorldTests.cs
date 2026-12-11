@@ -31,7 +31,7 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var p = TestWorlds.Place(3, 512);
+        var p = TestWorlds.Place(5, 512);
         Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
         var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
@@ -94,7 +94,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(2);
+        var w = Gen(12);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -108,7 +108,7 @@ public class WorldTests
                 bent = f;
                 bentRiver = s;
             }
-        Assert.True(split > 0, "seed 2 has no split falls");
+        Assert.True(split > 0, "seed 12 has no split falls");
         Assert.Empty(e);
         var p = (float[])bent.LipPts!.Clone();
         for (int k = 0; k < p.Length / 2; k += 2)
