@@ -15,7 +15,7 @@ static class TestWorlds
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
     public const ulong DefaultSeed = 13;
     public const int DefaultSize = 256;
-    static readonly (ulong, int)[] Heavy = [(94, 2048), (3, 2048), (2, 2048), (2, 1024), (1, 1024), .. Seeds(1, 16, 512), .. Seeds(1, 20, 256)];
+    static readonly (ulong, int)[] Heavy = [(7, 2048), (3, 2048), (2, 2048), (2, 1024), (1, 1024), .. Seeds(1, 16, 512), .. Seeds(1, 20, 256)];
 
     static IEnumerable<(ulong, int)> Seeds(ulong first, ulong last, int size)
     {
