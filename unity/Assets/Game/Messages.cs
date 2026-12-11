@@ -53,6 +53,7 @@ namespace Stabby.Game
     {
         public int N, EditAcross;
         public uint Seed, GullySeed, RockSeed, CoastSeed, CragSeed, RiverSeed;
+        public float JointAx, JointAz, JointBx, JointBz;
         public float CellMeters, Top;
         public BlobArray<float> Height, Amp, Offset;
         public BlobArray<byte> Hard, Bare;
@@ -105,6 +106,10 @@ namespace Stabby.Game
             public uint CoastSeed => Blob.Value.CoastSeed;
             public uint CragSeed => Blob.Value.CragSeed;
             public uint RiverSeed => Blob.Value.RiverSeed;
+            public float JointAx => Blob.Value.JointAx;
+            public float JointAz => Blob.Value.JointAz;
+            public float JointBx => Blob.Value.JointBx;
+            public float JointBz => Blob.Value.JointBz;
             public float Height(int i) => Blob.Value.Height[i];
             public float Amp(int i) => Blob.Value.Amp[i];
             public float Offset(int i) => Blob.Value.Offset[i];
@@ -139,6 +144,10 @@ namespace Stabby.Game
             root.CoastSeed = c.CoastSeed;
             root.CragSeed = c.CragSeed;
             root.RiverSeed = c.RiverSeed;
+            root.JointAx = c.JointAx;
+            root.JointAz = c.JointAz;
+            root.JointBx = c.JointBx;
+            root.JointBz = c.JointBz;
             root.CellMeters = c.CellMeters;
             root.Top = (n - 1) * c.CellMeters;
             var h = b.Allocate(ref root.Height, nn);

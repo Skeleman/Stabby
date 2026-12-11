@@ -360,6 +360,17 @@ namespace Stabby.World
 
         public static float SlopeFactor(WorldConfig c, float hard) => c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * Hold(c, hard);
 
+        public const float JointSkew = 0.35f;
+
+        public static void Joints(ulong seed, out float ax, out float az, out float bx, out float bz)
+        {
+            var r = Rng.Stream(seed, "rock-joints");
+            ax = r.Range(-1f, 1f);
+            az = (float)Math.Sqrt(1 - ax * ax);
+            float t = r.Range(-JointSkew, JointSkew), px = -az + t * ax, pz = ax + t * az, l = 1f / (float)Math.Sqrt(px * px + pz * pz);
+            bx = px * l; bz = pz * l;
+        }
+
         public float MaxTop(WorldConfig c, int i, float bottom, float top, float run, float slope)
         {
             if (top - bottom <= slope * c.SoftRockSlope * run) return top;

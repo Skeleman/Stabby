@@ -864,14 +864,14 @@ namespace Stabby.World
             float gxs = detail.Height(gz * n + Math.Min(n - 1, gx + 1)) - detail.Height(gz * n + Math.Max(0, gx - 1));
             float gzs = detail.Height(Math.Min(n - 1, gz + 1) * n + gx) - detail.Height(Math.Max(0, gz - 1) * n + gx);
             float gl = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
-            float y = GroundAt(detail, cm, x, z), diag = r * 0.70710678f, best = 0, below = 0;
-            if (gl > 1e-3f && GroundAt(detail, cm, x + gxs / gl * r, z + gzs / gl * r) - y < 0.4f * pl.FootRiseM) return false;
+            float y = detail.Smooth(x, z), diag = r * 0.70710678f, best = 0, below = 0;
+            if (gl > 1e-3f && detail.Smooth(x + gxs / gl * r, z + gzs / gl * r) - y < 0.4f * pl.FootRiseM) return false;
             for (int k = 0; k < 8; k++)
             {
                 float ux = k == 0 ? r : k == 1 ? -r : k < 4 ? 0 : k == 4 || k == 6 ? diag : -diag;
                 float uz = k == 2 ? r : k == 3 ? -r : k < 2 ? 0 : k == 4 || k == 5 ? diag : -diag;
-                float rise = GroundAt(detail, cm, x + ux, z + uz) - y;
-                if (rise > best) { best = rise; below = y - GroundAt(detail, cm, x - ux, z - uz); }
+                float rise = detail.Smooth(x + ux, z + uz) - y;
+                if (rise > best) { best = rise; below = y - detail.Smooth(x - ux, z - uz); }
             }
             return best >= pl.FootRiseM && below < 0.5f * best;
         }
