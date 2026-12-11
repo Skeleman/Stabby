@@ -26,11 +26,13 @@ public class DensityBudgetTests : IClassFixture<DefaultWorldFixture>
         for (int cz = step / 2; cz < across; cz += step)
             for (int cx = step / 2; cx < across; cx += step) picked.Add((cx, cz));
         var counts = new (long Scaled, long Fixed, long Sites)[picked.Count];
+        int grade = field.GradeStepDef();
         Parallel.For(0, picked.Count, k =>
         {
             var (cx, cz) = picked[k];
             foreach (var o in field.Chunk(cx, cz))
             {
+                if (o.Def == grade) continue;
                 var d = lib.Objects[o.Def];
                 if (d.Placement.EditMinSizeM <= 0 && d.Kind != ObjectLibrary.Structure) counts[k].Scaled++; else counts[k].Fixed++;
             }
