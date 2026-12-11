@@ -100,7 +100,7 @@ sweep 512 objects 23846 45000 objects, landforms, arches and boulders per seed
 sweep 512 creatures 3100 5100 creature checks per seed
 test DiscoveryTests.OasesHoldWaterAmongPalms 8 places seed 3 discoveries, builds only its oasis pools and places the chunks around them for the palm ring
 test StructureTests.GroundPartsExtendABuriedSkirt 5 builds the tier-0 mesh of every object part variant in parallel and checks ground skirts and burial
-test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 loads the cached seed 11 world with a forced plateau desert and runs every check, since no natural seed has hot desert; the feature re-placement in the checks is the inherent cost
+test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 loads the seed 5 world with a forced desert region and runs every check, since no natural seed has hot desert; the feature re-placement in the checks is the inherent cost
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea stack clusters and the sea arch on the cached default world
 test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
 test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, along cave carves and compares them
@@ -135,3 +135,4 @@ test WaterQueryTests.SamplesEachLiquidKindOnDefault 6 builds cave brooks, river 
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
 test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks
+test ShedTests.ShedWorldPlacesTheSameObjects 8 places every other chunk of the default world twice, before and after shedding

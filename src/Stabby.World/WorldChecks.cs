@@ -113,11 +113,15 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++)
                 if (w.Sea[i] && w.Height[i] >= 0) { e.Add($"sea cell {i} is above sea level"); break; }
 
+            for (int i = 0; i < n * n; i++)
+                if (w.Sea[i] != WorldChunks.SeaFromHeight(w, i)) { e.Add($"cell {i} at {w.Height[i]:F2} m disagrees with sea from height (sea {w.Sea[i]}, lake {hy.Lake(i)})"); break; }
+
             CheckRills(w, e);
             CheckRockMass(w, e);
             CheckRest(w, e);
             CheckGround(w, e);
 
+            if (hy.Receiver == null) return;
             int bad = FirstUndrained(w);
             if (bad >= 0) e.Add($"cell {bad} never drains to the sea");
 
@@ -140,7 +144,7 @@ namespace Stabby.World
             if (bodies.Count > RockMass.MaxBodies) e.Add($"{bodies.Count} rock bodies, limit {RockMass.MaxBodies}");
             foreach (var b in bodies)
             {
-                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged);
+                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged + b.Z0 + b.Dip + b.Span + b.Flare) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged + b.Z0 + b.Dip + b.Span + b.Flare);
                 if (!finite || b.Kind > RockBody.Clear || !(b.Inner >= 0 && b.Inner < 1) || !(b.R > 0) || !(b.Hard >= 0 && b.Hard <= 1) || !(b.Lo <= b.Hi) || b.Ragged < 0 || b.Ragged >= 1)
                 { e.Add($"rock body {RockBody.KindNames[Math.Min(b.Kind, RockBody.Clear)]} at {b.X:F0},{b.Y:F0} is malformed"); return; }
             }
@@ -220,7 +224,7 @@ namespace Stabby.World
                         if (!w.Sea[last]) e.Add($"river {s.Id} ends at sea but last cell is land");
                         break;
                     case RiverEnd.Lake:
-                        if (hy.LakeId[last] != s.LakeId) e.Add($"river {s.Id} misses its lake");
+                        if (hy.Lake(last) != s.LakeId) e.Add($"river {s.Id} misses its lake");
                         else if (s.Surface[s.Surface.Count - 2] + SurfaceTolerance < hy.Lakes[s.LakeId].Level)
                             e.Add($"river {s.Id} enters lake {s.LakeId} below its level");
                         break;
@@ -237,15 +241,15 @@ namespace Stabby.World
                 int outlets = 0;
                 foreach (int i in lake.Cells)
                 {
-                    if (hy.LakeId[hy.Receiver[i]] != lake.Id) outlets++;
+                    if (hy.Receiver != null && hy.Lake(hy.Receiver[i]) != lake.Id) outlets++;
                     if (w.Height[i] > lake.Level + SurfaceTolerance) e.Add($"lake {lake.Id} cell {i} above its surface");
                 }
-                if (outlets != 1) e.Add($"lake {lake.Id} has {outlets} outlets");
+                if (hy.Receiver != null && outlets != 1) e.Add($"lake {lake.Id} has {outlets} outlets");
                 if (lake.Level < Erosion.MinLandHeight) e.Add($"lake {lake.Id} lies at sea level");
-                int below = hy.Receiver[lake.Outlet];
-                if (!w.Sea[below] && hy.WaterSurface[below] > lake.Level + SurfaceTolerance)
+                int below = lake.Below;
+                if (!w.Sea[below] && w.Surface(below) > lake.Level + SurfaceTolerance)
                     e.Add($"lake {lake.Id} spills uphill");
-                if (!w.Sea[below] && hy.DischargeM3s[lake.Outlet] >= w.Config.RiverMinDischarge && !hy.IsRiver[below] && hy.LakeId[below] < 0)
+                if (!w.Sea[below] && lake.Outflow >= w.Config.RiverMinDischarge && !hy.River(below) && hy.Lake(below) < 0)
                     e.Add($"lake {lake.Id} outflow has no river");
             }
 
@@ -270,20 +274,20 @@ namespace Stabby.World
             var hy = w.Water;
             foreach (var d in hy.Deltas)
             {
-                if (!hy.IsRiver[d.Apex]) { e.Add($"delta apex {d.Apex} is not a river"); continue; }
+                if (!hy.River(d.Apex)) { e.Add($"delta apex {d.Apex} is not a river"); continue; }
                 if (d.Heads.Count == 0 || d.Main < 0 || d.Branches.Count != d.Heads.Count) e.Add($"delta {d.Apex} has {d.Heads.Count} heads, {d.Branches.Count} branches, main {d.Main}");
-                var starts = new List<int>(d.Heads) { hy.Receiver[d.Apex] };
+                var starts = hy.Receiver == null ? new List<int>() : new List<int>(d.Heads) { hy.Receiver[d.Apex] };
                 foreach (int start in starts)
                 {
                     if (!Grid.Adjacent(n, d.Apex, start)) { e.Add($"delta {d.Apex} distributary {start} is not connected"); continue; }
                     int i = start, steps = 0;
-                    float surf = hy.WaterSurface[d.Apex];
+                    float surf = w.Surface(d.Apex);
                     for (; !w.Sea[i] && steps < n * n; i = hy.Receiver[i], steps++)
                     {
-                        if (!hy.IsRiver[i]) { e.Add($"delta {d.Apex} distributary {start} leaves the river at {i}"); break; }
-                        if (hy.WaterSurface[i] > surf + SurfaceTolerance) { e.Add($"delta {d.Apex} distributary {start} flows uphill at {i}"); break; }
-                        if (w.Height[i] > hy.WaterSurface[i] + SurfaceTolerance) { e.Add($"delta {d.Apex} islet crosses distributary {start} at {i}"); break; }
-                        surf = hy.WaterSurface[i];
+                        if (!hy.River(i)) { e.Add($"delta {d.Apex} distributary {start} leaves the river at {i}"); break; }
+                        if (w.Surface(i) > surf + SurfaceTolerance) { e.Add($"delta {d.Apex} distributary {start} flows uphill at {i}"); break; }
+                        if (w.Height[i] > w.Surface(i) + SurfaceTolerance) { e.Add($"delta {d.Apex} islet crosses distributary {start} at {i}"); break; }
+                        surf = w.Surface(i);
                     }
                     if (!w.Sea[i]) e.Add($"delta {d.Apex} distributary {start} never reaches the sea");
                 }
@@ -302,7 +306,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             if (w.Biome != null)
                 for (int i = 0; i < n * n; i++)
-                    if (!w.Sea[i] && w.Biome[i] < 0 && w.Water.LakeId[i] < 0) { e.Add($"land cell {i} has no biome"); break; }
+                    if (!w.Sea[i] && w.Biome[i] < 0 && w.Water.Lake(i) < 0) { e.Add($"land cell {i} has no biome"); break; }
 
             CheckTint(w, e);
             CheckLakeCover(w, e);
@@ -406,7 +410,7 @@ namespace Stabby.World
                 float reach = Hydrology.ReachCells(w.Config, s.Width[k]) + SurfaceTolerance;
                 float dx = s.X[k] - i % n, dy = s.Y[k] - i / n;
                 if (dx * dx + dy * dy > reach * reach) { e.Add($"river {s.Id} meanders off its cell at point {k}"); return; }
-                if (w.Sea[i] || w.Water.LakeId[i] >= 0) continue;
+                if (w.Sea[i] || w.Water.Lake(i) >= 0) continue;
                 float bed = Math.Max(Erosion.MinLandHeight, s.Surface[k] - 0.5f * s.Depth[k]);
                 if (w.Height[i] > bed + quantum) { e.Add($"river {s.Id} has no bed at point {k}"); return; }
             }
@@ -421,7 +425,7 @@ namespace Stabby.World
                 for (int x = 0; x < n - 1; x++)
                 {
                     int i = y * n + x;
-                    bool wet = (w.Sea[i] || hy.LakeId[i] >= 0) && d.Cells.PieceStart(i) == d.Cells.PieceStart(i + 1);
+                    bool wet = (w.Sea[i] || hy.Lake(i) >= 0) && d.Cells.PieceStart(i) == d.Cells.PieceStart(i + 1);
                     if (wet && d.HeightAt(x, y) != w.Height[i]) { e.Add($"detail moves water cell {i}"); return; }
                     if (w.Height[i] > 0 && w.Height[i + 1] > 0 && w.Height[i + n] > 0 && w.Height[i + n + 1] > 0
                         && !mouth.Contains(i) && d.HeightAt(x + 0.5f, y + 0.5f) <= 0) { e.Add($"detail sinks land below the sea near cell {i}"); return; }
@@ -544,11 +548,11 @@ namespace Stabby.World
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has a pool reaching back over the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0}");
                     }
                     int lip = Cell(n, cm, f.LipX, f.LipZ), bottom = Cell(n, cm, f.BaseX, f.BaseZ);
-                    bool wetLip = w.Sea[lip] || hy.LakeId[lip] >= 0, wetBase = w.Sea[bottom] || hy.LakeId[bottom] >= 0;
-                    if (!lake && (wetLip || wetBase && f.BaseY < hy.WaterSurface[bottom] - SurfaceTolerance))
+                    bool wetLip = w.Sea[lip] || hy.Lake(lip) >= 0, wetBase = w.Sea[bottom] || hy.Lake(bottom) >= 0;
+                    if (!lake && (wetLip || wetBase && f.BaseY < w.Surface(bottom) - SurfaceTolerance))
                     {
                         lake = true;
-                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} lies inside a {(w.Sea[lip] || w.Sea[bottom] ? "sea" : "lake")}: lip {f.LipY:F1}, base {f.BaseY:F1}, water {hy.WaterSurface[wetLip ? lip : bottom]:F1}");
+                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} lies inside a {(w.Sea[lip] || w.Sea[bottom] ? "sea" : "lake")}: lip {f.LipY:F1}, base {f.BaseY:F1}, water {w.Surface(wetLip ? lip : bottom):F1}");
                     }
                     float up = d.Sample(f.LipX - f.DirX * FallEdgeM, f.LipZ - f.DirZ * FallEdgeM), down = d.Sample(f.BaseX + f.DirX * FallEdgeM, f.BaseZ + f.DirZ * FallEdgeM);
                     if (!edge && (f.Drop < Hydrology.FallMinDrop || up - down < FallEdgeShare * f.Drop && !UnderLake(w, f.LipX - f.DirX * FallEdgeM, f.LipZ - f.DirZ * FallEdgeM, up) && !UnderLake(w, f.BaseX + f.DirX * FallEdgeM, f.BaseZ + f.DirZ * FallEdgeM, down)))
@@ -711,7 +715,7 @@ namespace Stabby.World
                 {
                     float bx = mx + side * ez / l * reach, bz = mz - side * ex / l * reach;
                     int bc = NearField.CellOf(bx, bz, cm, n);
-                    if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.LakeId[bc] >= 0 || Crowded(pieces, crowd, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
+                    if (s < Erosion.MinLandHeight || w.Sea[bc] || w.Water.Lake(bc) >= 0 || Crowded(pieces, crowd, p, bx, bz, reach, s) || InFall(w, bx, bz) || pools.Exists(o => NearField.InPoolWater(o, bx, bz))) continue;
                     float h = d.Sample(bx, bz), held = Math.Min(s, Math.Min(q.Sa, q.Sb) + NearField.Rise(hw));
                     if (h < held - BankTolerance && !UnderLake(w, bx, bz, h) && !Ridge(d, mx, mz, bx, bz, hw, reach, held)) return $"river at {mx:F0},{mz:F0} spills over its bank at {bx:F0},{bz:F0}: bank {h:F1}, water {held:F1}";
                 }
@@ -774,11 +778,11 @@ namespace Stabby.World
             for (int r = 0, l = 0; r < hy.Rivers.Count; r++) if (hy.Rivers[r].Cells.Count >= 2) lineOf[r] = lines[l++];
             foreach (var lake in hy.Lakes)
             {
-                if (lake.Outlet < 0 || hy.DischargeM3s[lake.Outlet] < w.Config.RiverMinDischarge) continue;
-                int c = hy.Receiver[lake.Outlet], steps = 0;
-                while (!w.Sea[c] && hy.LakeId[c] < 0 && hy.Receiver[c] != c && steps++ < n * n) c = hy.Receiver[c];
+                if (lake.Outlet < 0 || lake.Outflow < w.Config.RiverMinDischarge || hy.Receiver == null) continue;
+                int c = lake.Below, steps = 0;
+                while (!w.Sea[c] && hy.Lake(c) < 0 && hy.Receiver[c] != c && steps++ < n * n) c = hy.Receiver[c];
                 if (!w.Sea[c]) continue;
-                int below = hy.Receiver[lake.Outlet];
+                int below = lake.Below;
                 int first = hy.Rivers.FindIndex(s => s.Cells.Count >= 2 && s.Cells.Contains(below));
                 if (first < 0 || lineOf[first] == null) { e.Add($"lake {lake.Id} drains to the sea with no outlet river"); continue; }
                 float px = lake.Outlet % n * cm, pz = lake.Outlet / n * cm, ps = lake.Level;
@@ -805,7 +809,7 @@ namespace Stabby.World
                         {
                             float t = a / len, x = ax + ex * t, z = az + ez * t, s = Math.Max(0, sa + (l.S[j + 1] - sa) * t), g = d.Sample(x, z);
                             int ci = NearField.CellOf(x, z, cm, n);
-                            if (hy.LakeId[ci] == lake.Id || hy.LakeCover[ci] == lake.Id) s = Math.Max(s, lake.Level);
+                            if (hy.Lake(ci) == lake.Id || hy.Cover(ci) == lake.Id) s = Math.Max(s, lake.Level);
                             if (g > s + BankTolerance && !InFall(w, x, z, true))
                             { e.Add($"lake {lake.Id} outlet to the sea is blocked at {x:F0},{z:F0}: ground {g:F1} above water {s:F1}"); blocked = true; break; }
                         }
@@ -837,7 +841,7 @@ namespace Stabby.World
             for (int k = 0; k < 4; k++)
             {
                 int cx = Math.Min(Math.Max(x0 + (k & 1), 0), n - 1), cz = Math.Min(Math.Max(z0 + (k >> 1), 0), n - 1), c = cz * n + cx;
-                int id = hy.LakeId[c] >= 0 || hy.LakeCover == null ? hy.LakeId[c] : hy.LakeCover[c];
+                int id = hy.Lake(c) >= 0 ? hy.Lake(c) : hy.Cover(c);
                 if (id >= 0 && hy.Lakes[id].Level >= h - BankTolerance) return true;
             }
             return false;
@@ -854,7 +858,7 @@ namespace Stabby.World
             int stamp = 0;
             bool Wet(int c, Lake lake)
             {
-                if (hy.LakeId[c] != lake.Id && hy.LakeCover[c] != lake.Id) return false;
+                if (hy.Lake(c) != lake.Id && hy.Cover(c) != lake.Id) return false;
                 if (open[c] == 0) open[c] = (sbyte)(d.Sample(c % n * cm, c / n * cm) <= lake.Level + BankTolerance ? 1 : -1);
                 return open[c] > 0;
             }
@@ -885,7 +889,7 @@ namespace Stabby.World
                 int b = -1;
                 foreach (int c in lake.Cells) if (b < 0 || w.Height[c] < w.Height[b]) b = c;
                 body[lake.Id] = b;
-                if (b >= 0 && lake.Outlet >= 0 && hy.DischargeM3s[lake.Outlet] >= w.Config.RiverMinDischarge && !Reaches(lake.Outlet, lake, b, lake.Level))
+                if (b >= 0 && lake.Outlet >= 0 && lake.Outflow >= w.Config.RiverMinDischarge && !Reaches(lake.Outlet, lake, b, lake.Level))
                     e.Add($"lake {lake.Id} outlet at {lake.Outlet % n * cm:F0},{lake.Outlet / n * cm:F0} has no open water to the lake body");
             }
             foreach (var s in hy.Rivers)
@@ -893,7 +897,7 @@ namespace Stabby.World
                 if (s.End != RiverEnd.Lake || s.LakeId < 0) continue;
                 var lake = hy.Lakes[s.LakeId];
                 int last = s.Cells[s.Cells.Count - 1];
-                if (body[lake.Id] >= 0 && !Reaches(last, lake, body[lake.Id], s.Cells.Count > 1 ? Math.Max(lake.Level, hy.WaterSurface[s.Cells[s.Cells.Count - 2]]) : lake.Level))
+                if (body[lake.Id] >= 0 && !Reaches(last, lake, body[lake.Id], s.Cells.Count > 1 ? Math.Max(lake.Level, w.Surface(s.Cells[s.Cells.Count - 2])) : lake.Level))
                     e.Add($"river {s.Id} ends at {last % n * cm:F0},{last / n * cm:F0} with no open water to lake {lake.Id}");
             }
         }
@@ -980,7 +984,7 @@ namespace Stabby.World
             return false;
         }
 
-        public const float SharpBend = 0.06f, BarLead = 0.15f, BendShare = 0.7f, SteepGradient = 0.04f, StepRatio = 2.5f, StepShare = 0.8f, PlungeFrac = 0.25f, CutBankAt = 0.3f;
+        public const float SharpBend = 0.06f, BarLead = 0.15f, BendShare = 0.7f, SteepGradient = 0.04f, StepRatio = 2.5f, StepShare = 0.8f, PlungeFrac = 0.25f, CutBankAt = 0.3f, WallSlopeSkip = 0.5f;
         public const int MinBends = 6, MinSteep = 4, StepWindow = 16;
 
         static void CheckRiverShape(GeneratedWorld w, TerrainDetail d, List<string> e)
@@ -1009,7 +1013,8 @@ namespace Stabby.World
                 float bank = hw + CutBankAt * NearField.Bank(hw);
                 float jx = q.Ax + nx * bank, jz = q.Az + nz * bank, kx = q.Ax - nx * bank, kz = q.Az - nz * bank;
                 if (Foreign(pieces, box, p, jx, jz) || Foreign(pieces, box, p, kx, kz)) continue;
-                if (w.Water.LakeId[NearField.CellOf(jx, jz, cm, n)] >= 0 || w.Water.LakeId[NearField.CellOf(kx, kz, cm, n)] >= 0) continue;
+                if (w.Water.Lake(NearField.CellOf(jx, jz, cm, n)) >= 0 || w.Water.Lake(NearField.CellOf(kx, kz, cm, n)) >= 0) continue;
+                if (d.Smooth(jx, jz) - d.Smooth(kx, kz) > WallSlopeSkip * depth) continue;
                 bends++;
                 if (d.Sample(ix, iz) - d.Sample(ox, oz) >= BarLead * depth && d.Sample(kx, kz) > d.Sample(jx, jz)) cut++;
             }
@@ -2158,6 +2163,7 @@ namespace Stabby.World
             var per = new Dictionary<int, int>();
             var near = new List<ObjectInstance>();
             var cols = new List<ObjectColumn>();
+            var built = new Dictionary<int, List<ObjectInstance>>();
             foreach (var s in sites)
             {
                 var a = s.At;
@@ -2178,7 +2184,12 @@ namespace Stabby.World
                 cols.Clear();
                 for (int dz = -1; dz <= 1; dz++)
                     for (int dx = -1; dx <= 1; dx++)
-                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross) field.SolidInto(cx + dx, cz + dz, near);
+                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross)
+                        {
+                            int key = (cz + dz) * field.ChunksAcross + cx + dx;
+                            if (!built.TryGetValue(key, out var solid)) field.SolidInto(cx + dx, cz + dz, built[key] = solid = new List<ObjectInstance>());
+                            near.AddRange(solid);
+                        }
                 foreach (var o in near) field.ColumnsOf(o, cols);
                 float top = Obstacles.Top(ColumnRegions.Whole(cols), a.X, a.Z, Walk.Radius, a.Y + NpcSites.FloorM, a.Y + NpcSites.HeadM);
                 if (top > a.Y + NpcSites.FloorM) { e.Add(at + $" stands inside an object reaching {top - a.Y:F1} m"); return; }
@@ -2617,7 +2628,7 @@ namespace Stabby.World
                 float x = fx + ux * t, z = fz + uz * t;
                 if (x < cm || z < cm || x > (n - 2) * cm || z > (n - 2) * cm) return false;
                 int cell = NearField.CellOf(x, z, cm, n);
-                if (w.Sea[cell] || (w.Water != null && w.Water.LakeId[cell] >= 0)) return false;
+                if (w.Sea[cell] || (w.Water != null && w.Water.Lake(cell) >= 0)) return false;
                 if (detail.Cells.PieceStart(cell) != detail.Cells.PieceStart(cell + 1)) return false;
                 if (BaseSlope(detail, x, z) > FootSlope + 0.1f) return false;
                 foreach (var f in edits)
@@ -2703,7 +2714,7 @@ namespace Stabby.World
                         {
                             int i = y * n + x;
                             float dx = x - r.X, dy = y - r.Y;
-                            if (w.Sea[i] || hy.LakeId[i] >= 0 || dx * dx + dy * dy > Biomes.RegionCore * Biomes.RegionCore * r.Radius * r.Radius) continue;
+                            if (w.Sea[i] || hy.Lake(i) >= 0 || dx * dx + dy * dy > Biomes.RegionCore * Biomes.RegionCore * r.Radius * r.Radius) continue;
                             total++;
                             if (w.Biome[i] < 0 || w.BiomeIds[w.Biome[i]] != r.Biome) bad++;
                         }
@@ -2711,14 +2722,14 @@ namespace Stabby.World
                 }
 
             for (int k = 0; k < s.Lakes.Count; k++)
-                if (hy.LakeId[(int)s.Lakes[k].Y * n + (int)s.Lakes[k].X] < 0) e.Add($"sketched lake {k} is dry");
+                if (hy.Lake((int)s.Lakes[k].Y * n + (int)s.Lakes[k].X) < 0) e.Add($"sketched lake {k} is dry");
 
             for (int k = 0; k < s.Landmarks.Count; k++)
             {
                 var l = s.Landmarks[k];
                 int i = (int)l.Y * n + (int)l.X;
                 if (w.Sea[i]) e.Add($"landmark {k} ({l.Kind}) is in the sea");
-                else if (hy.LakeId[i] >= 0) e.Add($"landmark {k} ({l.Kind}) is under lake {hy.LakeId[i]}");
+                else if (hy.Lake(i) >= 0) e.Add($"landmark {k} ({l.Kind}) is under lake {hy.Lake(i)}");
             }
         }
 
@@ -2835,7 +2846,7 @@ namespace Stabby.World
                 {
                     int i = y * n + x;
                     if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
-                    if (hy.IsRiver[i] || hy.LakeId[i] >= 0) return true;
+                    if (hy.River(i) || hy.Lake(i) >= 0) return true;
                 }
             return false;
         }

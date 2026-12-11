@@ -348,7 +348,7 @@ namespace Stabby.Game.Editor
                             int x = Mathf.RoundToInt((p.X + d.x * r) / cm), z = Mathf.RoundToInt((p.Z + d.z * r) / cm);
                             if (x < 0 || z < 0 || x >= n || z >= n) continue;
                             int i = z * n + x;
-                            if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Water.IsRiver[i]) water++;
+                            if (map.Sea[i] || map.Water.Lake(i) >= 0 || map.Water.River(i)) water++;
                             else if (forest[map.Biome[i]]) trees++;
                         }
                     }

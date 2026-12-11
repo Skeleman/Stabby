@@ -162,7 +162,7 @@ static class Render
                 int i = y * n + x;
                 uint c;
                 if (waterOverlay && w.Sea[i]) c = Mul(SeaDepth(w, i), 0.5f + 0.5f * Hillshade(w, x, y, seabed: true));
-                else if (waterOverlay && hy.LakeId[i] >= 0) c = LakeColor;
+                else if (waterOverlay && hy.Lake(i) >= 0) c = LakeColor;
                 else
                 {
                     c = color(i);

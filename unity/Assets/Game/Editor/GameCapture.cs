@@ -1226,7 +1226,7 @@ namespace Stabby.Game.Editor
                 {
                     int x = i % n, z = i / n;
                     if (x < 1 || z < 1 || x >= n - 1 || z >= n - 1) continue;
-                    if (map.Water.LakeId[i + 1] == pick.Id && map.Water.LakeId[i - 1] == pick.Id && map.Water.LakeId[i + n] == pick.Id && map.Water.LakeId[i - n] == pick.Id) continue;
+                    if (map.Water.Lake(i + 1) == pick.Id && map.Water.Lake(i - 1) == pick.Id && map.Water.Lake(i + n) == pick.Id && map.Water.Lake(i - n) == pick.Id) continue;
                     float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                     if (d < bestD) { bestD = d; edge = i; }
                 }
@@ -1262,7 +1262,7 @@ namespace Stabby.Game.Editor
                         var edge = new Vector3(r.X[k] * cm, r.Surface[k], r.Y[k] * cm) + side * (r.Width[k] * 0.5f);
                         var dry = edge + side * 20f;
                         int i = NearField.CellOf(dry.x, dry.z, cm, n);
-                        if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Biome[i] < 0 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
+                        if (map.Sea[i] || map.Water.Lake(i) >= 0 || map.Biome[i] < 0 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
                         float d = (new Vector2(edge.x, edge.z) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d >= bestD) continue;
                         bestD = d;
@@ -2540,7 +2540,7 @@ namespace Stabby.Game.Editor
                     for (int x = r; x < n - r; x++)
                     {
                         int i = z * n + x;
-                        if (map.Sea[i] || map.Height[i] > 1.6f || !(map.Sea[i + 1] || map.Sea[i - 1] || map.Sea[i + n] || map.Sea[i - n])) continue;
+                        if (map.Sea[i] || map.HeightOf(i) > 1.6f || !(map.Sea[i + 1] || map.Sea[i - 1] || map.Sea[i + n] || map.Sea[i - n])) continue;
                         float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d >= bestD) continue;
                         var dir = Vector2.zero;
@@ -2550,7 +2550,7 @@ namespace Stabby.Game.Editor
                             {
                                 int j = (z + dz) * n + x + dx;
                                 if (map.Sea[j]) { dir += new Vector2(dx, dz); sea++; }
-                                else if (map.Height[j] < 4f) low++;
+                                else if (map.HeightOf(j) < 4f) low++;
                             }
                         float f = sea / (float)((2 * r + 1) * (2 * r + 1));
                         bool ok = kind == 0 ? f > 0.42f && f < 0.58f && dir.magnitude > 0.8f * sea * r * 0.5f : kind == 1 ? f > 0.18f && f < 0.34f : f > 0.68f && f < 0.85f;
@@ -2729,7 +2729,7 @@ namespace Stabby.Game.Editor
                         float da = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (da < anyD) { anyD = da; any = i; }
                         if (map.Biome[i - r] != b || map.Biome[i + r] != b || map.Biome[i - r * n] != b || map.Biome[i + r * n] != b) continue;
-                        float gx = (map.Height[i + 1] - map.Height[i - 1]) / (2 * cm), gz = (map.Height[i + n] - map.Height[i - n]) / (2 * cm);
+                        float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm);
                         if (gx * gx + gz * gz > 0.0144f) continue;
                         float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d < bestD) { bestD = d; best = i; }
@@ -2775,9 +2775,9 @@ namespace Stabby.Game.Editor
                     for (int x = 1; x < n - 1; x++)
                     {
                         int i = z * n + x;
-                        if (map.Sea[i] || map.Height[i] < (which == 2 ? 0.5f : 3)) continue;
-                        float gx = (map.Height[i + 1] - map.Height[i - 1]) / (2 * cm), gz = (map.Height[i + n] - map.Height[i - n]) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
-                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.Height[i] < 1.2f ? s < 0.1f : s < 0.12f && map.Height[i] >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == (which == 1 ? 0 : which);
+                        if (map.Sea[i] || map.HeightOf(i) < (which == 2 ? 0.5f : 3)) continue;
+                        float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
+                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == (which == 1 ? 0 : which);
                         float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (ok && d < bestD) { bestD = d; best = i; down = new Vector2(-gx, -gz).normalized; }
                     }
@@ -3030,8 +3030,8 @@ namespace Stabby.Game.Editor
                 for (int x = 2; x < n - 2; x++)
                 {
                     int i = z * n + x;
-                    if (map.Sea[i] || map.Height[i] < 3) continue;
-                    float gx = (map.Height[i + 1] - map.Height[i - 1]) / (2 * cm), gz = (map.Height[i + n] - map.Height[i - n]) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
+                    if (map.Sea[i] || map.HeightOf(i) < 3) continue;
+                    float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
                     if (s < 1.1f) continue;
                     float sed = Sedimentary(offs[i]);
                     int k = sed > 0.9f ? 0 : sed < 0.1f ? 1 : -1;

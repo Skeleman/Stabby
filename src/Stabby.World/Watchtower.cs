@@ -146,7 +146,7 @@ namespace Stabby.World
         {
             if (x < WatchViewM || z < WatchViewM || x >= worldM - WatchViewM || z >= worldM - WatchViewM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverGap(x, z) < WatchRiverM) return float.MinValue;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverGap(x, z) < WatchRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z), relief = 0, rise = 0;
             int open = 0;
             for (int k = 0; k < 8; k++)

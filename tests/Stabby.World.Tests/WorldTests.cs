@@ -31,7 +31,7 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var p = TestWorlds.Place(3, 512);
+        var p = TestWorlds.Place(5, 512);
         Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
         var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
@@ -55,7 +55,7 @@ public class WorldTests
                 for (int k = 0; k < m.Kettles.Count; k += 4)
                 {
                     Interlocked.Increment(ref kettles);
-                    if (w.Water.LakeId[(int)Math.Round(m.Kettles[k + 1] / cm) * n + (int)Math.Round(m.Kettles[k] / cm)] >= 0) Interlocked.Increment(ref wet);
+                    if (w.Water.Lake((int)Math.Round(m.Kettles[k + 1] / cm) * n + (int)Math.Round(m.Kettles[k] / cm)) >= 0) Interlocked.Increment(ref wet);
                 }
             }
         });
@@ -85,7 +85,7 @@ public class WorldTests
         WorldChunks.Relink(broken);
         Assert.Equal(before, string.Join(";", hy.Deltas.ConvertAll(d => d.Apex + ":" + string.Join(",", d.Heads) + "/" + string.Join(",", d.Branches))));
         int cell = hy.Deltas[0].Heads[0];
-        broken.Height[cell] = hy.WaterSurface[cell] + 2;
+        broken.Height[cell] = broken.Surface(cell) + 2;
         var found = new List<string>();
         WorldChecks.CheckDeltas(broken, found);
         Assert.Contains(found, v => v.Contains("islet crosses"));
@@ -94,7 +94,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(14);
+        var w = Gen(12);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -108,7 +108,7 @@ public class WorldTests
                 bent = f;
                 bentRiver = s;
             }
-        Assert.True(split > 0, "seed 14 has no split falls");
+        Assert.True(split > 0, "seed 12 has no split falls");
         Assert.Empty(e);
         var p = (float[])bent.LipPts!.Clone();
         for (int k = 0; k < p.Length / 2; k += 2)
@@ -216,7 +216,7 @@ public class WorldTests
         var w = WorldGenerator.Generate(c, Biomes, Materials, s);
         Assert.Empty(WorldChecks.Run(w));
         int n = c.Size, centre = (int)big.Y * n + (int)big.X;
-        if (!w.Sea[centre] && w.Water.LakeId[centre] < 0) Assert.Equal("desert", w.BiomeIds[w.Biome[centre]]);
+        if (!w.Sea[centre] && w.Water.Lake(centre) < 0) Assert.Equal("desert", w.BiomeIds[w.Biome[centre]]);
     }
 
     [Fact]

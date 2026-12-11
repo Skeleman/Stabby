@@ -8,6 +8,8 @@ src/Stabby.World/Drainage.cs all
 src/Stabby.World/Climate.cs all
 src/Stabby.World/LiquidCodes.cs all
 src/Stabby.World/Hydrology.cs all
+src/Stabby.World/WaterBlock.cs all
+src/Stabby.World/CellMap.cs all
 src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
 src/Stabby.World/Materials.cs all

@@ -42,7 +42,7 @@ namespace Stabby.Game.Editor
                     for (int x = bx; x < bx + blk; x += 2)
                     {
                         int i = z * n + x;
-                        if (!map.Sea[i] && map.Height[i] > best) { best = map.Height[i]; at = new Vector3(x * cm, best, z * cm); }
+                        if (!map.Sea[i] && map.HeightOf(i) > best) { best = map.HeightOf(i); at = new Vector3(x * cm, best, z * cm); }
                     }
                     if (best > 0) peaks.Add(at);
                 }

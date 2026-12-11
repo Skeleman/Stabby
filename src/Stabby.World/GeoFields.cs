@@ -23,7 +23,8 @@ namespace Stabby.World
         readonly float cm;
         public readonly byte[] Rock;
         public readonly float[] SoilM, Fertility;
-        readonly float[] toWater, toSea, height;
+        readonly float[] toWater, toSea;
+        readonly GeneratedWorld world;
 
         public float SeaDistanceM(int i) => toSea[i] * cm;
 
@@ -32,7 +33,7 @@ namespace Stabby.World
         public GeoFields(GeneratedWorld w)
         {
             var c = w.Config;
-            n = c.Size; cm = c.CellMeters; height = w.Height;
+            n = c.Size; cm = c.CellMeters; world = w;
             int cells = n * n;
             Rock = new byte[cells]; SoilM = new float[cells]; Fertility = new float[cells];
             var s = w.Sketch;
@@ -43,7 +44,7 @@ namespace Stabby.World
             var hy = w.Water;
             var dry = new bool[cells];
             for (int i = 0; i < cells; i++)
-                dry[i] = !(w.Sea[i] || (hy?.IsRiver != null && hy.IsRiver[i]) || (hy?.LakeId != null && hy.LakeId[i] >= 0));
+                dry[i] = !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
             toWater = WorldSketch.CoastDistance(n, dry);
             var land = new bool[cells];
             for (int i = 0; i < cells; i++) land[i] = !w.Sea[i];
@@ -56,7 +57,7 @@ namespace Stabby.World
                     var k = KindAt(w, s, top, warp, facies, belt, x, y, i);
                     Rock[i] = (byte)k;
                     if (!dry[i]) continue;
-                    float t = Tangent(w.Height, x, y);
+                    float t = Tangent(x, y);
                     float rain = w.Climate?.PrecipitationMm != null ? w.Climate.PrecipitationMm[i] : 600f;
                     float temp = w.Climate?.TemperatureC != null ? w.Climate.TemperatureC[i] : 10f;
                     float steep = 1f - Grid.Smoothstep(0.15f, 0.7f, t);
@@ -99,10 +100,10 @@ namespace Stabby.World
 
         static bool Near(float dx, float dy, float reach) => dx * dx + dy * dy <= reach * reach;
 
-        float Tangent(float[] h, int x, int y)
+        float Tangent(int x, int y)
         {
             int xp = Math.Min(n - 1, x + 1), xm = Math.Max(0, x - 1), yp = Math.Min(n - 1, y + 1), ym = Math.Max(0, y - 1);
-            float s = Features.Slope(h[y * n + xp], h[y * n + xm], h[yp * n + x], h[ym * n + x], cm);
+            float s = Features.Slope(world.HeightOf(y * n + xp), world.HeightOf(y * n + xm), world.HeightOf(yp * n + x), world.HeightOf(ym * n + x), cm);
             return (float)Math.Sqrt(Math.Max(0f, s * s - 1f));
         }
 
@@ -114,7 +115,7 @@ namespace Stabby.World
 
         public float FertilityAt(float xm, float zm) => Fertility[Cell(xm, zm)];
 
-        public float Flood(int i) => Flood(i, Tangent(height, i % n, i / n));
+        public float Flood(int i) => Flood(i, Tangent(i % n, i / n));
 
         float Flood(int i, float t) => (1f - Grid.Smoothstep(0f, FloodCells, toWater[i])) * (1f - Grid.Smoothstep(0.02f, 0.12f, t));
 

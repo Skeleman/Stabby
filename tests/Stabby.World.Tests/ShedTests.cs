@@ -1,0 +1,84 @@
+using System.Reflection;
+using Stabby.Content;
+
+namespace Stabby.World.Tests;
+
+public class ShedTests
+{
+    static T Copy<T>(T o) => (T)typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(o, null)!;
+
+    [Fact]
+    public void ShedWorldPlacesTheSameObjects()
+    {
+        var p = TestWorlds.Default;
+        var lib = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
+        Assert.Contains(lib.Objects, d => d.Placement.RainMinMm > 0);
+        float rain = p.W.Climate.PrecipitationMm.Average();
+        foreach (var d in lib.Objects) d.Placement.RainMinMm = rain;
+        var w = Released(p, out var detail);
+        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
+        var shed = new ObjectField(w, detail, p.Edits, lib, p.Sites);
+        int across = full.ChunksAcross;
+        var ids = Enumerable.Range(0, across * across).Where(i => i % 2 == 0).ToArray();
+        var before = TestWorlds.Chunks(full, ids);
+        var after = TestWorlds.Chunks(shed, ids);
+        var bad = new List<string>();
+        foreach (int id in ids)
+        {
+            var a = before[id];
+            var b = after[id];
+            if (a.Length != b.Length) { bad.Add($"chunk {id}: {a.Length} objects before shedding, {b.Length} after"); continue; }
+            for (int k = 0; k < a.Length; k++)
+                if (a[k].Def != b[k].Def || a[k].X != b[k].X || a[k].Z != b[k].Z || a[k].Y != b[k].Y) { bad.Add($"chunk {id} object {k} differs after shedding"); break; }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10)));
+    }
+
+    static GeneratedWorld Released(TestWorlds.Placed p, out TerrainDetail detail)
+    {
+        var w = Copy(p.W);
+        w.Water = Copy(p.W.Water);
+        w.Shed();
+        detail = new TerrainDetail(w, p.Detail.Arrays);
+        detail.Release(w, p.Detail.Cells);
+        Assert.Null(w.Height);
+        Assert.Null(detail.Arrays);
+        return w;
+    }
+
+    [Fact]
+    public void ReleasedWorldReadsTheSameGround()
+    {
+        var p = TestWorlds.Default;
+        var w = Released(p, out var detail);
+        var lib = ContentLoader.LoadCreatures(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
+        var a = CreaturePlan.Build(p.W, p.Detail.Cells, lib, null);
+        var b = CreaturePlan.Build(w, detail, lib, null, out _);
+        Assert.NotEmpty(a);
+        Assert.Equal(a.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)), b.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)));
+        GeoFields ga = new(p.W), gb = new(w);
+        int n = w.Config.Size;
+        for (int y = 0; y < n; y += 3)
+            for (int x = 0; x < n; x += 3)
+            {
+                Assert.Equal(WaterQuery.LakeHeight(p.W, x, y), WaterQuery.LakeHeight(w, x, y));
+                Assert.Equal(p.W.Height[y * n + x], w.HeightOf(y * n + x));
+                Assert.Equal(ga.Flood(y * n + x), gb.Flood(y * n + x));
+                Assert.Equal(ga.SeaDistanceM(y * n + x), gb.SeaDistanceM(y * n + x));
+                Assert.Equal(p.Detail.HardAt(x + 0.3f, y + 0.6f), detail.HardAt(x + 0.3f, y + 0.6f));
+            }
+        Assert.Throws<InvalidOperationException>(() => detail.Cells);
+        Assert.Throws<InvalidOperationException>(() => WorldChunks.Checksums(w));
+    }
+
+    [Fact]
+    public void PackRefusesAShedWorld()
+    {
+        var p = TestWorlds.Default;
+        var w = Copy(p.W);
+        w.Water = Copy(p.W.Water);
+        w.Shed();
+        Assert.Throws<InvalidOperationException>(() => WorldChunks.Pack(w, 0, 0));
+        Assert.Throws<InvalidOperationException>(() => WorldChunks.Checksums(w));
+    }
+}

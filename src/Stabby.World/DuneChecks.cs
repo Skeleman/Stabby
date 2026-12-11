@@ -19,7 +19,7 @@ namespace Stabby.World
                     int i = y * n + x;
                     int p00 = d.DunePack(i), p10 = d.DunePack(i + 1), p01 = d.DunePack(i + n), p11 = d.DunePack(i + n + 1);
                     if ((p00 | p10 | p01 | p11) == 0) continue;
-                    bool wet = w.Sea[i] || (hy != null && hy.LakeId[i] >= 0) || d.Cells.PieceStart(i) != d.Cells.PieceStart(i + 1);
+                    bool wet = w.Sea[i] || (hy != null && hy.Lake(i) >= 0) || d.Cells.PieceStart(i) != d.Cells.PieceStart(i + 1);
                     if (wet) { e.Add($"dune over water at cell {i}"); return; }
                     bool full = (p00 & p10 & p01 & p11 & 255) == 255;
                     for (int k = 0; k < 3; k++)

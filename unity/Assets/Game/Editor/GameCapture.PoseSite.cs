@@ -116,14 +116,14 @@ namespace Stabby.Game.Editor
                 {
                     int i = z * n + x;
                     if (map.Sea[i]) continue;
-                    float h = map.Height[i];
+                    float h = map.HeightOf(i);
                     for (int a = 0; a < 2; a++)
                     {
                         int step = a == 0 ? 1 : n, along = a == 0 ? n : 1;
-                        float depth = Mathf.Min(map.Height[i + step * r], map.Height[i - step * r]) - h;
+                        float depth = Mathf.Min(map.HeightOf(i + step * r), map.HeightOf(i - step * r)) - h;
                         if (depth < PoseCanyonMinDepthM) continue;
-                        float floor = Mathf.Max(Mathf.Abs(map.Height[i + step * f] - h), Mathf.Abs(map.Height[i - step * f] - h));
-                        float slope = Mathf.Abs(map.Height[i + along * r] - map.Height[i - along * r]);
+                        float floor = Mathf.Max(Mathf.Abs(map.HeightOf(i + step * f) - h), Mathf.Abs(map.HeightOf(i - step * f) - h));
+                        float slope = Mathf.Abs(map.HeightOf(i + along * r) - map.HeightOf(i - along * r));
                         if (floor <= PoseCanyonFloorM && slope <= PoseCanyonSlopeM) found.Add((depth, i, a));
                     }
                 }

@@ -95,8 +95,11 @@ int Bake()
     var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
     var sw = Stopwatch.StartNew();
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
-    var w = WorldGenerator.Generate(c, biomes, materials, sketch, null, objects, caves);
+    var stages = new List<string>();
+    long last = 0;
+    var w = WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
     long genMs = sw.ElapsedMilliseconds;
+    Console.WriteLine("stage ms: " + string.Join(", ", stages));
     var violations = WorldChecks.Run(w);
     sw.Restart();
     var files = ContentBytes();
@@ -328,7 +331,7 @@ Dictionary<string, object> Metrics(GeneratedWorld w, List<BiomeDef> defs, long m
         ["peakM"] = MathF.Round(w.Height.Max()), ["lakes"] = w.Water.Lakes.Count,
         ["largestLakeKm2"] = MathF.Round(w.Water.Lakes.Select(l => l.Cells.Count).DefaultIfEmpty(0).Max() * w.Config.CellMeters * w.Config.CellMeters / 1e6f, 2),
         ["riverSegments"] = w.Water.Rivers.Count, ["deltas"] = w.Water.Deltas.Count, ["distributaries"] = w.Water.Deltas.Sum(d => d.Heads.Count + 1), ["riverKm"] = MathF.Round(riverKm, 1),
-        ["maxDischargeM3s"] = MathF.Round(w.Water.DischargeM3s.Where((q, i) => !w.Sea[i]).Max(), 1),
+        ["maxDischargeM3s"] = w.Water.DischargeM3s == null ? 0 : MathF.Round(w.Water.DischargeM3s.Where((q, i) => !w.Sea[i]).Max(), 1),
         ["biomePercent"] = shares.ToDictionary(kv => kv.Key, kv => MathF.Round(kv.Value, 1)),
         ["chunkSize"] = WorldChunks.Size, ["chunkChecksums"] = WorldChunks.Checksums(w).Select(s => s.ToString("x16", CultureInfo.InvariantCulture)).ToArray(),
         ["violations"] = violations,
@@ -364,15 +367,14 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
     }
     Console.WriteLine($"decoded vs generated, scale {d.HeightScale} ({ChunkCodes.Step(d.HeightScale):G3} m height step):");
     Field("height m", g.Height, d.Height, false);
-    Field("water m", g.Water.WaterSurface, d.Water.WaterSurface, false);
-    Field("discharge", g.Water.DischargeM3s, d.Water.DischargeM3s, true);
+    int cells = g.Config.Size * g.Config.Size;
+    Field("water m", Enumerable.Range(0, cells).Select(g.Surface).ToArray(), Enumerable.Range(0, cells).Select(d.Surface).ToArray(), false);
     Field("temperature C", g.Climate.TemperatureC, d.Climate.TemperatureC, false);
     Field("rain mm", g.Climate.PrecipitationMm, d.Climate.PrecipitationMm, false);
     Exact("biome", g.Biome, d.Biome);
-    Exact("lake id", g.Water.LakeId, d.Water.LakeId);
-    Exact("receiver", g.Water.Receiver, d.Water.Receiver);
+    Exact("lake id", Enumerable.Range(0, cells).Select(g.Water.Lake).ToArray(), Enumerable.Range(0, cells).Select(d.Water.Lake).ToArray());
     Exact("sea", g.Sea, d.Sea);
-    Exact("river", g.Water.IsRiver, d.Water.IsRiver);
+    Exact("river", Enumerable.Range(0, cells).Select(g.Water.River).ToArray(), Enumerable.Range(0, cells).Select(d.Water.River).ToArray());
 }
 
 string Opt(string key, string fallback) => opts.TryGetValue(key, out var v) ? v : fallback;

@@ -161,7 +161,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
-            return !w.Sea[i] && w.Water.LakeId[i] < 0;
+            return !w.Sea[i] && w.Water.Lake(i) < 0;
         }
 
         static bool Run(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> list, List<FeatureEdit> edits, CaveGraph g, int ia, int ib, float lead, float open, float mouth, float grain, ref Rng r)

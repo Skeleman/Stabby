@@ -88,7 +88,7 @@ namespace Stabby.Game.Editor
                     var off = -land.normalized;
                     int ox = x + Mathf.RoundToInt(off.x * 60f / cm), oy = y + Mathf.RoundToInt(off.y * 60f / cm);
                     if (ox < 0 || oy < 0 || ox >= n || oy >= n || !map.Sea[oy * n + ox]) continue;
-                    float shelf = -map.Height[oy * n + ox];
+                    float shelf = -map.HeightOf(oy * n + ox);
                     if (shelf < 1.5f || shelf > 7f) continue;
                     float d = HomeD(i);
                     if (d < best) { best = d; coast = i; }
@@ -128,7 +128,7 @@ namespace Stabby.Game.Editor
                 for (int k = 6; k < r.Cells.Count - 6; k += 3)
                 {
                     if (LakeAt(map, r.Cells[k]) || map.Sea[r.Cells[k]]) continue;
-                    float drop = map.Water.WaterSurface[r.Cells[k - 6]] - map.Water.WaterSurface[r.Cells[k + 6]];
+                    float drop = map.Surface(r.Cells[k - 6]) - map.Surface(r.Cells[k + 6]);
                     if (drop <= 0.5f) continue;
                     float sc = Mathf.Log(1 + r.Discharge[k]) - HomeD(r.Cells[k]) * 0.0005f;
                     if (sc > score) { score = sc; river = r; at = k; }
@@ -137,11 +137,11 @@ namespace Stabby.Game.Editor
             {
                 int i0 = river.Cells[at - 4], i1 = river.Cells[at + 4], c = river.Cells[at];
                 var along = (Cell(i1) - Cell(i0)).normalized;
-                var mid = new Vector3(Cell(c).x, map.Water.WaterSurface[c], Cell(c).y);
+                var mid = new Vector3(Cell(c).x, map.Surface(c), Cell(c).y);
                 eye = mid - new Vector3(along.x, 0, along.y) * 30f + new Vector3(-along.y, 0, along.x) * 8f;
                 eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), mid.y) + 9f;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(mid + new Vector3(along.x, 0, along.y) * 15f - eye));
-                float drop = map.Water.WaterSurface[river.Cells[at - 6]] - map.Water.WaterSurface[river.Cells[at + 6]];
+                float drop = map.Surface(river.Cells[at - 6]) - map.Surface(river.Cells[at + 6]);
                 GameStatus.Lines["~waterlook river"] = $"river {river.Id} at {mid.x:F0},{mid.z:F0}, Q {river.Discharge[at]:F1}, slope {drop / (12 * cm):F4}";
                 for (var e = LookPair(cam, dir, "waterlook-river"); e.MoveNext();) yield return null;
                 yield return null;

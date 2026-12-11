@@ -24,8 +24,11 @@ namespace Stabby.World
                 {
                     float f = 1f - (float)Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / radius;
                     if (f <= 0) continue;
-                    w.Height[y * n + x] += rise * f;
-                    w.Water.WaterSurface[y * n + x] += rise * f;
+                    int i = y * n + x;
+                    w.Height[i] += rise * f;
+                    if (w.Water.WaterSurface != null) w.Water.WaterSurface[i] += rise * f;
+                    int k = w.Water.DryCells.Find(i);
+                    if (k >= 0) w.Water.DryCells.Value[k] = BitConverter.SingleToInt32Bits(BitConverter.Int32BitsToSingle(w.Water.DryCells.Value[k]) + rise * f);
                 }
             return best;
         }
@@ -38,7 +41,7 @@ namespace Stabby.World
                 {
                     if (x < 0 || y < 0 || x >= n || y >= n) return false;
                     int i = y * n + x;
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0 || w.Water.IsRiver[i] || w.Height[i] < 2f) return false;
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || w.Water.River(i) || w.Height[i] < 2f) return false;
                 }
             return true;
         }

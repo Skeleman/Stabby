@@ -18,6 +18,14 @@ public class ChunkTests
         return d;
     }
 
+    internal static void Stream(GeneratedWorld host, GeneratedWorld peer, int k)
+    {
+        int n = host.Config.Size, a = WorldChunks.Across(n);
+        if (!WorldChunks.IsWater(n, k)) { WorldChunks.Unpack(peer, k % a, k / a, WorldChunks.Pack(host, k % a, k / a)); return; }
+        var water = WorldChunks.PackWater(host, out _);
+        WorldChunks.UnpackWater(peer, water, 0, water.Length);
+    }
+
     static int[] Differing(ulong[] a, ulong[] b) => Enumerable.Range(0, a.Length).Where(k => a[k] != b[k]).ToArray();
 
     [Fact]
@@ -44,13 +52,12 @@ public class ChunkTests
         var host = Decoded(Gen(42));
         var peer = Decoded(Gen(43));
         peer.Sketch = host.Sketch;
-        int a = WorldChunks.Across(host.Config.Size);
         var hostSums = WorldChunks.Checksums(host);
         var stale = Differing(hostSums, WorldChunks.Checksums(peer));
         Assert.NotEmpty(stale);
-        foreach (int k in stale) WorldChunks.Unpack(peer, k % a, k / a, WorldChunks.Pack(host, k % a, k / a));
+        foreach (int k in stale) Stream(host, peer, k);
+        WorldChunks.DeriveSea(peer);
         peer.Config.Seed = host.Config.Seed;
-        WorldChunks.Relink(peer);
 
         Assert.Equal(hostSums, WorldChunks.Checksums(peer));
         Assert.Equal(host.Fingerprint(), peer.Fingerprint());
@@ -65,13 +72,13 @@ public class ChunkTests
         var d = Decoded(g);
         Assert.Equal(g.HeightScale, d.HeightScale);
         Assert.Equal(g.Height, d.Height);
-        Assert.Equal(g.Water.WaterSurface, d.Water.WaterSurface);
-        Assert.Equal(g.Water.DischargeM3s, d.Water.DischargeM3s);
+        int cells = g.Config.Size * g.Config.Size;
+        Assert.Equal(Enumerable.Range(0, cells).Select(g.Surface), Enumerable.Range(0, cells).Select(d.Surface));
         Assert.Equal(g.Climate.TemperatureC, d.Climate.TemperatureC);
         Assert.Equal(g.Climate.PrecipitationMm, d.Climate.PrecipitationMm);
-        Assert.Equal(g.Water.Receiver, d.Water.Receiver);
-        Assert.Equal(g.Water.LakeId, d.Water.LakeId);
-        Assert.Equal(g.Water.IsRiver, d.Water.IsRiver);
+        Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.Lake), Enumerable.Range(0, cells).Select(d.Water.Lake));
+        Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.River), Enumerable.Range(0, cells).Select(d.Water.River));
+        Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.FlowEnd), Enumerable.Range(0, cells).Select(d.Water.FlowEnd));
         Assert.Equal(g.Biome, d.Biome);
         Assert.Equal(g.Sea, d.Sea);
         Assert.Equal(g.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), d.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));

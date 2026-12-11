@@ -237,6 +237,7 @@ namespace Stabby.World
         }
 
         public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.5f, PadClearM = 0.2f, PadProbeM = 0.25f;
+        public const float WallRimM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
 
@@ -633,6 +634,8 @@ namespace Stabby.World
         bool TryWall(TownPlan plan, int d, float x, float z, float size, float dx, float dz)
         {
             var t = lib.Towns[plan.Town];
+            float rx = x - plan.X, rz = z - plan.Z, rd = (float)Math.Sqrt(rx * rx + rz * rz), over = rd + footprint[d] * size - plan.Radius + WallRimM;
+            if (over > 0 && rd > over) { x -= rx / rd * over; z -= rz / rd * over; }
             float half = 0.5f * Structures.WallSpan * size, thick = TownWallHalf(d, size);
             float ax = x - dx * half, az = z - dz * half, bx = x + dx * half, bz = z + dz * half;
             foreach (var m in plan.Members)
@@ -810,7 +813,7 @@ namespace Stabby.World
                 {
                     plan.Ray(k, q * stepM, out float x, out float z);
                     bool stop = x < 0 || z < 0 || x >= worldM || z >= worldM;
-                    if (!stop) { int i = Cell(z) * n + Cell(x); stop = w.Sea[i] || w.Water.LakeId[i] >= 0; }
+                    if (!stop) { int i = Cell(z) * n + Cell(x); stop = w.Sea[i] || w.Water.Lake(i) >= 0; }
                     float g = stop ? y0 : GroundAt(detail, cm, x, z);
                     if (!stop) stop = Math.Abs(g - y0) > relief || Math.Abs(g - prev) > grade;
                     foreach (int p in near)
@@ -1590,6 +1593,9 @@ namespace Stabby.World
             if (b < 0 || !t.Biomes.Contains(w.BiomeIds[b])) return float.MaxValue;
             if (detail.DuneNear(x - radius, z - radius, x + radius, z + radius)) return float.MaxValue;
             if (Volcanoes.Near(w.Sketch, x, z) < radius) return float.MaxValue;
+            if (w.Sketch != null)
+                foreach (var m in w.Sketch.Moraines)
+                    if (Glacial.CrestGap(m, x, z) < radius + m.W) return float.MaxValue;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0;
             for (int ring = 1; ring <= 2; ring++)
                 for (int k = 0; k < TownRing; k++)
@@ -1599,7 +1605,7 @@ namespace Stabby.World
                     int i = Cell(rz) * n + Cell(rx);
                     if (w.Biome[i] < 0 || !t.Biomes.Contains(w.BiomeIds[w.Biome[i]])) return float.MaxValue;
                     if (ring > 1) continue;
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0) return float.MaxValue;
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MaxValue;
                     float g = GroundAt(detail, cm, rx, rz);
                     lo = Math.Min(lo, g); hi = Math.Max(hi, g);
                 }
@@ -1646,7 +1652,7 @@ namespace Stabby.World
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
                     int i = az * n + ax;
-                    if (w.Water.LakeId[i] < 0 && !(sea && w.Sea[i])) continue;
+                    if (w.Water.Lake(i) < 0 && !(sea && w.Sea[i])) continue;
                     best = Math.Min(best, (float)Math.Sqrt(dx * dx + dz * dz) * cm);
                 }
             return best;

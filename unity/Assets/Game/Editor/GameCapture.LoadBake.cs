@@ -45,7 +45,7 @@ namespace Stabby.Game.Editor
                 {
                     float dx = x * cm - spawn.x, dz = z * cm - spawn.y, d2 = dx * dx + dz * dz;
                     if (d2 < 1500f * 1500f || d2 > 9000f * 9000f) continue;
-                    float h = map.Height[z * n + x];
+                    float h = map.HeightOf(z * n + x);
                     if (h > best) { best = h; peak = new Vector3(x * cm, h, z * cm); }
                 }
                 var home = new Vector3(spawn.x, ground.HeightAt(spawn.x, spawn.y), spawn.y);

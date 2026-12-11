@@ -48,7 +48,7 @@ namespace Stabby.World
                         int x = cx + dx, z = cz + dz;
                         if (x < 0 || z < 0 || x >= n || z >= n || (dx * dx + dz * dz) * cm * cm > v.R * v.R) continue;
                         int i = z * n + x;
-                        if (w.Water != null && w.Water.IsRiver[i] && (!big || ((dx * dx + dz * dz) * cm * cm <= v.Rc * v.Rc && w.Height[i] < v.RimLow - Volcanoes.TopPadM))) river = true;
+                        if (w.Water != null && w.Water.River(i) && (!big || ((dx * dx + dz * dz) * cm * cm <= v.Rc * v.Rc && w.Height[i] < v.RimLow - Volcanoes.TopPadM))) river = true;
                         summit = Math.Max(summit, w.Height[i]);
                         if (w.Biome == null || w.BiomeIds == null || w.Biome[i] < 0) continue;
                         cells++;
@@ -108,7 +108,7 @@ namespace Stabby.World
                         if ((x - v.X) * (x - v.X) + (z - v.Z) * (z - v.Z) > v.Rc * v.Rc) { outside = true; break; }
                         if (!v.Active || touches) continue;
                         int ci = Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / cm))), cj = Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / cm)));
-                        if (w.Water != null && w.Water.IsRiver[cj * n + ci]) touches = true;
+                        if (w.Water != null && w.Water.River(cj * n + ci)) touches = true;
                         foreach (var t in towns)
                             if ((t.X - x) * (t.X - x) + (t.Z - z) * (t.Z - z) < (t.Radius + VolcanoTownPadM) * (t.Radius + VolcanoTownPadM)) touches = true;
                     }

@@ -8,11 +8,11 @@ namespace Stabby.World
     public static class WorldChunks
     {
         public const int Size = 64;
-        public const int Version = 5;
-        public const int HeadBytes = 8, CellBytes = 12, NodeBytes = 2;
+        public const int Version = 7;
+        public const int HeadBytes = 8, CellBytes = 6, NodeBytes = 2;
         public const int MaxBytes = HeadBytes + Size * Size * (CellBytes + NodeBytes);
         public const float ClimateMeters = 45f;
-        const int SeaFlag = 16, RiverFlag = 32, DirectionMask = 15, VariantShift = 6;
+        const int VariantShift = 6;
 
         [ThreadStatic] static float[] nodeT, nodeP;
 
@@ -25,6 +25,8 @@ namespace Stabby.World
             int n = w.Config.Size, a = Across(n);
             var lo = new float[a * a];
             var hi = new float[a * a];
+            var hy = w.Water;
+            bool grid = hy.LakeCells == null;
             Parallel.For(0, a * a, k =>
             {
                 float l = float.MaxValue, h = float.MinValue;
@@ -32,7 +34,7 @@ namespace Stabby.World
                 for (int y = y0; y < y1; y++)
                     for (int i = y * n + x0, e = y * n + x1; i < e; i++)
                     {
-                        float g = w.Height[i], s = w.Water.WaterSurface[i];
+                        float g = w.Height[i], s = grid ? hy.WaterSurface[i] : hy.Surface(i, w.Sea[i], g);
                         if (g < l) l = g;
                         if (g > h) h = g;
                         if (s < l) l = s;
@@ -53,23 +55,46 @@ namespace Stabby.World
 
         public static void Quantise(GeneratedWorld w)
         {
-            FitHeights(w);
-            int a = Across(w.Config.Size);
+            w.Water.LakeCells = null;
+            int scale = FitHeights(w), a = Across(w.Config.Size);
             var pool = new ConcurrentBag<byte[]>();
             Parallel.For(0, a * a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (k, _, buf) =>
             {
+                QuantiseWater(w, k % a, k / a, ChunkCodes.Step(scale));
                 Pack(w, k % a, k / a, buf, 0);
                 Unpack(w, k % a, k / a, buf, 0);
                 return buf;
             }, pool.Add);
             Relink(w);
+            WaterBlock.Bake(w);
+        }
+
+        static void QuantiseWater(GeneratedWorld w, int cx, int cy, double step)
+        {
+            var hy = w.Water;
+            int n = w.Config.Size, x0 = cx * Size, y0 = cy * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size);
+            var discharge = ChunkCodes.Discharge;
+            for (int y = y0; y < y1; y++)
+                for (int i = y * n + x0, e = y * n + x1; i < e; i++)
+                {
+                    float g = w.Height[i], s = hy.WaterSurface[i];
+                    long hc = ChunkCodes.Height(g, step), wc = ChunkCodes.Height(s, step);
+                    if (wc < hc && s >= g - WorldChecks.SurfaceTolerance) wc = hc;
+                    hy.WaterSurface[i] = (float)(wc * step);
+                    hy.DischargeM3s[i] = discharge[ChunkCodes.Nearest(discharge, hy.DischargeM3s[i])];
+                    int dir = Direction(n, i, hy.Receiver[i]);
+                    if (dir > 8) throw new InvalidOperationException($"cell {i} drains to a cell that is not a neighbour");
+                    hy.Receiver[i] = Neighbour(n, i, dir);
+                }
         }
 
         public static ulong[] Checksums(GeneratedWorld w)
         {
+            Whole(w);
             FitHeights(w);
             int a = Across(w.Config.Size);
-            var sums = new ulong[a * a];
+            var sums = new ulong[a * a + 1];
+            sums[a * a] = Checksum(WaterBlock.Write(w));
             var pool = new ConcurrentBag<byte[]>();
             Parallel.For(0, a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (cy, _, buf) =>
             {
@@ -82,17 +107,61 @@ namespace Stabby.World
         public static ulong[] EmptyChecksums(int n, float cellMeters, bool biomes)
         {
             int a = Across(n), f = ClimateStride(cellMeters);
-            var sums = new ulong[a * a];
+            var sums = new ulong[a * a + 1];
+            sums[a * a] = Checksum(WaterBlock.Empty(n));
             var buf = new byte[MaxBytes];
             int lastLength = -1;
             ulong last = 0;
-            for (int k = 0; k < sums.Length; k++)
+            for (int k = 0; k < a * a; k++)
             {
                 int cells = Cells(n, k % a, k / a), nodes = Nodes(n, f, k % a, k / a), length = HeadBytes + cells * CellBytes + nodes * NodeBytes;
                 if (length != lastLength) { last = Checksum(buf, EmptyChunk(buf, cells, nodes, biomes)); lastLength = length; }
                 sums[k] = last;
             }
             return sums;
+        }
+
+        public static bool SeaFromHeight(GeneratedWorld w, int i) => w.Height[i] < WaterQuery.SeaLevel && w.Water.Lake(i) < 0;
+
+        public static void DeriveSea(GeneratedWorld w)
+        {
+            int n = w.Config.Size;
+            Parallel.For(0, n, y =>
+            {
+                for (int i = y * n, e = i + n; i < e; i++) w.Sea[i] = SeaFromHeight(w, i);
+            });
+        }
+
+        public static int Count(int n) => Across(n) * Across(n) + 1;
+
+        public static bool IsWater(int n, int k) => k == Across(n) * Across(n);
+
+        public static byte[] PackWater(GeneratedWorld w, out ulong sum)
+        {
+            var raw = WaterBlock.Write(w);
+            sum = Checksum(raw);
+            var z = ChunkZip.Deflate(raw, raw.Length);
+            var o = new byte[4 + z.Length];
+            PutInt(o, 0, raw.Length);
+            Buffer.BlockCopy(z, 0, o, 4, z.Length);
+            return o;
+        }
+
+        public static byte[] InflateWater(byte[] data, int at, int len)
+        {
+            if (len < 4) throw new InvalidDataException("water block is too short");
+            int raw = GetInt(data, at);
+            if (raw < 0 || raw > 1 << 30) throw new InvalidDataException($"water block claims {raw} bytes");
+            var u = new byte[raw];
+            ChunkZip.Inflate(data, at + 4, len - 4, raw, u);
+            return u;
+        }
+
+        public static ulong UnpackWater(GeneratedWorld w, byte[] data, int at, int len)
+        {
+            var u = InflateWater(data, at, len);
+            WaterBlock.Read(w, u, u.Length);
+            return Checksum(u);
         }
 
         public static ulong Checksum(byte[] data) => Checksum(data, data.Length);
@@ -111,40 +180,37 @@ namespace Stabby.World
             return data;
         }
 
+        static void Whole(GeneratedWorld w)
+        {
+            if (w.IsShed || w.Height == null) throw new InvalidOperationException("the world was shed or released after loading, so its chunks can no longer be packed or summed");
+        }
+
         public static int Pack(GeneratedWorld w, int cx, int cy, byte[] data, int at)
         {
+            Whole(w);
             var c = w.Config;
             int n = c.Size, scale = w.HeightScale >= 0 ? w.HeightScale : FitHeights(w);
             double step = ChunkCodes.Step(scale);
-            var hy = w.Water;
             int x0 = cx * Size, y0 = cy * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size), cells = (x1 - x0) * (y1 - y0);
             long low = long.MaxValue;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++)
-                    low = Math.Min(low, Math.Min(ChunkCodes.Height(w.Height[i], step), ChunkCodes.Height(hy.WaterSurface[i], step)));
+                    low = Math.Min(low, ChunkCodes.Height(w.Height[i], step));
             if (low < int.MinValue || low > int.MaxValue) throw new InvalidOperationException($"chunk {cx},{cy} heights are out of range");
             PutInt(data, at, (int)low);
             PutInt(data, at + 4, scale);
-            int hp = at + HeadBytes, wp = hp + 2 * cells, dp = wp + 2 * cells, lp = dp + 2 * cells, bp = lp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
-            int ph = 0, pw = 0, j = 0;
+            int hp = at + HeadBytes, bp = hp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
+            int ph = 0, j = 0;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++, j++)
                 {
-                    float g = w.Height[i], s = hy.WaterSurface[i];
-                    int hc = Code16(ChunkCodes.Height(g, step) - low, cx, cy), wc = Code16(ChunkCodes.Height(s, step) - low, cx, cy);
-                    if (wc < hc && s >= g - WorldChecks.SurfaceTolerance) wc = hc;
+                    int hc = Code16(ChunkCodes.Height(w.Height[i], step) - low, cx, cy);
                     Put16(data, hp, cells, j, hc - ph);
-                    Put16(data, wp, cells, j, wc - pw);
                     ph = hc;
-                    pw = wc;
-                    Put16(data, dp, cells, j, ChunkCodes.Nearest(ChunkCodes.Discharge, hy.DischargeM3s[i]));
-                    int lake = hy.LakeId[i];
-                    if (lake >= ChunkCodes.NoLake) throw new InvalidOperationException($"lake id {lake} does not fit 16 bits");
-                    Put16(data, lp, cells, j, lake < 0 ? ChunkCodes.NoLake : lake);
                     int biome = w.Biome != null ? w.Biome[i] : -1;
                     if (biome >= ChunkCodes.NoBiome) throw new InvalidOperationException($"biome {biome} does not fit a byte");
                     data[bp + j] = (byte)(biome < 0 ? ChunkCodes.NoBiome : biome);
-                    data[fp + j] = (byte)(Direction(n, i, hy.Receiver[i]) | (w.Sea[i] ? SeaFlag : 0) | (hy.IsRiver[i] ? RiverFlag : 0) | (w.Variant != null ? w.Variant[i] << VariantShift : 0));
+                    data[fp + j] = (byte)(w.Variant != null ? w.Variant[i] << VariantShift : 0);
                     data[rp + j] = w.Rest != null ? w.Rest[i] : (byte)0;
                     data[gp + j] = w.Ground != null ? w.Ground[i] : SurfaceDetail.NoGround;
                 }
@@ -175,27 +241,16 @@ namespace Stabby.World
             if (scale < 0 || scale > ChunkCodes.MaxHeightScale) throw new InvalidDataException($"chunk {cx},{cy} has height scale {scale}");
             w.HeightScale = scale;
             double step = ChunkCodes.Step(scale);
-            var hy = w.Water;
             int x0 = cx * Size, y0 = cy * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size), cells = (x1 - x0) * (y1 - y0);
-            int hp = at + HeadBytes, wp = hp + 2 * cells, dp = wp + 2 * cells, lp = dp + 2 * cells, bp = lp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
-            int ph = 0, pw = 0, j = 0;
-            var discharge = ChunkCodes.Discharge;
+            int hp = at + HeadBytes, bp = hp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
+            int ph = 0, j = 0;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++, j++)
                 {
                     ph = (ph + Get16(data, hp, cells, j)) & 0xFFFF;
-                    pw = (pw + Get16(data, wp, cells, j)) & 0xFFFF;
                     w.Height[i] = (float)((low + ph) * step);
-                    hy.WaterSurface[i] = (float)((low + pw) * step);
-                    hy.DischargeM3s[i] = discharge[Get16(data, dp, cells, j)];
-                    int lake = Get16(data, lp, cells, j);
-                    hy.LakeId[i] = lake == ChunkCodes.NoLake ? -1 : lake;
                     if (w.Biome != null) { int b = data[bp + j]; w.Biome[i] = b == ChunkCodes.NoBiome ? -1 : b; }
-                    int flags = data[fp + j], dir = flags & DirectionMask;
-                    if (dir > 8) throw new InvalidDataException($"chunk {cx},{cy} has flow direction {dir}");
-                    hy.Receiver[i] = Neighbour(n, i, dir);
-                    w.Sea[i] = (flags & SeaFlag) != 0;
-                    hy.IsRiver[i] = (flags & RiverFlag) != 0;
+                    int flags = data[fp + j];
                     if (w.Variant != null) w.Variant[i] = (byte)(flags >> VariantShift);
                     if (w.Rest != null) w.Rest[i] = data[rp + j];
                     if (w.Ground != null) w.Ground[i] = data[gp + j];
@@ -246,12 +301,10 @@ namespace Stabby.World
         {
             int length = HeadBytes + cells * CellBytes + nodes * NodeBytes;
             Array.Clear(d, 0, length);
-            int lp = HeadBytes + 6 * cells, bp = lp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
+            int bp = HeadBytes + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
             for (int j = 0; j < cells; j++)
             {
-                Put16(d, lp, cells, j, ChunkCodes.NoLake);
                 d[bp + j] = (byte)(biomes ? 0 : ChunkCodes.NoBiome);
-                d[fp + j] = 8;
                 d[gp + j] = SurfaceDetail.NoGround;
             }
             byte t = (byte)ChunkCodes.Nearest(ChunkCodes.Temperature, 0), r = (byte)ChunkCodes.Nearest(ChunkCodes.Precipitation, 0);

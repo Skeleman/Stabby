@@ -98,7 +98,7 @@ namespace Stabby.World
                 if (!ObjectField.IsCave(def) && !ObjectPart.OverWater(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork && def.Parts[0].Shape != ObjectPart.RoadStair && def.Parts[0].Shape != ObjectPart.GradeStep)
                 {
                     if (!seen[1] && w.Sea[i]) Fail(1, " stands in the sea");
-                    int lake = w.Water.LakeId[i], site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
+                    int lake = w.Water.Lake(i), site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, gx, gz, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
@@ -244,7 +244,7 @@ namespace Stabby.World
             var segs = field.Roads();
             var land = new int[n * n];
             var queue = new Queue<int>();
-            bool Dry(int i) => !w.Sea[i] && w.Water.LakeId[i] < 0;
+            bool Dry(int i) => !w.Sea[i] && w.Water.Lake(i) < 0;
             int Cell(float x, float z) => Math.Max(0, Math.Min(n - 1, (int)(z / cm + 0.5f))) * n + Math.Max(0, Math.Min(n - 1, (int)(x / cm + 0.5f)));
             void Fill(int i, int id)
             {
@@ -588,7 +588,7 @@ namespace Stabby.World
                         int k = p.Sector(m.X, m.Z);
                         if (p.InsideGap(m.X, m.Z) <= TownWallSlackM && p.Closed(k) && p.Closed(k + 1)) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} closes a side its terrain already closes"); return; }
                         int gn = w.Config.Size, wi = Math.Min(gn - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * gn + Math.Min(gn - 1, (int)(m.X / w.Config.CellMeters + 0.5f));
-                        if (w.Sea[wi] || w.Water.LakeId[wi] >= 0) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands in water"); return; }
+                        if (w.Sea[wi] || w.Water.Lake(wi) >= 0) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands in water"); return; }
                     }
                 }
                 var houses = new List<string>();
@@ -991,7 +991,7 @@ namespace Stabby.World
                 int gx = Math.Min(n - 1, (int)(x / cm + 0.5f)), gz = Math.Min(n - 1, (int)(z / cm + 0.5f)), i = gz * n + gx;
                 float ground = ObjectField.GroundAt(detail, cm, x, z);
                 if (w.Sea[i]) { e.Add(at + " stands in the sea"); return; }
-                int lake = w.Water.LakeId[i];
+                int lake = w.Water.Lake(i);
                 if (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0) { e.Add(at + $" stands in lake {lake}"); return; }
                 if (OnBed(bed, segs, i, x, z, r)) { e.Add(at + " lies on a river bed"); return; }
                 grid.Near(b.MinX, b.MinZ, b.MaxX, b.MaxZ, ids);
@@ -1178,7 +1178,7 @@ namespace Stabby.World
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int l = w.Water.LakeId[az * n + ax];
+                    int l = w.Water.Lake(az * n + ax);
                     if (l >= 0 && BankSites.InBand(site, ground - w.Water.Lakes[l].Level)) return true;
                 }
             return false;
@@ -1192,7 +1192,7 @@ namespace Stabby.World
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int l = w.Water.LakeId[az * n + ax];
+                    int l = w.Water.Lake(az * n + ax);
                     if (l >= 0 && y < w.Water.Lakes[l].Level) return l;
                 }
             return -1;

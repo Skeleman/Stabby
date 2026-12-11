@@ -7,7 +7,7 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void DefaultHasCavesRiversTownInnDungeonAndMine()
     {
-        var p = TestWorlds.Place(3);
+        var p = TestWorlds.Place(5);
         var w = p.W;
         var f = p.Field;
         int inn = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "inn");

@@ -119,7 +119,7 @@ namespace Stabby.World
             if (x == 0 || y == 0 || x == n - 1 || y == n - 1) return true;
             int i = y * n + x;
             if (w.Biome[i] != desert || w.Sea[i] || h[i] <= 1f) return true;
-            if (w.Water != null && w.Water.LakeId[i] >= 0) return true;
+            if (w.Water != null && w.Water.Lake(i) >= 0) return true;
             if (pieceStart != null && pieceStart[i + 1] > pieceStart[i]) return true;
             for (int k = 0; k < 8; k++)
             {

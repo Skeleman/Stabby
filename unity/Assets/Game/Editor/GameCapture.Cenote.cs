@@ -69,8 +69,8 @@ namespace Stabby.Game.Editor
                     foreach (int o in new[] { c - 1, c + 1, c - n, c + n })
                     {
                         int far = 2 * o - c;
-                        if (map.Sea[o] || map.Sea[far] || map.Height[o] < lo || map.Height[o] > hi || map.Height[far] < map.Height[o]) continue;
-                        if (hi < 2f && map.Height[far] > 3f) continue;
+                        if (map.Sea[o] || map.Sea[far] || map.HeightOf(o) < lo || map.HeightOf(o) > hi || map.HeightOf(far) < map.HeightOf(o)) continue;
+                        if (hi < 2f && map.HeightOf(far) > 3f) continue;
                         float d = (new Vector2(x, y) * cm - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d < best) { best = d; wet = c; dry = o; }
                     }
@@ -93,7 +93,7 @@ namespace Stabby.Game.Editor
             }
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
-            GameStatus.Lines["~" + name] = $"{name}: land {map.Height[dry]:F1} m at {edge.x:F0},{edge.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
+            GameStatus.Lines["~" + name] = $"{name}: land {map.HeightOf(dry):F1} m at {edge.x:F0},{edge.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
             Shot(cam, dir, name);
         }
 
@@ -127,7 +127,7 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator LakeShoreShot(Camera cam, string dir, Ground ground)
         {
             var map = ShownMap();
-            if (map == null || map.Water.LakeId == null) { GameStatus.Lines["~shore"] = "shore: no map"; yield break; }
+            if (map == null || map.Water.LakeCells == null) { GameStatus.Lines["~shore"] = "shore: no map"; yield break; }
             int n = map.Config.Size;
             float cm = map.Config.CellMeters, best = float.MaxValue;
             int wet = -1, dry = -1;
@@ -140,8 +140,8 @@ namespace Stabby.Game.Editor
                     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
                     foreach (int o in new[] { c - 1, c + 1, c - n, c + n })
                     {
-                        float rise = map.Height[o] - lake.Level;
-                        if (map.Water.LakeId[o] >= 0 || map.Sea[o] || rise < 0.3f || rise > 3f) continue;
+                        float rise = map.HeightOf(o) - lake.Level;
+                        if (map.Water.Lake(o) >= 0 || map.Sea[o] || rise < 0.3f || rise > 3f) continue;
                         float d = (new Vector2(x, y) * cm - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d < best) { best = d; wet = c; dry = o; }
                     }
@@ -153,10 +153,10 @@ namespace Stabby.Game.Editor
             var eye = edge - inward * 12f;
             eye.y = ground.HeightAt(eye.x, eye.z) + 4f;
             var look = edge + inward * 30f;
-            look.y = map.Water.Lakes[map.Water.LakeId[wet]].Level;
+            look.y = map.Water.Lakes[map.Water.Lake(wet)].Level;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
-            GameStatus.Lines["~shore"] = $"shore: lake {map.Water.LakeId[wet]} at {edge.x:F0},{edge.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
+            GameStatus.Lines["~shore"] = $"shore: lake {map.Water.Lake(wet)} at {edge.x:F0},{edge.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
             Shot(cam, dir, "lake-shore");
         }
 

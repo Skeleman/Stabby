@@ -56,7 +56,7 @@ namespace Stabby.World
         {
             if (x < GreatProbeM || z < GreatProbeM || x >= worldM - GreatProbeM || z >= worldM - GreatProbeM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0) return float.MinValue;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MinValue;
             float woods = Woods(x, z);
             if (!(woods >= GreatWoods) || RiverGap(x, z) < GreatRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z), rise = 0;

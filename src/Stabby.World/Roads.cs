@@ -122,7 +122,7 @@ namespace Stabby.World
             int m = Features.MarginCells + 1, ix = cx % Features.TileCells, iz = cz % Features.TileCells;
             if (ix < m || iz < m || ix >= Features.TileCells - m || iz >= Features.TileCells - m) return false;
             int i = cz * n + cx;
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0) return false;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0) return false;
             int tile = TileOfCell(cx, cz);
             return !tunnelTiles.Contains(tile) && !TunnelBlocked().Contains(tile);
         }
@@ -182,6 +182,7 @@ namespace Stabby.World
                 list[i] = e;
                 x0 = Math.Min(x0, e.MinX); x1 = Math.Max(x1, e.MaxX); z0 = Math.Min(z0, e.MinZ); z1 = Math.Max(z1, e.MaxZ);
             }
+            if (SlotCanyons.Crosses(edits, list)) return null;
             var near = new List<FeatureEdit>();
             foreach (var e in edits)
                 if (e.Shape != FeatureEdit.Boulder && e.Shape != FeatureEdit.Spring && e.Shape != FeatureEdit.Vault && e.MinX < x1 && e.MaxX > x0 && e.MinZ < z1 && e.MaxZ > z0) near.Add(e);
@@ -811,7 +812,7 @@ namespace Stabby.World
                 float x = x0 + (x1 - x0) * 0.5f * t, z = z0 + (z1 - z0) * 0.5f * t;
                 if (x < 0 || z < 0 || x >= worldM || z >= worldM) return "leaves the map";
                 int i = Cell(z) * n + Cell(x);
-                if (w.Sea[i] || w.Water.LakeId[i] >= 0) return "crosses standing water";
+                if (w.Sea[i] || w.Water.Lake(i) >= 0) return "crosses standing water";
                 if (i == last) continue;
                 last = i;
                 for (int k = blockStart[i]; k < blockStart[i + 1]; k++)

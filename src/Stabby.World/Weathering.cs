@@ -38,7 +38,7 @@ namespace Stabby.World
             int i = Cell(z) * n + Cell(x);
             float p = w.Climate.PrecipitationMm[i], t = w.Climate.TemperatureC[i];
             bool brine = p <= WeatherBrineMm;
-            float near = w.Sea[i] || (brine && w.Water.LakeId[i] >= 0) ? 0 : float.MaxValue;
+            float near = w.Sea[i] || (brine && w.Water.Lake(i) >= 0) ? 0 : float.MaxValue;
             for (float r = WeatherSaltStepM; r <= WeatherSaltM && near > r; r += WeatherSaltStepM)
                 for (int k = 0; k < 8; k++)
                 {
@@ -46,7 +46,7 @@ namespace Stabby.World
                     float sx = x + ux * r, sz = z + uz * r;
                     if (sx < 0 || sz < 0 || sx >= worldM || sz >= worldM) continue;
                     int j = Cell(sz) * n + Cell(sx);
-                    if (w.Sea[j] || (brine && w.Water.LakeId[j] >= 0)) { near = r; break; }
+                    if (w.Sea[j] || (brine && w.Water.Lake(j) >= 0)) { near = r; break; }
                 }
             if (near <= WeatherSaltM) return Code(WeatherSalt, 1 - 0.7f * near / WeatherSaltM);
             float moist = p / (300 + 40 * Math.Max(t, 0));
