@@ -20,7 +20,7 @@ namespace Stabby.Game.Editor
             int n = map.Config.Size, cx = (int)(x / cm), cz = (int)(z / cm);
             if (cx < 0 || cz < 0 || cx >= n || cz >= n) return -1;
             int i = cz * n + cx;
-            if (map.Sea[i] || map.Biome[i] < 0 || map.Water.WaterSurface[i] > map.Height[i] + 0.05f) return -1;
+            if (map.Sea[i] || map.Biome[i] < 0 || map.Water.WaterSurface[i] > map.HeightOf(i) + 0.05f) return -1;
             return Stabby.World.BiomeBorder.ZoneAt(map, i);
         }
 
@@ -28,7 +28,7 @@ namespace Stabby.Game.Editor
         {
             float cm = map.Config.CellMeters;
             int n = map.Config.Size, cx = Mathf.Clamp((int)(x / cm), 0, n - 1), cz = Mathf.Clamp((int)(z / cm), 0, n - 1);
-            return map.Height[cz * n + cx];
+            return map.HeightOf(cz * n + cx);
         }
 
         static bool VarietyFind(Stabby.World.GeneratedWorld map, int open, int[] forest, out Vector3 eye, out Vector3 aim, out int found)

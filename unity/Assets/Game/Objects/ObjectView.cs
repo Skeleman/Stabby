@@ -1060,7 +1060,7 @@ namespace Stabby.Game
             trimAt = cam.xz;
             var f = field;
             float x = cam.x, z = cam.z;
-            trimTask = Task.Run(() => f.Trim(x, z, chunkKeep, fineKeep));
+            trimTask = GroundTasks.Start(() => f.Trim(x, z, chunkKeep, fineKeep));
         }
 
         const float ShrinkAt = 2f;
@@ -1133,7 +1133,7 @@ namespace Stabby.Game
             chunkKeys[c].Dispose();
         }
 
-        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => Task.Run(() => Collect(c, minBase, lights, at, q));
+        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => GroundTasks.Start(() => Collect(c, minBase, lights, at, q));
 
         public const float StreamMs = 2.5f;
 

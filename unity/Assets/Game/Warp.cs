@@ -42,7 +42,7 @@ namespace Stabby.Game
             var w = map.Map;
             var parts = map.Parts;
             if (lists == null && w != null && parts != null && field != null)
-                lists = Task.Run(() => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
+                lists = GroundTasks.Start(() => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
             var kb = Keyboard.current;
             if (kb == null) return;
             int key = kb.f3Key.wasPressedThisFrame ? 0 : kb.f4Key.wasPressedThisFrame ? 1 : kb.f5Key.wasPressedThisFrame ? 2 : kb.f6Key.wasPressedThisFrame ? 3 : -1;
@@ -166,7 +166,7 @@ namespace Stabby.Game
                     float ang = start + a * (2 * math.PI / Angles);
                     var p = new float2(t.X + math.cos(ang) * radius, t.Z + math.sin(ang) * radius);
                     if (!DryAround(w, p.x, p.y)) continue;
-                    float cost = float.IsNaN(t.Y) ? a : math.abs(w.Height[CaveBrooks.CellOf(w, p.x, p.y)] - t.Y);
+                    float cost = float.IsNaN(t.Y) ? a : math.abs(w.HeightOf(CaveBrooks.CellOf(w, p.x, p.y)) - t.Y);
                     if (cost < best) { best = cost; spot = p; }
                 }
                 if (best < float.MaxValue) return true;

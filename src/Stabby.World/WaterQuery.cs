@@ -249,7 +249,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             int i = Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / cm))), j = Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / cm)));
-            return w.Height[j * n + i];
+            return w.HeightOf(j * n + i);
         }
 
         int Key(float x, float z)
@@ -312,7 +312,7 @@ namespace Stabby.World
             int n = world.Config.Size, c = y * n + x;
             var hy = world.Water;
             if (world.Sea[c]) return float.MinValue;
-            if (hy.LakeId[c] >= 0) return Math.Max(hy.WaterSurface[c], world.Height[c]) + LakeLift;
+            if (hy.LakeId[c] >= 0) return Math.Max(hy.WaterSurface[c], world.HeightOf(c)) + LakeLift;
             int own = LakeOf(hy, c);
             if (own >= 0) return hy.Lakes[own].Level + LakeLift;
             float h = float.MinValue;
@@ -321,7 +321,7 @@ namespace Stabby.World
                 int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
                 if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
                 int o = ny * n + nx, id = LakeOf(hy, o);
-                if (!world.Sea[o] && id >= 0 && world.Height[c] >= hy.Lakes[id].Level) h = Math.Max(h, hy.Lakes[id].Level + LakeLift);
+                if (!world.Sea[o] && id >= 0 && world.HeightOf(c) >= hy.Lakes[id].Level) h = Math.Max(h, hy.Lakes[id].Level + LakeLift);
             }
             return h;
         }

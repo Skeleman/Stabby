@@ -47,7 +47,7 @@ namespace Stabby.Game.Editor
                 float cm = map.Config.CellMeters;
                 int x = Mathf.RoundToInt(tx / cm), z = Mathf.RoundToInt(tz / cm), i = z * n + x;
                 if (x < 1 || z < 1 || x >= n - 1 || z >= n - 1) return false;
-                float gx = (map.Height[i + 1] - map.Height[i - 1]) / (2 * cm), gz = (map.Height[i + n] - map.Height[i - n]) / (2 * cm);
+                float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm);
                 var down = new Vector2(-gx, -gz).normalized;
                 var target = new Vector3(x * cm, 0, z * cm);
                 target.y = ground.HeightAt(target.x, target.z);
