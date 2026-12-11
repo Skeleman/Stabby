@@ -183,12 +183,14 @@ int RunScenarios()
 int ScanScenarios()
 {
     int count = int.Parse(Opt("scan", "100"), CultureInfo.InvariantCulture);
-    foreach (var s in Scenarios.All.Where(s => s.Sketch == null))
+    var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+    foreach (var s in Scenarios.All.Where(s => !opts.TryGetValue("only", out var only) || only == s.Name))
     {
         var hits = new System.Collections.Concurrent.ConcurrentBag<ulong>();
         Parallel.For(1, count + 1, k =>
         {
-            var w = WorldGenerator.Generate(Config((ulong)k, Scenarios.Size), biomes, materials, null, null, objects, caves);
+            var c = Config((ulong)k, Scenarios.Size);
+            var w = WorldGenerator.Generate(c, biomes, materials, s.Sketch == null ? null : ContentLoader.LoadSketch(root, s.Sketch, c), null, objects, caves);
             if (s.Find(w) >= 0 && WorldChecks.Run(w).Count == 0) hits.Add((ulong)k);
         });
         var h = hits.OrderBy(x => x).ToArray();
