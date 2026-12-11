@@ -262,7 +262,6 @@ namespace Stabby.Game
 
     public static class GroundTasks
     {
-        const int DrainMs = 10000;
         static int busy;
         static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
 
@@ -275,8 +274,6 @@ namespace Stabby.Game
         public static void Retire(BlobAssetReference<GroundData> blob)
         {
             retired.Enqueue(blob);
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (Volatile.Read(ref busy) > 0 && clock.ElapsedMilliseconds < DrainMs) Thread.Sleep(1);
             Flush();
         }
 
