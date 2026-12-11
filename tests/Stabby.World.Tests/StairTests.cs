@@ -21,7 +21,7 @@ public class StairTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(5UL)]
+    [InlineData(39UL)]
     public void SteppedSegmentsGetTreadsThatSitOnTheGround(ulong seed)
     {
         var (w, detail, _, field) = TestWorlds.Get(seed);
@@ -51,8 +51,8 @@ public class StairTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(33UL)]
-    [InlineData(5UL)]
+    [InlineData(39UL)]
+    [InlineData(46UL)]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat(ulong seed)
     {
         var (w, detail, _, field) = TestWorlds.Get(seed);
