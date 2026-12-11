@@ -140,7 +140,7 @@ namespace Stabby.World
             if (bodies.Count > RockMass.MaxBodies) e.Add($"{bodies.Count} rock bodies, limit {RockMass.MaxBodies}");
             foreach (var b in bodies)
             {
-                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged);
+                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged + b.Z0 + b.Dip + b.Span + b.Flare) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged + b.Z0 + b.Dip + b.Span + b.Flare);
                 if (!finite || b.Kind > RockBody.Clear || !(b.Inner >= 0 && b.Inner < 1) || !(b.R > 0) || !(b.Hard >= 0 && b.Hard <= 1) || !(b.Lo <= b.Hi) || b.Ragged < 0 || b.Ragged >= 1)
                 { e.Add($"rock body {RockBody.KindNames[Math.Min(b.Kind, RockBody.Clear)]} at {b.X:F0},{b.Y:F0} is malformed"); return; }
             }
