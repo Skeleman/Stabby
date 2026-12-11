@@ -171,14 +171,7 @@ namespace Stabby.Game
             public readonly MemoryStream Row = new MemoryStream();
         }
 
-        public static void Shed(GeneratedWorld w)
-        {
-            if (w.Weather == null && w.Climate != null) w.Weather = ObjectField.WeatherGrid(w);
-            w.Climate = null;
-            w.Water.Receiver = null;
-            w.Water.DischargeM3s = null;
-            w.Bake = null;
-        }
+        public static void Shed(GeneratedWorld w) => w.Shed();
 
         static BlobBuilder Stored(GeneratedWorld w, WorldBake k)
         {
