@@ -59,7 +59,7 @@ public static class ContentLoader
         public string Edge { get; set; } = "soft";
         public float LeafShare { get; set; }
         public float Warp { get; set; }
-        public string Under { get; set; }
+        public string? Under { get; set; }
         public bool BiomeTone { get; set; }
         public float Repose { get; set; } = 0.9f;
         public float[]? Far { get; set; }
