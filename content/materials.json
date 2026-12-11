@@ -144,28 +144,28 @@
       { "biome": "tundra", "layers": [
         { "material": "sedge-turf", "aboveWaterM": [3, 1] },
         { "material": "lichen-mat", "altitudeM": [120, 40] },
-        { "material": "gravel", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] }
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "boreal", "layers": [
         { "material": "moss" },
         { "material": "needle-litter", "forest": [0.25, 0.6] },
-        { "material": "stony-soil", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] },
+        { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
         { "material": "snow", "altitudeM": [560, 700] }
       ] },
       { "biome": "temperate-forest", "layers": [
         { "material": "herb-floor" },
         { "material": "leaf-litter", "forest": [0.3, 0.7] },
-        { "material": "stony-soil", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] },
+        { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
         { "material": "moss", "aboveWaterM": [5, 1], "forest": [0.2, 0.5] }
       ] },
       { "biome": "temperate-rain", "layers": [
         { "material": "moss" },
         { "material": "leaf-litter", "forest": [0.4, 0.75] },
-        { "material": "stony-soil", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] },
+        { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
         { "material": "wet-loam", "aboveWaterM": [1.5, 0.3] }
       ] },
       { "biome": "wetland", "layers": [
@@ -176,20 +176,20 @@
       { "biome": "steppe", "layers": [
         { "material": "dry-grass" },
         { "material": "dry-earth", "slope": [0.18, 0.3] },
-        { "material": "gravel", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] }
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "alpine", "layers": [
-        { "material": "gravel", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] },
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
         { "material": "silt", "rest": [0.8, 1] },
-        { "material": "snow", "altitudeM": [650, 800], "slope": [0.85, 0.6] }
+        { "material": "snow", "altitudeM": [620, 760], "slope": [1.2, 0.75] }
       ] },
       { "biome": "shrubland", "layers": [
         { "material": "dry-earth" },
         { "material": "dry-grass", "slope": [0.2, 0.08] },
-        { "material": "gravel", "rest": [0.36, 0.8] },
-        { "material": "stone-debris", "rest": [0.02, 0.34] }
+        { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
+        { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "cold-desert", "layers": [
         { "material": "desert-pavement" },

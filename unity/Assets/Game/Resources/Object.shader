@@ -871,10 +871,12 @@ Shader "Stabby/Object"
                         float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
                         orgO = float3(o2.x, 0, o2.y);
                         float4 cw = TmCoatAt(wp.xz, fp, 3);
-                        TmGroundOut gd;
-                        TmGroundAt(wp.xz, fp, ContactRock(), gd);
+                        float3 gc;
+                        float ga;
+                        float4 gk;
+                        TmGroundTone(wp.xz, fp, ContactRock(), gc, ga, gk);
                         float4 cwn = cw / max(dot(cw, 1), 1e-3);
-                        cwn = cwn * (1 - gd.a) + gd.k;
+                        cwn = cwn * (1 - ga) + gk;
                         float surf = 1;
                         [branch] if (_StabbyFieldUV.x > 0) surf = smoothstep(6, 2, ContactBed(wp.xz) - wp.y);
                         cwn *= keep ? 0 : surf;

@@ -646,6 +646,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float2 p = wp.xz;
     float4 G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI].x);
     float bx = B.x * (1 - 0.45 * G.x + 0.7 * G.y - 0.75 * G.z - G.w);
+    [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
     float fpk = OrgFade(B.y, fp);
     float2 gp, gq;
     float ring, tint, ring2, tint2;
@@ -1030,8 +1031,9 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
 float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
 {
     float3 c = gd.c / max(gd.a, 1e-3);
-    float sl = length(n.xz), st = saturate(4 * sl), fs = OrgF(-4), ws = OrgFade(fs, fp) * st, str = 0;
-    [branch] if (ws > 0)
+    float sl = length(n.xz), st = saturate(4 * sl), fs = OrgF(-4), fc = OrgF(-5), ws = OrgFade(fs, fp), str = 0, gl = 0;
+    float pn = OrgL2(wa, 0.7 * fc, 47.9).x;
+    [branch] if (st > 0)
     {
         float2 d = n.xz / max(sl, 1e-4);
         float3 aw = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));
@@ -1041,14 +1043,19 @@ float3 TmGroundFar(TmGroundOut gd, float2 wa, float3 n, float fp, float fw)
         [unroll] for (int k = 0; k < 3; k++)
         {
             float2 dir = k == 0 ? float2(1, 0) : k == 1 ? float2(0.5, 0.866) : float2(-0.5, 0.866);
-            [branch] if (aw[k] > 0.02) str += aw[k] * OrgL2(float2(dot(wa, float2(-dir.y, dir.x)), 0.15 * dot(wa, dir)), fs, 61.3 + 7.1 * k).x;
+            [branch] if (aw[k] > 0.02)
+            {
+                float2 q = float2(dot(wa, float2(-dir.y, dir.x)), 0.15 * dot(wa, dir));
+                gl += aw[k] * OrgL2(q + float2(1.5 * pn, 0), fc, 71.9 + 5.3 * k).x;
+                [branch] if (ws > 0) str += aw[k] * OrgL2(q, fs, 61.3 + 7.1 * k).x;
+            }
         }
-        str *= ws;
+        str *= ws * st;
+        gl *= st;
     }
-    float pn = OrgL2(wa, 0.7 * OrgF(-5), 47.9).x;
     float fan = smoothstep(0.7, 0.92, n.y) * (1 - smoothstep(0.95, 0.995, n.y));
-    float3 cf = lerp(c, gd.mix, gd.far.y * saturate(0.5 + pn)) * (1 + 0.1 * gd.far.y * pn);
-    cf *= 1 + gd.far.x * (0.32 * str - 0.2 * (1 - n.y) + 0.12 * fan * saturate(0.5 + pn));
+    float3 cf = lerp(c, gd.mix, gd.far.y * saturate(0.5 + pn)) * (1 + 0.28 * gd.far.y * pn);
+    cf *= 1 + gd.far.x * (0.6 * str + 0.45 * gl - 0.3 * (1 - n.y) + 0.22 * fan * saturate(0.5 + pn));
     return lerp(c, cf, fw) * gd.a;
 }
 
