@@ -172,13 +172,14 @@ namespace Stabby.World
             float along = (ex * px + ez * pz) / el, across = (ex * pz - ez * px) / el, rh = (float)Math.Sqrt(along * along + across * across * st * st);
             float dx = CliffDip * (2f * Unit(Hash(seed, 6, 0, 0)) - 1f), dz = CliffDip * (2f * Unit(Hash(seed, 7, 0, 0)) - 1f), dip = -(dx * px + dz * pz);
             float rim = D * (1f + ButteLobe * (2f * Value(seed, x / ButteLobeM, y / (2.5f * ButteLobeM), z / ButteLobeM) - 1f) + ButteBay * (2f * Value(seed ^ 0x7137449Bu, x / ButteBayM, y / (2f * ButteBayM), z / ButteBayM) - 1f));
+            var rn = new CliffNoise();
             float notch = Smooth(0.58f, 0.72f, Value(seed ^ 0xA54FF53Au, x / 21f, 0f, z / 21f));
             float bed = dip + ButteGrooveWaveM * (2f * Value(seed ^ 0x9B05688Cu, x / ButteGrooveRunM, 0f, z / ButteGrooveRunM) - 1f);
             float wp = Smooth(ButteGrooveBreak, 1f, Value(seed ^ 0x1F83D9ABu, x / ButteGrooveRunM, P / ButteGrooveRunM, z / ButteGrooveRunM));
             float wt = Smooth(ButteGrooveBreak, 1f, Value(seed ^ 0x1F83D9ABu, x / ButteGrooveRunM, T / ButteGrooveRunM, z / ButteGrooveRunM));
             float lean = ButteLeanM * (2f * Value(seed ^ 0xE9B5DBA5u, x / ButteLeanRunM, 0f, z / ButteLeanRunM) - 1f) * (v / (By - Ay) - 0.5f);
             float rw = rim + lean + ButteFluteM * (2f * Value(seed ^ 0x3C6EF372u, x / 5f, y / 28f, z / 5f) - 1f) + ButteSwellM * (2f * Value(seed ^ 0x243F6A88u, x / 30f, y / 22f, z / 30f) - 1f)
-                + Smooth(0.5f * F, F, v) * Math.Max(-ButteBlockInM, Math.Min(ButteBlockOutM, ButteBlocks * RockFace(seed, x, y, z, Ring(along, across * st), ButteRing * D, Ay + F, By, W)))
+                + Smooth(0.5f * F, F, v) * Math.Max(-ButteBlockInM, Math.Min(ButteBlockOutM, ButteBlocks * RockFace(seed, x, y, z, Ring(along, across * st), ButteRing * D, Ay + F, By, W, ref rn)))
                 - ButteGrooveM * (wp * Groove(v - P - bed) + wt * Groove(v - T - bed)) - ButteRecess * ButteNotchM * notch * Smooth(F, By - Ay, v), g = 0f;
             float fa = F * (1f - ButteApronVary * Value(seed ^ 0x3956C25Bu, x / 35f, 0f, z / 35f));
             if (v < fa)
@@ -364,10 +365,43 @@ namespace Stabby.World
 
         public const float ColumnSlackM = 0.25f, ColumnLeanMin = 0.01f;
 
+        public struct Lattice { public int Iy; public bool On; public float A, B, C, D; }
+
+        public struct CliffNoise { public Lattice Bulge, Swell, Warp, Cell, Bed, JointK, JointV; }
+
+        public struct CliffCut
+        {
+            public bool Ok;
+            public float Q, W, Rim, Foot, Rise, M, Fine, Ease, Reach, Lean, Sink;
+        }
+
+        public CliffCut CliffAt(float x, float z)
+        {
+            var c = new CliffCut();
+            c.Ok = CliffColumn(x, z, out c.Q, out c.W, out c.Rim, out c.Foot, out c.Rise, out c.M, out c.Fine, out c.Ease, out c.Reach, out c.Lean, out c.Sink);
+            return c;
+        }
+
+        public bool Reach(in CliffCut c, ref CliffNoise n, float x, float y, float z, out float dist, out float floor)
+        {
+            if (Shape != Cliff) return Reach(x, y, z, out dist, out floor);
+            dist = R;
+            floor = float.MaxValue;
+            return c.Ok && Contains(x, y, z) && Face(c, ref n, x, y, z, out dist);
+        }
+
         bool Face(float x, float y, float z, out float dist)
         {
             dist = R;
-            if (!CliffColumn(x, z, out float q, out float w, out float rim, out float foot, out float rise, out float m, out float fine, out float ease, out float reach, out float lean, out float sink)) return false;
+            var c = CliffAt(x, z);
+            var n = new CliffNoise();
+            return c.Ok && Face(c, ref n, x, y, z, out dist);
+        }
+
+        bool Face(in CliffCut c, ref CliffNoise n, float x, float y, float z, out float dist)
+        {
+            dist = R;
+            float q = c.Q, w = c.W, rim = c.Rim, foot = c.Foot, rise = c.Rise, m = c.M, fine = c.Fine, ease = c.Ease, reach = c.Reach, lean = c.Lean, sink = c.Sink;
             uint seed = Seed;
             float edge = Smooth(foot, foot + CliffEdgeShare * rise, y) * Lerp(1f, Smooth(rim, rim - CliffEdgeShare * rise, y), Smooth(CliffLipLo, CliffLipHi, Above)), relief = ease * edge;
             float batter = -lean * (y - 0.5f * (rim + foot)), spread = ((CliffBulge + CliffSwell) * m + CliffRockMaxM * fine) * relief;
@@ -382,8 +416,8 @@ namespace Stabby.World
                 floor = CliffFloor(foot, rise, ease, lean, q, w);
                 if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
             }
-            float o = relief * (m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f) - 1f))
-                + fine * RockFace(seed, x, y, z, 0f, 0f, foot, rim, H)) + batter;
+            float o = relief * (m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f, ref n.Bulge) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f, ref n.Swell) - 1f))
+                + fine * RockFace(seed, x, y, z, 0f, 0f, foot, rim, H, ref n)) + batter;
             o = Math.Max(-reach, Math.Min(reach, o));
             if (Kind == Add)
             {
@@ -413,9 +447,9 @@ namespace Stabby.World
             az = (h & 2u) == 0u ? (float)Math.Sqrt(a) : -(float)Math.Sqrt(a);
         }
 
-        float RockFace(uint seed, float x, float y, float z, float a, float ring, float foot, float top, float hard)
+        float RockFace(uint seed, float x, float y, float z, float a, float ring, float foot, float top, float hard, ref CliffNoise n)
         {
-            float soft = 1f - hard, warp = CliffWarp * (2f * Value(seed ^ 0x510E527Fu, x / CliffWarpM, y / (2f * CliffWarpM), z / CliffWarpM) - 1f);
+            float soft = 1f - hard, warp = CliffWarp * (2f * Value(seed ^ 0x510E527Fu, x / CliffWarpM, y / (2f * CliffWarpM), z / CliffWarpM, ref n.Warp) - 1f);
             float lean = CliffJointLean * (2f * Unit(Hash(seed, 8, 0, 0)) - 1f), bed = CliffBedM + CliffBedHardM * hard;
             float ja = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 4, 0, 0));
             int cols = 0;
@@ -428,8 +462,8 @@ namespace Stabby.World
             float dm = CliffDipMin + (CliffDip - CliffDipMin) * Unit(Hash(seed, 7, 0, 0));
             dx *= dm;
             dz *= dm;
-            float cw = CliffCellWarp * (2f * Value(seed ^ 0x2545F491u, x / CliffCellWarpM, y / CliffCellWarpM, z / CliffCellWarpM) - 1f);
-            float u = (y + Bed + dx * x + dz * z) / bed + 0.3f * warp + CliffBedWave * (2f * Value(seed ^ 0x4F6CDD1Du, x / CliffBedWaveM, y / CliffBedWaveYM, z / CliffBedWaveM) - 1f) + cw, v, gk = float.MaxValue, kk = 0.5f;
+            float cw = CliffCellWarp * (2f * Value(seed ^ 0x2545F491u, x / CliffCellWarpM, y / CliffCellWarpM, z / CliffCellWarpM, ref n.Cell) - 1f);
+            float u = (y + Bed + dx * x + dz * z) / bed + 0.3f * warp + CliffBedWave * (2f * Value(seed ^ 0x4F6CDD1Du, x / CliffBedWaveM, y / CliffBedWaveYM, z / CliffBedWaveM, ref n.Bed) - 1f) + cw, v, gk = float.MaxValue, kk = 0.5f;
             int ik = 0, ikj = 0;
             if (cols > 0) v = (a + lean * (y - foot)) / ja + 0.5f * warp;
             else
@@ -439,13 +473,13 @@ namespace Stabby.World
                 if (Math.Abs(ax * bx + az * bz) > 0.7f) bz = -bz;
                 float jb = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 5, 0, 0));
                 v = (ax * x + az * z + lean * (y - foot)) / ja + 0.5f * warp;
-                float k = (bx * x + bz * z - lean * (y - foot)) / jb - 0.5f * warp + CliffJointWave * (2f * Value(seed ^ 0x1B873593u, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM) - 1f), fk = (float)Math.Floor(k);
+                float k = (bx * x + bz * z - lean * (y - foot)) / jb - 0.5f * warp + CliffJointWave * (2f * Value(seed ^ 0x1B873593u, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM, ref n.JointK) - 1f), fk = (float)Math.Floor(k);
                 kk = k - fk;
                 ik = (int)fk;
                 ikj = (int)Math.Floor(k + 0.5f);
                 gk = Math.Min(kk, 1f - kk) * jb;
             }
-            v += CliffJointWave * (2f * Value(seed ^ 0x7C159E3Bu, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM) - 1f) - cw;
+            v += CliffJointWave * (2f * Value(seed ^ 0x7C159E3Bu, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM, ref n.JointV) - 1f) - cw;
             float fv = (float)Math.Floor(v), vv = v - fv;
             int iv = (int)fv, ij = (int)Math.Floor(v + 0.5f);
             if (cols > 0)
@@ -768,6 +802,28 @@ namespace Stabby.World
             return Lerp(Lerp(a, b, v), Lerp(c, d, v), w);
         }
 
+        static float Value(uint seed, float x, float y, float z, ref Lattice n)
+        {
+            float fx0 = (float)Math.Floor(x), fy0 = (float)Math.Floor(y), fz0 = (float)Math.Floor(z);
+            int ix = (int)fx0, iy = (int)fy0, iz = (int)fz0;
+            float fx = x - fx0, fy = y - fy0, fz = z - fz0;
+            float u = fx * fx * (3f - 2f * fx), v = fy * fy * (3f - 2f * fy), w = fz * fz * (3f - 2f * fz);
+            if (!n.On || n.Iy != iy)
+            {
+                if (n.On && n.Iy == iy - 1) { n.A = n.B; n.C = n.D; }
+                else
+                {
+                    n.A = Lerp(Unit(Hash(seed, ix, iy, iz)), Unit(Hash(seed, ix + 1, iy, iz)), u);
+                    n.C = Lerp(Unit(Hash(seed, ix, iy, iz + 1)), Unit(Hash(seed, ix + 1, iy, iz + 1)), u);
+                }
+                n.B = Lerp(Unit(Hash(seed, ix, iy + 1, iz)), Unit(Hash(seed, ix + 1, iy + 1, iz)), u);
+                n.D = Lerp(Unit(Hash(seed, ix, iy + 1, iz + 1)), Unit(Hash(seed, ix + 1, iy + 1, iz + 1)), u);
+                n.Iy = iy;
+                n.On = true;
+            }
+            return Lerp(Lerp(n.A, n.B, v), Lerp(n.C, n.D, v), w);
+        }
+
         static float Lerp(float a, float b, float t) => a + (b - a) * t;
 
         float Pinch(float t)
@@ -1055,6 +1111,49 @@ namespace Stabby.World
                 }
             }
             return (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
+        }
+
+        public const int ColumnBlock = 32;
+
+        public static void EditColumn<TEdits>(TEdits edits, float h, float l, float x, float z, float s, int j0, int n, Span<float> d, Span<float> hole, Span<float> low, Span<float> k, Span<float> sink) where TEdits : struct, IEditList
+        {
+            for (int t = 0; t < n; t++)
+            {
+                d[t] = (h - (j0 + t) * s) / l;
+                hole[t] = low[t] = float.MaxValue;
+                k[t] = sink[t] = 0f;
+            }
+            for (int q = 0, count = edits.Count; q < count; q++)
+            {
+                var e = edits.At(q);
+                if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
+                var c = e.Shape == FeatureEdit.Cliff ? e.CliffAt(x, z) : default;
+                if (e.Shape == FeatureEdit.Cliff && !c.Ok) continue;
+                var rn = new FeatureEdit.CliffNoise();
+                for (int t = 0; t < n; t++)
+                {
+                    float y = (j0 + t) * s;
+                    if (e.Shape == FeatureEdit.Trail)
+                    {
+                        if (e.Contains(x, y, z)) sink[t] = Math.Max(sink[t], e.Groove(x, z));
+                        continue;
+                    }
+                    if (!e.Reach(c, ref rn, x, y, z, out float dist, out float floor)) continue;
+                    if (e.Kind == FeatureEdit.Add)
+                    {
+                        if (hole[t] < float.MaxValue) { d[t] = FeatureEdit.Cut(d[t], Math.Max(hole[t], low[t]), k[t]); hole[t] = low[t] = float.MaxValue; k[t] = 0f; }
+                        d[t] = Math.Max(d[t], e.R - dist);
+                    }
+                    else
+                    {
+                        float cut = e.Hole(dist), kc = e.R * FeatureEdit.Blend;
+                        hole[t] = hole[t] < float.MaxValue ? FeatureEdit.Cut(hole[t], cut, JoinBlend * Math.Min(k[t], kc)) : cut;
+                        low[t] = Math.Min(low[t], floor < float.MaxValue ? e.Hole(floor) : cut);
+                        k[t] = Math.Max(k[t], kc);
+                    }
+                }
+            }
+            for (int t = 0; t < n; t++) d[t] = (hole[t] < float.MaxValue ? FeatureEdit.Cut(d[t], Math.Max(hole[t], low[t]), k[t]) : d[t]) - sink[t];
         }
 
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField
