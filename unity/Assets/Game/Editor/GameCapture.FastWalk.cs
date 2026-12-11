@@ -94,7 +94,7 @@ namespace Stabby.Game.Editor
             {
                 $"walk line from {start.x:F1},{start.y:F1} along {d.x:F2},{d.y:F2}: {land * 100:F0}% land, relief {relief:F0} m, FOV {cam.fieldOfView:F0}, {target.width}x{target.height}, quality {DetailView.Current.Quality:F2}, {recs.Count} system markers over {Unity.Entities.World.All.Count} worlds",
             };
-            lines.Add($"load {MeshBudget.Report()}");
+            lines.Add($"load {MeshBudget.Report()}; " + UploadWatch.Cut("pre-walk"));
             SystemCost.Cut("ready to walk");
             try
             {
@@ -107,6 +107,7 @@ namespace Stabby.Game.Editor
                     string profileAt = System.Environment.GetEnvironmentVariable("STABBY_WALK_PROFILE");
                     bool profile = profileAt == label || label == "fast" && profileAt == "1";
                     MeshBudget.Reset();
+                    UploadWatch.Cut("pre");
                     var churn0 = Churn();
                     var gfx0 = gfx.Snap();
                     float churnT0 = Time.realtimeSinceStartup;
@@ -144,7 +145,7 @@ namespace Stabby.Game.Editor
                     SystemCost.Cut($"walk {label}");
                     lines.Add(WalkReport(label, speed, length, frames));
                     lines.Add(ChurnReport(label, churn0, Churn(), Time.realtimeSinceStartup - churnT0) + "; " + GfxMemory.Delta(gfx0, gfx.Snap()));
-                    lines.Add($"{label} {MeshBudget.Report()}");
+                    lines.Add($"{label} {MeshBudget.Report()}; " + UploadWatch.Cut(label));
                     for (var s = Settle(120); s.MoveNext();) yield return null;
                     lines.Add(Resident(view, label));
                     lines.Add(ColumnsEqual(label));
@@ -160,6 +161,7 @@ namespace Stabby.Game.Editor
                 jeye.y = Mathf.Max(jeye.y, GroundHeight(jeye.x, jeye.z) + 1.5f);
                 cam.transform.SetPositionAndRotation(jeye, Quaternion.LookRotation(jfoot + jfwd * 20f + Vector3.up * 1.2f - jeye));
                 MeshBudget.Reset();
+                UploadWatch.Cut("pre");
                 float t0 = Time.realtimeSinceStartup;
                 var fill = new List<float[]>();
                 int settled = 0;
@@ -186,7 +188,7 @@ namespace Stabby.Game.Editor
                 SystemCost.Cut("teleport fill");
                 lines.Add($"teleport {Vector2.Distance(end, jump):F0} m to {jump.x:F0},{jump.y:F0}: view filled in {filled:F2} s ({fill.Count} frames{(settled < 3 ? ", timed out" : "")})");
                 lines.Add(WalkReport("teleport fill", 0, 0, fill));
-                lines.Add($"teleport fill {MeshBudget.Report()}");
+                lines.Add($"teleport fill {MeshBudget.Report()}; " + UploadWatch.Cut("teleport fill"));
                 for (var s = Settle(240); s.MoveNext();) yield return null;
                 var still = new List<float[]>();
                 bool profileStill = System.Environment.GetEnvironmentVariable("STABBY_WALK_PROFILE") == "still";

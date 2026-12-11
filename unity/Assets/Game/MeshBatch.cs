@@ -207,26 +207,39 @@ namespace Stabby.Game
         public const int Vertices = 300000, Meshes = 48;
 
         static int frame = -1, vertices, meshes, denied;
+        static long bytes;
         public static int Frames, Saturated, DeniedMax;
-        public static long DeniedTotal;
+        public static long DeniedTotal, MaxBytes, TotalBytes;
 
         public static void Reset()
         {
             Frames = Saturated = DeniedMax = 0;
-            DeniedTotal = 0;
+            DeniedTotal = MaxBytes = TotalBytes = 0;
         }
 
-        public static string Report() => $"mesh budget: {Saturated} of {Frames} applying frames saturated, queue when saturated mean {(Saturated > 0 ? DeniedTotal / (double)Saturated : 0):F1} max {DeniedMax} batches";
+        public static string Report() => $"mesh budget: {Saturated} of {Frames} applying frames saturated, queue when saturated mean {(Saturated > 0 ? DeniedTotal / (double)Saturated : 0):F1} max {DeniedMax} batches, upload max {MaxBytes / 1048576.0:F2} MB a frame, total {TotalBytes / 1048576.0:F1} MB";
+
+        static void Roll()
+        {
+            int f = Time.frameCount;
+            if (f == frame) return;
+            frame = f;
+            vertices = meshes = denied = 0;
+            bytes = 0;
+            Frames++;
+        }
+
+        public static void Count(long b)
+        {
+            Roll();
+            bytes += b;
+            TotalBytes += b;
+            if (bytes > MaxBytes) MaxBytes = bytes;
+        }
 
         public static bool Take(int v, int m)
         {
-            int f = Time.frameCount;
-            if (f != frame)
-            {
-                frame = f;
-                vertices = meshes = denied = 0;
-                Frames++;
-            }
+            Roll();
             if (meshes > 0 && (vertices + v > Vertices || meshes + m > Meshes))
             {
                 if (denied++ == 0) Saturated++;
@@ -286,6 +299,7 @@ namespace Stabby.Game
         Mesh.MeshDataArray data;
         readonly bool gpuOnly;
         int next, first, count, cost;
+        long bytes;
 
         public MeshBatch(MeshPack pack, bool gpuOnly = false)
         {
@@ -308,6 +322,7 @@ namespace Stabby.Game
                     made.Add(new Mesh { name = pack.Names[first + i] });
                     ids.Add(pack.Pieces[first + i].Id);
                 }
+                MeshBudget.Count(bytes);
                 Mesh.ApplyAndDisposeWritableMeshData(data, made);
                 foreach (var m in made)
                 {
@@ -330,12 +345,16 @@ namespace Stabby.Game
             while (next < pieces.Length && (next == first || (cost + pieces[next].VertexCount <= MeshBudget.Vertices && next - first < MeshBudget.Meshes)))
                 cost += pieces[next++].VertexCount;
             count = next - first;
+            bytes = 0;
+            for (int i = first; i < next; i++) bytes += Bytes(pieces[i]);
             data = Mesh.AllocateWritableMeshData(count);
             slot.Start(new MeshFillJob
             {
                 Vertices = pack.Vertices.AsArray(), Narrow = pack.Narrow.AsArray(), Wide = pack.Wide.AsArray(), Attrs = pack.Attrs.AsArray(), Pieces = pieces.AsArray(), First = first, Out = data,
             }.Schedule(count, 1));
         }
+
+        static long Bytes(in MeshPiece p) => p.VertexCount * (long)p.Floats * 4 + p.IndexCount * (p.Wide ? 4L : 2L);
 
         public void Dispose()
         {

@@ -2226,6 +2226,7 @@ namespace Stabby.Game
             gb.Verts.SetData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()).GetSubArray(0, nv * UnsafeUtility.SizeOf<TerrainPacked>()).Reinterpret<TerrainPacked>(1), 0, 0, nv);
             gb.Indices.SetData(p.Tris.AsArray(), 0, 0, ni);
             if (capacity > ni) gb.Indices.SetData(zeros, 0, ni, capacity - ni);
+            MeshBudget.Count(nv * (long)UnsafeUtility.SizeOf<TerrainPacked>() + capacity * 4L + (tier < 0 ? nv * (long)UnsafeUtility.SizeOf<TerrainPacked>() + ni * 4L : 0));
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
             mesh.bounds = b;
             nd.Vertices = nv;
@@ -2279,6 +2280,7 @@ namespace Stabby.Game
         void Pool(int tier)
         {
             TerrainTree.Capacity(tier, out int v, out int i);
+            MeshBudget.Count(v * (long)UnsafeUtility.SizeOf<TerrainPacked>() + i * 4L);
             var mesh = NewMesh(v, i);
             pool[tier].Add(mesh);
             poolIds[tier].Add(graphics.RegisterMesh(mesh));
