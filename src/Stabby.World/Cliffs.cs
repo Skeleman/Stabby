@@ -6,7 +6,7 @@ namespace Stabby.World
     public static class Cliffs
     {
         public const float StepM = 16f, MarchM = 4f, MinWidthM = 20f, WidthCells = 0.6f, WidthShare = 0.4f, MinCapM = 6f, CapShrink = 0.7f, MinDropM = 8f, TaperRing = 3f, EndRing = 6f, RadiusM = 2f, MinSpanShare = 0.3f, CoastMidShare = 0.5f, CoastMinSlope = 0.6f, CoastMask = 0.5f, GradM = 3f;
-        public const float FaceMinSlope = 1.2f, FaceKeepSlope = 0.6f, FaceRunM = 40f, FaceMinDropM = 45f, FaceMinHard = 0.315f, FaceKeepHard = 0.255f, FaceHardStepM = 2f, FaceClaimM = 240f, FaceMaxM = 1280f, FaceMinM = 128f;
+        public const float FaceMinSlope = 1.2f, FaceKeepSlope = 0.6f, FaceRunM = 40f, FaceMinDropM = 45f, FaceMinHard = 0.71f, FaceKeepHard = 0.255f, FaceHardStepM = 2f, FaceClaimM = 240f, FaceMaxM = 1280f, FaceMinM = 128f;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
         {
