@@ -501,7 +501,7 @@ namespace Stabby.World
             return cells;
         }
 
-        public const float SeamEpsilonM = 0.01f, SeamTolerance = 0.05f, MeshTolerance = 0.25f, BankTolerance = 0.05f, NearStepM = 1f, MouthDepthM = 0.2f;
+        public const float ReliefRockMax = 0.25f, SeamEpsilonM = 0.01f, SeamTolerance = 0.05f, MeshTolerance = 0.25f, BankTolerance = 0.05f, NearStepM = 1f, MouthDepthM = 0.2f;
         public const int SeamStride = 3, NearCells = 24;
 
         public const float FallPoolDepthM = 0.5f, FallEdgeM = 1f, FallEdgeShare = 0.5f, IsleTolerance = 0.05f, IsleProbe = 0.25f, IsleAboveM = 0.5f;
@@ -2544,7 +2544,7 @@ namespace Stabby.World
                 for (int x = reach; x < n - reach; x += stride)
                 {
                     int i = y * n + x, b = Z(i);
-                    if (b < 0 || detail.Amplitude(i) < 1f) continue;
+                    if (b < 0 || detail.Amplitude(i) < 1f || detail.Outcrop(i) > ReliefRockMax) continue;
                     int k = table[b];
                     bool core = true;
                     for (int dy = -reach; dy <= reach && core; dy += reach)
