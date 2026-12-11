@@ -17,12 +17,12 @@ namespace Stabby.World
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, CliffMeshMaxStepM = 4f;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
             var e = AtStep(stepM);
-            return e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM;
+            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM;
         }
 
         public bool FineIn(float x0, float z0, float x1, float z1)

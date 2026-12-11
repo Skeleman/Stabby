@@ -219,6 +219,7 @@ namespace Stabby.World
             int n = w.Config.Size, layers = 3 + (int)(layerRoll * (TorLayers - 2));
             float cm = w.Config.CellMeters, cx = site % n, cz = site / n;
             float foot = TorBase(detail, cx, cz, bs, bx, bz, cm, out _), crest = detail.HeightAt(cx, cz), px = cx * cm, pz = cz * cm, y = foot, last = 0f;
+            int first = output.Count;
             for (int k = 0; k < layers; k++)
             {
                 int o = k * 6;
@@ -247,6 +248,8 @@ namespace Stabby.World
                 else Slab(output, rock, wide, px, y, pz, ux, uz, len);
                 last = half;
             }
+            for (int k = first; k < output.Count; k++)
+                if (WorldChecks.TorOverhangs(detail, output[k], cm, out _)) { output.RemoveRange(first, output.Count - first); return; }
         }
 
         static float Away(float s) => s < 0f ? -0.4f + 0.6f * s : 0.4f + 0.6f * s;
