@@ -45,7 +45,7 @@ Shader "Stabby/VertexLit"
             #include "FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; float3 lane : TEXCOORD9; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; float3 lane : TEXCOORD9; float4 gc : TEXCOORD10; float gf : TEXCOORD11; };
 
             float RoadStone(float2 l, float pat, float2 along, float4 basis, out float id)
             {
@@ -99,6 +99,7 @@ Shader "Stabby/VertexLit"
                 [branch] if (sw < -1) rk = TmRoadCode(sw, road);
                 o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 3.5 ? 1 : 0);
                 o.lane = float3(i.cover.zw, rk * road);
+                TmGroundVert(p.positionWS, o.normalWS, strata.x, max(distance(_WorldSpaceCameraPos, p.positionWS) * 2 / (max(_ScreenParams.y, 1) * UNITY_MATRIX_P._m11), 1e-4), o.gc, o.gf);
                 o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
                 return o;
             }
@@ -165,6 +166,8 @@ Shader "Stabby/VertexLit"
                     tmShore = float4(gm / max(gl, 1e-5), gl, smoothstep(0.004, 0.014, gl) * smoothstep(0.32, 0.18, gl) * smoothstep(0.82, 0.96, coh));
                 }
                 tmRoof = i.sky.y;
+                tmVG = i.gc;
+                tmVF = i.gf;
                 float3 ng = n;
                 TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
 #if defined(STABBY_TERRAIN_DEBUG)

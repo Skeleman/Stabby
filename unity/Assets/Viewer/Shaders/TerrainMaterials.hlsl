@@ -28,8 +28,9 @@ static float tmLand;
 static float tmMid;
 static float4 tmGP;
 static float tmGA;
-static float3 tmGC;
 static int tmGI;
+static float4 tmVG;
+static float tmVF;
 #if defined(STABBY_TERRAIN_DEBUG)
 float _StabbyTerrainDebug;
 float4 _StabbyDebugColors[32];
@@ -991,7 +992,7 @@ float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov)
                 }
             }
         }
-        c *= lerp(1, clamp(tmGC / lerp(float3(0.12, 0.074, 0.04), float3(0.07, 0.05, 0.034), nd), 0.4, 2.5), tmGA);
+        c *= lerp(1, clamp(tmGA * tmVG.rgb / max(tmVG.a, 0.05) / lerp(float3(0.12, 0.074, 0.04), float3(0.07, 0.05, 0.034), nd), 0.4, 2.5), tmGA);
         float lb = dot(base, Luma), lc = dot(c, Luma);
         float mid = (1 - OrgRungW(0, fp)) * (1 - smoothstep(0.55, 0.95, sd));
         c *= lerp(1, min((lb + 0.4 * (lc - lb)) / max(lc, 1e-4), 2.5), mid);
@@ -1066,6 +1067,20 @@ float TmGrowth(float hw, float j)
     return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
 }
 
+void TmGroundVert(float3 pw, float3 n, float off, float fp, out float4 gc, out float gf)
+{
+    float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
+    orgO = float3(o2.x, 0, o2.y);
+    float period = max(_StabbyStrataPeriod, 1);
+    float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2((pw.y + off + 15) / period, 0.5), 4).rgb;
+    TmGroundOut gd = (TmGroundOut)0;
+    TmGroundAt(pw.xz, fp, rk, gd);
+    float gfw = 1 - OrgFade(OrgF(0), fp);
+    [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, n, gfw, OrgL2(pw.xz, 0.7 * OrgF(-5), 47.9).x);
+    gc = float4(gd.c, gd.a);
+    gf = gd.far.x;
+}
+
 float2 TmWet(float3 wp, float hw, float fp)
 {
     float fw = OrgFade(0.8, fp);
@@ -1111,11 +1126,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, gd);
-    float gfw = 1 - OrgFade(OrgF(0), fp), gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
-    float2 fln = TmFallLine(wa, n, fp, gpn);
-    [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, n, gfw, gpn);
+    gd.c = gd.a * (tmVG.rgb + coatColor * (1 - tmVG.a));
     tmGA = gd.a;
-    tmGC = gd.c;
     tmGI = gd.i;
     coatColor = coatColor * (1 - gd.a) + gd.c;
     grassColor = grassColor * (1 - gd.a) + gd.c;
@@ -1258,7 +1270,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TM_DBG(7, float3(tmGP.y, tmGP.z, tmGP.x))
     TM_DBG(55, float3(tf * tf, c * silt, m))
     TM_DBG(9, c * silt)
-    o.albedo *= tf * tf * clamp(1 + (0.35 + 0.65 * gfw) * (gd.far.x + 0.8 * (1 - gd.a)) * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
+    float2 fln = TmFallLine(wa, n, fp, OrgL2(wa, 0.7 * f5, 47.9).x);
+    o.albedo *= tf * tf * clamp(1 + (1 - 0.65 * OrgFade(OrgF(0), fp)) * (tmVF * tmGA / max(tmVG.a, 0.05) + 0.8 * (1 - tmGA)) * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
     o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * tmGP.x - 0.25 * tmGP.y)));
     lum = dot(o.albedo, Luma);
     o.albedo = lerp(o.albedo, lum * float3(1.22, 1.07, 0.84), 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y));
