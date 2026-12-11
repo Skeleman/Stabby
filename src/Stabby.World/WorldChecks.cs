@@ -2158,6 +2158,7 @@ namespace Stabby.World
             var per = new Dictionary<int, int>();
             var near = new List<ObjectInstance>();
             var cols = new List<ObjectColumn>();
+            var built = new Dictionary<int, List<ObjectInstance>>();
             foreach (var s in sites)
             {
                 var a = s.At;
@@ -2178,7 +2179,12 @@ namespace Stabby.World
                 cols.Clear();
                 for (int dz = -1; dz <= 1; dz++)
                     for (int dx = -1; dx <= 1; dx++)
-                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross) field.SolidInto(cx + dx, cz + dz, near);
+                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross)
+                        {
+                            int key = (cz + dz) * field.ChunksAcross + cx + dx;
+                            if (!built.TryGetValue(key, out var solid)) field.SolidInto(cx + dx, cz + dz, built[key] = solid = new List<ObjectInstance>());
+                            near.AddRange(solid);
+                        }
                 foreach (var o in near) field.ColumnsOf(o, cols);
                 float top = Obstacles.Top(ColumnRegions.Whole(cols), a.X, a.Z, Walk.Radius, a.Y + NpcSites.FloorM, a.Y + NpcSites.HeadM);
                 if (top > a.Y + NpcSites.FloorM) { e.Add(at + $" stands inside an object reaching {top - a.Y:F1} m"); return; }
