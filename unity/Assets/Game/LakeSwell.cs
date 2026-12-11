@@ -93,7 +93,7 @@ namespace Stabby.Game
             foreach (var r in swellRetire)
             {
                 graphics.UnregisterMesh(r.Id);
-                UnityEngine.Object.Destroy(r.Mesh);
+                if (!swellPool.Return(r.Mesh)) UnityEngine.Object.Destroy(r.Mesh);
                 MeshesDestroyed++;
             }
             swellRetire.Clear();
@@ -143,6 +143,7 @@ namespace Stabby.Game
             }
             var world = lakeWorld;
             BatchMaterialID wm = waterMaterial;
+            var pool = swellPool;
             bool lean = wm != material;
             swellBehind = 1;
             swelling = GroundTasks.Start(() => Pack(sp =>
@@ -156,7 +157,7 @@ namespace Stabby.Game
                     sp.Swells[sp.Kinds.Count] = blocks[k];
                     sp.Add(parts[k], wm, 0, Casts(parts[k]), lean);
                 }
-            }));
+            }, pool));
         }
 
         void PumpSwells()
@@ -183,7 +184,7 @@ namespace Stabby.Game
             swellRebuilds++;
             int fine = 0;
             for (int b = 0; b < lakeBlocks.Length; b++) if (lakeBlocks[b].Fine) fine++;
-            GameStatus.Lines["terrain~swell"] = $"lake swell blocks {fine} fine, {lakeBlocks.Length - fine} coarse, {swellRebuilds} rebuilds";
+            GameStatus.Lines["terrain~swell"] = $"lake swell blocks {fine} fine, {lakeBlocks.Length - fine} coarse, {swellRebuilds} rebuilds, pooled meshes {swellPool.Made} made {swellPool.Reused} reused";
         }
 
         void SwellTeardown()
@@ -192,9 +193,11 @@ namespace Stabby.Game
             if (swellFlips.IsCreated) swellFlips.Dispose();
             if (swellMesh != null)
                 foreach (var mesh in swellMesh)
-                    if (mesh != null) UnityEngine.Object.Destroy(mesh);
-            foreach (var r in swellRetire) UnityEngine.Object.Destroy(r.Mesh);
+                    if (mesh != null && !swellPool.Owns(mesh)) UnityEngine.Object.Destroy(mesh);
+            foreach (var r in swellRetire)
+                if (!swellPool.Owns(r.Mesh)) UnityEngine.Object.Destroy(r.Mesh);
             swellRetire.Clear();
+            swellPool.Dispose();
         }
     }
 }

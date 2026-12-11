@@ -763,7 +763,7 @@ namespace Stabby.Game
                     }
                 if (!meshBatch.Done)
                 {
-                    if (loading && UnityEngine.Time.realtimeSinceStartupAsDouble < until) continue;
+                    if (loading && !meshBatch.Blocked && UnityEngine.Time.realtimeSinceStartupAsDouble < until) continue;
                     PendingWhy = 2048;
                     return false;
                 }
