@@ -22,9 +22,10 @@
     },
     "coat": {
       "type": "object",
-      "required": ["biomes", "bumpAmp", "featureAmp", "featureWavelengthM", "parallax"],
+      "required": ["material", "biomes", "bumpAmp", "featureAmp", "featureWavelengthM", "parallax"],
       "additionalProperties": false,
       "properties": {
+        "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
         "biomes": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" }, "uniqueItems": true },
         "bumpAmp": { "$ref": "#/$defs/amp" },
         "grainAmp": { "$ref": "#/$defs/amp" },
@@ -185,6 +186,25 @@
         "strataWobbleWavelengthM": { "$ref": "#/$defs/length" },
         "coatPatchAmp": { "$ref": "#/$defs/amp" },
         "coatPatchWavelengthM": { "$ref": "#/$defs/length" },
+        "shore": {
+          "type": "object",
+          "required": ["material", "aboveWaterM"],
+          "additionalProperties": false,
+          "properties": {
+            "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "aboveWaterM": { "type": "number", "minimum": 0, "maximum": 10 }
+          }
+        },
+        "litter": {
+          "type": "object",
+          "required": ["needle", "leaf"],
+          "additionalProperties": false,
+          "properties": {
+            "needle": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "leaf": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "cue": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
         "tones": {
           "type": "array",
           "items": {
@@ -282,7 +302,7 @@
           "rust": { "type": "boolean" },
           "ground": {
             "type": "object",
-            "required": ["grain"],
+            "required": ["grain", "family"],
             "additionalProperties": false,
             "properties": {
               "grain": { "enum": ["granular", "pebbly", "litter", "peat"] },
@@ -291,7 +311,14 @@
               "wet": { "type": "number", "minimum": 0, "maximum": 2 },
               "rock": { "type": "number", "minimum": 0, "maximum": 1 },
               "coat": { "enum": ["grass", "soil", "sand", "snow"] },
-              "height": { "type": "number", "minimum": -1, "maximum": 1 },
+              "family": { "enum": ["rock", "granular", "cover"] },
+              "coverOrder": { "type": "integer", "minimum": 0, "maximum": 9 },
+              "coverage": { "type": "number", "minimum": 0.1, "maximum": 1 },
+              "edge": { "enum": ["soft", "tufted", "sparse", "crisp"] },
+              "leafShare": { "type": "number", "minimum": 0, "maximum": 1 },
+              "warp": { "type": "number", "minimum": 0, "maximum": 1 },
+              "under": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "biomeTone": { "type": "boolean" },
               "repose": { "type": "number", "minimum": 0.5, "maximum": 1 },
               "far": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 }
             }

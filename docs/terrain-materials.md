@@ -78,26 +78,102 @@ So three inputs (ground index, coats, strata/slope) and two more
   read by `TmGroundAt`), not in mesh vertices. The per-vertex experiment
   (d6b7e0fe) is not the plan.
 
+### Identity and modifiers
+
+Every input the terrain pixel reads is one of two kinds:
+
+| Input | Kind | Where it lives |
+|---|---|---|
+| Coat (grass, soil, sand, snow) | identity | baked: `coat-*` library entries, chosen per zone |
+| Forest litter (needle, leaf) | identity | baked from the forest cue (`surface.litter`) |
+| Shore sand | identity | baked from height above water (`surface.shore`) |
+| Authored ground layers | identity | baked, as before |
+| Strata colour | rock appearance only | `rk`, used for rock and rock-tinted materials |
+| Wetness, damp | modifier | runtime, from height above water |
+| Growth (bare silt by water) | modifier | runtime, `TmGrowth`; kept at runtime because it follows the water level texture |
+| Canopy tint, grass suppression under trees | vegetation modifier | runtime, from forest density |
+| Biome tone, mottle, fall line, distance shading | modifier | runtime |
+
+The shader no longer reads forest RGB to decide what a ground material is.
+Forest RGB still shades litter (darker under dense canopy) and tints grass,
+which are modifiers.
+
+Coat entries carry `biomeTone: true`. They give the coat kind and body, but
+their colour comes from the biome palette, not the library, so open ground
+keeps its biome tone.
+
 ## 3. Three family paths
 
 Each library entry names a family: `rock`, `granular` or `cover`.
 
-- **Per pixel.** The shader resolves the top two candidate materials from the
-  index taps (today's border scores). It runs one `[branch]` per family that
-  has weight. At most two families run, usually one.
-- **Family bodies.**
+- **Per pixel.** `TmGroundAt` reads the 4 index taps once and returns coat
+  weights, family weights, library colour, litter cover and leaf share. The
+  terrain pass runs one `[branch]` block per body family with weight:
+  cover (grass, snow) and granular (soil, sand). Litter keeps its own branch on
+  its cover. A cover material that covers only part of the ground (litter) also
+  opens its base coat's family.
+- **Family bodies (later steps).**
   - Rock: today's `TmRock`, with stone cover folded in as cover materials.
   - Granular: `TmSoil`, `TmSand` and `TmEarth` merged into one parameterised body
     (grain size, pebble share, ripple).
   - Cover: `TmGrass`, `TmLitter`, moss and snow as one body parameterised by
     blade or flake.
-- **One transition rule driven by material height** (the existing `height`
-  field):
-  - equal heights blend by border weight;
-  - a higher material covers a lower one, using its own edge profile from the
-    library (soft for snow, ragged for litter, crisp for gravel).
-  - It replaces today's separate rules: rock mix `m` via `dh`, coat weights
-    `cw`, the sand override `sb`, and the litter cover threshold.
+
+### Covering fields
+
+The old single `height` is split into three library fields. None of them is
+terrain elevation.
+
+- `coverOrder` (0-9): who covers whom. A higher order wins the border score by
+  0.1 per step.
+- `coverage` (0.1-1): how much of the material shows where it wins; the rest
+  shows the coat underneath it, or the `under` material. Litter is 0.3.
+- `under`: a ground material whose colour fills the uncovered part instead of
+  the biome coat (litter names `forest-soil`, so brown soil shows between
+  patches in any biome). Object contact tone reads it too.
+- `edge`: the border profile.
+  - `soft`: blends across the whole cell like the old bilinear coat texture,
+    no break-up (the four biome coats).
+  - `tufted`: normal width, coverage broken by noise of amplitude 0.35 (moss,
+    turf).
+  - `sparse`: normal width, amplitude 0.7 (litter).
+  - `crisp`: normal width, no break-up (sand, snow, earths, gravel, debris).
+- `warp` (0-1): where a warped material lies within 40 m (four diagonal
+  index probes), the whole index lookup shifts by large-scale noise (the
+  shared octaves near 135, 50 and 18 m) times the warp, so that material's
+  edges wander tens of metres off the cell grid in patches. This is main's
+  old snow-only coat warp, now available to any material. Snow is 1, sand 0.35.
+
+### One transition rule
+
+`TmCover(d, e) = saturate(d / e + 0.5)` is the one rule. It gives:
+
+- each tap's border weight, with `d` its score less the top score and `e`
+  from the edge profile;
+- rock against ground (`m` via `dh`), as before.
+
+Shore sand (`sb`) and the litter threshold are gone from the shader: both are
+baked into the index, and their edges come from the same border weights.
+
+### Junctions
+
+Where 3 or 4 materials meet in the 4 taps, all 4 taps keep their weight: there
+is no top-two cut. Every weight is a continuous function of position (score
+less the running top score), so a material fades out as its score drops and
+never pops. Coverage show-through uses the covering tap's own coat and biome
+tone, so it does not depend on which neighbour is present.
+
+### Probe bits
+
+Each step has its own `_StabbyTmProbe` bit, so a bad look traces to its step:
+
+| Bit | Reverts |
+|---|---|
+| 65536 | step 2: runtime shore sand (`sb`) and forest-RGB litter (`TmFloorCover`) on top of the index |
+| 131072 | step 3: both family blocks always entered, per-coat `if` decides as before |
+| 262144 | step 4: one border width for every edge, flat coverage |
+
+`_StabbyCoat` cannot come back under a probe: the texture is no longer built.
 
 ## 4. Modifiers and tiers
 
@@ -133,14 +209,42 @@ Earlier bisect on the same pass: compiling out `TmRock`, the coat materials or
 `TmLitter` each saved 3-5 ms forest, 7-8 ms river and 5-7 ms near. The
 pixel shader sits at a register cliff: any one of the three peaks sets it.
 
+### Steps 2-4 (b/material-owner)
+
+2160p GPU ms on seed 3, main 7b52cb4d against the branch, alternated runs
+(main, branch, main, branch):
+
+| Variant | Forest | River | Near |
+|---|---|---|---|
+| main | 22.42 / 22.81 | 17.87 / 17.39 | 16.32 / 13.97 |
+| steps 2-4 | 22.06 / 21.97 | 16.97 / 16.98 | 14.80 / 16.32 |
+
+About -0.6 ms forest and river; near is within its run-to-run noise.
+
+DXBC of the terrain pixel shader (temps / instructions / texture ops):
+
+| Variant | Temps | Instr | Tex |
+|---|---|---|---|
+| main | 59 | 19606 | 69 |
+| steps 2-4 | 60 | 19698 | 63 |
+| both family blocks forced on | 60 | 19663 | 63 |
+| rock only | 58 | 15892 | 62 |
+| rock + granular | 60 | 17810 | 63 |
+| rock + cover | 60 | 17972 | 63 |
+
+`[branch]` per family does not lower temps: either body block alone already
+reaches the peak, and rock alone is only 2 lower. Splitting into passes is not
+worth pursuing on this evidence; the saving comes from skipping work, not from
+occupancy.
+
 ## 7. Migration
 
 | Step | Change | Look | Cost estimate |
 |---|---|---|---|
 | 1 | Rock after coat (done) | none | -4 / -6 / -3 ms |
-| 2 | Fold coats and litter into library entries with `family` and `height`; bake writes only the index | small: coat borders follow index borders | bake only |
-| 3 | Shader reads family from the index; `[branch]` per family; drop `_StabbyCoat` | small at borders | -4 to -6 temps; about -2 to -4 ms in pure-family views |
-| 4 | Height transition rule replaces `m`/`dh`, `sb` and the litter threshold | visible at rock-grass and sand-grass edges; needs Zach's look check | neutral |
+| 2 | Fold coats and litter into library entries with `family` and the covering fields; bake writes only the index | small: coat borders follow index borders | bake only |
+| 3 | Shader reads family from the index; `[branch]` per family; drop `_StabbyCoat` | small at borders | measured: +1 temp, -0.6 ms forest and river |
+| 4 | `TmCover` transition rule replaces `m`/`dh`, `sb` and the litter threshold | visible at rock-grass and sand-grass edges; needs Zach's look check | neutral |
 | 5 | `fp` tiers with real branches (near / mid / far) | none if tier edges sit where fades already reach 0 | -1 to -3 ms in far-heavy views |
 | 6 | Modifiers take the chosen material only; `TmStoneCover` becomes cover materials | moss and lichen on stone move to library entries | small |
 | 7 | Atlas-backed pebbles, grain and leaves | grain pattern changes, same scale | -1 to -2 ms in forest |

@@ -382,13 +382,9 @@ public class WorldTests
         var a = lib.Offsets(w);
         Assert.Equal(a, lib.Offsets(w));
         Assert.Contains(a, v => Math.Abs(v) > 1f);
-        var coat = lib.Surface.CoatWeights(w);
-        Assert.Equal(w.Height.Length * 4, coat.Length);
+        var coatSand = w.Materials.Surface.CoatGround(w.Materials)[SurfaceDetail.Sand];
         for (int i = 0; i < w.Height.Length; i++)
-        {
-            Assert.Equal(255, coat[i * 4] + coat[i * 4 + 1] + coat[i * 4 + 2] + coat[i * 4 + 3]);
-            if (w.Sea[i]) Assert.Equal(255, coat[i * 4 + SurfaceDetail.Sand]);
-        }
+            if (w.Sea[i]) Assert.Equal(coatSand, w.Ground[i]);
         var forest = SurfaceDetail.ForestWeights(w, Objects, Biomes);
         Assert.Equal(w.Height.Length * 4, forest.Length);
         int boreal = Array.IndexOf(w.BiomeIds, "boreal"), desert = Array.IndexOf(w.BiomeIds, "desert");

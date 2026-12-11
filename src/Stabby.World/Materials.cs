@@ -25,7 +25,7 @@ namespace Stabby.World
 
     public sealed class CoatDef
     {
-        public string Id;
+        public string Id, Material;
         public List<string> Biomes = new List<string>();
         public float BumpAmp;
         public float GrainAmp;
@@ -97,7 +97,7 @@ namespace Stabby.World
     {
         public static readonly string[] CoatKinds = { "grass", "soil", "sand", "snow" };
         public static readonly string[] StuccoKinds = { "plaster", "adobe" };
-        public const int Soil = 1, Sand = 2;
+        public const int Grass = 0, Soil = 1, Sand = 2;
 
         public float FadePixels, ParallaxFootprintM, WindDeg;
         public float StrataWobbleM, StrataWobbleWavelengthM;
@@ -107,6 +107,8 @@ namespace Stabby.World
         public StuccoDef[] Stucco = new StuccoDef[StuccoKinds.Length];
         public List<BiomeTone> Tones = new List<BiomeTone>();
         public List<GroundList> Ground = new List<GroundList>();
+        public string ShoreMaterial, NeedleLitter, LeafLitter;
+        public float ShoreAboveWaterM = 2.2f, LitterCue = 0.45f;
 
         public GroundList GroundOf(string biomeId)
         {
@@ -155,26 +157,30 @@ namespace Stabby.World
             return -1;
         }
 
-        public byte[] CoatWeights(GeneratedWorld w, FeatureEdit[] edits = null)
+        public int[] CoatKindOfZones(GeneratedWorld w)
         {
-            int cells = w.Height.Length;
             var zones = w.Zones;
             var kind = new int[zones.Length];
-            for (int b = 0; b < kind.Length; b++) { kind[b] = CoatOf(zones[b]); if (kind[b] < 0) kind[b] = CoatOf(Biomes.BiomeOf(zones[b])); }
-            var px = new byte[cells * 4];
-            for (int i = 0; i < cells; i++)
-            {
-                int k = w.Sea[i] ? Sand : w.Biome == null || w.Biome[i] < 0 ? Soil : kind[BiomeBorder.ZoneAt(w, i)];
-                px[i * 4 + (k < 0 ? Soil : k)] = 255;
-            }
-            if (edits != null && w.Biome != null) StackTops(w, edits, kind, px);
-            return px;
+            for (int b = 0; b < kind.Length; b++) { kind[b] = CoatOf(zones[b]); if (kind[b] < 0) kind[b] = CoatOf(Biomes.BiomeOf(zones[b])); if (kind[b] < 0) kind[b] = Soil; }
+            return kind;
+        }
+
+        public byte[] CoatGround(MaterialLibrary lib)
+        {
+            var table = lib.GroundTable();
+            var ids = new byte[CoatKinds.Length];
+            for (int k = 0; k < ids.Length; k++) ids[k] = (byte)table.IndexOf(lib.Find(Coats[k]?.Material ?? ""));
+            return ids;
         }
 
         const int StackLandCells = 48;
 
-        static void StackTops(GeneratedWorld w, FeatureEdit[] edits, int[] kind, byte[] px)
+        public static void StackGround(GeneratedWorld w, FeatureEdit[] edits, byte[] px)
         {
+            var lib = w.Materials;
+            if (edits == null || w.Biome == null || lib?.Surface == null) return;
+            var kind = lib.Surface.CoatKindOfZones(w);
+            var coat = lib.Surface.CoatGround(lib);
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             foreach (var e in edits)
@@ -190,7 +196,7 @@ namespace Stabby.World
                             if (x < 0 || z < 0 || x >= n || z >= n) continue;
                             int i = z * n + x;
                             if (w.Sea[i] || w.Biome[i] < 0) continue;
-                            k = Math.Max(0, kind[BiomeBorder.ZoneAt(w, i)]);
+                            k = kind[BiomeBorder.ZoneAt(w, i)];
                             if (k == Sand) k = 1;
                             break;
                         }
@@ -206,8 +212,7 @@ namespace Stabby.World
                         if (qx * qx + qz * qz > (reach + 1.5f * cm) * (reach + 1.5f * cm)) continue;
                         int i = z * n + x;
                         if (!w.Sea[i]) continue;
-                        px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = 0;
-                        px[i * 4 + k] = 255;
+                        px[i * 4 + 3] = coat[k];
                     }
             }
         }
@@ -317,6 +322,11 @@ namespace Stabby.World
             }
             var forest = ForestWeights(w, w.Objects, w.Biomes);
             var level = WaterQuery.LevelGrid(w);
+            var beach = WaterQuery.BeachGrid(w);
+            var s = lib.Surface;
+            var kind = s.CoatKindOfZones(w);
+            var coat = s.CoatGround(lib);
+            int needle = table.IndexOf(lib.Find(s.NeedleLitter ?? "")), leaf = table.IndexOf(lib.Find(s.LeafLitter ?? "")), shore = table.IndexOf(lib.Find(s.ShoreMaterial ?? ""));
             uint salt = (uint)Rng.Stream(w.Config.Seed, "ground").NextU64();
             float cm = w.Config.CellMeters;
             Parallel.For(0, n, y =>
@@ -325,7 +335,19 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x, b = w.Biome[i];
-                    if (w.Sea[i] || b < 0 || rules[b] == null) continue;
+                    if (w.Sea[i]) { g[i] = coat[Sand]; continue; }
+                    if (b < 0) { g[i] = coat[Soil]; continue; }
+                    int k = kind[BiomeBorder.ZoneAt(w, i)];
+                    g[i] = coat[k];
+                    float lj = 0.7f * Noise.Gradient(salt ^ 0x27d4eb2fu, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x165667b1u, x * 1.1f, y * 1.1f);
+                    float fr = forest[i * 4] / 255f, fn = forest[i * 4 + 1] / 255f, cue = Saturate((fr + fn) / 0.75f);
+                    if ((k == Grass || k == Soil) && needle >= 0 && leaf >= 0 && cue * cue * (3 - 2 * cue) + 0.3f * lj > s.LitterCue) g[i] = (byte)(fn >= fr ? needle : leaf);
+                    if (rules[b] != null) Layers(i, x, b);
+                    if (shore >= 0 && w.Height[i] - level[i] + 0.6f * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
+                }
+
+                void Layers(int i, int x, int b)
+                {
                     float gx = (w.Height[y * n + Math.Min(x + 1, n - 1)] - w.Height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
                     float gz = (w.Height[Math.Min(y + 1, n - 1) * n + x] - w.Height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
                     q[0] = (float)Math.Sqrt(gx * gx + gz * gz);
@@ -457,8 +479,12 @@ namespace Stabby.World
     public sealed class GroundProfile
     {
         public static readonly string[] Grains = { "granular", "pebbly", "litter", "peat" };
-        public int Grain, Coat = SurfaceDetail.Soil;
-        public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Height, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
+        public static readonly string[] Families = { "rock", "granular", "cover" };
+        public static readonly string[] Edges = { "soft", "tufted", "sparse", "crisp" };
+        public int Grain, Coat = SurfaceDetail.Soil, Family = 1, Edge, CoverOrder;
+        public bool BiomeTone;
+        public string Under;
+        public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Warp, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
     }
 
     public sealed class MaterialLibrary
@@ -657,7 +683,13 @@ namespace Stabby.World
                     if (!(gp.Roughness >= 0.05f && gp.Roughness <= 1f)) errors.Add($"materials {m.Id}: ground.roughness {gp.Roughness} outside 0.05..1");
                     if (!(gp.Wet >= 0f && gp.Wet <= 2f)) errors.Add($"materials {m.Id}: ground.wet {gp.Wet} outside 0..2");
                     if (gp.Coat < 0 || gp.Coat >= SurfaceDetail.CoatKinds.Length) errors.Add($"materials {m.Id}: unknown ground.coat");
-                    if (!(gp.Height >= -1f && gp.Height <= 1f)) errors.Add($"materials {m.Id}: ground.height {gp.Height} outside -1..1");
+                    if (gp.Family < 0 || gp.Family >= GroundProfile.Families.Length) errors.Add($"materials {m.Id}: unknown ground.family");
+                    if (gp.Edge < 0 || gp.Edge >= GroundProfile.Edges.Length) errors.Add($"materials {m.Id}: unknown ground.edge");
+                    if (gp.CoverOrder < 0 || gp.CoverOrder > 9) errors.Add($"materials {m.Id}: ground.coverOrder {gp.CoverOrder} outside 0..9");
+                    if (!(gp.Coverage >= 0.1f && gp.Coverage <= 1f)) errors.Add($"materials {m.Id}: ground.coverage {gp.Coverage} outside 0.1..1");
+                    if (!(gp.LeafShare >= 0f && gp.LeafShare <= 1f)) errors.Add($"materials {m.Id}: ground.leafShare {gp.LeafShare} outside 0..1");
+                    if (!(gp.Warp >= 0f && gp.Warp <= 1f)) errors.Add($"materials {m.Id}: ground.warp {gp.Warp} outside 0..1");
+                    if (gp.Under != null && !lib.GroundTable().Exists(u => u.Id == gp.Under && u.Ground.Under == null)) errors.Add($"materials {m.Id}: ground.under {gp.Under} is not a ground material without its own under");
                     if (!(gp.FarStreak >= 0f && gp.FarStreak <= 1f) || !(gp.FarPatch >= 0f && gp.FarPatch <= 1f)) errors.Add($"materials {m.Id}: ground.far outside 0..1");
                     if (!(gp.Repose >= 0.5f && gp.Repose <= 1f)) errors.Add($"materials {m.Id}: ground.repose {gp.Repose} outside 0.5..1");
                 }
@@ -729,6 +761,7 @@ namespace Stabby.World
                     var c = d.Coats == null || d.Coats.Length <= k ? null : d.Coats[k];
                     string n = "surface.coats." + SurfaceDetail.CoatKinds[k];
                     if (c == null) { errors.Add(n + ": required"); continue; }
+                    if (lib.Find(c.Material ?? "")?.Ground is not GroundProfile cg || !cg.BiomeTone || cg.Coat != k) errors.Add($"{n}.material '{c.Material}' must be a biome-tone ground material of coat {SurfaceDetail.CoatKinds[k]}");
                     foreach (var b in c.Biomes)
                         if (!seen.Add(b)) errors.Add($"{n}: biome '{b}' already has a coat");
                     Amp(errors, n + ".bumpAmp", c.BumpAmp);
@@ -739,6 +772,8 @@ namespace Stabby.World
                     Len(errors, n + ".featureWavelengthM", c.FeatureWavelengthM);
                     if (!(c.Parallax >= 0 && c.Parallax <= 2)) errors.Add($"{n}.parallax {c.Parallax} outside 0..2");
                 }
+                foreach (var (key, id) in new[] { ("shore.material", d.ShoreMaterial), ("litter.needle", d.NeedleLitter), ("litter.leaf", d.LeafLitter) })
+                    if (lib.Find(id ?? "")?.Ground == null) errors.Add($"surface.{key} '{id}' must be a ground material");
                 for (int k = 0; k < SurfaceDetail.StuccoKinds.Length; k++)
                 {
                     var c = d.Stucco == null || d.Stucco.Length <= k ? null : d.Stucco[k];

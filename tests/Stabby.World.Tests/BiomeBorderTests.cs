@@ -75,14 +75,11 @@ public class BiomeBorderTests
     }
 
     [Fact]
-    public void ColourCoatAndPlacementAgree()
+    public void ColourAndPlacementAgree()
     {
         var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
-        var surface = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)).Surface;
-        var coat = surface.CoatWeights(w);
         int n = w.Config.Size, kinds = w.BiomeIds.Length, checkedQuads = 0;
         float cm = w.Config.CellMeters, scale = 1f / (n * cm), offset = 0.5f / n;
-        int Coat(int zone) { int k = surface.CoatOf(w.Zones[zone]); return k >= 0 ? k : surface.CoatOf(Biomes.BiomeOf(w.Zones[zone])); }
         var rng = Rng.Stream(TestWorlds.DefaultSeed, "biome-border-test");
         for (int i = 0; i < 200000 && checkedQuads < 2000; i++)
         {
@@ -101,11 +98,6 @@ public class BiomeBorderTests
             int colour = ArgMax(k => Enumerable.Range(0, 4).Where(j => w.Biome[q[j]] == k).Sum(j => f[j]), kinds);
             int place = BiomeBorder.At(w, x, z);
             Assert.Equal(colour, place);
-            int coatKind = Coat(BiomeBorder.Zone(w, x, z));
-            if (coatKind < 0 || q.Select(c => Coat(BiomeBorder.ZoneAt(w, c))).Distinct().Count() != 2) continue;
-            if (q.Select(c => (w.Biome[c], Coat(BiomeBorder.ZoneAt(w, c)))).Distinct().Count() != 2) continue;
-            int coatMax = ArgMax(k => Enumerable.Range(0, 4).Sum(j => coat[q[j] * 4 + k] / 255f * f[j]), 4);
-            Assert.Equal(coatMax, coatKind);
             checkedQuads++;
         }
         Assert.True(checkedQuads > 100, $"only {checkedQuads} border points checked");
