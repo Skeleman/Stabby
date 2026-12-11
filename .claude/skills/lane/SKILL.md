@@ -43,3 +43,5 @@ the tests skill has the format). If check.sh prints a BUDGET line for your
 change, speed it up or raise the budget with the reason in the commit message,
 and name the line in the hand-back. BUDGET lines never block a merge; RUNAWAY
 (5x or 10 min) fails the check.
+
+Hand-back reports are at most 6 lines: branch head, check result, key numbers, shot paths. Longer detail goes in out/report.md in the worktree; give its path.
