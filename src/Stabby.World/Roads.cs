@@ -182,6 +182,7 @@ namespace Stabby.World
                 list[i] = e;
                 x0 = Math.Min(x0, e.MinX); x1 = Math.Max(x1, e.MaxX); z0 = Math.Min(z0, e.MinZ); z1 = Math.Max(z1, e.MaxZ);
             }
+            if (SlotCanyons.Crosses(edits, list)) return null;
             var near = new List<FeatureEdit>();
             foreach (var e in edits)
                 if (e.Shape != FeatureEdit.Boulder && e.Shape != FeatureEdit.Spring && e.Shape != FeatureEdit.Vault && e.MinX < x1 && e.MaxX > x0 && e.MinZ < z1 && e.MaxZ > z0) near.Add(e);

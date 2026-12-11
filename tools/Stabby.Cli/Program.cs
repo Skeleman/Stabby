@@ -95,8 +95,11 @@ int Bake()
     var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
     var sw = Stopwatch.StartNew();
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
-    var w = WorldGenerator.Generate(c, biomes, materials, sketch, null, objects, caves);
+    var stages = new List<string>();
+    long last = 0;
+    var w = WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
     long genMs = sw.ElapsedMilliseconds;
+    Console.WriteLine("stage ms: " + string.Join(", ", stages));
     var violations = WorldChecks.Run(w);
     sw.Restart();
     var files = ContentBytes();

@@ -144,7 +144,7 @@ namespace Stabby.World
             if (bodies.Count > RockMass.MaxBodies) e.Add($"{bodies.Count} rock bodies, limit {RockMass.MaxBodies}");
             foreach (var b in bodies)
             {
-                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged);
+                bool finite = !float.IsNaN(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged + b.Z0 + b.Dip + b.Span + b.Flare) && !float.IsInfinity(b.X + b.Y + b.X2 + b.Y2 + b.R + b.Hard + b.Ragged + b.Z0 + b.Dip + b.Span + b.Flare);
                 if (!finite || b.Kind > RockBody.Clear || !(b.Inner >= 0 && b.Inner < 1) || !(b.R > 0) || !(b.Hard >= 0 && b.Hard <= 1) || !(b.Lo <= b.Hi) || b.Ragged < 0 || b.Ragged >= 1)
                 { e.Add($"rock body {RockBody.KindNames[Math.Min(b.Kind, RockBody.Clear)]} at {b.X:F0},{b.Y:F0} is malformed"); return; }
             }
@@ -2163,6 +2163,7 @@ namespace Stabby.World
             var per = new Dictionary<int, int>();
             var near = new List<ObjectInstance>();
             var cols = new List<ObjectColumn>();
+            var built = new Dictionary<int, List<ObjectInstance>>();
             foreach (var s in sites)
             {
                 var a = s.At;
@@ -2183,7 +2184,12 @@ namespace Stabby.World
                 cols.Clear();
                 for (int dz = -1; dz <= 1; dz++)
                     for (int dx = -1; dx <= 1; dx++)
-                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross) field.SolidInto(cx + dx, cz + dz, near);
+                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross)
+                        {
+                            int key = (cz + dz) * field.ChunksAcross + cx + dx;
+                            if (!built.TryGetValue(key, out var solid)) field.SolidInto(cx + dx, cz + dz, built[key] = solid = new List<ObjectInstance>());
+                            near.AddRange(solid);
+                        }
                 foreach (var o in near) field.ColumnsOf(o, cols);
                 float top = Obstacles.Top(ColumnRegions.Whole(cols), a.X, a.Z, Walk.Radius, a.Y + NpcSites.FloorM, a.Y + NpcSites.HeadM);
                 if (top > a.Y + NpcSites.FloorM) { e.Add(at + $" stands inside an object reaching {top - a.Y:F1} m"); return; }

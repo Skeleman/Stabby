@@ -382,6 +382,8 @@ namespace Stabby.World
             float dt = c.TimeStepYears, rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
+            var power = new float[n * n];
+            var flux = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
@@ -391,7 +393,6 @@ namespace Stabby.World
                 var q = Drainage.Accumulate(stack, recv, runoff, scratch.Acc);
 
                 bool rec = sed != null && done + step >= c.ErosionSteps - c.FineSteps;
-                if (rec) Array.Clear(sed.Load, 0, sed.Load.Length);
                 var kf = src;
                 Parallel.For(0, n, y =>
                 {
@@ -401,7 +402,9 @@ namespace Stabby.World
                         h[i] += s.Uplift[i] * rate * dt;
                         hard[i] = rock.Hardness(i, h[i]);
                         int r = recv[i];
-                        if (r != i) kf[i] = erod[i] * rock.Softness(hard[i]) * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent) / Drainage.StepLength(n, i, r, c.CellMeters);
+                        if (r == i) continue;
+                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
+                        kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
                 });
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
@@ -416,7 +419,7 @@ namespace Stabby.World
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
                     float f = kf[i], h0 = h[i];
                     h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
-                    if (rec) sed.Load[i] = h0 - h[i];
+                    flux[i] = (h0 - h[i]) * c.CellMeters * c.CellMeters;
                     float top = rock.MaxTop(c, i, hr, h[i], len, slope[i]);
                     float held = Math.Min(h[i], hr + slope[i] * RockMass.SlopeFactor(c, hard[i]) * len);
                     if (top < held && RockMass.Hold(c, hard[i]) >= c.TalusHold) Talus(c, n, rock, recv, sea, q, h, i, held - top, top, rec ? sed : null, hard[i]);
@@ -426,11 +429,8 @@ namespace Stabby.World
                     if (rec) sed.Strip(i, h0 - h[i]);
                 }
 
-                if (rec)
-                {
-                    sed.Settle(c, n, stack, recv, sea, q, filled, h);
-                    Array.Copy(h, sed.Scratch, h.Length);
-                }
+                Sediment.Transport(c, n, stack, recv, sea, power, filled, h, flux, rec ? sed : null);
+                if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 Diffuse(c, s, diffuse, hard, h, sea, src);
                 if (rec)
                     Parallel.For(0, n * n, i =>
@@ -562,7 +562,7 @@ namespace Stabby.World
             int n = c.Size;
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
             var rate = hard;
-            Parallel.For(0, n * n, i => rate[i] = sea[i] ? 0 : Math.Min(MaxDiffuseRate, k * diffuse[i]) * (1 - hard[i]));
+            Parallel.For(0, n * n, i => rate[i] = sea[i] ? 0 : Math.Min(MaxDiffuseRate, k * diffuse[i]) * RockMass.Erodible(hard[i]));
             for (int pass = 0, passes = c.PlateUplift ? Math.Max(1, (int)Math.Ceiling(Math.Min(k, MaxDiffuseRate) * c.PlateDiffusion / MaxDiffuseRate)) : 1; pass < passes; pass++)
             {
                 Array.Copy(h, src, h.Length);
