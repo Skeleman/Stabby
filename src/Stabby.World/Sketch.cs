@@ -262,6 +262,8 @@ namespace Stabby.World
             uint seed = Rng.Stream(c.Seed, "land-noise").NextU32();
             var land = new bool[n * n];
             var owner = new int[n * n];
+            var plates = c.PlateUplift ? Plates.Generate(c) : null;
+            uint spurs = Rng.Stream(c.Seed, "plate-coast").NextU32();
             Parallel.For(3, n - 3, y =>
             {
                 for (int x = 3; x < n - 3; x++)
@@ -282,6 +284,11 @@ namespace Stabby.World
                     }
                     float box = Math.Min(Math.Min(x, y), Math.Min(n - 1 - x, n - 1 - y)) / (float)n;
                     float val = core + 0.45f * Noise.Fbm(seed, wx * 6f / n, wy * 6f / n, 6) + 0.15f * Noise.Fbm(seed ^ 0x77u, wx * 18f / n, wy * 18f / n, 4) - 2f * (1 - Grid.Smoothstep(0f, 0.06f, box));
+                    if (plates != null && val <= 0 && val + 2.1f * c.PlateCoastLand > 0)
+                    {
+                        plates.Sample((x + 0.5f) / n, (y + 0.5f) / n, out _, out float squeeze, out _);
+                        val += c.PlateCoastLand * Grid.Smoothstep(0.2f, 0.75f, squeeze) * Math.Max(0, 0.6f + 1.5f * Noise.Fbm(spurs, x * 14f / n, y * 14f / n, 3));
+                    }
                     land[y * n + x] = val > 0;
                     owner[y * n + x] = best;
                 }
@@ -823,7 +830,7 @@ namespace Stabby.World
                     }
                     foreach (var lk in Lakes) u *= 1 - LakeDepth * Grid.Smoothstep(-0.8f, 0.2f, lk.Core(x, y));
                     u *= 1 - Grid.Smoothstep(0.6f, 1f, Cliff[i]);
-                    float taper = Grid.Smoothstep(0, 6, coast[i]);
+                    float taper = Grid.Smoothstep(0, Math.Max(c.CoastRampCells * c.CellMeters, u * u * c.CoastRampPerUpliftM * (1 - Beach[i])), coast[i] * c.CellMeters);
                     Uplift[i] = Math.Max(0, u) * (taper + (1 - taper) * Cliff[i]);
                 }
             });

@@ -9,6 +9,7 @@ namespace Stabby.World
     {
         public const float SurfaceTolerance = 1e-3f;
         public const float CorridorFollowShare = 0.7f;
+        public const float LowCoastShare = 0.5f;
         public const float CliffMinRise = 30f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
         public const int ShoreToeMinPairs = 20;
 
@@ -2719,7 +2720,7 @@ namespace Stabby.World
                 var m = w.Sketch.Landmasses[k];
                 int a = island[(int)m.Y * n + (int)m.X];
                 if (a < 0) continue;
-                int cliff = 0, beach = 0;
+                int cliff = 0, beach = 0, shore = 0;
                 for (int y = 1; y < n - 1; y++)
                     for (int x = 1; x < n - 1; x++)
                     {
@@ -2734,11 +2735,13 @@ namespace Stabby.World
                             if (w.Height[j] < -BeachMaxDepth) shallow = false;
                         }
                         if (!coast) continue;
+                        shore++;
                         if (w.Height[i] >= CliffMinRise) cliff++;
                         if (w.Height[i] <= beachMax && shallow) beach++;
                     }
                 if (cliff < need) e.Add($"landmass {k} has {cliff} cliff cells");
                 if (beach < need) e.Add($"landmass {k} has {beach} beach cells");
+                if (w.Config.CellMeters <= w.Config.NearShoreMeters && beach < LowCoastShare * shore) e.Add($"landmass {k} coast is {100f * beach / Math.Max(1, shore):F0}% low beach of {shore} cells");
             }
         }
 

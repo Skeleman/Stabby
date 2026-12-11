@@ -4,7 +4,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 354;
+        public const int GeneratorVersion = 356;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -51,13 +51,17 @@ namespace Stabby.World
         public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldHardness = 0.75f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;
         public int TalusCells = 4, FaceSamples = 6;
         public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
-        public bool PlateUplift;
+        public bool PlateUplift = true;
         public int PlatesMin = 5, PlatesMax = 7, PlateHotspotsMax = 1;
         public float PlateBeltWidth = 0.09f, PlateRiftWidth = 0.05f, PlateBeltStrength = 1f, PlateRiftDepth = 0.7f, PlateBaseUplift = 0.12f, PlateInward = 0.5f;
         public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.0e-3f, PlateStartRelief = 30f;
         public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.3f, PlutonFadeM = 200f;
         public float PlateDiffusion = 20f;
+<<<<<<< HEAD
         public float SettleSlope = 0.15f, SettleShare = 0.5f;
+=======
+        public float PlateCoastLand = 0.5f, CoastRampCells = 6f, CoastRampPerUpliftM = 2500f;
+>>>>>>> origin/main
         public float RangeTaper = 0.7f, RangeNarrowing = 0.7f, RangeCrestNoise = 0.35f;
         public float HighlandRadiusMin = 0.16f, HighlandRadiusMax = 0.24f, TablelandFall = 0.06f, TablelandRelief = 12f, TablelandShare = 0.5f;
         public float BeachGrade = 0.015f, BeachMeters = 675f, NearShoreDepth = 3f, NearShoreMeters = 60f;

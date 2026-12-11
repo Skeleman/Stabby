@@ -25,6 +25,8 @@ dotnet run --project tools/Stabby.Cli -c Release -- <command>
   back with `--sketch` to regenerate from the hand-adjusted sketch.
 - `--rain mm` stops after terrain and hydrology with uniform rainfall: no
   climate, no biomes. Useful for isolating erosion and rivers.
+- `--plates 0` turns plate uplift off (on by default) for comparing against
+  the drawn-range terrain.
 - `--size` changes resolution, not extent: every size spans about 23 km
   (default 512 cells of 45 m); smaller sizes use coarser cells. Above
   `ErosionSize` (512) erosion runs coarse-to-fine: all but `FineSteps` (8)
