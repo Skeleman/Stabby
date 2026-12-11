@@ -120,13 +120,14 @@ namespace Stabby.World
         static float[] LakeMask(GeneratedWorld w)
         {
             var hy = w.Water;
-            if (hy == null || hy.LakeId == null) return Array.Empty<float>();
-            var m = new float[hy.LakeId.Length];
-            for (int i = 0; i < m.Length; i++)
-            {
-                int id = hy.LakeId[i] >= 0 ? hy.LakeId[i] : hy.LakeCover != null ? hy.LakeCover[i] : -1;
-                m[i] = id >= 0 ? hy.Lakes[id].Level : NearField.NoLake;
-            }
+            if (hy == null || hy.LakeCells == null) return Array.Empty<float>();
+            var m = new float[hy.LakeCells.N * hy.LakeCells.N];
+            for (int i = 0; i < m.Length; i++) m[i] = NearField.NoLake;
+            var cover = hy.CoverCells;
+            for (int b = 0; b + 1 < cover.Start.Length; b++)
+                for (int k = cover.Start[b]; k < cover.Start[b + 1]; k++) m[cover.CellAt(b, k)] = hy.Lakes[cover.Value[k]].Level;
+            foreach (var lake in hy.Lakes)
+                foreach (int i in lake.Cells) m[i] = lake.Level;
             return m;
         }
 
@@ -215,8 +216,10 @@ namespace Stabby.World
         {
             int n = w.Config.Size;
             var d = new float[n * n];
-            for (int i = 0; i < d.Length; i++)
-                d[i] = w.Sea[i] || (w.Water != null && w.Water.LakeId[i] >= 0) ? 0f : float.MaxValue;
+            for (int i = 0; i < d.Length; i++) d[i] = w.Sea[i] ? 0f : float.MaxValue;
+            if (w.Water != null)
+                foreach (var lake in w.Water.Lakes)
+                    foreach (int i in lake.Cells) d[i] = 0f;
             for (int pass = 0; pass < 2; pass++)
             {
                 int start = pass == 0 ? 0 : n * n - 1, step = pass == 0 ? 1 : -1;

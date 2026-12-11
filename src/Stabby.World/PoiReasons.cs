@@ -29,7 +29,7 @@ namespace Stabby.World
             var hy = w.Water;
             for (int i = 0; i < cells; i++)
             {
-                water[i] = !((hy?.IsRiver != null && hy.IsRiver[i]) || (hy?.LakeId != null && hy.LakeId[i] >= 0));
+                water[i] = !((hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
                 sea[i] = !w.Sea[i];
                 road[i] = roadStart[i + 1] <= roadStart[i];
             }

@@ -63,6 +63,56 @@ namespace Stabby.World
         public List<RiverSegment> Rivers = new List<RiverSegment>();
         public List<RiverDelta> Deltas = new List<RiverDelta>();
         public bool[] IsRiver;
+        public CellMap LakeCells, CoverCells, RiverCells, DryCells, FlowCells;
+
+        public int Lake(int i) => LakeCells.Get(i, -1);
+        public int Cover(int i) => CoverCells.Get(i, -1);
+        public bool River(int i) => RiverCells.Has(i);
+        public bool Channel(int i) => FlowCells.Has(i);
+        public int FlowEnd(int i) => FlowCells.Get(i, i);
+
+        public float Surface(int i, bool sea, float height)
+        {
+            if (sea) return 0;
+            int k = LakeCells.Find(i);
+            if (k >= 0) return Lakes[LakeCells.Value[k]].Level;
+            k = RiverCells.Find(i);
+            if (k >= 0) return BitConverter.Int32BitsToSingle(RiverCells.Value[k]);
+            k = DryCells.Find(i);
+            return k >= 0 ? BitConverter.Int32BitsToSingle(DryCells.Value[k]) : height;
+        }
+
+        public void Index(int n)
+        {
+            var cells = new List<int>();
+            var values = new List<int>();
+            foreach (var l in Lakes)
+                foreach (int i in l.Cells) { cells.Add(i); values.Add(l.Id); }
+            LakeCells = CellMap.Build(n, cells, values);
+            cells.Clear();
+            values.Clear();
+            foreach (var s in Rivers)
+            {
+                int last = s.End == RiverEnd.Junction ? s.Cells.Count : s.Cells.Count - 1;
+                for (int k = 0; k < last; k++) { cells.Add(s.Cells[k]); values.Add(BitConverter.SingleToInt32Bits(s.Surface[k])); }
+            }
+            RiverCells = CellMap.Build(n, cells, values);
+            if (CoverCells == null) CoverCells = CellMap.Empty(n);
+            if (DryCells == null) DryCells = CellMap.Empty(n);
+            if (FlowCells == null) FlowCells = CellMap.Empty(n);
+        }
+
+        public void ShedGrids()
+        {
+            Receiver = null; WaterSurface = null; DischargeM3s = null; LakeId = null; LakeCover = null; IsRiver = null;
+        }
+
+        public static Hydrology Dry(int n)
+        {
+            var hy = new Hydrology();
+            hy.Index(n);
+            return hy;
+        }
 
         const float SecondsPerYear = 31557600f;
         const float BedMarginM = 0.05f;

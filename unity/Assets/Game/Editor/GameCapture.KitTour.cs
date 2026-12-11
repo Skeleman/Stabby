@@ -245,7 +245,7 @@ namespace Stabby.Game.Editor
                             if (cx < 0 || cz < 0 || cx >= n || cz >= n) { dry = false; break; }
                             int i = cz * n + cx;
                             float h = ground.HeightAt(sx, sz);
-                            if (h < 3f || (map.Water.LakeId != null && map.Water.LakeId[i] >= 0) || (map.Water.IsRiver != null && map.Water.IsRiver[i])) { dry = false; break; }
+                            if (h < 3f || (map.Water.Lake(i) >= 0) || map.Water.River(i)) { dry = false; break; }
                             lo = Mathf.Min(lo, h); hi = Mathf.Max(hi, h);
                         }
                     if (!dry) continue;

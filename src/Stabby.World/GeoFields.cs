@@ -44,7 +44,7 @@ namespace Stabby.World
             var hy = w.Water;
             var dry = new bool[cells];
             for (int i = 0; i < cells; i++)
-                dry[i] = !(w.Sea[i] || (hy?.IsRiver != null && hy.IsRiver[i]) || (hy?.LakeId != null && hy.LakeId[i] >= 0));
+                dry[i] = !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
             toWater = WorldSketch.CoastDistance(n, dry);
             var land = new bool[cells];
             for (int i = 0; i < cells; i++) land[i] = !w.Sea[i];

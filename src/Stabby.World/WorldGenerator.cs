@@ -46,12 +46,14 @@ namespace Stabby.World
             return h != null ? h[i] : Near.Height(i);
         }
 
+        public float Surface(int i) => Water.Surface(i, Sea[i], HeightOf(i));
+
         public void Shed()
         {
             IsShed = true;
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
             if (Climate != null) Climate = new ClimateField { PrecipitationMm = Climate.PrecipitationMm };
-            if (Water != null) { Water.Receiver = null; Water.DischargeM3s = null; }
+            if (Water != null) Water.ShedGrids();
             Bake = null;
         }
 
@@ -109,7 +111,7 @@ namespace Stabby.World
             f.Mix(Config.Seed); f.Mix((ulong)Config.Size); f.F(Config.CellMeters);
             f.Bs(Sea); f.Fs(Height);
             f.Fs(Climate.TemperatureC); f.Fs(Climate.PrecipitationMm);
-            f.Is(Water.Receiver); f.Fs(Water.WaterSurface); f.Fs(Water.DischargeM3s); f.Is(Water.LakeId); f.Bs(Water.IsRiver);
+            f.Mix(WorldChunks.Checksum(WaterBlock.Write(this)));
             f.Mix((ulong)Water.Lakes.Count);
             foreach (var l in Water.Lakes) { f.F(l.Level); f.Mix((ulong)l.Outlet); f.Mix((ulong)l.Cells.Count); f.F(l.Mix.A); f.F(l.Mix.B); f.F(l.Mix.C); }
             f.Mix((ulong)Water.Rivers.Count);

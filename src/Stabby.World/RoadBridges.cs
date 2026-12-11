@@ -133,7 +133,7 @@ namespace Stabby.World
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return "leaves the map";
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0) return "stands in standing water";
+            if (w.Sea[i] || w.Water.Lake(i) >= 0) return "stands in standing water";
             if (RiverUnder(x, z, RoadHalfM, out _, out _)) return "stands in a river";
             return null;
         }
@@ -178,7 +178,7 @@ namespace Stabby.World
             {
                 float t = (float)k / pieces, x = x0 + dx * t, z = z0 + dz * t;
                 int i = Cell(z) * n + Cell(x);
-                if (w.Sea[i] || w.Water.LakeId[i] >= 0) return "crosses standing water";
+                if (w.Sea[i] || w.Water.Lake(i) >= 0) return "crosses standing water";
                 if (!RiverUnder(x, z, 0, out float surf, out float hw)) continue;
                 if (2 * hw > lib.Roads.RiverM) return "crosses a river too wide to bridge";
                 wet = true;

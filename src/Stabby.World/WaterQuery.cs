@@ -286,7 +286,7 @@ namespace Stabby.World
 
         public static float Current(float depth, float slope) => Math.Min(CurrentPerManning * (float)FMath.Pow(Math.Max(depth, 0.05f), 2.0 / 3.0) * (float)Math.Sqrt(Math.Max(slope, CurrentMinSlope)), CurrentMax);
 
-        public static int LakeOf(Hydrology hy, int i) => hy.LakeId[i] >= 0 || hy.LakeCover == null ? hy.LakeId[i] : hy.LakeCover[i];
+        public static int LakeOf(Hydrology hy, int i) => hy.Lake(i) >= 0 ? hy.Lake(i) : hy.Cover(i);
 
         public static int LakeAt(GeneratedWorld world, int x, int y)
         {
@@ -312,7 +312,7 @@ namespace Stabby.World
             int n = world.Config.Size, c = y * n + x;
             var hy = world.Water;
             if (world.Sea[c]) return float.MinValue;
-            if (hy.LakeId[c] >= 0) return Math.Max(hy.WaterSurface[c], world.HeightOf(c)) + LakeLift;
+            if (hy.Lake(c) >= 0) return Math.Max(world.Surface(c), world.HeightOf(c)) + LakeLift;
             int own = LakeOf(hy, c);
             if (own >= 0) return hy.Lakes[own].Level + LakeLift;
             float h = float.MinValue;

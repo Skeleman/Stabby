@@ -383,7 +383,7 @@ namespace Stabby.World
         static bool Lake(GeneratedWorld w, int n, float cm, float x, float z)
         {
             int i = CellOf(x, z, cm, n);
-            return w.Water.LakeId[i] >= 0;
+            return w.Water.Lake(i) >= 0;
         }
 
         static void Smooth(List<float> p)

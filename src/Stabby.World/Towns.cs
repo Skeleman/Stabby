@@ -813,7 +813,7 @@ namespace Stabby.World
                 {
                     plan.Ray(k, q * stepM, out float x, out float z);
                     bool stop = x < 0 || z < 0 || x >= worldM || z >= worldM;
-                    if (!stop) { int i = Cell(z) * n + Cell(x); stop = w.Sea[i] || w.Water.LakeId[i] >= 0; }
+                    if (!stop) { int i = Cell(z) * n + Cell(x); stop = w.Sea[i] || w.Water.Lake(i) >= 0; }
                     float g = stop ? y0 : GroundAt(detail, cm, x, z);
                     if (!stop) stop = Math.Abs(g - y0) > relief || Math.Abs(g - prev) > grade;
                     foreach (int p in near)
@@ -1602,7 +1602,7 @@ namespace Stabby.World
                     int i = Cell(rz) * n + Cell(rx);
                     if (w.Biome[i] < 0 || !t.Biomes.Contains(w.BiomeIds[w.Biome[i]])) return float.MaxValue;
                     if (ring > 1) continue;
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0) return float.MaxValue;
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MaxValue;
                     float g = GroundAt(detail, cm, rx, rz);
                     lo = Math.Min(lo, g); hi = Math.Max(hi, g);
                 }
@@ -1649,7 +1649,7 @@ namespace Stabby.World
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
                     int i = az * n + ax;
-                    if (w.Water.LakeId[i] < 0 && !(sea && w.Sea[i])) continue;
+                    if (w.Water.Lake(i) < 0 && !(sea && w.Sea[i])) continue;
                     best = Math.Min(best, (float)Math.Sqrt(dx * dx + dz * dz) * cm);
                 }
             return best;

@@ -824,7 +824,7 @@ namespace Stabby.World
         bool Wet(FeatureEdit e)
         {
             int i = Cell(0.5f * (e.MinZ + e.MaxZ)) * n + Cell(0.5f * (e.MinX + e.MaxX));
-            return w.Sea[i] || (w.Water != null && w.Water.LakeId[i] >= 0);
+            return w.Sea[i] || (w.Water != null && w.Water.Lake(i) >= 0);
         }
 
         bool Hangs(FeatureEdit e)
@@ -1016,7 +1016,7 @@ namespace Stabby.World
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
                     int j = az * n + ax;
                     if (w.Sea[j] && (j == i || y < ShoreClearM)) return false;
-                    int lake = w.Water.LakeId[j];
+                    int lake = w.Water.Lake(j);
                     if (!bank && lake >= 0 && (j == i || y < w.Water.Lakes[lake].Level + ShoreClearM)) return false;
                 }
             for (int k = blockStart[i]; k < blockStart[i + 1]; k++)

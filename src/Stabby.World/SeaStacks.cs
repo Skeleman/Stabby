@@ -32,7 +32,7 @@ namespace Stabby.World
                 for (int u = Math.Max(0, cx - r); u <= Math.Min(n - 1, cx + r); u++)
                 {
                     int i = v * n + u;
-                    if (w.Water.IsRiver[i] || w.Water.LakeId[i] >= 0 || Beachy(w, i)) return false;
+                    if (w.Water.River(i) || w.Water.Lake(i) >= 0 || Beachy(w, i)) return false;
                 }
             return true;
         }

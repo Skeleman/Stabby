@@ -18,14 +18,14 @@ namespace Stabby.World
                 float level = hy.Lakes[id].Level;
                 foreach (int i in s.Cells)
                 {
-                    if (w.Sea[i] || hy.LakeId[i] >= 0 || w.Height[i] >= level || (hy.LakeCover != null && hy.LakeCover[i] == id)) continue;
+                    if (w.Sea[i] || hy.Lake(i) >= 0 || w.Height[i] >= level || hy.Cover(i) == id) continue;
                     int x = i % n, y = i / n;
                     for (int k = 0; k < 8; k++)
                     {
                         int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
                         if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
                         int o = ny * n + nx;
-                        if (hy.LakeId[o] == id || (hy.LakeCover != null && hy.LakeCover[o] == id)) { e.Add($"river {s.Id} cell {i} sits below lake {id} without cover"); return; }
+                        if (hy.Lake(o) == id || hy.Cover(o) == id) { e.Add($"river {s.Id} cell {i} sits below lake {id} without cover"); return; }
                     }
                 }
             }
@@ -38,6 +38,7 @@ namespace Stabby.World
             int slots = w.Materials.TintSlots().Length;
             foreach (var lake in hy.Lakes)
                 if (!InRange(lake.Mix, slots)) { e.Add($"lake {lake.Id} tint mix out of range"); break; }
+            if (hy.DischargeM3s == null) return;
             int n = w.Config.Size;
             var entering = new Dictionary<int, float>();
             foreach (var s in hy.Rivers)
@@ -55,17 +56,17 @@ namespace Stabby.World
                 {
                     int i = s.Cells[k];
                     if (!InRange(s.Mix[k], slots)) { e.Add($"river {s.Id} tint mix out of range at point {k}"); bad = true; }
-                    else if (hy.LakeId[i] >= 0 && !Same(s.Mix[k], WaterTint.MixAt(hy.Lakes[hy.LakeId[i]], n, i))) { e.Add($"river {s.Id} enters lake {hy.LakeId[i]} with a different tint"); bad = true; }
+                    else if (hy.Lake(i) >= 0 && !Same(s.Mix[k], WaterTint.MixAt(hy.Lakes[hy.Lake(i)], n, i))) { e.Add($"river {s.Id} enters lake {hy.Lake(i)} with a different tint"); bad = true; }
                     else if (k > 0 && Joins(w, s, k))
                     {
                         float q = entering[i], joined = q > 0 ? Math.Max(0, q - hy.DischargeM3s[s.Cells[k - 1]]) / q : 0;
                         for (int t = 0; t < slots && !bad; t++)
                         {
                             float jump = Math.Abs(s.Mix[k][t] - s.Mix[k - 1][t]);
-                            if (jump > joined + TintTolerance) { e.Add($"river {s.Id} tint jumps {jump:F3} entering lake {hy.LakeId[i]}, inflow allows {joined:F3}"); bad = true; }
+                            if (jump > joined + TintTolerance) { e.Add($"river {s.Id} tint jumps {jump:F3} entering lake {hy.Lake(i)}, inflow allows {joined:F3}"); bad = true; }
                         }
                     }
-                    else if (k > 0 && !w.Sea[i] && hy.LakeId[i] < 0)
+                    else if (k > 0 && !w.Sea[i] && hy.Lake(i) < 0)
                     {
                         float q = hy.DischargeM3s[i], joined = q > 0 ? Math.Max(0, q - hy.DischargeM3s[s.Cells[k - 1]]) / q : 0;
                         if (k == 1 && q > 0 && hy.Deltas.Exists(d => d.Apex == s.Cells[0])) joined = Math.Min(1, SideInflow(w, i, s.Cells[0]) / q);
@@ -97,7 +98,7 @@ namespace Stabby.World
         {
             var hy = w.Water;
             int i = s.Cells[k], p = s.Cells[k - 1];
-            return hy.LakeId[i] >= 0 && hy.LakeId[p] < 0 && !w.Sea[p] && hy.Lakes[hy.LakeId[i]].Outlet != i;
+            return hy.Lake(i) >= 0 && hy.Lake(p) < 0 && !w.Sea[p] && hy.Lakes[hy.Lake(i)].Outlet != i;
         }
 
         static bool InRange(WaterMix m, int slots)

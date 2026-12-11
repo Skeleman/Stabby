@@ -159,7 +159,7 @@ namespace Stabby.Game.Editor
                     for (int x = 8; x < n - 8; x += 4)
                     {
                         int i = z * n + x;
-                        if (map.Sea[i] || map.Water.LakeId[i] >= 0 || map.Biome[i] < 0 || map.HeightOf(i) < 3 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
+                        if (map.Sea[i] || map.Water.Lake(i) >= 0 || map.Biome[i] < 0 || map.HeightOf(i) < 3 || sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) != 0) continue;
                         if (Mathf.Abs(map.HeightOf(i + 4) - map.HeightOf(i - 4)) > 0.4f * cm || Mathf.Abs(map.HeightOf(i + 4 * n) - map.HeightOf(i - 4 * n)) > 0.4f * cm) continue;
                         cands.Add(((new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude, i));
                     }

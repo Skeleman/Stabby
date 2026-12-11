@@ -171,7 +171,7 @@ namespace Stabby.World
                 if (PointOffGround(o.X + wx, o.Z + wz, o.Y, -fit.FloatM, float.PositiveInfinity, out float g)) return $"roots float {-g:F2} m";
             }
             int cx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), cz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f));
-            if (w.Sea[cz * n + cx] || w.Water.LakeId[cz * n + cx] >= 0) return "stands in water";
+            if (w.Sea[cz * n + cx] || w.Water.Lake(cz * n + cx) >= 0) return "stands in water";
             if (RiverGap(o.X, o.Z) <= 10f * u + 1) return "stands on a river bed";
             float sr = SiteRadius(o);
             foreach (var f in edits)

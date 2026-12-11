@@ -169,7 +169,7 @@ namespace Stabby.World
             vx = 0; vz = 1;
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0) return float.MinValue;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MinValue;
             float y = GroundAt(detail, cm, x, z), best = float.MinValue;
             for (int k = 0; k < 16; k++)
             {
@@ -193,7 +193,7 @@ namespace Stabby.World
                 if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return float.MinValue;
                 int j = Cell(pz) * n + Cell(px);
                 if (w.Sea[j]) return float.MinValue;
-                int lake = w.Water.LakeId[j];
+                int lake = w.Water.Lake(j);
                 if (lake < 0) continue;
                 level = w.Water.Lakes[lake].Level;
                 if (GroundAt(detail, cm, px, pz) < level) return r;
@@ -225,7 +225,7 @@ namespace Stabby.World
                 for (float px = x0; px <= x1; px += cm)
                 {
                     int i = Cell(pz) * n + Cell(px);
-                    if (w.Sea[i] || w.Water.LakeId[i] >= 0 || !NearLake(Cell(px), Cell(pz))) continue;
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || !NearLake(Cell(px), Cell(pz))) continue;
                     float dd = (px - x) * (px - x) + (pz - z) * (pz - z);
                     if (dd < bd) { bd = dd; sx = px; sz = pz; }
                 }
@@ -251,7 +251,7 @@ namespace Stabby.World
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
-                    if (ax >= 0 && az >= 0 && ax < n && az < n && w.Water.LakeId[az * n + ax] >= 0) return true;
+                    if (ax >= 0 && az >= 0 && ax < n && az < n && w.Water.Lake(az * n + ax) >= 0) return true;
                 }
             return false;
         }
@@ -271,7 +271,7 @@ namespace Stabby.World
             for (int k = 0; k < Structures.TempleSteps && !wet; k++)
             {
                 Rotate(o, 0, 0, (Structures.TempleStepZ + (k + 0.5f) * Structures.TempleStepRun) * Structures.TempleU * o.Size, out float rx, out _, out float rz);
-                int lake = w.Water.LakeId[Cell(o.Z + rz) * n + Cell(o.X + rx)];
+                int lake = w.Water.Lake(Cell(o.Z + rz) * n + Cell(o.X + rx));
                 wet = lake >= 0 && o.Y + (Structures.TempleTop - Structures.TempleStepRise * (k + 1)) * Structures.TempleU * o.Size < w.Water.Lakes[lake].Level;
             }
             if (!wet) return "has no step over the lake";

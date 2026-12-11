@@ -243,7 +243,7 @@ namespace Stabby.World
         {
             if (x < ShipwreckSeaM || z < ShipwreckSeaM || x >= worldM - ShipwreckSeaM || z >= worldM - ShipwreckSeaM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0 || RiverGap(x, z) < ShipwreckRiverM) return float.MinValue;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverGap(x, z) < ShipwreckRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z);
             if (y < ShipwreckMinY || y > ShipwreckMaxY) return float.MinValue;
             var fit = siteFits[kind];

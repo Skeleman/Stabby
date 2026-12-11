@@ -127,7 +127,7 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator LakeShoreShot(Camera cam, string dir, Ground ground)
         {
             var map = ShownMap();
-            if (map == null || map.Water.LakeId == null) { GameStatus.Lines["~shore"] = "shore: no map"; yield break; }
+            if (map == null || map.Water.LakeCells == null) { GameStatus.Lines["~shore"] = "shore: no map"; yield break; }
             int n = map.Config.Size;
             float cm = map.Config.CellMeters, best = float.MaxValue;
             int wet = -1, dry = -1;
@@ -141,7 +141,7 @@ namespace Stabby.Game.Editor
                     foreach (int o in new[] { c - 1, c + 1, c - n, c + n })
                     {
                         float rise = map.HeightOf(o) - lake.Level;
-                        if (map.Water.LakeId[o] >= 0 || map.Sea[o] || rise < 0.3f || rise > 3f) continue;
+                        if (map.Water.Lake(o) >= 0 || map.Sea[o] || rise < 0.3f || rise > 3f) continue;
                         float d = (new Vector2(x, y) * cm - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (d < best) { best = d; wet = c; dry = o; }
                     }
@@ -153,10 +153,10 @@ namespace Stabby.Game.Editor
             var eye = edge - inward * 12f;
             eye.y = ground.HeightAt(eye.x, eye.z) + 4f;
             var look = edge + inward * 30f;
-            look.y = map.Water.Lakes[map.Water.LakeId[wet]].Level;
+            look.y = map.Water.Lakes[map.Water.Lake(wet)].Level;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
             for (var w = Settle(240); w.MoveNext();) yield return null;
-            GameStatus.Lines["~shore"] = $"shore: lake {map.Water.LakeId[wet]} at {edge.x:F0},{edge.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
+            GameStatus.Lines["~shore"] = $"shore: lake {map.Water.Lake(wet)} at {edge.x:F0},{edge.z:F0} eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
             Shot(cam, dir, "lake-shore");
         }
 

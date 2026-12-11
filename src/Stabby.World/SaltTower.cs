@@ -84,7 +84,7 @@ namespace Stabby.World
         {
             if (x < SaltBasinM || z < SaltBasinM || x >= worldM - SaltBasinM || z >= worldM - SaltBasinM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.LakeId[i] >= 0 || w.Climate == null || w.Climate.PrecipitationMm[i] > SaltDryMm || RiverGap(x, z) < SaltRiverM) return float.MinValue;
+            if (w.Sea[i] || w.Water.Lake(i) >= 0 || w.Climate == null || w.Climate.PrecipitationMm[i] > SaltDryMm || RiverGap(x, z) < SaltRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z), relief = 0, hollow = 0;
             int rims = 0;
             for (int k = 0; k < 8; k++)

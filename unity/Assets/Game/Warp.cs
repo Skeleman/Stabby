@@ -140,7 +140,7 @@ namespace Stabby.Game
             _ => null,
         };
 
-        static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.LakeId[i] < 0 && !w.Water.IsRiver[i];
+        static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i);
 
         static bool DryAround(GeneratedWorld w, float x, float z)
         {
