@@ -109,3 +109,4 @@ SpringReliefM spring relief is shared with pooled vent placement, not one landma
 VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's site fit
 WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 TerrainViewSystem.Lods counts unbuilt leaves within one finest node of the eye for the world-ready gate; that is ground the player stands on, not a screen-size LOD choice
+TerrainViewSystem.swellPool holds meshes and GPU buffers, no job or task; SwellTeardown disposes it from OnDestroy
