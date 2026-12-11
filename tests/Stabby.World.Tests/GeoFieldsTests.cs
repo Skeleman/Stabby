@@ -37,7 +37,7 @@ public class CaveRockTests
         var caves = new int[GeoFields.KindCount];
         var cells = new double[GeoFields.KindCount];
         int total = 0;
-        for (ulong seed = 1; seed <= 16; seed++)
+        for (ulong seed = 1; seed <= 24; seed++)
         {
             var p = TestWorlds.Place(seed, 512);
             var geo = GeoFields.Of(p.W);

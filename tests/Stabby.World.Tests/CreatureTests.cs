@@ -418,7 +418,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
     {
         var missing = new HashSet<string>(SharedPartSpecies) { "fenwader" };
-        foreach (ulong seed in new ulong[] { 1, 2, 3 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, TestWorlds.DefaultSeed })
         {
             var w = TestWorlds.World(seed);
             foreach (var s in CreaturePlan.Build(w, new TerrainDetail(w).Cells, Lib, null))

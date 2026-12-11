@@ -926,7 +926,7 @@ namespace Stabby.World
             if (oa > OutcropFloorM)
             {
                 float crest = Grid.Smoothstep(CrestLo, CrestHi, -Lerp2(Bend(c, ax, az), Bend(c, bx, az), Bend(c, ax, bz), Bend(c, bx, bz), tx, tz) / cm);
-                oa = oa * Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, slope), crest) * (1 + CrestTooth * crest) - OutcropFloorM;
+                oa = oa * Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, -BaseSlope(c, x / cm, z / cm, dx, dz) / cm)), crest) * (1 + CrestTooth * crest) - OutcropFloorM;
                 if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, Lerp2(c.Height(az * n + ax), c.Height(az * n + bx), c.Height(bz * n + ax), c.Height(bz * n + bx), tx, tz), dx, dz, slope, oa, crest);
             }
             return fine;
