@@ -419,7 +419,7 @@ namespace Stabby.World
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
                     float f = kf[i], h0 = h[i];
                     h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
-                    flux[i] = h0 - h[i];
+                    flux[i] = (h0 - h[i]) * c.CellMeters * c.CellMeters;
                     float top = rock.MaxTop(c, i, hr, h[i], len, slope[i]);
                     float held = Math.Min(h[i], hr + slope[i] * RockMass.SlopeFactor(c, hard[i]) * len);
                     if (top < held && RockMass.Hold(c, hard[i]) >= c.TalusHold) Talus(c, n, rock, recv, sea, q, h, i, held - top, top, rec ? sed : null, hard[i]);
