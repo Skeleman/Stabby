@@ -24,6 +24,9 @@ namespace Stabby.World
         void SetInt(int k, int v);
         float GetFloat(int k);
         void SetFloat(int k, float v);
+        void BeginNodes(int count);
+        float GetNode(int k);
+        void SetNode(int k, float v);
         int AddVertex(float x, float y, float z, float nx, float ny, float nz);
         void AddTriangle(int a, int b, int c);
     }
@@ -127,7 +130,7 @@ namespace Stabby.World
         public List<float> Verts;
         public List<int> Tris;
         int[] ints;
-        float[] floats;
+        float[] floats, nodes;
 
         public void Begin(int ints, int floats)
         {
@@ -141,6 +144,9 @@ namespace Stabby.World
         public void SetInt(int k, int v) => ints[k] = v;
         public float GetFloat(int k) => floats[k];
         public void SetFloat(int k, float v) => floats[k] = v;
+        public void BeginNodes(int count) => nodes = new float[count];
+        public float GetNode(int k) => nodes[k];
+        public void SetNode(int k, float v) => nodes[k] = v;
 
         public int AddVertex(float x, float y, float z, float nx, float ny, float nz)
         {
@@ -282,6 +288,7 @@ namespace Stabby.World
         {
             int w = c.Cells + 1;
             Layout(columns, edits, c, ref sink);
+            Nodes(edits, c, ref sink, 0, w + 1);
             Vertices(columns, edits, c, ref sink, skip, 0, w);
             Quads(edits, c, ref sink, skip, 1, w);
         }
@@ -293,6 +300,11 @@ namespace Stabby.World
             var verts = new float[6 * Layout(columns, edits, c, ref sink)];
             var tris = new List<int>[bands];
             var shared = sink;
+            System.Threading.Tasks.Parallel.For(0, bands, p =>
+            {
+                var band = shared;
+                Nodes(edits, c, ref band, p * rows, NodeRows(c, rows, p * rows));
+            });
             System.Threading.Tasks.Parallel.For(0, bands, p =>
             {
                 int k0 = p * rows, k1 = Math.Min(k0 + rows, w);
@@ -313,6 +325,9 @@ namespace Stabby.World
             public int Cursor;
             public void Begin(int ints, int floats) { }
             public int GetInt(int k) => Layout.GetInt(k);
+            public void BeginNodes(int count) { }
+            public float GetNode(int k) => Layout.GetNode(k);
+            public void SetNode(int k, float v) => Layout.SetNode(k, v);
             public void SetInt(int k, int v) { }
             public float GetFloat(int k) => Layout.GetFloat(k);
             public void SetFloat(int k, float v) { }
@@ -330,7 +345,7 @@ namespace Stabby.World
             }
         }
 
-        public static int LayoutInts(NetsChunk c) => 3 * (c.Cells + 1) * (c.Cells + 1);
+        public static int LayoutInts(NetsChunk c) => 3 * (c.Cells + 1) * (c.Cells + 1) + 3 * (c.Cells + 2) * (c.Cells + 2);
 
         public static int LayoutFloats(NetsChunk c)
         {
@@ -341,7 +356,14 @@ namespace Stabby.World
         public static int Layout<TCols, TEdits, TSink>(TCols columns, TEdits edits, NetsChunk c, ref TSink sink)
             where TCols : struct, IColumnField where TEdits : struct, IEditList where TSink : struct, INetsSink
         {
-            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw;
+            LayoutColumns(columns, c, ref sink);
+            Ranges(edits, c, ref sink, 0, c.Cells + 2);
+            return Spans(edits, c, ref sink);
+        }
+
+        public static void LayoutColumns<TCols, TSink>(TCols columns, NetsChunk c, ref TSink sink) where TCols : struct, IColumnField where TSink : struct, INetsSink
+        {
+            int hw = c.Cells + 2, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw;
             float s = c.StepM;
             sink.Begin(LayoutInts(c), LayoutFloats(c));
             for (int k = 0; k < rw; k++)
@@ -353,24 +375,90 @@ namespace Stabby.World
                     int r = (k + 1) * rw + i + 1;
                     sink.SetFloat(sl + k * hw + i, Features.Slope(sink.GetFloat(r + 1), sink.GetFloat(r - 1), sink.GetFloat(r + rw), sink.GetFloat(r - rw), s));
                 }
-            int next = 0;
+        }
+
+        public static void Ranges<TEdits, TSink>(TEdits edits, NetsChunk c, ref TSink sink, int k0, int k1) where TEdits : struct, IEditList where TSink : struct, INetsSink
+        {
+            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w;
+            float s = c.StepM;
+            for (int k = k0; k < k1; k++)
+                for (int i = 0; i < hw; i++)
+                {
+                    NodeRange(edits, H(ref sink, rw, i, k), sink.GetFloat(sl + k * hw + i), s, bx + i, bz + k, out int lo, out int hi);
+                    sink.SetInt(nodes + 3 * (k * hw + i), lo);
+                    sink.SetInt(nodes + 3 * (k * hw + i) + 1, hi);
+                }
+        }
+
+        public static int Spans<TEdits, TSink>(TEdits edits, NetsChunk c, ref TSink sink) where TEdits : struct, IEditList where TSink : struct, INetsSink
+        {
+            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1;
+            float s = c.StepM;
+            int next = 0, nodes = 3 * w * w;
             for (int k = 0; k < w; k++)
                 for (int i = 0; i < w; i++)
                 {
-                    int col = 3 * (k * w + i);
+                    int col = 3 * (k * w + i), n00 = nodes + 3 * (k * hw + i), n01 = n00 + 3 * hw;
                     Span(edits, H(ref sink, rw, i, k), H(ref sink, rw, i + 1, k), H(ref sink, rw, i, k + 1), H(ref sink, rw, i + 1, k + 1), s, bx + i, bz + k, out int j, out int end);
+                    int first = Math.Min(Math.Min(sink.GetInt(n00), sink.GetInt(n00 + 3)), Math.Min(sink.GetInt(n01), sink.GetInt(n01 + 3))) - 1;
+                    int last = Math.Max(Math.Max(sink.GetInt(n00 + 1), sink.GetInt(n00 + 4)), Math.Max(sink.GetInt(n01 + 1), sink.GetInt(n01 + 4))) + 1;
+                    j = Math.Min(Math.Max(j, first), end);
+                    end = Math.Max(j, Math.Min(end, last));
                     sink.SetInt(col, j);
                     sink.SetInt(col + 2, next);
                     sink.SetInt(col + 1, end);
                     next += end - j;
                 }
+            int total = 0;
+            for (int k = 0; k < hw; k++)
+                for (int i = 0; i < hw; i++)
+                {
+                    int a = int.MaxValue, b = int.MinValue;
+                    for (int ck = Math.Max(k - 1, 0); ck <= Math.Min(k, w - 1); ck++)
+                        for (int ci = Math.Max(i - 1, 0); ci <= Math.Min(i, w - 1); ci++)
+                        {
+                            a = Math.Min(a, sink.GetInt(3 * (ck * w + ci)));
+                            b = Math.Max(b, sink.GetInt(3 * (ck * w + ci) + 1));
+                        }
+                    int n = nodes + 3 * (k * hw + i);
+                    sink.SetInt(n, a);
+                    sink.SetInt(n + 1, b);
+                    sink.SetInt(n + 2, total - a);
+                    total += b - a + 1;
+                }
+            sink.BeginNodes(total);
             return next;
         }
+
+        public static void Nodes<TEdits, TSink>(TEdits edits, NetsChunk c, ref TSink sink, int k0, int k1)
+            where TEdits : struct, IEditList where TSink : struct, INetsSink
+        {
+            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w;
+            float s = c.StepM;
+            for (int k = k0; k < k1; k++)
+                for (int i = 0; i < hw; i++)
+                {
+                    int n = nodes + 3 * (k * hw + i), off = sink.GetInt(n + 2);
+                    float h = H(ref sink, rw, i, k), l = sink.GetFloat(sl + k * hw + i), x = (bx + i) * s, z = (bz + k) * s;
+                    for (int j = sink.GetInt(n), end = sink.GetInt(n + 1); j <= end; j++)
+                    {
+                        float y = j * s;
+                        sink.SetNode(off + j, Features.Edit(edits, (h - y) / l, x, y, z));
+                    }
+                }
+        }
+
+        public static int NodeRows(NetsChunk c, int rows, int k0) => k0 + rows >= c.Cells + 1 ? c.Cells + 2 : k0 + rows;
+
+        static float Node<TSink>(ref TSink sink, int n, int j) where TSink : struct, INetsSink => sink.GetNode(sink.GetInt(n + 2) + j);
+
+        static bool Differs<TSink>(ref TSink sink, int n, int j, bool p) where TSink : struct, INetsSink =>
+            j >= sink.GetInt(n) && j <= sink.GetInt(n + 1) && p != Node(ref sink, n, j) > 0;
 
         public static void Vertices<TCols, TEdits, TSink>(TCols columns, TEdits edits, NetsChunk c, ref TSink sink, bool skip, int k0, int k1)
             where TCols : struct, IColumnField where TEdits : struct, IEditList where TSink : struct, INetsSink
         {
-            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw;
+            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w;
             float s = c.StepM;
             var solid = new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s };
             for (int k = k0; k < k1; k++)
@@ -381,10 +469,13 @@ namespace Stabby.World
                     float h01 = H(ref sink, rw, i, k + 1), h11 = H(ref sink, rw, i + 1, k + 1);
                     float l00 = sink.GetFloat(sl + k * hw + i), l10 = sink.GetFloat(sl + k * hw + i + 1);
                     float l01 = sink.GetFloat(sl + (k + 1) * hw + i), l11 = sink.GetFloat(sl + (k + 1) * hw + i + 1);
+                    int n00 = nodes + 3 * (k * hw + i), n10 = n00 + 3, n01 = n00 + 3 * hw, n11 = n01 + 3;
                     for (int j = sink.GetInt(col), end = sink.GetInt(col + 1); j < end; j++)
                     {
-                        if (skip && Plain(edits, h00, h10, h01, h11, l00, l10, l01, l11, s, ci, j, ck)) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
-                        else Emit(ref sink, solid, edits, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true);
+                        if (!skip) { Emit(ref sink, solid, edits, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true); continue; }
+                        int v = Cell(ref sink, solid, ci, j, ck, s, Node(ref sink, n00, j), Node(ref sink, n10, j), Node(ref sink, n00, j + 1), Node(ref sink, n10, j + 1),
+                            Node(ref sink, n01, j), Node(ref sink, n11, j), Node(ref sink, n01, j + 1), Node(ref sink, n11, j + 1));
+                        if (v < 0) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
                     }
                 }
         }
@@ -392,7 +483,7 @@ namespace Stabby.World
         public static void Quads<TEdits, TSink>(TEdits edits, NetsChunk c, ref TSink sink, bool skip, int k0, int k1)
             where TEdits : struct, IEditList where TSink : struct, INetsSink
         {
-            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw;
+            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w;
             float s = c.StepM;
             for (int k = Math.Max(k0, 1); k < k1; k++)
                 for (int i = 1; i < w; i++)
@@ -404,10 +495,17 @@ namespace Stabby.World
                     float h = H(ref sink, rw, i, k), hx = H(ref sink, rw, i + 1, k), hz = H(ref sink, rw, i, k + 1);
                     float l = sink.GetFloat(sl + k * hw + i), lx = sink.GetFloat(sl + k * hw + i + 1), lz = sink.GetFloat(sl + (k + 1) * hw + i);
                     float xa = ci * s, xb = (ci + 1) * s, za = ck * s, zb = (ck + 1) * s;
-                    float hxz = H(ref sink, rw, i + 1, k + 1), lxz = sink.GetFloat(sl + (k + 1) * hw + i + 1);
+                    int n = nodes + 3 * (k * hw + i), nx = n + 3, nz = n + 3 * hw;
                     for (int j = jLo; j < jHi; j++)
                     {
-                        if (skip && Plain(edits, h, hx, hz, hxz, l, lx, lz, lxz, s, ci, j, ck)) continue;
+                        if (skip)
+                        {
+                            bool f = Node(ref sink, n, j) > 0;
+                            if (Differs(ref sink, nx, j, f)) QuadAt(ref sink, f, cz, j - 1, cz, j, col, j, col, j - 1);
+                            if (Differs(ref sink, n, j + 1, f)) QuadAt(ref sink, f, cxz, j, cx, j, col, j, cz, j);
+                            if (Differs(ref sink, nz, j, f)) QuadAt(ref sink, f, cx, j - 1, col, j - 1, col, j, cx, j);
+                            continue;
+                        }
                         float yb = j * s, yt = (j + 1) * s;
                         bool p = Features.Edit(edits, (h - yb) / l, xa, yb, za) > 0;
                         if (p != Features.Edit(edits, (hx - yb) / lx, xb, yb, za) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
@@ -469,6 +567,9 @@ namespace Stabby.World
             public void SetInt(int k, int v) { }
             public float GetFloat(int k) => 0;
             public void SetFloat(int k, float v) { }
+            public void BeginNodes(int count) { }
+            public float GetNode(int k) => 0;
+            public void SetNode(int k, float v) { }
             public int AddVertex(float x, float y, float z, float nx, float ny, float nz) { X = x; Y = y; Z = z; NX = nx; NY = ny; NZ = nz; return 0; }
             public void AddTriangle(int a, int b, int c) { }
         }
@@ -490,54 +591,22 @@ namespace Stabby.World
             }
         }
 
-        static bool Plain<TEdits>(TEdits edits, float h00, float h10, float h01, float h11, float l00, float l10, float l01, float l11, float s, int ci, int j, int ck) where TEdits : struct, IEditList
+        static void NodeRange<TEdits>(TEdits edits, float h, float l, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
         {
-            bool inside = AllInside(h00, h10, h01, h11, j, s), outside = !inside && AllOutside(h00, h10, h01, h11, j, s);
-            float x0 = ci * s, y0 = j * s, z0 = ck * s, x1 = x0 + s, y1 = y0 + s, z1 = z0 + s;
-            float xb = (ci + 1) * s, yt = (j + 1) * s, zb = (ck + 1) * s;
-            bool touched = false, hollow = false, bounded = true;
-            double half = 0.8661 * s;
-            float holeLo = float.MaxValue, kMax = 0f;
+            float x = ni * s, z = nk * s;
+            int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1;
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
-                if (e.MaxX < x0 || e.MinX > x1 || e.MaxY < y0 || e.MinY > y1 || e.MaxZ < z0 || e.MinZ > z1) continue;
-                if (e.Shape == FeatureEdit.Spring || e.Shape == FeatureEdit.Butte || e.Shape == FeatureEdit.Cenote || e.Shape == FeatureEdit.SeaStack || e.W > 0f)
-                {
-                    if (e.Kind == FeatureEdit.Add) return false;
-                    touched = true;
-                    bounded = false;
-                    continue;
-                }
-                double ex = e.Bx - e.Ax, ey = e.By - e.Ay, ez = e.Bz - e.Az, px = x0 + 0.5 * s - e.Ax, py = y0 + 0.5 * s - e.Ay, pz = z0 + 0.5 * s - e.Az;
-                double ll = ex * ex + ey * ey + ez * ez, t = ll > 0 ? Math.Max(0.0, Math.Min(1.0, (px * ex + py * ey + pz * ez) / ll)) : 0.0;
-                double qx = px - t * ex, qy = py - t * ey, qz = pz - t * ez;
-                if (e.Shape == FeatureEdit.Boulder)
-                {
-                    double hl = ex * ex + ez * ez, th = hl > 0 ? Math.Max(0.0, Math.Min(1.0, (px * ex + pz * ez) / hl)) : 0.0;
-                    if (py - th * ey < 0) { qx = px - th * ex; qy = 0; qz = pz - th * ez; }
-                }
-                double cd = Math.Sqrt(qx * qx + qy * qy + qz * qz);
-                if (cd >= e.R + half + 0.01) continue;
-                if (e.Kind == FeatureEdit.Add) return false;
-                touched = true;
-                double shell = e.R - 1.25 * e.R * FeatureEdit.Blend;
-                e.RockSpan(out float rockLo, out float rockHi);
-                float k = e.R * FeatureEdit.Blend, near = (float)(cd - half - 0.05 - shell - rockLo);
-                if (!hollow && x0 >= e.MinX && xb <= e.MaxX && y0 >= e.MinY && yt <= e.MaxY && z0 >= e.MinZ && zb <= e.MaxZ)
-                {
-                    double far = cd + half + 0.05 + rockHi + (e.P > 0f ? e.R * (e.P + (e.D > 0f ? FeatureEdit.Flare + e.D : 0f)) : 0.0) + (e.N > 0f ? e.N : 0f);
-                    hollow = far - shell < -0.05;
-                }
-                holeLo = holeLo < float.MaxValue ? FeatureEdit.Cut(holeLo, near, Features.JoinBlend * k) : near;
-                kMax = Math.Max(kMax, k);
+                if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
+                e.Column(x, z, out float yLo, out float yHi);
+                if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); }
+                else if (yHi > yLo) bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
             }
-            if (!touched) return inside || outside;
-            if (hollow) return true;
-            if (outside) return Math.Max(Math.Max((h00 - y0) / l00, (h10 - y0) / l10), Math.Max((h01 - y0) / l01, (h11 - y0) / l11)) < -0.05f;
-            if (!inside || !bounded) return false;
-            float dLo = Math.Min(Math.Min((h00 - yt) / l00, (h10 - yt) / l10), Math.Min((h01 - yt) / l01, (h11 - yt) / l11));
-            return FeatureEdit.Cut(dLo, holeLo, kMax) > 0.05f;
+            lo = bottom;
+            while (lo <= top && Features.Edit(edits, (h - lo * s) / l, x, lo * s, z) > 0) lo++;
+            hi = top;
+            while (hi >= lo && !(Features.Edit(edits, (h - hi * s) / l, x, hi * s, z) > 0)) hi--;
         }
 
         static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, int ci, int j, int ck, float s,

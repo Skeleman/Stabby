@@ -49,7 +49,7 @@ public class CarvedMeshTests
     struct RowSink : INetsSink
     {
         public int[] Ints;
-        public float[] Floats, Verts;
+        public float[] Floats, Verts, Nodes;
         public List<int> Tris;
         public int Cursor;
 
@@ -63,6 +63,9 @@ public class CarvedMeshTests
         public void SetInt(int k, int v) => Ints[k] = v;
         public float GetFloat(int k) => Floats[k];
         public void SetFloat(int k, float v) => Floats[k] = v;
+        public void BeginNodes(int count) => Nodes = new float[count];
+        public float GetNode(int k) => Nodes[k];
+        public void SetNode(int k, float v) => Nodes[k] = v;
 
         public int AddVertex(float x, float y, float z, float nx, float ny, float nz)
         {
@@ -95,12 +98,13 @@ public class CarvedMeshTests
         var lay = new RowSink();
         int count = SurfaceNets.Layout(cols, list, c, ref lay);
         lay.Verts = new float[6 * count];
+        SurfaceNets.Nodes(list, c, ref lay, 0, c.Cells + 2);
         int rows = c.Cells + 1, slab = 7;
         var parts = new List<int>[(rows + slab - 1) / slab];
         for (int p = parts.Length - 1; p >= 0; p--)
         {
             int k0 = p * slab, k1 = Math.Min(rows, k0 + slab);
-            var rs = new RowSink { Ints = lay.Ints, Floats = lay.Floats, Verts = lay.Verts, Tris = new List<int>(), Cursor = lay.Ints[3 * k0 * rows + 2] };
+            var rs = new RowSink { Ints = lay.Ints, Floats = lay.Floats, Nodes = lay.Nodes, Verts = lay.Verts, Tris = new List<int>(), Cursor = lay.Ints[3 * k0 * rows + 2] };
             SurfaceNets.Vertices(cols, list, c, ref rs, true, k0, k1);
             Assert.Equal(k1 < rows ? lay.Ints[3 * k1 * rows + 2] : count, rs.Cursor);
             SurfaceNets.Quads(list, c, ref rs, true, k0, k1);
