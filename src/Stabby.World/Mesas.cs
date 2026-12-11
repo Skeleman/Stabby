@@ -147,7 +147,9 @@ namespace Stabby.World
             return b;
         }
 
-        public static float Extent(MesaSketch b)
+        public static float Extent(MesaSketch b) => Outline(b) + OutlineNoise * b.Half + NotchM;
+
+        public static float Outline(MesaSketch b)
         {
             float e = 0f;
             for (int k = 0; k < b.L.Length; k += 3)
@@ -155,7 +157,7 @@ namespace Stabby.World
                 float dx = b.L[k] - b.X, dz = b.L[k + 1] - b.Z;
                 e = Math.Max(e, (float)Math.Sqrt(dx * dx + dz * dz) + b.L[k + 2]);
             }
-            return e + OutlineNoise * b.Half + NotchM;
+            return e;
         }
 
         static float Core(MesaSketch b, float rise) => Extent(b) + rise / CliffGrade + b.Spread * rise;

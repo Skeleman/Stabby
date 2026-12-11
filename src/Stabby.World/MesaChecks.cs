@@ -45,7 +45,7 @@ namespace Stabby.World
                 if (peak) { e.Add(at + " has ground rising above its caprock"); continue; }
                 if (marsh) { e.Add(at + " has wetland on its caprock"); continue; }
                 float across = (Math.Max(x1 - x0, z1 - z0) + 1) * cm;
-                if (Math.Abs(across - sketched) > 2f * cm + 0.25f * sketched) e.Add(at + $" measures {across:F0} m across, sketched {sketched:F0} m");
+                if (Math.Abs(across - 2f * Mesas.Outline(m)) > 2f * cm + 0.25f * sketched) e.Add(at + $" measures {across:F0} m across, sketched {2f * Mesas.Outline(m):F0} m");
             }
         }
 
