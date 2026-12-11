@@ -293,7 +293,7 @@ namespace Stabby.World
                 while (lead < l.X.Length && Lake(w, n, cm, l.X[lead], l.Z[lead])) lead++;
                 for (int k = 0; k + 1 < l.X.Length; k++)
                 {
-                    if (k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && (Lake(w, n, cm, l.X[k], l.Z[k]) || !PoolOutlet(l, along, k, cm))) continue;
+                    if (k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && !PoolOutlet(l, along, k, cm)) continue;
                     var q = new RiverPiece
                     {
                         Ax = l.X[k], Az = l.Z[k], Bx = l.X[k + 1], Bz = l.Z[k + 1],
