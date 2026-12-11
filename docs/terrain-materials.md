@@ -127,13 +127,14 @@ terrain elevation.
 - `coverOrder` (0-9): who covers whom. A higher order wins the border score by
   0.1 per step.
 - `coverage` (0.1-1): how much of the material shows where it wins; the rest
-  shows the coat underneath it. Litter is 0.85.
+  shows the coat underneath it. Litter is 0.6.
 - `edge`: the border profile.
-  - `soft`: twice the border width, no break-up (snow, sand).
+  - `soft`: blends across the whole cell like the old bilinear coat texture,
+    no break-up (the four biome coats).
   - `tufted`: normal width, coverage broken by noise of amplitude 0.35 (moss,
     turf).
   - `sparse`: normal width, amplitude 0.7 (litter).
-  - `crisp`: 0.4 of the width, no break-up (gravel, debris, pavement).
+  - `crisp`: normal width, no break-up (sand, snow, earths, gravel, debris).
 
 ### One transition rule
 
@@ -200,13 +201,41 @@ Earlier bisect on the same pass: compiling out `TmRock`, the coat materials or
 `TmLitter` each saved 3-5 ms forest, 7-8 ms river and 5-7 ms near. The
 pixel shader sits at a register cliff: any one of the three peaks sets it.
 
+### Steps 2-4 (b/material-owner)
+
+2160p GPU ms on seed 3, main 7b52cb4d against the branch, alternated runs
+(main, branch, main, branch):
+
+| Variant | Forest | River | Near |
+|---|---|---|---|
+| main | 22.42 / 22.81 | 17.87 / 17.39 | 16.32 / 13.97 |
+| steps 2-4 | 22.06 / 21.97 | 16.97 / 16.98 | 14.80 / 16.32 |
+
+About -0.6 ms forest and river; near is within its run-to-run noise.
+
+DXBC of the terrain pixel shader (temps / instructions / texture ops):
+
+| Variant | Temps | Instr | Tex |
+|---|---|---|---|
+| main | 59 | 19606 | 69 |
+| steps 2-4 | 60 | 19698 | 63 |
+| both family blocks forced on | 60 | 19663 | 63 |
+| rock only | 58 | 15892 | 62 |
+| rock + granular | 60 | 17810 | 63 |
+| rock + cover | 60 | 17972 | 63 |
+
+`[branch]` per family does not lower temps: either body block alone already
+reaches the peak, and rock alone is only 2 lower. Splitting into passes is not
+worth pursuing on this evidence; the saving comes from skipping work, not from
+occupancy.
+
 ## 7. Migration
 
 | Step | Change | Look | Cost estimate |
 |---|---|---|---|
 | 1 | Rock after coat (done) | none | -4 / -6 / -3 ms |
 | 2 | Fold coats and litter into library entries with `family` and the covering fields; bake writes only the index | small: coat borders follow index borders | bake only |
-| 3 | Shader reads family from the index; `[branch]` per family; drop `_StabbyCoat` | small at borders | -4 to -6 temps; about -2 to -4 ms in pure-family views |
+| 3 | Shader reads family from the index; `[branch]` per family; drop `_StabbyCoat` | small at borders | measured: +1 temp, -0.6 ms forest and river |
 | 4 | `TmCover` transition rule replaces `m`/`dh`, `sb` and the litter threshold | visible at rock-grass and sand-grass edges; needs Zach's look check | neutral |
 | 5 | `fp` tiers with real branches (near / mid / far) | none if tier edges sit where fades already reach 0 | -1 to -3 ms in far-heavy views |
 | 6 | Modifiers take the chosen material only; `TmStoneCover` becomes cover materials | moss and lichen on stone move to library entries | small |

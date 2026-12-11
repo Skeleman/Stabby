@@ -99,13 +99,14 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     bool4 on = s < 254.5;
     float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd;
     float4 sc, ew;
+    float e = 0.14 + saturate(0.15 * fp * _StabbyCoatUV.x * nx);
     [unroll] for (int t = 0; t < 4; t++)
     {
         uint eg = (uint)_StabbyGroundF[id[t]].w;
         sc[t] = w[t] + 0.45 * nz[id[t] & 3] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
-        ew[t] = flat ? 1 : (eg == 0 ? 2 : eg == 3 ? 0.4 : 1);
+        ew[t] = flat || eg != 0 ? 1 : 0.5 / e;
     }
-    float e = 0.14 + saturate(0.15 * fp * _StabbyCoatUV.x * nx), smax = max(max(sc.x, sc.y), max(sc.z, sc.w));
+    float smax = max(max(sc.x, sc.y), max(sc.z, sc.w));
     float4 bw;
     [unroll] for (int v = 0; v < 4; v++) bw[v] = on[v] ? TmCover(sc[v] - smax, 2 * e * ew[v]) : 0;
     bw /= max(dot(bw, 1), 1e-6);
