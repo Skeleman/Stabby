@@ -22,14 +22,15 @@ namespace Stabby.World
         void EmitStairs(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
         {
             BuildStairs();
-            var bin = stairBins[chunk];
-            if (bin == null) return;
-            foreach (var m in bin)
-            {
-                var o = m;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
-                list.Add(o);
-            }
+            EdgeWorks();
+            foreach (var bin in new[] { stairBins[chunk], flightBins[chunk] })
+                if (bin != null)
+                    foreach (var m in bin)
+                    {
+                        var o = m;
+                        o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                        list.Add(o);
+                    }
         }
 
         ObjectInstance[] StairWalls(int chunk)

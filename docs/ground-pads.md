@@ -44,7 +44,7 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 
 `ObjectField.BenchEdits` (`RoadBenches.cs`) cuts uphill and fills downhill along every steppable road and trail. Each segment is split into pieces of about `BenchNodeM` (8 m). A piece is wanted where the ground across the tread tilts more than `BenchFlat` (0.1) and no more than `BenchFit`, so flat ground and cliffs are left alone. `BenchFit` is the steepest cross slope whose banks still fit the cap, never above `WorldChecks.CliffSlope`. Node tops follow the ground, box-averaged over `RoadBenchSmooth` nodes for roads and `TrailBenchSmooth` for trails and clamped to the road or trail grade; the ends of each run meet the natural ground. Each piece is one pad from its node top to the next, `RoadBenchEdgeM` or `TrailBenchEdgeM` wider than the tread, with banks fitted at `BenchBank` (1.5 across to 1 up). A piece whose cut or fill passes `RoadBenchCapM` or `TrailBenchCapM`, or whose box meets an earlier edit or town plot, is dropped and the profile is redone.
 
-- Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore. Their banks are plain earth (`F` = 0), with no retaining walls or spoil.
+- Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore. Their edges follow the shared edge rule below.
 - Wild objects keep off benches and their banks through `OnBench`; grade steps read the benched ground through `BenchGround`.
 - `WorldChecks.CheckRoads` (`BenchFault`): a benched sample is level across its tread within `BenchLevel`, except where another pad meets it, and at least `BenchShare` (65 %) of hillside samples sit on a level bed. Hillside samples tilt between `BenchLevel` and `BenchFit` and keep clear of water, which pads may not touch.
 
@@ -53,14 +53,22 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 - Pads mesh at the finest terrain step only; coarser levels show the natural ground (at most `PadCapM` different).
 - Object placement and roads read the ground without pads, so pads never move objects.
 
-## Pad works
+## Edge works
 
-`ObjectField.PadWork` probes the ground just past each pad side. A side that sits more than `PadWorkM` (0.35 m) below the ground is a cut; one more than that above it is a fill. Cuts go in bits 0-3 of `F`, fills in bits 4-7, and the town style (`TownStyle`) from bit 8 up. Sides are -across, +across, -along, +along.
+Every pad edge, whether a town square, house plot, road bench or trail bench, goes through one rule in `EdgeWorks.cs`. `ObjectField.PadWork` probes the ground just past each side when the pad is made: more than `EdgeRule.WorkM` (0.5 m) below the ground marks a cut side, more than that above it a fill side (sides are -across, +across, -along, +along; cuts are bits 0-3 of `F`, fills bits 4-7, town style from bit 8 up). `D` keeps the soil depth there. `EdgeRule.Treat` then picks the treatment for each stretch from the height and the soil:
 
-- Edge run: a cut or filled side keeps `PadSteepM` (0.3 m) of run, so the change is steep and the work carries it. Other sides keep the full run.
-- Fill sides get `pad-work` retaining walls (`PadWorks.cs`, kit in `PadWorkKit.cs`). Each wall is flush with the pad top at the steep run's foot, tall enough to reach the probed ground plus a buried footing. The variant is the town style: coursed stone (temperate, alpine), adobe on a stone footing, plank sheet piles (stilt), or log crib (tropical).
-- Cut sides get two spoil heaps (variant 5) inside the pad edge. The terrain shades the cut face as a scar through `PadScar`, which ramps from the cover at `PadScarFromM` to full at `PadScarToM`, outside the pad on cut sides only.
-- Pad works emit per chunk from the pad edits and are exempt from the seat and road checks, like bridges.
+| Height at the edge | Fill | Cut |
+| --- | --- | --- |
+| up to `TinyM` (0.15 m) | nothing | nothing |
+| up to `WorkM` | soil bank | soil scar |
+| above `WorkM` | `pad-work` retaining wall | soil scar; rock face once the cut passes the soil by `RockShowM` |
+
+- Run: a marked side keeps `PadSteepM` (0.3 m) of run; cut sides vary from that up to 1 m by noise. Other sides keep the full run.
+- Walls: pieces follow the edge top, split by seeded lengths, tilt or step with a sloping bench, stack in tiers down to the ground plus a buried footing, and extend around outer corners. They stop where a road or lane crosses, where another pad holds the edge, and at door flights, which get road stair treads. The variant is the local town style: coursed stone, adobe on a stone footing, plank sheet piles or log crib.
+- Cuts: `FeatureEdit.PadScar` gives the terrain how bare the face is and how much of it is rock. Rock goes through the normal rock material, so strata and relief match the natural rock; the rest shows bare soil. Existing scree objects lie at the foot of rock faces, and a few spoil heaps (variant 5) at the foot of tall soil scars.
+- `WorldChecks.EdgeFault` (run from `CheckRoads`): no fill edge above `WorkM` without a wall, apart from crossings, flights and edges another pad holds, and no wall in a road or a door flight.
+
+House plots rarely reach a wall today: `Structures.SeatM` refuses houses on ground that falls more than 0.5 m.
 
 ## Invariant
 

@@ -236,7 +236,7 @@ namespace Stabby.World
             }
         }
 
-        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.5f, PadClearM = 0.2f, PadProbeM = 0.25f;
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f;
         public const float WallRimM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
@@ -325,27 +325,24 @@ namespace Stabby.World
             if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             if (work > 0) plot.F = work | style << 8;
+            plot.D = EdgeSoil(plot);
             return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }
 
-        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground)
+        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground, int allow = 15)
         {
-            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
-            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len, top = plot.Ay;
             int mask = 0;
             for (int side = 0; side < 4; side++)
             {
-                float cut = 0, fill = 0;
-                for (int k = 0; k < 5; k++)
+                if ((allow & (1 << side)) == 0) continue;
+                var s = PadSide.Of(plot, side);
+                int n = Math.Max(1, (int)Math.Ceiling((s.Hi - s.Lo) / EdgeStepM));
+                for (int k = 0; k <= n; k++)
                 {
-                    float s = k / 4f * 2f - 1f;
-                    float a = side < 2 ? s * half : (side == 2 ? -half - PadProbeM : half + PadProbeM), b = side < 2 ? (side == 0 ? -plot.W - PadProbeM : plot.W + PadProbeM) : s * plot.W;
-                    float g = ground(cx + ux * a - uz * b, cz + uz * a + ux * b);
-                    cut = Math.Max(cut, g - top);
-                    fill = Math.Max(fill, top - g);
+                    float t = s.Lo + (s.Hi - s.Lo) * k / n, x = s.X(s.Reach + PadProbeM, t), z = s.Z(s.Reach + PadProbeM, t), cut = ground(x, z) - s.Top(plot, x, z);
+                    if (cut > EdgeRule.WorkM) mask |= 1 << side;
+                    if (-cut > EdgeRule.WorkM) mask |= 16 << side;
                 }
-                if (cut > PadWorkM) mask |= 1 << side;
-                if (fill > PadWorkM) mask |= 16 << side;
             }
             return mask;
         }

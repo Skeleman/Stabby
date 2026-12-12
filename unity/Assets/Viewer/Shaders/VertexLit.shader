@@ -113,6 +113,8 @@ Shader "Stabby/VertexLit"
                 float3 n = normalize(i.normalWS);
                 float3 color = i.color.rgb;
                 float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = min(i.color.a, 1), fw = fwidth(i.foot.x), foot = 0;
+                tmScar = saturate(stone - mix) * (1 - f);
+                stone -= tmScar;
                 float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq));
                 [branch] if (i.foot.y > 0)
                 {

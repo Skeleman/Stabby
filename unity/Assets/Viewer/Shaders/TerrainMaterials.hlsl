@@ -36,6 +36,7 @@ static float tmLand;
 static float tmMid;
 static float4 tmGP;
 static float tmGA;
+static float tmScar;
 static float3 tmGC;
 static int tmGI;
 #if defined(STABBY_TERRAIN_DEBUG)
@@ -1112,6 +1113,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float2 fln = TmFallLine(wa, n, fp, gpn);
     float flm = clamp(1 + (0.35 + 0.65 * gfw) * (gd.far.x + 0.8 * (1 - gd.a)) * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
     [branch] if (gd.a > 0 && gfw > 0) gd.c = TmGroundFar(gd, n, gfw, gpn);
+    gd.c *= 1 - tmScar;
+    gd.a *= 1 - tmScar;
     tmGA = gd.a;
     tmGC = gd.c;
     tmGI = gd.i;
@@ -1129,6 +1132,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         sb = smoothstep(3.4, 0.9, ss) * lv.y;
         coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss) * lv.y);
     }
+    coatColor = lerp(coatColor, TmSoilTone(coatColor), tmScar);
     tmCoat = coatColor;
     TM_DBG(4, coatColor)
     TM_DBG(54, coatColor)
@@ -1143,6 +1147,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     cw *= cw * cw;
     cw /= max(dot(cw, 1), 1e-6);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
+    cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
     float gr = TmGrowth(hw, jn.x);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
@@ -1164,7 +1169,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, 1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)));
     float dh = 14 * (sl - gd.rep) + 0.6 * gd.h - 0.8 * br;
-    m *= 1 - gd.a * TmCover(dh, 0.12 + saturate(0.08 * fp));
+    m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.12 + saturate(0.08 * fp)));
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)

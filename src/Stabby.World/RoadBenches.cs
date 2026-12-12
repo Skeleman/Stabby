@@ -47,6 +47,7 @@ namespace Stabby.World
             float step = len / n, ux = dx / len, uz = dz / len, px = -uz, pz = ux;
             float wide = s.HalfWidth + (trail ? TrailBenchEdgeM : RoadBenchEdgeM), cap = trail ? TrailBenchCapM : RoadBenchCapM;
             float rise = (trail ? TrailGrade : RoadGrade) * step;
+            int style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
             var raw = new float[n + 1];
             for (int i = 0; i <= n; i++) raw[i] = GroundAt(detail, cm, s.X0 + ux * step * i, s.Z0 + uz * step * i);
             var want = new bool[n];
@@ -74,6 +75,9 @@ namespace Stabby.World
                         Ax = s.X0 + ux * step * i, Az = s.Z0 + uz * step * i, Bx = s.X0 + ux * step * (i + 1), Bz = s.Z0 + uz * step * (i + 1),
                         Ay = top[i], By = top[i + 1], W = wide, T = BenchStartT, P = k + 1,
                     };
+                    int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z), 3);
+                    if (work > 0) plot.F = work | style << 8;
+                    plot.D = EdgeSoil(plot);
                     if (!Features.Pad(w, detail, plot, cap, near, fit, BenchBank, BenchStepM)) { want[i] = false; dropped = true; }
                 }
             }
