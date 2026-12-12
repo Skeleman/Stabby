@@ -10,6 +10,9 @@ namespace Stabby.World
         public const int SmoothCells = 2;
         public readonly float[] Depth, Grain, Scratch;
         public float[] Top;
+        public Fall[] Falls = Array.Empty<Fall>();
+        public int[] UndercutCells = Array.Empty<int>();
+        public float[] UndercutM = Array.Empty<float>();
 
         public Sediment(int cells)
         {

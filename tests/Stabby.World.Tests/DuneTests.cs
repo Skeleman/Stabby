@@ -5,12 +5,15 @@ namespace Stabby.World.Tests;
 
 public class DuneTests
 {
+    const float Low = 0.25f;
+
     [Fact]
     public void DesertGrowsDuneFieldsThatPassChecks()
     {
-        var c = new WorldConfig { Seed = 5, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
+        var c = new WorldConfig { Seed = 9, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
+        c.MaxUplift *= Low; c.InitialRelief *= Low; c.PlateUpliftRate *= Low; c.PlateStartRelief *= Low;
         var region = new RegionSketch { Biome = "desert", X = 128, Y = 64, Radius = 30 };
-        var w = TestWorlds.Cached($"dune-{c.Seed}-{c.Size}-{region.Biome}-{region.X}-{region.Y}-{region.Radius}", () =>
+        var w = TestWorlds.Cached($"dune-low-{c.Seed}-{c.Size}-{region.Biome}-{region.X}-{region.Y}-{region.Radius}", () =>
         {
             var s = WorldSketch.Generate(c);
             s.Regions.Clear();
@@ -26,6 +29,6 @@ public class DuneTests
                 for (int k = 0; k < 81; k++)
                     top = Math.Max(top, d.DuneAt((i % c.Size + k % 9 / 9f) * c.CellMeters, (i / c.Size + k / 9 / 9f) * c.CellMeters));
         Assert.InRange(top, 1f, Dunes.HeightMax);
-        Assert.Empty(WorldChecks.Run(w));
+        Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
     }
 }

@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 15, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
+        public const int Version = 16, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);
@@ -66,6 +66,9 @@ namespace Stabby.World
             int cuts = w.UndercutCells?.Length ?? 0;
             Int(head, cuts);
             for (int k = 0; k < cuts; k++) { Int(head, w.UndercutCells[k]); Int(head, BitConverter.SingleToInt32Bits(w.UndercutM[k])); }
+            int falls = w.Falls?.Length ?? 0;
+            Int(head, falls);
+            for (int k = 0; k < falls; k++) { Int(head, w.Falls[k].Cell); Int(head, BitConverter.SingleToInt32Bits(w.Falls[k].VolumeM3)); Int(head, w.Falls[k].Rock | w.Falls[k].Direction << 8 | w.Falls[k].Age << 16); }
             var sums = new ulong[count];
             var packed = new byte[count][];
             var pool = new ConcurrentBag<byte[]>();
@@ -193,6 +196,17 @@ namespace Stabby.World
                 cutM[k] = BitConverter.Int32BitsToSingle(Next(data, ref o));
                 if (cutCells[k] <= (k > 0 ? cutCells[k - 1] : -1) || cutCells[k] >= c.Size * c.Size) throw new FormatException($"world file undercut cell {cutCells[k]} is out of order or off the map");
             }
+            int fallCount = Next(data, ref o);
+            if (fallCount < 0 || fallCount > c.Size * c.Size || o + 12L * fallCount + 12L * count > data.Length) throw new FormatException($"world file fall count {fallCount} is bad");
+            var falls = new Fall[fallCount];
+            for (int k = 0; k < fallCount; k++)
+            {
+                falls[k].Cell = Next(data, ref o);
+                falls[k].VolumeM3 = BitConverter.Int32BitsToSingle(Next(data, ref o));
+                int bits = Next(data, ref o);
+                (falls[k].Rock, falls[k].Direction, falls[k].Age) = ((byte)bits, (byte)(bits >> 8), (ushort)(bits >> 16));
+                if (falls[k].Cell <= (k > 0 ? falls[k - 1].Cell : -1) || falls[k].Cell >= c.Size * c.Size) throw new FormatException($"world file fall cell {falls[k].Cell} is out of order or off the map");
+            }
             var bake = new WorldBake { Mound = mound, Sums = new ulong[count], Packed = data, At = new int[count], Len = new int[count] };
             long at = o + 12L * count;
             for (int k = 0; k < count; k++)
@@ -217,6 +231,7 @@ namespace Stabby.World
             w.RockBodies = rocks;
             w.UndercutCells = cutCells;
             w.UndercutM = cutM;
+            w.Falls = falls;
             times?.Mark("empty");
             var pool = new ConcurrentBag<byte[]>();
             try

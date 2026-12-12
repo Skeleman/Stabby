@@ -44,7 +44,8 @@ namespace Stabby.World
         readonly int n, f;
         readonly float fineCm, period;
         readonly float[] joint;
-        public readonly Joints Joints;
+        readonly int[] block;
+        public readonly Blocks Blocks;
         readonly List<RockBody> bodies;
         readonly float[] off, band;
         readonly float norm;
@@ -147,7 +148,7 @@ namespace Stabby.World
             return h[yi * n + xi];
         }
 
-        public RockMass(WorldConfig grid, int factor, List<RockBody> list, MaterialLibrary lib)
+        public RockMass(WorldConfig grid, int factor, List<RockBody> list, MaterialLibrary lib, Blocks shared = null)
         {
             n = grid.Size; f = factor; bodies = list;
             fineCm = grid.CellMeters / f;
@@ -156,12 +157,19 @@ namespace Stabby.World
             band = Bands(grid, lib, out norm);
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
-            Joints = new Joints(grid.Seed);
+            Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
+            var own = new float[Blocks.Count(false)];
+            Parallel.For(0, own.Length, k => own[k] = Blocks.Hard(k));
             joint = new float[n * n];
-            float cellM = grid.CellMeters;
+            block = new int[n * n];
             Parallel.For(0, n, y =>
             {
-                for (int x = 0; x < n; x++) joint[y * n + x] = Joints.Block((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm, cellM);
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    block[i] = Blocks.At((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm);
+                    joint[i] = own[block[i]];
+                }
             });
             var rg = Rng.Stream(grid.Seed, "rock-noise");
             uint warpX = rg.NextU32(), warpY = rg.NextU32(), lay = rg.NextU32(), field = rg.NextU32();
@@ -392,6 +400,14 @@ namespace Stabby.World
 
         public float Offset(int i) => off[i];
 
+        public int Block(int i) => block[i];
+
+        public byte KindAt(int i, float h)
+        {
+            int b = Strongest(i, h);
+            return b < 0 ? Fall.Strata : (byte)bodies[b].Rock;
+        }
+
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
         public float Hardness(int i, float h)
@@ -447,17 +463,18 @@ namespace Stabby.World
 
         public static float SlopeFactor(WorldConfig c, float hard) => c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * Hold(c, hard);
 
-        public float MaxTop(WorldConfig c, int i, float bottom, float top, float run, float slope)
+        public float SoftTop(WorldConfig c, int i, float bottom, float top, float run, float slope)
         {
             if (top - bottom <= slope * c.SoftRockSlope * run) return top;
-            float dz = (top - bottom) / c.FaceSamples, z = bottom;
+            float dz = (top - bottom) / c.FaceSamples, z = bottom, line = top;
             for (int k = 0; k < c.FaceSamples; k++, z += dz)
             {
-                float rise = slope * SlopeFactor(c, Hardness(i, z + 0.5f * dz)), need = dz / rise;
-                if (need >= run) return z + rise * run;
-                run -= need;
+                float hard = Hardness(i, z + 0.5f * dz), rise = slope * SlopeFactor(c, hard), need = dz / rise;
+                if (run >= 0 && need >= run) { line = z + rise * run; run = -1; }
+                else if (run >= 0) run -= need;
+                if (run < 0 && Hold(c, hard) >= c.StandHold) line = Math.Max(line, Math.Min(top, z + dz));
             }
-            return top;
+            return line;
         }
     }
 }

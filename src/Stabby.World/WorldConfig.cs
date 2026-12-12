@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 373;
+        public const int GeneratorVersion = 374;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -44,8 +44,8 @@ namespace Stabby.World
 
         public float ErosionRainMm = 450f;
         public int ErosionSteps = 100;
-        public int ErosionSize = 512, FineSteps = 8;
-        public float TimeStepYears = 1e5f, WaveCut = 2.5e-5f, UndercutRate = 0.25f;
+        public int ErosionSize = 512, FineSteps = 16;
+        public float TimeStepYears = 1e5f, WaveCut = 1.5e-4f, WeatherCut = 1e-4f, UndercutRate = 0.1f;
         public float MaxUplift = 1.9e-3f;
         public float Erodibility = 2.6e-5f;
         public float AreaExponent = 0.45f;
@@ -59,13 +59,13 @@ namespace Stabby.World
         public float PlateauHeight = 60f;
         public float CliffRise = 90f, CliffTiltMeters = 1800f, CliffStepMeters = 18f;
         public float CliffFootDepth = 25f, StrataContrast = 0.5f;
-        public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldSoft = 0.1f, HoldHardness = 0.7f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;
-        public int TalusCells = 4, FaceSamples = 6;
+        public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldSoft = 0.1f, HoldHardness = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, StandHold = 0.5f, BlockHold = 0.35f, DebrisShare = 0.5f, BoulderShare, TalusChannelM3 = 5e5f;
+        public int BlockPasses = 3, FaceSamples = 6;
         public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
         public bool PlateUplift = true;
         public int PlatesMin = 5, PlatesMax = 7, PlateHotspotsMax = 1;
         public float PlateBeltWidth = 0.09f, PlateRiftWidth = 0.05f, PlateBeltStrength = 1f, PlateRiftDepth = 0.7f, PlateBaseUplift = 0.12f, PlateInward = 0.5f;
-        public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.0e-3f, PlateStartRelief = 30f;
+        public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.08e-3f, PlateStartRelief = 30f;
         public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.3f, PlutonFadeM = 200f;
         public float PlateDiffusion = 6f;
         public float SettleSlope = 0.15f, TransportCapacityM2 = 380f, DepositLengthM = 16f, DepositRateM = 1e-5f;

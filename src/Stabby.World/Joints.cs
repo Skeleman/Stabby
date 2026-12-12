@@ -5,10 +5,9 @@ namespace Stabby.World
     public sealed class Joints
     {
         public const int MinSets = 2, MaxSets = 3;
-        public const float SpacingLoM = 30f, SpacingHiM = 80f, CrossJitter = 0.35f, BlockScale = 4f, BlockWeight = 0.7f, WarpFrac = 0.2f;
+        public const float SpacingLoM = 30f, SpacingHiM = 80f, CrossJitter = 0.35f;
         public readonly int Sets;
         public readonly float[] DirX = new float[MaxSets], DirZ = new float[MaxSets], SpacingM = new float[MaxSets];
-        readonly uint seed;
 
         public Joints(ulong worldSeed)
         {
@@ -25,31 +24,6 @@ namespace Stabby.World
                 DirX[k] = bx / bl; DirZ[k] = bz / bl;
             }
             for (int k = 0; k < Sets; k++) SpacingM[k] = r.Range(SpacingLoM, SpacingHiM);
-            seed = r.NextU32();
-        }
-
-        public float Block(float xm, float zm, float cellM)
-        {
-            float sum = 0, total = 0;
-            for (int s = 0; s < 2; s++)
-            {
-                float scale = s == 0 ? 1 : BlockScale, weight = s == 0 ? 1 : BlockWeight, finest = float.MaxValue;
-                for (int k = 0; k < Sets; k++) finest = Math.Min(finest, SpacingM[k] * scale);
-                total += weight;
-                float fade = 1 - Grid.Smoothstep(0.25f * finest, 0.5f * finest, cellM);
-                if (fade <= 0) continue;
-                uint key = seed + (uint)s * 7919u;
-                int a = 0, b = 0;
-                for (int k = 0; k < Sets; k++)
-                {
-                    float sp = SpacingM[k] * scale, u = (xm * DirX[k] + zm * DirZ[k]) / sp;
-                    u += WarpFrac * Noise.Gradient(key + (uint)k, xm / (BlockScale * sp), zm / (BlockScale * sp));
-                    int cell = (int)Math.Floor(u);
-                    if (k == 0) a = cell; else b = b * 92821 + cell;
-                }
-                sum += weight * fade * (Noise.Hash(key, a, b) * (2f / uint.MaxValue) - 1);
-            }
-            return total > 0 ? sum / total : 0;
         }
     }
 }

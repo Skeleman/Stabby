@@ -1573,6 +1573,7 @@ namespace Stabby.World
             var count = new Dictionary<int, int>();
             foreach (var x in edits)
             {
+                if (x.Recessed && !Overhangs.Roofed(detail, x)) { e.Add($"overhang at {x.Ax:F0},{x.Az:F0} has no roof"); return; }
                 if (!Landforms.Of(x.Shape)) continue;
                 string at = $"{Landforms.Name(x.Shape)} at {x.Ax:F0},{x.Az:F0}";
                 if (x.Kind != (x.Shape == FeatureEdit.Cenote ? FeatureEdit.Carve : FeatureEdit.Add)) { e.Add(at + (x.Kind == FeatureEdit.Add ? " adds solid" : " carves solid")); return; }

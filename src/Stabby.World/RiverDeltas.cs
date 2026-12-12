@@ -361,7 +361,7 @@ namespace Stabby.World
                     int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
                     if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
                     int j = ny * n + nx;
-                    if (hy.IsRiver[j] && hy.Receiver[j] != i && (apex < 0 || q[j] > q[apex])) apex = j;
+                    if (hy.IsRiver[j] && hy.Receiver[j] != i && (apex < 0 || q[j] > q[apex] || (q[j] == q[apex] && hy.Receiver[apex] == j))) apex = j;
                 }
                 if (apex < 0) continue;
                 if (!byApex.TryGetValue(apex, out var d))

@@ -72,6 +72,7 @@ namespace Stabby.World
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
         public const int OutcropOctaves = 3;
         public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 5f, OutcropRoundM = 0.5f, OutcropRoundMax = 0.35f;
+        public const float TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
         public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
@@ -898,7 +899,8 @@ namespace Stabby.World
             float hard = Lerp2(c.Hard(az * n + ax), c.Hard(az * n + bx), c.Hard(bz * n + ax), c.Hard(bz * n + bx), tx, tz), sf = Grid.Smoothstep(0.05f, 0.6f, slope);
             float ga = Math.Min(GullyDepthM * (0.4f + 1 - hard) * sf, 0.25f * a);
             float ra = Math.Min(0.25f + 0.5f * hard * sf, 0.1f * a);
-            float fine = 0;
+            float fine = 0, turn = slope * cm * cm / (1e-3f + Lerp2(Turn(c, ax, az), Turn(c, bx, az), Turn(c, ax, bz), Turn(c, bx, bz), tx, tz));
+            ga = Math.Min(ga, TurnFrac * turn);
             if (ga > 0)
             {
                 float wsum = 1e-4f, g = 0;
@@ -919,7 +921,7 @@ namespace Stabby.World
                 fine += ga * Math.Max(-1f, Math.Min(1f, g / wsum));
             }
             if (ra > 0) fine += ra * Math.Max(-1f, Math.Min(1f, Noise.Fbm(c.RockSeed, x / RockM, z / RockM, 2)));
-            float ca = Math.Min(CragMaxM, CragFrac * a) * Grid.Smoothstep(CragGridLo, CragGridHi, slope) * (0.4f + 0.6f * hard);
+            float ca = Math.Min(Math.Min(CragMaxM, TurnFrac * turn), CragFrac * a) * Grid.Smoothstep(CragGridLo, CragGridHi, slope) * (0.4f + 0.6f * hard);
             if (ca > CragFloorM)
             {
                 float local = BaseGrade(c, x / cm, z / cm) / cm;
@@ -929,22 +931,31 @@ namespace Stabby.World
             float oa = Math.Min(OutcropMaxM, OutcropFrac * a) * OutcropWeight(Lerp2(c.Bare(az * n + ax), c.Bare(az * n + bx), c.Bare(bz * n + ax), c.Bare(bz * n + bx), tx, tz), hard);
             if (oa > OutcropFloorM)
             {
-                float crest = Grid.Smoothstep(CrestLo, CrestHi, -Lerp2(Bend(c, ax, az), Bend(c, bx, az), Bend(c, ax, bz), Bend(c, bx, bz), tx, tz) / cm);
-                oa = oa * Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, BaseGrade(c, x / cm, z / cm) / cm)), crest) * (1 + CrestTooth * crest) - OutcropFloorM;
-                if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
+                float crest = Lerp2(Crest(c, ax, az), Crest(c, bx, az), Crest(c, ax, bz), Crest(c, bx, bz), tx, tz);
+                float steep = BaseGrade(c, x / cm, z / cm) / cm;
+                oa = oa * Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, steep)), crest) * (1 + CrestTooth * crest) - OutcropFloorM;
+                if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(slope, steep), turn, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
             }
             return fine;
         }
 
         public static float OutcropWeight(float bare, float hard) => bare * Grid.Smoothstep(OutcropHardLo, OutcropHardHi, hard);
 
-        static float Bend<T>(T c, int x, int z) where T : struct, INearCells
+        static float Turn<T>(T c, int x, int z) where T : struct, INearCells
         {
             int n = c.N;
-            return c.Height(z * n + Clamp(x + 1, n)) + c.Height(z * n + Clamp(x - 1, n)) + c.Height(Clamp(z + 1, n) * n + x) + c.Height(Clamp(z - 1, n) * n + x) - 4 * c.Height(z * n + x);
+            float h = 2 * c.Height(z * n + x);
+            return Math.Abs(c.Height(z * n + Clamp(x + 1, n)) + c.Height(z * n + Clamp(x - 1, n)) - h) + Math.Abs(c.Height(Clamp(z + 1, n) * n + x) + c.Height(Clamp(z - 1, n) * n + x) - h);
         }
 
-        static float Outcrop<T>(T c, uint s, float x, float z, float b, float dx, float dz, float slope, float oa, float crest, float face) where T : struct, INearCells
+        static float Crest<T>(T c, int x, int z) where T : struct, INearCells
+        {
+            int n = c.N;
+            float bend = 4 * c.Height(z * n + x) - c.Height(z * n + Clamp(x + 1, n)) - c.Height(z * n + Clamp(x - 1, n)) - c.Height(Clamp(z + 1, n) * n + x) - c.Height(Clamp(z - 1, n) * n + x);
+            return Grid.Smoothstep(CrestLo, CrestHi, bend / c.CellMeters);
+        }
+
+        static float Outcrop<T>(T c, uint s, float x, float z, float b, float dx, float dz, float slope, float steep, float turn, float oa, float crest, float face) where T : struct, INearCells
         {
             float wu = x / OutcropWarpWaveM, wv = z / OutcropWarpWaveM;
             float wx = x + OutcropWarpM * Noise.Gradient(s + 1u, wu, wv), wz = z + OutcropWarpM * Noise.Gradient(s + 2u, wu + 13.7f, wv - 29.1f);
@@ -956,8 +967,8 @@ namespace Stabby.World
                 float ux = swap ? c.JointBx : c.JointAx, uz = swap ? c.JointBz : c.JointAz, vx = swap ? c.JointAx : c.JointBx, vz = swap ? c.JointAz : c.JointBz;
                 double u = ((double)wx * ux + (double)wz * uz) / cellU, v = ((double)wx * vx + (double)wz * vz + sh * b) / cellV;
                 int iu = (int)Math.Floor(u), iv = (int)Math.Floor(v);
-                float gu = (dx * ux + dz * uz) / cellU, gv = (dx * vx + dz * vz - sh * slope) / cellV, gl = Grid.Smoothstep(OutcropAimLo, OutcropAimHi, slope) / Math.Max((float)Math.Sqrt(gu * gu + gv * gv), 1f / cellV);
-                float k = w * (1 + lift), bound = k * oa * Math.Max((1 + OutcropScarp) / (cap * (1 - OutcropCapVary)), 2 * OutcropTilt) * (1 + sh * slope) / cellV;
+                float gu = (dx * ux + dz * uz) / cellU, gv = (dx * vx + dz * vz - sh * slope) / cellV, gl = Grid.Smoothstep(OutcropAimLo, OutcropAimHi, slope) * Grid.Smoothstep(TurnLoM, TurnHiM, turn) / Math.Max((float)Math.Sqrt(gu * gu + gv * gv), 1f / cellV);
+                float k = w * (1 + lift), bound = k * oa * Math.Max((1 + OutcropScarp) / (cap * (1 - OutcropCapVary)), 2 * OutcropTilt) * (1 + sh * steep) / cellV;
                 if (bound > OutcropGradMax) k *= OutcropGradMax / bound;
                 r += k * (Blocks(s + 16u + (uint)o * 0x9E3779B9u, iu, iv, (float)(u - iu), (float)(v - iv), gu * gl, gv * gl, cap, crest, Math.Min(OutcropRoundMax, OutcropRoundM / Math.Max(1e-3f, k * oa))) - OutcropMean);
                 cellU *= OutcropLacunarity; cellV *= OutcropLacunarity; w *= OutcropGain; sh *= OutcropSteepFall; lift = 0;

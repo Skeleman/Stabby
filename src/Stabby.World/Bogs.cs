@@ -92,9 +92,9 @@ namespace Stabby.World
                 float dx = list[k] - x, dz = list[k + 1] - z, gap = BogReach(list[k + 2], list[k + 3], list[k + 5] + BogHeadM) + rout + BogGapM;
                 if (dx * dx + dz * dz < gap * gap) return false;
             }
-            foreach (var t in Towns)
+            foreach (var t in TownPlans())
             {
-                float dx = t.X * cm - x, dz = t.Y * cm - z;
+                float dx = t.X - x, dz = t.Z - z;
                 if (dx * dx + dz * dz < BogTownM * BogTownM) return false;
             }
             if (RoadSide(x, z, out _, out _) < rout + BogRoadM || UnderMesa(x, z, rout)) return false;

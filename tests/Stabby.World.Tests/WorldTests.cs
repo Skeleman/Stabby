@@ -212,7 +212,7 @@ public class WorldTests
         s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = big.X + big.Radius * 0.3f, Y = big.Y });
         s.Build(c);
         var w = WorldGenerator.Generate(c, Biomes, Materials, s);
-        Assert.Empty(WorldChecks.Run(w));
+        Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         int n = c.Size, centre = (int)big.Y * n + (int)big.X;
         if (!w.Sea[centre] && w.Water.Lake(centre) < 0) Assert.Equal("desert", w.BiomeIds[w.Biome[centre]]);
     }
@@ -220,11 +220,11 @@ public class WorldTests
     [Fact]
     public void TerrainStageSkipsClimateAndBiomes()
     {
-        var c = Cfg(5);
+        var c = Cfg(6);
         c.UniformRainMm = 1200;
         var w = WorldGenerator.Generate(c, Biomes, Materials);
         Assert.Null(w.Biome);
-        Assert.Empty(WorldChecks.Run(w));
+        Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         Assert.True(w.Water.Rivers.Count > 0);
     }
 

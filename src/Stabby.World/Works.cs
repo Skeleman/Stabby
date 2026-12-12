@@ -5,7 +5,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const float WaterMillM = 10f, WaterMillU = 1 / WaterMillM, MillWheelR = 2.2f, MillHubY = 0.3f, MillWheelGap = 0.8f, MillFootM = 3f;
-        public const float QuayM = 24f, QuayU = 1 / QuayM, QuayLandM = 4f, QuayLengthM = 20f, QuayPileM = 12f, QuayStoneM = 10f;
+        public const float QuayM = 24f, QuayU = 1 / QuayM, QuayLandM = 4f, QuayLengthM = 20f, QuayPileM = 30f, QuayStoneM = 30f;
 
         public static bool StoneQuay(int style) => style == StyleTemperate || style == StyleAdobe;
 

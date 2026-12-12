@@ -219,7 +219,7 @@ namespace Stabby.World
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
-                        TownWorks(plan);
+                        TownWorks(plan, plans);
                         plans.Add(plan);
                         foreach (var o in Concat(plan.Members, plan.Works))
                         {

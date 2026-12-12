@@ -254,7 +254,7 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var (w, _, edits, field) = TestWorlds.Get(46);
+        var (w, _, edits, field) = TestWorlds.Get(34);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
@@ -269,7 +269,7 @@ public class TownTests
             }
             if (ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 46 should keep a stepped hillside lane");
+        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 34 should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
 }

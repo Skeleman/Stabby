@@ -94,7 +94,7 @@ namespace Stabby.World
             foreach (var v in own) { ox0 = Math.Min(ox0, v.MinX); ox1 = Math.Max(ox1, v.MaxX); oz0 = Math.Min(oz0, v.MinZ); oz1 = Math.Max(oz1, v.MaxZ); }
             foreach (var e in edits)
                 foreach (var x in list)
-                    if (!(x.Shape == FeatureEdit.Vault && x.MinX >= ox0 && x.MaxX <= ox1 && x.MinZ >= oz0 && x.MaxZ <= oz1) && e.MinX < x.MaxX && e.MaxX > x.MinX && e.MinY < x.MaxY && e.MaxY > x.MinY && e.MinZ < x.MaxZ && e.MaxZ > x.MinZ) return false;
+                    if (!(x.Shape == FeatureEdit.Vault && x.MinX >= ox0 && x.MaxX <= ox1 && x.MinZ >= oz0 && x.MaxZ <= oz1) && e.MinX < x.MaxX && e.MaxX > x.MinX && (x.Shape == FeatureEdit.Cenote || e.MinY < x.MaxY && e.MaxY > x.MinY) && e.MinZ < x.MaxZ && e.MaxZ > x.MinZ) return false;
             if (SlotCanyons.Crosses(list, edits)) return false;
             for (int i = 0; i < edits.Count; i++) { var e = edits[i]; e.Link = true; edits[i] = e; }
             var near = new List<FeatureEdit>();

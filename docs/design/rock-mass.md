@@ -32,12 +32,15 @@ The list can be evaluated at any point and stores only shapes, so it is a few ki
 
 ### 2. Erosion that holds cliffs
 
-- **Slope cap by hardness.** Hard rock may hold near-vertical slopes (cap around 10). Soft rock stays near 0.7-1.
-- **Undermining and collapse.** When soft rock under a hard cell erodes past the cap, the hard edge fails. Its material is deposited downslope at the angle of repose. This gives scarp retreat and talus in one step, so debris aprons come from erosion itself instead of a later pass. The Aprons.cs post-pass is dropped.
+- **Hard rock fails in blocks.** `Blocks` divides the rock into fixed, uneven joint blocks from its own stream, in world metres, so the 512 and 2048 grids share the same joints. Block size and direction vary by rock and place; beds give block tops and bottoms. Hard rock is never trimmed or diffused. A block stands until soft rock under it has retreated, a river or waves cut its foot, or it is taller than it can hold. Then it falls whole, down to the next bed, and leaves a broken face and a ledge. `BlockFailure` owns this rule.
+- **Soft rock keeps its slopes.** The slope cap and diffusion act on soft rock and loose debris only. Soft beds under hard ones also retreat by weathering, so faces between gullies undercut too.
+- **Debris.** A fall lands as an uneven pile, recorded in `Sediment`. Rivers and waves carry off what they reach. Falls from the full-grid steps that still show are stored with the map (cell, volume, rock, direction, age) for later boulders; `BoulderShare` reserves their volume and is 0 until that card.
+- **Fine steps.** Large blocks fail in the coarse steps; the last 16 steps on the full grid cut sharp faces again after the upsample.
+- **Gully floors and mouths.** A notch one cell wide would read as a slit, so its lower bank is cut back and the floor is never raised. A wall one cell thick between the sea and low ground is breached by waves.
 - **Canyons.** In dry, uplifted caprock regions with low diffusion, rivers cut while the walls stay up, and alternating hard and soft beds give stepped walls. Wet regions still make valleys.
 - **Edge-aware upsampling.** The coarse erosion change is upsampled with the full-resolution body edges as breaklines, so a wall stays a wall at 11 m. This is the key fix for "10 m faces on 80 m slopes", and it costs less than running more fine steps.
 - **Resolution fallback.** If edge-aware upsampling isn't enough, add a 1024 stage (for example 60 steps at 512, 30 at 1024, 12 at 2048). That is about 1.7 times today's erosion cost.
-- Collapse runs in drainage-stack order, so the result stays deterministic under Parallel.
+- Block falls run in a fixed order, so the result stays deterministic under Parallel.
 
 ### River edges and beds
 
@@ -52,7 +55,7 @@ Cliffs.Faces sites faces where a hard body's edge meets a height jump. A face sp
 
 These are candidate fields derived from rock mass plus erosion. Features go where the score is high:
 
-- **Undercut** (soft under hard at a scarp foot): alcoves, overhangs, shelter caves.
+- **Undercut** (soft under hard at a scarp foot): alcoves, overhangs, shelter caves. Erosion records how far the soft bed has retreated under each block still standing; `Overhangs` carves one long recess per site along that bed, and needs a roof of hard rock over its whole length.
 - **Fin** (thin hard body eroded on both sides): arches, windows.
 - **Remnant** (a small caprock patch over soft rock): hoodoos, towers, buttes.
 - **Exposed intrusion**: tors, boulder fields.

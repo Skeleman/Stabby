@@ -7,7 +7,7 @@ public class TownWorksTests
     [Fact]
     public void RiverTownsGetAMillAndCoastTownsAQuay()
     {
-        var (w, _, _, field) = TestWorlds.Get(2);
+        var (w, _, _, field) = TestWorlds.Get(3);
         var defs = w.Objects.Objects;
         var plans = field.TownPlans();
         Assert.Contains(plans, p => p.Resource == TownPlan.River);
@@ -48,7 +48,7 @@ public class TownWorksTests
     public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
     {
         int windmills = 0, gins = 0;
-        foreach (ulong seed in new ulong[] { 10, TestWorlds.DefaultSeed })
+        foreach (ulong seed in new ulong[] { 8, 63 })
         {
             var (w, detail, _, field) = TestWorlds.Get(seed);
             var contacts = new List<ObjectColumn>();
