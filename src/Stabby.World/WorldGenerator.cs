@@ -178,7 +178,6 @@ namespace Stabby.World
             var sed = new Sediment(h.Length);
             Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
             sed.Top = (float[])h.Clone();
-            Erosion.FlattenTableland(c, sketch, h);
             Erosion.CarveLakes(c, sketch, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             Volcanoes.RaiseBig(c, sketch, sea, h);

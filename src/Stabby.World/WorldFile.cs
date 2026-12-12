@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 13, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
+        public const int Version = 14, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);

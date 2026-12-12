@@ -450,50 +450,6 @@ namespace Stabby.World
 
         const float ShoreCells = 2f, LakeBasinDepth = 25f, FlatGrade = 0.05f;
 
-        public static void FlattenTableland(WorldConfig c, WorldSketch s, float[] h)
-        {
-            int n = c.Size;
-            uint seed = Rng.Stream(c.Seed, "tableland").NextU32();
-            foreach (var hl in s.Highlands)
-            {
-                if (!hl.Plateau) continue;
-                int r = (int)Math.Ceiling(hl.Radius * 1.5f);
-                int x0 = Math.Max(0, (int)hl.X - r), x1 = Math.Min(n - 1, (int)hl.X + r);
-                int y0 = Math.Max(0, (int)hl.Y - r), y1 = Math.Min(n - 1, (int)hl.Y + r);
-                double sum = 0; int count = 0;
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++)
-                        if (s.Plateau[y * n + x] > 0.9f && Cone(s, x, y) == 0) { sum += h[y * n + x]; count++; }
-                if (count == 0) continue;
-                float summit = 0;
-                for (int i = 0; i < n * n; i++)
-                    if (Cone(s, i % n, i / n) > 0.99f) summit = Math.Max(summit, h[i]);
-                float level = Math.Max((float)(sum / count), c.TablelandShare * summit);
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        int i = y * n + x;
-                        if (s.Plateau[i] <= 0 || !s.Land[i]) continue;
-                        float d = (float)Math.Sqrt((x - hl.X) * (x - hl.X) + (y - hl.Y) * (y - hl.Y)) / hl.Radius;
-                        float top = level * (1 - c.TablelandFall * d)
-                            + c.TablelandRelief * (Noise.Fbm(seed, x * 14f / n, y * 14f / n, 3) + 0.3f * Noise.Fbm(seed ^ 0x9E37u, x * 48f / n, y * 48f / n, 4));
-                        h[i] += (top - h[i]) * s.Plateau[i] * (top > h[i] ? 1 : 1 - Cone(s, x, y));
-                    }
-            }
-        }
-
-        static float Cone(WorldSketch s, int x, int y)
-        {
-            float w = 0;
-            foreach (var hl in s.Highlands)
-                if (!hl.Plateau)
-                {
-                    float d = (float)Math.Sqrt((x - hl.X) * (x - hl.X) + (y - hl.Y) * (y - hl.Y)) / hl.Radius;
-                    w = Math.Max(w, 1 - Grid.Smoothstep(0.5f, 1f, d));
-                }
-            return w;
-        }
-
         public static void CarveLakes(WorldConfig c, WorldSketch s, float[] h)
         {
             int n = c.Size;

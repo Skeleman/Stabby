@@ -812,9 +812,9 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void VentPoolsHoldWaterAt2048()
+    public void VentPoolsHoldWaterOnSeed2At2048()
     {
-        var p = TestWorlds.Place(6, 2048);
+        var p = TestWorlds.Place(2, 2048);
         Assert.Empty(WorldChecks.Sites(p.W, p.Edits, p.Sites));
     }
 

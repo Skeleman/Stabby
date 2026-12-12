@@ -71,7 +71,7 @@ namespace Stabby.World
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CragAlongM = 50f, CragAcrossM = 18f, CragJutM = 24f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
         public const int OutcropOctaves = 3;
-        public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 5f;
+        public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 5f, OutcropRoundM = 0.5f, OutcropRoundMax = 0.35f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
         public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
@@ -959,13 +959,13 @@ namespace Stabby.World
                 float gu = (dx * ux + dz * uz) / cellU, gv = (dx * vx + dz * vz - sh * slope) / cellV, gl = Grid.Smoothstep(OutcropAimLo, OutcropAimHi, slope) / Math.Max((float)Math.Sqrt(gu * gu + gv * gv), 1f / cellV);
                 float k = w * (1 + lift), bound = k * oa * Math.Max((1 + OutcropScarp) / (cap * (1 - OutcropCapVary)), 2 * OutcropTilt) * (1 + sh * slope) / cellV;
                 if (bound > OutcropGradMax) k *= OutcropGradMax / bound;
-                r += k * (Blocks(s + 16u + (uint)o * 0x9E3779B9u, iu, iv, (float)(u - iu), (float)(v - iv), gu * gl, gv * gl, cap, crest) - OutcropMean);
+                r += k * (Blocks(s + 16u + (uint)o * 0x9E3779B9u, iu, iv, (float)(u - iu), (float)(v - iv), gu * gl, gv * gl, cap, crest, Math.Min(OutcropRoundMax, OutcropRoundM / Math.Max(1e-3f, k * oa))) - OutcropMean);
                 cellU *= OutcropLacunarity; cellV *= OutcropLacunarity; w *= OutcropGain; sh *= OutcropSteepFall; lift = 0;
             }
             return -oa * PolyMin(-r, OutcropScree, OutcropScreeBlend);
         }
 
-        static float Blocks(uint s, int iu, int iv, float u, float v, float gu, float gv, float cap, float crest)
+        static float Blocks(uint s, int iu, int iv, float u, float v, float gu, float gv, float cap, float crest, float round)
         {
             float h = 0, lo = OutcropLiftLo * (1 - crest);
             for (int j = -1; j <= 1; j++)
@@ -978,7 +978,8 @@ namespace Stabby.World
                     if (d >= 1) continue;
                     float lift = lo + (1 - lo) * Unit(k ^ 0xB5297A4Du), c = cap * (1 - OutcropCapVary + 2 * OutcropCapVary * Unit(k ^ 0x1B56C4E9u));
                     float top = 1 + OutcropTilt * ((2 * Unit(k ^ 0x2545F491u) - 1) * du + (2 * Unit(k ^ 0x3C6EF372u) - 1) * dv);
-                    h = Math.Max(h, lift * Math.Min(top, (1 - d) / c));
+                    float b = lift * PolyMin(top, (1 - d) / c, Math.Min(round, (1 - d) / c));
+                    h = -PolyMin(-h, -b, Math.Min(round, h + b));
                 }
             return h;
         }

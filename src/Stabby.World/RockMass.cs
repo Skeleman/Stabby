@@ -25,16 +25,17 @@ namespace Stabby.World
     {
         public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f, BasinHardness = 0.05f;
         public const float LimestoneHardness = 0.854f, SandstoneHardness = 0.783f, BasaltHardness = 0.819f, CoastHardness = 1f, PartingHardness = 0.18f;
-        public const float SheetSpacingLoM = 130f, SheetSpacingHiM = 230f, FlowSpacingLoM = 45f, FlowSpacingHiM = 70f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
-        public const float SheetShare = 0.4f, SheetShareVary = 0.2f, SheetSwell = 0.9f, SheetShift = 0.22f, SheetHardVary = 0.124f, SheetMinM = 4f, SheetFadeM = 3f;
-        public const float SheetDipShare = 0.04f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
+        public const float SheetSpacingLoM = 40f, SheetSpacingHiM = 80f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
+        public const float SheetPresent = 0.7f, SheetCrossPresent = 0.35f, SheetShareLo = 0.12f, SheetShareHi = 0.75f, SheetHalfMax = 0.6f, SheetSwell = 1.1f, SheetJitter = 0.5f, SheetShift = 0.3f, SheetPinch = 0.45f;
+        public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
+        public const float HardVary = 0.124f, SheetDipShare = 0.04f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
         public const float WarpM = 350f, NoiseWavelengthM = 1500f, GrainWavelengthM = 420f, GrainLevelM = 90f, GrainGain = 2.2f, EdgeM = 45f, EdgeMax = 0.5f;
         public const float StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
         public const float JointContrast = 0.18f;
         public const int MaxBodies = 512;
-        const int GrainFields = 4, GrainLevels = 32;
+        const int GrainFields = 4, GrainLevels = 32, SheetSets = 2, SheetTraits = 4;
         const float BandStepM = 0.5f, BandBlendM = 4f, GrainScale = 32767f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
         static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
@@ -51,7 +52,7 @@ namespace Stabby.World
         readonly short[] which;
         readonly float[] part;
         readonly short[] grain;
-        readonly float[] mix, warp;
+        readonly float[] mix, warp, trait, tilt;
         readonly float[] lift, fold, pluton;
         readonly float rate, plutonHard, plutonFade;
 
@@ -130,9 +131,8 @@ namespace Stabby.World
 
         static RockBody Pile(RockKind rock, float x, float y, float r, ref Rng g, bool coast = false)
         {
-            bool flow = rock == RockKind.Basalt;
-            float span = flow || coast ? g.Range(FlowSpacingLoM, FlowSpacingHiM) : g.Range(SheetSpacingLoM, SheetSpacingHiM);
-            return new RockBody { Kind = RockBody.Sheets, Rock = rock, X = x, Y = y, X2 = x, Y2 = y, R = r, Span = span, Z0 = g.Range(0f, span), Hard = coast ? CoastHardness : flow ? BasaltHardness : rock == RockKind.Limestone ? LimestoneHardness : SandstoneHardness, Ragged = SheetRagged, Seed = g.NextU32() };
+            float span = g.Range(SheetSpacingLoM, SheetSpacingHiM), dx = g.Range(-1f, 1f), dy = g.Range(-1f, 1f), half = SheetStretch * r * g.Range(0.3f, 1f) / ((float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f);
+            return new RockBody { Kind = RockBody.Sheets, Rock = rock, X = x - dx * half, Y = y - dy * half, X2 = x + dx * half, Y2 = y + dy * half, R = r * g.Range(0.6f, 0.85f), Span = span, Z0 = g.Range(0f, span), Hard = coast ? CoastHardness : rock == RockKind.Basalt ? BasaltHardness : rock == RockKind.Limestone ? LimestoneHardness : SandstoneHardness, Ragged = SheetRagged, Seed = g.NextU32() };
         }
 
         static RockBody Stock(float x, float y, float r, ref Rng g) =>
@@ -170,6 +170,18 @@ namespace Stabby.World
             {
                 var r = new Rng(Rng.Mix(list[b].Seed));
                 for (int k = b * GrainLevels * GrainFields, e = k + GrainLevels * GrainFields; k < e; k++) mix[k] = r.Range(-1f, 1f);
+            }
+            trait = new float[list.Count * SheetSets * GrainLevels * SheetTraits];
+            tilt = new float[list.Count * SheetSets * 2];
+            for (int b = 0; b < list.Count; b++)
+            {
+                var r = new Rng(Rng.Mix(list[b].Seed ^ 0x5BD1E995u));
+                for (int k = b * SheetSets * GrainLevels * SheetTraits, e = k + SheetSets * GrainLevels * SheetTraits; k < e; k++) trait[k] = r.NextFloat();
+                for (int k = b * SheetSets * 2, e = k + SheetSets * 2; k < e; k += 2)
+                {
+                    float dx = r.Range(-1f, 1f), dy = r.Range(-1f, 1f), t = r.NextFloat(), l = SheetTiltMax * t * t / ((float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f);
+                    tilt[k] = dx * l; tilt[k + 1] = dy * l;
+                }
             }
             warp = new float[n * n];
             grain = new short[n * n * GrainFields];
@@ -311,20 +323,43 @@ namespace Stabby.World
                 v = Grid.Smoothstep(b.Lo - SheetFadeM, b.Lo + SheetFadeM, e) * (1 - Grid.Smoothstep(b.Hi - SheetFadeM, b.Hi + SheetFadeM, e));
                 if (v <= 0) return 0;
             }
-            hard = sheets ? Sheet(b, at, i, z) : hard * (1 - SheetHardVary * Math.Abs(g));
+            if (sheets) return v * Beds(b, at, i, z, Grid.Smoothstep(0, SheetPinch, p), out hard);
+            hard *= 1 - HardVary * Math.Abs(g);
             return v * Grid.Smoothstep(0, Math.Min(EdgeMax, EdgeM / (b.R * fineCm)), p);
         }
 
-        float Sheet(RockBody b, int at, int i, float z)
+        float Beds(RockBody b, int at, int i, float z, float pinch, out float hard)
         {
-            float u = (z + b.Z0) / b.Span;
-            int k = (int)Math.Floor(u);
-            float lo = SheetShift * 0.5f * (1 + Grain(at, i, k + 11)), pick = mix[(at * GrainLevels + (k & (GrainLevels - 1))) * GrainFields];
-            float thick = Math.Min(0.95f - lo, (SheetShare + SheetShareVary * pick) * (1 + SheetSwell * Grain(at, i, k)));
-            if (thick * b.Span < SheetMinM) return PartingHardness;
-            float t = (u - k) * b.Span, from = lo * b.Span, to = (lo + thick) * b.Span;
-            float v = Grid.Smoothstep(from - SheetFadeM, from + SheetFadeM, t) * (1 - Grid.Smoothstep(to - SheetFadeM, to + SheetFadeM, t));
-            return PartingHardness + (Math.Min(1, b.Hard * (1 - SheetHardVary * Grain(at, i, k + 21))) - PartingHardness) * v;
+            float half = (f - 1) * 0.5f, dx = (i % n * f + half - 0.5f * (b.X + b.X2)) * fineCm, dy = (i / n * f + half - 0.5f * (b.Y + b.Y2)) * fineCm, firm = 0, weak = 0;
+            hard = 0;
+            for (int s = 0; s < SheetSets; s++)
+            {
+                int lean = (at * SheetSets + s) * 2;
+                float at0 = z + b.Z0 + dx * tilt[lean] + dy * tilt[lean + 1], present = s == 0 ? SheetPresent : SheetCrossPresent;
+                int mid = (int)Math.Floor(at0 / b.Span);
+                for (int k = mid - 1; k <= mid + 1; k++)
+                {
+                    int t = ((at * SheetSets + s) * GrainLevels + (k & (GrainLevels - 1))) * SheetTraits, g = k + s * 13;
+                    if (trait[t] >= present) continue;
+                    float share = SheetShareLo + (SheetShareHi - SheetShareLo) * trait[t + 1] * trait[t + 1];
+                    float thick = b.Span * pinch * Math.Min(SheetHalfMax, 0.5f * share * (1 + SheetSwell * Grain(at, i, g)));
+                    if (2 * thick < SheetMinM) continue;
+                    float from = at0 - (k + 0.5f + SheetJitter * (trait[t + 2] - 0.5f) + SheetShift * Grain(at, i, g + 7)) * b.Span;
+                    if (from > thick + SheetFadeM) continue;
+                    float under = Math.Min(SheetWeakMax * b.Span, 2 * thick), up = Grid.Smoothstep(-thick - SheetFadeM, -thick + SheetFadeM, from);
+                    if (from > -thick - SheetFadeM)
+                    {
+                        float v = up * (1 - Grid.Smoothstep(thick - SheetFadeM, thick + SheetFadeM, from));
+                        float own = Math.Min(1, b.Hard * (SheetHardLo + (SheetHardHi - SheetHardLo) * trait[t + 3]) * (1 - SheetHardVary * Math.Max(0, Grain(at, i, g + 19))));
+                        if (v * own > firm * hard) { firm = v; hard = own; }
+                    }
+                    weak = Math.Max(weak, (1 - up) * Grid.Smoothstep(-thick - under - SheetFadeM, -thick - 0.5f * under, from));
+                }
+            }
+            weak *= 1 - firm;
+            float w = firm + weak;
+            if (w > 0) hard = (hard * firm + PartingHardness * weak) / w;
+            return w;
         }
 
         public static RockMass Of(GeneratedWorld w) => w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials));

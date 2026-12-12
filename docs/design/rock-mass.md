@@ -11,7 +11,7 @@ Status: design for Zach's review (12-09). Generation only; no runtime cost.
 
 ## Stages
 
-Order: sketch -> **rock mass** -> erosion (changed) -> tableland, lakes, mesas, glacial -> climate, hydrology -> **faces from hard breaks** -> **process-sited features**.
+Order: sketch -> **rock mass** -> erosion (changed) -> lakes, mesas, glacial -> climate, hydrology -> **faces from hard breaks** -> **process-sited features**.
 
 ### 1. Rock mass (new, after the sketch)
 
@@ -21,7 +21,7 @@ A sparse list of rock bodies, each with a shape, a vertical range and a rock kin
 |---|---|---|
 | Intrusion (granite) | blob, all heights | domes, inselbergs, tors, towers |
 | Dike / resistant bed | long thin band, vertical | hogback ridges, fins |
-| Sheets (limestone, sandstone, basalt flows) | stack of hard sheets with a top and a bottom, softer beds between, bent by a damped share of the uplift and fold frame; repeats at every height the land reaches | stepped canyon walls, mesas, scarps, ledges and overhangs |
+| Sheets (limestone, sandstone, basalt flows) | one rule for every deposit: a main stack of beds and a sparser crossing stack, each with its own tilt. Every bed may be missing, and draws its own thickness, centre and hardness; grain varies all three along the bed, so beds pinch out, merge, split and leave lenses and gaps. A soft band lies under each bed, and between beds the country rock shows, so a deposit has no outline of its own. Beds bend with a damped share of the uplift and fold frame | stepped canyon walls, scarps, ledges and overhangs |
 | Soft basin (shale, mudstone) | region | broad valleys, badlands |
 
 Placement follows the sketch: mountains get intrusions and tilted beds, every landmass, arid upland and cliff shore gets limestone or sandstone sheets, hotspots get basalt flows. Each kind uses its own named stream.
@@ -80,6 +80,7 @@ Ground materials (b/ground-lists) merge first, so exposed stone, scree and soil 
 
 ## What changes or goes away
 
+- The tableland flattening after erosion is gone: plateau uplands keep the relief erosion gives them.
 - The global caprock (PlateauHeight) is folded into caprock sheets.
 - Mesas.Raise should come out of erosion over caprock. It stays until card 2 shows erosion makes mesas, then it inherits that path.
 - The b/debris-aprons post-pass is replaced by collapse deposits and won't be merged. Its bare-mask idea (keep faces and cave mouths clear) carries over.
