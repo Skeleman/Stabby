@@ -10,15 +10,24 @@ namespace Stabby.World
 
         static float Inset => NearField.NodeStep(0) + EdgeM;
 
-        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail)
+        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits)
         {
             var c = detail.Cells;
-            float tile = NearField.FineTileSize;
+            float tile = NearField.FineTileSize, s = NearField.NodeStep(0);
             int tiles = (int)Math.Floor(w.Config.Size * w.Config.CellMeters / tile);
+            var solid = new bool[tiles * tiles];
+            foreach (var e in edits)
+            {
+                if (e.Fine || e.Shape == FeatureEdit.Boulder || e.Shape == FeatureEdit.Pad || e.Shape == FeatureEdit.Trail || e.Shape == FeatureEdit.Spring || e.Shape == FeatureEdit.Speleothem) continue;
+                var r = e.AtStep(s);
+                for (int j = Math.Max(0, (int)Math.Floor((r.MinZ - s) / tile)); j <= Math.Min(tiles - 1, (int)Math.Floor((r.MaxZ + s) / tile)); j++)
+                    for (int i = Math.Max(0, (int)Math.Floor((r.MinX - s) / tile)); i <= Math.Min(tiles - 1, (int)Math.Floor((r.MaxX + s) / tile)); i++)
+                        if (!solid[j * tiles + i] && e.MeshedIn(s, i * tile, j * tile, (i + 1) * tile, (j + 1) * tile)) solid[j * tiles + i] = true;
+            }
             var marked = new bool[tiles * tiles];
             Parallel.For(0, tiles, j =>
             {
-                for (int i = 0; i < tiles; i++) marked[j * tiles + i] = Marked(c, i, j);
+                for (int i = 0; i < tiles; i++) marked[j * tiles + i] = !solid[j * tiles + i] && Marked(c, i, j);
             });
             var list = new List<FeatureEdit>();
             var open = new Dictionary<(int, int), int>();

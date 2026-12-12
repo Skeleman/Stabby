@@ -1227,7 +1227,7 @@ namespace Stabby.World
             try
             {
                 var edits = Placed(w, detail, out caves, out discoveries, out roads, out field);
-                var faces = RockFaces.Place(w, detail);
+                var faces = RockFaces.Place(w, detail, edits);
                 var pads = field?.PadEdits(edits) ?? Array.Empty<FeatureEdit>();
                 var trails = field?.TrailEdits() ?? Array.Empty<FeatureEdit>();
                 var treads = field?.TreadEdits() ?? Array.Empty<FeatureEdit>();

@@ -1199,6 +1199,70 @@ namespace Stabby.World
         }
 
         public const float PinchedShare = 0.2f, AboveGroundSteps = 2f, EdgeMarchSteps = 0.05f;
+        public const int RockIslandTiles = 4096;
+        public const float RockIslandM3 = 0.5f;
+
+        static void CheckRockIslands(TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            var placed = grid.Edits;
+            float tile = NearField.FineTileSize, sm = 0.5f * NearField.NodeStep(0);
+            var seen = new HashSet<long>();
+            var tiles = new List<(float, float)>();
+            foreach (var x in placed)
+            {
+                if (x.Shape != FeatureEdit.Scarp) continue;
+                for (int j = (int)Math.Floor(x.Az / tile); j <= (int)Math.Floor(x.Bz / tile); j++)
+                    for (int i = (int)Math.Floor(x.Ax / tile); i <= (int)Math.Floor(x.Bx / tile); i++)
+                        if (seen.Add(((long)j << 32) | (uint)i)) tiles.Add((i * tile, j * tile));
+            }
+            int stride = Math.Max(1, tiles.Count / RockIslandTiles);
+            var faults = new string[(tiles.Count + stride - 1) / stride];
+            Parallel.For(0, faults.Length, k => faults[k] = Fault(tiles[k * stride].Item1, tiles[k * stride].Item2));
+            string first = null;
+            int bad = 0;
+            foreach (var fault in faults) if (fault != null) { first = first ?? fault; bad++; }
+            if (bad > 0) e.Add($"{bad} of {faults.Length} {first}");
+            string Fault(float x0, float z0)
+            {
+                var ids = new List<int>();
+                grid.Near(x0 - 2 * sm, z0 - 2 * sm, x0 + tile + 2 * sm, z0 + tile + 2 * sm, ids);
+                var meshed = new List<FeatureEdit>();
+                bool solid = false;
+                foreach (int q in ids)
+                    if (placed[q].MeshedIn(sm, x0, z0, x0 + tile, z0 + tile))
+                    {
+                        meshed.Add(placed[q].AtStep(sm));
+                        solid |= placed[q].Shape != FeatureEdit.Scarp && placed[q].Shape != FeatureEdit.Trail;
+                    }
+                if (!solid) return null;
+                var c = new NetsChunk { X0 = (int)Math.Round(x0 / sm), Z0 = (int)Math.Round(z0 / sm), Cells = (int)Math.Round(tile / sm), StepM = sm };
+                var f = new NetsBuffers();
+                SurfaceNets.EditedRows(ColumnCache.Over(new DetailColumns { Detail = detail, StepM = sm }, c.X0 - 3, c.Z0 - 3, c.Cells + 7), new EditArray { Items = meshed.ToArray() }, c, ref f, 2);
+                int nv = f.Verts.Count / 6;
+                var root = new int[nv];
+                for (int v = 0; v < nv; v++) root[v] = v;
+                int Find(int v) { while (root[v] != v) v = root[v] = root[root[v]]; return v; }
+                for (int t = 0; t < f.Tris.Count; t += 3) { root[Find(f.Tris[t])] = Find(f.Tris[t + 1]); root[Find(f.Tris[t + 1])] = Find(f.Tris[t + 2]); }
+                var rim = new bool[nv];
+                var volume = new double[nv];
+                for (int v = 0; v < nv; v++)
+                {
+                    float x = f.Verts[6 * v], z = f.Verts[6 * v + 2];
+                    if (x <= x0 + sm || x >= x0 + tile - sm || z <= z0 + sm || z >= z0 + tile - sm) rim[Find(v)] = true;
+                }
+                for (int t = 0; t < f.Tris.Count; t += 3)
+                {
+                    int a = 6 * f.Tris[t], b = 6 * f.Tris[t + 1], c3 = 6 * f.Tris[t + 2];
+                    double ax = f.Verts[a] - x0, ay = f.Verts[a + 1], az = f.Verts[a + 2] - z0, bx = f.Verts[b] - x0, by = f.Verts[b + 1], bz = f.Verts[b + 2] - z0, cx = f.Verts[c3] - x0, cy = f.Verts[c3 + 1], cz = f.Verts[c3 + 2] - z0;
+                    volume[Find(f.Tris[t])] += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+                }
+                for (int v = 0; v < nv; v++)
+                    if (root[v] == v && !rim[v] && volume[v] > RockIslandM3)
+                        return $"rock face tiles hold fragments, first {x0:F0},{z0:F0}: a {volume[v]:F1} m3 solid fragment near {f.Verts[6 * v]:F1},{f.Verts[6 * v + 1]:F1},{f.Verts[6 * v + 2]:F1} that does not reach the ground";
+                return null;
+            }
+        }
+
         public const int ThinSolidSamples = 3, ThinSolidLevels = 2;
 
         static void CheckThinSolids(TerrainDetail detail, EditGrid grid, List<string> e)
@@ -1498,7 +1562,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckRockIslands(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Scarp && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
