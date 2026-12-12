@@ -430,7 +430,14 @@ namespace Stabby.World
             return t * t;
         }
 
-        public static float SlopeFactor(WorldConfig c, float hard) => c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * Hold(c, hard);
+        public static float SlopeFactor(WorldConfig c, float hard) => SlopeFactor(c, hard, 1);
+
+        public static float SlopeFactor(WorldConfig c, float hard, float mass)
+        {
+            float lo = c.BedHoldSoft + (c.HoldSoft - c.BedHoldSoft) * mass, hi = c.BedHoldHardness + (c.HoldHardness - c.BedHoldHardness) * mass;
+            float t = Math.Min(1f, Math.Max(0f, (hard - lo) / (hi - lo)));
+            return c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * t * t;
+        }
 
         public float MaxTop(WorldConfig c, int i, float bottom, float top, float run, float slope)
         {
@@ -438,7 +445,7 @@ namespace Stabby.World
             float dz = (top - bottom) / c.FaceSamples, z = bottom;
             for (int k = 0; k < c.FaceSamples; k++, z += dz)
             {
-                float rise = slope * SlopeFactor(c, Hardness(i, z + 0.5f * dz)), need = dz / rise;
+                float rise = slope * SlopeFactor(c, Hardness(i, z + 0.5f * dz), Mass(i, z + 0.5f * dz)), need = dz / rise;
                 if (need >= run) return z + rise * run;
                 run -= need;
             }
