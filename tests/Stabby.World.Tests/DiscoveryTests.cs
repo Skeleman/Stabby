@@ -575,7 +575,7 @@ public class DiscoveryTests
     public void SunkenTemplesStepDownIntoLakes()
     {
         int temple = Objects.Objects.FindIndex(o => o.Id == "sunken-temple");
-        var (w, _, _, field) = TestWorlds.Get(5, 2048);
+        var (w, _, _, field) = TestWorlds.Get(2, 2048);
         var all = field.Discoveries();
         var temples = all.Where(o => o.Def == temple).ToArray();
         output.WriteLine($"{temples.Length} temples " + string.Join(" ", temples.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -785,10 +785,10 @@ public class DiscoveryTests
     [Fact]
     public void OasesHoldWaterAmongPalms()
     {
-        var p = TestWorlds.Place(2);
+        var p = TestWorlds.Place(7);
         int oases = p.Field.OasisPools().Length / ObjectField.OasisStride;
         output.WriteLine($"{oases} oases");
-        Assert.True(oases > 0, "no oasis in seed 2");
+        Assert.True(oases > 0, "no oasis in seed 7");
         Assert.Null(WorldChecks.OasisFault(p.W, p.Field));
     }
 
@@ -821,7 +821,7 @@ public class DiscoveryTests
     [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
-        var placed = TestWorlds.Default;
+        var placed = TestWorlds.Place(1);
         var w = placed.W;
         var field = placed.Field;
         var sands = field.QuicksandPools();
@@ -854,7 +854,7 @@ public class DiscoveryTests
                 }
         }
         output.WriteLine($"{pooled} quicksand patches, {near} objects within 4 m of a margin");
-        Assert.True(pooled > 0, "no quicksand on the default world");
+        Assert.True(pooled > 0, "no quicksand on seed 1");
     }
 
     [Fact]

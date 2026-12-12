@@ -931,7 +931,7 @@ namespace Stabby.World
             {
                 float crest = Grid.Smoothstep(CrestLo, CrestHi, -Lerp2(Bend(c, ax, az), Bend(c, bx, az), Bend(c, ax, bz), Bend(c, bx, bz), tx, tz) / cm);
                 oa = oa * Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, BaseGrade(c, x / cm, z / cm) / cm)), crest) * (1 + CrestTooth * crest) - OutcropFloorM;
-                if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, Lerp2(c.Height(az * n + ax), c.Height(az * n + bx), c.Height(bz * n + ax), c.Height(bz * n + bx), tx, tz), dx, dz, slope, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
+                if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
             }
             return fine;
         }

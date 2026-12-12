@@ -26,13 +26,15 @@ public class WorldFileTests
     }
 
     [Fact]
-    public void MesasSurviveTheFileForCliffWalls()
+    public void OverhangsSurviveTheFile()
     {
-        var host = TestWorlds.Fresh(14, 256);
-        var loaded = WorldFile.Read(WorldFile.Write(host), Materials);
-        loaded.SketchInBackground();
-        Assert.NotEmpty(host.Sketch.Mesas);
-        Assert.Equal(host.Sketch.Mesas.Select(m => (m.X, m.Z, m.Top, m.Cap, m.Seed, m.Butte, string.Join(",", m.L))), loaded.Sketch.Mesas.Select(m => (m.X, m.Z, m.Top, m.Cap, m.Seed, m.Butte, string.Join(",", m.L))));
+        var p = TestWorlds.Place(5, 512);
+        var loaded = WorldFile.Read(WorldFile.Write(p.W), Materials);
+        (loaded.Objects, loaded.Caves) = (p.W.Objects, p.W.Caves);
+        static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
+        var want = Overhangs(p.Edits);
+        Assert.NotEmpty(want);
+        Assert.Equal(want.Length, Overhangs(Features.Place(loaded, new TerrainDetail(loaded), out _)).Length);
     }
 
     [Fact]
