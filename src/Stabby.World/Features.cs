@@ -1464,7 +1464,7 @@ namespace Stabby.World
                     if (x < 0 || z < 0 || x >= n || z >= n || cut[z * n + x] < least) break;
                     run++;
                 }
-            float fx = bx + 0.7f * gx, fz = bz + 0.7f * gz, foot = w.Height[best];
+            float foot = w.Height[best];
             for (int k = 1, j = best; k <= 3; k++)
             {
                 j += Grid.DY[bestDir] * n + Grid.DX[bestDir];
@@ -1474,8 +1474,9 @@ namespace Stabby.World
             float band = 0.5f * (w.Height[best] - foot);
             float radius = Math.Min(OverhangMaxRadiusM, Math.Min(deepest / OverhangDepth, 0.5f * band));
             if (radius < MinRadiusSteps * LatticeStepM) return;
+            float y0 = foot + 0.5f * band, fx = bx, fz = bz;
+            for (int k = 0; k < 16 && detail.HeightAt(fx, fz) > y0; k++) { fx += 0.25f * gx; fz += 0.25f * gz; }
             float inset = radius * 0.6f / cm, cx = fx - gx * inset, cz = fz - gz * inset;
-            float y0 = foot + 0.5f * band;
             if (detail.HeightAt(cx, cz) < y0 + radius * 0.3f) return;
             if (detail.HeightAt(cx - gx * radius / cm, cz - gz * radius / cm) < y0 + radius + 8f) return;
             float half = 0.5f * Math.Min(OverhangMaxLengthM, Math.Max(2f * radius, run * cm));
