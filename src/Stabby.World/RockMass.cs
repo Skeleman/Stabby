@@ -31,7 +31,7 @@ namespace Stabby.World
         public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float CoastCapFloor = 0.5f, JointContrast = 0.09f;
+        public const float CoastCapFloor = 0.5f, JointContrast = 0.18f;
         public const int MaxBodies = 512;
         const float BandStepM = 0.5f, BandBlendM = 4f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
@@ -366,10 +366,19 @@ namespace Stabby.World
             return Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
         }
 
-        float Massive(int i, float h)
+        public float Mass(int i, float h)
+        {
+            Massive(i, h, out float mass);
+            return mass;
+        }
+
+        float Massive(int i, float h) => Massive(i, h, out _);
+
+        float Massive(int i, float h, out float mass)
         {
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
+            mass = 0;
             if (a == e) return bed;
             float soft = 1 - bed;
             for (int k = a; k < e; k++)
@@ -380,6 +389,7 @@ namespace Stabby.World
                 if (v > 0) soft *= 1 - b.Hard * Weight(b, k, h) * v;
             }
             float hard = 1 - soft;
+            mass = bed < 1 ? Math.Min(1, Math.Max(0, (hard - bed) / (1 - bed))) : 0;
             for (int k = a; k < e; k++)
             {
                 var b = bodies[which[k]];

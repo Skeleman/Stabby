@@ -35,7 +35,7 @@ int Spires()
     int n = c.Size, r = 3;
     float cm = c.CellMeters, lim = 0.70020754f;
     var up = w.Sketch.Uplift;
-    long mount = 0, walk = 0, cliff = 0, spires = 0;
+    long mount = 0, walk = 0, cliff = 0, cliffBody = 0, spires = 0;
     for (int y = r; y < n - r; y++)
         for (int x = r; x < n - r; x++)
         {
@@ -45,7 +45,7 @@ int Spires()
             float h = w.HeightOf(i);
             float gx = (w.HeightOf(i + 1) - w.HeightOf(i - 1)) / (2 * cm), gy = (w.HeightOf(i + n) - w.HeightOf(i - n)) / (2 * cm);
             if (gx * gx + gy * gy < lim * lim) walk++;
-            if (gx * gx + gy * gy > 3f) cliff++;
+            if (gx * gx + gy * gy > 3f) { cliff++; if (w.Rock != null && w.Rock.Mass(i, h) > 0.5f) cliffBody++; }
             bool top = true;
             float ring = 0;
             int rc = 0;
@@ -60,7 +60,7 @@ int Spires()
             if (top && h - ring / rc >= 20f) spires++;
         }
     double km2 = mount * cm * cm / 1e6;
-    Console.WriteLine($"spires seed {c.Seed} size {c.Size}: gen {ms} ms, mountain {km2:0.0} km2, walkable(<35deg) {100.0 * walk / Math.Max(1, mount):0.0}%, cliff(>60deg) {100.0 * cliff / Math.Max(1, mount):0.0}%, spires {spires} ({spires / Math.Max(1e-6, km2):0.00}/km2)");
+    Console.WriteLine($"spires seed {c.Seed} size {c.Size}: gen {ms} ms, mountain {km2:0.0} km2, walkable(<35deg) {100.0 * walk / Math.Max(1, mount):0.0}%, cliff(>60deg) {100.0 * cliff / Math.Max(1, mount):0.0}% ({100.0 * cliffBody / Math.Max(1, cliff):0}% on bodies), spires {spires} ({spires / Math.Max(1e-6, km2):0.00}/km2)");
     return 0;
 }
 
