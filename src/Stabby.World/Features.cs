@@ -1445,7 +1445,7 @@ namespace Stabby.World
             return false;
         }
 
-        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.Height[i] > 0;
+        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.HeightOf(i) > 0;
 
         static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {

@@ -629,7 +629,7 @@ namespace Stabby.World
                 if (!(q.Fr > 0 || (q.Ux == 0 && q.Uz == 0)))
                 {
                     if (!hasJag) { jag = Jag(c, x, z); hasJag = true; }
-                    gate = Grid.Smoothstep(-FallTrimM - Math.Max(0, d - w), 0, ShearAlong(q, x, z) - jag);
+                    gate = Grid.Smoothstep(-FallTrimM - Math.Max(0, Math.Min(d, Math.Abs((x - q.Lx) * q.Uz - (z - q.Lz) * q.Ux)) - w), 0, ShearAlong(q, x, z) - jag);
                 }
                 float s = q.Sa + (q.Sb - q.Sa) * t, depth = q.Da + (q.Db - q.Da) * t, top = SmoothMax(h, s + Rise(w), 1f), p;
                 float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, el = (float)Math.Sqrt(ex * ex + ez * ez);

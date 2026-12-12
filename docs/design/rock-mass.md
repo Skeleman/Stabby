@@ -21,11 +21,12 @@ A sparse list of rock bodies, each with a shape, a vertical range and a rock kin
 |---|---|---|
 | Intrusion (granite) | blob, all heights | domes, inselbergs, tors, towers |
 | Dike / resistant bed | long thin band, vertical | hogback ridges, fins |
-| Caprock sheet (sandstone, basalt) | region polygon, thin height band over soft rock | mesas, scarps, stepped canyons |
-| Tilted beds | fault block with dip (reuses strata-break blocks) | cuestas, hogbacks |
+| Sheets (limestone, sandstone, basalt flows) | stack of hard sheets with a top and a bottom, softer beds between, bent by a damped share of the uplift and fold frame; repeats at every height the land reaches | stepped canyon walls, mesas, scarps, ledges and overhangs |
 | Soft basin (shale, mudstone) | region | broad valleys, badlands |
 
-Placement follows the sketch: mountains get intrusions and tilted beds, arid uplands get caprock sheets, volcanic regions get basalt sheets. Each kind uses its own named stream.
+Placement follows the sketch: mountains get intrusions and tilted beds, every landmass, arid upland and cliff shore gets limestone or sandstone sheets, hotspots get basalt flows. Each kind uses its own named stream.
+
+Every kind shares one noise path: a domain warp bends all outlines, and a few stored grain fields, mixed with fresh weights per body and height step, ragged the outline, thickness, height and hardness and open gaps.
 
 The list can be evaluated at any point and stores only shapes, so it is a few kilobytes and can ship with the map. One function, `RockMass.Hardness(x, y, h)`, becomes the single owner of hardness. Strata keep their banding and colour but take hardness from it. The global plateau caprock becomes regional caprock sheets.
 

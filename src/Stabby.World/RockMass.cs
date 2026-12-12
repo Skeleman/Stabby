@@ -6,18 +6,16 @@ namespace Stabby.World
 {
     public sealed class RockBody
     {
-        public const byte Intrusion = 0, Dike = 1, Caprock = 2, Tilted = 3, Basin = 4, Clear = 5;
-        public static readonly string[] KindNames = { "intrusion", "dike", "caprock", "tilted", "basin", "clear" };
+        public const byte Intrusion = 0, Dike = 1, Sheets = 2, Basin = 3, Clear = 4;
+        public static readonly string[] KindNames = { "intrusion", "dike", "sheets", "basin", "clear" };
         public byte Kind;
         public RockKind Rock;
         public float X, Y, X2, Y2, R, Lo = float.MinValue, Hi = float.MaxValue, Hard, Ragged, Inner, Z0, Dip, Span, Flare;
-        public int Bx, By;
         public uint Seed;
 
         public void MinMax(float cm, out float x0, out float y0, out float x1, out float y1)
         {
-            float reach = Kind == Intrusion && Span > 0 ? R * RockMass.FlareMax : Kind == Dike && Dip != 0 ? R + RockMass.ShiftMaxM / cm : R;
-            float pad = reach * (1 + Ragged) + RockMass.EdgeNoiseM / cm;
+            float pad = R * RockMass.Reach(this, cm) + RockMass.WarpM / cm;
             x0 = Math.Min(X, X2) - pad; x1 = Math.Max(X, X2) + pad;
             y0 = Math.Min(Y, Y2) - pad; y1 = Math.Max(Y, Y2) + pad;
         }
@@ -25,22 +23,25 @@ namespace Stabby.World
 
     public sealed class RockMass
     {
-        public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f;
-        public const float SheetThicknessM = 40f, SheetHardness = 0.75f, BasaltFloorM = 15f, BasaltSheetM = 80f, BasaltHardness = 0.78f, PlumeRadiusM = 1500f;
-        public const float BedThicknessM = 8f, BedHardness = 0.7f, BasinHardness = 0.05f, FadeM = 3f, BedFadeM = 2f, RaggedWavelengthM = 1600f;
-        public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
-        public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, FlarePerKm = 0.6f, FlareMax = 1.6f;
+        public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f, BasinHardness = 0.05f;
+        public const float LimestoneHardness = 0.854f, SandstoneHardness = 0.783f, BasaltHardness = 0.819f, CoastHardness = 1f, PartingHardness = 0.18f;
+        public const float SheetSpacingLoM = 130f, SheetSpacingHiM = 230f, FlowSpacingLoM = 45f, FlowSpacingHiM = 70f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
+        public const float SheetShare = 0.4f, SheetShareVary = 0.2f, SheetSwell = 0.9f, SheetShift = 0.22f, SheetHardVary = 0.124f, SheetMinM = 4f, SheetFadeM = 3f;
+        public const float SheetDipShare = 0.04f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
+        public const float WarpM = 350f, NoiseWavelengthM = 1500f, GrainWavelengthM = 420f, GrainLevelM = 90f, GrainGain = 2.2f, EdgeM = 45f, EdgeMax = 0.5f;
+        public const float StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
+        public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float CoastCapFloor = 0.5f, JointContrast = 0.18f;
+        public const float JointContrast = 0.18f;
         public const int MaxBodies = 512;
-        const float BandStepM = 0.5f, BandBlendM = 4f;
+        const int GrainFields = 4, GrainLevels = 32;
+        const float BandStepM = 0.5f, BandBlendM = 4f, GrainScale = 32767f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
         static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
         static readonly string[] BasinBiomes = { "wetland", "bog", "mangrove", "meadow" };
 
         readonly int n, f;
-        readonly float fineCm, period, edgeCells;
-        readonly uint edgeSeed;
+        readonly float fineCm, period;
         readonly float[] joint;
         public readonly Joints Joints;
         readonly List<RockBody> bodies;
@@ -49,6 +50,8 @@ namespace Stabby.World
         readonly int[] start;
         readonly short[] which;
         readonly float[] part;
+        readonly short[] grain;
+        readonly float[] mix, warp;
         readonly float[] lift, fold, pluton;
         readonly float rate, plutonHard, plutonFade;
 
@@ -60,20 +63,30 @@ namespace Stabby.World
             float cm = c.CellMeters;
             var list = new List<RockBody>();
             foreach (var sh in s.Shores)
-                if (sh.Cliff)
-                    list.Add(new RockBody { Kind = RockBody.Caprock, Rock = RockKind.Limestone, X = sh.X, Y = sh.Y, X2 = sh.X, Y2 = sh.Y, R = sh.Radius, Lo = CoastCapFloor * c.PlateauHeight, Hard = c.CaprockHardness });
-            foreach (var sh in s.Shores)
                 if (!sh.Cliff)
-                    list.Add(new RockBody { Kind = RockBody.Clear, Rock = RockKind.Limestone, X = sh.X, Y = sh.Y, X2 = sh.X, Y2 = sh.Y, R = sh.Radius, Inner = 0.6f });
+                    list.Add(new RockBody { Kind = RockBody.Clear, X = sh.X, Y = sh.Y, X2 = sh.X, Y2 = sh.Y, R = sh.Radius, Inner = 0.6f });
+
+            var rl = Rng.Stream(c.Seed, "rock-sheets");
+            foreach (var m in s.Landmasses)
+                for (int k = 0; k < 2; k++)
+                    list.Add(Pile(k == 0 ? RockKind.Sandstone : RockKind.Limestone, m.X + m.Radius * rl.Range(-0.5f, 0.5f), m.Y + m.Radius * rl.Range(-0.5f, 0.5f), m.Radius * rl.Range(0.6f, 0.9f), ref rl));
             foreach (var hl in s.Highlands)
+                if (hl.Plateau) list.Add(Pile(RockKind.Sandstone, hl.X, hl.Y, hl.Radius * 1.3f, ref rl));
+            foreach (var g in s.Regions)
+                if (Array.IndexOf(AridBiomes, g.Biome) >= 0) list.Add(Pile(RockKind.Sandstone, g.X, g.Y, g.Radius, ref rl));
+            foreach (var sh in s.Shores)
+                if (sh.Cliff) list.Add(Pile(RockKind.Limestone, sh.X, sh.Y, sh.Radius, ref rl, true));
+            foreach (var hs in s.Hotspots)
             {
-                float clear = hl.Plateau ? 1.4f : 1.6f;
-                list.Add(new RockBody { Kind = RockBody.Clear, Rock = RockKind.Limestone, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius * (clear + 0.4f), Inner = clear / (clear + 0.4f) });
+                var b = Pile(RockKind.Basalt, hs.X, hs.Y, hs.Kind == HotspotSketch.Ocean ? hs.Radius : PlumeRadiusM / cm * rl.Range(0.8f, 1.2f), ref rl);
+                b.Lo = Math.Max(BasaltFloorM, At(n, h, hs.X, hs.Y) - FlowPileM * rl.Range(0.2f, 0.5f));
+                b.Hi = b.Lo + FlowPileM * rl.Range(0.7f, 1.3f);
+                list.Add(b);
             }
+
             foreach (var hl in s.Highlands)
                 if (!hl.Plateau && !c.PlateUplift)
                     list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius, Hard = c.SummitHardness });
-
             var ri = Rng.Stream(c.Seed, "rock-intrusion");
             foreach (var r in s.Ranges)
             {
@@ -81,13 +94,11 @@ namespace Stabby.World
                 for (int k = ri.Range(0, 3); k > 0; k--)
                 {
                     int p = ri.Range(0, r.X.Length);
-                    float rad = StockRadiusM / cm * ri.Range(0.6f, 1.2f);
-                    list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = r.X[p], Y = r.Y[p], X2 = r.X[p], Y2 = r.Y[p], R = rad, Hard = StockHardness, Ragged = 0.35f, Seed = ri.NextU32() });
+                    list.Add(Stock(r.X[p], r.Y[p], StockRadiusM / cm * ri.Range(0.6f, 1.2f), ref ri));
                 }
             }
             foreach (var g in s.Regions)
-                if (Array.IndexOf(MountainBiomes, g.Biome) >= 0)
-                    list.Add(new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = g.X, Y = g.Y, X2 = g.X, Y2 = g.Y, R = g.Radius * ri.Range(0.3f, 0.5f), Hard = StockHardness, Ragged = 0.35f, Seed = ri.NextU32() });
+                if (Array.IndexOf(MountainBiomes, g.Biome) >= 0) list.Add(Stock(g.X, g.Y, g.Radius * ri.Range(0.3f, 0.5f), ref ri));
 
             var rd = Rng.Stream(c.Seed, "rock-dike");
             foreach (var r in s.Ranges)
@@ -97,39 +108,8 @@ namespace Stabby.World
                 {
                     int p = rd.Range(0, r.X.Length);
                     float dx = rd.Range(-1f, 1f), dy = rd.Range(-1f, 1f), len = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f;
-                    float half = 0.5f * DikeLengthM / cm * rd.Range(0.6f, 1.4f) / len;
-                    list.Add(new RockBody { Kind = RockBody.Dike, Rock = RockKind.Basalt, X = r.X[p] - dx * half, Y = r.Y[p] - dy * half, X2 = r.X[p] + dx * half, Y2 = r.Y[p] + dy * half, R = 0.5f * DikeWidthM / cm * rd.Range(0.7f, 1.3f), Hard = DikeHardness, Ragged = 0.2f, Seed = rd.NextU32() });
-                }
-            }
-
-            var rc = Rng.Stream(c.Seed, "rock-caprock");
-            foreach (var hl in s.Highlands)
-                if (hl.Plateau)
-                    list.Add(new RockBody { Kind = RockBody.Caprock, Rock = RockKind.Sandstone, X = hl.X, Y = hl.Y, X2 = hl.X, Y2 = hl.Y, R = hl.Radius * 1.3f, Lo = At(n, h, hl.X, hl.Y) - SheetThicknessM * rc.Range(0.8f, 1.2f), Hard = SheetHardness, Ragged = 0.4f, Seed = rc.NextU32() });
-            foreach (var g in s.Regions)
-                if (Array.IndexOf(AridBiomes, g.Biome) >= 0)
-                    list.Add(new RockBody { Kind = RockBody.Caprock, Rock = RockKind.Sandstone, X = g.X, Y = g.Y, X2 = g.X, Y2 = g.Y, R = g.Radius, Lo = At(n, h, g.X, g.Y) - SheetThicknessM * rc.Range(0.8f, 1.2f), Hard = SheetHardness, Ragged = 0.4f, Seed = rc.NextU32() });
-
-            var rb = Rng.Stream(c.Seed, "rock-basalt");
-            foreach (var hs in s.Hotspots)
-            {
-                float rad = hs.Kind == HotspotSketch.Ocean ? hs.Radius : PlumeRadiusM / cm * rb.Range(0.8f, 1.2f);
-                float lo = Math.Max(BasaltFloorM, At(n, h, hs.X, hs.Y) - BasaltSheetM * rb.Range(0.6f, 0.9f));
-                list.Add(new RockBody { Kind = RockBody.Caprock, Rock = RockKind.Basalt, X = hs.X, Y = hs.Y, X2 = hs.X, Y2 = hs.Y, R = rad, Lo = lo, Hi = lo + BasaltSheetM, Hard = BasaltHardness, Ragged = 0.3f, Seed = rb.NextU32() });
-            }
-
-            var rt = Rng.Stream(c.Seed, "rock-tilted");
-            var faults = lib.Faults(c);
-            float period = lib.PeriodM, reach = (1.6f * lib.FaultSpacingM + lib.FaultWanderM) / cm;
-            foreach (var r in s.Ranges)
-            {
-                if (r.X.Length == 0) continue;
-                for (int k = rt.Range(0, 3); k > 0; k--)
-                {
-                    int p = rt.Range(0, r.X.Length);
-                    faults.Offset(r.X[p], r.Y[p], out int bx, out int by);
-                    float lo = rt.Range(0f, period);
-                    list.Add(new RockBody { Kind = RockBody.Tilted, Rock = RockKind.Limestone, X = r.X[p], Y = r.Y[p], X2 = r.X[p], Y2 = r.Y[p], R = reach, Bx = bx, By = by, Lo = lo, Hi = lo + BedThicknessM * rt.Range(0.8f, 1.3f), Hard = BedHardness, Seed = rt.NextU32() });
+                    float half = 0.5f * DikeLengthM / cm * rd.Range(0.6f, 1.4f) / len, t = rd.Range(-1f, 1f);
+                    list.Add(new RockBody { Kind = RockBody.Dike, Rock = RockKind.Basalt, X = r.X[p] - dx * half, Y = r.Y[p] - dy * half, X2 = r.X[p] + dx * half, Y2 = r.Y[p] + dy * half, R = 0.5f * DikeWidthM / cm * rd.Range(0.7f, 1.3f), Hard = DikeHardness, Ragged = DikeRagged, Dip = DipMax * t * Math.Abs(t), Z0 = rd.Range(DipBaseLoM, DipBaseHiM), Seed = rd.NextU32() });
                 }
             }
 
@@ -138,32 +118,28 @@ namespace Stabby.World
                 for (int k = 1; k <= 2 && cor.X.Length > 2; k++)
                 {
                     int p = cor.X.Length * k / 3;
-                    list.Add(new RockBody { Kind = RockBody.Basin, Rock = RockKind.Shale, X = cor.X[p], Y = cor.Y[p], X2 = cor.X[p], Y2 = cor.Y[p], R = Math.Max(4f, cor.Width * rs.Range(1.5f, 2.5f)), Hard = BasinHardness, Ragged = 0.3f, Seed = rs.NextU32() });
+                    list.Add(Basin(cor.X[p], cor.Y[p], Math.Max(4f, cor.Width * rs.Range(1.5f, 2.5f)), ref rs));
                 }
-            foreach (var l in s.Lakes)
-                list.Add(new RockBody { Kind = RockBody.Basin, Rock = RockKind.Shale, X = l.X, Y = l.Y, X2 = l.X, Y2 = l.Y, R = l.Radius * rs.Range(1.4f, 2f), Hard = BasinHardness, Ragged = 0.3f, Seed = rs.NextU32() });
+            foreach (var l in s.Lakes) list.Add(Basin(l.X, l.Y, l.Radius * rs.Range(1.4f, 2f), ref rs));
             foreach (var g in s.Regions)
-                if (Array.IndexOf(BasinBiomes, g.Biome) >= 0)
-                    list.Add(new RockBody { Kind = RockBody.Basin, Rock = RockKind.Shale, X = g.X, Y = g.Y, X2 = g.X, Y2 = g.Y, R = g.Radius, Hard = BasinHardness, Ragged = 0.3f, Seed = rs.NextU32() });
+                if (Array.IndexOf(BasinBiomes, g.Biome) >= 0) list.Add(Basin(g.X, g.Y, g.Radius, ref rs));
 
             if (list.Count > MaxBodies) list.RemoveRange(MaxBodies, list.Count - MaxBodies);
-            var rm = Rng.Stream(c.Seed, "rock-dome");
-            var rp = Rng.Stream(c.Seed, "rock-dip");
-            foreach (var b in list)
-                if (b.Kind == RockBody.Intrusion && b.Ragged > 0)
-                {
-                    b.Z0 = rm.Range(DomeTopLoM, DomeTopHiM);
-                    b.Span = rm.Range(DomeSpanLoM, DomeSpanHiM);
-                    b.Flare = rm.Range(0f, FlarePerKm);
-                }
-                else if (b.Kind == RockBody.Dike)
-                {
-                    float t = rp.Range(-1f, 1f);
-                    b.Dip = DipMax * t * Math.Abs(t);
-                    b.Z0 = rp.Range(DipBaseLoM, DipBaseHiM);
-                }
             return list;
         }
+
+        static RockBody Pile(RockKind rock, float x, float y, float r, ref Rng g, bool coast = false)
+        {
+            bool flow = rock == RockKind.Basalt;
+            float span = flow || coast ? g.Range(FlowSpacingLoM, FlowSpacingHiM) : g.Range(SheetSpacingLoM, SheetSpacingHiM);
+            return new RockBody { Kind = RockBody.Sheets, Rock = rock, X = x, Y = y, X2 = x, Y2 = y, R = r, Span = span, Z0 = g.Range(0f, span), Hard = coast ? CoastHardness : flow ? BasaltHardness : rock == RockKind.Limestone ? LimestoneHardness : SandstoneHardness, Ragged = SheetRagged, Seed = g.NextU32() };
+        }
+
+        static RockBody Stock(float x, float y, float r, ref Rng g) =>
+            new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = x, Y = y, X2 = x, Y2 = y, R = r, Z0 = g.Range(DomeTopLoM, DomeTopHiM), Span = g.Range(DomeSpanLoM, DomeSpanHiM), Flare = g.Range(0f, FlarePerKm), Hard = StockHardness, Ragged = StockRagged, Seed = g.NextU32() };
+
+        static RockBody Basin(float x, float y, float r, ref Rng g) =>
+            new RockBody { Kind = RockBody.Basin, Rock = RockKind.Shale, X = x, Y = y, X2 = x, Y2 = y, R = r, Hard = BasinHardness, Ragged = BasinRagged, Seed = g.NextU32() };
 
         static float At(int n, float[] h, float x, float y)
         {
@@ -178,9 +154,6 @@ namespace Stabby.World
             period = lib.PeriodM;
             off = lib.Offsets(grid);
             band = Bands(grid, lib, out norm);
-            var faults = lib.Faults(grid);
-            edgeSeed = Rng.Stream(grid.Seed, "rock-edge").NextU32();
-            edgeCells = EdgeNoiseM / fineCm * (1 - Grid.Smoothstep(0.25f * EdgeWavelengthM, 0.5f * EdgeWavelengthM, fineCm));
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
             Joints = new Joints(grid.Seed);
@@ -190,10 +163,34 @@ namespace Stabby.World
             {
                 for (int x = 0; x < n; x++) joint[y * n + x] = Joints.Block((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm, cellM);
             });
+            var rg = Rng.Stream(grid.Seed, "rock-noise");
+            uint warpX = rg.NextU32(), warpY = rg.NextU32(), lay = rg.NextU32(), field = rg.NextU32();
+            mix = new float[list.Count * GrainLevels * GrainFields];
+            for (int b = 0; b < list.Count; b++)
+            {
+                var r = new Rng(Rng.Mix(list[b].Seed));
+                for (int k = b * GrainLevels * GrainFields, e = k + GrainLevels * GrainFields; k < e; k++) mix[k] = r.Range(-1f, 1f);
+            }
+            warp = new float[n * n];
+            grain = new short[n * n * GrainFields];
             Parallel.For(0, n, y =>
             {
-                var row = new List<(int, short, float)>();
+                var wx = new float[n]; var wy = new float[n];
                 float fy = y * f + half;
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    float px = (x * f + half) * fineCm, py = fy * fineCm, u = px / NoiseWavelengthM, v = py / NoiseWavelengthM;
+                    wx[x] = x * f + half + WarpM / fineCm * Noise.Fbm(warpX, u, v, 4);
+                    wy[x] = fy + WarpM / fineCm * Noise.Fbm(warpY, u, v, 4);
+                    warp[i] = SheetFaultShare * off[i] + SheetWarpM * Noise.Fbm(lay, u, v, 4);
+                    for (int k = 0; k < GrainFields; k++)
+                    {
+                        float l = k < 2 ? NoiseWavelengthM : GrainWavelengthM;
+                        grain[i * GrainFields + k] = (short)(GrainScale * Math.Max(-1, Math.Min(1, Noise.Fbm(field + (uint)k * 7919u, px / l, py / l, 4 - k / 2))));
+                    }
+                }
+                var row = new List<(int, short, float)>();
                 for (int b = 0; b < list.Count; b++)
                 {
                     var body = list[b];
@@ -203,7 +200,7 @@ namespace Stabby.World
                     int a = Math.Max(0, (int)Math.Floor((x0 - half) / f)), e = Math.Min(n - 1, (int)Math.Ceiling((x1 - half) / f));
                     for (int x = a; x <= e; x++)
                     {
-                        if (Part(body, x * f + half, fy, faults, x, y, out float w)) row.Add((x, (short)b, w));
+                        if (Part(body, wx[x], wy[x], out float w)) row.Add((x, (short)b, w));
                     }
                 }
                 row.Sort((p, q) => p.Item1 != q.Item1 ? p.Item1.CompareTo(q.Item1) : p.Item2.CompareTo(q.Item2));
@@ -249,64 +246,25 @@ namespace Stabby.World
             });
         }
 
-        bool Part(RockBody b, float x, float y, FaultBlocks faults, int gx, int gy, out float v)
+        public static float Reach(RockBody b, float cm) =>
+            (1 + b.Ragged) * (b.Kind == RockBody.Intrusion && b.Span > 0 ? FlareMax : 1) + (b.Kind == RockBody.Dike ? ShiftMaxM / (b.R * cm) : 0);
+
+        bool Part(RockBody b, float x, float y, out float d)
         {
-            float d, r = b.R, noise = edgeCells > 0 ? edgeCells * Noise.Fbm(edgeSeed, x * fineCm / EdgeWavelengthM, y * fineCm / EdgeWavelengthM, 2) : 0;
-            if (b.Kind == RockBody.Dike)
-            {
-                float vx = b.X2 - b.X, vy = b.Y2 - b.Y, ll = vx * vx + vy * vy;
-                float t = ll > 0 ? Math.Max(0, Math.Min(1, ((x - b.X) * vx + (y - b.Y) * vy) / ll)) : 0;
-                float px = x - b.X - vx * t, py = y - b.Y - vy * t;
-                d = (float)Math.Sqrt(px * px + py * py);
-                if (b.Dip != 0 && ll > 0 && t > 0 && t < 1 && px * vy - py * vx < 0) d = -d;
-                d /= Math.Max(0.3f * r, r + noise);
-            }
-            else d = ((float)Math.Sqrt((x - b.X) * (x - b.X) + (y - b.Y) * (y - b.Y)) + noise) / r;
-            if (b.Ragged > 0)
-            {
-                float k = fineCm / RaggedWavelengthM;
-                d /= Math.Max(0.2f, 1 + b.Ragged * Noise.Fbm(b.Seed, x * k, y * k, 3));
-            }
-            switch (b.Kind)
-            {
-                case RockBody.Intrusion: v = d; return d < (b.Span > 0 ? FlareMax : 1f);
-                case RockBody.Dike: v = d; return Math.Abs(d) < 1 + (b.Dip != 0 ? ShiftMaxM / (r * fineCm) : 0);
-                case RockBody.Caprock: v = Grid.Smoothstep(0.6f, 1f, (1 - Grid.Smoothstep(CapEdge, 1f, d)) * Cleared(b.Rock, x, y)); break;
-                case RockBody.Tilted:
-                    v = 0;
-                    if (d >= 1) return false;
-                    faults.Offset(gx, gy, out int bx, out int by);
-                    if (bx == b.Bx && by == b.By) v = 1 - Grid.Smoothstep(0.7f, 1f, d);
-                    break;
-                default: v = 1 - Grid.Smoothstep(0.4f, 1f, d); break;
-            }
-            return v > 1e-4f;
+            float vx = b.X2 - b.X, vy = b.Y2 - b.Y, ll = vx * vx + vy * vy;
+            float t = ll > 0 ? Math.Max(0, Math.Min(1, ((x - b.X) * vx + (y - b.Y) * vy) / ll)) : 0;
+            float px = x - b.X - vx * t, py = y - b.Y - vy * t;
+            d = (float)Math.Sqrt(px * px + py * py) / b.R;
+            if (b.Kind == RockBody.Dike && t > 0 && t < 1 && px * vy - py * vx < 0) d = -d;
+            if (b.Kind == RockBody.Sheets) d = 1 + b.Ragged - (1 + b.Ragged - d) * Cleared(x, y);
+            return Math.Abs(d) < Reach(b, fineCm);
         }
 
-        float Weight(RockBody b, int k, float h)
-        {
-            float d = part[k];
-            if (b.Kind == RockBody.Intrusion)
-            {
-                if (b.Span <= 0) return 1 - Grid.Smoothstep(StockEdge, 1f, d);
-                float below = b.Z0 - h;
-                if (below <= 0) return 0;
-                float rf = below < b.Span ? (float)Math.Sqrt(below / b.Span) : Math.Min(FlareMax, 1 + b.Flare * (below - b.Span) / 1000f);
-                return d >= rf ? 0 : 1 - Grid.Smoothstep(StockEdge, 1f, d / rf);
-            }
-            if (b.Kind == RockBody.Dike)
-            {
-                float shift = b.Dip == 0 ? 0 : Math.Max(-ShiftMaxM, Math.Min(ShiftMaxM, b.Dip * (h - b.Z0))) / (b.R * fineCm);
-                return 1 - Grid.Smoothstep(DikeEdge, 1f, Math.Abs(d - shift));
-            }
-            return d;
-        }
-
-        float Cleared(RockKind rock, float x, float y)
+        float Cleared(float x, float y)
         {
             float v = 1;
             foreach (var c in bodies)
-                if (c.Kind == RockBody.Clear && c.Rock == rock)
+                if (c.Kind == RockBody.Clear)
                 {
                     float d = (float)Math.Sqrt((x - c.X) * (x - c.X) + (y - c.Y) * (y - c.Y)) / c.R;
                     if (d < 1) v *= Grid.Smoothstep(c.Inner, 1f, d);
@@ -314,18 +272,59 @@ namespace Stabby.World
             return v;
         }
 
-        float Vertical(RockBody b, int i, float h)
+        float Grain(int b, int i, int level)
         {
-            if (b.Kind == RockBody.Tilted)
+            int m = (b * GrainLevels + (level & (GrainLevels - 1))) * GrainFields, g = i * GrainFields;
+            float v = (mix[m] * grain[g] + mix[m + 1] * grain[g + 1] + mix[m + 2] * grain[g + 2] + mix[m + 3] * grain[g + 3]) * (GrainGain / GrainScale);
+            return Math.Max(-1, Math.Min(1, v));
+        }
+
+        float Grain(int b, int i, float z)
+        {
+            float u = z / GrainLevelM;
+            int k = (int)Math.Floor(u);
+            float lo = Grain(b, i, k);
+            return lo + (Grain(b, i, k + 1) - lo) * Grid.Smoothstep(0, 1, u - k);
+        }
+
+        float Layer(int i, float h) => h + warp[i] + (lift == null ? 0 : SheetDipShare * (fold[i] - lift[i] * rate * Years));
+
+        float Weight(int k, int i, float h, out float hard)
+        {
+            int at = which[k];
+            var b = bodies[at];
+            bool sheets = b.Kind == RockBody.Sheets;
+            float d = part[k], z = sheets ? Layer(i, h) : h, g = Grain(at, i, z), v = 1;
+            hard = b.Hard;
+            if (b.Kind == RockBody.Intrusion && b.Span > 0)
             {
-                float u = (h + off[i] - b.Lo) / period;
-                u = (u - (float)Math.Floor(u)) * period;
-                return Grid.Smoothstep(0, BedFadeM, u) * (1 - Grid.Smoothstep(b.Hi - b.Lo - BedFadeM, b.Hi - b.Lo, u));
+                float below = b.Z0 + DomeRoughM * g - h;
+                if (below <= 0) return 0;
+                d /= below < b.Span ? (float)Math.Sqrt(below / b.Span) : Math.Min(FlareMax, 1 + b.Flare * (below - b.Span) / 1000f);
             }
-            float v = 1;
-            if (b.Lo > float.MinValue) v *= Grid.Smoothstep(b.Lo - FadeM, b.Lo + FadeM, h);
-            if (b.Hi < float.MaxValue) v *= 1 - Grid.Smoothstep(b.Hi - FadeM, b.Hi + FadeM, h);
-            return v;
+            else if (b.Kind == RockBody.Dike) d = Math.Abs(d - Math.Max(-ShiftMaxM, Math.Min(ShiftMaxM, b.Dip * (h - b.Z0))) / (b.R * fineCm));
+            float p = 1 - d + b.Ragged * g;
+            if (p <= 0) return 0;
+            if (b.Hi < float.MaxValue)
+            {
+                float e = h + PileWarpM * g;
+                v = Grid.Smoothstep(b.Lo - SheetFadeM, b.Lo + SheetFadeM, e) * (1 - Grid.Smoothstep(b.Hi - SheetFadeM, b.Hi + SheetFadeM, e));
+                if (v <= 0) return 0;
+            }
+            hard = sheets ? Sheet(b, at, i, z) : hard * (1 - SheetHardVary * Math.Abs(g));
+            return v * Grid.Smoothstep(0, Math.Min(EdgeMax, EdgeM / (b.R * fineCm)), p);
+        }
+
+        float Sheet(RockBody b, int at, int i, float z)
+        {
+            float u = (z + b.Z0) / b.Span;
+            int k = (int)Math.Floor(u);
+            float lo = SheetShift * 0.5f * (1 + Grain(at, i, k + 11)), pick = mix[(at * GrainLevels + (k & (GrainLevels - 1))) * GrainFields];
+            float thick = Math.Min(0.95f - lo, (SheetShare + SheetShareVary * pick) * (1 + SheetSwell * Grain(at, i, k)));
+            if (thick * b.Span < SheetMinM) return PartingHardness;
+            float t = (u - k) * b.Span, from = lo * b.Span, to = (lo + thick) * b.Span;
+            float v = Grid.Smoothstep(from - SheetFadeM, from + SheetFadeM, t) * (1 - Grid.Smoothstep(to - SheetFadeM, to + SheetFadeM, t));
+            return PartingHardness + (Math.Min(1, b.Hard * (1 - SheetHardVary * Grain(at, i, k + 21))) - PartingHardness) * v;
         }
 
         public static RockMass Of(GeneratedWorld w) => w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials));
@@ -371,22 +370,14 @@ namespace Stabby.World
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
             if (a == e) return bed;
-            float soft = 1 - bed;
             for (int k = a; k < e; k++)
             {
-                var b = bodies[which[k]];
-                if (b.Kind == RockBody.Basin) continue;
-                float v = Vertical(b, i, h);
-                if (v > 0) soft *= 1 - b.Hard * Weight(b, k, h) * v;
+                float w = Weight(k, i, h, out float hard);
+                if (w <= 0) continue;
+                byte kind = bodies[which[k]].Kind;
+                if (kind == RockBody.Sheets || (kind == RockBody.Basin) == (hard < bed)) bed += (hard - bed) * w;
             }
-            float hard = 1 - soft;
-            for (int k = a; k < e; k++)
-            {
-                var b = bodies[which[k]];
-                if (b.Kind != RockBody.Basin || hard <= b.Hard) continue;
-                hard += (b.Hard - hard) * Weight(b, k, h) * Vertical(b, i, h);
-            }
-            return hard;
+            return bed;
         }
 
         float Lithology(int i, float h)
@@ -403,8 +394,7 @@ namespace Stabby.World
             float top = 0;
             for (int k = start[i]; k < start[i + 1]; k++)
             {
-                var b = bodies[which[k]];
-                float v = Weight(b, k, h) * Vertical(b, i, h);
+                float v = Weight(k, i, h, out _);
                 if (v > top) { top = v; best = which[k]; }
             }
             return best;

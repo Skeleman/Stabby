@@ -608,7 +608,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(101, 2048);
+        var (_, _, _, field) = TestWorlds.Get(21);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -812,9 +812,9 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void VentPoolsHoldWaterOnSeed2At2048()
+    public void VentPoolsHoldWaterAt2048()
     {
-        var p = TestWorlds.Place(2, 2048);
+        var p = TestWorlds.Place(6, 2048);
         Assert.Empty(WorldChecks.Sites(p.W, p.Edits, p.Sites));
     }
 

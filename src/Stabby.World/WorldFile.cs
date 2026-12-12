@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 11, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 19;
+        public const int Version = 12, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);
@@ -61,7 +61,7 @@ namespace Stabby.World
                 Int(head, b.Kind); Int(head, (int)b.Rock);
                 foreach (float f in new[] { b.X, b.Y, b.X2, b.Y2, b.R, b.Lo, b.Hi, b.Hard, b.Ragged, b.Inner, b.Z0, b.Dip, b.Span, b.Flare })
                     Int(head, BitConverter.SingleToInt32Bits(f));
-                Int(head, b.Bx); Int(head, b.By); Int(head, (int)b.Seed);
+                Int(head, (int)b.Seed);
             }
             var sums = new ulong[count];
             var packed = new byte[count][];
@@ -174,10 +174,10 @@ namespace Stabby.World
             for (int k = 0; k < rockCount; k++)
             {
                 var b = new RockBody { Kind = (byte)Next(data, ref o), Rock = (RockKind)Next(data, ref o) };
-                var f = new float[RockBodyInts - 5];
+                var f = new float[RockBodyInts - 3];
                 for (int j = 0; j < f.Length; j++) f[j] = BitConverter.Int32BitsToSingle(Next(data, ref o));
                 b.X = f[0]; b.Y = f[1]; b.X2 = f[2]; b.Y2 = f[3]; b.R = f[4]; b.Lo = f[5]; b.Hi = f[6]; b.Hard = f[7]; b.Ragged = f[8]; b.Inner = f[9]; b.Z0 = f[10]; b.Dip = f[11]; b.Span = f[12]; b.Flare = f[13];
-                b.Bx = Next(data, ref o); b.By = Next(data, ref o); b.Seed = (uint)Next(data, ref o);
+                b.Seed = (uint)Next(data, ref o);
                 rocks.Add(b);
             }
             var bake = new WorldBake { Mound = mound, Sums = new ulong[count], Packed = data, At = new int[count], Len = new int[count] };

@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 367;
+        public const int GeneratorVersion = 369;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -56,7 +56,7 @@ namespace Stabby.World
         public float AridSlope = 1.05f, HumidSlope = 0.95f, AridThresholdM2 = 2e5f, ThresholdFloor = 0.7f;
         public float InitialRelief = 700f;
         public float ShelfDepth = 40f, ShelfMeters = 900f, SlopeMeters = 2250f, DeepDepth = 300f;
-        public float PlateauHeight = 60f, CaprockHardness = 0.995f;
+        public float PlateauHeight = 60f;
         public float CliffRise = 90f, CliffTiltMeters = 1800f, CliffStepMeters = 18f;
         public float CliffFootDepth = 25f, StrataContrast = 0.5f;
         public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldSoft = 0.1f, HoldHardness = 0.7f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;

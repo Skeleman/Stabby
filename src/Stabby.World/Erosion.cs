@@ -399,8 +399,8 @@ namespace Stabby.World
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
-                        h[i] += s.Uplift[i] * rate * dt;
                         hard[i] = rock.Hardness(i, h[i]);
+                        h[i] += s.Uplift[i] * rate * dt;
                         int r = recv[i];
                         if (r == i) continue;
                         power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);

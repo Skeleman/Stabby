@@ -44,7 +44,7 @@ public class TownTests
     [Fact]
     public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
-        var (w, detail, _, field) = TestWorlds.Get(3);
+        var (w, detail, _, field) = TestWorlds.Get(15);
         int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
         foreach (var p in field.TownPlans())
         {
@@ -228,7 +228,7 @@ public class TownTests
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var (_, _, _, field) = TestWorlds.Get(2);
+        var (_, _, _, field) = TestWorlds.Get(9);
         int harbours = 0, dry = 0;
         foreach (var p in field.TownPlans())
         {
@@ -249,7 +249,7 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 2");
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 9");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
