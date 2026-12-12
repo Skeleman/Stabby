@@ -45,7 +45,6 @@ namespace Stabby.World
         public readonly Joints Joints;
         readonly List<RockBody> bodies;
         readonly float[] off, band;
-        readonly float flat;
         readonly float norm;
         readonly int[] start;
         readonly short[] which;
@@ -179,9 +178,6 @@ namespace Stabby.World
             period = lib.PeriodM;
             off = lib.Offsets(grid);
             band = Bands(grid, lib, out norm);
-            float sum = 0;
-            foreach (var v in band) sum += v;
-            flat = sum / band.Length;
             var faults = lib.Faults(grid);
             edgeSeed = Rng.Stream(grid.Seed, "rock-edge").NextU32();
             edgeCells = EdgeNoiseM / fineCm * (1 - Grid.Smoothstep(0.25f * EdgeWavelengthM, 0.5f * EdgeWavelengthM, fineCm));
@@ -366,7 +362,6 @@ namespace Stabby.World
 
         public float Hardness(int i, float h)
         {
-            if (flat >= 0) return flat;
             float hard = Massive(i, h);
             return Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
         }
