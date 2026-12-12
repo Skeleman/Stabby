@@ -26,6 +26,36 @@ namespace Stabby.World
 
         public static int First(int cell, int stride) => (cell + stride - 1) / stride;
 
+        public int[] Sources(Func<int, bool> usable)
+        {
+            var src = new int[Count];
+            int h = Stride >> 1;
+            for (int jy = 0; jy < M; jy++)
+                for (int jx = 0; jx < M; jx++)
+                {
+                    int cy = jy * Stride, cx = jx * Stride, best = cy * N + cx;
+                    if (!usable(best))
+                    {
+                        int bd = int.MaxValue;
+                        for (int y = Math.Max(0, cy - h); y <= Math.Min(N - 1, cy + h); y++)
+                            for (int x = Math.Max(0, cx - h); x <= Math.Min(N - 1, cx + h); x++)
+                            {
+                                int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                                if (d < bd && usable(y * N + x)) { bd = d; best = y * N + x; }
+                            }
+                    }
+                    src[jy * M + jx] = best;
+                }
+            return src;
+        }
+
+        public NodeGrid<T> Sample<T>(T[] fine, int[] src)
+        {
+            var g = new NodeGrid<T>(this);
+            for (int k = 0; k < src.Length; k++) g.Nodes[k] = fine[src[k]];
+            return g;
+        }
+
         public NodeGrid<T> Sample<T>(T[] fine)
         {
             var g = new NodeGrid<T>(this);

@@ -200,9 +200,10 @@ namespace Stabby.World
             w.BiomeIds = new string[biomes.Count];
             for (int b = 0; b < biomes.Count; b++) w.BiomeIds[b] = biomes[b].Id;
             Biomes.ApplyRegions(c, biomes, sketch, wet, fineBiome);
-            w.Biome = c.ZoneLayout.Sample(fineBiome);
+            var zoneSrc = c.ZoneLayout.Sources(i => fineBiome[i] >= 0);
+            w.Biome = c.ZoneLayout.Sample(fineBiome, zoneSrc);
             WorldChunks.Quantise(w);
-            w.Variant = c.ZoneLayout.Sample(Biomes.Variants(c, biomes, climate, w.Height, fineBiome, new GeoFields(w)));
+            w.Variant = c.ZoneLayout.Sample(Biomes.Variants(c, biomes, climate, w.Height, fineBiome, new GeoFields(w)), zoneSrc);
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
             w.Ground = SurfaceDetail.GroundIndices(w);
             stage?.Invoke("biomes");
