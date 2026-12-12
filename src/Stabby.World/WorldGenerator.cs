@@ -36,7 +36,7 @@ namespace Stabby.World
         public List<MesaSketch> MesaShapes;
         public List<RockBody> RockBodies;
         public RockMass Rock;
-        [NonSerialized] public float[] Undercut;
+        public float[] Undercut;
 
         [NonSerialized] public bool IsShed;
         [NonSerialized] public NearView Near;
