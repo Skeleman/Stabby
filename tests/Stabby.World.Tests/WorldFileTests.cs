@@ -26,6 +26,18 @@ public class WorldFileTests
     }
 
     [Fact]
+    public void OverhangsSurviveTheFile()
+    {
+        var p = TestWorlds.Place(5, 512);
+        var loaded = WorldFile.Read(WorldFile.Write(p.W), Materials);
+        (loaded.Objects, loaded.Caves) = (p.W.Objects, p.W.Caves);
+        static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
+        var want = Overhangs(p.Edits);
+        Assert.NotEmpty(want);
+        Assert.Equal(want.Length, Overhangs(Features.Place(loaded, new TerrainDetail(loaded), out _)).Length);
+    }
+
+    [Fact]
     public void OldFormatNamesTheBakeCommand()
     {
         var bytes = WorldFile.Write(WorldGenerator.Generate(new WorldConfig { Seed = 3, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials));

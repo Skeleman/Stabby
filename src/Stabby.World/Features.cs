@@ -1074,7 +1074,7 @@ namespace Stabby.World
         public const float ReferenceCellM = 45f;
         public const float CaveMinDrop = 30f, CaveRoof = 12f, CaveGrade = 0.18f, RoofSampleM = 4f;
         public const float CaveHollow = 1f - 1.25f * FeatureEdit.Blend, JoinBlend = 0.25f;
-        public const float LatticeStepM = 11.25f, MinRadiusSteps = 1.25f;
+        public const float LatticeStepM = 11.25f, MinRadiusSteps = 1.25f, OverhangMinCutM = OverhangDepth * CaveHollow * MinRadiusSteps * LatticeStepM;
 
         public static float Apply<TCols, TEdits>(TCols columns, TEdits edits, float d, int i, int j, int k, float s) where TCols : struct, IColumnField where TEdits : struct, IEditList
             => Edit(edits, Level(columns, d, i, k, s), i * s, j * s, k * s);
@@ -1440,19 +1440,19 @@ namespace Stabby.World
 
         static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, List<FeatureEdit> output)
         {
-            var cut = w.Undercut;
-            if (cut == null) return;
+            var cells = w.UndercutCells;
+            if (cells == null || cells.Length == 0) return;
             int n = w.Config.Size, best = -1, bestDir = 0;
-            float cm = w.Config.CellMeters, least = OverhangDepth * MinRadiusSteps * LatticeStepM, deepest = least;
-            for (int y = ty * TileCells + MarginCells; y < (ty + 1) * TileCells - MarginCells; y++)
-                for (int x = tx * TileCells + MarginCells; x < (tx + 1) * TileCells - MarginCells; x++)
-                {
-                    int i = y * n + x;
-                    if (cut[i] < deepest || !Dry(w, i)) continue;
-                    int dir = Steepest(w, i);
-                    if (dir < 0) continue;
-                    deepest = cut[i]; best = i; bestDir = dir;
-                }
+            float cm = w.Config.CellMeters, deepest = OverhangMinCutM;
+            for (int k = 0; k < cells.Length; k++)
+            {
+                int i = cells[k], x = i % n - tx * TileCells, y = i / n - ty * TileCells;
+                if (x < MarginCells || y < MarginCells || x >= TileCells - MarginCells || y >= TileCells - MarginCells) continue;
+                if (w.UndercutM[k] < deepest || !Dry(w, i)) continue;
+                int dir = Steepest(w, i);
+                if (dir < 0) continue;
+                deepest = w.UndercutM[k]; best = i; bestDir = dir;
+            }
             if (best < 0) return;
             float inv = 1f / Grid.Dist[bestDir];
             float gx = Grid.DX[bestDir] * inv, gz = Grid.DY[bestDir] * inv;
@@ -1461,7 +1461,7 @@ namespace Stabby.World
                 for (int s = 1; s < TileCells; s++)
                 {
                     int x = bx - (int)Math.Round(side * s * gz), z = bz + (int)Math.Round(side * s * gx);
-                    if (x < 0 || z < 0 || x >= n || z >= n || cut[z * n + x] < least) break;
+                    if (x < 0 || z < 0 || x >= n || z >= n || Array.BinarySearch(cells, z * n + x) < 0) break;
                     run++;
                 }
             float foot = w.Height[best];
@@ -1472,13 +1472,13 @@ namespace Stabby.World
                 foot = w.Height[j];
             }
             float band = 0.5f * (w.Height[best] - foot);
-            float radius = Math.Min(OverhangMaxRadiusM, Math.Min(deepest / OverhangDepth, 0.5f * band));
+            float hollow = Math.Min(CaveHollow * OverhangMaxRadiusM, Math.Min(deepest / OverhangDepth, 0.5f * band)), radius = hollow / CaveHollow;
             if (radius < MinRadiusSteps * LatticeStepM) return;
             float y0 = foot + 0.5f * band, fx = bx, fz = bz;
             for (int k = 0; k < 16 && detail.HeightAt(fx, fz) > y0; k++) { fx += 0.25f * gx; fz += 0.25f * gz; }
-            float inset = radius * 0.6f / cm, cx = fx - gx * inset, cz = fz - gz * inset;
-            if (detail.HeightAt(cx, cz) < y0 + radius * 0.3f) return;
-            if (detail.HeightAt(cx - gx * radius / cm, cz - gz * radius / cm) < y0 + radius + 8f) return;
+            float inset = hollow * (OverhangDepth - 1f) / cm, cx = fx - gx * inset, cz = fz - gz * inset;
+            if (detail.HeightAt(cx, cz) < y0 + hollow * 0.3f) return;
+            if (detail.HeightAt(cx - gx * hollow / cm, cz - gz * hollow / cm) < y0 + hollow + 8f) return;
             float half = 0.5f * Math.Min(OverhangMaxLengthM, Math.Max(2f * radius, run * cm));
             output.Add(new FeatureEdit
             {

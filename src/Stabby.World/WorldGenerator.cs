@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -37,7 +38,8 @@ namespace Stabby.World
         public List<MesaSketch> MesaShapes;
         public List<RockBody> RockBodies;
         public RockMass Rock;
-        public float[] Undercut;
+        public int[] UndercutCells;
+        public float[] UndercutM;
 
         [NonSerialized] public bool IsShed;
         [NonSerialized] public NearView Near;
@@ -193,7 +195,8 @@ namespace Stabby.World
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, rock);
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), Undercut = cut };
+            var deep = Enumerable.Range(0, cut.Length).Where(i => cut[i] >= Features.OverhangMinCutM).ToArray();
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = deep, UndercutM = deep.Select(i => cut[i]).ToArray() };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
