@@ -341,10 +341,6 @@ namespace Stabby.World
                 for (int d = -reach; d <= reach; d++) sum += lib.Strata[ids[((k + d) % count + count) % count]].Hardness;
                 band[k] = sum / (2 * reach + 1) * c.StrataContrast;
             }
-            float mean = 0;
-            foreach (var v in band) mean += v;
-            mean /= count;
-            for (int k = 0; k < count; k++) band[k] = mean + 0.5f * (band[k] - mean);
             double soft = 0, total = 0;
             foreach (var st in lib.Strata) { soft += (1 - st.Hardness * c.StrataContrast) * st.ThicknessM; total += st.ThicknessM; }
             norm = (float)(total / soft);
