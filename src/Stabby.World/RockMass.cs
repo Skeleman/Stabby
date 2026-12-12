@@ -370,7 +370,7 @@ namespace Stabby.World
         {
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
-            if (a == e) return bed;
+            if (a >= 0) return bed;
             float soft = 1 - bed;
             for (int k = a; k < e; k++)
             {
