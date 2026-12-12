@@ -18,11 +18,49 @@ switch (args.FirstOrDefault())
     case "gen": return Gen();
     case "sweep": return Sweep();
     case "bake": return Bake();
+    case "spires": return Spires();
     case "compose": return Compose();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
         Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int Spires()
+{
+    var c = Config(ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "2048"), CultureInfo.InvariantCulture));
+    var sw = Stopwatch.StartNew();
+    var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);
+    long ms = sw.ElapsedMilliseconds;
+    int n = c.Size, r = 3;
+    float cm = c.CellMeters, lim = 0.70020754f;
+    var up = w.Sketch.Uplift;
+    long mount = 0, walk = 0, spires = 0;
+    for (int y = r; y < n - r; y++)
+        for (int x = r; x < n - r; x++)
+        {
+            int i = y * n + x;
+            if (w.Sea[i] || up[i] <= 0.5f) continue;
+            mount++;
+            float h = w.HeightOf(i);
+            float gx = (w.HeightOf(i + 1) - w.HeightOf(i - 1)) / (2 * cm), gy = (w.HeightOf(i + n) - w.HeightOf(i - n)) / (2 * cm);
+            if (gx * gx + gy * gy < lim * lim) walk++;
+            bool top = true;
+            float ring = 0;
+            int rc = 0;
+            for (int dy = -r; dy <= r && top; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    float o = w.HeightOf(i + dy * n + dx);
+                    if (o >= h) { top = false; break; }
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r) { ring += o; rc++; }
+                }
+            if (top && h - ring / rc >= 20f) spires++;
+        }
+    double km2 = mount * cm * cm / 1e6;
+    Console.WriteLine($"spires seed {c.Seed} size {c.Size}: gen {ms} ms, mountain {km2:0.0} km2, walkable(<35deg) {100.0 * walk / Math.Max(1, mount):0.0}%, spires {spires} ({spires / Math.Max(1e-6, km2):0.00}/km2)");
+    return 0;
 }
 
 int Compose()
