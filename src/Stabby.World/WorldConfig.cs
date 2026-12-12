@@ -48,7 +48,7 @@ namespace Stabby.World
         public float PlateauHeight = 60f, CaprockHardness = 0.995f;
         public float CliffRise = 90f, CliffTiltMeters = 1800f, CliffStepMeters = 18f;
         public float CliffFootDepth = 25f, StrataContrast = 0.5f;
-        public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldSoft = 0.3f, HoldHardness = 0.85f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;
+        public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldSoft = 0.4f, HoldHardness = 0.9f, TalusRepose = 0.7f, HoldEdgeWidth = 0.25f, MassRockSlope = 1.8f, MassRunM = 300f, TalusHold = 0.5f, TalusChannelM3 = 5e5f;
         public int TalusCells = 4, FaceSamples = 6;
         public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
         public bool PlateUplift = true;
