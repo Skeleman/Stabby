@@ -25,13 +25,13 @@ namespace Stabby.World
 
     public sealed class RockMass
     {
-        public const float StockRadiusM = 1050f, StockHardness = 0.92f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.92f;
+        public const float StockRadiusM = 1050f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f;
         public const float SheetThicknessM = 40f, SheetHardness = 0.75f, BasaltFloorM = 15f, BasaltSheetM = 80f, BasaltHardness = 0.78f, PlumeRadiusM = 1500f;
         public const float BedThicknessM = 8f, BedHardness = 0.7f, BasinHardness = 0.05f, FadeM = 3f, BedFadeM = 2f, RaggedWavelengthM = 1600f;
-        public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
+        public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, GradeM = 300f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float CoastCapFloor = 0.5f, JointContrast = 0.18f;
+        public const float CoastCapFloor = 0.5f, JointContrast = 0.09f;
         public const int MaxBodies = 512;
         const float BandStepM = 0.5f, BandBlendM = 4f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
@@ -271,7 +271,7 @@ namespace Stabby.World
             {
                 case RockBody.Intrusion: v = d; return d < (b.Span > 0 ? FlareMax : 1f);
                 case RockBody.Dike: v = d; return Math.Abs(d) < 1 + (b.Dip != 0 ? ShiftMaxM / (r * fineCm) : 0);
-                case RockBody.Caprock: v = Grid.Smoothstep(0.6f, 1f, (1 - Grid.Smoothstep(CapEdge, 1f, d)) * Cleared(b.Rock, x, y)); break;
+                case RockBody.Caprock: v = Grid.Smoothstep(0.6f, 1f, (1 - Grid.Smoothstep(Edge(b), 1f, d)) * Cleared(b.Rock, x, y)); break;
                 case RockBody.Tilted:
                     v = 0;
                     if (d >= 1) return false;
@@ -283,21 +283,23 @@ namespace Stabby.World
             return v > 1e-4f;
         }
 
+        float Edge(RockBody b) => Math.Max(0, 1 - GradeM / (b.R * fineCm));
+
         float Weight(RockBody b, int k, float h)
         {
             float d = part[k];
             if (b.Kind == RockBody.Intrusion)
             {
-                if (b.Span <= 0) return 1 - Grid.Smoothstep(StockEdge, 1f, d);
+                if (b.Span <= 0) return 1 - Grid.Smoothstep(Edge(b), 1f, d);
                 float below = b.Z0 - h;
                 if (below <= 0) return 0;
                 float rf = below < b.Span ? (float)Math.Sqrt(below / b.Span) : Math.Min(FlareMax, 1 + b.Flare * (below - b.Span) / 1000f);
-                return d >= rf ? 0 : 1 - Grid.Smoothstep(StockEdge, 1f, d / rf);
+                return d >= rf ? 0 : 1 - Grid.Smoothstep(Edge(b), 1f, d / rf);
             }
             if (b.Kind == RockBody.Dike)
             {
                 float shift = b.Dip == 0 ? 0 : Math.Max(-ShiftMaxM, Math.Min(ShiftMaxM, b.Dip * (h - b.Z0))) / (b.R * fineCm);
-                return 1 - Grid.Smoothstep(DikeEdge, 1f, Math.Abs(d - shift));
+                return 1 - Grid.Smoothstep(Edge(b), 1f, Math.Abs(d - shift));
             }
             return d;
         }
