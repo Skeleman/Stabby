@@ -17,6 +17,7 @@ Shader "Stabby/VertexLit"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_instancing
             #pragma shader_feature_fragment _ STABBY_TERRAIN_DEBUG
+            #pragma multi_compile_local_fragment _ STABBY_TERRAIN_FAR
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
