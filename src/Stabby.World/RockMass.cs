@@ -31,7 +31,7 @@ namespace Stabby.World
         public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float CoastCapFloor = 0.5f, JointContrast = 0f;
+        public const float CoastCapFloor = 0.5f, JointContrast = 0.18f;
         public const int MaxBodies = 512;
         const float BandStepM = 0.5f, BandBlendM = 4f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
@@ -341,6 +341,10 @@ namespace Stabby.World
                 for (int d = -reach; d <= reach; d++) sum += lib.Strata[ids[((k + d) % count + count) % count]].Hardness;
                 band[k] = sum / (2 * reach + 1) * c.StrataContrast;
             }
+            float mean = 0;
+            foreach (var v in band) mean += v;
+            mean /= count;
+            for (int k = 0; k < count; k++) band[k] = mean + 0.5f * (band[k] - mean);
             double soft = 0, total = 0;
             foreach (var st in lib.Strata) { soft += (1 - st.Hardness * c.StrataContrast) * st.ThicknessM; total += st.ThicknessM; }
             norm = (float)(total / soft);
