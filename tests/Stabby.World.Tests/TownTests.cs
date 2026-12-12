@@ -44,7 +44,7 @@ public class TownTests
     [Fact]
     public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
-        var (w, detail, _, field) = TestWorlds.Get(3);
+        var (w, detail, _, field) = TestWorlds.Get(6);
         int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
         foreach (var p in field.TownPlans())
         {
@@ -167,7 +167,7 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var (_, _, _, field) = TestWorlds.Get(1);
+        var (_, _, _, field) = TestWorlds.Get(25);
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
         {
@@ -202,13 +202,13 @@ public class TownTests
                 if (c.role == Structures.Shrine) { shrines++; Assert.True(c.h >= median, $"shrine at {c.h:F1} m below town median {median:F1}"); }
                 else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
         }
-        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 1");
+        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 25");
     }
 
     [Fact]
     public void CraftQuarterTakesTheSmithyAndAWedgeOfPlots()
     {
-        var (_, _, _, field) = TestWorlds.Get(1);
+        var (_, _, _, field) = TestWorlds.Get(6);
         int quarters = 0;
         foreach (var p in field.TownPlans())
         {
@@ -222,13 +222,13 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == craft) Assert.True(p.InCraft(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(quarters > 0, "no craft quarter on seed 1");
+        Assert.True(quarters > 0, "no craft quarter on seed 6");
     }
 
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var (_, _, _, field) = TestWorlds.Get(2);
+        var (_, _, _, field) = TestWorlds.Get(6);
         int harbours = 0, dry = 0;
         foreach (var p in field.TownPlans())
         {
@@ -249,7 +249,7 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 2");
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 6");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()

@@ -54,14 +54,6 @@ namespace Stabby.World
 
         public float Years { get; set; }
 
-        public static void MesaCaps(WorldConfig c, WorldSketch s, List<RockBody> list)
-        {
-            float cm = c.CellMeters;
-            var rme = Rng.Stream(c.Seed, "rock-mesa-cap");
-            foreach (var m in s.Mesas)
-                list.Add(new RockBody { Kind = RockBody.Caprock, Rock = RockKind.Sandstone, X = m.X / cm, Y = m.Z / cm, X2 = m.X / cm, Y2 = m.Z / cm, R = Mesas.Extent(m) / cm, Lo = m.Top - m.Cap, Hard = SheetHardness, Ragged = 0.4f, Seed = rme.NextU32() });
-        }
-
         public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h)
         {
             int n = c.Size;

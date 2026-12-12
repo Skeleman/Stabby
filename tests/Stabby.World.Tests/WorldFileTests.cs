@@ -26,16 +26,6 @@ public class WorldFileTests
     }
 
     [Fact]
-    public void MesasSurviveTheFileForCliffWalls()
-    {
-        var host = TestWorlds.Fresh(14, 256);
-        var loaded = WorldFile.Read(WorldFile.Write(host), Materials);
-        loaded.SketchInBackground();
-        Assert.NotEmpty(host.Sketch.Mesas);
-        Assert.Equal(host.Sketch.Mesas.Select(m => (m.X, m.Z, m.Top, m.Cap, m.Seed, m.Butte, string.Join(",", m.L))), loaded.Sketch.Mesas.Select(m => (m.X, m.Z, m.Top, m.Cap, m.Seed, m.Butte, string.Join(",", m.L))));
-    }
-
-    [Fact]
     public void OldFormatNamesTheBakeCommand()
     {
         var bytes = WorldFile.Write(WorldGenerator.Generate(new WorldConfig { Seed = 3, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials));

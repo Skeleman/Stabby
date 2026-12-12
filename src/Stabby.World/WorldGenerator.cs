@@ -177,21 +177,7 @@ namespace Stabby.World
             var rock = new RockMass(c, 1, rocks, materials);
             var sed = new Sediment(h.Length);
             var cut = new float[h.Length];
-            var raised = Array.Empty<float>();
-            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed, cut, lh =>
-            {
-                Mesas.Raise(c, sketch, sea, lh, terrainOnly ? ClimateField.Uniform(c, lh, c.UniformRainMm) : ClimateField.Compute(c, lh, sea));
-                raised = new float[sketch.Mesas.Count];
-                for (int k = 0; k < raised.Length; k++) raised[k] = lh[Mesas.Centre(c, sketch.Mesas[k])];
-                RockMass.MesaCaps(c, sketch, rocks);
-                return rock = new RockMass(c, 1, rocks, materials) { Years = rock.Years };
-            });
-            for (int k = 0; k < raised.Length; k++)
-            {
-                var m = sketch.Mesas[k];
-                float up = h[Mesas.Centre(c, m)] - raised[k];
-                m.Top += up; m.Base += up; m.Hi += up;
-            }
+            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed, cut);
             sed.Top = (float[])h.Clone();
             Erosion.FlattenTableland(c, sketch, h);
             Erosion.CarveLakes(c, sketch, h);

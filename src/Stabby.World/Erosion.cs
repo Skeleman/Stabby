@@ -166,7 +166,7 @@ namespace Stabby.World
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
-        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null, float[] cut = null, Func<float[], RockMass> late = null)
+        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null, float[] cut = null)
         {
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
@@ -174,7 +174,6 @@ namespace Stabby.World
             {
                 var sea = SeaOf(s.Land);
                 Steps(c, s, rock, h, climate(c, h, sea), c.ErosionSteps - fine, 0, sed);
-                if (late != null) rock = late(h);
                 Steps(c, s, rock, h, climate(c, h, sea), fine, c.ErosionSteps - fine, sed, cut);
                 SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
@@ -238,7 +237,6 @@ namespace Stabby.World
                     h[i] += sum > EdgeFloor ? (w0 * hc[a] + w1 * hc[a + 1] + w2 * hc[a + m] + w3 * hc[a + m + 1]) / sum : guess;
                 }
             });
-            if (late != null) rock = late(h);
             if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine, sed, cut);
             else
                 for (int i = 0; i < n * n; i++)
@@ -264,7 +262,7 @@ namespace Stabby.World
             return Grid.Smoothstep(c.AridMoisture, c.HumidMoisture, precipitationMm / demand);
         }
 
-        public static void ClimateFactors(WorldConfig c, float precipitationMm, float temperatureC, out float erodibility, out float diffusion, out float slope, out float thresholdM3)
+        public static void ClimateFactors(WorldConfig c, float precipitationMm, float temperatureC, out float erodibility, out float diffusion, out float slope, out float thresholdM3, out float floor)
         {
             float w = Humidity(c, precipitationMm, temperatureC);
             erodibility = c.AridErodibility + (c.HumidErodibility - c.AridErodibility) * w;
@@ -272,6 +270,7 @@ namespace Stabby.World
             slope = c.AridSlope + (c.HumidSlope - c.AridSlope) * w;
             float dry = Math.Max(0, 1 - 2 * w);
             thresholdM3 = c.AridThresholdM2 * c.ErosionRainMm / 1000f * dry * dry;
+            floor = c.ThresholdFloor - (c.ThresholdFloor - c.AridThresholdFloor) * dry;
         }
 
         const int RillPasses = 4;
@@ -370,12 +369,13 @@ namespace Stabby.World
             var erod = new float[n * n];
             var diffuse = new float[n * n];
             var threshold = new float[n * n];
+            var least = new float[n * n];
             Parallel.For(0, n * n, i =>
             {
                 float m = s.Coast[i] * c.CellMeters;
                 float w = s.Beach[i] * (1 - Grid.Smoothstep(0.5f, 1f, m / c.BeachMeters));
                 beachCap[i] = BeachCap(c, m) + (1 - w) * 1e6f;
-                ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc);
+                ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc, out least[i]);
                 slope[i] = c.MaxSlope * ks;
                 erod[i] = c.Erodibility * ke;
                 diffuse[i] = kd;
@@ -407,7 +407,7 @@ namespace Stabby.World
                         hard[i] = rock.Hardness(i, h[i]);
                         int r = recv[i];
                         if (r == i) continue;
-                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
+                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(least[i] * q[i], q[i] - threshold[i]), c.AreaExponent);
                         kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
                 });

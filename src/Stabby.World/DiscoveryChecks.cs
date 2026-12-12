@@ -205,7 +205,6 @@ namespace Stabby.World
                 if (vents < ObjectField.VentsMin) e.Add($"geothermal hotspot at {hot.X[h]:F0},{hot.Z[h]:F0} has {sites} calm vent sites but {vents} vents");
                 else if (geysers == 0 && field.KindCluster(h, ObjectField.Geyser) >= ObjectField.VentSitesMin) e.Add($"geothermal hotspot at {hot.X[h]:F0},{hot.Z[h]:F0} has a geyser-ground cluster but no geyser");
             }
-            CheckMesaClearings(w, field, found, e);
             CheckVolcanoPools(w, field, e);
             int n = w.Config.Size, across = field.ChunksAcross;
             float cm = w.Config.CellMeters, worldM = n * cm, span = field.ChunkMeters;

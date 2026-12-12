@@ -134,18 +134,16 @@ public class WorldTests
     }
 
     [Fact]
-    public void DrySeedsRaiseMesasAndButtes()
+    public void DrySeedsGrowRimLips()
     {
-        int mesas = 0, buttes = 0, lips = 0;
+        int lips = 0;
         Parallel.For(1, 31, s =>
         {
             var p = TestWorlds.Place((ulong)s);
-            foreach (var m in p.W.Sketch.Mesas)
-                if (m.Butte) Interlocked.Increment(ref buttes); else Interlocked.Increment(ref mesas);
             foreach (var e in p.Edits)
                 if (e.Shape == FeatureEdit.Lip) Interlocked.Increment(ref lips);
         });
-        Assert.True(mesas >= 10 && buttes >= 4 && lips >= 6, $"{mesas} mesas, {buttes} buttes, {lips} lips in 30 seeds");
+        Assert.True(lips >= 6, $"{lips} lips in 30 seeds");
     }
 
     [Fact]
