@@ -25,7 +25,7 @@ namespace Stabby.World
 
     public sealed class RockMass
     {
-        public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f;
+        public const float StockRadiusM = 1050f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f;
         public const float SheetThicknessM = 40f, SheetHardness = 0.75f, BasaltFloorM = 15f, BasaltSheetM = 80f, BasaltHardness = 0.78f, PlumeRadiusM = 1500f;
         public const float BedThicknessM = 8f, BedHardness = 0.7f, BasinHardness = 0.05f, FadeM = 3f, BedFadeM = 2f, RaggedWavelengthM = 1600f;
         public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
@@ -78,7 +78,7 @@ namespace Stabby.World
             foreach (var r in s.Ranges)
             {
                 if (r.X.Length == 0) continue;
-                for (int k = ri.Range(0, 3); k > 0; k--)
+                for (int k = ri.Range(0, 5); k > 0; k--)
                 {
                     int p = ri.Range(0, r.X.Length);
                     float rad = StockRadiusM / cm * ri.Range(0.6f, 1.2f);
@@ -93,7 +93,7 @@ namespace Stabby.World
             foreach (var r in s.Ranges)
             {
                 if (r.X.Length == 0) continue;
-                for (int k = rd.Range(0, 3); k > 0; k--)
+                for (int k = rd.Range(0, 5); k > 0; k--)
                 {
                     int p = rd.Range(0, r.X.Length);
                     float dx = rd.Range(-1f, 1f), dy = rd.Range(-1f, 1f), len = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f;
@@ -430,14 +430,7 @@ namespace Stabby.World
             return t * t;
         }
 
-        public static float SlopeFactor(WorldConfig c, float hard) => SlopeFactor(c, hard, 1);
-
-        public static float SlopeFactor(WorldConfig c, float hard, float mass)
-        {
-            float lo = c.BedHoldSoft + (c.HoldSoft - c.BedHoldSoft) * mass, hi = c.BedHoldHardness + (c.HoldHardness - c.BedHoldHardness) * mass;
-            float t = Math.Min(1f, Math.Max(0f, (hard - lo) / (hi - lo)));
-            return c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * t * t;
-        }
+        public static float SlopeFactor(WorldConfig c, float hard) => c.SoftRockSlope + (c.HardRockSlope - c.SoftRockSlope) * Hold(c, hard);
 
         public float MaxTop(WorldConfig c, int i, float bottom, float top, float run, float slope)
         {
@@ -445,7 +438,7 @@ namespace Stabby.World
             float dz = (top - bottom) / c.FaceSamples, z = bottom;
             for (int k = 0; k < c.FaceSamples; k++, z += dz)
             {
-                float rise = slope * SlopeFactor(c, Hardness(i, z + 0.5f * dz), Mass(i, z + 0.5f * dz)), need = dz / rise;
+                float rise = slope * SlopeFactor(c, Hardness(i, z + 0.5f * dz)), need = dz / rise;
                 if (need >= run) return z + rise * run;
                 run -= need;
             }

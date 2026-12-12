@@ -379,7 +379,6 @@ namespace Stabby.World
             });
 
             var hard = new float[n * n];
-            var mass = new float[n * n];
             float dt = c.TimeStepYears, rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
@@ -402,7 +401,6 @@ namespace Stabby.World
                         if (sea[i]) { hard[i] = 0; continue; }
                         h[i] += s.Uplift[i] * rate * dt;
                         hard[i] = rock.Hardness(i, h[i]);
-                        mass[i] = rock.Mass(i, h[i]);
                         int r = recv[i];
                         if (r == i) continue;
                         power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
@@ -423,7 +421,7 @@ namespace Stabby.World
                     h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
                     flux[i] = (h0 - h[i]) * c.CellMeters * c.CellMeters;
                     float top = rock.MaxTop(c, i, hr, h[i], len, slope[i]);
-                    float held = Math.Min(h[i], hr + slope[i] * RockMass.SlopeFactor(c, hard[i], mass[i]) * len);
+                    float held = Math.Min(h[i], hr + slope[i] * RockMass.SlopeFactor(c, hard[i]) * len);
                     if (top < held && RockMass.Hold(c, hard[i]) >= c.TalusHold) Talus(c, n, rock, recv, sea, q, h, i, held - top, top, rec ? sed : null, hard[i]);
                     if (top > hr + slope[i] * c.SoftRockSlope * len) top = Math.Min(top, MassTop(c, n, recv, sea, h, r, len, slope[i]));
                     if (rec && h[i] > top && !sea[r] && q[r] <= c.TalusChannelM3) sed.Add(r, h[i] - top, Sediment.TalusGrade(hard[i]));
