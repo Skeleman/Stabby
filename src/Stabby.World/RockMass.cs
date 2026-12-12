@@ -31,7 +31,7 @@ namespace Stabby.World
         public const float EdgeNoiseM = 60f, EdgeWavelengthM = 160f, StockEdge = 0.8f, DikeEdge = 0.7f, CapEdge = 0.6f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float CoastCapFloor = 0.5f, JointContrast = 0.18f;
+        public const float CoastCapFloor = 0.5f, JointContrast = 0f;
         public const int MaxBodies = 512;
         const float BandStepM = 0.5f, BandBlendM = 4f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
@@ -370,7 +370,7 @@ namespace Stabby.World
         {
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
-            if (a >= 0) return bed;
+            if (a == e) return bed;
             float soft = 1 - bed;
             for (int k = a; k < e; k++)
             {
