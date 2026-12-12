@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float WarpCells = 0.3f, WarpWavelengthCells = 2.5f;
 
-        public static int At(GeneratedWorld w, float x, float z) => At(w.Biome, w.Config.Size, w.Config.CellMeters, x, z);
+        public static int At(GeneratedWorld w, float x, float z) => At(w.Biome.Nodes, w.Biome.Layout.M, w.Config.CellMeters * w.Biome.Layout.Stride, x, z);
 
         public static int At(int[] biome, int n, float cm, float x, float z)
         {
@@ -22,15 +22,15 @@ namespace Stabby.World
         public static int Zone(GeneratedWorld w, float x, float z)
         {
             if (w.Variant == null) { int b = At(w, x, z); return b < 0 ? -1 : b * Biomes.MaxVariants; }
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters, gx = x / cm, gz = z / cm;
+            int n = w.Biome.Layout.M;
+            float cm = w.Config.CellMeters * w.Biome.Layout.Stride, gx = x / cm, gz = z / cm;
             Warp(gx, gz, out float wx, out float wz);
             float top = n - 1;
             gx = Math.Max(0f, Math.Min(top, gx + wx));
             gz = Math.Max(0f, Math.Min(top, gz + wz));
             int x0 = Math.Min((int)gx, n - 2), z0 = Math.Min((int)gz, n - 2), i = z0 * n + x0;
             float tx = gx - x0, tz = gz - z0;
-            int[] bi = w.Biome;
+            int[] bi = w.Biome.Nodes;
             int b0 = Pick(bi[i], bi[i + 1], bi[i + n], bi[i + n + 1], tx, tz);
             if (b0 < 0) return -1;
             int za = Only(w, i, b0), zb = Only(w, i + 1, b0), zc = Only(w, i + n, b0), zd = Only(w, i + n + 1, b0);
@@ -50,7 +50,7 @@ namespace Stabby.World
             return b < 0 ? -1 : b * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant[i]);
         }
 
-        static int Only(GeneratedWorld w, int i, int b) => w.Biome[i] == b ? ZoneAt(w, i) : -1;
+        static int Only(GeneratedWorld w, int i, int b) => w.Biome.Nodes[i] == b ? w.Biome.Nodes[i] * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant.Nodes[i]) : -1;
 
         static void Weigh(int z, int a, int b, int c, int d, float wa, float wb, float wc, float wd, ref int best, ref float top)
         {

@@ -8,17 +8,11 @@ namespace Stabby.World
     public static class WorldChunks
     {
         public const int Size = 64;
-        public const int Version = 7;
-        public const int HeadBytes = 8, CellBytes = 6, NodeBytes = 2;
-        public const int MaxBytes = HeadBytes + Size * Size * (CellBytes + NodeBytes);
-        public const float ClimateMeters = 45f;
-        const int VariantShift = 6;
-
-        [ThreadStatic] static float[] nodeT, nodeP;
+        public const int Version = 8;
+        public const int HeadBytes = 8, CellBytes = 4, NodeBytes = 2;
+        public const int MaxBytes = HeadBytes + Size * Size * (CellBytes + 2 * NodeBytes);
 
         public static int Across(int n) => (n + Size - 1) / Size;
-
-        public static int ClimateStride(float cellMeters) => Math.Max(1, (int)Math.Floor(ClimateMeters / cellMeters + 0.5f));
 
         public static int FitHeights(GeneratedWorld w)
         {
@@ -106,16 +100,17 @@ namespace Stabby.World
 
         public static ulong[] EmptyChecksums(int n, float cellMeters, bool biomes)
         {
-            int a = Across(n), f = ClimateStride(cellMeters);
+            int a = Across(n), fc = WorldConfig.StrideFor(cellMeters, WorldConfig.ClimateMeters), fz = WorldConfig.StrideFor(cellMeters, WorldConfig.ZoneMeters);
             var sums = new ulong[a * a + 1];
             sums[a * a] = Checksum(WaterBlock.Empty(n));
             var buf = new byte[MaxBytes];
-            int lastLength = -1;
+            long lastShape = -1;
             ulong last = 0;
             for (int k = 0; k < a * a; k++)
             {
-                int cells = Cells(n, k % a, k / a), nodes = Nodes(n, f, k % a, k / a), length = HeadBytes + cells * CellBytes + nodes * NodeBytes;
-                if (length != lastLength) { last = Checksum(buf, EmptyChunk(buf, cells, nodes, biomes)); lastLength = length; }
+                int cells = Cells(n, k % a, k / a), cn = Nodes(n, fc, k % a, k / a), zn = Nodes(n, fz, k % a, k / a);
+                long shape = ((long)cells * 8192 + cn) * 8192 + zn;
+                if (shape != lastShape) { last = Checksum(buf, EmptyChunk(buf, cells, cn, zn, biomes)); lastShape = shape; }
                 sums[k] = last;
             }
             return sums;
@@ -199,7 +194,7 @@ namespace Stabby.World
             if (low < int.MinValue || low > int.MaxValue) throw new InvalidOperationException($"chunk {cx},{cy} heights are out of range");
             PutInt(data, at, (int)low);
             PutInt(data, at + 4, scale);
-            int hp = at + HeadBytes, bp = hp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
+            int hp = at + HeadBytes, rp = hp + 2 * cells, gp = rp + cells, np = gp + cells;
             int ph = 0, j = 0;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++, j++)
@@ -207,23 +202,33 @@ namespace Stabby.World
                     int hc = Code16(ChunkCodes.Height(w.Height[i], step) - low, cx, cy);
                     Put16(data, hp, cells, j, hc - ph);
                     ph = hc;
-                    int biome = w.Biome != null ? w.Biome[i] : -1;
-                    if (biome >= ChunkCodes.NoBiome) throw new InvalidOperationException($"biome {biome} does not fit a byte");
-                    data[bp + j] = (byte)(biome < 0 ? ChunkCodes.NoBiome : biome);
-                    data[fp + j] = (byte)(w.Variant != null ? w.Variant[i] << VariantShift : 0);
                     data[rp + j] = w.Rest != null ? w.Rest[i] : (byte)0;
                     data[gp + j] = w.Ground != null ? w.Ground[i] : SurfaceDetail.NoGround;
                 }
-            int f = ClimateStride(c.CellMeters), jx0 = x0 / f, jy0 = y0 / f, jx1 = (x1 - 1 + f - 1) / f, jy1 = (y1 - 1 + f - 1) / f;
-            int nodes = (jx1 - jx0 + 1) * (jy1 - jy0 + 1), k = 0;
-            for (int jy = jy0; jy <= jy1; jy++)
-                for (int jx = jx0; jx <= jx1; jx++, k++)
+            var cl = c.ClimateLayout;
+            Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
+            int cn = cnx * cny, k = 0;
+            for (int jy = 0; jy < cny; jy++)
+                for (int jx = 0; jx < cnx; jx++, k++)
                 {
-                    int p = Math.Min(f * jy, n - 1) * n + Math.Min(f * jx, n - 1);
-                    data[np + k] = (byte)ChunkCodes.Nearest(ChunkCodes.Temperature, w.Climate.TemperatureC[p]);
-                    data[np + nodes + k] = (byte)ChunkCodes.Nearest(ChunkCodes.Precipitation, w.Climate.PrecipitationMm[p]);
+                    int p = (jy0 + jy) * cl.M + jx0 + jx;
+                    data[np + k] = (byte)ChunkCodes.Nearest(ChunkCodes.Temperature, w.Climate.TemperatureC.Nodes[p]);
+                    data[np + cn + k] = (byte)ChunkCodes.Nearest(ChunkCodes.Precipitation, w.Climate.PrecipitationMm.Nodes[p]);
                 }
-            return np + 2 * nodes - at;
+            var zl = c.ZoneLayout;
+            Span(zl, x0, x1, y0, y1, out jx0, out jy0, out int znx, out int zny);
+            int zn = znx * zny, zp = np + 2 * cn;
+            k = 0;
+            for (int jy = 0; jy < zny; jy++)
+                for (int jx = 0; jx < znx; jx++, k++)
+                {
+                    int p = (jy0 + jy) * zl.M + jx0 + jx;
+                    int biome = w.Biome != null ? w.Biome.Nodes[p] : -1;
+                    if (biome >= ChunkCodes.NoBiome) throw new InvalidOperationException($"biome {biome} does not fit a byte");
+                    data[zp + k] = (byte)(biome < 0 ? ChunkCodes.NoBiome : biome);
+                    data[zp + zn + k] = w.Variant != null ? w.Variant.Nodes[p] : (byte)0;
+                }
+            return zp + 2 * zn - at;
         }
 
         public static void Unpack(GeneratedWorld w, int cx, int cy, byte[] data)
@@ -242,40 +247,39 @@ namespace Stabby.World
             w.HeightScale = scale;
             double step = ChunkCodes.Step(scale);
             int x0 = cx * Size, y0 = cy * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size), cells = (x1 - x0) * (y1 - y0);
-            int hp = at + HeadBytes, bp = hp + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
+            int hp = at + HeadBytes, rp = hp + 2 * cells, gp = rp + cells, np = gp + cells;
             int ph = 0, j = 0;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++, j++)
                 {
                     ph = (ph + Get16(data, hp, cells, j)) & 0xFFFF;
                     w.Height[i] = (float)((low + ph) * step);
-                    if (w.Biome != null) { int b = data[bp + j]; w.Biome[i] = b == ChunkCodes.NoBiome ? -1 : b; }
-                    int flags = data[fp + j];
-                    if (w.Variant != null) w.Variant[i] = (byte)(flags >> VariantShift);
                     if (w.Rest != null) w.Rest[i] = data[rp + j];
                     if (w.Ground != null) w.Ground[i] = data[gp + j];
                 }
-            int f = ClimateStride(c.CellMeters), jx0 = x0 / f, jy0 = y0 / f, jx1 = (x1 - 1 + f - 1) / f, jy1 = (y1 - 1 + f - 1) / f;
-            int across = jx1 - jx0 + 1, nodes = across * (jy1 - jy0 + 1);
-            if (nodeT == null) { nodeT = new float[Size * Size]; nodeP = new float[Size * Size]; }
-            var t = nodeT;
-            var p = nodeP;
-            for (int k = 0; k < nodes; k++) { t[k] = ChunkCodes.Temperature[data[np + k]]; p[k] = ChunkCodes.Precipitation[data[np + nodes + k]]; }
-            var temperature = w.Climate.TemperatureC;
-            var rain = w.Climate.PrecipitationMm;
-            for (int y = y0; y < y1; y++)
-            {
-                int ky = y / f, py = f * ky, ry = (ky - jy0) * across, ry1 = y == py ? ry : ry + across;
-                float ty = y == py ? 0 : (float)(y - py) / (Math.Min(py + f, n - 1) - py);
-                for (int x = x0; x < x1; x++)
+            var cl = c.ClimateLayout;
+            Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
+            int cn = cnx * cny, k = 0;
+            var temperature = w.Climate.TemperatureC.Nodes;
+            var rain = w.Climate.PrecipitationMm.Nodes;
+            for (int jy = 0; jy < cny; jy++)
+                for (int jx = 0; jx < cnx; jx++, k++)
                 {
-                    int kx = x / f, px = f * kx, a0 = kx - jx0, a1 = x == px ? a0 : a0 + 1;
-                    float tx = x == px ? 0 : (float)(x - px) / (Math.Min(px + f, n - 1) - px);
-                    int i = y * n + x;
-                    temperature[i] = Bilinear(t, ry + a0, ry + a1, ry1 + a0, ry1 + a1, tx, ty);
-                    rain[i] = Bilinear(p, ry + a0, ry + a1, ry1 + a0, ry1 + a1, tx, ty);
+                    int p = (jy0 + jy) * cl.M + jx0 + jx;
+                    temperature[p] = ChunkCodes.Temperature[data[np + k]];
+                    rain[p] = ChunkCodes.Precipitation[data[np + cn + k]];
                 }
-            }
+            var zl = c.ZoneLayout;
+            Span(zl, x0, x1, y0, y1, out jx0, out jy0, out int znx, out int zny);
+            int zn = znx * zny, zp = np + 2 * cn;
+            k = 0;
+            for (int jy = 0; jy < zny; jy++)
+                for (int jx = 0; jx < znx; jx++, k++)
+                {
+                    int p = (jy0 + jy) * zl.M + jx0 + jx;
+                    if (w.Biome != null) { int b = data[zp + k]; w.Biome.Nodes[p] = b == ChunkCodes.NoBiome ? -1 : b; }
+                    if (w.Variant != null) w.Variant.Nodes[p] = data[zp + zn + k];
+                }
         }
 
         public static void Relink(GeneratedWorld w, LoadTimes times = null)
@@ -287,35 +291,34 @@ namespace Stabby.World
 
         public static int Bytes(WorldConfig c, int cx, int cy) => Bytes(c.Size, c.CellMeters, cx, cy);
 
-        public static int Bytes(int n, float cellMeters, int cx, int cy) => HeadBytes + Cells(n, cx, cy) * CellBytes + Nodes(n, ClimateStride(cellMeters), cx, cy) * NodeBytes;
+        public static int Bytes(int n, float cellMeters, int cx, int cy) => HeadBytes + Cells(n, cx, cy) * CellBytes + Nodes(n, WorldConfig.StrideFor(cellMeters, WorldConfig.ClimateMeters), cx, cy) * NodeBytes + Nodes(n, WorldConfig.StrideFor(cellMeters, WorldConfig.ZoneMeters), cx, cy) * NodeBytes;
 
         static int Cells(int n, int cx, int cy) => (Math.Min(n, (cx + 1) * Size) - cx * Size) * (Math.Min(n, (cy + 1) * Size) - cy * Size);
 
         static int Nodes(int n, int f, int cx, int cy)
         {
             int x0 = cx * Size, y0 = cy * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size);
-            return ((x1 - 1 + f - 1) / f - x0 / f + 1) * ((y1 - 1 + f - 1) / f - y0 / f + 1);
+            return Math.Max(0, NodeLayout.First(x1, f) - NodeLayout.First(x0, f)) * Math.Max(0, NodeLayout.First(y1, f) - NodeLayout.First(y0, f));
         }
 
-        static int EmptyChunk(byte[] d, int cells, int nodes, bool biomes)
+        static void Span(NodeLayout l, int x0, int x1, int y0, int y1, out int jx0, out int jy0, out int nx, out int ny)
         {
-            int length = HeadBytes + cells * CellBytes + nodes * NodeBytes;
+            jx0 = NodeLayout.First(x0, l.Stride);
+            jy0 = NodeLayout.First(y0, l.Stride);
+            nx = Math.Max(0, NodeLayout.First(x1, l.Stride) - jx0);
+            ny = Math.Max(0, NodeLayout.First(y1, l.Stride) - jy0);
+        }
+
+        static int EmptyChunk(byte[] d, int cells, int cn, int zn, bool biomes)
+        {
+            int length = HeadBytes + cells * CellBytes + (cn + zn) * NodeBytes;
             Array.Clear(d, 0, length);
-            int bp = HeadBytes + 2 * cells, fp = bp + cells, rp = fp + cells, gp = rp + cells, np = gp + cells;
-            for (int j = 0; j < cells; j++)
-            {
-                d[bp + j] = (byte)(biomes ? 0 : ChunkCodes.NoBiome);
-                d[gp + j] = SurfaceDetail.NoGround;
-            }
+            int gp = HeadBytes + 3 * cells, np = gp + cells, zp = np + 2 * cn;
+            for (int j = 0; j < cells; j++) d[gp + j] = SurfaceDetail.NoGround;
             byte t = (byte)ChunkCodes.Nearest(ChunkCodes.Temperature, 0), r = (byte)ChunkCodes.Nearest(ChunkCodes.Precipitation, 0);
-            for (int k = 0; k < nodes; k++) { d[np + k] = t; d[np + nodes + k] = r; }
+            for (int k = 0; k < cn; k++) { d[np + k] = t; d[np + cn + k] = r; }
+            for (int k = 0; k < zn; k++) d[zp + k] = (byte)(biomes ? 0 : ChunkCodes.NoBiome);
             return length;
-        }
-
-        static float Bilinear(float[] v, int a, int b, int c, int d, float tx, float ty)
-        {
-            float top = v[a] + (v[b] - v[a]) * tx, bottom = v[c] + (v[d] - v[c]) * tx;
-            return top + (bottom - top) * ty;
         }
 
         static int Code16(long v, int cx, int cy)

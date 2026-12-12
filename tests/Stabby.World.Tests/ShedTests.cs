@@ -13,7 +13,7 @@ public class ShedTests
         var p = TestWorlds.Default;
         var lib = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
         Assert.Contains(lib.Objects, d => d.Placement.RainMinMm > 0);
-        float rain = p.W.Climate.PrecipitationMm.Average();
+        float rain = p.W.Climate.PrecipitationMm.Nodes.Average();
         foreach (var d in lib.Objects) d.Placement.RainMinMm = rain;
         var w = Released(p, out var detail);
         var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
