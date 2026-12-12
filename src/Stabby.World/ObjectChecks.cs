@@ -107,7 +107,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
-                        ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
+                        ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || edits[f].Shape == FeatureEdit.Scarp || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
                     }
                     for (int k = 0; k < bogs.Length && !seen[11]; k += ObjectField.BogStride)
@@ -649,7 +649,7 @@ namespace Stabby.World
                 if (water > t.WaterM) { e.Add($"{at} lies {water:F0} m from water, over {t.WaterM:F0}"); return; }
                 foreach (var f in grid.Edits)
                 {
-                    if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail) continue;
+                    if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail || f.Shape == FeatureEdit.Scarp) continue;
                     float fx = Math.Max(f.MinX, Math.Min(p.X, f.MaxX)), fz = Math.Max(f.MinZ, Math.Min(p.Z, f.MaxZ));
                     if ((fx - p.X) * (fx - p.X) + (fz - p.Z) * (fz - p.Z) >= p.Radius * p.Radius) continue;
                     if (f.Shape != FeatureEdit.Boulder && !p.Inside(fx, fz, 0)) continue;
@@ -999,7 +999,7 @@ namespace Stabby.World
                 foreach (int f in ids)
                 {
                     if (edits[f].Shape == FeatureEdit.SlotCanyon) chock = true;
-                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
+                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && edits[f].Shape != FeatureEdit.Scarp && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
                 }
                 if (!chock) boulders.Add(q);
             }

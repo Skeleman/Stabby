@@ -285,8 +285,14 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 fine = OrgRLN3(q, 1, 11.7, fw2);
     float fw3 = OrgRungW(2, fp) * (TmP(16) ? 0 : 1);
     float4 micro = OrgRLN3(q, 2, 53.3, fw3);
+    float fk = saturate(layered * hard + stone) * smoothstep(0.8, 0.5, n.y);
+    float fx1 = fw2 * fk, fx2 = fw3 * fk;
+    float3 qx = q + (0.4 / OrgF(1)) * float3(grain.x, -fine.x, grain.y);
+    float4 fa = OrgRLN3(qx, 1, 61.9, fx1);
+    float4 fb = OrgRLN3(qx + (0.3 / OrgF(2)) * fa.xyz, 2, 67.3, fx2);
     TmOut o;
     o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * (gw * grain.yzw + 0.5 * fw2 * fine.yzw + 0.3 * fw3 * micro.yzw);
+    o.grad -= 0.3 * fx1 * sign(fa.x) * fa.yzw + 0.18 * fx2 * sign(fb.x) * fb.yzw;
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;
     float3 lw = Luma;
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;

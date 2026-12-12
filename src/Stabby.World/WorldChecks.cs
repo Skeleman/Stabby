@@ -684,18 +684,24 @@ namespace Stabby.World
             foreach (var fault in heights) if (fault != null) { e.Add(fault); return; }
             string HeightFault(float ax, float az)
             {
-                var c = new NetsChunk { X0 = (int)Math.Floor(ax / NearStepM) - NearCells / 2, Z0 = (int)Math.Floor(az / NearStepM) - NearCells / 2, Cells = NearCells, StepM = NearStepM };
-                var f = new NetsBuffers();
-                SurfaceNets.Heightfield(new DetailColumns { Detail = d, StepM = NearStepM }, c, ref f);
-                for (int t = 0; t < f.Tris.Count; t += 7)
+                for (int fine = 0; fine < 2; fine++)
                 {
-                    int v = 6 * f.Tris[t];
-                    float x = f.Verts[v], y = f.Verts[v + 1], z = f.Verts[v + 2], wy = y + 0.5f;
-                    Walk.Step(ground, none, LatticeStepM, ref x, ref wy, ref z, 0, 0, Walk.Reach);
-                    float h = d.Sample(x, z), s = NearStepM;
-                    float he = d.Sample(x + s, z), hw = d.Sample(x - s, z), hn = d.Sample(x, z + s), hs = d.Sample(x, z - s);
-                    float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s);
-                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
+                    float s = fine == 1 ? 0.5f * NearStepM : NearStepM;
+                    int cells = (int)(NearCells * NearStepM / s);
+                    var c = new NetsChunk { X0 = (int)Math.Floor(ax / s) - cells / 2, Z0 = (int)Math.Floor(az / s) - cells / 2, Cells = cells, StepM = s };
+                    var f = new NetsBuffers();
+                    SurfaceNets.Heightfield(new DetailColumns { Detail = d, StepM = s }, c, ref f);
+                    for (int t = 0; t < f.Tris.Count; t += 7)
+                    {
+                        int v = 6 * f.Tris[t];
+                        float x = f.Verts[v], y = f.Verts[v + 1], z = f.Verts[v + 2], wy = y + 0.5f;
+                        if (RockFaces.MarkedAt(d.Cells, x, z) != (fine == 1)) continue;
+                        Walk.Step(ground, none, LatticeStepM, ref x, ref wy, ref z, 0, 0, Walk.Reach);
+                        float h = d.Sample(x, z);
+                        float he = d.Sample(x + s, z), hw = d.Sample(x - s, z), hn = d.Sample(x, z + s), hs = d.Sample(x, z - s);
+                        float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s);
+                        if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
+                    }
                 }
                 return null;
             }
@@ -1494,13 +1500,13 @@ namespace Stabby.World
             {
                 Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
-                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Scarp && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
             foreach (var x in edits)
             {
-                if (x.Shape == FeatureEdit.Boulder || x.Shape == FeatureEdit.Spring || x.Shape == FeatureEdit.Speleothem || seen[x.Shape]) continue;
+                if (x.Shape == FeatureEdit.Boulder || x.Shape == FeatureEdit.Spring || x.Shape == FeatureEdit.Speleothem || x.Shape == FeatureEdit.Scarp || seen[x.Shape]) continue;
                 seen[x.Shape] = true;
                 float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
                 int tile = Features.TileOf(x, cm);
@@ -1568,7 +1574,7 @@ namespace Stabby.World
                         if (x.Under(i * cm, j * cm) && !Features.Dry(w, j * n + i)) { e.Add(at + " stands in water"); return; }
                 if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
-                    if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && Features.TileOf(y, cm) == tile
+                    if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && y.Shape != FeatureEdit.Scarp && !y.Tread && Features.TileOf(y, cm) == tile
                         && x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ) { e.Add(at + " overlaps a terrain feature"); return; }
             }
         }

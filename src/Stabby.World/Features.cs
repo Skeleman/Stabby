@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Shapes = 24;
+        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Scarp = 24, Shapes = 25;
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;
@@ -139,7 +139,7 @@ namespace Stabby.World
         {
             dist = R;
             floor = float.MaxValue;
-            if (Shape == Trail || !Contains(x, y, z)) return false;
+            if (Shape == Trail || Shape == Scarp || !Contains(x, y, z)) return false;
             if (Shape == Spring) return Basin(x, y, z, out dist);
             if (Shape == Butte) return Mesa(x, y, z, out dist);
             if (Shape == SeaStack) return Stack(x, y, z, out dist);
@@ -1171,7 +1171,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
+                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Scarp && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
                     if (e.Fine && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
@@ -1227,16 +1227,17 @@ namespace Stabby.World
             try
             {
                 var edits = Placed(w, detail, out caves, out discoveries, out roads, out field);
-                if (field == null) return edits;
-                var pads = field.PadEdits(edits);
-                var trails = field.TrailEdits();
-                var treads = field.TreadEdits();
-                if (pads.Length + trails.Length + treads.Length == 0) return edits;
-                var all = new FeatureEdit[edits.Length + pads.Length + trails.Length + treads.Length];
+                var faces = RockFaces.Place(w, detail);
+                var pads = field?.PadEdits(edits) ?? Array.Empty<FeatureEdit>();
+                var trails = field?.TrailEdits() ?? Array.Empty<FeatureEdit>();
+                var treads = field?.TreadEdits() ?? Array.Empty<FeatureEdit>();
+                if (pads.Length + trails.Length + treads.Length + faces.Length == 0) return edits;
+                var all = new FeatureEdit[edits.Length + pads.Length + trails.Length + treads.Length + faces.Length];
                 edits.CopyTo(all, 0);
                 pads.CopyTo(all, edits.Length);
                 trails.CopyTo(all, edits.Length + pads.Length);
                 treads.CopyTo(all, edits.Length + pads.Length + trails.Length);
+                faces.CopyTo(all, edits.Length + pads.Length + trails.Length + treads.Length);
                 return all;
             }
             finally

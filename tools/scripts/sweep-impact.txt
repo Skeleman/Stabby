@@ -38,6 +38,7 @@ src/Stabby.World/LodStitch.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/SurfaceNets.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/Simplify.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/NearField.cs surface,hydrology
+src/Stabby.World/RockFaces.cs surface
 src/Stabby.World/Walk.cs surface,caves
 src/Stabby.World/Shelter.cs caves
 src/Stabby.World/Chunks.cs surface
