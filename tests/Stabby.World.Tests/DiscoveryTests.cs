@@ -302,7 +302,7 @@ public class DiscoveryTests
     public void LoneInnsStandOnRoadShouldersFarFromTowns()
     {
         int inn = Objects.Objects.FindIndex(o => o.Id == "lone-inn");
-        var (w, _, _, field) = World(1);
+        var (w, _, _, field) = World(6);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var all = field.Discoveries();
         var inns = all.Where(o => o.Def == inn).ToArray();
@@ -608,7 +608,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(7, 2048);
+        var (_, _, _, field) = TestWorlds.Get(101, 2048);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));

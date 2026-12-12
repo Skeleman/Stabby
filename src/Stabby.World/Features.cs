@@ -1476,6 +1476,7 @@ namespace Stabby.World
             if (radius < MinRadiusSteps * LatticeStepM) return;
             float y0 = foot + 0.5f * band, fx = bx, fz = bz;
             for (int k = 0; k < 16 && detail.HeightAt(fx, fz) > y0; k++) { fx += 0.25f * gx; fz += 0.25f * gz; }
+            if (detail.HeightAt(fx, fz) > y0) return;
             float inset = hollow * (OverhangDepth - 1f) / cm, cx = fx - gx * inset, cz = fz - gz * inset;
             if (detail.HeightAt(cx, cz) < y0 + hollow * 0.3f) return;
             if (detail.HeightAt(cx - gx * hollow / cm, cz - gz * hollow / cm) < y0 + hollow + 8f) return;

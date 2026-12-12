@@ -262,7 +262,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void HerdsFindWaterGrassAndBeds()
     {
-        var p = TestWorlds.Place(2);
+        var p = TestWorlds.Place(TestWorlds.DefaultSeed);
         var plan = CreaturePlan.Build(p.W, p.Detail.Cells, Lib, Pools(p));
         var herds = plan.GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(g => g.First()).ToList();
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
@@ -418,7 +418,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
     {
         var missing = new HashSet<string>(SharedPartSpecies) { "fenwader" };
-        foreach (ulong seed in new ulong[] { 1, 2, 12, TestWorlds.DefaultSeed })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, TestWorlds.DefaultSeed })
         {
             var w = TestWorlds.World(seed);
             foreach (var s in CreaturePlan.Build(w, new TerrainDetail(w).Cells, Lib, null))

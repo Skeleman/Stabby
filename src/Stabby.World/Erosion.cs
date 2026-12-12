@@ -262,7 +262,7 @@ namespace Stabby.World
             return Grid.Smoothstep(c.AridMoisture, c.HumidMoisture, precipitationMm / demand);
         }
 
-        public static void ClimateFactors(WorldConfig c, float precipitationMm, float temperatureC, out float erodibility, out float diffusion, out float slope, out float thresholdM3, out float floor)
+        public static void ClimateFactors(WorldConfig c, float precipitationMm, float temperatureC, out float erodibility, out float diffusion, out float slope, out float thresholdM3)
         {
             float w = Humidity(c, precipitationMm, temperatureC);
             erodibility = c.AridErodibility + (c.HumidErodibility - c.AridErodibility) * w;
@@ -270,7 +270,6 @@ namespace Stabby.World
             slope = c.AridSlope + (c.HumidSlope - c.AridSlope) * w;
             float dry = Math.Max(0, 1 - 2 * w);
             thresholdM3 = c.AridThresholdM2 * c.ErosionRainMm / 1000f * dry * dry;
-            floor = c.ThresholdFloor - (c.ThresholdFloor - c.AridThresholdFloor) * dry;
         }
 
         const int RillPasses = 4;
@@ -369,13 +368,12 @@ namespace Stabby.World
             var erod = new float[n * n];
             var diffuse = new float[n * n];
             var threshold = new float[n * n];
-            var least = new float[n * n];
             Parallel.For(0, n * n, i =>
             {
                 float m = s.Coast[i] * c.CellMeters;
                 float w = s.Beach[i] * (1 - Grid.Smoothstep(0.5f, 1f, m / c.BeachMeters));
                 beachCap[i] = BeachCap(c, m) + (1 - w) * 1e6f;
-                ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc, out least[i]);
+                ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc);
                 slope[i] = c.MaxSlope * ks;
                 erod[i] = c.Erodibility * ke;
                 diffuse[i] = kd;
@@ -407,7 +405,7 @@ namespace Stabby.World
                         hard[i] = rock.Hardness(i, h[i]);
                         int r = recv[i];
                         if (r == i) continue;
-                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(least[i] * q[i], q[i] - threshold[i]), c.AreaExponent);
+                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
                         kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
                 });

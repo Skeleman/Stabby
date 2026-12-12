@@ -53,7 +53,7 @@ namespace Stabby.World
         public float MaxSlope = 1.2f;
         public float AridMoisture = 1f, HumidMoisture = 5f, EvaporationMm = 500f, EvaporationPerC = 20f;
         public float AridErodibility = 0.9f, HumidErodibility = 1.1f, AridDiffusion = 0.75f, HumidDiffusion = 1.25f;
-        public float AridSlope = 1.05f, HumidSlope = 0.95f, AridThresholdM2 = 2e5f, ThresholdFloor = 0.7f, AridThresholdFloor = 0.5f;
+        public float AridSlope = 1.05f, HumidSlope = 0.95f, AridThresholdM2 = 2e5f, ThresholdFloor = 0.7f;
         public float InitialRelief = 700f;
         public float ShelfDepth = 40f, ShelfMeters = 900f, SlopeMeters = 2250f, DeepDepth = 300f;
         public float PlateauHeight = 60f, CaprockHardness = 0.995f;
