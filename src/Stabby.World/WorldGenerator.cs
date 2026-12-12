@@ -17,13 +17,14 @@ namespace Stabby.World
         }
         public bool[] Sea;
         public float[] Height;
-        public ClimateField Climate;
+        public ClimateNodes Climate;
         [NonSerialized] public byte[] Weather;
         [NonSerialized] public GeoFields Geo;
         public Hydrology Water;
-        public int[] Biome;
+        public NodeGrid<int> Biome;
         public string[] BiomeIds;
-        public byte[] Variant, Rest, Ground;
+        public NodeGrid<byte> Variant;
+        public byte[] Rest, Ground;
         public string[] ZoneIds;
         public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
@@ -52,7 +53,7 @@ namespace Stabby.World
         {
             IsShed = true;
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
-            if (Climate != null) Climate = new ClimateField { PrecipitationMm = Climate.PrecipitationMm };
+            if (Climate != null) Climate = new ClimateNodes { PrecipitationMm = Climate.PrecipitationMm };
             if (Water != null) Water.ShedGrids();
             Bake = null;
         }
@@ -110,7 +111,7 @@ namespace Stabby.World
             f.Mix(WorldConfig.GeneratorVersion);
             f.Mix(Config.Seed); f.Mix((ulong)Config.Size); f.F(Config.CellMeters);
             f.Bs(Sea); f.Fs(Height);
-            f.Fs(Climate.TemperatureC); f.Fs(Climate.PrecipitationMm);
+            f.Fs(Climate.TemperatureC.Nodes); f.Fs(Climate.PrecipitationMm.Nodes);
             f.Mix(WorldChunks.Checksum(WaterBlock.Write(this)));
             f.Mix((ulong)Water.Lakes.Count);
             foreach (var l in Water.Lakes) { f.F(l.Level); f.Mix((ulong)l.Outlet); f.Mix((ulong)l.Cells.Count); f.F(l.Mix.A); f.F(l.Mix.B); f.F(l.Mix.C); }
@@ -128,10 +129,10 @@ namespace Stabby.World
                     if (fl.LipPts == null) f.Mix(0); else f.Fs(fl.LipPts);
                 }
             }
-            f.Is(Biome);
+            f.Is(Biome?.Nodes);
             if (BiomeIds == null) f.Mix(0);
             else { f.Mix((ulong)BiomeIds.Length); foreach (var id in BiomeIds) f.S(id); }
-            f.Is(Variant);
+            f.Is(Variant?.Nodes);
             f.Is(Rest);
             f.Is(Ground);
             if (ZoneIds == null) f.Mix(0);
@@ -191,16 +192,17 @@ namespace Stabby.World
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, rock);
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = climate, Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea) };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea) };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
-            w.Biome = Biomes.Classify(c, biomes, climate, h, sea, water, wet);
+            var fineBiome = Biomes.Classify(c, biomes, climate, h, sea, water, wet);
             w.BiomeIds = new string[biomes.Count];
             for (int b = 0; b < biomes.Count; b++) w.BiomeIds[b] = biomes[b].Id;
-            Biomes.ApplyRegions(c, biomes, sketch, wet, w.Biome);
+            Biomes.ApplyRegions(c, biomes, sketch, wet, fineBiome);
+            w.Biome = c.ZoneLayout.Sample(fineBiome);
             WorldChunks.Quantise(w);
-            w.Variant = Biomes.Variants(c, biomes, climate, w.Height, w.Biome, new GeoFields(w));
+            w.Variant = c.ZoneLayout.Sample(Biomes.Variants(c, biomes, climate, w.Height, fineBiome, new GeoFields(w)));
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
             w.Ground = SurfaceDetail.GroundIndices(w);
             stage?.Invoke("biomes");

@@ -1,0 +1,100 @@
+using System;
+
+namespace Stabby.World
+{
+    public sealed class NodeLayout
+    {
+        public readonly int N, Stride, M;
+
+        public NodeLayout(int n, int stride)
+        {
+            N = n;
+            Stride = Math.Max(1, stride);
+            M = (n - 1) / Stride + 1;
+        }
+
+        public int Length => N * N;
+
+        public int Count => M * M;
+
+        public int Nearest(int i)
+        {
+            if (Stride == 1) return i;
+            int x = i % N, y = i / N, h = Stride >> 1;
+            return Math.Min((y + h) / Stride, M - 1) * M + Math.Min((x + h) / Stride, M - 1);
+        }
+
+        public static int First(int cell, int stride) => (cell + stride - 1) / stride;
+
+        public NodeGrid<T> Sample<T>(T[] fine)
+        {
+            var g = new NodeGrid<T>(this);
+            for (int jy = 0; jy < M; jy++)
+                for (int jx = 0; jx < M; jx++)
+                    g.Nodes[jy * M + jx] = fine[jy * Stride * N + jx * Stride];
+            return g;
+        }
+
+        public NodeField Sample(float[] fine)
+        {
+            var g = new NodeField(this);
+            for (int jy = 0; jy < M; jy++)
+                for (int jx = 0; jx < M; jx++)
+                    g.Nodes[jy * M + jx] = fine[jy * Stride * N + jx * Stride];
+            return g;
+        }
+    }
+
+    public sealed class NodeGrid<T>
+    {
+        public readonly NodeLayout Layout;
+        public readonly T[] Nodes;
+
+        public NodeGrid(NodeLayout layout) { Layout = layout; Nodes = new T[layout.Count]; }
+
+        public int Length => Layout.Length;
+
+        public T this[int i] => Nodes[Layout.Nearest(i)];
+    }
+
+    public sealed class NodeField
+    {
+        public readonly NodeLayout Layout;
+        public readonly float[] Nodes;
+
+        public NodeField(NodeLayout layout) { Layout = layout; Nodes = new float[layout.Count]; }
+
+        public int Length => Layout.Length;
+
+        public float this[int i] => Layout.Stride == 1 ? Nodes[i] : At(i % Layout.N, i / Layout.N);
+
+        public float At(int x, int y)
+        {
+            int m = Layout.M, s = Layout.Stride;
+            float gx = Math.Min((float)x / s, m - 1), gy = Math.Min((float)y / s, m - 1);
+            int x0 = Math.Min((int)gx, Math.Max(0, m - 2)), y0 = Math.Min((int)gy, Math.Max(0, m - 2));
+            if (m == 1) return Nodes[0];
+            float tx = gx - x0, ty = gy - y0;
+            int a = y0 * m + x0;
+            float top = Nodes[a] + (Nodes[a + 1] - Nodes[a]) * tx, bottom = Nodes[a + m] + (Nodes[a + m + 1] - Nodes[a + m]) * tx;
+            return top + (bottom - top) * ty;
+        }
+    }
+
+    public sealed class ClimateNodes
+    {
+        public NodeField TemperatureC, PrecipitationMm;
+
+        public static ClimateNodes Empty(WorldConfig c)
+        {
+            var l = c.ClimateLayout;
+            return new ClimateNodes { TemperatureC = new NodeField(l), PrecipitationMm = new NodeField(l) };
+        }
+
+        public static ClimateNodes Sample(WorldConfig c, ClimateField f)
+        {
+            var l = c.ClimateLayout;
+            return new ClimateNodes { TemperatureC = l.Sample(f.TemperatureC), PrecipitationMm = l.Sample(f.PrecipitationMm) };
+        }
+    }
+}

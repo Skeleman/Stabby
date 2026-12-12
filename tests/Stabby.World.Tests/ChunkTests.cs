@@ -74,12 +74,13 @@ public class ChunkTests
         Assert.Equal(g.Height, d.Height);
         int cells = g.Config.Size * g.Config.Size;
         Assert.Equal(Enumerable.Range(0, cells).Select(g.Surface), Enumerable.Range(0, cells).Select(d.Surface));
-        Assert.Equal(g.Climate.TemperatureC, d.Climate.TemperatureC);
-        Assert.Equal(g.Climate.PrecipitationMm, d.Climate.PrecipitationMm);
+        Assert.Equal(g.Climate.TemperatureC.Nodes, d.Climate.TemperatureC.Nodes);
+        Assert.Equal(g.Climate.PrecipitationMm.Nodes, d.Climate.PrecipitationMm.Nodes);
         Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.Lake), Enumerable.Range(0, cells).Select(d.Water.Lake));
         Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.River), Enumerable.Range(0, cells).Select(d.Water.River));
         Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.FlowEnd), Enumerable.Range(0, cells).Select(d.Water.FlowEnd));
-        Assert.Equal(g.Biome, d.Biome);
+        Assert.Equal(g.Biome.Nodes, d.Biome.Nodes);
+        Assert.Equal(g.Variant.Nodes, d.Variant.Nodes);
         Assert.Equal(g.Sea, d.Sea);
         Assert.Equal(g.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), d.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
         Assert.Equal(g.Water.Deltas.Select(x => (x.Apex, x.Main)), d.Water.Deltas.Select(x => (x.Apex, x.Main)));
@@ -91,22 +92,24 @@ public class ChunkTests
     public void CoarseClimateInterpolatesBetweenNodes()
     {
         var c = new WorldConfig { Seed = 1, Size = 100, CellMeters = 11.25f };
-        int n = c.Size, f = WorldChunks.ClimateStride(c.CellMeters), a = WorldChunks.Across(n);
+        int n = c.Size, f = c.ClimateStride, a = WorldChunks.Across(n);
         Assert.Equal(4, f);
         var w = WorldFile.Empty(c, null, Materials);
-        for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
+        int m = w.Climate.TemperatureC.Layout.M;
+        for (int jy = 0; jy < m; jy++)
+            for (int jx = 0; jx < m; jx++)
             {
-                w.Climate.TemperatureC[y * n + x] = -20 + 0.2f * x + 0.3f * y;
-                w.Climate.PrecipitationMm[y * n + x] = 400 + 10 * x;
+                w.Climate.TemperatureC.Nodes[jy * m + jx] = -20 + 0.2f * jx * f + 0.3f * jy * f;
+                w.Climate.PrecipitationMm.Nodes[jy * m + jx] = 400 + 10 * jx * f;
             }
         var d = WorldFile.Empty(c, null, Materials);
         for (int k = 0; k < a * a; k++) WorldChunks.Unpack(d, k % a, k / a, WorldChunks.Pack(w, k % a, k / a));
         for (int i = 0; i < n * n; i++)
         {
-            Assert.InRange(d.Climate.TemperatureC[i] - w.Climate.TemperatureC[i], -0.21f, 0.21f);
-            float half = 0.1f * MathF.Sqrt(10 * w.Climate.PrecipitationMm[i]) + 0.1f;
-            Assert.InRange(d.Climate.PrecipitationMm[i] - w.Climate.PrecipitationMm[i], -half, half);
+            int x = Math.Min(i % n, (m - 1) * f), y = Math.Min(i / n, (m - 1) * f);
+            Assert.InRange(d.Climate.TemperatureC[i] - (-20 + 0.2f * x + 0.3f * y), -0.21f, 0.21f);
+            float rain = 400 + 10 * x, half = 0.1f * MathF.Sqrt(10 * rain) + 0.1f;
+            Assert.InRange(d.Climate.PrecipitationMm[i] - rain, -half, half);
         }
     }
 }

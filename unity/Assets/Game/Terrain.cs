@@ -23,10 +23,18 @@ namespace Stabby.Game
 {
     public struct TerrainLookData
     {
-        public int N;
+        public int N, M, Stride;
         public BlobArray<float3> Colors;
         public BlobArray<float> Offsets;
         public BlobArray<float> Beach;
+
+        public float3 ColorAt(float gx, float gy)
+        {
+            TerrainLook.NodeCell(gx, Stride, M, out int cx, out float tx);
+            TerrainLook.NodeCell(gy, Stride, M, out int cy, out float ty);
+            int k = cy * M + cx;
+            return TerrainLook.Bilinear(Colors[k], Colors[k + 1], Colors[k + M], Colors[k + M + 1], tx, ty);
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -985,7 +993,7 @@ namespace Stabby.Game
                 int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
                 float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
-                var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
+                var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
                 float cover = Cover(edits, columns, p.Pos, out float stone, out float boulderBase, out bool boulder, out bool earth), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos));
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
                 bool stairs = false;
@@ -1004,7 +1012,7 @@ namespace Stabby.Game
                     float3 sn = new float4(p.StitchNormal).xyz;
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
                     int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
-                    var sc = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[b], look.Colors[b + 1], look.Colors[b + n], look.Colors[b + n + 1], sx - bx, sz - bz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
+                    var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
                     float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, out float sStone, out _, out _, out bool sEarth), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, math.max(sc.w, math.max(sLift, sStone))));
                     p.StitchColor = new half4(new float4(sc.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, sCover) + sStone));
@@ -1901,11 +1909,9 @@ namespace Stabby.Game
             p.Look = new BlobBuilder(Allocator.Persistent);
             ref var root = ref p.Look.ConstructRoot<TerrainLookData>();
             root.N = n;
-            var colors = new float3[world.Config.Size * world.Config.Size];
-            Parallel.For(0, n, y =>
-            {
-                for (int i = y * n, e = i + n; i < e; i++) colors[i] = TerrainLook.BaseColor(world, defs, i);
-            });
+            root.M = world.Config.LookLayout.M;
+            root.Stride = world.Config.LookStride;
+            var colors = TerrainLook.BaseColors(world, defs);
             t.Mark("colors");
             var arr = p.Look.Allocate(ref root.Colors, colors.Length);
             for (int i = 0; i < arr.Length; i++) arr[i] = colors[i];
@@ -2476,10 +2482,11 @@ namespace Stabby.Game
         {
             ref var look = ref lk.Value;
             int n = look.N;
-            BiomeBorder.Warp(x / cm, z / cm, out float wx, out float wz);
-            float top = n - 1, gx = math.clamp(x / cm + wx, 0, top), gy = math.clamp(z / cm + wz, 0, top);
+            float ns = cm * look.Stride;
+            BiomeBorder.Warp(x / ns, z / ns, out float wx, out float wz);
+            float top = n - 1, gx = math.clamp(x / cm + wx * look.Stride, 0, top), gy = math.clamp(z / cm + wz * look.Stride, 0, top);
             int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
-            var col = TerrainLook.Shade(TerrainLook.Bilinear(look.Colors[a], look.Colors[a + 1], look.Colors[a + n], look.Colors[a + n + 1], gx - ax, gy - ay), h, 1, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
+            var col = TerrainLook.Shade(look.ColorAt(gx, gy), h, 1, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
             return new Vector3(col.x, col.y, col.z);
         }
 

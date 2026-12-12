@@ -313,6 +313,21 @@ namespace Stabby.World
             CheckLakeCover(w, e);
             CheckCoatContrast(w, w.Biomes, e);
             CheckVariants(w, e);
+            CheckNodeGrids(w, e);
+        }
+
+        static void CheckNodeGrids(GeneratedWorld w, List<string> e)
+        {
+            var c = w.Config;
+            if (w.Biome != null && (w.Biome.Layout.M != c.ZoneLayout.M || w.Biome.Nodes.Length != c.ZoneLayout.Count)) e.Add("zone grid does not match the configured stride");
+            if (w.Variant != null && w.Variant.Nodes.Length != c.ZoneLayout.Count) e.Add("variant grid does not match the zone stride");
+            if (w.Climate == null) return;
+            if (w.Climate.TemperatureC.Nodes.Length != c.ClimateLayout.Count || w.Climate.PrecipitationMm.Nodes.Length != c.ClimateLayout.Count) { e.Add("climate nodes do not match the configured stride"); return; }
+            for (int i = 0; i < c.ClimateLayout.Count; i++)
+            {
+                float t = w.Climate.TemperatureC.Nodes[i], p = w.Climate.PrecipitationMm.Nodes[i];
+                if (float.IsNaN(t) || float.IsNaN(p) || p < 0) { e.Add($"climate node {i} is invalid"); return; }
+            }
         }
 
         public const float VariantAreaM2 = 4e6f, VariantShareAreaM2 = 16e6f, VariantShareMax = 0.8f;
