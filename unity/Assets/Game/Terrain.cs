@@ -715,7 +715,6 @@ namespace Stabby.Game
         float Cover(NativeEdits edits, GroundColumns columns, float3 p, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock)
         {
             float cut = 0, scar = 0;
-            bool floor = false;
             rock = -1;
             stone = 0;
             earth = false;
@@ -733,7 +732,6 @@ namespace Stabby.Game
                         if (bare < 0) continue;
                         earth = true;
                         cut = cover;
-                        floor |= bare == 0;
                         if (bare > scar) { scar = bare; rock = r; }
                         continue;
                     }
@@ -743,7 +741,6 @@ namespace Stabby.Game
                     return cover;
                 }
             }
-            if (floor) scar = 0;
             if (scar <= 0) rock = -1;
             stone = scar;
             boulderBase = p.y;

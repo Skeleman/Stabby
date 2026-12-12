@@ -51,6 +51,14 @@ namespace Stabby.World
                     if (Math.Abs(off - s.Reach - FeatureEdit.PadSteepM) < 0.3f && Math.Abs(t - f.T) < 0.5f * (ObjectField.DoorFlightM + ObjectField.PadWallWide * o.Size) - 0.25f) yield return $"retaining wall at {o.X:F0},{o.Z:F0} blocks a door flight";
                 }
             }
+            foreach (var (q, side, t) in field.PadDoors())
+            {
+                var s = PadSide.Of(pads[q], side);
+                float off = s.Reach + FeatureEdit.PadSteepM + ObjectField.PadWallProbeM, x = s.X(off, t), z = s.Z(off, t), rise = field.EdgeGround(x, z) - s.Top(pads[q], x, z);
+                if (Math.Abs(rise) < EdgeRule.WorkM) continue;
+                if (rise < 0f && open.TryGetValue(q, out var flights) && flights.Exists(f => f.Side == side && Math.Abs(f.T - t) < 0.1f)) continue;
+                yield return $"door at {x:F1},{z:F1} faces a {(rise < 0f ? "drop" : "bank")} of {Math.Abs(rise):F2} m without steps";
+            }
             for (int q = 0; q < pads.Length; q++)
             {
                 var e = pads[q];

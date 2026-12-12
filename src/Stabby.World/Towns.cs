@@ -21,6 +21,7 @@ namespace Stabby.World
         public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
         public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
+        internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>();
 
         public const int Rays = 16;
         public float[] Edge;
@@ -213,7 +214,10 @@ namespace Stabby.World
                     var used = new int[lib.Towns.Count];
                     foreach (var (_, k) in order)
                     {
-                        var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
+                        TownPlan Sited(float slope) => PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans, slope);
+                        float slope = TerraceSlope(k);
+                        var plan = Sited(slope);
+                        if (plan == null && slope > 0f) plan = Sited(0f);
                         if (plan == null) continue;
                         plan.Plots = HousePlots(plan);
                         EmptyQuarters(plan);
@@ -274,13 +278,13 @@ namespace Stabby.World
             float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
             if (ul < 1e-4f) return false;
             ux /= ul; uz /= ul;
-            float top = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, 0.5f * (lo + hi)));
             plot = new FeatureEdit
             {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = top, By = top, T = PadBatterM,
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM,
                 Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
                 W = 0.5f * (b1 - b0) * o.Size + PadApronM,
             };
+            plot.Ay = plot.By = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, DoorGround(plot, o)));
             return true;
         }
 
@@ -314,12 +318,9 @@ namespace Stabby.World
 
         bool FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
         {
-            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
-            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len;
-            for (int k = 0; k < 16; k++)
+            foreach (var (x, z) in PadRim(plot))
             {
-                float s = (k & 3) / 3f * 2f - 1f, a = k < 8 ? s * half : (k < 12 ? -half : half), b = k < 4 ? -plot.W : k < 8 ? plot.W : s * plot.W;
-                float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
+                float d = RoadSide(x, z, out _, out _);
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
             }
             if (plot.T < PadWallM) return false;
@@ -450,7 +451,7 @@ namespace Stabby.World
             return q;
         }
 
-        TownPlan PlanTown(int landmark, float lx, float lz, int hub, int count, List<int> tiers, int[] used, Rng rng, Rng lanes, List<TownPlan> placed)
+        TownPlan PlanTown(int landmark, float lx, float lz, int hub, int count, List<int> tiers, int[] used, Rng rng, Rng lanes, List<TownPlan> placed, float slope)
         {
             bool bent = false;
             foreach (var p in placed) bent |= p.Layout != TownPlan.Straight;
@@ -475,7 +476,7 @@ namespace Stabby.World
                 var spots = new List<(float score, int k)>();
                 for (int k = 0; k < offsets.Count; k++)
                 {
-                    float score = TownScore(t, lx + offsets[k].x * t.SeekM, lz + offsets[k].z * t.SeekM, radius, placed);
+                    float score = TownScore(t, lx + offsets[k].x * t.SeekM, lz + offsets[k].z * t.SeekM, radius, placed, slope);
                     if (score < float.MaxValue) spots.Add((score, k));
                 }
                 spots.Sort((a, b) => a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
@@ -1568,7 +1569,7 @@ namespace Stabby.World
                 if (dx * dx + dz * dz < g * g) return false;
             }
             if (!plan.Inside(x, z, r) || (!plan.AtNode(x, z) && plan.SquareGap(x, z) < r)) return false;
-            if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
+            if (!Accept(d, x, z, size, qa, qb, out var o, town: true) || !Terrace(plan, o)) return false;
             int same = 0;
             foreach (var m in plan.Members) if (m.Def == d) same++;
             ulong start = Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4));
@@ -1578,7 +1579,7 @@ namespace Stabby.World
             return true;
         }
 
-        float TownScore(TownDef t, float x, float z, float radius, List<TownPlan> placed)
+        float TownScore(TownDef t, float x, float z, float radius, List<TownPlan> placed, float slope)
         {
             if (x - radius < 0 || z - radius < 0 || x + radius >= worldM || z + radius >= worldM) return float.MaxValue;
             foreach (var p in placed)
@@ -1622,7 +1623,7 @@ namespace Stabby.World
                 float cz = Math.Max(Math.Min(f.MinZ, f.Az - ext), Math.Min(z, Math.Max(f.MaxZ, f.Az + ext)));
                 if ((cx - x) * (cx - x) + (cz - z) * (cz - z) < radius * radius) return float.MaxValue;
             }
-            return hi - lo + 0.02f * water;
+            return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
         }
 
         public float TownWater(float x, float z, float reach)

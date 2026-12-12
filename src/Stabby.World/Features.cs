@@ -834,7 +834,7 @@ namespace Stabby.World
 
         public float PadGap(float x, float z, out float top) => PadGap(x, z, out top, out _);
 
-        float PadGap(float x, float z, out float top, out int sides)
+        float PadGap(float x, float z, out float top, out int sides, int only = 15)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
             float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
@@ -842,11 +842,13 @@ namespace Stabby.World
             float a = Math.Max(Math.Abs(along) - half, 0f), b = Math.Max(Math.Abs(across) - W, 0f);
             top = Ay + (By - Ay) * (len > 0 ? Math.Max(0f, Math.Min(1f, 0.5f + along / len)) : 0.5f);
             sides = (a > 0 ? (along < 0 ? 4 : 8) : 0) | (b > 0 ? (across < 0 ? 1 : 2) : 0);
+            if ((sides & 12 & only) == 0) a = 0f;
+            if ((sides & 3 & only) == 0) b = 0f;
             int steep = sides & (PadCuts | PadFills);
             if (steep != 0 && T > PadSteepM)
             {
-                if ((steep & 12) != 0) a *= T / PadRun(x, z, steep & 12);
-                if ((steep & 3) != 0) b *= T / PadRun(x, z, steep & 3);
+                if ((steep & 12) != 0) a *= T / PadRun(steep & 12);
+                if ((steep & 3) != 0) b *= T / PadRun(steep & 3);
             }
             return (float)Math.Sqrt(a * a + b * b);
         }
@@ -867,10 +869,23 @@ namespace Stabby.World
 
         bool Plot(float x, float y, float z, out float dist)
         {
-            float p = PadGap(x, z, out float top);
+            float p = PadGap(x, z, out float top, out int sides);
             dist = R;
             if (p >= T) return false;
             float rise = H * p / T;
+            int cut = Kind == Carve && p > 0f ? sides & PadCuts & ~PadFills : 0;
+            if (cut != 0)
+            {
+                float g = p * PadFaceRun / T, rest = 0f;
+                if (cut != sides)
+                {
+                    float c = PadGap(x, z, out _, out _, cut);
+                    g = c * PadFaceRun / T;
+                    rest = H * (float)Math.Sqrt(Math.Max(0f, p * p - c * c)) / T;
+                }
+                dist = HoleR + Math.Max(top + rest - y, g - CutFace(x, y, z, top));
+                return true;
+            }
             dist = Kind == Carve ? top + rise - y + HoleR : R - (top - rise - y);
             return true;
         }
@@ -1254,6 +1269,12 @@ namespace Stabby.World
             float reach = ObjectField.PadFall(detail, cm, ref plot, capM, bank, stepM);
             if (reach > capM || (bank > 0f && !PadFree(w, plot, existing))) return false;
             plot.H = reach + FeatureEdit.PadSlackM;
+            plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM;
+            if (plot.PadCuts != 0)
+            {
+                int px = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Ax + plot.Bx) / cm))), pz = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Az + plot.Bz) / cm)));
+                plot.Bed = RockMass.Of(w).Offset(pz * n + px);
+            }
             into.Add(plot);
             plot.Kind = FeatureEdit.Add;
             into.Add(plot);
@@ -1448,7 +1469,7 @@ namespace Stabby.World
             return false;
         }
 
-        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.Height[i] > 0;
+        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.HeightOf(i) > 0;
 
         static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {

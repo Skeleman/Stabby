@@ -32,7 +32,8 @@ public class PadWorkTests
         Assert.InRange(plot.PadScar(0, -3.5f, 0.3f, out _), 0.01f, 0.99f);
         Assert.Equal(1f, plot.PadScar(0, -3.5f, 1.5f, out float rock), 4);
         Assert.Equal(1f, rock, 4);
-        Assert.Equal(0f, plot.PadScar(0, 0, 1f, out _));
+        Assert.Equal(1f, plot.PadScar(0, 0, 1f, out _), 4);
+        Assert.Equal(0f, plot.PadScar(0, 0, 0.1f, out _));
         Assert.True(plot.PadScar(0, -20f, 1f, out _) < 0f);
     }
 

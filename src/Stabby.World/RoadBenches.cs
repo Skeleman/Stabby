@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchFlat = 0.1f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f;
-        const int RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
+        const int BenchTilts = 3, RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
 
         FeatureEdit[] benches;
         int[][] benchBins;
@@ -53,9 +53,11 @@ namespace Stabby.World
             var want = new bool[n];
             for (int i = 0; i < n; i++)
             {
-                float cx = s.X0 + ux * step * (i + 0.5f), cz = s.Z0 + uz * step * (i + 0.5f);
-                float tilt = Math.Abs(GroundAt(detail, cm, cx + px * wide, cz + pz * wide) - GroundAt(detail, cm, cx - px * wide, cz - pz * wide)) / (2f * wide);
-                want[i] = tilt > BenchFlat && tilt <= BenchFit(s);
+                for (int q = 0; q < BenchTilts && !want[i]; q++)
+                {
+                    float t = step * (i + (q + 0.5f) / BenchTilts), cx = s.X0 + ux * t, cz = s.Z0 + uz * t;
+                    want[i] = Math.Abs(GroundAt(detail, cm, cx + px * wide, cz + pz * wide) - GroundAt(detail, cm, cx - px * wide, cz - pz * wide)) > BenchFlat * 2f * wide;
+                }
             }
             float pad = BenchReach(s);
             float minX = Math.Min(s.X0, s.X1) - pad, maxX = Math.Max(s.X0, s.X1) + pad, minZ = Math.Min(s.Z0, s.Z1) - pad, maxZ = Math.Max(s.Z0, s.Z1) + pad;

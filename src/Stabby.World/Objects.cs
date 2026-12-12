@@ -943,7 +943,8 @@ namespace Stabby.World
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
-            if (slope < pl.SlopeMin || slope > pl.SlopeMax) return false;
+            bool padded = town && IsHouse(d);
+            if (slope < pl.SlopeMin || (slope > pl.SlopeMax && !padded)) return false;
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;
             float ny = 1f / nl;
@@ -959,15 +960,15 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
-            return SeatOn(ref o);
+            return SeatOn(ref o, padded);
         }
 
-        bool SeatOn(ref ObjectInstance o)
+        bool SeatOn(ref ObjectInstance o, bool padded = false)
         {
             var seat = seats[o.Def];
             if (seat == null) return true;
             SeatRange(detail, cm, seat, o, out float lo, out float hi);
-            if (hi - lo > Structures.SeatM) return false;
+            if (hi - lo > Structures.SeatM && !padded) return false;
             o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
             return true;
         }
