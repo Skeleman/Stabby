@@ -1,16 +1,27 @@
+using System;
+
 namespace Stabby.World
 {
     public enum Wind { FromWest, FromEast, FromSouth, FromNorth }
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 366;
+        public const int GeneratorVersion = 367;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
         public int Size = 512;
         public float CellMeters = MapMeters / 512;
         public static float CellMetersFor(int size) => MapMeters / size;
+
+        public const float ZoneMeters = 45f, ClimateMeters = 45f, LookMeters = 45f;
+        public static int StrideFor(float cellMeters, float meters) => Math.Max(1, (int)Math.Floor(meters / cellMeters + 0.5f));
+        public int ZoneStride => StrideFor(CellMeters, ZoneMeters);
+        public int ClimateStride => StrideFor(CellMeters, ClimateMeters);
+        public int LookStride => StrideFor(CellMeters, LookMeters);
+        public NodeLayout ZoneLayout => new NodeLayout(Size, ZoneStride);
+        public NodeLayout ClimateLayout => new NodeLayout(Size, ClimateStride);
+        public NodeLayout LookLayout => new NodeLayout(Size, LookStride);
 
         public int Landmasses = 2;
         public float MainIslandRadius = 0.26f, SecondIslandScale = 0.71f;

@@ -44,6 +44,7 @@ namespace Stabby.Viewer
             public GeneratedWorld World;
             public TerrainDetail Detail;
             public float3[] Colors;
+            public int LookM, LookStride;
             public StrataLook Strata;
             public int Size, ChunkCells;
             public float Cm;
@@ -216,6 +217,8 @@ namespace Stabby.Viewer
             var s = new Source { World = world, Size = world.Config.Size, ChunkCells = cells, Cm = world.Config.CellMeters };
             s.Detail = new TerrainDetail(world);
             s.Colors = TerrainLook.BaseColors(world, defs);
+            s.LookM = world.Config.LookLayout.M;
+            s.LookStride = world.Config.LookStride;
             s.Strata = TerrainLook.Strata(world, ContentFiles.Materials(materials), defs);
             var list = new List<ChunkData>();
             int n = s.Size;
@@ -404,11 +407,14 @@ namespace Stabby.Viewer
 
         static (Color, Vector2) ColorAt(Source s, float gx, float gy, float h, Vector3 nrm)
         {
-            int n = s.Size, x0 = Mathf.Min((int)gx, n - 2), y0 = Mathf.Min((int)gy, n - 2), a = y0 * n + x0;
+            int n = s.Size, x0 = Mathf.Min((int)gx, n - 2), y0 = Mathf.Min((int)gy, n - 2), a = y0 * n + x0, m = s.LookM;
+            TerrainLook.NodeCell(gx, s.LookStride, m, out int cx, out float tx);
+            TerrainLook.NodeCell(gy, s.LookStride, m, out int cy, out float ty);
+            int k = cy * m + cx;
             var bc = s.Colors;
             var off = s.Strata.Offsets;
             var be = s.Strata.Beach;
-            var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[a], bc[a + 1], bc[a + n], bc[a + n + 1], gx - x0, gy - y0), h, nrm.y, TerrainLook.Bilinear(be[a], be[a + 1], be[a + n], be[a + n + 1], gx - x0, gy - y0));
+            var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[k], bc[k + 1], bc[k + m], bc[k + m + 1], tx, ty), h, nrm.y, TerrainLook.Bilinear(be[a], be[a + 1], be[a + n], be[a + n + 1], gx - x0, gy - y0));
             return (new Color(c.x, c.y, c.z), new Vector2(TerrainLook.Bilinear(off[a], off[a + 1], off[a + n], off[a + n + 1], gx - x0, gy - y0), c.w));
         }
 

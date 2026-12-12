@@ -176,9 +176,18 @@ namespace Stabby.Viewer
 
         public static float3[] BaseColors(GeneratedWorld w, IReadOnlyList<BiomeDef> defs)
         {
-            var colors = new float3[w.Config.Size * w.Config.Size];
-            for (int i = 0; i < colors.Length; i++) colors[i] = BaseColor(w, defs, i);
+            var l = w.Config.LookLayout;
+            var colors = new float3[l.Length];
+            for (int j = 0; j < l.M; j++)
+                for (int k = 0; k < l.M; k++) colors[j * l.M + k] = BaseColor(w, defs, l.Stride * j * l.N + l.Stride * k);
             return colors;
+        }
+
+        public static void NodeCell(float g, int stride, int m, out int i0, out float t)
+        {
+            float u = math.clamp(g / stride, 0, m - 1);
+            i0 = math.min((int)u, m - 2);
+            t = u - i0;
         }
 
         public const int PaletteMax = 32;

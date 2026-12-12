@@ -369,9 +369,9 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
     Field("height m", g.Height, d.Height, false);
     int cells = g.Config.Size * g.Config.Size;
     Field("water m", Enumerable.Range(0, cells).Select(g.Surface).ToArray(), Enumerable.Range(0, cells).Select(d.Surface).ToArray(), false);
-    Field("temperature C", g.Climate.TemperatureC, d.Climate.TemperatureC, false);
-    Field("rain mm", g.Climate.PrecipitationMm, d.Climate.PrecipitationMm, false);
-    Exact("biome", g.Biome, d.Biome);
+    Field("temperature C", g.Climate.TemperatureC.Nodes, d.Climate.TemperatureC.Nodes, false);
+    Field("rain mm", g.Climate.PrecipitationMm.Nodes, d.Climate.PrecipitationMm.Nodes, false);
+    Exact("biome", g.Biome.Nodes, d.Biome.Nodes);
     Exact("lake id", Enumerable.Range(0, cells).Select(g.Water.Lake).ToArray(), Enumerable.Range(0, cells).Select(d.Water.Lake).ToArray());
     Exact("sea", g.Sea, d.Sea);
     Exact("river", Enumerable.Range(0, cells).Select(g.Water.River).ToArray(), Enumerable.Range(0, cells).Select(d.Water.River).ToArray());
