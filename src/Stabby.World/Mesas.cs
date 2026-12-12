@@ -147,6 +147,8 @@ namespace Stabby.World
             return b;
         }
 
+        public static int Centre(WorldConfig c, MesaSketch m) => Math.Min(c.Size - 1, (int)Math.Round(m.Z / c.CellMeters)) * c.Size + Math.Min(c.Size - 1, (int)Math.Round(m.X / c.CellMeters));
+
         public static float Extent(MesaSketch b) => Outline(b) + OutlineNoise * b.Half + NotchM;
 
         public static float Outline(MesaSketch b)

@@ -1070,13 +1070,11 @@ namespace Stabby.World
     {
         public const int TileCells = 32;
         public const int MarginCells = 3;
-        public const float OverhangChance = 0.6f, ArchChance = 0.3f;
-        public const float OverhangMinDrop = 50f, ReferenceCellM = 45f;
+        public const float ArchChance = 0.3f, OverhangDepth = 1.6f, OverhangMaxRadiusM = 40f, OverhangMaxLengthM = 140f;
+        public const float ReferenceCellM = 45f;
         public const float CaveMinDrop = 30f, CaveRoof = 12f, CaveGrade = 0.18f, RoofSampleM = 4f;
         public const float CaveHollow = 1f - 1.25f * FeatureEdit.Blend, JoinBlend = 0.25f;
         public const float LatticeStepM = 11.25f, MinRadiusSteps = 1.25f;
-        public const float UndercutChance = 0.5f, UndercutMinDrop = 30f, UndercutContrast = 0.12f, UndercutStep = 15f;
-        public const int UndercutReach = 3;
 
         public static float Apply<TCols, TEdits>(TCols columns, TEdits edits, float d, int i, int j, int k, float s) where TCols : struct, IColumnField where TEdits : struct, IEditList
             => Edit(edits, Level(columns, d, i, k, s), i * s, j * s, k * s);
@@ -1364,9 +1362,8 @@ namespace Stabby.World
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
             var mass = RockMass.Of(w);
             int tiles = w.Config.Size / TileCells;
-            ulong ro = Rng.Stream(w.Config.Seed, "overhangs").NextU64(), ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
+            ulong ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
             ulong rk = Rng.Stream(w.Config.Seed, "cave-rock").NextU64(), rd = Rng.Stream(w.Config.Seed, "cave-speleothems").NextU64(), rf = Rng.Stream(w.Config.Seed, "cave-flowstone").NextU64();
-            ulong ru = Rng.Stream(w.Config.Seed, "undercuts").NextU64();
             ulong rw = Rng.Stream(w.Config.Seed, "cave-width").NextU64(), rp = Rng.Stream(w.Config.Seed, "cave-pools").NextU64(), rg = Rng.Stream(w.Config.Seed, "cave-crystal").NextU64(), ri = Rng.Stream(w.Config.Seed, "cave-ice").NextU64(), rv = Rng.Stream(w.Config.Seed, "cave-obsidian").NextU64();
             ulong rt = Rng.Stream(w.Config.Seed, "tors").NextU64(), rh = Rng.Stream(w.Config.Seed, "hoodoos").NextU64(), rb = Rng.Stream(w.Config.Seed, "buttes").NextU64();
             ulong rl = Rng.Stream(w.Config.Seed, "mesa-lips").NextU64(), rs = Rng.Stream(w.Config.Seed, "cave-skylights").NextU64();
@@ -1382,11 +1379,10 @@ namespace Stabby.World
                 for (int tx = 0; tx < tiles; tx++)
                 {
                     ulong t = (ulong)(ty * tiles + tx);
-                    var r = new Rng(Rng.Mix(ro + t));
                     tile.Clear();
-                    Overhang(w, detail, tx, ty, ref r, tile);
+                    Overhang(w, detail, tx, ty, tile);
                     Keep(w, tile, list, craters);
-                    r = new Rng(Rng.Mix(ra + t));
+                    var r = new Rng(Rng.Mix(ra + t));
                     tile.Clear();
                     var shape = new Rng(Rng.Mix(rq + t));
                     Arch(w, detail, tx, ty, ref r, ref shape, tile);
@@ -1396,10 +1392,6 @@ namespace Stabby.World
                     var width = new Rng(Rng.Mix(rw + t));
                     Underground.Tile(w, detail, w.Caves, tx, ty, ref r, ref width, Rng.Mix(rk + t), Rng.Mix(rd + t), Rng.Mix(rf + t), Rng.Mix(rp + t), Rng.Mix(rg + t), Rng.Mix(ri + t), Rng.Mix(rv + t), Rng.Mix(rs + t), list.GetRange(from, list.Count - from), tile, out var graph);
                     if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
-                    r = new Rng(Rng.Mix(ru + t));
-                    tile.Clear();
-                    Undercut(w, detail, mass, tx, ty, ref r, tile);
-                    if (tile.Count == 0 || !Overlaps(tile[0], list, from)) Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rb + t));
                     tile.Clear();
                     Landforms.Butte(w, detail, mass, buttes, tx, ty, ref r, tile);
@@ -1424,7 +1416,6 @@ namespace Stabby.World
             Cenotes.Place(w, detail, list);
             SeaStacks.Place(w, detail, list);
             SlotCanyons.Place(w, detail, list);
-            Cliffs.Place(w, detail, mass, list);
             return list.ToArray();
         }
 
@@ -1447,91 +1438,47 @@ namespace Stabby.World
 
         internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.Height[i] > 0;
 
-        static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
+        static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, List<FeatureEdit> output)
         {
-            float roll = r.NextFloat(), radius = r.Range(28f, 40f), length = r.Range(60f, 120f), lift = r.Range(0.2f, 0.5f);
-            if (roll >= OverhangChance) return;
+            var cut = w.Undercut;
+            if (cut == null) return;
             int n = w.Config.Size, best = -1, bestDir = 0;
-            float bestDrop = Math.Min(OverhangMinDrop, OverhangMinDrop / ReferenceCellM * w.Config.CellMeters);
+            float cm = w.Config.CellMeters, least = OverhangDepth * MinRadiusSteps * LatticeStepM, deepest = least;
             for (int y = ty * TileCells + MarginCells; y < (ty + 1) * TileCells - MarginCells; y++)
                 for (int x = tx * TileCells + MarginCells; x < (tx + 1) * TileCells - MarginCells; x++)
                 {
                     int i = y * n + x;
-                    if (!Dry(w, i)) continue;
-                    for (int k = 0; k < 8; k++)
-                    {
-                        int j = i + Grid.DY[k] * n + Grid.DX[k];
-                        float drop = (w.Height[i] - w.Height[j]) / Grid.Dist[k];
-                        if (drop > bestDrop && Dry(w, j)) { bestDrop = drop; best = i; bestDir = k; }
-                    }
+                    if (cut[i] < deepest || !Dry(w, i)) continue;
+                    int dir = Steepest(w, i);
+                    if (dir < 0) continue;
+                    deepest = cut[i]; best = i; bestDir = dir;
                 }
             if (best < 0) return;
-            float cm = w.Config.CellMeters, inv = 1f / Grid.Dist[bestDir];
+            float inv = 1f / Grid.Dist[bestDir];
             float gx = Grid.DX[bestDir] * inv, gz = Grid.DY[bestDir] * inv;
-            float fx = best % n + 0.7f * gx, fz = best / n + 0.7f * gz;
-            float foot = detail.HeightAt(fx, fz);
-            float inset = radius * 0.6f / cm, cx = fx - gx * inset, cz = fz - gz * inset;
-            float y0 = foot + radius * lift;
-            if (detail.HeightAt(cx, cz) < y0 + radius * 0.3f) return;
-            if (detail.HeightAt(cx - gx * radius / cm, cz - gz * radius / cm) < y0 + radius + 8f) return;
-            float half = length * 0.5f;
-            output.Add(new FeatureEdit
-            {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Overhang, R = radius,
-                Ax = cx * cm - gz * half, Az = cz * cm + gx * half, Ay = y0,
-                Bx = cx * cm + gz * half, Bz = cz * cm - gx * half, By = y0,
-            });
-        }
-
-        static void Undercut(GeneratedWorld w, TerrainDetail detail, RockMass mass, int tx, int ty, ref Rng r, List<FeatureEdit> output)
-        {
-            float roll = r.NextFloat(), radius = r.Range(16f, 22f), length = r.Range(80f, 140f);
-            if (roll >= UndercutChance) return;
-            int n = w.Config.Size, best = -1, bestDir = 0;
-            float bestDrop = Math.Min(UndercutMinDrop, UndercutMinDrop / ReferenceCellM * w.Config.CellMeters);
-            for (int y = ty * TileCells + MarginCells; y < (ty + 1) * TileCells - MarginCells; y++)
-                for (int x = tx * TileCells + MarginCells; x < (tx + 1) * TileCells - MarginCells; x++)
+            int bx = best % n, bz = best / n, run = 1;
+            for (int side = -1; side <= 1; side += 2)
+                for (int s = 1; s < TileCells; s++)
                 {
-                    int i = y * n + x;
-                    if (!Dry(w, i)) continue;
-                    for (int k = 0; k < 8; k++)
-                    {
-                        int j = i + Grid.DY[k] * n + Grid.DX[k];
-                        float drop = (w.Height[i] - w.Height[j]) / Grid.Dist[k];
-                        if (drop > bestDrop && Dry(w, j)) { bestDrop = drop; best = i; bestDir = k; }
-                    }
+                    int x = bx - (int)Math.Round(side * s * gz), z = bz + (int)Math.Round(side * s * gx);
+                    if (x < 0 || z < 0 || x >= n || z >= n || cut[z * n + x] < least) break;
+                    run++;
                 }
-            if (best < 0) return;
-            float cm = w.Config.CellMeters, inv = 1f / Grid.Dist[bestDir];
-            float gx = Grid.DX[bestDir] * inv, gz = Grid.DY[bestDir] * inv;
-            float bx = best % n, bz = best / n, foot = w.Height[best], top = foot;
-            for (int s = 1; s <= UndercutReach; s++)
+            float fx = bx + 0.7f * gx, fz = bz + 0.7f * gz, foot = w.Height[best];
+            for (int k = 1, j = best; k <= 3; k++)
             {
-                float h = detail.HeightAt(bx + gx * s, bz + gz * s);
-                if (foot - h < UndercutStep) break;
-                foot = h;
+                j += Grid.DY[bestDir] * n + Grid.DX[bestDir];
+                if (j < 0 || j >= w.Height.Length || foot - w.Height[j] < Math.Min(CaveMinDrop, CaveMinDrop / ReferenceCellM * cm) * Grid.Dist[bestDir]) break;
+                foot = w.Height[j];
             }
-            for (int s = 1; s <= UndercutReach; s++)
-            {
-                float h = detail.HeightAt(bx - gx * s, bz - gz * s);
-                if (h - top < UndercutStep) break;
-                top = h;
-            }
-            float y0 = 0, score = UndercutContrast;
-            for (float y = foot + 0.5f * radius; y <= top - 1.2f * radius; y += 1f)
-            {
-                float cap = 0;
-                for (int s = 0; s <= 4; s++) cap += mass.Hardness(best, y + radius * (0.6f + 0.25f * s));
-                float v = cap / 5f - mass.Hardness(best, y);
-                if (v > score) { score = v; y0 = y; }
-            }
-            if (score <= UndercutContrast) return;
-            float fx = bx + gx * UndercutReach, fz = bz + gz * UndercutReach;
-            for (int s = 0; s < 20 * UndercutReach && detail.HeightAt(fx, fz) < y0; s++) { fx -= gx * 0.1f; fz -= gz * 0.1f; }
+            float band = 0.5f * (w.Height[best] - foot);
+            float radius = Math.Min(OverhangMaxRadiusM, Math.Min(deepest / OverhangDepth, 0.5f * band));
+            if (radius < MinRadiusSteps * LatticeStepM) return;
             float inset = radius * 0.6f / cm, cx = fx - gx * inset, cz = fz - gz * inset;
+            float y0 = foot + 0.5f * band;
             if (detail.HeightAt(cx, cz) < y0 + radius * 0.3f) return;
             if (detail.HeightAt(cx - gx * radius / cm, cz - gz * radius / cm) < y0 + radius + 8f) return;
-            float half = length * 0.5f;
+            float half = 0.5f * Math.Min(OverhangMaxLengthM, Math.Max(2f * radius, run * cm));
             output.Add(new FeatureEdit
             {
                 Kind = FeatureEdit.Carve, Shape = FeatureEdit.Overhang, R = radius,

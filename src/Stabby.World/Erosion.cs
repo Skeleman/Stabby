@@ -166,13 +166,16 @@ namespace Stabby.World
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
-        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null)
+        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null, float[] cut = null, Func<float[], RockMass> late = null)
         {
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
             {
-                Steps(c, s, rock, h, climate(c, h, SeaOf(s.Land)), c.ErosionSteps, 0, sed);
+                var sea = SeaOf(s.Land);
+                Steps(c, s, rock, h, climate(c, h, sea), c.ErosionSteps - fine, 0, sed);
+                if (late != null) rock = late(h);
+                Steps(c, s, rock, h, climate(c, h, sea), fine, c.ErosionSteps - fine, sed, cut);
                 SmoothRills(n, c.CellMeters, h, s.Land);
                 return;
             }
@@ -235,7 +238,8 @@ namespace Stabby.World
                     h[i] += sum > EdgeFloor ? (w0 * hc[a] + w1 * hc[a + 1] + w2 * hc[a + m] + w3 * hc[a + m + 1]) / sum : guess;
                 }
             });
-            if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine, sed);
+            if (late != null) rock = late(h);
+            if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine, sed, cut);
             else
                 for (int i = 0; i < n * n; i++)
                     if (s.Land[i]) h[i] = Math.Max(MinLandHeight, h[i]);
@@ -349,7 +353,7 @@ namespace Stabby.World
             return cs;
         }
 
-        static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps, int done, Sediment sed = null)
+        static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, float[] cut = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
@@ -426,6 +430,7 @@ namespace Stabby.World
                     if (top > hr + slope[i] * c.SoftRockSlope * len) top = Math.Min(top, MassTop(c, n, recv, sea, h, r, len, slope[i]));
                     if (rec && h[i] > top && !sea[r] && q[r] <= c.TalusChannelM3) sed.Add(r, h[i] - top, Sediment.TalusGrade(hard[i]));
                     h[i] = Math.Min(h[i], top);
+                    if (cut != null) Undercut(c, n, rock, recv, sea, q, h, i, hr, len, slope[i], power[i], hard[i], cut, rec ? sed : null);
                     if (rec) sed.Strip(i, h0 - h[i]);
                 }
 
@@ -536,6 +541,21 @@ namespace Stabby.World
                 j = r;
             }
             return h[j] + slope * c.MassRockSlope * run;
+        }
+
+        static void Undercut(WorldConfig c, int n, RockMass rock, int[] recv, bool[] sea, float[] q, float[] h, int i, float hr, float len, float slope, float power, float cap, float[] cut, Sediment sed)
+        {
+            float drop = h[i] - hr, mid = hr + 0.5f * drop, hold = RockMass.Hold(c, cap);
+            bool face = drop > slope * c.SoftRockSlope * len, shore = sea[recv[i]];
+            float wave = shore && face ? c.WaveCut * c.TimeStepYears * (1 - rock.Hardness(i, hr + MinLandHeight)) : 0;
+            if (hold < c.TalusHold) { cut[i] = 0; h[i] = Math.Max(hr + MinLandHeight, h[i] - wave); return; }
+            float grow = face ? c.UndercutRate * (rock.Softness(rock.Hardness(i, mid)) - rock.Softness(cap)) * power / len * drop + wave : 0;
+            if (grow <= 0) { cut[i] = 0; return; }
+            cut[i] += grow;
+            if (cut[i] <= hold * (h[i] - mid)) return;
+            float top = h[i] - Math.Min(1f, cut[i] / c.CellMeters) * (h[i] - mid);
+            cut[i] = 0;
+            Talus(c, n, rock, recv, sea, q, h, i, h[i] - top, top, sed, cap);
         }
 
         static void Talus(WorldConfig c, int n, RockMass rock, int[] recv, bool[] sea, float[] q, float[] h, int i, float load, float top, Sediment sed, float hard)
