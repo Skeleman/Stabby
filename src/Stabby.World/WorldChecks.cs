@@ -1115,7 +1115,7 @@ namespace Stabby.World
 
         public const float LatticeStepM = Features.LatticeStepM;
 
-        struct ColumnCache : IColumnField
+        struct ColumnCache : ISurfaceField
         {
             DetailColumns inner;
             int i0, k0, w;
@@ -1129,6 +1129,8 @@ namespace Stabby.World
                         c.h[k * w + i] = inner.Height(i0 + i, k0 + k);
                 return c;
             }
+
+            public float At(float x, float z) => inner.At(x, z);
 
             public float Height(int i, int k)
             {
@@ -1298,15 +1300,73 @@ namespace Stabby.World
                         {
                             int v = f.ColumnBase(col) + j - f.ColumnStart(col);
                             if (!used[v]) continue;
-                            float px = i == 0 ? x0 : i == m ? x1 : f.Verts[6 * v], py = f.Verts[6 * v + 1], pz = k == 0 ? z0 : k == m ? z1 : f.Verts[6 * v + 2];
+                            float px = f.Verts[6 * v], py = f.Verts[6 * v + 1], pz = f.Verts[6 * v + 2];
+                            LodStitch.Border(cols, list, s, c.X0 - 1 + i, j, c.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0 : x1, k == 0 || k == m, k == 0 ? z0 : z1, ref px, ref py, ref pz);
                             if (!Near(px, pz, reach)) continue;
-                            if ((i == 0 || k == 0 || i == m || k == m) && LodStitch.Open(list, px, pz)) py = detail.Sample(px, pz);
                             if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, m, i, j, k, py, out var p)) continue;
                             float dx = p.X - px, dy = p.Y - py, dz = p.Z - pz, d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
                             if (d > reach) return $"arch node {x0:F0},{z0:F0} at level {level} stitches vertex {px:F0},{py:F0},{pz:F0} {d:F0} m away to {p.X:F0},{p.Y:F0},{p.Z:F0}";
                         }
                     }
                 return null;
+            }
+        }
+
+        public const int BorderTiles = 16, BorderVerticesMin = 200;
+        public const float BorderGapSteps = 0.5f, BorderGapShare = 0.03f;
+
+        static void CheckTileBorders(TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            float tile = NearField.FineTileSize, s = NearField.NodeStep(0) / 2;
+            int m = (int)(tile / s), w = m + 1;
+            var fine = Array.FindAll(grid.Edits, x => x.Fine);
+            var tiles = new HashSet<(int, int)>();
+            for (int q = 0; q < BorderTiles && fine.Length > 0; q++)
+            {
+                var x = fine[(int)((long)q * fine.Length / BorderTiles)];
+                tiles.Add(((int)Math.Floor((x.MinX + x.MaxX) / 2 / tile), (int)Math.Floor((x.MinZ + x.MaxZ) / 2 / tile)));
+            }
+            var picks = new List<(int X, int Z)>(tiles);
+            var counts = new (int Off, int All)[picks.Count];
+            Parallel.For(0, picks.Count, q => counts[q] = Gaps(picks[q].X, picks[q].Z));
+            int off = 0, all = 0, worst = 0;
+            for (int q = 0; q < counts.Length; q++)
+            {
+                off += counts[q].Off;
+                all += counts[q].All;
+                if (counts[q].Off > counts[worst].Off) worst = q;
+            }
+            if (all >= BorderVerticesMin && off > BorderGapShare * all)
+                e.Add($"{off} of {all} carved tile border vertices stand off the surface, most in tile {picks[worst].X * tile:F0},{picks[worst].Z * tile:F0}");
+
+            (int, int) Gaps(int tx, int tz)
+            {
+                float x0 = tx * tile, z0 = tz * tile, x1 = x0 + tile, z1 = z0 + tile;
+                var list = MeshedAt(grid, s, x0, z0, x1, z1, new List<int>());
+                if (list.Count == 0) return (0, 0);
+                var c = new NetsChunk { X0 = tx * m, Z0 = tz * m, Cells = m, StepM = s };
+                var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = s }, c.X0 - 3, c.Z0 - 3, m + 7);
+                var f = new NetsBuffers();
+                SurfaceNets.EditedRows(cols, list, c, ref f, 2);
+                var used = new bool[f.Verts.Count / 6];
+                foreach (int t in f.Tris) used[t] = true;
+                int gaps = 0, seen = 0;
+                for (int k = 0; k < w; k++)
+                    for (int i = 0; i < w; i += k == 0 || k == m ? 1 : m)
+                    {
+                        int col = k * w + i;
+                        for (int j = f.ColumnStart(col); j < f.ColumnEnd(col); j++)
+                        {
+                            int v = f.ColumnBase(col) + j - f.ColumnStart(col);
+                            if (!used[v]) continue;
+                            float x = f.Verts[6 * v], y = f.Verts[6 * v + 1], z = f.Verts[6 * v + 2];
+                            LodStitch.Border(cols, list, s, c.X0 - 1 + i, j, c.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0 : x1, k == 0 || k == m, k == 0 ? z0 : z1, ref x, ref y, ref z);
+                            if (LodStitch.Open(list, x, z)) continue;
+                            seen++;
+                            if (Math.Abs(SurfaceNets.FieldAt(cols, list, s, x, y, z)) > BorderGapSteps * s) gaps++;
+                        }
+                    }
+                return (gaps, seen);
             }
         }
 
@@ -1507,7 +1567,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
