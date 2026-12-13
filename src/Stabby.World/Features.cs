@@ -130,7 +130,7 @@ namespace Stabby.World
         public float Apply(float d, float x, float y, float z)
         {
             if (!Reach(x, y, z, out float dist)) return d;
-            return Kind == Add ? Math.Max(d, R - dist) : Cut(d, Hole(dist), R * Blend);
+            return Kind == Add ? Math.Max(d, R - dist) : Cut(d, Hole(dist), CutSoft(x, y, z));
         }
 
         public bool Reach(float x, float y, float z, out float dist) => Reach(x, y, z, out dist, out _);
@@ -888,7 +888,7 @@ namespace Stabby.World
                     g = c * PadFaceRun / T;
                     rest = H * Math.Max(0f, p * p - c * c) / (T * T);
                 }
-                dist = HoleR + Math.Max(top + rest - y, CutFace(x, y, z, top, g));
+                dist = HoleR - Cut(y - top - rest, -CutFace(x, y, z, top, g), CutToe(g));
                 return true;
             }
             dist = Kind == Carve ? top + rise - y + HoleR : R - (top - rise - y);
@@ -1148,10 +1148,10 @@ namespace Stabby.World
                 }
                 else
                 {
-                    float c = e.Hole(dist), kc = e.R * FeatureEdit.Blend;
-                    hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, c, JoinBlend * Math.Min(k, kc)) : c;
+                    float c = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole;
+                    hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, c, e.CutJoin(k, kc)) : c;
                     low = Math.Min(low, floor < float.MaxValue ? e.Hole(floor) : c);
-                    k = Math.Max(k, kc);
+                    k = e.CutBlend(was, c, k, kc);
                 }
             }
             return (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
@@ -1190,10 +1190,10 @@ namespace Stabby.World
                     }
                     else
                     {
-                        float cut = e.Hole(dist), kc = e.R * FeatureEdit.Blend;
-                        hole[t] = hole[t] < float.MaxValue ? FeatureEdit.Cut(hole[t], cut, JoinBlend * Math.Min(k[t], kc)) : cut;
+                        float cut = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole[t];
+                        hole[t] = hole[t] < float.MaxValue ? FeatureEdit.Cut(hole[t], cut, e.CutJoin(k[t], kc)) : cut;
                         low[t] = Math.Min(low[t], floor < float.MaxValue ? e.Hole(floor) : cut);
-                        k[t] = Math.Max(k[t], kc);
+                        k[t] = e.CutBlend(was, cut, k[t], kc);
                     }
                 }
             }
