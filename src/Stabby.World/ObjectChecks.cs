@@ -127,7 +127,7 @@ namespace Stabby.World
                     if (scree) foot = field.EdgeGround(o.X, o.Z);
                     if (ObjectPart.IsDungeon(def.Parts[0].Shape)) ObjectField.SeatRange(detail, cm, ObjectField.Seats(def), o, out foot, out _);
                     float plot = 0f;
-                    bool levelled = field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out plot);
+                    bool levelled = (field.OnPad(o.Def) || field.IsTownWall(o.Def) || field.IsCrop(o.Def)) && field.OnPlot(o.X, o.Z, out plot);
                     if (levelled) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
                     if (!seen[8] && !oasis && !cenote && !scree && !levelled)
@@ -479,6 +479,7 @@ namespace Stabby.World
         }
 
         public const float PadFlatM = 0.1f;
+        public const int FieldFences = 7;
         public const float TownOutlineSlackM = 0.01f, TownWallSlackM = 0.5f, TownIrregular = 0.1f, TownAreaRatioMax = 3f;
 
         public static float TownAreaRatio(ObjectField field, TownPlan p)
@@ -538,6 +539,20 @@ namespace Stabby.World
                 foreach (var p in plans)
                     foreach (var m in p.Members)
                         if (f.Under(m.X, m.Z) && f.PadGap(m.X, m.Z, out _) > 0f) return $"{at} moves the ground under {w.Objects.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+            }
+            return null;
+        }
+
+        static string GardenFault(ObjectField field, TownPlan p, int fields)
+        {
+            int fences = 0;
+            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && p.InsideGap(m.X, m.Z) > TownWallSlackM) fences++;
+            if (fences < fields * FieldFences) return $"wants {fields} fenced fields but has {fences} fence pieces";
+            foreach (var a in p.Plots)
+            {
+                if (!field.IsGarden(p, a)) continue;
+                foreach (var b in p.Plots)
+                    if ((a.Ax != b.Ax || a.Az != b.Az) && ObjectField.RectGap(a, b) <= 0f) return $"garden plot at {0.5f * (a.Ax + a.Bx):F0},{0.5f * (a.Az + a.Bz):F0} overlaps another plot";
             }
             return null;
         }
@@ -618,6 +633,8 @@ namespace Stabby.World
                 }
                 string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
+                string garden = GardenFault(field, p, t.FieldsMin);
+                if (garden != null) { e.Add($"{at} {garden}"); return; }
                 float ratio = TownAreaRatio(field, p);
                 if (ratio > TownAreaRatioMax) { e.Add($"{at}: outline area is {ratio:F2}x the hull of its sites"); return; }
                 for (int a = 0; a < p.Members.Count; a++)
@@ -741,7 +758,7 @@ namespace Stabby.World
                         foreach (var o in decoded.Get(cx, cz))
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
-                            if (field.IsEdgeScree(o)) continue;
+                            if (field.IsEdgeScree(o) || field.IsSown(o)) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                             if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
@@ -976,7 +993,7 @@ namespace Stabby.World
             var seat = ObjectField.Seats(def);
             if (seat == null) return null;
             ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
-            if (field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
+            if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
             if (hi - o.Y > Structures.SeatM + sink + 0.05f) return $" is buried {hi - o.Y:F2} m at its highest seat";

@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float TerraceShare = 0.4f, TerraceFrom = 0.1f, TerraceTo = 0.2f, DoorSunkM = 0.3f, TerraceBackM = 1.5f;
         public const float DoorFallM = 8 * StairRiseM;
-        public const float PlotYardM = 2.5f, PlotPorchM = 1.2f, PlotGrowM = 0.25f, PlotEdgeM = 1f, PlotShareM = 0.7f, PlotCapSlackM = 0.2f, DoorSetM = 2f + PlotPorchM;
+        public const float PlotYardM = 2.5f, PlotPorchM = 1.2f, PlotGrowM = 0.25f, PlotEdgeM = 1f, PlotShareM = 1.2f, PlotJoinM = 5f, PlotCapSlackM = 0.2f, DoorSetM = 2f + PlotPorchM;
 
         readonly Dictionary<int, (int left, int right)> doorEnds = new Dictionary<int, (int left, int right)>();
 
@@ -231,7 +231,7 @@ namespace Stabby.World
                 for (int b = a + 1; b < held.Count; b++)
                 {
                     float step = Math.Abs(held[a].Plot.Ay - held[b].Plot.Ay);
-                    if (held[a].Grown && held[b].Grown && step <= PlotShareM && RectGap(held[a].Plot, held[b].Plot) <= 2f * PlotYardM) pairs.Add((step, a, b));
+                    if ((held[a].Grown || held[b].Grown) && step <= PlotShareM && RectGap(held[a].Plot, held[b].Plot) <= 2f * PlotJoinM) pairs.Add((step, a, b));
                 }
             pairs.Sort((x, y) => x.gap != y.gap ? x.gap.CompareTo(y.gap) : x.a != y.a ? x.a.CompareTo(y.a) : x.b.CompareTo(y.b));
             foreach (var (_, a, b) in pairs)
@@ -254,6 +254,7 @@ namespace Stabby.World
                     var h = held[k];
                     if (h.Group != ga && h.Group != gb) continue;
                     h.Group = ga;
+                    h.Grown = true;
                     h.Plot.Ay = h.Plot.By = level;
                     held[k] = h;
                 }
@@ -264,15 +265,23 @@ namespace Stabby.World
         {
             var h = held[i];
             int open = 15;
-            for (float grown = PlotGrowM; grown <= PlotYardM && open != 0; grown += PlotGrowM)
+            for (float grown = PlotGrowM; grown <= PlotJoinM && open != 0; grown += PlotGrowM)
                 for (int side = 0; side < 4; side++)
                 {
                     if ((open & 1 << side) == 0) continue;
                     var wider = Widened(h.Plot, side, PlotGrowM);
-                    if ((side == h.Front && grown > PlotPorchM) || !PlotRoom(plan, held, i, h.Plot, wider, side)) { open &= ~(1 << side); continue; }
+                    if ((side == h.Front && grown > PlotPorchM) || (grown > PlotYardM && !Joins(held, i, side)) || !PlotRoom(plan, held, i, h.Plot, wider, side)) { open &= ~(1 << side); continue; }
                     h.Plot = wider;
                     held[i] = h;
                 }
+        }
+
+        static bool Joins(List<PlotSeat> held, int i, int side)
+        {
+            var s = PadSide.Of(held[i].Plot, side);
+            for (int q = 0; q < held.Count; q++)
+                if (q != i && held[q].Group == held[i].Group && Facing(s, held[i].Plot, held[q].Plot) && RectGap(held[i].Plot, held[q].Plot) > 0f) return true;
+            return false;
         }
 
         public static FeatureEdit Widened(FeatureEdit plot, int side, float by)
@@ -338,7 +347,7 @@ namespace Stabby.World
                 if (h.Member != held[i].Member && h.Group != held[i].Group) plot.T = Math.Min(plot.T, RectGap(plot, h.Plot));
         }
 
-        static float RectGap(in FeatureEdit a, in FeatureEdit b)
+        public static float RectGap(in FeatureEdit a, in FeatureEdit b)
         {
             float gap = float.MaxValue;
             foreach (var (x, z) in PadRim(a)) gap = Math.Min(gap, b.PadGap(x, z, out _));

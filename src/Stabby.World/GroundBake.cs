@@ -46,7 +46,7 @@ namespace Stabby.World
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
                 NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
             };
-            if (caches && w.Objects != null && w.Biome != null) bake.Field = new ObjectField(w, detail, edits, w.Objects, discoveries).Caches(every);
+            if (caches && w.Objects != null && w.Biome != null) bake.Field = live.Fresh(edits, discoveries).Caches(every);
             return bake;
         }
 

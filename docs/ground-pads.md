@@ -38,18 +38,28 @@ Callers resolve pads after roads exist and pass every earlier edit as `existing`
 
 ## Levelled plots
 
-A plot of land owns its edges; a building on it just sits on flat ground with its ordinary base. `ObjectField.LevelPlot` is the one call: rectangle (`Ax..Bz`, `W`), level (`Ay`, `By`), edge run (`T`), clearance from roads and wall style in, pad and edge works out. It needs no building, so a field, garden, yard or square can use it. No content does yet; `PadWorkTests.PlotWithoutABuildingGetsTheSameEdges` covers it.
+A plot of land owns its edges; a building on it just sits on flat ground with its ordinary base. `ObjectField.LevelPlot` is the one call: rectangle (`Ax..Bz`, `W`), level (`Ay`, `By`), edge run (`T`), clearance from roads and wall style in, pad and edge works out. It needs no building: town fields and gardens use it too (below), and `PadWorkTests.PlotWithoutABuildingGetsTheSameEdges` covers the bare call.
 
 `ObjectField.BuildingPlots` (`Terraces.cs`) plans one plot for every town house, town building and landmark whose seat points span more than `PadMinM` (0.08 m):
 
 - Start: the seat rectangle plus `PadApronM`. The level is the middle of the ground's range, held within what the door can reach (`PlotRange`: at most `DoorSunkM` below the ground outside the door, at most a short flight above it) and within `PadCapM`.
-- Shared terraces: plots within two yards of each other and `PlotShareM` (0.7 m) in level take one level when every door still reaches it.
+- Shared terraces: two plots, at least one of them grown, within twice `PlotJoinM` (5 m) of each other and `PlotShareM` (1.2 m) in level take one level when every door still reaches it. Such plots grow towards each other up to `PlotJoinM` instead of `PlotYardM`, so a row of houses along a contour stands on one wall.
 - Yard: where the ground falls more than `EdgeRule.WorkM` the plot grows `PlotYardM` (2.5 m) on each side and `PlotPorchM` (1.2 m) in front, in `PlotGrowM` steps, and stops at lanes, town walls, neighbours and the pad cap. In a tight row the wall stays close to the building. Plots on nearly flat ground do not grow.
 - The edge run shrinks to keep clear of neighbours, roads and lanes (`PadRoadM` beyond the road edge). A plot that does not stand at full size falls back to its starting size; one with less than `PadWallM` of run is skipped.
 
 Wild objects are kept off plots through `InTownGround`. Toll houses level their plot with the same call.
 
 A building without a pad may sit on ground that falls up to `Structures.SeatM` (0.5 m). On steeper ground it is kept when a terrace fits under it (`ObjectField.Terrace`): the pad cap applies instead of `SeatM`, the pad keeps off lanes, gates, neighbours and other terraces, and the door must be reachable. A share of settlements (`TerraceShare`, stream `town-terraces`) prefers sloped sites.
+
+### Fields and gardens
+
+`TownGardens.cs` levels the open land of a settlement with the same call.
+
+- Fields: a fenced field (the `fields` range of the town entry) takes one level plot where the cap allows it, with its fence on the plot and crops inside. A settlement whose lane sides hold no room searches its open ground (`HillFields`, stream `town-fields`) and falls back to a half-deep field where the slope allows no full one.
+- Garden banks: where the ground falls at least as steeply as a terrace needs, up to `GardenBanks` plus two per tier stacks of `GardenStrips` (5) strips follow the contour, each about `GardenStepM` (1.6 m) above the next, with stairs between strips (stream `town-gardens`). Flat settlements get none.
+- Crops are existing wild shrubs and flowers of the biome (`CropShrubShare` of the plots take a shrub, which reads from farther), sown in rows (stream `town-crops`) with a path left at each stair.
+
+`WorldChecks.CheckTowns` (`GardenFault`) asks for the fenced fields each settlement type wants and that no garden plot overlaps another plot.
 
 ## Road benches
 

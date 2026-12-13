@@ -272,4 +272,29 @@ public class TownTests
         Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 46 should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
+
+    [Fact]
+    public void SlopingTownsLevelTheirFieldsAndGardens()
+    {
+        var (w, _, edits, field) = TestWorlds.Get(46);
+        int fields = 0, strips = 0, stepped = 0, crops = 0;
+        foreach (var p in field.TownPlans())
+        {
+            var beds = Array.FindAll(p.Plots, q => field.IsGarden(p, q));
+            foreach (var a in beds)
+            {
+                if (field.IsField(p, a)) { fields++; continue; }
+                strips++;
+                if (beds.Any(b => b.Ay < a.Ay - 0.4f && b.Ay > a.Ay - 2f * ObjectField.PadCapM && ObjectField.RectGap(a, b) < 2f)) stepped++;
+            }
+        }
+        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
+        {
+            if (!field.IsSown(o)) continue;
+            crops++;
+            Assert.True(field.OnPlot(o.X, o.Z, out float top), $"crop at {o.X:F0},{o.Z:F0} stands off its plot");
+            Assert.Equal(top - w.Objects.Objects[o.Def].Placement.Sink * o.Size, o.Y, 3);
+        }
+        Assert.True(fields > 0 && strips > 1 && stepped > 0 && crops > 0, $"{fields} fields, {strips} strips, {stepped} stepped, {crops} crops");
+    }
 }

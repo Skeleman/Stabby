@@ -298,7 +298,7 @@ namespace Stabby.World
                 if (edgeWalls != null) return;
                 edgeBins = EdgeBins();
                 var walls = new List<EdgeWall>();
-                var doors = EdgeDoors();
+                var doors = EdgeDoors(true);
                 var flights = new List<EdgeFlight>();
                 var scree = new List<ObjectInstance>();
                 var spoil = new List<EdgeWall>();
@@ -486,17 +486,21 @@ namespace Stabby.World
             return best;
         }
 
-        Dictionary<int, List<(float x, float z)>> EdgeDoors()
+        Dictionary<int, List<(float x, float z)>> EdgeDoors(bool stairs)
         {
             var found = new Dictionary<int, List<(float, float)>>();
             void Add(in ObjectInstance o)
             {
                 DoorSpot(o, out float x, out float z);
-                var list = edgeBins[Bin(o.Z, edgeAcross) * edgeAcross + Bin(o.X, edgeAcross)];
+                Spot(o.X, o.Z, x, z);
+            }
+            void Spot(float ox, float oz, float x, float z)
+            {
+                var list = edgeBins[Bin(oz, edgeAcross) * edgeAcross + Bin(ox, edgeAcross)];
                 if (list == null) return;
                 foreach (int q in list)
                 {
-                    if (edgePads[q].PadRoad || edgePads[q].Tread || edgePads[q].PadGap(o.X, o.Z, out _) > 0f) continue;
+                    if (edgePads[q].PadRoad || edgePads[q].Tread || edgePads[q].PadGap(ox, oz, out _) > 0f) continue;
                     if (!found.TryGetValue(q, out var at)) found[q] = at = new List<(float, float)>();
                     at.Add((x, z));
                     return;
@@ -505,13 +509,16 @@ namespace Stabby.World
             foreach (var p in TownPlans())
                 foreach (var o in p.Members)
                     if (OnPad(o.Def)) Add(o);
+            if (stairs)
+                foreach (var p in TownPlans())
+                    foreach (var (_, x, z) in GardenStairs(p)) Spot(x, z, x, z);
             foreach (var o in TollHouses()) Add(o);
             return found;
         }
 
         public IEnumerable<(int pad, int side, float t)> PadDoors()
         {
-            foreach (var d in EdgeDoors())
+            foreach (var d in EdgeDoors(false))
                 foreach (var (x, z) in d.Value)
                 {
                     int side = NearestSide(edgePads[d.Key], x, z);
