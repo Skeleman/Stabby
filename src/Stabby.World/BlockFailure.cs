@@ -254,7 +254,7 @@ namespace Stabby.World
             {
                 int i = cells[k];
                 if (sea[i]) continue;
-                float back = ((i % n - mx) * dx + (i / n - my) * dy) / dl / half, to = Erosion.MinLandHeight + high * Math.Max(0.1f, 0.5f + 0.5f * back) * (0.4f + 0.6f * rock.Blocks.Draw(i, step, 20));
+                float back = ((i % n - mx) * dx + (i / n - my) * dy) / dl / half, lie = high * Math.Max(0.1f, 0.5f + 0.5f * back), to = Erosion.MinLandHeight + lie - Math.Min(0.6f * lie, PileRepose * c.CellMeters) * rock.Blocks.Draw(i, step, 20);
                 if (h[i] <= to) continue;
                 sed?.Strip(i, h[i]);
                 sed?.Add(i, to, Sediment.TalusGrade(1f));
