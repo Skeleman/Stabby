@@ -286,7 +286,7 @@ namespace Stabby.World
             var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             foreach (var p in TownPlans())
                 foreach (var q in p.Plots)
-                    LevelPlot(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + (IsGarden(p, q) && !IsField(p, q) ? GardenRoadM : PadRoadM), TownStyle(p), others, pads);
+                    LevelPlot(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + (q.Tilled && !IsField(p, q) ? GardenRoadM : PadRoadM), TownStyle(p), others, pads);
             foreach (var o in TollHouses())
                 if (TollPlot(o, out var plot)) LevelPlot(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
@@ -317,7 +317,7 @@ namespace Stabby.World
             }
             if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
-            if (work > 0) plot.F = work | style << 8;
+            plot.F = (plot.Tilled ? FeatureEdit.PadTilled : 0) | (work > 0 ? work | style << 8 : 0);
             plot.D = EdgeSoil(plot);
             return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }

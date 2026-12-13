@@ -25,7 +25,7 @@ namespace Stabby.World
 
         public float PadFaceRun => Math.Min(T, PadSteepM + PadFaceGapM + Math.Min(PadFaceMaxM, PadFaceGrade * H));
 
-        float PadRun(int side) => (PadCuts & side) == 0 || (Kind == Add && (PadFills & side) != 0) ? PadSteepM : PadFaceRun;
+        float PadRun(int side) => Kind == Add && (PadFills & side) != 0 ? PadSteepM : (PadCuts & side) != 0 ? PadFaceRun : T;
 
         bool PadRock => H - PadSlackM - D >= EdgeRule.RockShowM;
 
@@ -128,7 +128,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeLevelM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f;
+        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeLevelM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, FootStepM = 1f;
         public const float DoorFlightM = 1.3f, DoorDropM = 0.3f;
         const int PadFits = 8, EdgeTiers = 12, DoorSteps = 14;
 
@@ -167,7 +167,7 @@ namespace Stabby.World
             void Probe(in FeatureEdit e, float x, float z)
             {
                 if (e.PadGap(x, z, out float top) > e.T) return;
-                at.Add(x); at.Add(z); at.Add(Math.Abs(GroundAt(detail, cm, x, z) - top));
+                at.Add(x); at.Add(z); at.Add(GroundAt(detail, cm, x, z) - top);
             }
             for (float z = plot.MinZ; z <= plot.MaxZ; z += stepM)
                 for (float x = plot.MinX; x <= plot.MaxX; x += stepM) Probe(plot, x, z);
@@ -192,8 +192,11 @@ namespace Stabby.World
         static float Deepest(in FeatureEdit plot, List<float> at)
         {
             float reach = 0f;
+            FeatureEdit cut = plot, fill = plot;
+            cut.Kind = FeatureEdit.Carve;
+            fill.Kind = FeatureEdit.Add;
             for (int i = 0; i < at.Count; i += 3)
-                if (at[i + 2] > reach && plot.PadGap(at[i], at[i + 1], out _) <= plot.T) reach = at[i + 2];
+                if (Math.Abs(at[i + 2]) > reach && (at[i + 2] > 0f ? cut : fill).PadGap(at[i], at[i + 1], out _) <= plot.T) reach = Math.Abs(at[i + 2]);
             return reach;
         }
 
@@ -250,14 +253,14 @@ namespace Stabby.World
             if (list == null) return h;
             foreach (int q in list)
             {
-                if (q == own || edgePads[q].PadCuts == 0 || edgePads[q].PadGap(x, z, out _) > edgePads[q].T + Features.LatticeStepM) continue;
-                for (int k = 0; k < 8; k++) h = Math.Min(h, EdgeGround(x + FootX[k] * Features.LatticeStepM, z + FootX[(k + 2) & 7] * Features.LatticeStepM));
+                if (q == own || edgePads[q].PadCuts == 0 || edgePads[q].PadGap(x, z, out _) > edgePads[q].T + FootStepM) continue;
+                for (int k = 0; k < 8; k++) h = Math.Min(h, EdgeGround(x + FootX[k] * FootStepM, z + FootX[(k + 2) & 7] * FootStepM));
                 return h;
             }
             return h;
         }
 
-        static readonly float[] FootX = { 1f, 0.71f, 0f, -0.71f, -1f, -0.71f, 0f, 0.71f };
+        internal static readonly float[] FootX = { 1f, 0.71f, 0f, -0.71f, -1f, -0.71f, 0f, 0.71f };
 
         public bool EdgeCrossed(in FeatureEdit e, float x, float z, float clear)
         {

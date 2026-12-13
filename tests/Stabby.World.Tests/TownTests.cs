@@ -280,7 +280,7 @@ public class TownTests
         int fields = 0, strips = 0, stepped = 0, crops = 0;
         foreach (var p in field.TownPlans())
         {
-            var beds = Array.FindAll(p.Plots, q => field.IsGarden(p, q));
+            var beds = Array.FindAll(p.Plots, q => q.Tilled);
             foreach (var a in beds)
             {
                 if (field.IsField(p, a)) { fields++; continue; }

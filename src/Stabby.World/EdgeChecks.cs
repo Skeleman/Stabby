@@ -37,6 +37,7 @@ namespace Stabby.World
                     ObjectField.Rotate(o, 0.25f * k * ObjectField.PadWallWide * o.Size, 0, 0.05f, out float dx, out _, out float dz);
                     if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
                 }
+                if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
             }
             var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
             foreach (var f in field.EdgeFlights)
@@ -82,6 +83,22 @@ namespace Stabby.World
                     }
                 }
             }
+        }
+
+        static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
+        {
+            e.PadGap(o.X, o.Z, out float top);
+            if (o.Y < top - ObjectField.EdgeLevelM) return false;
+            for (int k = -1; k <= 1; k++)
+            {
+                ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
+                for (int a = 0; a < 16; a++)
+                {
+                    float r = a < 8 ? ObjectField.EdgeStepM : ObjectField.PadWallProbeM + ObjectField.FootStepM;
+                    if (top - field.EdgeGround(o.X + dx + r * ObjectField.FootX[a & 7], o.Z + dz + r * ObjectField.FootX[(a + 2) & 7]) > EdgeSinkM) return false;
+                }
+            }
+            return true;
         }
 
         static bool Open(ObjectField field, in FeatureEdit e, int q, in PadSide s, float foot, float t, float top)

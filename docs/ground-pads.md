@@ -57,6 +57,7 @@ A building without a pad may sit on ground that falls up to `Structures.SeatM` (
 
 - Fields: a fenced field (the `fields` range of the town entry) takes one level plot where the cap allows it, with its fence on the plot and crops inside. A settlement whose lane sides hold no room searches its open ground (`HillFields`, stream `town-fields`) and falls back to a half-deep field where the slope allows no full one.
 - Garden banks: where the ground falls at least as steeply as a terrace needs, up to `GardenBanks` plus two per tier stacks of `GardenStrips` (5) strips follow the contour, each about `GardenStepM` (1.6 m) above the next, with stairs between strips (stream `town-gardens`). Flat settlements get none.
+- Every cultivated plot carries `PadTilled`: its level takes the tilled road class (`tilled-bed` surface in `content/objects.json`), which draws furrowed soil and drops wild grass and litter. `ObjectChecks` fails a plot without a building that is not tilled.
 - Crops are existing wild shrubs and flowers of the biome (`CropShrubShare` of the plots take a shrub, which reads from farther), sown in rows (stream `town-crops`) with a path left at each stair.
 
 `WorldChecks.CheckTowns` (`GardenFault`) asks for the fenced fields each settlement type wants and that no garden plot overlaps another plot.

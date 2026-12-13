@@ -14,13 +14,6 @@ namespace Stabby.World
         bool[] cropDefs;
         readonly object cropLock = new object();
 
-        public bool IsGarden(TownPlan plan, in FeatureEdit plot)
-        {
-            foreach (var m in plan.Members)
-                if (Plotted(m.Def) && plot.PadGap(m.X, m.Z, out _) <= 0f) return false;
-            return true;
-        }
-
         public bool IsField(TownPlan plan, in FeatureEdit plot)
         {
             foreach (var m in plan.Members)
@@ -205,7 +198,7 @@ namespace Stabby.World
             if (hi - lo < GardenLeastM) return false;
             plot = new FeatureEdit
             {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = GardenBankM, W = half,
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = GardenBankM, W = half, F = FeatureEdit.PadTilled,
                 Ax = x + ux * lo, Az = z + uz * lo, Bx = x + ux * hi, Bz = z + uz * hi, Ay = level, By = level,
             };
             return true;
@@ -261,7 +254,7 @@ namespace Stabby.World
             float hn = 0.5f * rows * len, rim = TownWallHalf(d, size) + PadApronM, half = hu + rim, lo = float.MaxValue, hi = float.MinValue;
             var plot = new FeatureEdit
             {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM, W = hn + rim,
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM, W = hn + rim, F = FeatureEdit.PadTilled,
                 Ax = cx - dx * half, Az = cz - dz * half, Bx = cx + dx * half, Bz = cz + dz * half,
             };
             for (int j = -4; j <= 4; j++)
@@ -299,7 +292,7 @@ namespace Stabby.World
 
         IEnumerable<(FeatureEdit plot, float x, float z)> GardenStairs(TownPlan plan)
         {
-            var beds = Array.FindAll(plan.Plots, p => IsGarden(plan, p));
+            var beds = Array.FindAll(plan.Plots, p => p.Tilled);
             foreach (var a in beds)
             {
                 if (IsField(plan, a))
@@ -358,9 +351,9 @@ namespace Stabby.World
                     var stairs = new List<(FeatureEdit plot, float x, float z)>(GardenStairs(plan));
                     var grown = new List<int>();
                     foreach (var plot in plan.Plots)
-                        if (IsGarden(plan, plot)) CropsAt(0.5f * (plot.Ax + plot.Bx), 0.5f * (plot.Az + plot.Bz), grown);
+                        if (plot.Tilled) CropsAt(0.5f * (plot.Ax + plot.Bx), 0.5f * (plot.Az + plot.Bz), grown);
                     foreach (var plot in plan.Plots)
-                        if (IsGarden(plan, plot)) Sow(plan, plot, stairs, grown, ref rng, all);
+                        if (plot.Tilled) Sow(plan, plot, stairs, grown, ref rng, all);
                 }
                 return cropChunks = ByChunk(all);
             }
