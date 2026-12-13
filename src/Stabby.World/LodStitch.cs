@@ -26,8 +26,8 @@ namespace Stabby.World
             {
                 hit &= Row(coarse, near, s2, cx, sx, lx, ax, cz + 1, false, az, j >> 1, out var p1);
                 p = Lerp(p, p1, Fraction(p.Z, p1.Z, az));
+                p.Z = az;
             }
-            if (sz) p.Z = az;
             return hit && Math.Abs(p.Y - y) <= (StitchReachCells + 1) * s2;
         }
 
@@ -44,10 +44,14 @@ namespace Stabby.World
         public static void Border<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, bool sx, float ax, bool sz, float az, ref float x, ref float y, ref float z)
             where TCols : struct, ISurfaceField where TEdits : struct, IEditList
         {
-            if (sx) x = ax;
-            if (sz) z = az;
             if (!sx && !sz) return;
-            if (Open(edits, x, z)) y = columns.At(x, z);
+            float px = sx ? ax : x, pz = sz ? az : z;
+            if (Open(edits, px, pz))
+            {
+                x = px;
+                z = pz;
+                y = columns.At(x, z);
+            }
             else SurfaceNets.OntoFace(columns, edits, s, ci, j, ck, sx, sz, ref x, ref y, ref z);
         }
 
@@ -77,8 +81,8 @@ namespace Stabby.World
             {
                 hit &= Coarse(coarse, near, s2, cx + 1, j, cz, false, ax, sz, az, out var q);
                 p = Lerp(p, q, Fraction(p.X, q.X, ax));
+                p.X = ax;
             }
-            if (sx) p.X = ax;
             return hit;
         }
 
