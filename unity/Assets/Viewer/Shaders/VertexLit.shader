@@ -309,7 +309,7 @@ Shader "Stabby/VertexLit"
                     float road = i.sky.z;
                     float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
                     float3 fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
-                    float ci = clamp(floor(i.lane.z / max(road, 1e-3) + 0.5 + 0.45 * wear.x), 0, 5);
+                    float ci = clamp(floor(i.lane.z / max(road, 1e-3) + 0.5 + 0.45 * clamp(wear.x, -1, 1)), 0, 5);
                     int pi = ci > 4.5 ? 1 : (int)ci;
                     float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
                     float pat = ci > 4.5 ? 0 : rd.x;
