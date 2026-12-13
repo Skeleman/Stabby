@@ -1357,7 +1357,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         float damp = wd.y;
         tmGrass *= 1 - 0.85 * smoothstep(0.45, 1, wet);
         float lum = dot(o.albedo, Luma);
-        float wr = 1 + gd.a * (_StabbyGroundP[gd.i].w - 1);
+        float wr = 1 + (1 - m) * gd.a * (_StabbyGroundP[gd.i].w - 1);
         o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * wet + 0.12 * damp) * wr)) * (1 - min(0.8, (0.38 * wet + 0.15 * damp) * wr));
         tmRough *= max(0.08, 1 - (0.55 * wet + 0.12 * damp) * wr);
         TM_DBG(11, damp.xxx)

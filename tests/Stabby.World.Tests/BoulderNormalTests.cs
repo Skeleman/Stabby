@@ -8,6 +8,7 @@ public class BoulderNormalTests
     struct FlatColumns : IColumnField
     {
         public float Height(int i, int k) => 0.5f;
+        public float At(float x, float z) => 0.5f;
     }
 
     static readonly float[] Reliefs = { 0f, 0.12f };

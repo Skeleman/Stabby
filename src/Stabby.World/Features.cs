@@ -891,7 +891,7 @@ namespace Stabby.World
             return true;
         }
 
-        public const float RecessPadM = 1.5f, RecessFrontM = 8f, RecessRoofM = 0.8f, RecessRoofRunM = 9f, RecessBackRunM = 13f, RecessBackVary = 0.45f, RecessHeel = 0.75f, RecessBedM = 2.2f, RecessBedIn = 0.12f;
+        public const float RecessDroop = 0.5f, RecessFrontM = 8f, RecessRoofM = 0.8f, RecessRoofRunM = 9f, RecessBackRunM = 13f, RecessBackVary = 0.45f, RecessHeel = 0.75f, RecessBedM = 2.2f, RecessBedIn = 0.12f;
 
         public bool Recessed => Kind == Carve && Shape == Overhang && W > 0f;
 
@@ -901,10 +901,17 @@ namespace Stabby.World
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, px = x - Ax, pz = z - Az;
             float u = (px * ex + pz * ez) / len, v = (pz * ex - px * ez) / len, t = Math.Max(0f, Math.Min(1f, u / len));
             float roof = Ay + (By - Ay) * t + RecessRoofM * (2f * Value(seed, x / RecessRoofRunM, 0f, z / RecessRoofRunM) - 1f);
-            float q = Math.Max(0f, Math.Min(1f, (roof - y) / H));
+            float q = Math.Max(0f, Math.Min(1f, (roof - y) / H)), past = Math.Max(0f, Math.Max(-u, u - len));
             float deep = (D + (F - D) * t) * (1f - RecessBackVary * Value(seed ^ 0x2F6B19D3u, x / RecessBackRunM, 2f * y / RecessBackRunM, z / RecessBackRunM)) * (1f - RecessHeel * q * q);
             deep -= RecessBedIn * D * Value(seed ^ 0x6A09E667u, x / RecessBackRunM, y / RecessBedM, z / RecessBackRunM);
-            float s = Math.Max(Math.Max(y - roof, roof - H - y), Math.Max(Math.Max(-v - deep, v - RecessFrontM), Math.Max(-u, u - len) - RecessPadM));
+            float s = Math.Max(-v - deep, v - RecessFrontM), drop = 0f;
+            if (past > 0f)
+            {
+                float off = (float)Math.Sqrt(past * past + v * v), wide = deep + (RecessFrontM - deep) * (0.5f + 0.5f * v / off);
+                s = off - wide;
+                drop = RecessDroop * H * Math.Min(1f, past * past / (wide * wide));
+            }
+            s = Math.Max(Math.Max(y - roof + drop, roof - H - y), s);
             dist = s + R - 1.25f * R * Blend;
             return dist < R;
         }
@@ -1042,7 +1049,7 @@ namespace Stabby.World
             if (Recessed)
             {
                 float rx = Bx - Ax, rz = Bz - Az, rl = (float)Math.Sqrt(rx * rx + rz * rz) + 1e-6f, u = ((x - Ax) * rx + (z - Az) * rz) / rl, v = ((z - Az) * rx - (x - Ax) * rz) / rl;
-                return u >= -R && u <= rl + R && v >= -W - R && v <= RecessFrontM + R;
+                return u >= -W - R && u <= rl + W + R && v >= -W - R && v <= RecessFrontM + R;
             }
             if (W > 0f)
             {
@@ -1096,6 +1103,7 @@ namespace Stabby.World
         public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public float Base(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
+        public float Ground(float x, float z) => Columns.At(x, z);
 
         public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true);
     }

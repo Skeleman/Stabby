@@ -97,7 +97,7 @@ namespace Stabby.World
 
         public const int LandmarkPadCells = 2;
         public const float CorridorDepth = 0.9f, LakeDepth = 0.95f, CliffDepth = 0.5f;
-        const float LakeTownClear = 0.4f, LakeTownCells = 6f, LakeCoastCells = 4f, LakeCoastM = 500f;
+        const float LakeTownClear = 0.4f, LakeTownCells = 6f, LakeCoastCells = 4f, LakeCoastM = 500f, SeaTownMeters = 225f;
         const float CoastReach = 1.45f, WarpReach = 0.045f, Warp = 0.06f;
         const float IsletClear = 0.5f;
         const float HighlandCoastClear = 1.1f;
@@ -167,7 +167,7 @@ namespace Stabby.World
                 }
                 for (int i = 0; i < c.LandmarksPerIsland; i++)
                 {
-                    var l = RandomLandmark(n, m, s.Land, s.Lakes, ref sites);
+                    var l = RandomLandmark(n, m, s.Land, s.Lakes, c.CellMeters, ref sites);
                     if (l != null) s.Landmarks.Add(l);
                 }
             }
@@ -179,7 +179,7 @@ namespace Stabby.World
                     var r = RandomRange(n, m, s.Land, ref ranges);
                     if (r != null) s.Ranges.Add(r);
                 }
-                var l = RandomLandmark(n, m, s.Land, s.Lakes, ref sites);
+                var l = RandomLandmark(n, m, s.Land, s.Lakes, c.CellMeters, ref sites);
                 if (l != null) s.Landmarks.Add(l);
             }
             s.AddHotspots(c, inland);
@@ -731,16 +731,25 @@ namespace Stabby.World
             return false;
         }
 
-        static LandmarkSketch RandomLandmark(int n, LandmassSketch m, bool[] land, List<LandmassSketch> lakes, ref Rng rng)
+        static LandmarkSketch RandomLandmark(int n, LandmassSketch m, bool[] land, List<LandmassSketch> lakes, float cellMeters, ref Rng rng)
         {
+            int sea = (int)Math.Ceiling(SeaTownMeters / cellMeters);
             for (int attempt = 0; attempt < 50; attempt++)
             {
                 float x = m.X + m.Radius * rng.Range(-0.7f, 0.7f), y = m.Y + m.Radius * rng.Range(-0.7f, 0.7f);
                 bool wet = false;
                 foreach (var lk in lakes) wet |= lk.Core(x, y) > -LakeTownClear || lk.Gap(x, y, 1) < LakeTownCells;
-                if (!wet && OnLand(n, land, x, y)) return new LandmarkSketch { Kind = "town", X = (int)x, Y = (int)y };
+                if (!wet && OnLand(n, land, x, y) && ClearOfSea(n, land, (int)x, (int)y, sea)) return new LandmarkSketch { Kind = "town", X = (int)x, Y = (int)y };
             }
             return null;
+        }
+
+        static bool ClearOfSea(int n, bool[] land, int x, int y, int reach)
+        {
+            for (int dy = -reach; dy <= reach; dy++)
+                for (int dx = -reach; dx <= reach; dx++)
+                    if (dx * dx + dy * dy <= reach * reach && !OnLand(n, land, x + dx, y + dy)) return false;
+            return true;
         }
 
         static bool OnLand(int n, bool[] land, float x, float y)

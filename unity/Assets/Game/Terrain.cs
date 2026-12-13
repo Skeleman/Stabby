@@ -389,7 +389,7 @@ namespace Stabby.Game
         public void SetFloat(int k, float v) => Floats[k] = v;
     }
 
-    struct CachedColumns : ISurfaceField
+    struct CachedColumns : IColumnField
     {
         public GroundColumns Columns;
         public NativeArray<float> Cells;
@@ -922,7 +922,6 @@ namespace Stabby.Game
             for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
                 if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
             var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
-            var border = new CachedColumns(columns, chunk.X0 - 3, chunk.Z0 - 3, Edits.Length > 0 ? m + 7 : 0);
             var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             var nearLight = new NativeList<float2>(Allocator.Temp);
             for (int f = 0; stitch && f < g.Edits.Length; f++)
@@ -981,23 +980,18 @@ namespace Stabby.Game
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
 
-            for (int v = 0; v < kept; v++)
+            for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
                 bool edge = i == 0 || k == 0 || i == m || k == m;
-                if (!edge && !stitch) continue;
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
-                LodStitch.Border(border, edits, s, chunk.X0 - 1 + i, j, chunk.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0m : x1m, k == 0 || k == m, k == 0 ? z0m : z1m, ref p.Pos.x, ref p.Pos.y, ref p.Pos.z);
-                if (stitch)
-                {
-                    bool hit = LodStitch.Target(coarse, near, 2 * s, chunk.X0, chunk.Z0, m, i, j, k, p.Pos.y, out var t);
-                    float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
-                    p.StitchNormal = new half4(new float4(tn, 0));
-                    p.Stitch = new float4(tp, bits);
-                    if (edge && Chunk.Fine && !TilesFine(fines, ts, p.Pos.x, p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
-                }
+                bool hit = LodStitch.Target(coarse, near, 2 * s, chunk.X0, chunk.Z0, i, j, k, p.Pos.y, out var t);
+                float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
+                p.StitchNormal = new half4(new float4(tn, 0));
+                p.Stitch = new float4(tp, bits);
+                if (edge && Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
                 Verts[v] = p;
             }
 

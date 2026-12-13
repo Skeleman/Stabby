@@ -1115,7 +1115,7 @@ namespace Stabby.World
 
         public const float LatticeStepM = Features.LatticeStepM;
 
-        struct ColumnCache : ISurfaceField
+        struct ColumnCache : IColumnField
         {
             DetailColumns inner;
             int i0, k0, w;
@@ -1301,9 +1301,8 @@ namespace Stabby.World
                             int v = f.ColumnBase(col) + j - f.ColumnStart(col);
                             if (!used[v]) continue;
                             float px = f.Verts[6 * v], py = f.Verts[6 * v + 1], pz = f.Verts[6 * v + 2];
-                            LodStitch.Border(cols, list, s, c.X0 - 1 + i, j, c.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0 : x1, k == 0 || k == m, k == 0 ? z0 : z1, ref px, ref py, ref pz);
                             if (!Near(px, pz, reach)) continue;
-                            if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, m, i, j, k, py, out var p)) continue;
+                            if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, i, j, k, py, out var p)) continue;
                             float dx = p.X - px, dy = p.Y - py, dz = p.Z - pz, d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
                             if (d > reach) return $"arch node {x0:F0},{z0:F0} at level {level} stitches vertex {px:F0},{py:F0},{pz:F0} {d:F0} m away to {p.X:F0},{p.Y:F0},{p.Z:F0}";
                         }
@@ -1312,13 +1311,13 @@ namespace Stabby.World
             }
         }
 
-        public const int BorderTiles = 16, BorderVerticesMin = 200;
-        public const float BorderGapSteps = 0.5f, BorderGapShare = 0.03f;
+        public const int BorderTiles = 16, BorderFacesMin = 200;
+        public const float FoldedCos = 0.2f, FoldedShare = 0.006f;
 
         static void CheckTileBorders(TerrainDetail detail, EditGrid grid, List<string> e)
         {
             float tile = NearField.FineTileSize, s = NearField.NodeStep(0) / 2;
-            int m = (int)(tile / s), w = m + 1;
+            int m = (int)(tile / s);
             var fine = Array.FindAll(grid.Edits, x => x.Fine);
             var tiles = new HashSet<(int, int)>();
             for (int q = 0; q < BorderTiles && fine.Length > 0; q++)
@@ -1327,47 +1326,66 @@ namespace Stabby.World
                 tiles.Add(((int)Math.Floor((x.MinX + x.MaxX) / 2 / tile), (int)Math.Floor((x.MinZ + x.MaxZ) / 2 / tile)));
             }
             var picks = new List<(int X, int Z)>(tiles);
-            var counts = new (int Off, int All)[picks.Count];
-            Parallel.For(0, picks.Count, q => counts[q] = Gaps(picks[q].X, picks[q].Z));
-            int off = 0, all = 0, worst = 0;
+            var counts = new (int Folded, int All, string Seam)[picks.Count];
+            Parallel.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
+            int folded = 0, all = 0, worst = 0;
             for (int q = 0; q < counts.Length; q++)
             {
-                off += counts[q].Off;
+                if (counts[q].Seam != null) { e.Add(counts[q].Seam); return; }
+                folded += counts[q].Folded;
                 all += counts[q].All;
-                if (counts[q].Off > counts[worst].Off) worst = q;
+                if (counts[q].Folded > counts[worst].Folded) worst = q;
             }
-            if (all >= BorderVerticesMin && off > BorderGapShare * all)
-                e.Add($"{off} of {all} carved tile border vertices stand off the surface, most in tile {picks[worst].X * tile:F0},{picks[worst].Z * tile:F0}");
+            if (all >= BorderFacesMin && folded > FoldedShare * all)
+                e.Add($"{folded} of {all} carved tile border faces are folded, most in tile {picks[worst].X * tile:F0},{picks[worst].Z * tile:F0}");
 
-            (int, int) Gaps(int tx, int tz)
+            (NetsChunk, NetsBuffers) Mesh(int tx, int tz)
             {
-                float x0 = tx * tile, z0 = tz * tile, x1 = x0 + tile, z1 = z0 + tile;
-                var list = MeshedAt(grid, s, x0, z0, x1, z1, new List<int>());
-                if (list.Count == 0) return (0, 0);
                 var c = new NetsChunk { X0 = tx * m, Z0 = tz * m, Cells = m, StepM = s };
+                var list = MeshedAt(grid, s, tx * tile, tz * tile, tx * tile + tile, tz * tile + tile, new List<int>());
                 var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = s }, c.X0 - 3, c.Z0 - 3, m + 7);
                 var f = new NetsBuffers();
-                SurfaceNets.EditedRows(cols, list, c, ref f, 2);
-                var used = new bool[f.Verts.Count / 6];
-                foreach (int t in f.Tris) used[t] = true;
-                int gaps = 0, seen = 0;
+                if (list.Count > 0) SurfaceNets.EditedRows(cols, list, c, ref f, 2);
+                else SurfaceNets.Heightfield(cols, c, ref f);
+                return (c, f);
+            }
+
+            (int, int, string) Border(int tx, int tz)
+            {
+                var (c, f) = Mesh(tx, tz);
+                int w = m + 1, seen = 0, bad = 0;
+                var rim = new bool[f.Verts.Count / 6];
                 for (int k = 0; k < w; k++)
                     for (int i = 0; i < w; i += k == 0 || k == m ? 1 : m)
+                        for (int v = f.ColumnBase(k * w + i), end = v + f.ColumnEnd(k * w + i) - f.ColumnStart(k * w + i); v < end; v++) rim[v] = true;
+                for (int t = 0; t < f.Tris.Count; t += 3)
+                {
+                    int a = f.Tris[t], b = f.Tris[t + 1], d = f.Tris[t + 2];
+                    if (!rim[a] && !rim[b] && !rim[d]) continue;
+                    seen++;
+                    if (Folded(f.Verts, 6 * a, 6 * b, 6 * d)) bad++;
+                }
+                var (_, right) = Mesh(tx + 1, tz);
+                for (int k = 0; k < w; k++)
+                {
+                    int a = k * w + m, b = k * w;
+                    for (int j = Math.Max(f.ColumnStart(a), right.ColumnStart(b)); j < Math.Min(f.ColumnEnd(a), right.ColumnEnd(b)); j++)
                     {
-                        int col = k * w + i;
-                        for (int j = f.ColumnStart(col); j < f.ColumnEnd(col); j++)
-                        {
-                            int v = f.ColumnBase(col) + j - f.ColumnStart(col);
-                            if (!used[v]) continue;
-                            float x = f.Verts[6 * v], y = f.Verts[6 * v + 1], z = f.Verts[6 * v + 2];
-                            LodStitch.Border(cols, list, s, c.X0 - 1 + i, j, c.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0 : x1, k == 0 || k == m, k == 0 ? z0 : z1, ref x, ref y, ref z);
-                            if (LodStitch.Open(list, x, z)) continue;
-                            seen++;
-                            if (Math.Abs(SurfaceNets.FieldAt(cols, list, s, x, y, z)) > BorderGapSteps * s) gaps++;
-                        }
+                        int p = 6 * (f.ColumnBase(a) + j - f.ColumnStart(a)), q = 6 * (right.ColumnBase(b) + j - right.ColumnStart(b));
+                        if (f.Verts[p] != right.Verts[q] || f.Verts[p + 1] != right.Verts[q + 1] || f.Verts[p + 2] != right.Verts[q + 2])
+                            return (0, 0, $"carved tiles do not share their border vertex at {f.Verts[p]:F1},{f.Verts[p + 1]:F1},{f.Verts[p + 2]:F1}");
                     }
-                return (gaps, seen);
+                }
+                return (bad, seen, null);
             }
+        }
+
+        static bool Folded(List<float> v, int a, int b, int c)
+        {
+            float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+            float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+            float gx = v[a + 3] + v[b + 3] + v[c + 3], gy = v[a + 4] + v[b + 4] + v[c + 4], gz = v[a + 5] + v[b + 5] + v[c + 5];
+            return nx * gx + ny * gy + nz * gz < FoldedCos * (float)Math.Sqrt((nx * nx + ny * ny + nz * nz) * (gx * gx + gy * gy + gz * gz));
         }
 
         static bool FineSeamsMatch(TerrainDetail detail, EditGrid grid, FeatureEdit b, out string at)

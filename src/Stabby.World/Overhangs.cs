@@ -191,6 +191,7 @@ namespace Stabby.World
             float bx = x - hx * 0.5f * depth, bz = z - hz * 0.5f * depth, rise = swash > 0 ? swash : 1f, most = RiseShare * depth;
             while (swash <= 0 && rise < most && !Firm(w, mass, bx, bz, y - rise - 0.5f)) rise += 0.5f;
             if (rise < MinRiseM) return false;
+            rise = Math.Max(MinRiseM, Math.Min(rise, y - detail.Sample(x + hx * FeatureEdit.RecessFrontM, z + hz * FeatureEdit.RecessFrontM)));
             if (detail.Sample(x + hx * OpenM, z + hz * OpenM) > y - 0.6f * rise) return false;
             if (!Firm(w, mass, bx, bz, y + 0.5f * RoofM)) return false;
             for (int k = 2; k <= 5; k++)

@@ -15,11 +15,14 @@ public class SurfaceNetsTests
             h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
             return (h & 0xFFFF) / 65535f * Scale - Scale * 0.3f;
         }
+
+        public float At(float x, float z) => Height((int)(x * 7), (int)(z * 7));
     }
 
     struct FlatColumns : IColumnField
     {
         public float Height(int i, int k) => 0.5f;
+        public float At(float x, float z) => 0.5f;
     }
 
     static (NetsBuffers general, NetsBuffers fast) Both<T>(T cols, NetsChunk c) where T : struct, IColumnField
@@ -98,6 +101,7 @@ public class SurfaceNetsTests
     {
         public HashColumns Inner;
         public float Height(int i, int k) => 60f + Inner.Height(i, k);
+        public float At(float x, float z) => 60f + Inner.At(x, z);
     }
 
     [Fact]

@@ -142,7 +142,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(2, 2048);
+        var p = TestWorlds.Place(7, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -366,7 +366,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringsWalledInOutsideTheirMouthAreDropped()
     {
-        var s = TestWorlds.Place(2, 2048);
+        var s = TestWorlds.Place(7, 2048);
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs), null, e, s.Detail);
         Assert.True(e.Count == 0, string.Join("; ", e));
