@@ -728,17 +728,42 @@ namespace Stabby.World
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             float inv = len > 0 ? -1f / len : 0;
-            if (s <= SettleStepM && gy < 0 && -gy < SettleGrade * len && Math.Max(Math.Abs(d0 - d1 - d4 + d5), Math.Abs(d2 - d3 - d6 + d7)) > SettleTwist * len)
+            if (s <= SettleStepM && gy < 0)
             {
-                float px = (ci + fx) * s, py = (j + fy) * s, pz = (ck + fz) * s, up = field.Ground(px, pz) - py;
-                if (field.Edit(up, px, py, pz) == up) fy = Clamp01(fy + up / s);
+                if (-gy < SettleWall * len) SettleAcross(field, ci, j, ck, s, gx, gy, gz, ref fx, fy, ref fz);
+                else if (-gy < SettleGrade * len || Math.Max(Math.Abs(d0 - d1 - d4 + d5), Math.Abs(d2 - d3 - d6 + d7)) > SettleTwist * len)
+                {
+                    float px = (ci + fx) * s, py = (j + fy) * s, pz = (ck + fz) * s, up = field.Ground(px, pz) - py;
+                    if (field.Edit(up, px, py, pz) == up) fy = Math.Max(-SettleOver, Math.Min(1 + SettleOver, fy + up / s));
+                }
             }
             return sink.AddVertex((ci + fx) * s, (j + fy) * s, (ck + fz) * s, gx * inv, gy * inv, gz * inv);
         }
 
-        const float SettleStepM = 1f, SettleGrade = 0.9f, SettleTwist = 0.1f;
+        const float SettleStepM = 1f, SettleGrade = 0.9f, SettleTwist = 0.4f, SettleOver = 0.5f;
+        const float SettleWall = 0.4f, SettleSlackM = 0.1f, SettleReachM = 0.25f;
+        const int SettleTries = 3;
         const float QefStep = 0.05f, QefDrop = 0.1f, QefSlack = 0.1f;
         const int RootSteps = 4;
+
+        static void SettleAcross<TField>(TField field, int ci, int j, int ck, float s, float gx, float gy, float gz, ref float fx, float fy, ref float fz) where TField : struct, ISolidField
+        {
+            float flat = 1 / (float)Math.Sqrt(gx * gx + gz * gz), ux = gx * flat, uz = gz * flat;
+            float x = (ci + fx) * s, y = (j + fy) * s, z = (ck + fz) * s, rise = field.Ground(x, z) - y;
+            if (Math.Abs(rise) * -gy * flat <= SettleSlackM || field.Edit(rise, x, y, z) != rise) return;
+            float near = 0, far = 0, a = rise, b = rise, step = rise > 0 ? -SettleReachM : SettleReachM;
+            for (int t = 0; t < SettleTries && a * b > 0; t++)
+            {
+                near = far;
+                a = b;
+                far += step;
+                b = field.Ground(x + ux * far, z + uz * far) - y;
+            }
+            if (a * b > 0 || a == b) return;
+            float at = near + (far - near) * a / (a - b);
+            fx = Clamp01(fx + ux * at / s);
+            fz = Clamp01(fz + uz * at / s);
+        }
 
         static void Gradient<TField>(ref CellField<TField> f, float fx, float fy, float fz, out float gx, out float gy, out float gz) where TField : struct, ISolidField
         {
