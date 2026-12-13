@@ -517,7 +517,11 @@ namespace Stabby.World
             }
             if (sed != null)
             {
+                Array.Copy(h, open, h.Length);
+                var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
+                var order = Drainage.Stack(down, n, scratch);
                 blocks.Edges(h);
+                Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
                 sed.Falls = blocks.Shown(sed);
                 blocks.Standing(h, Overhangs.MinCutM, out sed.UndercutCells, out sed.UndercutM);
             }
