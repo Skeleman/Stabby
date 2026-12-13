@@ -119,7 +119,7 @@ Shader "Stabby/VertexLit"
                 f = min(f, 1 - tmScar);
                 float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq)), face = dot(ff, ff) > 1e-20 ? normalize(ff) : n;
                 face = dot(face, n) < 0 ? -face : face;
-                n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.1, 0.25, 1 - dot(face, n))));
+                n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.2, 0.5, 1 - dot(face, n)) * step(max(abs(face.x), abs(face.z)), 0.995)));
                 tmScar = smoothstep(0, 0.5, tmScar) * smoothstep(0.95, 0.8, n.y);
                 [branch] if (i.foot.y > 0)
                 {
@@ -145,10 +145,10 @@ Shader "Stabby/VertexLit"
                         fc = ToLinear(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV)));
                         fr = saturate((slope - 0.25) / 0.35) * (1 - shore);
                     }
-                    n = normalize(lerp(n, fn, f * i.field * (1 - foot)));
+                    n = normalize(lerp(n, fn, f * i.field * (1 - foot) * (1 - i.foot.z)));
                     color = lerp(color, fc, f);
                     off = lerp(off, bo.g, f);
-                    mix = lerp(mix, fr, f);
+                    mix = lerp(mix, lerp(fr, lerp(min(fr, mix), mix, smoothstep(0.95, 0.8, n.y)), i.foot.z), f);
                 }
                 if (f < 1)
                 {
@@ -174,6 +174,7 @@ Shader "Stabby/VertexLit"
                 tmRoof = i.sky.y;
                 tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
                 float3 ng = n;
+                tmFace = i.foot.z > 0.5 ? face : n;
                 TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
 #if defined(STABBY_TERRAIN_DEBUG)
                 [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)round(LOAD_TEXTURE2D(_StabbyBiome, (int2)floor(TmBiomeUV(i.xz + OrgOrigin(_WorldSpaceCameraPos), _StabbyFieldUV) / (2 * _StabbyFieldUV.w))).r) & 31].rgb);
@@ -317,7 +318,7 @@ Shader "Stabby/VertexLit"
                     float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
                     float frayed = (0.08 + 0.3 * rd.w) * wear.x + 0.1 * rd.w * fine.x;
                     float cover = hw > 0 ? (1 - smoothstep(-0.45, 0.45, lat - hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
-                    cover *= lerp(smoothstep(0.6, 0.75, ng.y), 1, i.sky.w);
+                    cover *= lerp(smoothstep(0.6, 0.75, 0.5 * (ng.y + tmFace.y)), 1, i.sky.w);
                     float2 n2 = i.lane.xy / max(lat, 1e-4);
                     n2 *= dot(n2, float2(0.83, 0.557)) < 0 ? -1 : 1;
                     float2 along = float2(-n2.y, n2.x);
