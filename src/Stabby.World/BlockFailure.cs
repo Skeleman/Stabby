@@ -12,7 +12,7 @@ namespace Stabby.World
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f;
-        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.5f;
         const float FacedGrade = 0.6f;
         const int EdgeSplit = 4;
 
@@ -163,7 +163,8 @@ namespace Stabby.World
             if (Heap[b])
             {
                 bool all = c.CellMeters > Blocks.CoarsestCellM;
-                float clear = HeapClearM * fetch, most = 0;
+                float clear = HeapClearM * Math.Max(WearFloor, fetch), most = 0;
+                bool stays = fetch < SandFetch;
                 for (int k = a; k < e; k++)
                 {
                     int i = cells[k];
@@ -177,10 +178,20 @@ namespace Stabby.World
                 {
                     int i = cells[k];
                     if (sea[i]) continue;
-                    if (all ? most < MinDropM : h[i] < 1f) Drown(i, h); else h[i] = Math.Max(Erosion.MinLandHeight, h[i]);
+                    if (!stays && (all ? most < MinDropM : h[i] < 1f)) { Drown(i, h); continue; }
+                    float dx0 = i % n - iF % n, dy0 = i / n - iF / n;
+                    h[i] = Math.Max(Erosion.MinLandHeight + c.BeachGrade * c.CellMeters * ((float)Math.Sqrt(dx0 * dx0 + dy0 * dy0) - 1), h[i]);
                 }
-                if (all && most < MinDropM) Gone[b] = true;
+                if (all && !stays && most < MinDropM) Gone[b] = true;
                 return;
+            }
+            for (int k = a; k < e; k++)
+            {
+                int i = cells[k], x = i % n, y = i / n;
+                if (sea[i] || h[i] > 2 * BeachM || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+                bool wet = false;
+                for (int d = 0; d < 8 && !wet; d++) wet = was[i + Grid.DY[d] * n + Grid.DX[d]];
+                if (wet) h[i] = Math.Max(Erosion.MinLandHeight, h[i] - 2 * BeachM * RockMass.Erodible(rock.Hardness(i, h[i])));
             }
             if (top < MinDropM) return;
             fetch *= Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]);
