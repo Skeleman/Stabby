@@ -292,11 +292,11 @@ namespace Stabby.World
             return pads.ToArray();
         }
 
-        FeatureEdit[] allTreads;
+        FeatureEdit[] plainTreads;
 
         bool OnTreads(in FeatureEdit plot)
         {
-            var treads = allTreads ??= TreadEdits();
+            var treads = plainTreads ??= Treads(false);
             float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
             float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz);
             for (int j = 0; j < 25; j++)
@@ -1508,7 +1508,7 @@ namespace Stabby.World
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * footprint[d] * lib.Objects[d].Placement.SizeMaxM;
             Facing(plan.X - x, plan.Z - z, out qa, out qb);
             if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) return false;
-            return Accept(d, x, z, fit, qa, qb, out _, town: true, terraced: true);
+            return Accept(d, x, z, fit, qa, qb, out var o, town: true, terraced: true) && (!Plotted(d) || SeatedLevel(o) || (SeatPlot(o, out var plot, plan: plan) && PlotFitsTown(plan, o, ref plot)));
         }
 
         public bool LandmarkInnerFits(TownPlan plan, int d)

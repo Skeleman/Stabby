@@ -93,6 +93,13 @@ namespace Stabby.World
         public static float Fade(float cm) => Math.Max(BankFadeMinM, BankFadeCells * cm);
         public static float Reach(float halfWidth, float cm) => halfWidth + Bank(halfWidth) + Fade(cm);
 
+        public static Dictionary<int, Lake> Spills(Hydrology hy)
+        {
+            var spill = new Dictionary<int, Lake>();
+            foreach (var lake in hy.Lakes) if (lake.Outlet >= 0) spill[lake.Below] = lake;
+            return spill;
+        }
+
         public static List<RiverLine> Lines(GeneratedWorld w)
         {
             var lines = new List<RiverLine>();
@@ -100,8 +107,7 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var rng = Rng.Stream(w.Config.Seed, "river-steps");
             int n = w.Config.Size;
-            var spill = new Dictionary<int, Lake>();
-            foreach (var lake in w.Water.Lakes) if (lake.Outlet >= 0) spill[lake.Below] = lake;
+            var spill = Spills(w.Water);
             foreach (var r in w.Water.Rivers)
             {
                 int count = r.Cells.Count;
@@ -323,6 +329,7 @@ namespace Stabby.World
                 }
             }
             var hy = w.Water;
+            var spill = Spills(hy);
             foreach (var lake in hy.Lakes)
             {
                 if (lake.Outlet < 0 || lake.Outflow < w.Config.RiverMinDischarge) continue;
@@ -332,7 +339,7 @@ namespace Stabby.World
                     var cells = hy.Rivers[r].Cells;
                     if (cells.Count < 2) continue;
                     var l = lines[i++];
-                    if (cells[0] == below || !cells.Contains(below)) continue;
+                    if ((cells[0] == below && spill[below] == lake) || !cells.Contains(below)) continue;
                     float ox = lake.Outlet % n * cm, oz = lake.Outlet / n * cm, bx = below % n * cm, bz = below / n * cm, near = float.MaxValue;
                     int j = 0;
                     for (int k = 0; k < l.X.Length; k++)

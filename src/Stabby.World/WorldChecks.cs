@@ -792,6 +792,7 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var lineOf = new RiverLine[hy.Rivers.Count];
             for (int r = 0, l = 0; r < hy.Rivers.Count; r++) if (hy.Rivers[r].Cells.Count >= 2) lineOf[r] = lines[l++];
+            var spill = NearField.Spills(hy);
             foreach (var lake in hy.Lakes)
             {
                 if (lake.Outlet < 0 || lake.Outflow < w.Config.RiverMinDischarge || hy.Receiver == null) continue;
@@ -803,7 +804,7 @@ namespace Stabby.World
                 if (first < 0 || lineOf[first] == null) { e.Add($"lake {lake.Id} drains to the sea with no outlet river"); continue; }
                 float px = lake.Outlet % n * cm, pz = lake.Outlet / n * cm, ps = lake.Level;
                 int start = 0;
-                if (hy.Rivers[first].Cells[0] != below)
+                if (hy.Rivers[first].Cells[0] != below || spill[below] != lake)
                 {
                     var l0 = lineOf[first]; float bx = below % n * cm, bz = below / n * cm, near = float.MaxValue;
                     for (int j = 0; j < l0.X.Length; j++)

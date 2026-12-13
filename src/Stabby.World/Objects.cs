@@ -1025,6 +1025,21 @@ namespace Stabby.World
         static bool InPlan(in FeatureEdit f, float x, float y, float z, float r, int site)
             => (f.Shape != FeatureEdit.Vault || (site <= 0 && y <= f.MaxY)) && x + r >= f.MinX && x - r <= f.MaxX && z + r >= f.MinZ && z - r <= f.MaxZ;
 
+        bool Ashore(int gx, int gz, float y, bool bank)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int ax = gx + dx, az = gz + dz;
+                    if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
+                    int j = az * n + ax;
+                    if (w.Sea[j] && (dx == 0 && dz == 0 || y < ShoreClearM)) return false;
+                    int lake = w.Water.Lake(j);
+                    if (!bank && lake >= 0 && (dx == 0 && dz == 0 || y < w.Water.Lakes[lake].Level + ShoreClearM)) return false;
+                }
+            return true;
+        }
+
         bool OffEdits(float x, float y, float z, float r)
         {
             int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
@@ -1035,16 +1050,7 @@ namespace Stabby.World
 
         bool Clear(int i, int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
         {
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int ax = gx + dx, az = gz + dz;
-                    if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int j = az * n + ax;
-                    if (w.Sea[j] && (j == i || y < ShoreClearM)) return false;
-                    int lake = w.Water.Lake(j);
-                    if (!bank && lake >= 0 && (j == i || y < w.Water.Lakes[lake].Level + ShoreClearM)) return false;
-                }
+            if (!Ashore(gx, gz, y, bank)) return false;
             for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
             {
                 int item = blockItems[k];

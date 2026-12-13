@@ -529,6 +529,7 @@ namespace Stabby.World
         public static void CarveLakes(WorldConfig c, WorldSketch s, bool[] sea, float[] h)
         {
             int n = c.Size;
+            if (s.Lakes.Count > 0) DrainPads(n, s.Landmark, sea, h);
             foreach (var lake in s.Lakes)
             {
                 int x0 = Math.Max(1, (int)(lake.X - 3 * lake.Radius)), x1 = Math.Min(n - 2, (int)(lake.X + 3 * lake.Radius));
@@ -554,6 +555,28 @@ namespace Stabby.World
             var graded = Drainage.Fill(h, sea, n, 1e-3f);
             for (int i = 0; i < n * n; i++)
                 if (!sea[i] && graded[i] > h[i] && graded[i] - h[i] < FlatGrade) h[i] = graded[i];
+        }
+
+        static void DrainPads(int n, bool[] pad, bool[] sea, float[] h)
+        {
+            var level = Drainage.Fill(h, sea, n, 0f);
+            var queue = new List<int>();
+            for (int s = 0; s < n * n; s++)
+            {
+                if (!pad[s] || sea[s] || level[s] <= h[s]) continue;
+                float lv = level[s];
+                queue.Clear(); queue.Add(s); h[s] = lv;
+                for (int q = 0; q < queue.Count; q++)
+                {
+                    int x = queue[q] % n, y = queue[q] / n;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        int nx = x + Grid.DX[k], ny = y + Grid.DY[k], j = ny * n + nx;
+                        if (nx < 0 || ny < 0 || nx >= n || ny >= n || sea[j] || level[j] != lv || h[j] >= lv) continue;
+                        h[j] = lv; queue.Add(j);
+                    }
+                }
+            }
         }
 
         static void Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
