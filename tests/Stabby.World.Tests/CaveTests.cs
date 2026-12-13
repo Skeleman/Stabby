@@ -88,12 +88,12 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 36 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 15 })
         {
             var s = At(seed);
             foreach (var g in s.Graphs) if (want(g)) return (s, g);
         }
-        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 36");
+        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 15");
     }
 
     static List<string> Check(Sample s, FeatureEdit[] edits, CaveGraph[] graphs)
@@ -107,14 +107,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 36 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 108 })
         {
             var s = At(seed);
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var h = At(36);
+        var h = At(108);
         var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
@@ -343,7 +343,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringRunningBackIntoItsMouthFails()
     {
-        var s = At(62);
+        var s = At(15);
         var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).First(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b));
         int st = CaveBrook.Stride, last = (x.Rows - 1) * st;
         var back = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };

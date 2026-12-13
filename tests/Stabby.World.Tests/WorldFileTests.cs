@@ -29,12 +29,20 @@ public class WorldFileTests
     public void OverhangsSurviveTheFile()
     {
         var p = TestWorlds.Place(5, 512);
-        var loaded = WorldFile.Read(WorldFile.Write(p.W), Materials);
-        (loaded.Objects, loaded.Caves) = (p.W.Objects, p.W.Caves);
+        GeneratedWorld Back(GeneratedWorld w)
+        {
+            var r = WorldFile.Read(WorldFile.Write(w), Materials);
+            (r.Objects, r.Caves) = (p.W.Objects, p.W.Caves);
+            return r;
+        }
+        var baked = Back(p.W);
         static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
-        var want = Overhangs(p.Edits);
+        Assert.Equal(p.W.UndercutCells, baked.UndercutCells);
+        Assert.Equal(p.W.UndercutM, baked.UndercutM);
+        var want = Overhangs(Features.Place(baked, new TerrainDetail(baked), out _));
         Assert.NotEmpty(want);
-        Assert.Equal(want.Length, Overhangs(Features.Place(loaded, new TerrainDetail(loaded), out _)).Length);
+        var again = Back(baked);
+        Assert.Equal(want, Overhangs(Features.Place(again, new TerrainDetail(again), out _)));
     }
 
     [Fact]
