@@ -378,7 +378,9 @@ namespace Stabby.Game
         public float X(int v) => Verts[v].Pos.x;
         public float Y(int v) => Verts[v].Pos.y;
         public float Z(int v) => Verts[v].Pos.z;
+        public float NX(int v) => Verts[v].Normal.x;
         public float NY(int v) => Verts[v].Normal.y;
+        public float NZ(int v) => Verts[v].Normal.z;
         public int Corner(int k) => Tris[k];
         public void SetCorner(int k, int v) => Tris[k] = v;
         public void Truncate(int corners) => Tris.Resize(corners, NativeArrayOptions.UninitializedMemory);
