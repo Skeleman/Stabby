@@ -1584,7 +1584,7 @@ namespace Stabby.World
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)
                     if ((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile
-                        && (!(cave || tile < 0) || (y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)))
+                        && y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)
                     {
                         group.Add(y);
                         minX = Math.Min(minX, y.MinX); maxX = Math.Max(maxX, y.MaxX);

@@ -802,7 +802,7 @@ namespace Stabby.World
             fz = Clamp01(fz - m * gz);
         }
 
-        const float FaceReach = 1f, FaceRise = 2f;
+        const float FaceReach = 1f, FaceRise = 2f, FaceMiss = 0.25f;
         const int FaceSteps = 6;
 
         public static void OntoFace<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, bool sx, bool sz, ref float x, ref float y, ref float z)
@@ -810,7 +810,7 @@ namespace Stabby.World
         {
             var f = Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s);
             float u = sx ? 1 : x / s - ci, v = y / s - j, w = sz ? 1 : z / s - ck;
-            float u0 = u, v0 = v, w0 = w, d = f.At(u, v, w), best = Math.Abs(d);
+            float u0 = u, v0 = v, w0 = w, d = f.At(u, v, w), best = Math.Abs(d), px = sx ? (ci + 1) * s : x, py = y, pz = sz ? (ck + 1) * s : z;
             for (int it = 0; it < FaceSteps && best > QefStep * QefStep * s; it++)
             {
                 Gradient(ref f, u, v, w, out float gx, out float gy, out float gz);
@@ -825,10 +825,14 @@ namespace Stabby.World
                 d = f.At(u, v, w);
                 if (Math.Abs(d) >= best) continue;
                 best = Math.Abs(d);
-                if (!sx) x = (ci + u) * s;
-                y = (j + v) * s;
-                if (!sz) z = (ck + w) * s;
+                if (!sx) px = (ci + u) * s;
+                py = (j + v) * s;
+                if (!sz) pz = (ck + w) * s;
             }
+            if (best > FaceMiss * s) return;
+            x = px;
+            y = py;
+            z = pz;
         }
 
         public static float FieldAt<TCols, TEdits>(TCols columns, TEdits edits, float s, float x, float y, float z)

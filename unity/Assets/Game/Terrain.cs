@@ -1024,7 +1024,7 @@ namespace Stabby.Game
                     float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                     p.StitchNormal = new half4(new float4(tn, 0));
                     p.Stitch = new float4(tp, bits);
-                    if (edge && Chunk.Fine && !TilesFine(fines, ts, p.Pos.x, p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
+                    if (edge && Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
                 }
                 Verts[v] = p;
             }

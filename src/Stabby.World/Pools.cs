@@ -107,11 +107,24 @@ namespace Stabby.World
                 for (int i = 0; i < nx; i++)
                     p.Ground[j * nx + i] = Walk.Surface(g, list, PoolSlopeM, p.NodeX(i), p.NodeZ(j), top, bottom);
             int ci = Math.Max(0, Math.Min(nx - 1, (int)Math.Round(x / PoolStepM) - i0)), cj = Math.Max(0, Math.Min(nz - 1, (int)Math.Round(z / PoolStepM) - j0));
-            p.Centre = cj * nx + ci;
+            p.Centre = Deep(p, cj * nx + ci);
             p.Rim = Spill(p.Ground, nx, nz, p.Centre);
             p.Level = Math.Min(designed, p.Rim - (kind == QuicksandPool ? QuicksandGapM : PoolGapM));
             Flood(p);
             return p;
+        }
+
+        static int Deep(LiquidPool p, int centre)
+        {
+            if (p.Ground[centre] < p.Designed) return centre;
+            int best = centre;
+            float near = p.Reach * p.Reach;
+            for (int k = 0; k < p.Ground.Length; k++)
+            {
+                float dx = p.NodeX(k % p.Nx) - p.X, dz = p.NodeZ(k / p.Nx) - p.Z, d = dx * dx + dz * dz;
+                if (d < near && p.Ground[k] < p.Designed) { near = d; best = k; }
+            }
+            return best;
         }
 
         static float Spill(float[] ground, int nx, int nz, int start)
