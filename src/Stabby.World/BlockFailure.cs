@@ -22,7 +22,7 @@ namespace Stabby.World
         readonly bool[] sea;
         readonly float[] slope;
         readonly int n, count;
-        readonly int[] label, start, cells, foot;
+        readonly int[] label, start, cells, foot, up;
         readonly float[] cut, fell, under;
         readonly bool[] was;
         public readonly float[] Notch;
@@ -37,7 +37,6 @@ namespace Stabby.World
             bool parents = c.CellMeters > Blocks.CoarsestCellM;
             count = rock.Blocks.Count(parents);
             label = new int[n * n];
-            int[] up = null;
             if (parents)
             {
                 up = new int[rock.Blocks.Count(false)];
@@ -104,6 +103,7 @@ namespace Stabby.World
                         {
                             float u = 0.5f + spread * ((a + 0.5f) / EdgeSplit - 0.5f), v = 0.5f + spread * ((b + 0.5f) / EdgeSplit - 0.5f);
                             int l = rock.Blocks.At((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0;
+                            if (up != null) l = up[l];
                             bool cut = false;
                             for (int dy = -1; dy <= 1 && !cut; dy++)
                                 for (int dx = -1; dx <= 1 && !cut; dx++) cut = sea[i + dy * n + dx] && label[i + dy * n + dx] == l;
