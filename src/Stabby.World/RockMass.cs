@@ -467,13 +467,13 @@ namespace Stabby.World
 
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
-        public float Hardness(int i, float h)
-        {
-            float hard = Massive(i, h);
-            return Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
-        }
+        public float Hardness(int i, float h) => Jointed(i, Massive(i, h, true));
 
-        float Massive(int i, float h)
+        public float Bulk(int i, float h) => Jointed(i, Massive(i, h, false));
+
+        float Jointed(int i, float hard) => Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
+
+        float Massive(int i, float h, bool parted)
         {
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
@@ -486,7 +486,7 @@ namespace Stabby.World
                 share += (KindParted[(int)bodies[which[k]].Rock] - share) * Math.Min(1, w);
                 if (kind == RockBody.Sheets || (kind == RockBody.Basin) == (hard < bed)) bed += (hard - bed) * w;
             }
-            return Parted(i, h, bed, share);
+            return parted ? Parted(i, h, bed, share) : bed;
         }
 
         float Lithology(int i, float h)

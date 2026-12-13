@@ -454,7 +454,7 @@ namespace Stabby.World
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
-                        hard[i] = rock.Hardness(i, h[i]);
+                        hard[i] = rock.Bulk(i, h[i]);
                         pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift[i] * rate * dt : float.MinValue;
                         h[i] += lift[i] * rate * dt;
                         int r = recv[i];

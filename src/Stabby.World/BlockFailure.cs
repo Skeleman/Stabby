@@ -15,7 +15,7 @@ namespace Stabby.World
         const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, FirmLo = 0.63f, FirmHi = 0.77f, OpenLo = 0.4f, OpenHi = 0.6f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
         const float FacedGrade = 0.6f, RockShoreM = 3f;
         const int EdgeSplit = 5;
-        const float EdgeSpread = 1.5f;
+        const float EdgeSpread = 1f, ShoreSpread = 1.5f;
 
         readonly WorldConfig c;
         readonly RockMass rock;
@@ -83,8 +83,8 @@ namespace Stabby.World
                 for (int x = 1; x < n - 1; x++)
                 {
                     int i = y * n + x, kinds = 0;
-                    bool wash = false;
-                    for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; }
+                    bool wash = false, shore = sea[i];
+                    for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; shore |= sea[j]; }
                     if (sea[i] && wash) continue;
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int dy = -1; dy <= 1; dy++)
@@ -98,11 +98,11 @@ namespace Stabby.World
                             sum[k] += v; num[k]++;
                         }
                     if (kinds < 2 || hi - lo < MinDropM) continue;
-                    float total = 0;
+                    float total = 0, spread = shore ? ShoreSpread : EdgeSpread;
                     for (int b = 0; b < EdgeSplit; b++)
                         for (int a = 0; a < EdgeSplit; a++)
                         {
-                            float u = 0.5f + EdgeSpread * ((a + 0.5f) / EdgeSplit - 0.5f), v = 0.5f + EdgeSpread * ((b + 0.5f) / EdgeSplit - 0.5f);
+                            float u = 0.5f + spread * ((a + 0.5f) / EdgeSplit - 0.5f), v = 0.5f + spread * ((b + 0.5f) / EdgeSplit - 0.5f);
                             int l = rock.Blocks.At((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0;
                             bool cut = false;
                             for (int dy = -1; dy <= 1 && !cut; dy++)
