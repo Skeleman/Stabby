@@ -18,7 +18,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const int RoadLinks = 2, RoadMarginCells = 12, RoadSpanCells = 6;
-        public const float PullClimb = 1.05f, SideFit = 0.7f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
+        public const float PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
         public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4;
         public const string TunnelClass = "road-tunnel";
@@ -1085,6 +1085,8 @@ namespace Stabby.World
                         if (tunnels && ad < 3 && hb > ha && rise > TunnelRise * RoadGrade * len) Jump(cur, cx, cz, dx, dz, ha);
                         bool spanable = bridges && ad < 3;
                         if (rise > grade * len) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
+                        float floor = here + len * ClimbCost(rise / len) * CostFloor;
+                        if (!spanable && floor >= CostOf(node, j, stamp)) continue;
                         bool ford;
                         string why;
                         ref byte seen = ref StepSeen(cx, cz, (dz + 2) * 5 + dx + 2);
@@ -1101,6 +1103,7 @@ namespace Stabby.World
                         else why = StepFault(ax, az, bx, bz, ha, hb, out ford);
                         seen = why != null ? (byte)3 : ford ? (byte)2 : (byte)1;
                         if (why != null) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
+                        if (floor >= CostOf(node, j, stamp)) continue;
                         int mx2 = 2 * cx + dx, mz2 = 2 * cz + dz;
                         float mid = Lattice(mx2, mz2), tilt = Math.Abs(Lattice(Math.Max(0, mx2 - dz), Math.Max(0, mz2 + dx)) - Lattice(Math.Max(0, mx2 + dz), Math.Max(0, mz2 - dx))) / len;
                         float climb = 0.5f * (ClimbCost(Math.Abs(mid - ha) / (0.5f * len)) + ClimbCost(Math.Abs(hb - mid) / (0.5f * len)));

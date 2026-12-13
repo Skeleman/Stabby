@@ -626,6 +626,7 @@ namespace Stabby.World
                 return;
             }
             if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
+            if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) EmitCrops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == CutScreeDef() && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == BridgeDef())

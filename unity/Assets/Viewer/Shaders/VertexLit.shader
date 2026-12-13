@@ -99,7 +99,7 @@ Shader "Stabby/VertexLit"
                 float dk = lerp(i.mix.z, i.mix.w, t);
                 float road = 0, rk = 0;
                 [branch] if (sw < -1) rk = TmRoadCode(sw, road);
-                o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 3.5 ? 1 : 0);
+                o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 4.5 ? 1 : 0);
                 o.lane = float3(i.cover.zw, rk * road);
                 o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
                 return o;
@@ -309,10 +309,10 @@ Shader "Stabby/VertexLit"
                     float road = i.sky.z;
                     float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
                     float3 fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
-                    float ci = clamp(floor(i.lane.z / max(road, 1e-3) + 0.5 + 0.45 * wear.x), 0, 4);
-                    int pi = ci > 3.5 ? 1 : (int)ci;
+                    float ci = clamp(floor(i.lane.z / max(road, 1e-3) + 0.5 + 0.45 * clamp(wear.x, -1, 1)), 0, 5);
+                    int pi = ci > 4.5 ? 1 : (int)ci;
                     float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
-                    float pat = ci > 3.5 ? 0 : rd.x;
+                    float pat = ci > 4.5 ? 0 : rd.x;
                     float lat = length(i.lane.xy);
                     float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
                     float frayed = (0.08 + 0.3 * rd.w) * wear.x + 0.1 * rd.w * fine.x;
@@ -327,6 +327,12 @@ Shader "Stabby/VertexLit"
                     float rs = pat > 0.5 && pat < 1.5 ? rb.w * fr * saturate(0.7 + 0.6 * wear.x) : 0;
                     float rut = (1 - smoothstep(0, 1, u)) * rs;
                     float2 grad2 = 0.03 * wear.yz + 0.05 * fine.yz + n2 * (0.6 * rs * u * (1 - u) * sign(abs(sw) - rd.y) * sign(sw));
+                    [branch] if (pat > 4.5)
+                    {
+                        float fx = frac(sw / (2 * rd.y) + 0.5) - 0.5, s = 2 * abs(fx), ff = OrgRungW(0, fp);
+                        rut = rb.w * lerp(0.45, smoothstep(0.3, 0.95, s + 0.2 * wear.x + 0.15 * fine.x), ff);
+                        grad2 -= n2 * (0.42 * rb.w * ff * s * (1 - s) * sign(fx) / rd.y * saturate(0.8 + 0.4 * wear.x));
+                    }
                     float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
                     float3 ground, a;
                     float rough;

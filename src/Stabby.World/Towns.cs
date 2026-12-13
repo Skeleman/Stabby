@@ -21,7 +21,7 @@ namespace Stabby.World
         public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
         public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
-        internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>();
+        internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>(), Fields = new List<FeatureEdit>();
         internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
 
         public const int Rays = 16;
@@ -225,6 +225,7 @@ namespace Stabby.World
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
                         TownWorks(plan, plans);
+                        TownGardens(plan);
                         plans.Add(plan);
                         foreach (var o in Concat(plan.Members, plan.Works))
                         {
@@ -285,7 +286,7 @@ namespace Stabby.World
             var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             foreach (var p in TownPlans())
                 foreach (var q in p.Plots)
-                    LevelPlot(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);
+                    LevelPlot(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + (q.Tilled && !IsField(p, q) ? GardenRoadM : PadRoadM), TownStyle(p), others, pads);
             foreach (var o in TollHouses())
                 if (TollPlot(o, out var plot)) LevelPlot(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
@@ -316,7 +317,7 @@ namespace Stabby.World
             }
             if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
-            if (work > 0) plot.F = work | style << 8;
+            plot.F = (plot.Tilled ? FeatureEdit.PadTilled : 0) | (work > 0 ? work | style << 8 : 0);
             plot.D = EdgeSoil(plot);
             return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }
@@ -971,21 +972,36 @@ namespace Stabby.World
                 foreach (var b in boxes)
                     if (ok && (b.x - cx) * (b.x - cx) + (b.z - cz) * (b.z - cz) < (b.r + reach + t.GapM) * (b.r + reach + t.GapM)) ok = false;
                 if (!ok) continue;
-                int start = plan.Members.Count;
-                bool all = true;
-                void Piece(float u, float v, bool across)
+                if (LevelField(plan, d, size, cx, cz, dx, dz, nx, nz, len, hu, 2))
                 {
-                    if (!all) return;
-                    float px = cx + dx * u + nx * v, pz = cz + dz * u + nz * v;
-                    all = across ? TryWall(plan, d, px, pz, size, nx, nz) : TryWall(plan, d, px, pz, size, dx, dz);
+                    boxes.Add((cx, cz, reach));
+                    got++;
+                    continue;
                 }
-                for (int k = -1; k <= 1; k++) Piece(k * len, hn, false);
-                for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
-                for (int k = -1; k <= 1; k += 2) { Piece(k * hu, -0.5f * len, true); Piece(k * hu, 0.5f * len, true); }
-                if (!all) { plan.Members.RemoveRange(start, plan.Members.Count - start); continue; }
+                if (!FenceField(plan, d, size, cx, cz, dx, dz, nx, nz, len, hu, 2)) continue;
                 boxes.Add((cx, cz, reach));
                 got++;
             }
+            if (got < t.FieldsMin) HillFields(plan, d, t.FieldsMin - got);
+        }
+
+        bool FenceField(TownPlan plan, int d, float size, float cx, float cz, float dx, float dz, float nx, float nz, float len, float hu, int rows)
+        {
+            int start = plan.Members.Count;
+            bool all = true;
+            void Piece(float u, float v, bool across)
+            {
+                if (!all) return;
+                float px = cx + dx * u + nx * v, pz = cz + dz * u + nz * v;
+                all = across ? TryWall(plan, d, px, pz, size, nx, nz) : TryWall(plan, d, px, pz, size, dx, dz);
+            }
+            float hn = 0.5f * rows * len;
+            for (int k = -1; k <= 1; k++) Piece(k * len, hn, false);
+            for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
+            for (int k = -1; k <= 1; k += 2)
+                for (int j = 0; j < rows; j++) Piece(k * hu, (j + 0.5f) * len - hn, true);
+            if (!all) plan.Members.RemoveRange(start, plan.Members.Count - start);
+            return all;
         }
 
         public int TownStyle(TownPlan p) => lib.StyleFor(BiomeAt(p.X, p.Z), p.People >= 0 && p.People < lib.Peoples.Count ? lib.Peoples[p.People] : null);
@@ -1688,16 +1704,16 @@ namespace Stabby.World
         public bool OnTownGround(TownPlan p, float x, float z, float r, bool whole, bool canopy = false)
         {
             float dx = x - p.X, dz = z - p.Z;
-            float reach = p.Radius + r;
+            float reach = p.Radius + r, far = reach + GardenReachM;
             if (p.Works.Count > 0 && WorkUnder(p, townQuay, x, z, r)) return true;
+            if (dx * dx + dz * dz >= far * far) return false;
+            foreach (var plot in p.Plots)
+                if (plot.PadGap(x, z, out _) < plot.T + r) return true;
             if (dx * dx + dz * dz >= reach * reach) return false;
             if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
             float pr = p.PlazaM + r;
             if (dx * dx + dz * dz < pr * pr || p.SquareGap(x, z) < r) return true;
-            if (p.LaneGap(x, z, out _, out _) < 0.5f * p.LaneWidthM + r) return true;
-            foreach (var plot in p.Plots)
-                if (plot.PadGap(x, z, out _) < plot.T + r) return true;
-            return false;
+            return p.LaneGap(x, z, out _, out _) < 0.5f * p.LaneWidthM + r;
         }
 
         void EmitTown(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
@@ -1709,7 +1725,7 @@ namespace Stabby.World
                 if (m.Def != d) continue;
                 var o = m;
                 o.Id = ObjectIds.Make(chunk, d, ordinal++);
-                if (seats[d] != null && Plotted(d) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
+                if ((seats[d] != null && Plotted(d) || IsTownWall(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 list.Add(o);
             }
         }

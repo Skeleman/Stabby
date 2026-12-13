@@ -194,7 +194,7 @@
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-              "pattern": { "enum": ["dirt", "ruts", "cobbles", "setts", "flagstones"] },
+              "pattern": { "enum": ["dirt", "ruts", "cobbles", "setts", "flagstones", "furrows"] },
               "strength": { "type": "number", "minimum": 0, "maximum": 1 },
               "ruts": { "type": "number", "minimum": 0, "maximum": 1 },
               "rutSpacingM": { "type": "number", "minimum": 0, "exclusiveMaximum": 4 },
@@ -209,13 +209,14 @@
         },
         "classes": {
           "type": "object",
-          "required": ["trail", "road", "lane", "square"],
+          "required": ["trail", "road", "lane", "square", "tilled"],
           "additionalProperties": false,
           "properties": {
             "trail": { "type": "string" },
             "road": { "type": "string" },
             "lane": { "type": "string" },
-            "square": { "type": "string" }
+            "square": { "type": "string" },
+            "tilled": { "type": "string" }
           }
         }
       }

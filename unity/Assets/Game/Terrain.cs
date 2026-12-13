@@ -839,7 +839,7 @@ namespace Stabby.Game
                 else road = math.max(road, w);
                 if (d >= near) continue;
                 near = d;
-                cls = st ? 4 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
+                cls = st ? StairsCode : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
                 float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
                 float t = math.saturate(math.dot(v, ab) / math.max(math.dot(ab, ab), 1e-6f));
                 off = v - ab * t;
@@ -850,6 +850,28 @@ namespace Stabby.Game
             stair *= math.smoothstep(StairUp, StairUp + 0.15f, up);
             stairs = stair > road;
             return math.max(road, stair);
+        }
+
+        const int TilledCode = 4, StairsCode = 5;
+        const float TilledFadeM = 0.25f;
+
+        static float Tilled(NativeList<FeatureEdit> beds, float3 p, out float2 off)
+        {
+            float most = 0;
+            off = 0;
+            for (int q = 0; q < beds.Length; q++)
+            {
+                var e = beds[q];
+                float2 ab = new float2(e.Bx - e.Ax, e.Bz - e.Az), v = p.xz - 0.5f * new float2(e.Ax + e.Bx, e.Az + e.Bz);
+                float len = math.length(ab);
+                float2 u = ab / len, side = new float2(-u.y, u.x);
+                float across = math.dot(v, side), inside = math.min(0.5f * len - math.abs(math.dot(v, u)), e.W - math.abs(across));
+                float w = math.smoothstep(-TilledFadeM, TilledFadeM, inside);
+                if (w <= most) continue;
+                most = w;
+                off = side * across;
+            }
+            return most;
         }
 
         static float Ice(NativeEdits edits, NativeList<float2> light, float3 p, float cover, bool glass)
@@ -913,6 +935,12 @@ namespace Stabby.Game
                 if (!e.Oasis) continue;
                 float ext = e.FertileExtent;
                 if (e.Ax + ext > x0m && e.Ax - ext < x1m && e.Az + ext > z0m && e.Az - ext < z1m) fertile.Items.Add(e);
+            }
+            var beds = new NativeList<FeatureEdit>(Allocator.Temp);
+            for (int f = 0; f < g.Edits.Length; f++)
+            {
+                var e = g.Edits[f];
+                if (e.Tilled && e.Kind == FeatureEdit.Carve && e.MaxX > x0m - s && e.MinX < x1m + s && e.MaxZ > z0m - s && e.MinZ < z1m + s) beds.Add(e);
             }
             var roads = new NativeList<RoadSegment>(Allocator.Temp);
             for (int f = 0; f < g.Roads.Length; f++)
@@ -1020,8 +1048,14 @@ namespace Stabby.Game
                 int cls = 0;
                 float2 lane = 0;
                 float road = cover > 0.5f && !earth ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs, out cls, out lane);
+                if (road <= 0.01f && beds.Length != 0)
+                {
+                    road = Tilled(beds, p.Pos, out lane);
+                    cls = TilledCode;
+                    stairs = false;
+                }
                 p.Lane = new half2(lane);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? 4 : cls == 4 ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
