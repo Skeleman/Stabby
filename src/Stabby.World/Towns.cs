@@ -495,7 +495,7 @@ namespace Stabby.World
                         if (best == null) best = plan;
                         break;
                     }
-                    built += Neighbours(plan);
+                    built = Neighbours(plan) + 1;
                     if (built <= most) continue;
                     most = built;
                     best = plan;
@@ -1562,13 +1562,24 @@ namespace Stabby.World
             var rng = Rng.Stream(Rng.Mix(w.Config.Seed ^ ((ulong)(uint)(int)Math.Floor(plan.X) << 32) ^ (uint)(int)Math.Floor(plan.Z)), "town-lights");
             float size = lib.Objects[d].Placement.SizeMinM, edge = 0.5f * t.LaneWidthM + t.SetbackM + TownLampEdgeM;
             int lanes = plan.Lanes.Length;
+            float rest = 0;
             int side = (rng.NextU32() & 1) == 0 ? -1 : 1;
+            var fronts = new List<(float ax, float az, float bx, float bz, float ox, float oz)>();
+            foreach (var m in plan.Members)
+            {
+                if (!Plotted(m.Def) || !SeatPlot(m, out var plot, true, plan)) continue;
+                var doors = DoorPlaces(plot, m);
+                var s = PadSide.Of(plot, NearestSide(plot, doors[0].x, doors[0].z));
+                fronts.Add((doors[0].x, doors[0].z, doors[1].x, doors[1].z, s.Ox, s.Oz));
+            }
             for (int g = 0; g + 3 < lanes; g += 4)
             {
                 float ax = plan.Lanes[g], az = plan.Lanes[g + 1], dx = plan.Lanes[g + 2] - ax, dz = plan.Lanes[g + 3] - az, sl = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (sl < 1e-3f) continue;
                 dx /= sl; dz /= sl;
-                for (float a = rng.Range(0.3f, 0.8f) * t.LaneLightM; a <= sl; a += t.LaneLightM * rng.Range(0.8f, 1.2f))
+                bool runs = plan.Rows && g > 0 && plan.Lanes[g - 2] == ax && plan.Lanes[g - 1] == az;
+                float a = runs ? rest : rng.Range(0.3f, 0.8f) * t.LaneLightM;
+                for (; a <= sl; a += t.LaneLightM * rng.Range(0.8f, 1.2f))
                 {
                     side = -side;
                     for (int shift = 0; shift < 3; shift++)
@@ -1576,10 +1587,21 @@ namespace Stabby.World
                         float at = a + (shift == 0 ? 0 : (shift == 1 ? 1.5f : -1.5f));
                         float x = ax + dx * at - dz * side * edge, z = az + dz * at + dx * side * edge;
                         if (plan.LaneGap(x, z, out float lx, out float lz) < edge - TownLaneSlack || plan.GateGap(x, z) < edge - TownLaneSlack) continue;
-                        if (TryLamp(plan, d, x, z, size, lx - x, lz - z)) break;
+                        if (!AtDoor(fronts, x, z, footprint[d] * size) && TryLamp(plan, d, x, z, size, lx - x, lz - z)) break;
                     }
                 }
+                rest = a - sl;
             }
+        }
+
+        static bool AtDoor(List<(float ax, float az, float bx, float bz, float ox, float oz)> fronts, float x, float z, float r)
+        {
+            foreach (var (ax, az, bx, bz, ox, oz) in fronts)
+            {
+                float off = (x - ax) * ox + (z - az) * oz, at = (x - ax) * oz - (z - az) * ox, other = (bx - ax) * oz - (bz - az) * ox;
+                if (off > -r && off < DoorClearM + r && at > Math.Min(0f, other) - 0.5f * DoorFlightM - r && at < Math.Max(0f, other) + 0.5f * DoorFlightM + r) return true;
+            }
+            return false;
         }
 
         bool TryLamp(TownPlan plan, int d, float x, float z, float size, float fx, float fz)

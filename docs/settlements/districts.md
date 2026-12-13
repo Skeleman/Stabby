@@ -162,3 +162,7 @@ Limit: a plot needs ground under about 25% grade, because its walls stay within 
 ### Not yet
 
 - Districts do not move slots yet, and the choice between lanes and house rows is made once for the whole town core. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.
+
+Lane lanterns keep their spacing along a whole row rather than per lane piece,
+and in every town none stands in front of a door, where it would block the
+steps.
