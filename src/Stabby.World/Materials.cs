@@ -79,6 +79,18 @@ namespace Stabby.World
         public float Roughness = 0.25f;
     }
 
+    public sealed class SurfaceVariant
+    {
+        public static readonly string[] Uses = { "cut" }, Patterns = { "none", "hewn" };
+        public const int Cut = 0, Max = 15;
+        public const float MaxTint = 0.15f, MaxRoughness = 0.3f;
+        public string Id, Pattern = "none";
+        public float Normal, Relief = 1, Roughness;
+        public float[] Tint = { 1, 1, 1 };
+
+        public int PatternIndex => Array.IndexOf(Patterns, Pattern);
+    }
+
     public sealed class LookDef
     {
         public float NoiseContrast = 0.12f, AlbedoVar = 0.08f, DetailWavelengthM = 0.35f, DetailLacunarity = 2.7f, DetailGain = 0.55f;
@@ -519,6 +531,8 @@ namespace Stabby.World
         public SinterDef Sinter = new SinterDef();
         public MudDef Mud = new MudDef();
         public PeatDef Peat = new PeatDef();
+        public List<SurfaceVariant> Variants = new List<SurfaceVariant>();
+        public SurfaceVariant Variant(int use) => Variants.Find(v => v.Id == SurfaceVariant.Uses[use]);
         public List<StratumDef> Strata = new List<StratumDef>();
         public List<LibraryMaterial> Materials = new List<LibraryMaterial>();
         public static readonly string[] KitNames = { "timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil", "petrified", "char", "adobe", "glass" };
@@ -656,6 +670,7 @@ namespace Stabby.World
             else Amp(errors, "mud.roughness", lib.Mud.Roughness);
             if (lib.Peat == null) errors.Add("peat: required");
             else Amp(errors, "peat.roughness", lib.Peat.Roughness);
+            ValidateVariants(lib.Variants, errors);
             if (lib.Wakes == null) errors.Add("wakes: required");
             else lib.Wakes.Validate(errors);
             if (lib.Strata.Count == 0) errors.Add("strata: at least one stratum required");
@@ -838,6 +853,23 @@ namespace Stabby.World
                 }
             }
             return errors;
+        }
+
+        static void ValidateVariants(List<SurfaceVariant> variants, List<string> errors)
+        {
+            foreach (string use in SurfaceVariant.Uses)
+                if (variants.FindAll(v => v.Id == use).Count != 1) errors.Add($"variants: exactly one '{use}' required");
+            foreach (var v in variants)
+            {
+                string at = $"variants {v.Id}";
+                if (Array.IndexOf(SurfaceVariant.Uses, v.Id) < 0) errors.Add($"{at}: nothing uses this id; known ids: {string.Join(", ", SurfaceVariant.Uses)}");
+                if (v.PatternIndex < 0) errors.Add($"{at}: unknown pattern '{v.Pattern}'; known patterns: {string.Join(", ", SurfaceVariant.Patterns)}");
+                Amp(errors, at + ": normal", v.Normal);
+                Amp(errors, at + ": relief", v.Relief);
+                if (!(Math.Abs(v.Roughness) <= SurfaceVariant.MaxRoughness)) errors.Add($"{at}: roughness {v.Roughness} outside -{SurfaceVariant.MaxRoughness}..{SurfaceVariant.MaxRoughness}");
+                if (v.Tint == null || v.Tint.Length != 3 || !Array.TrueForAll(v.Tint, t => Math.Abs(t - 1) <= SurfaceVariant.MaxTint + 1e-4f))
+                    errors.Add($"{at}: tint must be three multipliers within {1 - SurfaceVariant.MaxTint}..{1 + SurfaceVariant.MaxTint}");
+            }
         }
 
         static void Amp(List<string> e, string name, float a)

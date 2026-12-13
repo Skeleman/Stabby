@@ -46,7 +46,7 @@ Shader "Stabby/VertexLit"
             #include "FarShade.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float2 foot : TEXCOORD8; float3 lane : TEXCOORD9; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float3 lane : TEXCOORD9; };
 
             float RoadStone(float2 l, float pat, float2 along, float4 basis, out float id)
             {
@@ -88,7 +88,8 @@ Shader "Stabby/VertexLit"
                 o.color = lerp(color, stitchColor, t);
                 float cv = strata.z;
                 o.strata = float4(strata.x, lerp(strata.y, stitchNormal.w, t), p.positionWS.y + lift, FieldShare(cv));
-                o.foot = float2(-cv, ((uint)stitch.w & 16384u) != 0 ? 1 : 0);
+                uint variant = ((uint)stitch.w >> 8) & 15u;
+                o.foot = float4(-cv, ((uint)stitch.w & 16384u) != 0 ? 1 : 0, variant != 0 ? 1 : 0, variant);
                 o.xz = p.positionWS.xz - OrgOrigin(_WorldSpaceCameraPos);
                 o.field = sm.w > 0 ? lerp(saturate(sm.w / _StabbyCellMeters - 1), saturate(2 * sm.w / _StabbyCellMeters - 1), t) : 1;
                 float sw = strata.w;
@@ -171,6 +172,7 @@ Shader "Stabby/VertexLit"
                     tmShore = float4(gm / max(gl, 1e-5), gl, smoothstep(0.004, 0.014, gl) * smoothstep(0.32, 0.18, gl) * smoothstep(0.82, 0.96, coh));
                 }
                 tmRoof = i.sky.y;
+                tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
                 float3 ng = n;
                 TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
 #if defined(STABBY_TERRAIN_DEBUG)

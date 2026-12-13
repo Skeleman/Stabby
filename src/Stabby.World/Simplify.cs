@@ -40,7 +40,9 @@ namespace Stabby.World
                 m.SetInt(stamp + v, -1);
                 for (int q = 0; q < 11; q++) m.SetFloat(11 * v + q, 0);
             }
-            for (int t = 0; t < nt; t++) AddPlane(ref m, t);
+            float ox = 0, oy = 0, oz = 0;
+            if (nv > 0) { ox = m.X(0); oy = m.Y(0); oz = m.Z(0); }
+            for (int t = 0; t < nt; t++) AddPlane(ref m, t, ox, oy, oz);
             float tol2 = tolerance * tolerance;
             for (int pass = 0; pass < Passes; pass++)
             {
@@ -53,7 +55,7 @@ namespace Stabby.World
                         if (a < 0) break;
                         int v = m.Corner(3 * t + e), u = m.Corner(3 * t + (e + 1) % 3);
                         if (m.GetInt(locked + v) != 0 || m.GetInt(stamp + v) == pass || m.GetInt(stamp + u) == pass) continue;
-                        if (Error(ref m, v, m.X(u), m.Y(u), m.Z(u)) > tol2) continue;
+                        if (Error(ref m, v, m.X(u) - ox, m.Y(u) - oy, m.Z(u) - oz) > tol2) continue;
                         if (!Safe(ref m, v, u, start, adj, link)) continue;
                         Collapse(ref m, v, u, start, adj, stamp, pass);
                         done++;
@@ -70,7 +72,7 @@ namespace Stabby.World
             m.Truncate(3 * kept);
         }
 
-        static void AddPlane<T>(ref T m, int t) where T : struct, ISimplifyMesh
+        static void AddPlane<T>(ref T m, int t, float ox, float oy, float oz) where T : struct, ISimplifyMesh
         {
             int a = m.Corner(3 * t), b = m.Corner(3 * t + 1), c = m.Corner(3 * t + 2);
             float ax = m.X(a), ay = m.Y(a), az = m.Z(a);
@@ -80,7 +82,7 @@ namespace Stabby.World
             if (len < 1e-12f) return;
             float w = 0.5f * len;
             nx /= len; ny /= len; nz /= len;
-            float d = -(nx * ax + ny * ay + nz * az);
+            float d = -(nx * (ax - ox) + ny * (ay - oy) + nz * (az - oz));
             for (int q = 0; q < 3; q++)
             {
                 int o = 11 * m.Corner(3 * t + q);

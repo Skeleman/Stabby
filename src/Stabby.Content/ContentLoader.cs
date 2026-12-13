@@ -357,6 +357,15 @@ namespace Stabby.Content
                 Fibre = Hex(peat.String("fibre", ""), source, "peat.fibre"), Roughness = peat.Float("roughness", 0),
             };
             peat?.End();
+            foreach (var v in root.Objects("variants"))
+            {
+                lib.Variants.Add(new SurfaceVariant
+                {
+                    Id = v.String("id", ""), Pattern = v.String("pattern", ""), Normal = v.Float("normal", 0), Relief = v.Float("relief", 0),
+                    Roughness = v.Float("roughness", 0), Tint = v.Floats("tint", Array.Empty<float>()),
+                });
+                v.End();
+            }
             var wakes = root.Object("wakes");
             if (wakes != null)
             {

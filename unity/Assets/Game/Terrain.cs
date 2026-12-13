@@ -165,7 +165,7 @@ namespace Stabby.Game
     {
         public const int Levels = NearField.NodeLevels, Root = Levels - 1, Quads = NearField.NodeQuads;
         public const int Vertices = (Quads + 1) * (Quads + 1) + 4 * Quads, Indices = Quads * Quads * 6 + 4 * Quads * 12;
-        public const float SkirtBit = 4096f, GlassBit = 8192f, BoulderBit = 16384f;
+        public const float VariantBit = 256f, SkirtBit = 4096f, GlassBit = 8192f, BoulderBit = 16384f;
         public const int Tiers = 10;
 
         public static void Capacity(int tier, out int vertices, out int indices)
@@ -922,6 +922,7 @@ namespace Stabby.Game
             for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
                 if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
             var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
+            var border = new CachedColumns(columns, chunk.X0 - 3, chunk.Z0 - 3, Edits.Length > 0 ? m + 7 : 0);
             var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             var nearLight = new NativeList<float2>(Allocator.Temp);
             for (int f = 0; stitch && f < g.Edits.Length; f++)
@@ -988,9 +989,7 @@ namespace Stabby.Game
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
-                if (i == 0) p.Pos.x = x0m; else if (i == m) p.Pos.x = x1m;
-                if (k == 0) p.Pos.z = z0m; else if (k == m) p.Pos.z = z1m;
-                if (edge && LodStitch.Open(edits, p.Pos.x, p.Pos.z)) p.Pos.y = columns.At(p.Pos.x, p.Pos.z);
+                LodStitch.Border(border, edits, s, chunk.X0 - 1 + i, j, chunk.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0m : x1m, k == 0 || k == m, k == 0 ? z0m : z1m, ref p.Pos.x, ref p.Pos.y, ref p.Pos.z);
                 if (stitch)
                 {
                     bool hit = LodStitch.Target(coarse, near, 2 * s, chunk.X0, chunk.Z0, m, i, j, k, p.Pos.y, out var t);
@@ -1022,7 +1021,7 @@ namespace Stabby.Game
                 p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? 4 : cls == 4 ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
-                p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
+                p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
                 float dark = Dark(edits, light, p.Pos, cover);
                 p.Dark = new half2(new float2(dark, dark));
                 if (stitch)

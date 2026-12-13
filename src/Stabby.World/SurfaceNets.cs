@@ -802,6 +802,42 @@ namespace Stabby.World
             fz = Clamp01(fz - m * gz);
         }
 
+        const float FaceReach = 1f, FaceRise = 2f;
+        const int FaceSteps = 6;
+
+        public static void OntoFace<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, bool sx, bool sz, ref float x, ref float y, ref float z)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            var f = Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s);
+            float u = sx ? 1 : x / s - ci, v = y / s - j, w = sz ? 1 : z / s - ck;
+            float u0 = u, v0 = v, w0 = w, d = f.At(u, v, w), best = Math.Abs(d);
+            for (int it = 0; it < FaceSteps && best > QefStep * QefStep * s; it++)
+            {
+                Gradient(ref f, u, v, w, out float gx, out float gy, out float gz);
+                if (sx) gx = 0;
+                if (sz) gz = 0;
+                float g2 = gx * gx + gy * gy + gz * gz;
+                if (!(g2 > 0)) break;
+                float m = 2 * QefStep * d / g2;
+                u = Math.Max(u0 - FaceReach, Math.Min(u0 + FaceReach, u - m * gx));
+                v = Math.Max(v0 - FaceRise, Math.Min(v0 + FaceRise, v - m * gy));
+                w = Math.Max(w0 - FaceReach, Math.Min(w0 + FaceReach, w - m * gz));
+                d = f.At(u, v, w);
+                if (Math.Abs(d) >= best) continue;
+                best = Math.Abs(d);
+                if (!sx) x = (ci + u) * s;
+                y = (j + v) * s;
+                if (!sz) z = (ck + w) * s;
+            }
+        }
+
+        public static float FieldAt<TCols, TEdits>(TCols columns, TEdits edits, float s, float x, float y, float z)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            int ci = (int)Math.Floor(x / s), j = (int)Math.Floor(y / s), ck = (int)Math.Floor(z / s);
+            return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s).At(x / s - ci, y / s - j, z / s - ck);
+        }
+
         static float Clamp01(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
 
         static void Hermite<TField>(ref CellField<TField> f, ref Qef q, float da, float db, int ax, int ay, int az, int axis) where TField : struct, ISolidField

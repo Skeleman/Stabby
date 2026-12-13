@@ -19,7 +19,7 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const float PadFaceMaxM = 2.6f, PadFaceGrade = 0.5f, PadFaceGapM = 0.25f, PadScarFullM = 0.45f, PadRockFadeM = 0.2f, PadFineM = 0.8f;
-        const float CutBedM = 1.05f, CutBedWaveM = 22f, CutBedWave = 1.2f, CutBlockM = 1.7f, CutJointM = 2.6f, CutJointSoft = 0.35f, CutRagM = 0.6f, CutRagWaveM = 2.3f, CutChipM = 0.12f, CutChipWaveM = 0.9f, CutLean = 0.7f, CutBedOut = 0.2f, CutBlockOut = 0.5f, CutBankM = 1.5f, CutBankRough = 1.1f, CutBankLean = 0.35f, CutFaceMinM = 0.04f, CutProbeM = 0.1f;
+        const float CutBedM = 1.8f, CutBedWaveM = 22f, CutBedWave = 0.7f, CutBlockM = 4.5f, CutJointM = 6f, CutJointSoft = 0.45f, CutRagM = 0.12f, CutRagWaveM = 5f, CutLean = 0.5f, CutBedOut = 0.35f, CutBlockOut = 0.15f, CutBankM = 1.5f, CutBankRough = 1.1f, CutBankLean = 0.35f, CutFaceMinM = 0.04f, CutProbeM = 0.1f;
         const int CutBedsUp = 3;
         const uint PadFaceSeed = 0x5CA12E5Fu;
 
@@ -35,7 +35,6 @@ namespace Stabby.World
             if (!PadRock) return g - CutClamp(lim, CutBankLean * up + CutBankRough * (Value(PadFaceSeed, x / CutBankM, y / CutBankM, z / CutBankM) - 0.4f));
             float wave = CutBedWave * Value(PadFaceSeed, x / CutBedWaveM, 0f, z / CutBedWaveM) + CutRagM * Value(PadFaceSeed + 3u, x / CutRagWaveM, y / CutRagWaveM, z / CutRagWaveM) + Bed / CutBedM, u = y / CutBedM + wave, foot = top / CutBedM + wave;
             int bed = (int)Math.Floor(u);
-            g -= CutChipM * Value(PadFaceSeed + 4u, x / CutChipWaveM, y / CutChipWaveM, z / CutChipWaveM);
             float below = (u - bed) * CutBedM, above = CutBedM - below;
             float here = g - CutLedge(x, z, bed, foot, lim), low = g - CutLedge(x, z, bed - 1, foot, lim), high = g - CutLedge(x, z, bed + 1, foot, lim);
             return here > 0f

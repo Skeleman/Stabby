@@ -41,6 +41,16 @@ namespace Stabby.World
             return true;
         }
 
+        public static void Border<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, bool sx, float ax, bool sz, float az, ref float x, ref float y, ref float z)
+            where TCols : struct, ISurfaceField where TEdits : struct, IEditList
+        {
+            if (sx) x = ax;
+            if (sz) z = az;
+            if (!sx && !sz) return;
+            if (Open(edits, x, z)) y = columns.At(x, z);
+            else SurfaceNets.OntoFace(columns, edits, s, ci, j, ck, sx, sz, ref x, ref y, ref z);
+        }
+
         static void Axis(int b0, int i, int m, float s2, out int c, out bool snap, out bool lerp, out float at)
         {
             int b = b0 + i;
@@ -76,9 +86,7 @@ namespace Stabby.World
             where TCols : struct, ISurfaceField where TEdits : struct, IEditList
         {
             int cell = SurfaceNets.CoarseVertex(coarse, near, s2, cx, j, cz, out p.X, out p.Y, out p.Z, out p.NX, out p.NY, out p.NZ);
-            if (sx) p.X = ax;
-            if (sz) p.Z = az;
-            if ((sx || sz) && Open(near, p.X, p.Z)) p.Y = coarse.At(p.X, p.Z);
+            Border(coarse, near, s2, cx, cell, cz, sx, ax, sz, az, ref p.X, ref p.Y, ref p.Z);
             return Math.Abs(cell - j) <= StitchReachCells;
         }
 
