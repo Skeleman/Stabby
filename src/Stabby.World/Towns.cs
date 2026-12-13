@@ -964,22 +964,30 @@ namespace Stabby.World
                     got++;
                     continue;
                 }
-                int start = plan.Members.Count;
-                bool all = true;
-                void Piece(float u, float v, bool across)
-                {
-                    if (!all) return;
-                    float px = cx + dx * u + nx * v, pz = cz + dz * u + nz * v;
-                    all = across ? TryWall(plan, d, px, pz, size, nx, nz) : TryWall(plan, d, px, pz, size, dx, dz);
-                }
-                for (int k = -1; k <= 1; k++) Piece(k * len, hn, false);
-                for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
-                for (int k = -1; k <= 1; k += 2) { Piece(k * hu, -0.5f * len, true); Piece(k * hu, 0.5f * len, true); }
-                if (!all) { plan.Members.RemoveRange(start, plan.Members.Count - start); continue; }
+                if (!FenceField(plan, d, size, cx, cz, dx, dz, nx, nz, len, hu, 2)) continue;
                 boxes.Add((cx, cz, reach));
                 got++;
             }
             if (got < t.FieldsMin) HillFields(plan, d, t.FieldsMin - got);
+        }
+
+        bool FenceField(TownPlan plan, int d, float size, float cx, float cz, float dx, float dz, float nx, float nz, float len, float hu, int rows)
+        {
+            int start = plan.Members.Count;
+            bool all = true;
+            void Piece(float u, float v, bool across)
+            {
+                if (!all) return;
+                float px = cx + dx * u + nx * v, pz = cz + dz * u + nz * v;
+                all = across ? TryWall(plan, d, px, pz, size, nx, nz) : TryWall(plan, d, px, pz, size, dx, dz);
+            }
+            float hn = 0.5f * rows * len;
+            for (int k = -1; k <= 1; k++) Piece(k * len, hn, false);
+            for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
+            for (int k = -1; k <= 1; k += 2)
+                for (int j = 0; j < rows; j++) Piece(k * hu, (j + 0.5f) * len - hn, true);
+            if (!all) plan.Members.RemoveRange(start, plan.Members.Count - start);
+            return all;
         }
 
         public int TownStyle(TownPlan p) => lib.StyleFor(BiomeAt(p.X, p.Z), p.People >= 0 && p.People < lib.Peoples.Count ? lib.Peoples[p.People] : null);

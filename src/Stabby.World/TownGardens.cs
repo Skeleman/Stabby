@@ -244,6 +244,8 @@ namespace Stabby.World
                 bool laid = false;
                 foreach (var (_, x, z, nx, nz) in spots)
                     if (laid = LevelField(plan, d, size, x, z, nz, -nx, nx, nz, len, hu, rows)) break;
+                foreach (var (_, x, z, nx, nz) in spots)
+                    if (laid || (laid = FenceField(plan, d, size, x, z, nz, -nx, nx, nz, len, hu, rows))) break;
                 if (!laid && rows-- > 1) f--;
                 else if (!laid) return;
             }
