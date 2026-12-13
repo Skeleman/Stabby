@@ -712,8 +712,10 @@ namespace Stabby.Game
         public NativeList<int> Tris;
         public NativeArray<float3> Bounds;
 
-        float Cover(NativeEdits edits, GroundColumns columns, float3 p, out float stone, out float boulderBase, out bool boulder, out bool earth)
+        float Cover(NativeEdits edits, GroundColumns columns, float3 p, float up, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock)
         {
+            float cut = 0, scar = 0;
+            rock = -1;
             stone = 0;
             earth = false;
             boulderBase = 0;
@@ -724,14 +726,29 @@ namespace Stabby.Game
                 if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
                     float cover = columns.At(p.x, p.z) - p.y;
+                    if (e.Shape == FeatureEdit.Pad)
+                    {
+                        float bare = e.PadScar(p.x, p.z, cover, out float r);
+                        if (bare < 0) continue;
+                        earth = true;
+                        cut = cover;
+                        bare = math.max(bare, math.smoothstep(0.9f, 0.7f, up) * math.smoothstep(-0.4f, -0.1f, cover));
+                        if (bare > scar || rock < 0) { scar = math.max(scar, bare); rock = r; }
+                        continue;
+                    }
+                    if (earth) continue;
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
-                    else if (e.Shape == FeatureEdit.Pad) { stone = e.PadScar(p.x, p.z, cover); boulderBase = p.y; earth = true; }
                     return cover;
                 }
             }
-            return 0;
+            stone = scar;
+            boulderBase = p.y;
+            return cut;
         }
+
+        static float Mix(float natural, float lift, float stone, float rock) =>
+            rock < 0 ? math.max(natural, math.max(lift, stone)) : rock;
 
         static float Dark(NativeEdits edits, NativeList<float2> light, float3 p, float cover)
         {
@@ -994,14 +1011,15 @@ namespace Stabby.Game
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
                 float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
                 var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
-                float cover = Cover(edits, columns, p.Pos, out float stone, out float boulderBase, out bool boulder, out bool earth), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos));
+                float cover = Cover(edits, columns, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
+                stone *= 1 - math.max(rock, 0);
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
                 bool stairs = false;
                 int cls = 0;
                 float2 lane = 0;
-                float road = cover > 0.5f ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs, out cls, out lane);
+                float road = cover > 0.5f && !earth ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs, out cls, out lane);
                 p.Lane = new half2(lane);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), math.max(col.w, math.max(lift, stone)), cover, road > 0.01f ? -1 - 2 * (stairs ? 4 : cls == 4 ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? 4 : cls == 4 ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
@@ -1013,9 +1031,9 @@ namespace Stabby.Game
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
                     int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
                     var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
-                    float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, out float sStone, out _, out _, out bool sEarth), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
-                    p.StitchNormal = new half4(new float4(sn, math.max(sc.w, math.max(sLift, sStone))));
-                    p.StitchColor = new half4(new float4(sc.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, sCover) + sStone));
+                    float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
+                    p.StitchNormal = new half4(new float4(sn, Mix(sc.w, sLift, sStone, sRock)));
+                    p.StitchColor = new half4(new float4(sc.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, sCover) + sStone * (1 - math.max(sRock, 0))));
                     p.Dark.y = (half)Dark(near, nearLight, p.Stitch.xyz, sCover);
                 }
                 Verts[v] = p;

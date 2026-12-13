@@ -15,15 +15,17 @@ One feature-edit shape, `FeatureEdit.Pad` (id 22), levels a rectangle of ground 
 Inside the rectangle the surface is exactly the target height. Outside it the surface is the natural ground clamped to `target +- H * p / T`, where `p` is the distance from the rectangle (`FeatureEdit.PadGap`). At `p = T` the ground is untouched.
 
 - Battered edge: a wide `T` (house plots use up to 1.5 m) gives a sloped earth bank.
-- Walled edge: a small `T` (down to 0.3 m) gives a near-vertical face. This is the edit profile only; no retaining-wall object is placed yet.
+- Walled edge: a small `T` (down to 0.3 m) gives a near-vertical face. Retaining walls come from the edge works below.
 
 A pad is two edits: a Carve that cuts ground above the target, then an Add that fills below it. Both go at the end of the edit list, so a pad never changes how earlier features resolve.
 
 ## Calling it
 
 ```
-Features.Pad(world, detail, plot, capM, existing, into)
+Features.Pad(world, detail, plot, capM, existing, into, bank, stepM)
 ```
+
+With `bank` 0 (house plots) `T` is the caller's. With `bank` > 0 the call fits `T` so every bank is no steeper than `bank` (rise over run): `T = (reach + PadSlackM) / bank`, iterated until the reach under the new edge stops growing.
 
 Fill `plot` with the rectangle (`Ax..Bz`, `W`), heights (`Ay`, `By`) and edge run (`T`). The call sets shape, kind, radius and `H`, and appends the Carve and Add pair to `into`. It returns false and appends nothing when:
 
@@ -34,23 +36,51 @@ Fill `plot` with the rectangle (`Ax..Bz`, `W`), heights (`Ay`, `By`) and edge ru
 
 Callers resolve pads after roads exist and pass every earlier edit as `existing`; `ObjectField.PadEdits` is the example. Pads are appended in `Features.Place`.
 
-## House plots
+## Levelled plots
 
-`ObjectField.HousePlots` plans one plot per house whose seat points span more than `PadMinM` (0.08 m). The pad is the seat rectangle plus `PadApronM`, level at the lowest seat (where the house already stands). The edge run shrinks to keep clear of neighbouring buildings and of roads and lanes (`PadRoadM` beyond the road edge); a plot with less than `PadWallM` of run is skipped. Wild objects are kept off plots through `InTownGround`.
+A plot of land owns its edges; a building on it just sits on flat ground with its ordinary base. `ObjectField.LevelPlot` is the one call: rectangle (`Ax..Bz`, `W`), level (`Ay`, `By`), edge run (`T`), clearance from roads and wall style in, pad and edge works out. It needs no building, so a field, garden, yard or square can use it. No content does yet; `PadWorkTests.PlotWithoutABuildingGetsTheSameEdges` covers it.
+
+`ObjectField.BuildingPlots` (`Terraces.cs`) plans one plot for every town house, town building and landmark whose seat points span more than `PadMinM` (0.08 m):
+
+- Start: the seat rectangle plus `PadApronM`. The level is the middle of the ground's range, held within what the door can reach (`PlotRange`: at most `DoorSunkM` below the ground outside the door, at most a short flight above it) and within `PadCapM`.
+- Shared terraces: plots within two yards of each other and `PlotShareM` (0.7 m) in level take one level when every door still reaches it.
+- Yard: where the ground falls more than `EdgeRule.WorkM` the plot grows `PlotYardM` (2.5 m) on each side and `PlotPorchM` (1.2 m) in front, in `PlotGrowM` steps, and stops at lanes, town walls, neighbours and the pad cap. In a tight row the wall stays close to the building. Plots on nearly flat ground do not grow.
+- The edge run shrinks to keep clear of neighbours, roads and lanes (`PadRoadM` beyond the road edge). A plot that does not stand at full size falls back to its starting size; one with less than `PadWallM` of run is skipped.
+
+Wild objects are kept off plots through `InTownGround`. Toll houses level their plot with the same call.
+
+A building without a pad may sit on ground that falls up to `Structures.SeatM` (0.5 m). On steeper ground it is kept when a terrace fits under it (`ObjectField.Terrace`): the pad cap applies instead of `SeatM`, the pad keeps off lanes, gates, neighbours and other terraces, and the door must be reachable. A share of settlements (`TerraceShare`, stream `town-terraces`) prefers sloped sites.
+
+## Road benches
+
+`ObjectField.BenchEdits` (`RoadBenches.cs`) cuts uphill and fills downhill along every steppable road and trail. Each segment is split into pieces of about `BenchNodeM` (8 m). A piece is wanted where the ground across the tread tilts more than `BenchFlat` (0.1) at any of `BenchTilts` points along it; flat ground is left alone and a cut past the cap is dropped. `BenchFit` is the steepest cross slope whose banks still fit the cap, never above `WorldChecks.CliffSlope`. Node tops follow the ground, box-averaged over `RoadBenchSmooth` nodes for roads and `TrailBenchSmooth` for trails and clamped to the road or trail grade; the ends of each run meet the natural ground. Each piece is one pad from its node top to the next, `RoadBenchEdgeM` or `TrailBenchEdgeM` wider than the tread, with banks fitted at `BenchBank` (1.5 across to 1 up). A piece whose cut or fill passes `RoadBenchCapM` or `TrailBenchCapM`, or whose box meets an earlier edit or town plot, is dropped and the profile is redone.
+
+- Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore. Their edges follow the shared edge rule below.
+- Wild objects keep off benches and their banks through `OnBench`; grade steps read the benched ground through `BenchGround`.
+- `WorldChecks.CheckRoads` (`BenchFault`): a benched sample is level across its tread within `BenchLevel`, except where another pad meets it, and at least `BenchShare` (65 %) of hillside samples sit on a level bed. Hillside samples tilt between `BenchLevel` and `BenchFit` and keep clear of water, which pads may not touch.
+
+Routes are drawn by `Roads.cs`. Its search charges for climb at the middle of each step as well as the ends, and for cross slope (`SideFit`), so a route traverses or switches back on a hillside. Straightening keeps a shortcut only when its climb cost is within `PullClimb` of the routed line. Grade steps then fall only on the short steep stretches that are left.
 
 ## Limits
 
 - Pads mesh at the finest terrain step only; coarser levels show the natural ground (at most `PadCapM` different).
 - Object placement and roads read the ground without pads, so pads never move objects.
 
-## Pad works
+## Edge works
 
-`ObjectField.PadWork` probes the ground just past each pad side. A side that sits more than `PadWorkM` (0.35 m) below the ground is a cut; one more than that above it is a fill. Cuts go in bits 0-3 of `F`, fills in bits 4-7, and the town style (`TownStyle`) from bit 8 up. Sides are -across, +across, -along, +along.
+Every pad edge, whether a town square, house plot, road bench or trail bench, goes through one rule in `EdgeWorks.cs`. `ObjectField.PadWork` probes the ground just past each side when the pad is made: more than `EdgeRule.WorkM` (0.5 m) below the ground marks a cut side, more than that above it a fill side (sides are -across, +across, -along, +along; cuts are bits 0-3 of `F`, fills bits 4-7, town style from bit 8 up). `D` keeps the soil depth there. `EdgeRule.Treat` then picks the treatment for each stretch from the height and the soil:
 
-- Edge run: a cut or filled side keeps `PadSteepM` (0.3 m) of run, so the change is steep and the work carries it. Other sides keep the full run.
-- Fill sides get `pad-work` retaining walls (`PadWorks.cs`, kit in `PadWorkKit.cs`). Each wall is flush with the pad top at the steep run's foot, tall enough to reach the probed ground plus a buried footing. The variant is the town style: coursed stone (temperate, alpine), adobe on a stone footing, plank sheet piles (stilt), or log crib (tropical).
-- Cut sides get two spoil heaps (variant 5) inside the pad edge. The terrain shades the cut face as a scar through `PadScar`, which ramps from the cover at `PadScarFromM` to full at `PadScarToM`, outside the pad on cut sides only.
-- Pad works emit per chunk from the pad edits and are exempt from the seat and road checks, like bridges.
+| Height at the edge | Fill | Cut |
+| --- | --- | --- |
+| up to `TinyM` (0.15 m) | nothing | nothing |
+| up to `WorkM` | soil bank | soil scar |
+| above `WorkM` | `pad-work` retaining wall | soil scar; rock face once the cut passes the soil by `RockShowM` |
+
+- Run: a fill side keeps `PadSteepM` (0.3 m) of run. A cut side adds room for its face, `PadFaceGrade` of its height up to `PadFaceMaxM`. A side with both takes the face run on the cut edit and `PadSteepM` on the fill edit. Other sides keep the full run.
+- Cut faces (`FeatureEdit.CutFace`): rock breaks into beds that follow the local strata offset, each bed set back by a different amount per joint block, with a ragged top. No bed stands back from the one above it, so a cut has no overhangs. Soil stands as a rough leaning bank. Pads whose cut reaches `PadFineM` mesh at 0.5 m. The terrain shader takes the face normal where a triangle turns sharply from its vertex normals, so breaks read as broken rock and a trail surface never paints a steep face.
+- Walls: pieces follow the edge top, split by seeded lengths, tilt or step with a sloping bench, stack in tiers down to the ground plus a buried footing, and extend around outer corners. They stop where a road or lane crosses, where another pad holds the edge, and at door flights, which get road stair treads. The variant is the local town style: coursed stone, adobe on a stone footing, plank sheet piles or log crib.
+- Cuts: `FeatureEdit.PadScar` gives the terrain how bare the face is and how much of it is rock. It reads the depth of ground removed, so the cut floor is bare too and no turf strip is left at the foot. Rock goes through the normal rock material, so strata and relief match the natural rock; the rest shows bare soil. Existing scree objects lie at the foot of rock faces, and a few spoil heaps (variant 5) at the foot of tall soil scars.
+- `WorldChecks.EdgeFault` (run from `CheckRoads`): no fill edge above `WorkM` without a wall, apart from crossings, flights and edges another pad holds, no wall in a road or a door flight, and no door that faces a drop or bank of `WorkM` or more without steps.
 
 ## Invariant
 

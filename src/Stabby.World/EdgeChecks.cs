@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+
+namespace Stabby.World
+{
+    public static partial class WorldChecks
+    {
+        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = 0.45f;
+
+        public static string EdgeFault(EditGrid grid, ObjectField field)
+        {
+            foreach (var fault in EdgeFaults(grid, field)) return fault;
+            return null;
+        }
+
+        public static IEnumerable<string> EdgeFaults(EditGrid grid, ObjectField field)
+        {
+            var pads = field.EdgePads;
+            var ground = new DetailGround { Detail = field.GroundDetail };
+            var near = new Dictionary<(int, int), List<ObjectInstance>>();
+            var byPad = new Dictionary<int, List<ObjectInstance>>();
+            foreach (var p in field.EdgeWalls)
+            {
+                var o = p.Piece;
+                if (o.Variant == ObjectField.PadSpoilVariant) continue;
+                if (!byPad.TryGetValue(p.Pad, out var l)) byPad[p.Pad] = l = new List<ObjectInstance>();
+                l.Add(o);
+                int reach = (int)Math.Ceiling(0.5f * ObjectField.PadWallWide * o.Size + EdgeNearM), gx = (int)Math.Floor(o.X), gz = (int)Math.Floor(o.Z);
+                for (int z = gz - reach; z <= gz + reach; z++)
+                    for (int x = gx - reach; x <= gx + reach; x++)
+                    {
+                        if (!near.TryGetValue((x, z), out var held)) near[(x, z)] = held = new List<ObjectInstance>();
+                        held.Add(o);
+                    }
+                for (int k = -2; k <= 2; k++)
+                {
+                    ObjectField.Rotate(o, 0.25f * k * ObjectField.PadWallWide * o.Size, 0, 0.05f, out float dx, out _, out float dz);
+                    if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
+                }
+            }
+            var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
+            foreach (var f in field.EdgeFlights)
+            {
+                if (!open.TryGetValue(f.Pad, out var l)) open[f.Pad] = l = new List<ObjectField.EdgeFlight>();
+                l.Add(f);
+                var s = PadSide.Of(pads[f.Pad], f.Side);
+                if (!byPad.TryGetValue(f.Pad, out var walls)) continue;
+                foreach (var o in walls)
+                {
+                    float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz;
+                    if (Math.Abs(off - s.Reach - FeatureEdit.PadSteepM) < 0.3f && Math.Abs(t - f.T) < 0.5f * (ObjectField.DoorFlightM + ObjectField.PadWallWide * o.Size) - 0.25f) yield return $"retaining wall at {o.X:F0},{o.Z:F0} blocks a door flight";
+                }
+            }
+            foreach (var (q, side, t) in field.PadDoors())
+            {
+                var s = PadSide.Of(pads[q], side);
+                float off = s.Reach + FeatureEdit.PadSteepM + ObjectField.PadWallProbeM, x = s.X(off, t), z = s.Z(off, t), rise = field.EdgeGround(x, z) - s.Top(pads[q], x, z);
+                if (Math.Abs(rise) < EdgeRule.WorkM) continue;
+                if (rise < 0f && open.TryGetValue(q, out var flights) && flights.Exists(f => f.Side == side && Math.Abs(f.T - t) < 0.1f)) continue;
+                yield return $"door at {x:F1},{z:F1} faces a {(rise < 0f ? "drop" : "bank")} of {Math.Abs(rise):F2} m without steps";
+            }
+            for (int q = 0; q < pads.Length; q++)
+            {
+                var e = pads[q];
+                if (e.Tread || e.PadFills == 0) continue;
+                open.TryGetValue(q, out var flights);
+                for (int side = 0; side < 4; side++)
+                {
+                    var s = PadSide.Of(e, side);
+                    if (!s.Fill) continue;
+                    float foot = s.Reach + FeatureEdit.PadSteepM, probe = foot + ObjectField.PadWallProbeM;
+                    for (float t = s.Lo + 0.5f * ObjectField.EdgeStepM; t < s.Hi; t += ObjectField.EdgeStepM)
+                    {
+                        float x = s.X(probe, t), z = s.Z(probe, t), top = s.Top(e, x, z);
+                        float y = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, top + 1f, top - e.H - 1f);
+                        if (top - y <= EdgeRule.WorkM + EdgeSlackM) continue;
+                        float fx = s.X(foot, t), fz = s.Z(foot, t);
+                        if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, top, y)) continue;
+                        if (flights != null && flights.Exists(f => f.Side == side && Math.Abs(f.T - t) <= 0.5f * ObjectField.DoorFlightM + 0.25f)) continue;
+                        if (Open(field, e, q, s, foot, t, top)) continue;
+                        yield return $"fill edge at {x:F1},{z:F1} drops {top - y:F2} m without a retaining wall";
+                    }
+                }
+            }
+        }
+
+        static bool Open(ObjectField field, in FeatureEdit e, int q, in PadSide s, float foot, float t, float top)
+        {
+            for (int k = -2; k <= 2; k++)
+            {
+                float u = t + 0.5f * k * ObjectField.EdgeStepM, x = s.X(foot, u), z = s.Z(foot, u);
+                if (Math.Abs(k) < 2 && field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM + 0.1f)) return true;
+            }
+            return false;
+        }
+
+        static bool Held(List<ObjectInstance> walls, float x, float z, float top, float ground)
+        {
+            float hi = float.MinValue, lo = float.MaxValue;
+            foreach (var o in walls)
+            {
+                float dx = x - o.X, dz = z - o.Z, half = 0.5f * ObjectField.PadWallWide * o.Size + 0.1f;
+                if (dx * dx + dz * dz > half * half + EdgeNearM * EdgeNearM) continue;
+                ObjectField.Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
+                float across = -dx * uz + dz * ux, along = dx * ux + dz * uz, flat = (float)Math.Sqrt(Math.Max(1e-6f, ux * ux + uz * uz));
+                if (Math.Abs(across / flat) > EdgeNearM || Math.Abs(along / flat) > half) continue;
+                float y = o.Y + along / (flat * flat) * uy;
+                hi = Math.Max(hi, y);
+                lo = Math.Min(lo, y - o.Size);
+            }
+            return hi >= top - EdgeSlackM && lo <= ground - EdgeSinkM;
+        }
+    }
+}

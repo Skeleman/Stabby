@@ -21,6 +21,8 @@ namespace Stabby.World
         public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
         public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
         public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
+        internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>();
+        internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
 
         public const int Rays = 16;
         public float[] Edge;
@@ -213,9 +215,12 @@ namespace Stabby.World
                     var used = new int[lib.Towns.Count];
                     foreach (var (_, k) in order)
                     {
-                        var plan = PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans);
+                        TownPlan Sited(float slope) => PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans, slope);
+                        float slope = TerraceSlope(k);
+                        var plan = Sited(slope);
+                        if (plan == null && slope > 0f) plan = Sited(0f);
                         if (plan == null) continue;
-                        plan.Plots = HousePlots(plan);
+                        plan.Plots = BuildingPlots(plan);
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
@@ -236,27 +241,16 @@ namespace Stabby.World
             }
         }
 
-        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadWorkM = 0.5f, PadClearM = 0.2f, PadProbeM = 0.25f;
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f;
         public const float WallRimM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
 
-        public bool OnPad(int def) => IsHouse(def) || def == TollDef();
+        public bool Plotted(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.TownBuilding or ObjectPart.TownLandmark;
 
-        FeatureEdit[] HousePlots(TownPlan plan)
-        {
-            var plots = new List<FeatureEdit>();
-            foreach (var o in plan.Members)
-            {
-                if (!IsHouse(o.Def) || !SeatPlot(o, out var plot)) continue;
-                foreach (var m in plan.Members)
-                    if (m.X != o.X || m.Z != o.Z) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size);
-                if (plot.T >= PadWallM) plots.Add(plot);
-            }
-            return plots.ToArray();
-        }
+        public bool OnPad(int def) => Plotted(def) || def == TollDef();
 
-        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, bool always = false)
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null)
         {
             plot = default;
             var seat = seats[o.Def];
@@ -274,13 +268,14 @@ namespace Stabby.World
             float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
             if (ul < 1e-4f) return false;
             ux /= ul; uz /= ul;
-            float top = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, 0.5f * (lo + hi)));
             plot = new FeatureEdit
             {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = top, By = top, T = PadBatterM,
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM,
                 Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
                 W = 0.5f * (b1 - b0) * o.Size + PadApronM,
             };
+            PlotRange(plan, plot, o, out float least, out float most);
+            plot.Ay = plot.By = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, Math.Max(least, Math.Min(most, 0.5f * (lo + hi)))));
             return true;
         }
 
@@ -290,9 +285,9 @@ namespace Stabby.World
             var others = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             foreach (var p in TownPlans())
                 foreach (var q in p.Plots)
-                    FitPad(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);
+                    LevelPlot(q, Math.Max(RoadHalfM, 0.5f * p.LaneWidthM) + PadRoadM, TownStyle(p), others, pads);
             foreach (var o in TollHouses())
-                if (TollPlot(o, out var plot)) FitPad(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
+                if (TollPlot(o, out var plot)) LevelPlot(plot, RoadHalfM + PadRoadM, o.Variant, others, pads);
             return pads.ToArray();
         }
 
@@ -312,40 +307,34 @@ namespace Stabby.World
             return false;
         }
 
-        bool FitPad(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
+        public bool LevelPlot(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
         {
-            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
-            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len;
-            for (int k = 0; k < 16; k++)
+            foreach (var (x, z) in PadRim(plot))
             {
-                float s = (k & 3) / 3f * 2f - 1f, a = k < 8 ? s * half : (k < 12 ? -half : half), b = k < 4 ? -plot.W : k < 8 ? plot.W : s * plot.W;
-                float d = RoadSide(cx + ux * a - uz * b, cz + uz * a + ux * b, out _, out _);
+                float d = RoadSide(x, z, out _, out _);
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
             }
             if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             if (work > 0) plot.F = work | style << 8;
+            plot.D = EdgeSoil(plot);
             return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }
 
-        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground)
+        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground, int allow = 15)
         {
-            float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
-            float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz), half = 0.5f * len, top = plot.Ay;
             int mask = 0;
             for (int side = 0; side < 4; side++)
             {
-                float cut = 0, fill = 0;
-                for (int k = 0; k < 5; k++)
+                if ((allow & (1 << side)) == 0) continue;
+                var s = PadSide.Of(plot, side);
+                int n = Math.Max(1, (int)Math.Ceiling((s.Hi - s.Lo) / EdgeStepM));
+                for (int k = 0; k <= n; k++)
                 {
-                    float s = k / 4f * 2f - 1f;
-                    float a = side < 2 ? s * half : (side == 2 ? -half - PadProbeM : half + PadProbeM), b = side < 2 ? (side == 0 ? -plot.W - PadProbeM : plot.W + PadProbeM) : s * plot.W;
-                    float g = ground(cx + ux * a - uz * b, cz + uz * a + ux * b);
-                    cut = Math.Max(cut, g - top);
-                    fill = Math.Max(fill, top - g);
+                    float t = s.Lo + (s.Hi - s.Lo) * k / n, x = s.X(s.Reach + PadProbeM, t), z = s.Z(s.Reach + PadProbeM, t), cut = ground(x, z) - s.Top(plot, x, z);
+                    if (cut > EdgeRule.WorkM) mask |= 1 << side;
+                    if (-cut > EdgeRule.WorkM) mask |= 16 << side;
                 }
-                if (cut > PadWorkM) mask |= 1 << side;
-                if (fill > PadWorkM) mask |= 16 << side;
             }
             return mask;
         }
@@ -453,7 +442,7 @@ namespace Stabby.World
             return q;
         }
 
-        TownPlan PlanTown(int landmark, float lx, float lz, int hub, int count, List<int> tiers, int[] used, Rng rng, Rng lanes, List<TownPlan> placed)
+        TownPlan PlanTown(int landmark, float lx, float lz, int hub, int count, List<int> tiers, int[] used, Rng rng, Rng lanes, List<TownPlan> placed, float slope)
         {
             bool bent = false;
             foreach (var p in placed) bent |= p.Layout != TownPlan.Straight;
@@ -478,7 +467,7 @@ namespace Stabby.World
                 var spots = new List<(float score, int k)>();
                 for (int k = 0; k < offsets.Count; k++)
                 {
-                    float score = TownScore(t, lx + offsets[k].x * t.SeekM, lz + offsets[k].z * t.SeekM, radius, placed);
+                    float score = TownScore(t, lx + offsets[k].x * t.SeekM, lz + offsets[k].z * t.SeekM, radius, placed, slope);
                     if (score < float.MaxValue) spots.Add((score, k));
                 }
                 spots.Sort((a, b) => a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
@@ -544,6 +533,12 @@ namespace Stabby.World
                 float ax = s[g], az = s[g + 1], cx = s[g + 2], cz = s[g + 3], dx = cx - ax, dz = cz - az, l = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (l < 1e-3f) continue;
                 float mx = ax + dx * a, mz = az + dz * a, reach = TownSideM * t.LaneM, px = -dz / l * side, pz = dx / l * side;
+                bool Blocked() => CrossesAny(new[] { mx, mz, mx + px * reach, mz + pz * reach }, null, s.ToArray(), 0);
+                if (Blocked())
+                {
+                    px = -px; pz = -pz;
+                    if (Blocked()) continue;
+                }
                 s.RemoveRange(g, 4);
                 s.InsertRange(g, new[] { ax, az, mx, mz, mx, mz, mx + px * reach, mz + pz * reach, mx, mz, cx, cz });
             }
@@ -644,7 +639,7 @@ namespace Stabby.World
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;
-                if (plan.LaneGap(sx, sz, out _, out _) < clear || plan.GateGap(sx, sz) < RoadHalfM + thick + t.GapM) return false;
+                if (plan.LaneGap(sx, sz, out _, out _) < clear || plan.GateGap(sx, sz) < RoadHalfM + thick + t.GapM || !OffTerraces(plan, sx, sz, thick)) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
@@ -1124,11 +1119,13 @@ namespace Stabby.World
         void EmptyQuarters(TownPlan p)
         {
             bool craft = false, harbour = false;
-            foreach (var q in p.Plots)
+            foreach (var m in p.Members)
             {
-                float x = 0.5f * (q.Ax + q.Bx), z = 0.5f * (q.Az + q.Bz);
-                if (InHarbourQuarter(p, x, z)) harbour = true;
-                else if (InCraftQuarter(p, x, z)) craft = true;
+                int d = MemberDistrict(p, m);
+                if (d < 0) continue;
+                int role = lib.Towns[p.Town].Districts[d].Role;
+                harbour |= role == TownDistrict.Harbour;
+                craft |= role == TownDistrict.Craft;
             }
             if (!harbour) p.HarbourArc = 0;
             if (!craft) p.CraftArc = 0;
@@ -1172,20 +1169,21 @@ namespace Stabby.World
             return fit >= 0 ? fit : place < 0 ? -1 : DistrictAt(p, x, z, -1);
         }
 
-        void TownDistricts(TownPlan p)
+        int MemberDistrict(TownPlan p, in ObjectInstance m)
         {
             var t = lib.Towns[p.Town];
+            int place = -1;
+            foreach (var s in t.Sites)
+                if (lib.Objects[m.Def].Id == s.ObjectId) { place = s.Place; break; }
+            if (place < 0 && townFence[p.Town] == m.Def) return t.Districts.FindIndex(d => d.Role == TownDistrict.Farm);
+            if (place < 0 && townWall[p.Town] == m.Def) return -1;
+            return DistrictAt(p, m.X, m.Z, place < 0 ? TownSite.Lane : place);
+        }
+
+        void TownDistricts(TownPlan p)
+        {
             p.MemberDistricts = new int[p.Members.Count];
-            for (int i = 0; i < p.Members.Count; i++)
-            {
-                var m = p.Members[i];
-                int place = -1;
-                foreach (var s in t.Sites)
-                    if (lib.Objects[m.Def].Id == s.ObjectId) { place = s.Place; break; }
-                if (place < 0 && townFence[p.Town] == m.Def) { p.MemberDistricts[i] = t.Districts.FindIndex(d => d.Role == TownDistrict.Farm); continue; }
-                if (place < 0 && townWall[p.Town] == m.Def) { p.MemberDistricts[i] = -1; continue; }
-                p.MemberDistricts[i] = DistrictAt(p, m.X, m.Z, place < 0 ? TownSite.Lane : place);
-            }
+            for (int i = 0; i < p.Members.Count; i++) p.MemberDistricts[i] = MemberDistrict(p, p.Members[i]);
             p.PlotDistricts = new int[p.Plots.Length];
             for (int i = 0; i < p.Plots.Length; i++)
                 p.PlotDistricts[i] = DistrictAt(p, 0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz), TownSite.Lane);
@@ -1391,7 +1389,14 @@ namespace Stabby.World
                     if (s.Place != TownSite.Lane) { fx = bx - mx; fz = bz - mz; }
                     else { fx = lx - mx; fz = lz - mz; }
                     Facing(fx, fz, out float qa, out float qb);
-                    if (TryMember(plan, d, mx, mz, size, qa, qb)) got++;
+                    bool set = TryMember(plan, d, mx, mz, size, qa, qb);
+                    for (float back = TerraceBackM; !set && s.Place == TownSite.Lane && fl > 1e-4f && SlopeAt(mx, mz) > pl.SlopeMax && back <= 3f * TerraceBackM; back += TerraceBackM)
+                    {
+                        float hx = mx - fx / fl * back, hz = mz - fz / fl * back;
+                        plan.LaneGap(hx, hz, out float nx, out float nz);
+                        set = (nx - lx) * (nx - lx) + (nz - lz) * (nz - lz) < 0.01f && TryMember(plan, d, hx, hz, size, qa, qb);
+                    }
+                    if (set) got++;
                 }
             }
             Snug(plan);
@@ -1473,7 +1478,7 @@ namespace Stabby.World
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * footprint[d] * lib.Objects[d].Placement.SizeMaxM;
             Facing(plan.X - x, plan.Z - z, out qa, out qb);
             if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) return false;
-            return Accept(d, x, z, fit, qa, qb, out _, town: true);
+            return Accept(d, x, z, fit, qa, qb, out _, town: true, terraced: true);
         }
 
         public bool LandmarkInnerFits(TownPlan plan, int d)
@@ -1539,7 +1544,7 @@ namespace Stabby.World
         bool TryLamp(TownPlan plan, int d, float x, float z, float size, float fx, float fz)
         {
             float r = footprint[d] * size, c = (float)Math.Sqrt((x - plan.X) * (x - plan.X) + (z - plan.Z) * (z - plan.Z));
-            if (c - r < plan.SquareM + TownLampEdgeM || plan.SquareGap(x, z) < r + TownLampEdgeM || c + r > plan.Radius - TownLampEdgeM || !plan.Inside(x, z, r + TownLampEdgeM)) return false;
+            if (c - r < plan.SquareM + TownLampEdgeM || plan.SquareGap(x, z) < r + TownLampEdgeM || c + r > plan.Radius - TownLampEdgeM || !plan.Inside(x, z, r + TownLampEdgeM) || !OffTerraces(plan, x, z, r)) return false;
             foreach (var m in plan.Members)
             {
                 float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + (m.Def == d ? TownLampSpaceM : TownLampEdgeM);
@@ -1571,7 +1576,8 @@ namespace Stabby.World
                 if (dx * dx + dz * dz < g * g) return false;
             }
             if (!plan.Inside(x, z, r) || (!plan.AtNode(x, z) && plan.SquareGap(x, z) < r)) return false;
-            if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
+            float least = lib.Objects[d].Placement.SizeMinM;
+            if (!Accept(d, x, z, size, qa, qb, out var o, town: true, terraced: true) || !Terrace(plan, o)) return size > least && TryMember(plan, d, x, z, least, qa, qb);
             int same = 0;
             foreach (var m in plan.Members) if (m.Def == d) same++;
             ulong start = Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4));
@@ -1581,7 +1587,7 @@ namespace Stabby.World
             return true;
         }
 
-        float TownScore(TownDef t, float x, float z, float radius, List<TownPlan> placed)
+        float TownScore(TownDef t, float x, float z, float radius, List<TownPlan> placed, float slope)
         {
             if (x - radius < 0 || z - radius < 0 || x + radius >= worldM || z + radius >= worldM) return float.MaxValue;
             foreach (var p in placed)
@@ -1625,7 +1631,7 @@ namespace Stabby.World
                 float cz = Math.Max(Math.Min(f.MinZ, f.Az - ext), Math.Min(z, Math.Max(f.MaxZ, f.Az + ext)));
                 if ((cx - x) * (cx - x) + (cz - z) * (cz - z) < radius * radius) return float.MaxValue;
             }
-            return hi - lo + 0.02f * water;
+            return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
         }
 
         public float TownWater(float x, float z, float reach)
@@ -1689,7 +1695,7 @@ namespace Stabby.World
                 if (m.Def != d) continue;
                 var o = m;
                 o.Id = ObjectIds.Make(chunk, d, ordinal++);
-                if (seats[d] != null && IsHouse(d) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
+                if (seats[d] != null && Plotted(d) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 list.Add(o);
             }
         }

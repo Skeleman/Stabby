@@ -123,10 +123,14 @@ namespace Stabby.World
                     float foot = ground;
                     if (oasis) foot = field.OasisFoot(o.X, o.Z);
                     if (cenote) foot = cenoteFoot;
+                    bool scree = field.IsEdgeScree(o);
+                    if (scree) foot = field.EdgeGround(o.X, o.Z);
                     if (ObjectPart.IsDungeon(def.Parts[0].Shape)) ObjectField.SeatRange(detail, cm, ObjectField.Seats(def), o, out foot, out _);
-                    if (field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out float plot)) foot = plot;
+                    float plot = 0f;
+                    bool levelled = field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out plot);
+                    if (levelled) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
-                    if (!seen[8] && !oasis && !cenote)
+                    if (!seen[8] && !oasis && !cenote && !scree && !levelled)
                     {
                         float sg = ObjectField.SlopeStepM, sx = (ObjectField.GroundAt(detail, cm, o.X + sg, o.Z) - ObjectField.GroundAt(detail, cm, o.X - sg, o.Z)) / (2 * sg);
                         float sz = (ObjectField.GroundAt(detail, cm, o.X, o.Z + sg) - ObjectField.GroundAt(detail, cm, o.X, o.Z - sg)) / (2 * sg), slope = (float)Math.Sqrt(sx * sx + sz * sz);
@@ -386,6 +390,10 @@ namespace Stabby.World
             for (int k = 0; k < segs.Length; k++)
                 foreach (var g in field.GradeStepsOf(k))
                     if (g.Rise < ObjectField.StepRiseMin - 1e-4f || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
+            string bench = BenchFault(w, grid, field, segs);
+            if (bench != null) { e.Add(bench); return; }
+            string edge = EdgeFault(grid, field);
+            if (edge != null) { e.Add(edge); return; }
             var bored = new HashSet<int>();
             field.TunnelEdits(out var bores);
             foreach (var g in bores) bored.Add(g.Tile);
@@ -397,10 +405,77 @@ namespace Stabby.World
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
                     if (field.IsTownMember(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.BridgeDef() || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef() || o.Def == field.BarrierDef() || o.Def == field.TollDef()) continue;
+                    if (field.IsEdgeScree(o)) continue;
                     if (field.OnRoad(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on a road"); return; }
                 }
             foreach (var s in field.Discoveries())
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
+        }
+
+        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.65f, BenchProbeM = 2f;
+
+        static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs)
+        {
+            var detail = field.GroundDetail;
+            var ground = new DetailGround { Detail = detail };
+            float cm = w.Config.CellMeters;
+            int hill = 0, level = 0;
+            for (int k = 0; k < segs.Length; k++)
+            {
+                var s = segs[k];
+                if (!ObjectField.Steppable(s)) continue;
+                float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), half = s.HalfWidth, end = 2f * half;
+                if (len < 2f * end) continue;
+                float ux = dx / len, uz = dz / len, px = -uz, pz = ux, fit = ObjectField.BenchFit(s);
+                for (float t = end; t <= len - end; t += BenchSampleM)
+                {
+                    float cx = s.X0 + ux * t, cz = s.Z0 + uz * t, lx = cx - px * half, lz = cz - pz * half, rx = cx + px * half, rz = cz + pz * half;
+                    float l = ObjectField.GroundAt(detail, cm, lx, lz), r = ObjectField.GroundAt(detail, cm, rx, rz), slope = Math.Abs(r - l) / (2f * half);
+                    bool hillside = slope > BenchLevel && slope <= fit && !NearWater(w, cx, cz, ObjectField.BenchReach(s));
+                    if (hillside) hill++;
+                    if (!OnRoadPad(grid, k, cx, cz, out float top)) continue;
+                    if (OtherPad(grid, k, lx, lz) || OtherPad(grid, k, rx, rz)) { if (hillside) hill--; continue; }
+                    float sl = Walk.Surface(ground, grid.Cell(lx, lz), Features.LatticeStepM, lx, lz, top + BenchProbeM, top - BenchProbeM);
+                    float sr = Walk.Surface(ground, grid.Cell(rx, rz), Features.LatticeStepM, rx, rz, top + BenchProbeM, top - BenchProbeM);
+                    float tilt = Math.Abs(sr - sl) / (2f * half);
+                    if (tilt > BenchLevel) return $"road bed at {cx:F0},{cz:F0} tilts {tilt:F2} across its tread";
+                    if (hillside) level++;
+                }
+            }
+            return level < BenchShare * hill ? $"only {level} of {hill} hillside road and trail samples sit on a level bed" : null;
+        }
+
+        static bool OnRoadPad(EditGrid grid, int k, float x, float z, out float top)
+        {
+            top = 0f;
+            var c = grid.Cell(x, z);
+            for (int q = 0; q < c.Count; q++)
+            {
+                var f = c.At(q);
+                if (f.PadRoad && f.P == k + 1 && f.Kind == FeatureEdit.Carve && f.PadGap(x, z, out top) <= 0f) return true;
+            }
+            return false;
+        }
+
+        static bool NearWater(GeneratedWorld w, float x, float z, float r)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            for (int gz = Math.Max(0, (int)((z - r) / cm) - 1); gz <= Math.Min(n - 1, (int)((z + r) / cm) + 1); gz++)
+                for (int gx = Math.Max(0, (int)((x - r) / cm) - 1); gx <= Math.Min(n - 1, (int)((x + r) / cm) + 1); gx++)
+                    if (!Features.Dry(w, gz * n + gx)) return true;
+            return false;
+        }
+
+        static bool OtherPad(EditGrid grid, int k, float x, float z)
+        {
+            var c = grid.Cell(x, z);
+            for (int q = 0; q < c.Count; q++)
+            {
+                var f = c.At(q);
+                if (f.Shape == FeatureEdit.Pad && f.Kind == FeatureEdit.Carve && f.P != k + 1 && f.PadGap(x, z, out _) < f.T) return true;
+            }
+            return false;
         }
 
         public const float PadFlatM = 0.1f;
@@ -435,7 +510,7 @@ namespace Stabby.World
 
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {
-            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad && !f.Tread);
+            var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad && !f.PadRoad && !f.Tread);
             var want = field.PadEdits(grid.Edits);
             int treads = Array.FindAll(grid.Edits, f => f.Tread).Length, steps = field.TreadEdits().Length;
             if (treads != steps) return $"grade steps want {steps} tread pad edits, the world holds {treads}";
@@ -448,7 +523,7 @@ namespace Stabby.World
                 var f = pads[k];
                 var g = want[k];
                 string at = $"ground pad at {0.5f * (f.Ax + f.Bx):F0},{0.5f * (f.Az + f.Bz):F0}";
-                if (f.Kind != g.Kind || f.Ax != g.Ax || f.Az != g.Az || f.Bx != g.Bx || f.Bz != g.Bz || f.Ay != g.Ay || f.W != g.W || f.T != g.T || f.H != g.H) return at + " differs from its house plot";
+                if (f.Kind != g.Kind || f.Ax != g.Ax || f.Az != g.Az || f.Bx != g.Bx || f.Bz != g.Bz || f.Ay != g.Ay || f.W != g.W || f.T != g.T || f.H != g.H || f.F != g.F || f.D != g.D) return at + " differs from its house plot";
                 if (f.Kind != FeatureEdit.Carve) continue;
                 for (int gz = (int)(f.MinZ / cm); gz <= (int)(f.MaxZ / cm); gz++)
                     for (int gx = (int)(f.MinX / cm); gx <= (int)(f.MaxX / cm); gx++)
@@ -666,6 +741,7 @@ namespace Stabby.World
                         foreach (var o in decoded.Get(cx, cz))
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
+                            if (field.IsEdgeScree(o)) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                             if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
@@ -727,7 +803,7 @@ namespace Stabby.World
             {
                 int role = t.Districts[k].Role;
                 if ((role != TownDistrict.Craft || p.CraftArc <= 0) && (role != TownDistrict.Harbour || p.HarbourArc <= 0)) continue;
-                if (Array.IndexOf(p.PlotDistricts, k) < 0) return $"{TownDistrict.RoleNames[role]} district holds no plots";
+                if (Array.IndexOf(p.MemberDistricts, k) < 0) return $"{TownDistrict.RoleNames[role]} district holds no buildings";
             }
             return null;
         }
@@ -999,7 +1075,7 @@ namespace Stabby.World
                 foreach (int f in ids)
                 {
                     if (edits[f].Shape == FeatureEdit.SlotCanyon) chock = true;
-                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
+                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Tread && !edits[f].PadRoad && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
                 }
                 if (!chock) boulders.Add(q);
             }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
-    public struct FeatureEdit
+    public partial struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
         public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Shapes = 24;
@@ -834,7 +834,7 @@ namespace Stabby.World
 
         public float PadGap(float x, float z, out float top) => PadGap(x, z, out top, out _);
 
-        float PadGap(float x, float z, out float top, out int sides)
+        float PadGap(float x, float z, out float top, out int sides, int only = 15)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
             float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
@@ -842,16 +842,18 @@ namespace Stabby.World
             float a = Math.Max(Math.Abs(along) - half, 0f), b = Math.Max(Math.Abs(across) - W, 0f);
             top = Ay + (By - Ay) * (len > 0 ? Math.Max(0f, Math.Min(1f, 0.5f + along / len)) : 0.5f);
             sides = (a > 0 ? (along < 0 ? 4 : 8) : 0) | (b > 0 ? (across < 0 ? 1 : 2) : 0);
+            if ((sides & 12 & only) == 0) a = 0f;
+            if ((sides & 3 & only) == 0) b = 0f;
             int steep = sides & (PadCuts | PadFills);
             if (steep != 0 && T > PadSteepM)
             {
-                if ((steep & 12) != 0) a *= T / PadSteepM;
-                if ((steep & 3) != 0) b *= T / PadSteepM;
+                if ((steep & 12) != 0) a *= T / PadRun(steep & 12);
+                if ((steep & 3) != 0) b *= T / PadRun(steep & 3);
             }
             return (float)Math.Sqrt(a * a + b * b);
         }
 
-        public const float PadSteepM = 0.3f, PadScarFromM = 0.15f, PadScarToM = 0.45f;
+        public const float PadSteepM = 0.3f;
 
         public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
 
@@ -859,23 +861,31 @@ namespace Stabby.World
 
         public int PadStyle => Shape == Pad ? (int)F >> 8 : 0;
 
+        public bool PadRoad => Shape == Pad && P > 0f;
+
         public const int PadTread = 255;
 
         public bool Tread => Shape == Pad && PadStyle == PadTread;
 
-        public float PadScar(float x, float z, float cover)
-        {
-            if (Kind != Carve || PadCuts == 0 || cover <= PadScarFromM || PadGap(x, z, out _, out int sides) <= 0.02f || (sides & PadCuts) == 0) return 0f;
-            float t = Math.Min(1f, (cover - PadScarFromM) / (PadScarToM - PadScarFromM));
-            return t * t * (3f - 2f * t);
-        }
-
         bool Plot(float x, float y, float z, out float dist)
         {
-            float p = PadGap(x, z, out float top);
+            float p = PadGap(x, z, out float top, out int sides);
             dist = R;
             if (p >= T) return false;
             float rise = H * p / T;
+            int cut = Kind == Carve && p > 0f ? sides & PadCuts : 0;
+            if (cut != 0)
+            {
+                float g = p * PadFaceRun / T, rest = 0f;
+                if (cut != sides)
+                {
+                    float c = PadGap(x, z, out _, out _, cut);
+                    g = c * PadFaceRun / T;
+                    rest = H * (float)Math.Sqrt(Math.Max(0f, p * p - c * c)) / T;
+                }
+                dist = HoleR + Math.Max(top + rest - y, CutFace(x, y, z, top, g));
+                return true;
+            }
             dist = Kind == Carve ? top + rise - y + HoleR : R - (top - rise - y);
             return true;
         }
@@ -1173,7 +1183,7 @@ namespace Stabby.World
                 var e = edits.At(q);
                 if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
-                    if (e.Fine && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
+                    if (e.Fine && e.Shape != FeatureEdit.Pad && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
                     any = true;
                 }
@@ -1229,14 +1239,16 @@ namespace Stabby.World
                 var edits = Placed(w, detail, out caves, out discoveries, out roads, out field);
                 if (field == null) return edits;
                 var pads = field.PadEdits(edits);
+                var benches = field.BenchEdits(edits, pads);
                 var trails = field.TrailEdits();
                 var treads = field.TreadEdits();
-                if (pads.Length + trails.Length + treads.Length == 0) return edits;
-                var all = new FeatureEdit[edits.Length + pads.Length + trails.Length + treads.Length];
+                if (pads.Length + benches.Length + trails.Length + treads.Length == 0) return edits;
+                var all = new FeatureEdit[edits.Length + pads.Length + benches.Length + trails.Length + treads.Length];
                 edits.CopyTo(all, 0);
                 pads.CopyTo(all, edits.Length);
-                trails.CopyTo(all, edits.Length + pads.Length);
-                treads.CopyTo(all, edits.Length + pads.Length + trails.Length);
+                benches.CopyTo(all, edits.Length + pads.Length);
+                trails.CopyTo(all, edits.Length + pads.Length + benches.Length);
+                treads.CopyTo(all, edits.Length + pads.Length + benches.Length + trails.Length);
                 return all;
             }
             finally
@@ -1245,14 +1257,34 @@ namespace Stabby.World
             }
         }
 
-        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into)
+        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, float bank = 0f, float stepM = FeatureEdit.PadStepM)
         {
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters, reach = 0f;
+            float cm = w.Config.CellMeters;
             plot.Shape = FeatureEdit.Pad;
             plot.Kind = FeatureEdit.Carve;
             plot.R = 0.5f;
             plot.H = capM + FeatureEdit.PadSlackM;
+            if (!PadFree(w, plot, existing)) return false;
+            float reach = ObjectField.PadFall(detail, cm, ref plot, capM, bank, stepM);
+            if (reach > capM || (bank > 0f && !PadFree(w, plot, existing))) return false;
+            plot.H = reach + FeatureEdit.PadSlackM;
+            plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM;
+            if (plot.PadCuts != 0)
+            {
+                int px = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Ax + plot.Bx) / cm))), pz = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Az + plot.Bz) / cm)));
+                plot.Bed = RockMass.Of(w).Offset(pz * n + px);
+            }
+            into.Add(plot);
+            plot.Kind = FeatureEdit.Add;
+            into.Add(plot);
+            return true;
+        }
+
+        static bool PadFree(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
             if (plot.T <= 0f || plot.MinX < cm || plot.MinZ < cm || plot.MaxX > (n - 2) * cm || plot.MaxZ > (n - 2) * cm) return false;
             for (int gz = (int)(plot.MinZ / cm) - 1; gz <= (int)(plot.MaxZ / cm) + 1; gz++)
                 for (int gx = (int)(plot.MinX / cm) - 1; gx <= (int)(plot.MaxX / cm) + 1; gx++)
@@ -1260,14 +1292,6 @@ namespace Stabby.World
             if (existing != null)
                 foreach (var e in existing)
                     if (e.MinX < plot.MaxX && e.MaxX > plot.MinX && e.MinZ < plot.MaxZ && e.MaxZ > plot.MinZ && e.MinY < plot.MaxY && e.MaxY > plot.MinY) return false;
-            for (float z = plot.MinZ; z <= plot.MaxZ; z += FeatureEdit.PadStepM)
-                for (float x = plot.MinX; x <= plot.MaxX; x += FeatureEdit.PadStepM)
-                    if (plot.PadGap(x, z, out float top) <= plot.T) reach = Math.Max(reach, Math.Abs(ObjectField.GroundAt(detail, cm, x, z) - top));
-            if (reach > capM) return false;
-            plot.H = reach + FeatureEdit.PadSlackM;
-            into.Add(plot);
-            plot.Kind = FeatureEdit.Add;
-            into.Add(plot);
             return true;
         }
 
@@ -1445,7 +1469,7 @@ namespace Stabby.World
             return false;
         }
 
-        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.Height[i] > 0;
+        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.HeightOf(i) > 0;
 
         static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {

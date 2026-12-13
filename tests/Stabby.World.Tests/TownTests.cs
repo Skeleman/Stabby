@@ -200,7 +200,7 @@ public class TownTests
             float median = ground[ground.Count / 2];
             foreach (var c in civic)
                 if (c.role == Structures.Shrine) { shrines++; Assert.True(c.h >= median, $"shrine at {c.h:F1} m below town median {median:F1}"); }
-                else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
+                else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || (p.CraftArc > 0 && o.role is Structures.Smithy or Structures.Workshop) || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
         }
         Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 1");
     }
@@ -216,7 +216,7 @@ public class TownTests
             quarters++;
             var t = Objects.Towns[p.Town];
             int craft = t.Districts.FindIndex(d => d.Role == TownDistrict.Craft);
-            Assert.Contains(craft, p.PlotDistricts);
+            Assert.Contains(craft, p.MemberDistricts);
             int smithy = p.Members.FindIndex(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy);
             Assert.Equal(craft, p.MemberDistricts[smithy]);
             for (int i = 0; i < p.Plots.Length; i++)
@@ -244,7 +244,7 @@ public class TownTests
             if (p.HarbourArc == 0) continue;
             harbours++;
             int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
-            Assert.Contains(harbour, p.PlotDistricts);
+            Assert.Contains(harbour, p.MemberDistricts);
             for (int k = 0; k < TownPlan.Rays; k++) Assert.False(p.InHarbour(k) && p.InCraft(k));
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
