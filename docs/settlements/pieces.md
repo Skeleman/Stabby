@@ -58,7 +58,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 | Parameters | class (spine, cross, alley), width (alley 2.5 m, cross 4 m, spine 6-8 m), max grade, surface material, light spacing |
 | Rule | The spine follows the town's guiding line: river bank, shore, valley floor, contour or incoming road. Cross streets leave it at intervals set by block depth. A street may not exceed moderate grade; where it would, it turns along the contour or becomes a stair |
 | Terrain | Flat: near-straight with slight bends. Moderate: follows contours, switchbacks upslope. Steep: only as stairs or walkways |
-| Today | `TownLanes` lays a main lane with bend, tee, fork or cross and side lanes; `Orient` already turns it along a river or contour. Streets extend this, they do not replace the segment kind |
+| Today | `TownLanes` lays a main lane with bend, tee, fork or cross and side lanes; `Orient` already turns it along a river or contour. On a hillside `RowLanes` lays contour lanes with stepped links (`districts.md`, House rows). Streets extend this, they do not replace the segment kind |
 
 ## Square
 
@@ -92,7 +92,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 | Parameters | terrace depth 8-20 m, wall height 1.5-5 m, wall material from the town style, batter, drain spouts, parapet |
 | Rule | A terrace is a level strip along a contour, cut on the uphill side and filled on the downhill side, with a wall on the fill face. Wall height never exceeds its limit; if the slope needs more, add another terrace. The wall is a wall run and gets the same skirts and contact stamps as any wall |
 | Terrain | Moderate: one or two low terraces. Steep: stacked terraces, each one plot deep. Cliff: none |
-| Today | House rows, fields and garden banks stand on levelled plots that share walls, cuts and stairs (`docs/ground-pads.md`); walls stay within the 1.5 m pad cap |
+| Today | On a hillside the lanes leave room for one row of plots and its wall. House rows, fields and garden banks stand on levelled plots that share walls, cuts and stairs (`docs/ground-pads.md`); walls stay within the 1.5 m pad cap |
 
 ## Stair and walkway cut
 

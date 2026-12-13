@@ -130,7 +130,7 @@ Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and wh
 
 | Principle | Rule the code follows | Code | State |
 |---|---|---|---|
-| Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. All lanes share one width | `TownLanes`, `SideLanes`, `Wind` | Partial: no width tiers, no alleys |
+| Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. On a hillside the lanes are house rows (below). All lanes share one width | `TownLanes`, `SideLanes`, `Wind`, `RowLanes` | Partial: no width tiers, no alleys |
 | Nodes | The centre is the main crossroads, with the plaza ring and market square ring around it. Towns with a market square also pave a smaller square (`TownNodeM` of it) where three or more lanes meet away from the plaza; sites and lamps keep off every square, and about two in three hold a well or stall from the market kit | `LayTown`, `Junctions`, `NodeFeatures`, `TownPlan.SquareGap` | Done for towns and cities; hamlets and villages have none |
 | Edges | The outline hugs the members; walls follow open sides; water and steep ground stop the town | `Outline`, `Hug`, `OutlineWall` | Edges do not split districts yet |
 | Districts | Market, residential, farm, craft, harbour and civic by position; one style per town | `DistrictAt`, `StyleTown` | Partial: style does not vary by district |
@@ -139,6 +139,26 @@ Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and wh
 | Compact | Lanes are clipped to the houses' reach and the outline hugs the members, so there is no empty filler | `Snug`, `Hug` | Done |
 
 
+### House rows
+
+One rule, with the slope as its input. `HillAxis` fits a plane to the ground of the town core.
+
+| Core grade | Lanes |
+|---|---|
+| Under `RowGrade` (8%) | The layout lanes above, unchanged |
+| From `RowGrade` | Contour lanes, joined by a few steep links |
+
+- The main lane follows the contour through the centre. More lanes follow above and below it, in turn, until the town has room for its houses. No new lane is added where the ground is too steep for a house.
+- Two lanes stand one row of plots apart: the lane, both set-backs, the house, a short stair, and the retaining wall (`RowGapM`).
+- Lanes bend with the hill every 12 m. Each row gets its own length and spacing from the `town-rows` stream.
+- One link climbs from each lane to the next, and long rows get a second near the far end. A second link that no house uses, and any lane end without houses, is removed.
+- Houses fill whole runs first, then pairs, then single places. Along a run, each house moves up to 4 m back from the lane to the depth where its plot can share the level of the house beside it. `LevelPlot` and `EdgeRule` then set the levels, walls and stairs as they do everywhere.
+- One place in five is left as a gap for gardens, trees and links.
+- A hillside town compares its candidate sites and takes the one with the most houses and shared levels.
+- Where the ground is too broken for rows, so that more than 40% of their length would climb past the lane grade, the town keeps its layout lanes. `CheckTowns` fails a town whose finished rows climb for more than half their length. Links are not counted.
+
+Limit: a plot needs ground under about 25% grade, because its walls stay within the 1.5 m pad cap. Rows stop there.
+
 ### Not yet
 
-- Districts do not move slots or choose lanes yet. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.
+- Districts do not move slots yet, and the choice between lanes and house rows is made once for the whole town core. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.

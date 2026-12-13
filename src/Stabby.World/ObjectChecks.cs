@@ -626,7 +626,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? LaneStepFault(field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? LaneStepFault(field, p) ?? RowFault(field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -940,6 +940,14 @@ namespace Stabby.World
                 if (Math.Abs(px * ux + pz * uz) < half && Math.Abs(pz * ux - px * uz) < wide) { x = px + mx; z = pz + mz; return true; }
             }
             return false;
+        }
+
+        public const float RowClimbLimit = 0.5f;
+
+        public static string RowFault(ObjectField field, TownPlan p)
+        {
+            float climb = p.Rows ? field.RowClimb(p) : 0f;
+            return climb <= RowClimbLimit ? null : $"has house rows climbing the slope: {climb:P0} of their length is past the lane grade";
         }
 
         static string LaneStepFault(ObjectField field, TownPlan p)
