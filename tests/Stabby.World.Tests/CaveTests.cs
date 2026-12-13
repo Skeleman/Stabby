@@ -449,6 +449,26 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     }
 
     [Fact]
+    public void CavePoolKeepsItsWaterAroundAColumnAtItsCentre()
+    {
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var s = At(seed);
+            foreach (var p in s.Field.CavePools())
+            {
+                if (p.Reach < 4f || p.Wet.Count(q => q) < 150) continue;
+                var column = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Speleothem, Ax = p.X, Az = p.Z, Bx = p.X, Bz = p.Z, R = 1.4f, Ay = p.Level + 4f, By = p.Floor - 1f, T = 0.5f, P = 0.55f };
+                var found = new ObjectField(s.W, s.Detail, s.Edits.Append(column).ToArray(), s.W.Objects).CavePools();
+                var q = Assert.Single(found, o => o.X == p.X && o.Z == p.Z);
+                Assert.True(q.Ground[((int)Math.Round(p.Z / ObjectField.PoolStepM) - q.J0) * q.Nx + (int)Math.Round(p.X / ObjectField.PoolStepM) - q.I0] > q.Level, "column missing");
+                Assert.InRange(q.WetCount, 1, p.WetCount - 1);
+                return;
+            }
+        }
+        throw new Xunit.Sdk.XunitException("no wide cave pool in seeds 1-8");
+    }
+
+    [Fact]
     public void CavePoolOutsideItsChamberOrLeakingFails()
     {
         for (ulong seed = 1; seed <= 8; seed++)

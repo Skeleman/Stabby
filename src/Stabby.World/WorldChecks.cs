@@ -1312,7 +1312,7 @@ namespace Stabby.World
         }
 
         public const int BorderTiles = 16, BorderFacesMin = 200;
-        public const float FoldedCos = 0.2f, FoldedShare = 0.006f;
+        public const float FoldedCos = 0.2f, FoldedShare = 0.006f, BorderGapSteps = 0.5f, BorderGapShare = 0.03f;
 
         static void CheckTileBorders(TerrainDetail detail, EditGrid grid, List<string> e)
         {
@@ -1326,20 +1326,25 @@ namespace Stabby.World
                 tiles.Add(((int)Math.Floor((x.MinX + x.MaxX) / 2 / tile), (int)Math.Floor((x.MinZ + x.MaxZ) / 2 / tile)));
             }
             var picks = new List<(int X, int Z)>(tiles);
-            var counts = new (int Folded, int All, string Seam)[picks.Count];
+            var counts = new (int Folded, int All, int Off, int Carved, string Seam)[picks.Count];
             Parallel.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
-            int folded = 0, all = 0, worst = 0;
+            int folded = 0, all = 0, worst = 0, off = 0, carved = 0, gap = 0;
             for (int q = 0; q < counts.Length; q++)
             {
                 if (counts[q].Seam != null) { e.Add(counts[q].Seam); return; }
                 folded += counts[q].Folded;
                 all += counts[q].All;
+                off += counts[q].Off;
+                carved += counts[q].Carved;
                 if (counts[q].Folded > counts[worst].Folded) worst = q;
+                if (counts[q].Off > counts[gap].Off) gap = q;
             }
             if (all >= BorderFacesMin && folded > FoldedShare * all)
                 e.Add($"{folded} of {all} carved tile border faces are folded, most in tile {picks[worst].X * tile:F0},{picks[worst].Z * tile:F0}");
+            if (carved >= BorderFacesMin && off > BorderGapShare * carved)
+                e.Add($"{off} of {carved} carved tile border vertices stand off the surface, most in tile {picks[gap].X * tile:F0},{picks[gap].Z * tile:F0}");
 
-            (NetsChunk, NetsBuffers) Mesh(int tx, int tz)
+            (NetsBuffers, EditArray, ColumnCache) Mesh(int tx, int tz)
             {
                 var c = new NetsChunk { X0 = tx * m, Z0 = tz * m, Cells = m, StepM = s };
                 var list = MeshedAt(grid, s, tx * tile, tz * tile, tx * tile + tile, tz * tile + tile, new List<int>());
@@ -1347,14 +1352,14 @@ namespace Stabby.World
                 var f = new NetsBuffers();
                 if (list.Count > 0) SurfaceNets.EditedRows(cols, list, c, ref f, 2);
                 else SurfaceNets.Heightfield(cols, c, ref f);
-                return (c, f);
+                return (f, list, cols);
             }
 
-            (int, int, string) Border(int tx, int tz)
+            (int, int, int, int, string) Border(int tx, int tz)
             {
-                var (c, f) = Mesh(tx, tz);
-                int w = m + 1, seen = 0, bad = 0;
-                var rim = new bool[f.Verts.Count / 6];
+                var (f, list, cols) = Mesh(tx, tz);
+                int w = m + 1, seen = 0, bad = 0, gaps = 0, held = 0;
+                bool[] rim = new bool[f.Verts.Count / 6], tried = new bool[rim.Length];
                 for (int k = 0; k < w; k++)
                     for (int i = 0; i < w; i += k == 0 || k == m ? 1 : m)
                         for (int v = f.ColumnBase(k * w + i), end = v + f.ColumnEnd(k * w + i) - f.ColumnStart(k * w + i); v < end; v++) rim[v] = true;
@@ -1364,8 +1369,11 @@ namespace Stabby.World
                     if (!rim[a] && !rim[b] && !rim[d]) continue;
                     seen++;
                     if (Folded(f.Verts, 6 * a, 6 * b, 6 * d)) bad++;
+                    Gap(a);
+                    Gap(b);
+                    Gap(d);
                 }
-                var (_, right) = Mesh(tx + 1, tz);
+                var (right, _, _) = Mesh(tx + 1, tz);
                 for (int k = 0; k < w; k++)
                 {
                     int a = k * w + m, b = k * w;
@@ -1373,10 +1381,26 @@ namespace Stabby.World
                     {
                         int p = 6 * (f.ColumnBase(a) + j - f.ColumnStart(a)), q = 6 * (right.ColumnBase(b) + j - right.ColumnStart(b));
                         if (f.Verts[p] != right.Verts[q] || f.Verts[p + 1] != right.Verts[q + 1] || f.Verts[p + 2] != right.Verts[q + 2])
-                            return (0, 0, $"carved tiles do not share their border vertex at {f.Verts[p]:F1},{f.Verts[p + 1]:F1},{f.Verts[p + 2]:F1}");
+                            return (0, 0, 0, 0, $"carved tiles do not share their border vertex at {f.Verts[p]:F1},{f.Verts[p + 1]:F1},{f.Verts[p + 2]:F1}");
                     }
                 }
-                return (bad, seen, null);
+                return (bad, seen, gaps, held, null);
+
+                void Gap(int v)
+                {
+                    if (!rim[v] || tried[v]) return;
+                    tried[v] = true;
+                    float x = f.Verts[6 * v], y = f.Verts[6 * v + 1], z = f.Verts[6 * v + 2];
+                    bool inside = false;
+                    for (int q = 0; q < list.Count && !inside; q++)
+                    {
+                        var o = list.At(q);
+                        inside = x >= o.MinX && x <= o.MaxX && z >= o.MinZ && z <= o.MaxZ;
+                    }
+                    if (!inside) return;
+                    held++;
+                    if (Math.Abs(SurfaceNets.FieldAt(cols, list, s, x, y, z)) > BorderGapSteps * s) gaps++;
+                }
             }
         }
 
@@ -1602,7 +1626,7 @@ namespace Stabby.World
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)
                     if ((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile
-                        && (!(cave || tile < 0) || (y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)))
+                        && y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)
                     {
                         group.Add(y);
                         minX = Math.Min(minX, y.MinX); maxX = Math.Max(maxX, y.MaxX);

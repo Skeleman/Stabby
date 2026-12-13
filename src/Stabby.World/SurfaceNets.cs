@@ -811,6 +811,13 @@ namespace Stabby.World
             fz = Clamp01(fz - m * gz);
         }
 
+        public static float FieldAt<TCols, TEdits>(TCols columns, TEdits edits, float s, float x, float y, float z)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            int ci = (int)Math.Floor(x / s), j = (int)Math.Floor(y / s), ck = (int)Math.Floor(z / s);
+            return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s).At(x / s - ci, y / s - j, z / s - ck);
+        }
+
         static float Clamp01(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
 
         static void Hermite<TField>(ref CellField<TField> f, ref Qef q, float da, float db, int ax, int ay, int az, int axis) where TField : struct, ISolidField

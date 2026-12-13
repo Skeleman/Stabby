@@ -245,4 +245,50 @@ public class CarvedMeshTests
         Assert.InRange(near.Count / 3, 1, 2 * 32 * 32 - 1);
         Assert.Equal(near, SimplifiedFace(8192, 12288));
     }
+
+    [Fact]
+    public void TileBordersMeetOnTheSurfaceWhereAFaceMissesTheBorderPlane()
+    {
+        var world = TestWorlds.Place(MazeSeed);
+        var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
+        float tile = NearField.FineTileSize, s = 0.5f * NearField.NodeStep(0);
+        int m = (int)(tile / s), shared = 0, kept = 0;
+        var cols = new DetailColumns { Detail = world.Detail, StepM = s };
+        foreach (var (tx, tz) in maze.Nodes.Select(n => ((int)Math.Floor(n.X / tile), (int)Math.Floor(n.Z / tile))).Distinct().Take(12))
+        {
+            var (a, la) = Tile(tx, tz);
+            var (b, _) = Tile(tx + 1, tz);
+            float x1 = (tx + 1) * tile;
+            for (int k = 1; k < m; k++)
+            {
+                int ca = k * (m + 1) + m, cb = k * (m + 1);
+                for (int j = Math.Max(a.ColumnStart(ca), b.ColumnStart(cb)); j < Math.Min(a.ColumnEnd(ca), b.ColumnEnd(cb)); j++)
+                {
+                    int ck = tz * m - 1 + k;
+                    if (!SurfaceNets.CrossingVertex(cols, la, s, (tx + 1) * m - 1, j, ck, out _, out _, out _, out _, out _, out _)) continue;
+                    var p = At(a, a.ColumnBase(ca) + j - a.ColumnStart(ca));
+                    var q = At(b, b.ColumnBase(cb) + j - b.ColumnStart(cb));
+                    Assert.Equal(p, q);
+                    shared++;
+                    if (p.X == x1) continue;
+                    kept++;
+                    Assert.InRange(p.X, x1 - s, x1);
+                    Assert.InRange(Math.Abs(SurfaceNets.FieldAt(cols, la, s, p.X, p.Y, p.Z)), 0, WorldChecks.BorderGapSteps * s);
+                }
+            }
+        }
+        output.WriteLine($"{shared} shared border vertices, {kept} kept inside the border cell");
+        Assert.True(kept > 0);
+
+        (NetsBuffers, EditArray) Tile(int tx, int tz)
+        {
+            float x0 = tx * tile, z0 = tz * tile;
+            var list = new EditArray { Items = world.Edits.Where(e => e.MeshedIn(s, x0, z0, x0 + tile, z0 + tile)).Select(e => e.AtStep(s)).ToArray() };
+            var f = new NetsBuffers();
+            SurfaceNets.Edited(cols, list, new NetsChunk { X0 = tx * m, Z0 = tz * m, Cells = m, StepM = s }, ref f);
+            return (f, list);
+        }
+
+        (float X, float Y, float Z) At(NetsBuffers f, int v) => (f.Verts[6 * v], f.Verts[6 * v + 1], f.Verts[6 * v + 2]);
+    }
 }
