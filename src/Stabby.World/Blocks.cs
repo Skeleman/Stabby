@@ -15,8 +15,8 @@ namespace Stabby.World
 
     public sealed class Blocks
     {
-        public const float SpacingM = 62f, ParentScale = 4f, CoarsestCellM = 30f, WarpShare = 0.3f, WarpWave = 0.8f, PlaceWaveM = 1700f, TurnWaveM = 2600f;
-        public const float PresentLo = 0.4f, PresentHi = 0.95f, StretchMax = 2.1f, WeightLo = 0.75f, WeightHi = 1.35f;
+        public const float SpacingM = 100f; public const float ParentScale = 4f, CoarsestCellM = 30f, WarpShare = 0.3f, WarpWave = 0.8f, PlaceWaveM = 1700f, TurnWaveM = 2600f;
+        public const float PresentLo = 0.4f, PresentHi = 0.95f, StretchMax = 2.1f, WeightLo = 0.6f, WeightHi = 1.8f;
         static readonly float[] KindPresent = { 0.55f, 0.9f, 0.8f, 1.15f, 1.2f, 1f };
         readonly uint seed, warpX, warpY, place, turnX, turnY;
         readonly float mapM, fineCm;

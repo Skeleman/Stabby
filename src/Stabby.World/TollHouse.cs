@@ -189,7 +189,7 @@ namespace Stabby.World
                 float size = Structures.BarrierM * post / Structures.BarrierPostM;
                 Facing(-nz, nx, out float qa, out float qb);
                 o = new ObjectInstance { Def = d, Size = size, X = bx, Z = bz, Qw = qa, Qy = qb };
-                if (SeatOn(ref o)) return true;
+                if (SeatOn(ref o) && !NearLake((int)(bx / cm + 0.5f), (int)(bz / cm + 0.5f))) return true;
             }
             return false;
         }

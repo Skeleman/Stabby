@@ -24,7 +24,7 @@ namespace Stabby.World
     public sealed class RockMass
     {
         public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f, BasinHardness = 0.05f;
-        public const float LimestoneHardness = 0.854f, SandstoneHardness = 0.783f, BasaltHardness = 0.819f, CoastHardness = 1f, PartingHardness = 0.18f;
+        public const float LimestoneHardness = 0.854f, SandstoneHardness = 0.783f, BasaltHardness = 0.819f, CoastHardness = 1f, CoastSpan = 2f, CoastShareLo = 0.65f, CoastMassive = 0.7f, CycleVary = 0.4f, PartingHardness = 0.18f;
         public const float SheetSpacingLoM = 40f, SheetSpacingHiM = 80f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
         public const float SheetPresent = 0.7f, SheetCrossPresent = 0.35f, SheetShareLo = 0.12f, SheetShareHi = 0.75f, SheetHalfMax = 0.6f, SheetSwell = 1.1f, SheetJitter = 0.5f, SheetShift = 0.3f, SheetPinch = 0.45f;
         public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
@@ -49,6 +49,7 @@ namespace Stabby.World
         readonly List<RockBody> bodies;
         readonly float[] off, band;
         readonly float norm;
+        readonly uint cycles;
         readonly int[] start;
         readonly short[] which;
         readonly float[] part;
@@ -77,7 +78,12 @@ namespace Stabby.World
             foreach (var g in s.Regions)
                 if (Array.IndexOf(AridBiomes, g.Biome) >= 0) list.Add(Pile(RockKind.Sandstone, g.X, g.Y, g.Radius, ref rl));
             foreach (var sh in s.Shores)
-                if (sh.Cliff) list.Add(Pile(RockKind.Limestone, sh.X, sh.Y, sh.Radius, ref rl, true));
+                if (sh.Cliff)
+                {
+                    var cliff = Pile(RockKind.Limestone, sh.X, sh.Y, sh.Radius, ref rl, true);
+                    cliff.Span *= CoastSpan; cliff.Z0 *= CoastSpan;
+                    list.Add(cliff);
+                }
             foreach (var hs in s.Hotspots)
             {
                 var b = Pile(RockKind.Basalt, hs.X, hs.Y, hs.Kind == HotspotSketch.Ocean ? hs.Radius : PlumeRadiusM / cm * rl.Range(0.8f, 1.2f), ref rl);
@@ -153,6 +159,7 @@ namespace Stabby.World
             n = grid.Size; f = factor; bodies = list;
             fineCm = grid.CellMeters / f;
             period = lib.PeriodM;
+            cycles = Rng.Stream(grid.Seed, "rock-cycles").NextU32();
             off = lib.Offsets(grid);
             band = Bands(grid, lib, out norm);
             var rows = new List<(int x, short b, float w)>[n];
@@ -340,6 +347,7 @@ namespace Stabby.World
         {
             float half = (f - 1) * 0.5f, dx = (i % n * f + half - 0.5f * (b.X + b.X2)) * fineCm, dy = (i / n * f + half - 0.5f * (b.Y + b.Y2)) * fineCm, firm = 0, weak = 0;
             hard = 0;
+            bool coast = b.Hard >= CoastHardness;
             for (int s = 0; s < SheetSets; s++)
             {
                 int lean = (at * SheetSets + s) * 2;
@@ -348,8 +356,8 @@ namespace Stabby.World
                 for (int k = mid - 1; k <= mid + 1; k++)
                 {
                     int t = ((at * SheetSets + s) * GrainLevels + (k & (GrainLevels - 1))) * SheetTraits, g = k + s * 13;
-                    if (trait[t] >= present) continue;
-                    float share = SheetShareLo + (SheetShareHi - SheetShareLo) * trait[t + 1] * trait[t + 1];
+                    if (trait[t] >= (coast && s == 0 ? 1 : present)) continue;
+                    float share = (coast ? CoastShareLo : SheetShareLo) + (SheetShareHi - (coast ? CoastShareLo : SheetShareLo)) * trait[t + 1] * trait[t + 1];
                     float thick = b.Span * pinch * Math.Min(SheetHalfMax, 0.5f * share * (1 + SheetSwell * Grain(at, i, g)));
                     if (2 * thick < SheetMinM) continue;
                     float from = at0 - (k + 0.5f + SheetJitter * (trait[t + 2] - 0.5f) + SheetShift * Grain(at, i, g + 7)) * b.Span;
@@ -359,6 +367,7 @@ namespace Stabby.World
                     {
                         float v = up * (1 - Grid.Smoothstep(thick - SheetFadeM, thick + SheetFadeM, from));
                         float own = Math.Min(1, b.Hard * (SheetHardLo + (SheetHardHi - SheetHardLo) * trait[t + 3]) * (1 - SheetHardVary * Math.Max(0, Grain(at, i, g + 19))));
+                        if (coast) own += (1 - own) * CoastMassive;
                         if (v * own > firm * hard) { firm = v; hard = own; }
                     }
                     weak = Math.Max(weak, (1 - up) * Grid.Smoothstep(-thick - under - SheetFadeM, -thick - 0.5f * under, from));
@@ -392,10 +401,11 @@ namespace Stabby.World
         float Bed(int i, float h)
         {
             float u = (h + off[i]) / period;
-            u = (u - (float)Math.Floor(u)) * band.Length;
+            int cycle = (int)Math.Floor(u);
+            u = (u - cycle) * band.Length;
             int k = Math.Min(band.Length - 1, (int)u);
             float t = u - k;
-            return band[k] + (band[(k + 1) % band.Length] - band[k]) * t;
+            return (band[k] + (band[(k + 1) % band.Length] - band[k]) * t) * (1 + CycleVary * (Noise.Hash(cycles, cycle, 0) * (2f / uint.MaxValue) - 1));
         }
 
         public float Offset(int i) => off[i];

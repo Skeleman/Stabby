@@ -96,7 +96,7 @@ namespace Stabby.World
         public float[] Plateau;
 
         public const int LandmarkPadCells = 2;
-        public const float CorridorDepth = 0.9f, LakeDepth = 0.95f, CliffDepth = 0.7f;
+        public const float CorridorDepth = 0.9f, LakeDepth = 0.95f, CliffDepth = 0.5f;
         const float LakeTownClear = 0.4f, LakeTownCells = 6f, LakeCoastCells = 4f;
         const float CoastReach = 1.45f, WarpReach = 0.045f, Warp = 0.06f;
         const float IsletClear = 0.5f;

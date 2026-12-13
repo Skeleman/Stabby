@@ -709,13 +709,8 @@ namespace Stabby.World
                     Walk.Step(ground, none, LatticeStepM, ref x, ref wy, ref z, 0, 0, Walk.Reach);
                     float h = d.Sample(x, z), s = NearStepM;
                     float he = d.Sample(x + s, z), hw = d.Sample(x - s, z), hn = d.Sample(x, z + s), hs = d.Sample(x, z - s);
-                    float gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s), bend = 0;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        float cx = ((float)Math.Floor(x / s) + (k & 1)) * s, cz = ((float)Math.Floor(z / s) + (k >> 1)) * s;
-                        bend = Math.Max(bend, Math.Abs(d.Sample(cx, cz) - h - gx * (cx - x) - gz * (cz - z)));
-                    }
-                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || (Math.Abs(h - y) - bend) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
+                    float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s);
+                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
                 }
                 return null;
             }
@@ -1028,7 +1023,7 @@ namespace Stabby.World
                 if (hw < 3f || depth < 0.4f || s < Erosion.MinLandHeight + 2 * depth) continue;
                 if (hw * 2 * Math.Abs(cross) / (la * lb * lc) < SharpBend) continue;
                 float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, l = (float)Math.Sqrt(ex * ex + ez * ez);
-                if (l < 1e-3f || q.Sa - q.Sb > l) continue;
+                if (l < 1e-3f) continue;
                 float side = cross > 0 ? 1f : -1f, nx = -ez / l * side, nz = ex / l * side;
                 float ix = q.Ax + nx * 0.7f * hw, iz = q.Az + nz * 0.7f * hw, ox = q.Ax - nx * 0.7f * hw, oz = q.Az - nz * 0.7f * hw;
                 float bank = hw + CutBankAt * NearField.Bank(hw);
@@ -1524,7 +1519,7 @@ namespace Stabby.World
                 seen[x.Shape] = true;
                 float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
                 int tile = Features.TileOf(x, cm);
-                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
+                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.CaveRoom || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
                 float s = cave || x.Shape == FeatureEdit.Shaft ? NearField.NodeStep(0) : LatticeStepM;
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)

@@ -370,6 +370,13 @@ namespace Stabby.World
             return Math.Max(TownMinMembers, need);
         }
 
+        int Housed(TownPlan p)
+        {
+            int n = 0;
+            foreach (var m in p.Members) if (!IsTownWall(m.Def)) n++;
+            return n;
+        }
+
         int Buildings(TownPlan p, out int n)
         {
             int extra = 0;
@@ -474,6 +481,12 @@ namespace Stabby.World
                 float radius = TownExtent(t);
                 int need = TownNeed(t), floor = 0;
                 foreach (var lower in lib.Towns) if (lower.Tier < t.Tier) floor = Math.Max(floor, TownNeed(lower));
+                int least = 0, most = int.MaxValue;
+                foreach (var p in placed)
+                {
+                    if (p.Tier < t.Tier) least = Math.Max(least, Housed(p));
+                    if (p.Tier > t.Tier) most = Math.Min(most, Housed(p));
+                }
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var spots = new List<(float score, int k)>();
                 for (int k = 0; k < offsets.Count; k++)
@@ -496,7 +509,8 @@ namespace Stabby.World
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, hub, rng, lanes);
                     if (plan == null) continue;
-                    if (Buildings(plan, out int sited) >= need && sited >= floor) { best = plan; break; }
+                    int housed = Housed(plan);
+                    if (Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most) { best = plan; break; }
                 }
                 if (best == null) continue;
                 used[ti]++;
@@ -544,6 +558,7 @@ namespace Stabby.World
                 float ax = s[g], az = s[g + 1], cx = s[g + 2], cz = s[g + 3], dx = cx - ax, dz = cz - az, l = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (l < 1e-3f) continue;
                 float mx = ax + dx * a, mz = az + dz * a, reach = TownSideM * t.LaneM, px = -dz / l * side, pz = dx / l * side;
+                if (CrossesAny(new[] { mx, mz, mx + px * reach, mz + pz * reach }, null, s.ToArray(), g + 4)) continue;
                 s.RemoveRange(g, 4);
                 s.InsertRange(g, new[] { ax, az, mx, mz, mx, mz, mx + px * reach, mz + pz * reach, mx, mz, cx, cz });
             }

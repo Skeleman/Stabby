@@ -94,7 +94,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(6);
+        var w = Gen(12);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -220,7 +220,7 @@ public class WorldTests
     [Fact]
     public void TerrainStageSkipsClimateAndBiomes()
     {
-        var c = Cfg(6);
+        var c = Cfg(5);
         c.UniformRainMm = 1200;
         var w = WorldGenerator.Generate(c, Biomes, Materials);
         Assert.Null(w.Biome);

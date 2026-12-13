@@ -148,6 +148,8 @@ namespace Stabby.World
             return h - sink;
         }
 
+        FeatureEdit[] landforms;
+
         void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance, float> put)
         {
             var s = segs[k];
@@ -205,6 +207,8 @@ namespace Stabby.World
                     if (pass == 0) e.T = Math.Max(StepBatterM, e.H);
                 }
                 if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
+                foreach (var o in landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape)))
+                    if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return;
                 float clear = TunnelStubM + TunnelCoverM + e.W + e.T;
                 foreach (var u in segs)
                     if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return;

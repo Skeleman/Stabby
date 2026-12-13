@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float MinLandHeight = 0.5f;
         public const float CorridorGradient = 0.003f;
         public const int OffshoreBlurPasses = 4;
-        const float MaxDiffuseRate = 0.125f, EdgeFloor = 1e-4f, LooseHardness = 0.1f, RubbleGrade = 0.3f;
+        const float MaxDiffuseRate = 0.125f, LooseHardness = 0.1f, BreachM2 = 1e5f, RubbleGrade = 0.3f;
 
         public static float[] InitialHeight(WorldConfig c, WorldSketch s)
         {
@@ -205,8 +205,6 @@ namespace Stabby.World
             var start = (float[])hc.Clone();
             var coarseRock = new RockMass(cc, f, bodies, lib, rock.Blocks);
             Steps(cc, cs, coarseRock, hc, cl, c.ErosionSteps - fine, 0);
-            var holdC = new float[m * m];
-            Parallel.For(0, m * m, i => holdC[i] = cs.Land[i] ? RockMass.Hold(c, coarseRock.Hardness(i, hc[i])) : 0);
             for (int i = 0; i < m * m; i++) hc[i] = cs.Land[i] ? hc[i] - start[i] : 0;
             rock.Years = (c.ErosionSteps - fine) * c.TimeStepYears;
             var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
@@ -229,11 +227,7 @@ namespace Stabby.World
                         p.TemperatureC[i] = Bilerp(tc, a, m, tx, ty);
                     }
                     if (!s.Land[i]) continue;
-                    float guess = Bilerp(hc, a, m, tx, ty);
-                    float hold = RockMass.Hold(c, rock.Hardness(i, h[i] + guess));
-                    float w0 = (1 - tx) * (1 - ty) * Edge(c, hold - holdC[a]), w1 = tx * (1 - ty) * Edge(c, hold - holdC[a + 1]);
-                    float w2 = (1 - tx) * ty * Edge(c, hold - holdC[a + m]), w3 = tx * ty * Edge(c, hold - holdC[a + m + 1]), sum = w0 + w1 + w2 + w3;
-                    h[i] += sum > EdgeFloor ? (w0 * hc[a] + w1 * hc[a + 1] + w2 * hc[a + m] + w3 * hc[a + m + 1]) / sum : guess;
+                    h[i] += Spline(hc, m, u, v);
                 }
             });
             if (fine > 0) Steps(c, s, rock, h, p, fine, c.ErosionSteps - fine, sed);
@@ -244,10 +238,19 @@ namespace Stabby.World
             OpenMouths(n, h, s.Land);
         }
 
-        static float Edge(WorldConfig c, float gap)
+        static float Spline(float[] v, int m, float x, float y)
         {
-            float q = gap * gap / (c.HoldEdgeWidth * c.HoldEdgeWidth);
-            return 1f / (1f + q * q);
+            int cx = Math.Max(1, Math.Min(m - 2, (int)(x + 0.5f))), cy = Math.Max(1, Math.Min(m - 2, (int)(y + 0.5f)));
+            float tx = x - cx, ty = y - cy, sum = 0;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++) sum += v[(cy + dy) * m + cx + dx] * Bell(dx - tx) * Bell(dy - ty);
+            return sum;
+        }
+
+        static float Bell(float d)
+        {
+            d = Math.Abs(d);
+            return d < 0.5f ? 0.75f - d * d : d < 1.5f ? 0.5f * (1.5f - d) * (1.5f - d) : 0;
         }
 
         static float Bilerp(float[] v, int a, int m, float tx, float ty)
@@ -381,6 +384,18 @@ namespace Stabby.World
             return cs;
         }
 
+        static void Breach(WorldConfig c, int[] stack, int[] recv, bool[] sea, float[] before, float[] h, float[] flux, Sediment sed, float[] q, float least)
+        {
+            for (int k = stack.Length - 1; k >= 0; k--)
+            {
+                int i = stack[k], r = recv[i];
+                if (sea[i] || sea[r] || h[r] <= h[i] || before[r] > before[i] || q[i] < least) continue;
+                if (flux != null) flux[r] += (h[r] - h[i]) * c.CellMeters * c.CellMeters;
+                sed?.Strip(r, h[r] - h[i]);
+                h[r] = h[i];
+            }
+        }
+
         static void Steps(WorldConfig c, WorldSketch s, RockMass rock, float[] h, ClimateField climate, int steps, int done, Sediment sed = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
@@ -412,11 +427,14 @@ namespace Stabby.World
 
             var hard = new float[n * n];
             var blocks = new BlockFailure(c, rock, sea, slope);
+            var exposure = new ExposureLoss(c, sea, diffuse, climate.TemperatureC);
             float dt = c.TimeStepYears, rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
             var power = new float[n * n];
             var flux = new float[n * n];
+            var pool = new float[n * n];
+            var open = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
@@ -433,12 +451,17 @@ namespace Stabby.World
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Hardness(i, h[i]);
+                        pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + s.Uplift[i] * rate * dt : float.MinValue;
                         h[i] += s.Uplift[i] * rate * dt;
                         int r = recv[i];
                         if (r == i) continue;
                         power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
-                        kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, r, c.CellMeters);
                     }
+                });
+                blocks.Share(hard);
+                Parallel.For(0, n * n, i =>
+                {
+                    if (!sea[i] && recv[i] != i) kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, recv[i], c.CellMeters);
                 });
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
 
@@ -446,7 +469,7 @@ namespace Stabby.World
                 {
                     int r = recv[i];
                     if (r == i || sea[i]) continue;
-                    if (filled[i] - h[i] > 0.01f) continue;
+                    if (pool[i] > h[i]) continue;
                     float hr = sea[r] ? s.Cliff[i] * h[i] : h[r];
                     if (h[i] <= hr) continue;
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
@@ -464,10 +487,16 @@ namespace Stabby.World
                     if (rec) sed.Strip(i, h0 - h[i]);
                 }
 
-                for (int pass = 0; pass < c.BlockPasses; pass++) blocks.Pass(h, src, q, power, done + step, pass == 0, rec ? sed : null);
-                Sediment.Transport(c, n, stack, recv, sea, power, filled, h, flux, rec ? sed : null);
+                blocks.Carry(h, src, recv, flux, q, hard);
+                Breach(c, stack, recv, sea, src, h, null, null, q, 0);
+                Array.Copy(h, open, h.Length);
+                for (int pass = 0; pass < c.BlockPasses; pass++) blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null);
+                if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null);
+                Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
+                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, rec ? sed : null);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 Diffuse(c, s, diffuse, hard, h, sea, src);
+                Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
                 if (rec)
                     Parallel.For(0, n * n, i =>
                     {

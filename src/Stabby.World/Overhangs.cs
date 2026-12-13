@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static class Overhangs
     {
-        public const float MinCutM = 6f, MaxCutM = 16f, CutSpanM = 22f, RoofM = 4f, EdgeM = 4f, StepM = 12f, ReachM = 14f, BedSeekM = 60f, BedDriftM = 5f, MinRiseM = 3.5f, RiseShare = 0.75f, TaperShare = 0.3f, OpenM = 6f;
+        public const float MinCutM = 6f, MaxCutM = 16f, CutSpanM = 22f, RoofM = 4f, EdgeM = 4f, StepM = 12f, ReachM = 14f, BedSeekM = 60f, BedDriftM = 5f, MinRiseM = 3.5f, RiseShare = 0.75f, TaperShare = 0.3f, OpenM = 6f, BendM = 4f, LongM = 60f;
         public const int PerTile = 2, MaxSteps = 9, MinNodes = 4;
 
         struct Node { public float X, Y, Z, Hx, Hz, Depth, Rise; }
@@ -78,7 +78,34 @@ namespace Stabby.World
             if (run.Count < MinNodes) return null;
             run[0] = Tapered(run[0]);
             run[run.Count - 1] = Tapered(run[run.Count - 1]);
-            return Covered(detail, run[0], run[1]) && Covered(detail, run[run.Count - 2], run[run.Count - 1]) ? run : null;
+            return Covered(detail, run[0], run[1]) && Covered(detail, run[run.Count - 2], run[run.Count - 1]) ? Merged(detail, run) : null;
+        }
+
+        static List<Node> Merged(TerrainDetail detail, List<Node> run)
+        {
+            var kept = new List<Node> { run[0] };
+            for (int from = 0; from + 1 < run.Count;)
+            {
+                int to = from + 1;
+                while (to + 1 < run.Count && Straight(run, from, to + 1) && Covered(detail, run[from], run[to + 1])) to++;
+                kept.Add(run[to]);
+                from = to;
+            }
+            return kept;
+        }
+
+        static bool Straight(List<Node> run, int from, int to)
+        {
+            Node a = run[from], b = run[to];
+            float ex = b.X - a.X, ez = b.Z - a.Z, l2 = ex * ex + ez * ez;
+            if (l2 > LongM * LongM) return false;
+            for (int k = from + 1; k < to; k++)
+            {
+                Node m = run[k];
+                float t = Math.Max(0f, Math.Min(1f, ((m.X - a.X) * ex + (m.Z - a.Z) * ez) / l2)), dx = a.X + ex * t - m.X, dz = a.Z + ez * t - m.Z;
+                if (dx * dx + dz * dz > BendM * BendM || Math.Abs(a.Y + (b.Y - a.Y) * t - m.Y) > 0.5f * BendM || Math.Abs(a.Depth + (b.Depth - a.Depth) * t - m.Depth) > BendM) return false;
+            }
+            return true;
         }
 
         static Node Tapered(Node a)

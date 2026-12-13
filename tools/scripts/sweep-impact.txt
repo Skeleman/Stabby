@@ -156,4 +156,5 @@ src/Stabby.World/MeshBake.cs objects
 src/Stabby.World/Joints.cs all
 src/Stabby.World/Blocks.cs all
 src/Stabby.World/BlockFailure.cs all
+src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all

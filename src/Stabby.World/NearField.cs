@@ -71,8 +71,8 @@ namespace Stabby.World
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CragAlongM = 50f, CragAcrossM = 18f, CragJutM = 24f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
         public const int OutcropOctaves = 3;
-        public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 5f, OutcropRoundM = 0.5f, OutcropRoundMax = 0.35f;
-        public const float TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
+        public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 3.5f, OutcropRoundM = 1.4f, OutcropRoundMax = 0.35f;
+        public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, LedgeRunM = 1.5f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
         public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
@@ -161,7 +161,7 @@ namespace Stabby.World
         public const float FallDepthFrac = 0.5f, FallDepthBaseM = 0.8f, FallDepthPerDrop = 0.15f;
         public static float PoolReach(float c, float r) => c + (1 + FallRimFrac) * r + Math.Max(FallRingMinM, FallRingFrac * r) + 1f;
         public const float FallRadiusNoise = 0.25f, FallBowlNoise = 0.2f, FallBowlWaveM = 1.7f, FallRimWaveFrac = 0.7f, FallRimWaveM = 3f, FallRimHeight = 0.35f, FallRimCap = 0.15f, FallTalusWaveM = 2.5f, FallLowFrac = 1.3f;
-        public const float FallTrimM = 0.1f, FallJagM = 0.6f, FallJagWaveM = 2.5f, FallRimFrac = 0.35f, FallRingMinM = 3f, FallRingFrac = 0.5f, FallLiftRise = 4f, FallBlendM = 1f, FallTalusFrac = 0.35f, FallSlumpFrac = 0.4f, FallClearM = 15f, FallOutletSlope = 1.2f, FallOutletFrac = 0.3f, FallOutletRise = 0.1f, FallFloorM = 0.02f, SurfaceFloorM = 0.02f, MouthDepthM = 0.8f, ShelfPadM = 2f, OutletReach = 1f, OutletWidth = 0.5f;
+        public const float FallTrimM = 0.1f, FallJagM = 0.6f, FallJagWaveM = 2.5f, FallRimFrac = 0.35f, FallRingMinM = 3f, FallRingFrac = 0.5f, FallLiftRise = 4f, FallBlendM = 1f, FallTalusFrac = 0.35f, FallSlumpFrac = 0.4f, FallClearM = 15f, FallOutletSlope = 1.2f, FallOutletFrac = 0.3f, FallOutletRise = 0.1f, FallFloorM = 0.02f, SurfaceFloorM = 0.02f, MouthDepthM = 0.8f, ShelfPadM = 3f, OutletReach = 1f, OutletWidth = 0.5f;
 
         static float AlongLip(RiverFall f, float x, float z) => (x - f.LipX) * f.DirX + (z - f.LipZ) * f.DirZ;
 
@@ -922,21 +922,31 @@ namespace Stabby.World
             }
             if (ra > 0) fine += ra * Math.Max(-1f, Math.Min(1f, Noise.Fbm(c.RockSeed, x / RockM, z / RockM, 2)));
             float ca = Math.Min(Math.Min(CragMaxM, TurnFrac * turn), CragFrac * a) * Grid.Smoothstep(CragGridLo, CragGridHi, slope) * (0.4f + 0.6f * hard);
+            float oa = Math.Min(OutcropMaxM, OutcropFrac * a) * OutcropWeight(Lerp2(c.Bare(az * n + ax), c.Bare(az * n + bx), c.Bare(bz * n + ax), c.Bare(bz * n + bx), tx, tz), hard);
+            float climb = ca <= CragFloorM && oa <= OutcropFloorM ? 0 : Lerp2(Climb(c, ax, az), Climb(c, bx, az), Climb(c, ax, bz), Climb(c, bx, bz), tx, tz);
             if (ca > CragFloorM)
             {
-                float local = BaseGrade(c, x / cm, z / cm) / cm;
+                float local = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * ca)) / cm;
                 ca = ca * Grid.Smoothstep(CragSlopeLo, CragSlopeHi, local) - CragFloorM;
-                if (ca > 0) fine += Crag(c, x, z, b + off, dx, dz, MaterialLibrary.Sedimentary(off), ca);
+                if (ca > 0) fine += Crag(c, x, z, b + off, dx, dz, MaterialLibrary.Sedimentary(off), ca, climb);
             }
-            float oa = Math.Min(OutcropMaxM, OutcropFrac * a) * OutcropWeight(Lerp2(c.Bare(az * n + ax), c.Bare(az * n + bx), c.Bare(bz * n + ax), c.Bare(bz * n + bx), tx, tz), hard);
             if (oa > OutcropFloorM)
             {
                 float crest = Lerp2(Crest(c, ax, az), Crest(c, bx, az), Crest(c, ax, bz), Crest(c, bx, bz), tx, tz);
-                float steep = BaseGrade(c, x / cm, z / cm) / cm;
+                float steep = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * oa)) / cm;
                 oa = oa * Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, steep)), crest) * (1 + CrestTooth * crest) - OutcropFloorM;
-                if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(slope, steep), turn, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
+                if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
             }
             return fine;
+        }
+
+        static float Climb<T>(T c, int x, int z) where T : struct, INearCells
+        {
+            int n = c.N;
+            float h = c.Height(z * n + x);
+            float dx = Math.Max(Math.Abs(c.Height(z * n + Clamp(x + 1, n)) - h), Math.Abs(c.Height(z * n + Clamp(x - 1, n)) - h));
+            float dz = Math.Max(Math.Abs(c.Height(Clamp(z + 1, n) * n + x) - h), Math.Abs(c.Height(Clamp(z - 1, n) * n + x) - h));
+            return (float)Math.Sqrt(dx * dx + dz * dz) / c.CellMeters;
         }
 
         public static float OutcropWeight(float bare, float hard) => bare * Grid.Smoothstep(OutcropHardLo, OutcropHardHi, hard);
@@ -951,8 +961,9 @@ namespace Stabby.World
         static float Crest<T>(T c, int x, int z) where T : struct, INearCells
         {
             int n = c.N;
-            float bend = 4 * c.Height(z * n + x) - c.Height(z * n + Clamp(x + 1, n)) - c.Height(z * n + Clamp(x - 1, n)) - c.Height(Clamp(z + 1, n) * n + x) - c.Height(Clamp(z - 1, n) * n + x);
-            return Grid.Smoothstep(CrestLo, CrestHi, bend / c.CellMeters);
+            float h = c.Height(z * n + x), w = c.Height(z * n + Clamp(x - 1, n)), e = c.Height(z * n + Clamp(x + 1, n)), s = c.Height(Clamp(z - 1, n) * n + x), t = c.Height(Clamp(z + 1, n) * n + x);
+            float across = Math.Max(0f, h - Math.Max(w, e)) + Math.Max(0f, h - Math.Max(s, t));
+            return Grid.Smoothstep(CrestLo, CrestHi, 2 * across / c.CellMeters);
         }
 
         static float Outcrop<T>(T c, uint s, float x, float z, float b, float dx, float dz, float slope, float steep, float turn, float oa, float crest, float face) where T : struct, INearCells
@@ -1007,7 +1018,7 @@ namespace Stabby.World
             uz = i == 0 ? 0f : i == 2 ? 1f : 0.70710678f;
         }
 
-        static float Crag<T>(T c, float x, float z, float strat, float dx, float dz, float sed, float ca) where T : struct, INearCells
+        static float Crag<T>(T c, float x, float z, float strat, float dx, float dz, float sed, float ca, float climb) where T : struct, INearCells
         {
             uint s = c.CragSeed;
             float r = 0;
@@ -1038,7 +1049,7 @@ namespace Stabby.World
                 float sharp = 0.7f + 0.1f * Math.Max(-1f, Math.Min(1f, Noise.Gradient(s + 45u, x / LedgeWarpWaveM + 9.1f, z / LedgeWarpWaveM - 4.3f)));
                 float g = Grid.Smoothstep(1 - sharp, 1, f);
                 float on = Grid.Smoothstep(-0.3f, 0.4f, Noise.Gradient(s + 47u, x / LedgeStrikeM, z / LedgeStrikeM));
-                r += sed * on * Math.Min(1f, LedgePeriodM / ca) * (g - f + 0.5f * (1 - sharp));
+                r += sed * on * Math.Min(1f, LedgePeriodM / ca) * Math.Min(1f, LedgePeriodM / Math.Max(1e-3f, LedgeRunM * climb)) * (g - f + 0.5f * (1 - sharp));
             }
             return ca * Math.Max(-1f, Math.Min(1f, r));
         }
@@ -1104,11 +1115,12 @@ namespace Stabby.World
             return Hermite(r0, r1, r2, r3, tz);
         }
 
-        static float BaseGrade<T>(T c, float gx, float gz) where T : struct, INearCells
+        static float BaseGrade<T>(T c, float gx, float gz, float runM) where T : struct, INearCells
         {
-            const float e = 0.25f;
-            float sx = Base(c, gx + e, gz) - Base(c, gx - e, gz), sz = Base(c, gx, gz + e) - Base(c, gx, gz - e);
-            return (float)Math.Sqrt(sx * sx + sz * sz) / (2 * e);
+            float e = Math.Min(0.25f, runM / c.CellMeters);
+            float h = Base(c, gx, gz), x0 = Base(c, gx - e, gz), x1 = Base(c, gx + e, gz), z0 = Base(c, gx, gz - e), z1 = Base(c, gx, gz + e);
+            float sx = x1 - x0, sz = z1 - z0, dx = Math.Max(0f, h - Math.Min(x0, x1)), dz = Math.Max(0f, h - Math.Min(z0, z1));
+            return Math.Min((float)Math.Sqrt(sx * sx + sz * sz), ToeDrop * (float)Math.Sqrt(dx * dx + dz * dz)) / (2 * e);
         }
 
         static float Row<T>(T c, int n, int z, int x0, float t) where T : struct, INearCells

@@ -157,6 +157,8 @@ namespace Stabby.World
                 if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverUnder(bx, bz, 0, out _, out _)) continue;
                 float y = Math.Max(GroundAt(detail, cm, bx, bz), surf + MillLiftM);
                 if (y - surf > MillDipM) continue;
+                float wheel = Structures.MillWheelZ(2.45f);
+                if (!RiverUnder(bx - ux * wheel, bz - uz * wheel, 0, out float under, out _) || y - under > MillDipM) continue;
                 bool fits = true;
                 for (int k = 0; k < 4 && fits; k++)
                 {
@@ -203,7 +205,7 @@ namespace Stabby.World
                 }
             }
             if (found) return true;
-            foreach (var (_, sx, sz, nx, nz) in QuayShores(plan, built))
+            foreach (var (_, sx, sz, nx, nz) in QuayShores(plan))
                 for (int k = 0; k <= 2 * QuayTurns; k++)
                 {
                     float a = (k + 1) / 2 * (k % 2 == 0 ? -QuayTurnRad : QuayTurnRad), c = (float)Math.Cos(a), si = (float)Math.Sin(a);
@@ -269,13 +271,7 @@ namespace Stabby.World
             plan.Works.Add(light);
         }
 
-        public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan, IReadOnlyList<TownPlan> towns)
-        {
-            var shores = ShoreCells(plan, QuayMaxY, true);
-            foreach (var t in towns)
-                if (t != plan) shores.RemoveAll(s => t.Works.Exists(o => o.Def == townQuay) && WorkUnder(t, townQuay, s.x, s.z, Structures.QuayLengthM));
-            return shores;
-        }
+        public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan) => ShoreCells(plan, QuayMaxY, true);
 
         List<(float d2, float x, float z, float ux, float uz)> ShoreCells(TownPlan plan, float maxY, bool landward)
         {
