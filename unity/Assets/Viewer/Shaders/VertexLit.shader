@@ -119,7 +119,7 @@ Shader "Stabby/VertexLit"
                 f = min(f, 1 - tmScar);
                 float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq)), face = dot(ff, ff) > 1e-20 ? normalize(ff) : n;
                 face = dot(face, n) < 0 ? -face : face;
-                n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.1, 0.25, 1 - dot(face, n))));
+                n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.2, 0.5, 1 - dot(face, n)) * step(max(abs(face.x), abs(face.z)), 0.995)));
                 tmScar = smoothstep(0, 0.5, tmScar) * smoothstep(0.95, 0.8, n.y);
                 [branch] if (i.foot.y > 0)
                 {
@@ -148,7 +148,7 @@ Shader "Stabby/VertexLit"
                     n = normalize(lerp(n, fn, f * i.field * (1 - foot)));
                     color = lerp(color, fc, f);
                     off = lerp(off, bo.g, f);
-                    mix = lerp(mix, fr, f);
+                    mix = lerp(mix, lerp(fr, min(fr, mix), i.foot.z), f);
                 }
                 if (f < 1)
                 {

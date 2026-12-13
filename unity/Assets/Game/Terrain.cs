@@ -732,7 +732,7 @@ namespace Stabby.Game
                         if (bare < 0) continue;
                         earth = true;
                         cut = cover;
-                        bare = math.max(bare, math.smoothstep(0.9f, 0.7f, up) * math.smoothstep(-0.4f, -0.1f, cover));
+                        if (!e.Tilled) bare = math.max(bare, math.smoothstep(0.9f, 0.7f, up) * math.smoothstep(-0.4f, -0.1f, cover));
                         if (bare > scar || rock < 0) { scar = math.max(scar, bare); rock = r; }
                         continue;
                     }
