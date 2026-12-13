@@ -357,7 +357,7 @@ namespace Stabby.World
             int n = s.Size;
             var cs = new WorldSketch
             {
-                Size = m, Land = new bool[m * m], Uplift = new float[m * m], Coast = new float[m * m],
+                Size = m, Land = new bool[m * m], Uplift = new float[m * m], Rise = new float[m * m], Coast = new float[m * m],
                 Beach = new float[m * m], Cliff = new float[m * m],
             };
             float half = (f - 1) * 0.5f, area = f * f;
@@ -368,17 +368,17 @@ namespace Stabby.World
                 for (int cx = 0; cx < m; cx++)
                 {
                     int land = 0;
-                    float up = 0, coast = 0, beach = 0, cliff = 0;
+                    float up = 0, rise = 0, coast = 0, beach = 0, cliff = 0;
                     for (int dy = 0; dy < f; dy++)
                         for (int dx = 0; dx < f; dx++)
                         {
                             int i = (cy * f + dy) * n + cx * f + dx;
                             if (s.Land[i]) land++;
-                            up += s.Uplift[i]; coast += s.Coast[i]; beach += s.Beach[i]; cliff += s.Cliff[i];
+                            up += s.Uplift[i]; rise += s.Rise[i]; coast += s.Coast[i]; beach += s.Beach[i]; cliff += s.Cliff[i];
                         }
                     int ci = cy * m + cx;
                     cs.Land[ci] = 2 * land > f * f;
-                    cs.Uplift[ci] = up / area; cs.Coast[ci] = coast / area / f;
+                    cs.Uplift[ci] = up / area; cs.Rise[ci] = rise / area; cs.Coast[ci] = coast / area / f;
                     cs.Beach[ci] = beach / area; cs.Cliff[ci] = cliff / area;
                 }
             });
@@ -427,6 +427,7 @@ namespace Stabby.World
 
             var hard = new float[n * n];
             var blocks = new BlockFailure(c, rock, sea, slope);
+            var lift = blocks.Rise(s);
             if (coarse != null) blocks.Enter(coarse.Gone, coarse.Notch, h);
             var exposure = new ExposureLoss(c, sea, diffuse, climate.TemperatureC);
             float stream = BlockFailure.StreamM2 * c.ErosionRainMm / 1000;
@@ -454,8 +455,8 @@ namespace Stabby.World
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Hardness(i, h[i]);
-                        pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + s.Uplift[i] * rate * dt : float.MinValue;
-                        h[i] += s.Uplift[i] * rate * dt;
+                        pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift[i] * rate * dt : float.MinValue;
+                        h[i] += lift[i] * rate * dt;
                         int r = recv[i];
                         if (r == i) continue;
                         power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
@@ -473,7 +474,7 @@ namespace Stabby.World
                     int r = recv[i];
                     if (r == i || sea[i]) continue;
                     if (pool[i] > h[i]) continue;
-                    float hr = !sea[r] ? h[r] : q[i] < stream ? s.Cliff[i] * h[i] : 0;
+                    float hr = !sea[r] ? h[r] : q[i] < stream ? Math.Max(s.Cliff[i], blocks.Bluff(i, r)) * h[i] : 0;
                     if (h[i] <= hr) continue;
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
                     float f = kf[i], h0 = h[i];

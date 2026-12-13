@@ -88,7 +88,7 @@ namespace Stabby.World
         public List<HotspotSketch> Hotspots = new List<HotspotSketch>();
 
         public bool[] Land;
-        public float[] Uplift;
+        public float[] Uplift, Rise;
         public bool[] Landmark;
         public float[] Valley, Coast;
         public float[] ValleyRun;
@@ -767,7 +767,7 @@ namespace Stabby.World
         void BuildUplift(WorldConfig c)
         {
             int n = Size;
-            Uplift = new float[n * n];
+            Uplift = new float[n * n]; Rise = new float[n * n];
             uint detail = Rng.Stream(c.Seed, "uplift-detail").NextU32();
             var coast = CoastDistance(n, Land);
             Coast = coast;
@@ -831,7 +831,8 @@ namespace Stabby.World
                     foreach (var lk in Lakes) u *= 1 - LakeDepth * Grid.Smoothstep(-0.8f, 0.2f, lk.Core(x, y));
                     u *= 1 - CliffDepth * Grid.Smoothstep(0.6f, 1f, Cliff[i]);
                     float taper = Grid.Smoothstep(0, Math.Max(c.CoastRampCells * c.CellMeters, u * u * c.CoastRampPerUpliftM * (1 - Beach[i])), coast[i] * c.CellMeters);
-                    Uplift[i] = Math.Max(0, u) * (taper + (1 - taper) * Cliff[i]);
+                    Rise[i] = Math.Max(0, u);
+                    Uplift[i] = Rise[i] * (taper + (1 - taper) * Cliff[i]);
                 }
             });
         }
