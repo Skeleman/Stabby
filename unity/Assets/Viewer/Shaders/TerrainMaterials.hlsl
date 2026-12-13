@@ -1148,6 +1148,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     cw /= max(dot(cw, 1), 1e-6);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
     cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
+    gd.fam.x = max(gd.fam.x, tmScar);
     float gr = TmGrowth(hw, jn.x);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
@@ -1289,6 +1290,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float lum = dot(o.albedo, Luma);
     float tv = 0.42 * clamp(3 * tmLand, -1, 1) - 0.22 * tmGP.x + 0.18 * tmGP.y + clamp(20 * tmCurvL, -0.15, 0.15);
     float tf = 1 + clamp(tv, -0.32, 0.32);
+    tf = lerp(tf, 1, tmScar);
+    flm = lerp(flm, 1, tmScar);
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)
     TM_DBG(6, 0.5 * tf * tf)

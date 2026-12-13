@@ -87,8 +87,8 @@ namespace Stabby.World
         {
             rock = 0f;
             if (Shape != Pad || Kind != Carve || Tread || PadGap(x, z, out _) >= T) return -1f;
-            if (cover <= EdgeRule.TinyM) return 0f;
             rock = Ramp(D - PadRockFadeM, D + PadRockFadeM, cover);
+            if (cover <= EdgeRule.TinyM) return 0f;
             return Ramp(EdgeRule.TinyM, PadScarFullM, cover);
         }
 
