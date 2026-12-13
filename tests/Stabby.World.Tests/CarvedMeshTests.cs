@@ -177,4 +177,32 @@ public class CarvedMeshTests
         Assert.Equal(open, after.Where(u => u.Value == 1).Select(u => u.Key).ToHashSet());
         output.WriteLine($"{before} -> {a.Tris.Count / 3} triangles, {open.Count} open edges kept, {bad} non-manifold before");
     }
+
+    static List<int> SimplifiedFace(float ox, float oz)
+    {
+        const int n = 32;
+        var mesh = new FaceMesh { V = new List<float>(), T = new List<int>() };
+        for (int j = 0; j <= n; j++)
+            for (int i = 0; i <= n; i++)
+            {
+                float lean = 0.25f * j + (float)Math.Round(16 * Math.Sin(0.7 * i + 0.4 * j)) / 64f;
+                mesh.V.AddRange(new[] { ox + 0.5f * i, 0.5f * j, oz + lean, 0f, 0.3f, -0.95f });
+            }
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                int a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+                mesh.T.AddRange(new[] { a, c, b, b, c, d });
+            }
+        Simplify.Faces(ref mesh, Simplify.FaceToleranceM * 0.5f, ox - 4, oz - 4, ox + 32, oz + 32);
+        return mesh.T;
+    }
+
+    [Fact]
+    public void FaceSimplifyIsTheSameFarFromTheOrigin()
+    {
+        var near = SimplifiedFace(0, 0);
+        Assert.InRange(near.Count / 3, 1, 2 * 32 * 32 - 1);
+        Assert.Equal(near, SimplifiedFace(8192, 12288));
+    }
 }

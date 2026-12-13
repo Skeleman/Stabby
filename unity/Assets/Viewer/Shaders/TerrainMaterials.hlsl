@@ -8,6 +8,7 @@
 
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
+float4 _StabbyVariantA[16], _StabbyVariantB[16];
 float4 _StabbyRoadA[4], _StabbyRoadB[4], _StabbyRoadC[4], _StabbyRoadD[4], _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
 TEXTURE2D(_StabbyWaterLevel);
@@ -37,6 +38,7 @@ static float tmMid;
 static float4 tmGP;
 static float tmGA;
 static float tmScar;
+static float2 tmVariant;
 static float3 tmGC;
 static int tmGI;
 #if defined(STABBY_TERRAIN_DEBUG)
@@ -231,6 +233,47 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     return h - 0.04 * crack;
 }
 
+float4 TmHewn(float3 p, float fp)
+{
+    float w0 = TmNearK() * OrgRungW(0, fp), w1 = TmNearK() * OrgRungW(1, fp), w2 = TmNearK() * OrgRungW(2, fp);
+    float4 r = 0;
+    [branch] if (w0 <= 0) return r;
+    float4 face = OrgRLN3(p, 0, 61.3, w0), patch = OrgRLN3(p, -1, 67.9, w0);
+    float fa = sqrt(face.x * face.x + 0.004), tool = smoothstep(-0.25, 0.3, patch.x);
+    r = 0.3 * w0 * float4(fa - 0.25, face.yzw * (face.x / fa));
+    [branch] if (w1 > 0)
+    {
+        float3 m = float3(p.x + 0.45 * p.y + 0.06 * patch.y, 0.14 * p.y, p.z - 0.35 * p.y + 0.06 * patch.w);
+        float4 mark = 0.25 * OrgLN3(m, OrgF(1), 71.7, w1) + 0.45 * w2 * OrgLN3(m, OrgF(2), 77.1, w2);
+        mark.z = 0.45 * mark.y + 0.14 * mark.z - 0.35 * mark.w;
+        float4 chip = OrgRLN3(p, 1, 73.1, w1);
+        float ca = sqrt(chip.x * chip.x + 0.006);
+        r += w1 * (tool * mark + 0.25 * (1 - 0.7 * tool) * float4(ca - 0.25, chip.yzw * (chip.x / ca)));
+    }
+    r += 0.12 * w2 * OrgRLN3(p, 2, 79.3, w2);
+    float seam = patch.x + 0.22 * face.x, wide = 0.02 + 1.2 * fp;
+    float crack = smoothstep(wide, 0, abs(seam)), gate = w0 * (0.02 / wide) * smoothstep(0.05, 0.35, OrgLN3(p, 0.55 * OrgF(-1), 83.9, w0).x);
+    r.x -= 1.6 * gate * crack;
+    r.yzw += 2.5 * gate * crack * (1 - crack) * sign(seam) * (patch.yzw + 0.22 * face.yzw);
+    return r;
+}
+
+void TmVary(inout TmOut o, float3 wp, float3 rough, float fp)
+{
+    float4 a = _StabbyVariantA[(int)tmVariant.y];
+    float w = tmVariant.x;
+    o.grad -= w * (1 - a.y) * rough;
+    float tone = 0;
+    [branch] if (a.w > 0.5)
+    {
+        float4 p = TmHewn(wp, fp);
+        o.grad += w * a.x * p.yzw;
+        tone = 0.12 * a.x * p.x;
+    }
+    o.albedo *= lerp(1, _StabbyVariantB[(int)tmVariant.y].rgb, w) * (1 + w * tone);
+    tmRough += w * a.z;
+}
+
 float TmStrataWarp(float2 xz, float h)
 {
     float dip = 7 * OrgNoise2(xz * (1.0 / 420) + 3.1).x;
@@ -298,6 +341,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 micro = OrgRLN3(q, 2, 53.3, fw3);
     TmOut o;
     o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * (gw * grain.yzw + 0.5 * fw2 * fine.yzw + 0.3 * fw3 * micro.yzw);
+    float3 rough = o.grad;
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;
     float3 lw = Luma;
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
@@ -440,6 +484,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     }
     o.albedo = c;
     tmRough = LookRough() + _StabbyLook.w * (0.55 - hard + 0.4 * gw * grain.x);
+    [branch] if (tmVariant.x > 0) TmVary(o, wp, rough, fp);
     return o;
 }
 

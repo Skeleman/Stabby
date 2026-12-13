@@ -24,6 +24,7 @@ public static class ContentLoader
         public SinterEntry? Sinter { get; set; }
         public MudEntry? Mud { get; set; }
         public PeatEntry? Peat { get; set; }
+        public List<SurfaceVariantEntry> Variants { get; set; } = new();
         public WakeEntry Wakes { get; set; } = new();
         public LookEntry? Look { get; set; }
         public List<StratumEntry> Strata { get; set; } = new();
@@ -110,6 +111,16 @@ public static class ContentLoader
         public float IdleWavelengthM { get; set; } = 0.9f;
         public float IdleReachM { get; set; } = 4f;
         public float IdlePeriodS { get; set; } = 2.6f;
+    }
+
+    sealed class SurfaceVariantEntry
+    {
+        public string Id { get; set; } = "";
+        public string Pattern { get; set; } = "";
+        public float Normal { get; set; }
+        public float Relief { get; set; }
+        public float Roughness { get; set; }
+        public float[] Tint { get; set; } = Array.Empty<float>();
     }
 
     sealed class PeatEntry
@@ -382,6 +393,7 @@ public static class ContentLoader
                 Wet = Hex(file.Peat.Wet, path, "peat.wet"), Dark = Hex(file.Peat.Dark, path, "peat.dark"),
                 Fibre = Hex(file.Peat.Fibre, path, "peat.fibre"), Roughness = file.Peat.Roughness,
             },
+            Variants = file.Variants.Select(v => new SurfaceVariant { Id = v.Id, Pattern = v.Pattern, Normal = v.Normal, Relief = v.Relief, Roughness = v.Roughness, Tint = v.Tint }).ToList(),
             Wakes = new WakeDef
             {
                 FadePixels = file.Wakes.FadePixels, FullPixels = file.Wakes.FullPixels, RingAmplitude = file.Wakes.RingAmplitude, VAmplitude = file.Wakes.VAmplitude, NormalStrength = file.Wakes.NormalStrength,
