@@ -859,7 +859,11 @@ namespace Stabby.World
 
         public int PadFills => Shape == Pad ? ((int)F >> 4) & 15 : 0;
 
-        public int PadStyle => Shape == Pad ? (int)F >> 8 : 0;
+        public int PadStyle => Shape == Pad ? ((int)F >> 8) & 255 : 0;
+
+        public const int PadTilled = 1 << 16;
+
+        public bool Tilled => Shape == Pad && ((int)F & PadTilled) != 0;
 
         public bool PadRoad => Shape == Pad && P > 0f;
 
@@ -872,7 +876,7 @@ namespace Stabby.World
             float p = PadGap(x, z, out float top, out int sides);
             dist = R;
             if (p >= T) return false;
-            float rise = H * p / T;
+            float rise = H * p / T * (Kind == Carve ? p / T : 1f);
             int cut = Kind == Carve && p > 0f ? sides & PadCuts : 0;
             if (cut != 0)
             {
@@ -881,7 +885,7 @@ namespace Stabby.World
                 {
                     float c = PadGap(x, z, out _, out _, cut);
                     g = c * PadFaceRun / T;
-                    rest = H * (float)Math.Sqrt(Math.Max(0f, p * p - c * c)) / T;
+                    rest = H * Math.Max(0f, p * p - c * c) / (T * T);
                 }
                 dist = HoleR + Math.Max(top + rest - y, CutFace(x, y, z, top, g));
                 return true;

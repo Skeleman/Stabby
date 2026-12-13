@@ -28,7 +28,7 @@ public class RoadTests
         var lib = new ObjectLibrary();
         lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = "a", Pattern = "ruts" });
         lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = "a", Pattern = "gravel" });
-        lib.Roads.Classes = new[] { "a", "a", "a", "b" };
+        lib.Roads.Classes = new[] { "a", "a", "a", "b", "a" };
         var errors = ObjectLibrary.Validate(lib);
         Assert.Contains(errors, e => e.Contains("ruts need"));
         Assert.Contains(errors, e => e.Contains("unknown pattern"));
