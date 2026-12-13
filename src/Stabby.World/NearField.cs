@@ -74,7 +74,7 @@ namespace Stabby.World
         public const int OutcropOctaves = 3;
         public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 3.5f, OutcropRoundM = 1.4f, OutcropRoundMax = 0.35f;
         public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
-        public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgeMaxM = 4.5f, LedgeSlipLoM = 4f, LedgeSlipHiM = 10f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f;
+        public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgeMaxM = 4.5f, LedgeGradeLo = 6f, LedgeGradeHi = 12f, LedgeSlipLoM = 4f, LedgeSlipHiM = 10f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
         public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
         public const int MacroOctaves = 5, Chaikin = 2, StepReach = 4, StepMinPieces = 3;
@@ -934,7 +934,7 @@ namespace Stabby.World
                 float face = Grid.Smoothstep(CragSlopeLo, CragSlopeHi, local), open = Grid.Smoothstep(CragFloorM, 4 * CragFloorM, ca);
                 ca = ca * face - CragFloorM;
                 if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
-                float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open;
+                float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open * (1 - Grid.Smoothstep(LedgeGradeLo, LedgeGradeHi, local));
                 if (la > 0) la *= 1 - Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, Lerp2(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz));
                 if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, MaterialLibrary.Sedimentary(off));
             }
