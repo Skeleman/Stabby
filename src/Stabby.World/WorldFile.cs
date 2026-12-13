@@ -194,7 +194,7 @@ namespace Stabby.World
             {
                 cutCells[k] = Next(data, ref o);
                 cutM[k] = BitConverter.Int32BitsToSingle(Next(data, ref o));
-                if (cutCells[k] <= (k > 0 ? cutCells[k - 1] : -1) || cutCells[k] >= c.Size * c.Size) throw new FormatException($"world file undercut cell {cutCells[k]} is out of order or off the map");
+                if (cutCells[k] < (k == 0 ? 0 : cutM[k - 1] < 0 && cutM[k] >= 0 ? cutCells[k - 1] : cutCells[k - 1] + 1) || cutCells[k] >= c.Size * c.Size) throw new FormatException($"world file undercut cell {cutCells[k]} is out of order or off the map");
             }
             int fallCount = Next(data, ref o);
             if (fallCount < 0 || fallCount > c.Size * c.Size || o + 12L * fallCount + 12L * count > data.Length) throw new FormatException($"world file fall count {fallCount} is bad");

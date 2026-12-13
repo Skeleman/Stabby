@@ -12,7 +12,7 @@ namespace Stabby.World
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f;
-        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, FirmLo = 0.6f, FirmHi = 0.75f, OpenLo = 0.4f, OpenHi = 0.6f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, FirmLo = 0.63f, FirmHi = 0.77f, OpenLo = 0.4f, OpenHi = 0.6f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
         const float FacedGrade = 0.6f, RockShoreM = 3f;
         const int EdgeSplit = 5;
         const float EdgeSpread = 1.5f;
@@ -503,19 +503,21 @@ namespace Stabby.World
             var found = new List<(int Cell, float Cut)>();
             for (int b = 0; b < count; b++)
             {
-                float back = Heap[b] ? 0 : Math.Max(cut[b], Notch[b]);
-                if (back < least) continue;
-                float steepest = 0;
-                int lip = -1;
+                if (Heap[b] || cut[b] < least && Notch[b] < least) continue;
+                float steepest = 0, highest = 0;
+                int lip = -1, shore = -1;
                 for (int k = start[b]; k < start[b + 1]; k++)
-                    for (int d = 0, i = cells[k]; d < 8; d++)
+                    for (int d = 0, i = cells[k]; d < 8 && !sea[i]; d++)
                     {
                         int x = i % n + Grid.DX[d], y = i / n + Grid.DY[d];
                         if (x < 0 || y < 0 || x >= n || y >= n) continue;
+                        bool wet = sea[y * n + x];
                         float fall = (h[i] - Level(h, y * n + x)) / Grid.Dist[d];
                         if (fall > steepest) { steepest = fall; lip = i; }
+                        if (wet && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
                     }
-                if (lip >= 0) found.Add((lip, back));
+                if (shore >= 0 && Notch[b] >= least) found.Add((shore, -Notch[b]));
+                if (lip >= 0 && cut[b] >= least) found.Add((lip, cut[b]));
             }
             found.Sort();
             at = found.ConvertAll(f => f.Cell).ToArray();
