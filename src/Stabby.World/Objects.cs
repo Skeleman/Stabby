@@ -179,7 +179,7 @@ namespace Stabby.World
         readonly ulong[] key;
         readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
         readonly FeatureEdit[] edits;
-        readonly FeatureEdit[] solid, works, plots;
+        readonly FeatureEdit[] solid, plots;
         readonly List<float> pax = new List<float>(), paz = new List<float>(), pbx = new List<float>(), pbz = new List<float>(), phw = new List<float>(), psurf = new List<float>();
         readonly PackedObjects[] chunks;
         byte[] pack;
@@ -196,8 +196,8 @@ namespace Stabby.World
         {
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
-            plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve);
-            works = Array.FindAll(plots, e => (e.PadCuts | e.PadFills) != 0);
+            plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
+            benches = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
             across = WorldChunks.Across(n);
@@ -627,6 +627,7 @@ namespace Stabby.World
             }
             if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
+            if (d == CutScreeDef() && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == BridgeDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
@@ -921,7 +922,7 @@ namespace Stabby.World
 
         bool RoadBarred(int d, bool town) => !town && lib.Objects[d].Placement.Cave <= 0;
 
-        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
+        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool terraced = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
         {
             o = default;
             if (!bank && !Open(d, x, z)) return false;
@@ -930,7 +931,7 @@ namespace Stabby.World
             float r = footprint[d] * size;
             if (!town && pl.Cave <= 0 && InTownGround(x, z, r, seats[d] != null, canopy[d])) return false;
             if (!town && NearToll(x, z, r)) return false;
-            if (RoadBarred(d, town) && OnRoad(x, z, r)) return false;
+            if (RoadBarred(d, town) && (OnRoad(x, z, r) || (!site && !built && OnBench(x, z, r)))) return false;
             if (pl.Cave <= 0 && InCrater(x, z, r)) return false;
             if (!town && !bank && !site && !(built && seats[d] != null) && pl.Cave <= 0 && InOasis(x, z, r)) return false;
             float y = GroundAt(detail, cm, x, z);
@@ -942,7 +943,8 @@ namespace Stabby.World
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
-            if (slope < pl.SlopeMin || slope > pl.SlopeMax) return false;
+            bool padded = terraced && Plotted(d);
+            if (slope < pl.SlopeMin || (slope > pl.SlopeMax && !padded)) return false;
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;
             float ny = 1f / nl;
@@ -958,15 +960,15 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
-            return SeatOn(ref o);
+            return SeatOn(ref o, padded);
         }
 
-        bool SeatOn(ref ObjectInstance o)
+        bool SeatOn(ref ObjectInstance o, bool padded = false)
         {
             var seat = seats[o.Def];
             if (seat == null) return true;
             SeatRange(detail, cm, seat, o, out float lo, out float hi);
-            if (hi - lo > Structures.SeatM) return false;
+            if (hi - lo > Structures.SeatM && !padded) return false;
             o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
             return true;
         }

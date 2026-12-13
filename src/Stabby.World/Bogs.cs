@@ -97,6 +97,12 @@ namespace Stabby.World
                 float dx = t.X - x, dz = t.Z - z;
                 if (dx * dx + dz * dz < BogTownM * BogTownM) return false;
             }
+            foreach (var p in TownPlans())
+                foreach (var o in p.Works)
+                {
+                    float dx = o.X - x, dz = o.Z - z, gap = footprint[o.Def] * o.Size + rout + BogRoadM;
+                    if (dx * dx + dz * dz < gap * gap) return false;
+                }
             if (RoadSide(x, z, out _, out _) < rout + BogRoadM || UnderMesa(x, z, rout)) return false;
             var basin = Pool(kind, 0, x, z, rout, level, level - depth - BogHeadM, top + BogHeadM, new[] { SoftEdit(x, z, r, level, level - depth, top + BogHeadM, kind == BogPool ? -r : 0f) });
             if (basin.Leaks || basin.WetCount == 0 || !(basin.Level - basin.Floor >= PoolMinDepthM)) return false;

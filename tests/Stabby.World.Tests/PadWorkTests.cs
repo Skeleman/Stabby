@@ -18,19 +18,73 @@ public class PadWorkTests
     }
 
     [Fact]
-    public void ScarFollowsCoverOnCutSidesOnly()
+    public void ScarFollowsCoverAndTurnsToRockBelowTheSoil()
     {
         var plot = Plot();
         plot.F = 1 | (2 << 4);
         Assert.Equal(1, plot.PadCuts);
         Assert.Equal(2, plot.PadFills);
+        plot.D = 1f;
         Assert.True(plot.PadGap(0, -3.5f, out _) > 0.02f);
-        Assert.Equal(0f, plot.PadScar(0, -3.5f, FeatureEdit.PadScarFromM));
-        Assert.Equal(1f, plot.PadScar(0, -3.5f, FeatureEdit.PadScarToM), 4);
-        float mid = plot.PadScar(0, -3.5f, 0.3f);
-        Assert.InRange(mid, 0.01f, 0.99f);
-        Assert.Equal(0f, plot.PadScar(0, 3.5f, 1f));
-        Assert.Equal(0f, plot.PadScar(0, 0, 1f));
+        Assert.Equal(0f, plot.PadScar(0, -3.5f, EdgeRule.TinyM, out _));
+        Assert.Equal(1f, plot.PadScar(0, -3.5f, FeatureEdit.PadScarFullM, out float soil), 4);
+        Assert.Equal(0f, soil);
+        Assert.InRange(plot.PadScar(0, -3.5f, 0.3f, out _), 0.01f, 0.99f);
+        Assert.Equal(1f, plot.PadScar(0, -3.5f, 1.5f, out float rock), 4);
+        Assert.Equal(1f, rock, 4);
+        Assert.Equal(1f, plot.PadScar(0, 0, 1f, out _), 4);
+        Assert.Equal(0f, plot.PadScar(0, 0, 0.1f, out _));
+        Assert.True(plot.PadScar(0, -20f, 1f, out _) < 0f);
+    }
+
+    [Theory]
+    [InlineData(0.1f, 1f, EdgeRule.None)]
+    [InlineData(-0.1f, 1f, EdgeRule.None)]
+    [InlineData(-0.4f, 1f, EdgeRule.SoilBank)]
+    [InlineData(-0.6f, 1f, EdgeRule.Wall)]
+    [InlineData(0.6f, 1f, EdgeRule.SoilScar)]
+    [InlineData(1.4f, 1f, EdgeRule.RockFace)]
+    [InlineData(0.4f, 0f, EdgeRule.RockFace)]
+    public void HeightAndSoilPickTheTreatment(float cut, float soil, int kind) => Assert.Equal(kind, EdgeRule.Treat(cut, soil));
+
+    [Fact]
+    public void FillEdgesAreWalledAndTheCheckFailsWithoutWalls()
+    {
+        var p = TestWorlds.Default;
+        var field = p.Field.Fresh(p.Edits, p.Field.Discoveries());
+        var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
+        Assert.Contains(field.EdgeWalls, w => w.Piece.Variant != ObjectField.PadSpoilVariant);
+        Assert.Null(WorldChecks.EdgeFault(grid, field));
+        field.EdgeWalls.Clear();
+        Assert.Contains("without a retaining wall", WorldChecks.EdgeFault(grid, field));
+    }
+
+    [Fact]
+    public void PlotWithoutABuildingGetsTheSameEdges()
+    {
+        var p = TestWorlds.Default;
+        float cm = p.W.Config.CellMeters, span = p.W.Config.Size * cm;
+        var detail = new TerrainDetail(p.W);
+        float Ground(float x, float z) => ObjectField.GroundAt(detail, cm, x, z);
+        for (float z = 0.1f * span; z < 0.9f * span; z += 211f)
+            for (float x = 0.1f * span; x < 0.9f * span; x += 197f)
+            {
+                float a = Ground(x - 8, z), b = Ground(x + 8, z), level = 0.5f * (a + b);
+                if (level < 5f || Math.Abs(a - b) is < 2.2f or > 3f || p.W.Water.River((int)(z / cm) * p.W.Config.Size + (int)(x / cm))) continue;
+                var plot = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = ObjectField.PadBatterM, Ax = x - 6, Az = z, Bx = x + 6, Bz = z, W = 4, Ay = level, By = level };
+                var pads = new List<FeatureEdit>();
+                if (!p.Field.LevelPlot(plot, 4f, 0, Array.Empty<FeatureEdit>(), pads)) continue;
+                var edits = p.Edits.Concat(pads).ToArray();
+                var field = p.Field.Fresh(edits, p.Field.Discoveries());
+                int own = Array.FindIndex(field.EdgePads, e => e.Ax == plot.Ax && e.Az == plot.Az);
+                Assert.True(own >= 0);
+                Assert.NotEqual(0, field.EdgePads[own].PadFills);
+                Assert.NotEqual(0, field.EdgePads[own].PadCuts);
+                Assert.Contains(field.EdgeWalls, e => e.Pad == own);
+                Assert.Null(WorldChecks.EdgeFault(new EditGrid(edits, span), field));
+                return;
+            }
+        Assert.Fail("no open slope takes a plot");
     }
 
     [Fact]

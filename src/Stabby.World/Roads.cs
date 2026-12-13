@@ -18,7 +18,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const int RoadLinks = 2, RoadMarginCells = 12, RoadSpanCells = 6;
-        public const float RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
+        public const float PullClimb = 1.05f, SideFit = 0.7f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
         public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4;
         public const string TunnelClass = "road-tunnel";
@@ -1101,8 +1101,10 @@ namespace Stabby.World
                         else why = StepFault(ax, az, bx, bz, ha, hb, out ford);
                         seen = why != null ? (byte)3 : ford ? (byte)2 : (byte)1;
                         if (why != null) { if (spanable && WideAhead(cx, cz, dx, dz)) Span(cur, cx, cz, dx, dz); continue; }
-                        float slope = rise / len;
-                        float c = here + len * ClimbCost(slope) * (ford ? FordCost : 1f);
+                        int mx2 = 2 * cx + dx, mz2 = 2 * cz + dz;
+                        float mid = Lattice(mx2, mz2), tilt = Math.Abs(Lattice(Math.Max(0, mx2 - dz), Math.Max(0, mz2 + dx)) - Lattice(Math.Max(0, mx2 + dz), Math.Max(0, mz2 - dx))) / len;
+                        float climb = 0.5f * (ClimbCost(Math.Abs(mid - ha) / (0.5f * len)) + ClimbCost(Math.Abs(hb - mid) / (0.5f * len)));
+                        float c = here + len * climb * SideCost(tilt) * (ford ? FordCost : 1f);
                         if (c >= CostOf(node, j, stamp)) continue;
                         Touch(node, j, stamp);
                         node[j].Cost = c; node[j].From = cur; node[j].Tun = 0;
@@ -1125,6 +1127,12 @@ namespace Stabby.World
         {
             float s = bend * slope;
             return 1 + s * s;
+        }
+
+        static float SideCost(float tilt)
+        {
+            float t = tilt / SideFit, t2 = t * t;
+            return 1 + t2 * t2;
         }
 
         struct PathNode
@@ -1192,15 +1200,30 @@ namespace Stabby.World
             }
         }
 
+        float ClimbOf(float x0, float z0, float x1, float z1)
+        {
+            float dx = x1 - x0, dz = z1 - z0, len = (float)Math.Sqrt(dx * dx + dz * dz), cost = 0f, ha = GroundAt(detail, cm, x0, z0);
+            int pieces = Math.Max(1, (int)Math.Ceiling(len / cm));
+            for (int k = 1; k <= pieces; k++)
+            {
+                float t = (float)k / pieces, hb = GroundAt(detail, cm, x0 + dx * t, z0 + dz * t);
+                cost += len / pieces * ClimbCost(Math.Abs(hb - ha) * pieces / len);
+                ha = hb;
+            }
+            return cost;
+        }
+
         void Pull(List<float> px, List<float> pz)
         {
+            var climb = new float[px.Count];
+            for (int k = 1; k < px.Count; k++) climb[k] = climb[k - 1] + ClimbOf(px[k - 1], pz[k - 1], px[k], pz[k]);
             var ox = new List<float> { px[0] }; var oz = new List<float> { pz[0] };
             int at = 0;
             while (at < px.Count - 1)
             {
                 int next = at + 1;
                 for (int j = Math.Min(px.Count - 1, at + RoadSpanCells); j > at + 1; j--)
-                    if (RoadFault(px[at], pz[at], px[j], pz[j], out _) == null) { next = j; break; }
+                    if (ClimbOf(px[at], pz[at], px[j], pz[j]) <= PullClimb * (climb[j] - climb[at]) && RoadFault(px[at], pz[at], px[j], pz[j], out _) == null) { next = j; break; }
                 ox.Add(px[next]); oz.Add(pz[next]);
                 at = next;
             }

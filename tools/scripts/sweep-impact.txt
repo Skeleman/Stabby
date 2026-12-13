@@ -62,6 +62,9 @@ src/Stabby.World/Peoples.cs objects,sites,roads
 src/Stabby.World/Households.cs objects,sites,roads
 src/Stabby.World/TownLandmark.cs objects,sites
 src/Stabby.World/PadWorks.cs objects,sites,roads
+src/Stabby.World/EdgeWorks.cs objects,sites,roads
+src/Stabby.World/Terraces.cs objects,sites,roads
+src/Stabby.World/EdgeChecks.cs roads
 src/Stabby.World/StairWorks.cs objects,sites,roads
 src/Stabby.World/StairKit.cs objects,sites,roads
 src/Stabby.World/GradeSteps.cs objects,sites,roads
@@ -69,6 +72,7 @@ src/Stabby.World/GradeStepKit.cs objects,sites,roads
 src/Stabby.World/PadWorkKit.cs objects
 src/Stabby.World/TownWorks.cs objects,sites,roads
 src/Stabby.World/Roads.cs objects,sites,roads
+src/Stabby.World/RoadBenches.cs objects,sites,roads
 src/Stabby.World/RoadBridges.cs objects,sites,roads
 src/Stabby.World/Bridge.cs objects
 src/Stabby.World/Mines.cs caves,objects

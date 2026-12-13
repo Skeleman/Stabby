@@ -34,6 +34,7 @@ public class DensityBudgetTests : IClassFixture<DefaultWorldFixture>
             {
                 if (o.Def == grade) continue;
                 var d = lib.Objects[o.Def];
+                if (d.Parts[0].Shape == ObjectPart.GradeStep) continue;
                 if (d.Placement.EditMinSizeM <= 0 && d.Kind != ObjectLibrary.Structure) counts[k].Scaled++; else counts[k].Fixed++;
             }
             counts[k].Sites = field.Sites(cx, cz).Length;
