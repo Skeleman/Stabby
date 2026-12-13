@@ -21,6 +21,49 @@ namespace Stabby.World
         }
     }
 
+    public static class Partings
+    {
+        public const float SpacingM = 12f, Jitter = 0.8f, ThinM = 0.8f, ThickM = 3.2f, EdgeM = 1.5f, FadeM = 240f, FadeShare = 0.7f, BareLo = -0.25f, BareHi = 0.05f;
+        public const float StepLoM = 5f, StepHiM = 14f, StepShare = 0.3f, LipShare = 0.5f, TreadShare = 0.6f, RecessShare = 1.2f, PlainShare = 0.7f, BeddedShare = 1f;
+
+        public static uint Seed(ulong worldSeed) => Rng.Stream(worldSeed, "rock-partings").NextU32();
+
+        public static float Share(float sedimentary) => PlainShare + (BeddedShare - PlainShare) * sedimentary;
+
+        static float Unit(uint h) => h * (1f / uint.MaxValue);
+
+        static float Find(uint seed, int k, float x, float z, float share, out float at)
+        {
+            at = (k + 0.5f + Jitter * (Unit(Noise.Hash(seed, k, 1)) - 0.5f)) * SpacingM;
+            return Grid.Smoothstep(BareLo, BareHi, 1.5f * Unit(Noise.Hash(seed, k, 2)) - 0.75f + FadeShare * Noise.Gradient(seed ^ ((uint)k * 0x9E3779B9u), x / FadeM, z / FadeM) + share - 1);
+        }
+
+        public static float Weak(uint seed, float x, float z, float layer, float share)
+        {
+            int mid = (int)Math.Floor(layer / SpacingM);
+            float weak = 0;
+            for (int k = mid - 1; k <= mid + 1; k++)
+            {
+                float v = Find(seed, k, x, z, share, out float at), u = Unit(Noise.Hash(seed, k, 3)), half = 0.5f * (ThinM + ThickM * u * u), off = Math.Abs(layer - at);
+                if (v > 0 && off < half + EdgeM) weak = Math.Max(weak, v * (1 - Grid.Smoothstep(half, half + EdgeM, off)));
+            }
+            return weak;
+        }
+
+        public static float Step(uint seed, float x, float z, float layer, float share)
+        {
+            int mid = (int)Math.Floor(layer / SpacingM);
+            float sum = 0;
+            for (int k = mid - 2; k <= mid + 2; k++)
+            {
+                float high = StepLoM + (StepHiM - StepLoM) * Unit(Noise.Hash(seed, k, 4)), v = Find(seed, k, x, z, share, out float at), u = (layer - at) / high;
+                if (v <= 0 || u <= -LipShare || u >= TreadShare + RecessShare) continue;
+                sum += v * StepShare * high * (u < 0 ? Grid.Smoothstep(-LipShare, 0, u) : u < TreadShare ? 1 - 2 * u / TreadShare : Grid.Smoothstep(TreadShare, TreadShare + RecessShare, u) - 1);
+            }
+            return sum;
+        }
+    }
+
     public sealed class RockMass
     {
         public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f, BasinHardness = 0.05f;
@@ -36,6 +79,9 @@ namespace Stabby.World
         public const float JointContrast = 0.18f;
         public const int MaxBodies = 512;
         const int GrainFields = 4, GrainLevels = 32, SheetSets = 2, SheetTraits = 4;
+        const float StrataParted = 0.8f;
+        static readonly float[] KindParted = { 0.3f, 1f, 0.9f, 0.6f, 0.7f };
+        readonly uint partings;
         const float BandStepM = 0.5f, BandBlendM = 4f, GrainScale = 32767f;
         static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
         static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
@@ -156,6 +202,7 @@ namespace Stabby.World
             period = lib.PeriodM;
             cycles = Rng.Stream(grid.Seed, "rock-cycles").NextU32();
             off = lib.Offsets(grid);
+            partings = Partings.Seed(grid.Seed);
             band = Bands(grid, lib, out norm);
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
@@ -403,6 +450,13 @@ namespace Stabby.World
 
         public float Offset(int i) => off[i];
 
+        float Parted(int i, float h, float hard, float share)
+        {
+            if (hard <= PartingHardness) return hard;
+            float half = (f - 1) * 0.5f, layer = lift == null ? h + off[i] : h - lift[i] * rate * Years + fold[i];
+            return hard + (PartingHardness - hard) * Partings.Weak(partings, (i % n * f + half) * fineCm, (i / n * f + half) * fineCm, layer, share);
+        }
+
         public int Block(int i) => block[i];
 
         public byte KindAt(int i, float h)
@@ -423,15 +477,16 @@ namespace Stabby.World
         {
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
-            if (a == e) return bed;
+            float share = StrataParted;
             for (int k = a; k < e; k++)
             {
                 float w = Weight(k, i, h, out float hard);
                 if (w <= 0) continue;
                 byte kind = bodies[which[k]].Kind;
+                share += (KindParted[(int)bodies[which[k]].Rock] - share) * Math.Min(1, w);
                 if (kind == RockBody.Sheets || (kind == RockBody.Basin) == (hard < bed)) bed += (hard - bed) * w;
             }
-            return bed;
+            return Parted(i, h, bed, share);
         }
 
         float Lithology(int i, float h)

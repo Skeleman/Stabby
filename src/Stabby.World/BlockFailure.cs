@@ -13,8 +13,9 @@ namespace Stabby.World
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f;
         const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.5f;
-        const float FacedGrade = 0.6f;
-        const int EdgeSplit = 4;
+        const float FacedGrade = 0.6f, RockShoreM = 3f;
+        const int EdgeSplit = 5;
+        const float EdgeSpread = 1.5f;
 
         readonly WorldConfig c;
         readonly RockMass rock;
@@ -75,13 +76,16 @@ namespace Stabby.World
         public void Edges(float[] h)
         {
             var from = (float[])h.Clone();
+            var raise = new float[n * n];
             Parallel.For(1, n - 1, y =>
             {
                 var sum = new float[9]; var num = new int[9]; var lab = new int[9];
                 for (int x = 1; x < n - 1; x++)
                 {
                     int i = y * n + x, kinds = 0;
-                    if (sea[i]) continue;
+                    bool wash = false;
+                    for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; }
+                    if (sea[i] && wash) continue;
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
@@ -98,26 +102,41 @@ namespace Stabby.World
                     for (int b = 0; b < EdgeSplit; b++)
                         for (int a = 0; a < EdgeSplit; a++)
                         {
-                            float u = (a + 0.5f) / EdgeSplit, v = (b + 0.5f) / EdgeSplit;
+                            float u = 0.5f + EdgeSpread * ((a + 0.5f) / EdgeSplit - 0.5f), v = 0.5f + EdgeSpread * ((b + 0.5f) / EdgeSplit - 0.5f);
                             int l = rock.Blocks.At((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0;
                             bool cut = false;
                             for (int dy = -1; dy <= 1 && !cut; dy++)
                                 for (int dx = -1; dx <= 1 && !cut; dx++) cut = sea[i + dy * n + dx] && label[i + dy * n + dx] == l;
                             if (cut)
                             {
-                                float wet = 0;
+                                float wet = 0, all = 0;
                                 for (int dy = -1; dy <= 1; dy++)
                                     for (int dx = -1; dx <= 1; dx++)
-                                        if (sea[i + dy * n + dx]) wet += Erosion.Bell(dx - u + 0.5f) * Erosion.Bell(dy - v + 0.5f);
-                                if (wet > 0.5f) continue;
+                                    {
+                                        float bell = Erosion.Bell(dx - u + 0.5f) * Erosion.Bell(dy - v + 0.5f);
+                                        all += bell;
+                                        if (sea[i + dy * n + dx]) wet += bell;
+                                    }
+                                if (wet > 0.5f * all) continue;
                             }
                             while (k < kinds && lab[k] != l) k++;
                             if (k == kinds) { k = 0; while (k < kinds && lab[k] != -1) k++; }
-                            total += k == kinds || l == label[i] ? from[i] : sum[k] / num[k];
+                            total += k == kinds || l == label[i] && !sea[i] ? from[i] : sum[k] / num[k];
                         }
-                    h[i] = Math.Max(Erosion.MinLandHeight, total / (EdgeSplit * EdgeSplit));
+                    total /= EdgeSplit * EdgeSplit;
+                    if (!sea[i]) h[i] = Math.Max(Erosion.MinLandHeight, total);
+                    else if (total > RockShoreM) raise[i] = total;
                 }
             });
+            for (int i = 0; i < n * n; i++)
+            {
+                if (raise[i] <= 0) continue;
+                int turns = 0;
+                for (int d = 0; d < 8; d++) if (sea[i + Grid.DY[d] * n + Grid.DX[d]] != sea[i + Grid.DY[(d + 1) & 7] * n + Grid.DX[(d + 1) & 7]]) turns++;
+                if (turns != 2) continue;
+                sea[i] = false;
+                h[i] = raise[i];
+            }
         }
 
         void Drown(int i, float[] h) { sea[i] = true; h[i] = PlatformM; }

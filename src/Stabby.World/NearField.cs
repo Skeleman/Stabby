@@ -44,6 +44,7 @@ namespace Stabby.World
         uint CoastSeed { get; }
         uint CragSeed { get; }
         uint RiverSeed { get; }
+        uint PartingSeed { get; }
         float JointAx { get; }
         float JointAz { get; }
         float JointBx { get; }
@@ -68,12 +69,12 @@ namespace Stabby.World
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
         public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f, CoastFold = 3f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
-        public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CragAlongM = 50f, CragAcrossM = 18f, CragJutM = 24f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
+        public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
         public const int OutcropOctaves = 3;
         public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 3.5f, OutcropRoundM = 1.4f, OutcropRoundMax = 0.35f;
-        public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, LedgeRunM = 1.5f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
-        public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgePeriodM = 6.5f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f, LedgeStrikeM = 70f;
+        public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
+        public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgeMaxM = 4.5f, LedgeSlipLoM = 4f, LedgeSlipHiM = 10f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
         public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
         public const int MacroOctaves = 5, Chaikin = 2, StepReach = 4, StepMinPieces = 3;
@@ -502,7 +503,8 @@ namespace Stabby.World
                     lo = Math.Min(lo, h); hi = Math.Max(hi, top); amp = Math.Max(amp, a);
                     wlo = Math.Min(wlo, clo); whi = Math.Max(whi, chi);
                 }
-            lo -= ReachDown(amp); hi += ReachUp(amp);
+            float ledge = LedgeMaxM * Grid.Smoothstep(CragGridLo, CragGridHi, (hi - lo) / c.CellMeters);
+            lo -= ReachDown(amp) + ledge; hi += ReachUp(amp) + ledge;
             lo = Math.Min(lo, wlo); hi = Math.Max(hi, whi);
         }
 
@@ -929,8 +931,12 @@ namespace Stabby.World
             if (ca > CragFloorM)
             {
                 float local = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * ca)) / cm;
-                ca = ca * Grid.Smoothstep(CragSlopeLo, CragSlopeHi, local) - CragFloorM;
-                if (ca > 0) fine += Crag(c, x, z, b + off, dx, dz, MaterialLibrary.Sedimentary(off), ca, climb);
+                float face = Grid.Smoothstep(CragSlopeLo, CragSlopeHi, local), open = Grid.Smoothstep(CragFloorM, 4 * CragFloorM, ca);
+                ca = ca * face - CragFloorM;
+                if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
+                float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open;
+                if (la > 0) la *= 1 - Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, Lerp2(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz));
+                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, MaterialLibrary.Sedimentary(off));
             }
             if (oa > OutcropFloorM)
             {
@@ -940,6 +946,14 @@ namespace Stabby.World
                 if (oa > 0) fine += Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
             }
             return fine;
+        }
+
+        static float Slip<T>(T c, int x, int z) where T : struct, INearCells
+        {
+            int n = c.N;
+            float o = c.Offset(z * n + x), most = 0;
+            for (int d = 0; d < 8; d++) most = Math.Max(most, Math.Abs(c.Offset(Clamp(z + Grid.DY[d], n) * n + Clamp(x + Grid.DX[d], n)) - o));
+            return most;
         }
 
         static float Climb<T>(T c, int x, int z) where T : struct, INearCells
@@ -1020,40 +1034,43 @@ namespace Stabby.World
             uz = i == 0 ? 0f : i == 2 ? 1f : 0.70710678f;
         }
 
-        static float Crag<T>(T c, float x, float z, float strat, float dx, float dz, float sed, float ca, float climb) where T : struct, INearCells
+        static float Crack(uint seed, int k) => (k + 0.5f + CrackJitter * (Unit(Noise.Hash(seed, k, 1)) - 0.5f)) * CrackM;
+
+        static float Panels(uint seed, float along, float across)
+        {
+            int k = (int)Math.Floor(across / CrackM);
+            if (across < Crack(seed, k)) k--;
+            float left = across - Crack(seed, k), right = Crack(seed, k + 1) - across;
+            int edge = left < right ? k : k + 1;
+            float d = left < right ? left : -right, half = 0.5f * (left + right);
+            float open = Grid.Smoothstep(CrackLo, CrackHi, Unit(Noise.Hash(seed, edge, 2)) + CrackFade * Noise.Gradient(seed + 3u, along / CrackAlongM, edge * 7.31f));
+            float blend = Math.Min(half, CrackSoftM + (CrackSharpM - CrackSoftM) * open);
+            float a = Unit(Noise.Hash(seed, edge - 1, 4)) - 0.5f, b = Unit(Noise.Hash(seed, edge, 4)) - 0.5f;
+            return a + (b - a) * Grid.Smoothstep(-blend, blend, d) - CrackDepth * open * (1 - Grid.Smoothstep(0, Math.Min(half, CrackSharpM), Math.Abs(d)));
+        }
+
+        static float Crag<T>(T c, float x, float z, float dx, float dz, float ca) where T : struct, INearCells
         {
             uint s = c.CragSeed;
-            float r = 0;
-            if (sed < 1)
+            float wu = x / CragWarpWaveM, wv = z / CragWarpWaveM;
+            float wx = x + CragWarpM * Noise.Gradient(s + 1u, wu, wv), wz = z + CragWarpM * Noise.Gradient(s + 2u, wu + 31.7f, wv - 17.3f);
+            float wsum = 1e-4f, m = 0;
+            for (int i = 0; i < 4; i++)
             {
-                float wu = x / CragWarpWaveM, wv = z / CragWarpWaveM;
-                float wx = x + CragWarpM * Noise.Gradient(s + 1u, wu, wv), wz = z + CragWarpM * Noise.Gradient(s + 2u, wu + 31.7f, wv - 17.3f);
-                float wsum = 1e-4f, m = 0;
-                for (int i = 0; i < 4; i++)
-                {
-                    CragJoint(i, out float ux, out float uz);
-                    float dot = ux * dx + uz * dz, w = dot * dot * dot * dot - CragWeightFloor;
-                    if (w <= 0) continue;
-                    float u = (wx * ux + wz * uz) / CragAlongM, v = (wz * ux - wx * uz) / CragAcrossM;
-                    uint k = s + 16u + (uint)i * 0x9E3779B9u;
-                    float g = Noise.Gradient(k, u, v) + 0.35f * Noise.Gradient(k + 3u, 2.3f * u, 2.3f * v) + 0.1f * Noise.Gradient(k + 5u, 4.1f * u, 4.1f * v);
-                    float p = Grid.Smoothstep(-0.3f, 0.4f, g) * 2f - 1f;
-                    float jut = Math.Max(-1f, Math.Min(1f, Noise.Gradient(k + 7u, (wx * ux + wz * uz) / CragJutM, v * (CragAcrossM / CragJutM))));
-                    m += w * p * (0.6f + 0.4f * jut);
-                    wsum += w;
-                }
-                r += (1 - sed) * m / wsum;
+                CragJoint(i, out float ux, out float uz);
+                float dot = ux * dx + uz * dz, w = dot * dot * dot * dot - CragWeightFloor;
+                if (w <= 0) continue;
+                m += w * Panels(s + 16u + (uint)i * 0x9E3779B9u, wx * ux + wz * uz, wz * ux - wx * uz);
+                wsum += w;
             }
-            if (sed > 0)
-            {
-                float t = (strat + LedgeWarpM * Noise.Gradient(s + 41u, x / LedgeWarpWaveM, z / LedgeWarpWaveM) + LedgeRagM * Noise.Gradient(s + 43u, x / LedgeRagWaveM, z / LedgeRagWaveM)) / LedgePeriodM;
-                float f = t - (float)Math.Floor(t);
-                float sharp = 0.7f + 0.1f * Math.Max(-1f, Math.Min(1f, Noise.Gradient(s + 45u, x / LedgeWarpWaveM + 9.1f, z / LedgeWarpWaveM - 4.3f)));
-                float g = Grid.Smoothstep(1 - sharp, 1, f);
-                float on = Grid.Smoothstep(-0.3f, 0.4f, Noise.Gradient(s + 47u, x / LedgeStrikeM, z / LedgeStrikeM));
-                r += sed * on * Math.Min(1f, LedgePeriodM / ca) * Math.Min(1f, LedgePeriodM / Math.Max(1e-3f, LedgeRunM * climb)) * (g - f + 0.5f * (1 - sharp));
-            }
-            return ca * Math.Max(-1f, Math.Min(1f, r));
+            return ca * Math.Max(-1f, Math.Min(1f, m / wsum));
+        }
+
+        static float Ledge<T>(T c, float x, float z, float strat, float sed) where T : struct, INearCells
+        {
+            uint s = c.CragSeed;
+            float layer = strat + LedgeWarpM * Noise.Gradient(s + 41u, x / LedgeWarpWaveM, z / LedgeWarpWaveM) + LedgeRagM * Noise.Gradient(s + 43u, x / LedgeRagWaveM, z / LedgeRagWaveM);
+            return Math.Max(-LedgeMaxM, Math.Min(LedgeMaxM, Partings.Step(c.PartingSeed, x, z, layer, Partings.Share(sed))));
         }
 
         static float Dx<T>(T c, int x, int z) where T : struct, INearCells
