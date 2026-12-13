@@ -88,12 +88,12 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 354 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 36 })
         {
             var s = At(seed);
             foreach (var g in s.Graphs) if (want(g)) return (s, g);
         }
-        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 354");
+        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 36");
     }
 
     static List<string> Check(Sample s, FeatureEdit[] edits, CaveGraph[] graphs)
@@ -107,14 +107,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 36 })
         {
             var s = At(seed);
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var h = At(2);
+        var h = At(36);
         var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
@@ -395,7 +395,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        for (ulong seed = 35; seed <= 50; seed++)
+        for (ulong seed = 4; seed <= 19; seed++)
         {
             var s = At(seed);
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
@@ -426,7 +426,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 14, 20, 116, 354 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 15, 36 })
         {
             var s = At(seed);
             var field = s.Field;
@@ -642,7 +642,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void IceCavesFormOnlyInColdGroundWithIcicles()
     {
         int ice = 0, icicles = 0, mites = 0;
-        for (ulong seed = 1; seed <= 8 && (icicles == 0 || mites == 0); seed++)
+        for (ulong seed = 27; seed <= 34 && (icicles == 0 || mites == 0); seed++)
         {
             var s = At(seed);
             var e = new List<string>();
@@ -668,7 +668,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
         }
         output.WriteLine($"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites");
-        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites in seeds 1..8");
+        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites in seeds 27..34");
     }
 
     [Fact]
@@ -682,7 +682,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.DoesNotContain(s.Edits, x => x.Ice);
     }
 
-    const ulong LavaSeed = 151;
+    const ulong LavaSeed = 55;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]

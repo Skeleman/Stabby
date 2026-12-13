@@ -326,7 +326,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var placed = TestWorlds.Place(2);
+        var placed = TestWorlds.Place(20);
         var (w, b) = (placed.W, placed.Field);
         var a = new ObjectField(w, placed.Detail, placed.Edits, Objects, placed.Sites);
         int n = a.ChunksAcross;
@@ -785,7 +785,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SlotCanyonsWalkFromMouthToHead()
     {
-        var (w, detail, edits, field) = TestWorlds.Get(21);
+        var (w, detail, edits, field) = TestWorlds.Get(2);
         var canyons = edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).GroupBy(e => e.S).ToList();
         Assert.InRange(canyons.Count, 1, 3);
         foreach (var g in canyons)

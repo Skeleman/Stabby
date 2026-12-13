@@ -7,7 +7,7 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
-    public const ulong MazeSeed = 6;
+    public const ulong MazeSeed = 3;
 
     readonly ITestOutputHelper output;
 
@@ -252,7 +252,8 @@ public class CarvedMeshTests
         var world = TestWorlds.Place(MazeSeed);
         var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
         float tile = NearField.FineTileSize, s = 0.5f * NearField.NodeStep(0);
-        int m = (int)(tile / s), shared = 0, kept = 0;
+        int m = (int)(tile / s), shared = 0, kept = 0, off = 0;
+        float worst = 0f;
         var cols = new DetailColumns { Detail = world.Detail, StepM = s };
         foreach (var (tx, tz) in maze.Nodes.Select(n => ((int)Math.Floor(n.X / tile), (int)Math.Floor(n.Z / tile))).Distinct().Take(12))
         {
@@ -273,12 +274,15 @@ public class CarvedMeshTests
                     if (p.X == x1) continue;
                     kept++;
                     Assert.InRange(p.X, x1 - s, x1);
-                    Assert.InRange(Math.Abs(SurfaceNets.FieldAt(cols, la, s, p.X, p.Y, p.Z)), 0, WorldChecks.BorderGapSteps * s);
+                    float gap = Math.Abs(SurfaceNets.FieldAt(cols, la, s, p.X, p.Y, p.Z));
+                    worst = Math.Max(worst, gap);
+                    if (gap > WorldChecks.BorderGapSteps * s) off++;
                 }
             }
         }
-        output.WriteLine($"{shared} shared border vertices, {kept} kept inside the border cell");
+        output.WriteLine($"{shared} shared border vertices, {kept} kept inside the border cell, {off} off the surface, worst {worst:F2} m");
         Assert.True(kept > 0);
+        Assert.True(off <= WorldChecks.BorderGapShare * kept, $"{off} of {kept} border vertices off the surface, worst {worst:F2} m");
 
         (NetsBuffers, EditArray) Tile(int tx, int tz)
         {

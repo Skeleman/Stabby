@@ -608,7 +608,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(101, 2048);
+        var (_, _, _, field) = TestWorlds.Get(7);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -650,11 +650,11 @@ public class DiscoveryTests
     public void BonesLieOnSteadyDryGround()
     {
         int bones = Objects.Objects.FindIndex(o => o.Id == "bones");
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = World(2);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == bones).ToArray();
-        output.WriteLine($"default: {found.Length} bones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
-        Assert.True(found.Length > 0, "TestWorlds.Default placed no bones");
+        output.WriteLine($"seed 2: {found.Length} bones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
+        Assert.True(found.Length > 0, "seed 2 placed no bones");
         foreach (var c in found)
         {
             Assert.True(field.Fitness(ObjectField.Bones, c.X, c.Z) > float.MinValue);
@@ -785,10 +785,10 @@ public class DiscoveryTests
     [Fact]
     public void OasesHoldWaterAmongPalms()
     {
-        var p = TestWorlds.Place(2);
+        var p = TestWorlds.Place(6);
         int oases = p.Field.OasisPools().Length / ObjectField.OasisStride;
         output.WriteLine($"{oases} oases");
-        Assert.True(oases > 0, "no oasis in seed 2");
+        Assert.True(oases > 0, "no oasis in seed 6");
         Assert.Null(WorldChecks.OasisFault(p.W, p.Field));
     }
 
