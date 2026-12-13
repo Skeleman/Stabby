@@ -1193,10 +1193,10 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     cw /= max(dot(cw, 1), 1e-6);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
     cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
-    gd.fam.x = max(gd.fam.x, tmScar);
     float gr = TmGrowth(hw, jn.x);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
+    gd.fam = max(gd.fam, float2(cw.y + cw.z, cw.x + cw.w));
     float silt = saturate(cw.x + cw.y) * (1 - gr);
     TM_DBG(2, mul(cw, float4x3(0.25, 0.75, 0.2, 0.5, 0.32, 0.14, 0.95, 0.85, 0.45, 1, 1, 1)))
     TM_DBG(50, cw.xyz)
