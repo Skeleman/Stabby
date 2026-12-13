@@ -449,6 +449,7 @@ namespace Stabby.World
                     Split(mid, b, ref r, pad);
                     return;
                 }
+                if (!Holds(s, foot, a, b, Math.Max(ya, yb))) return;
                 float rise = yb - ya, y = Math.Max(ya, yb), chord = span, roll = 0f, mt = 0.5f * (a + b);
                 if (Math.Abs(rise) > EdgeLevelM)
                 {
@@ -474,6 +475,16 @@ namespace Stabby.World
                     walls.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = variant, Size = size, X = s.X(at, mt), Y = y - EdgeTierLap * size * k, Z = s.Z(at, mt), Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d } });
                 }
             }
+        }
+
+        bool Holds(in PadSide s, float foot, float a, float b, float top)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float t = a + 0.5f * (i >> 1) * (b - a), off = foot + PadWallProbeM + (i & 1) * FootStepM;
+                if (top - EdgeGround(s.X(off, t), s.Z(off, t)) > EdgeRule.TinyM) return true;
+            }
+            return false;
         }
 
         static int NearestSide(in FeatureEdit e, float x, float z)
