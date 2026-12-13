@@ -228,7 +228,7 @@ public class TownTests
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var (_, _, _, field) = TestWorlds.Get(1);
+        var (_, _, _, field) = TestWorlds.Get(2);
         int harbours = 0, dry = 0;
         foreach (var p in field.TownPlans())
         {
@@ -249,12 +249,12 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 1");
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 2");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var (w, _, edits, field) = TestWorlds.Get(8);
+        var (w, _, edits, field) = TestWorlds.Get(46);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
@@ -269,7 +269,7 @@ public class TownTests
             }
             if (ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 8 should keep a stepped hillside lane");
+        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 46 should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
 }

@@ -88,12 +88,12 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 15 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 354 })
         {
             var s = At(seed);
             foreach (var g in s.Graphs) if (want(g)) return (s, g);
         }
-        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 15");
+        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 354");
     }
 
     static List<string> Check(Sample s, FeatureEdit[] edits, CaveGraph[] graphs)

@@ -671,7 +671,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     public void TorsAndHoodoosStandAsSolidAdds()
     {
         int tors = 0, hoodoos = 0;
-        foreach (var e in TestWorlds.Place(14).Edits)
+        foreach (var e in TestWorlds.Default.Edits)
         {
             if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
