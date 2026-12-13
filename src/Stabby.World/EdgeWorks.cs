@@ -631,6 +631,7 @@ namespace Stabby.World
                         float r = footprint[rubble] * size, off = Math.Max(keep + r, s.Reach + rng.Range(-0.3f, 0.35f));
                         if (off > s.Reach + 0.4f || at < s.Lo || at > s.Hi) continue;
                         float x = s.X(off, at), z = s.Z(off, at);
+                        if (!OffEdits(x, EdgeGround(x, z), z, r)) continue;
                         scree.Add(new ObjectInstance { Def = rubble, Variant = (variant + k) % lib.Objects[rubble].Variants, X = x, Y = EdgeGround(x, z) - pl.Sink * size, Z = z, Size = size, Qy = (float)Math.Sin(0.5f * spin + k), Qw = (float)Math.Cos(0.5f * spin + k) });
                     }
                 }

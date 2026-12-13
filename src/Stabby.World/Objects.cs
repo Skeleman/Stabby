@@ -1022,6 +1022,17 @@ namespace Stabby.World
             return worst;
         }
 
+        static bool InPlan(in FeatureEdit f, float x, float y, float z, float r, int site)
+            => (f.Shape != FeatureEdit.Vault || (site <= 0 && y <= f.MaxY)) && x + r >= f.MinX && x - r <= f.MaxX && z + r >= f.MinZ && z - r <= f.MaxZ;
+
+        bool OffEdits(float x, float y, float z, float r)
+        {
+            int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
+            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+                if (blockItems[k] < 0 && !solid[~blockItems[k]].Link && InPlan(solid[~blockItems[k]], x, y, z, r, 0)) return false;
+            return true;
+        }
+
         bool Clear(int i, int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
         {
             for (int dz = -1; dz <= 1; dz++)
@@ -1044,8 +1055,7 @@ namespace Stabby.World
                     if (f.Link) continue;
                     if (town && (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Spring)) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
-                    if (f.Shape == FeatureEdit.Vault && (site > 0 || y > f.MaxY)) continue;
-                    if (x + r >= f.MinX && x - r <= f.MaxX && z + r >= f.MinZ && z - r <= f.MaxZ) return false;
+                    if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                     continue;
                 }

@@ -2519,7 +2519,7 @@ namespace Stabby.World
         public static void CheckCavePools(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, LiquidPool[] pools, List<string> e)
         {
             var ground = new DetailGround { Detail = detail };
-            float s = LatticeStepM;
+            float s = ObjectField.PoolSlopeM;
             foreach (var p in pools)
             {
                 if (p.Kind != ObjectField.CavePool) continue;
