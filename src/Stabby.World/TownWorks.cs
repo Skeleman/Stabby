@@ -257,11 +257,24 @@ namespace Stabby.World
 
         static void MoveLandmark(TownPlan plan, int reserve, ObjectInstance light)
         {
+            var mark = plan.Members[reserve];
+            int plot = Array.FindIndex(plan.Plots, q => q.PadGap(mark.X, mark.Z, out _) <= 0f);
+            if (plot >= 0)
+            {
+                plan.Plots = Without(plan.Plots, plot);
+                plan.PlotDistricts = Without(plan.PlotDistricts, plot);
+            }
             plan.Members.RemoveAt(reserve);
-            var districts = new List<int>(plan.MemberDistricts);
-            districts.RemoveAt(reserve);
-            plan.MemberDistricts = districts.ToArray();
+            plan.MemberDistricts = Without(plan.MemberDistricts, reserve);
             plan.Works.Add(light);
+        }
+
+        static T[] Without<T>(T[] from, int at)
+        {
+            var rest = new T[from.Length - 1];
+            Array.Copy(from, rest, at);
+            Array.Copy(from, at + 1, rest, at, rest.Length - at);
+            return rest;
         }
 
         public List<(float d2, float x, float z, float ux, float uz)> QuayShores(TownPlan plan) => ShoreCells(plan, QuayMaxY, true);

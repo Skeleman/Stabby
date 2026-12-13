@@ -188,6 +188,7 @@ namespace Stabby.World
                 if (sa < s.HalfWidth || sb < s.HalfWidth || sa > s.HalfWidth + 1 || sb > s.HalfWidth + 1) continue;
                 float size = Structures.BarrierM * post / Structures.BarrierPostM;
                 Facing(-nz, nx, out float qa, out float qb);
+                if (InTownGround(bx, bz, footprint[d] * size, true)) continue;
                 o = new ObjectInstance { Def = d, Size = size, X = bx, Z = bz, Qw = qa, Qy = qb };
                 if (SeatOn(ref o)) return true;
             }
@@ -253,7 +254,9 @@ namespace Stabby.World
                     if (Crowded(x, z, r, sites, placed)) continue;
                     Facing(qx - x, qz - z, out float qa, out float qb);
                     var c = new ObjectInstance { Def = d, Variant = style, Size = size, X = x, Y = y, Z = z, Qw = qa, Qy = qb };
-                    if (!TollPlot(c, out var plot) || OnTreads(plot) || !FitPad(plot, RoadHalfM + PadRoadM, style, solid, new List<FeatureEdit>())) continue;
+                    if (!TollPlot(c, out var plot)) continue;
+                    PlotRange(null, plot, c, out float least, out float most);
+                    if (plot.Ay < least || plot.Ay > most + DoorSunkM || OnTreads(plot) || !LevelPlot(plot, RoadHalfM + PadRoadM, style, solid, new List<FeatureEdit>())) continue;
                     c.Y = plot.Ay - pl.Sink * size;
                     o = c;
                     return true;

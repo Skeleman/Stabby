@@ -873,7 +873,7 @@ namespace Stabby.World
             dist = R;
             if (p >= T) return false;
             float rise = H * p / T;
-            int cut = Kind == Carve && p > 0f ? sides & PadCuts & ~PadFills : 0;
+            int cut = Kind == Carve && p > 0f ? sides & PadCuts : 0;
             if (cut != 0)
             {
                 float g = p * PadFaceRun / T, rest = 0f;
@@ -883,7 +883,7 @@ namespace Stabby.World
                     g = c * PadFaceRun / T;
                     rest = H * (float)Math.Sqrt(Math.Max(0f, p * p - c * c)) / T;
                 }
-                dist = HoleR + Math.Max(top + rest - y, g - CutFace(x, y, z, top));
+                dist = HoleR + Math.Max(top + rest - y, CutFace(x, y, z, top, g));
                 return true;
             }
             dist = Kind == Carve ? top + rise - y + HoleR : R - (top - rise - y);
@@ -1183,7 +1183,7 @@ namespace Stabby.World
                 var e = edits.At(q);
                 if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
-                    if (e.Fine && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
+                    if (e.Fine && e.Shape != FeatureEdit.Pad && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
                     any = true;
                 }

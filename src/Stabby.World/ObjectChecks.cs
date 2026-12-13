@@ -126,9 +126,11 @@ namespace Stabby.World
                     bool scree = field.IsEdgeScree(o);
                     if (scree) foot = field.EdgeGround(o.X, o.Z);
                     if (ObjectPart.IsDungeon(def.Parts[0].Shape)) ObjectField.SeatRange(detail, cm, ObjectField.Seats(def), o, out foot, out _);
-                    if (field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out float plot)) foot = plot;
+                    float plot = 0f;
+                    bool levelled = field.OnPad(o.Def) && field.OnPlot(o.X, o.Z, out plot);
+                    if (levelled) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
-                    if (!seen[8] && !oasis && !cenote && !scree)
+                    if (!seen[8] && !oasis && !cenote && !scree && !levelled)
                     {
                         float sg = ObjectField.SlopeStepM, sx = (ObjectField.GroundAt(detail, cm, o.X + sg, o.Z) - ObjectField.GroundAt(detail, cm, o.X - sg, o.Z)) / (2 * sg);
                         float sz = (ObjectField.GroundAt(detail, cm, o.X, o.Z + sg) - ObjectField.GroundAt(detail, cm, o.X, o.Z - sg)) / (2 * sg), slope = (float)Math.Sqrt(sx * sx + sz * sz);
@@ -801,7 +803,7 @@ namespace Stabby.World
             {
                 int role = t.Districts[k].Role;
                 if ((role != TownDistrict.Craft || p.CraftArc <= 0) && (role != TownDistrict.Harbour || p.HarbourArc <= 0)) continue;
-                if (Array.IndexOf(p.PlotDistricts, k) < 0) return $"{TownDistrict.RoleNames[role]} district holds no plots";
+                if (Array.IndexOf(p.MemberDistricts, k) < 0) return $"{TownDistrict.RoleNames[role]} district holds no buildings";
             }
             return null;
         }
@@ -1073,7 +1075,7 @@ namespace Stabby.World
                 foreach (int f in ids)
                 {
                     if (edits[f].Shape == FeatureEdit.SlotCanyon) chock = true;
-                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
+                    else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Tread && !edits[f].PadRoad && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
                 }
                 if (!chock) boulders.Add(q);
             }

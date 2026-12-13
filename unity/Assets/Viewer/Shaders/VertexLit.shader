@@ -115,11 +115,12 @@ Shader "Stabby/VertexLit"
                 float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = min(i.color.a, 1), fw = fwidth(i.foot.x), foot = 0;
                 tmScar = saturate(stone - mix) * (1 - f);
                 stone -= tmScar;
-                float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq));
+                float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq)), face = dot(ff, ff) > 1e-20 ? normalize(ff) : n;
+                face = dot(face, n) < 0 ? -face : face;
+                n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.1, 0.25, 1 - dot(face, n))));
                 [branch] if (i.foot.y > 0)
                 {
-                    float3 fn = normalize(ff);
-                    fn = dot(fn, n) < 0 ? -fn : fn;
+                    float3 fn = face;
                     n = normalize(lerp(n, fn, i.foot.y * saturate((n.y - fn.y) * 4) * (1 - smoothstep(0.6, 0.9, fn.y)) * (1 - smoothstep(0.8, 1.6, i.foot.x))));
                     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                     foot = i.foot.y * smoothstep(0, min(0.9, (0.04 + 1.5 * fw) * (1 + 0.4 * OrgNoise2(xa * 2.3 + 1.9).x)), i.foot.x);
@@ -312,6 +313,7 @@ Shader "Stabby/VertexLit"
                     float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
                     float frayed = (0.08 + 0.3 * rd.w) * wear.x + 0.1 * rd.w * fine.x;
                     float cover = hw > 0 ? (1 - smoothstep(-0.45, 0.45, lat - hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
+                    cover *= lerp(smoothstep(0.6, 0.75, ng.y), 1, i.sky.w);
                     float2 n2 = i.lane.xy / max(lat, 1e-4);
                     n2 *= dot(n2, float2(0.83, 0.557)) < 0 ? -1 : 1;
                     float2 along = float2(-n2.y, n2.x);

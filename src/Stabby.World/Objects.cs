@@ -922,7 +922,7 @@ namespace Stabby.World
 
         bool RoadBarred(int d, bool town) => !town && lib.Objects[d].Placement.Cave <= 0;
 
-        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
+        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool terraced = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
         {
             o = default;
             if (!bank && !Open(d, x, z)) return false;
@@ -943,7 +943,7 @@ namespace Stabby.World
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
-            bool padded = town && IsHouse(d);
+            bool padded = terraced && Plotted(d);
             if (slope < pl.SlopeMin || (slope > pl.SlopeMax && !padded)) return false;
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;
