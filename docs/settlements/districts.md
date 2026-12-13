@@ -146,16 +146,17 @@ One rule, with the slope as its input. `HillAxis` fits a plane to the ground of 
 | Core grade | Lanes |
 |---|---|
 | Under `RowGrade` (8%) | The layout lanes above, unchanged |
-| From `RowGrade` | Contour lanes, joined by a few steep links |
+| From `RowGrade` | Contour lanes joined by a few steep links, where they serve the town at least as well as the layout lanes |
 
-- The main lane follows the contour through the centre. More lanes follow above and below it, in turn, until the town has room for its houses. No new lane is added where the ground is too steep for a house.
-- Two lanes stand one row of plots apart: the lane, both set-backs, the house, a short stair, and the retaining wall (`RowGapM`).
-- Lanes bend with the hill every 12 m. Each row gets its own length and spacing from the `town-rows` stream.
-- One link climbs from each lane to the next, and long rows get a second near the far end. A second link that no house uses, and any lane end without houses, is removed.
-- Houses fill whole runs first, then pairs, then single places. Along a run, each house moves up to 4 m back from the lane to the depth where its plot can share the level of the house beside it. `LevelPlot` and `EdgeRule` then set the levels, walls and stairs as they do everywhere.
-- One place in five is left as a gap for gardens, trees and links.
-- A hillside town compares its candidate sites and takes the one with the most houses and shared levels.
-- Where the ground is too broken for rows, so that more than 40% of their length would climb past the lane grade, the town keeps its layout lanes. `CheckTowns` fails a town whose finished rows climb for more than half their length. Links are not counted.
+- The town is sited and laid out with the layout lanes first. Rows are then tried in the same place, `RowDraws` (8) times, each with its own draw of the `town-rows` stream. So rows never move a town or change its tier.
+- A draw is used only if it holds at least as many houses as the layout, at least as many houses per metre of lane, and at least as many houses that share a level (never under 2). Among those, the one with the most houses and shared levels for its length wins (`Rowed`). If none passes, the town keeps its layout lanes.
+- The main lane follows the contour through the centre. More lanes follow above and below it. Two lanes stand one row of plots apart, or two rows back to back: the lane, its set-backs, the houses, a short stair, and the retaining wall (`RowGapM`). No lane is added where the ground is too steep for a house.
+- Lanes bend with the hill every 12 m. Each row gets its own length and spacing.
+- One link climbs from each lane to the next, and long rows get a second near the far end.
+- `FillRows` fills one lane before it opens the next. From the centre outward, houses stand side by side on both sides of the lane, 0 to 1.5 m apart beyond the town's normal gap. Each house moves up to 4 m back from the lane to the depth where its plot can share the level of the house beside it. `LevelPlot` and `EdgeRule` then set the levels, walls and stairs as they do everywhere.
+- After about one house in seven, a wider gap of up to 7 m is left for gardens, trees and links.
+- Lanes, lane ends and second links that no house uses are removed.
+- Where the ground is too broken for rows, so that more than 40% of their length would climb past the lane grade, the draw is dropped. `CheckTowns` fails a town whose finished rows climb for more than half their length. Links are not counted.
 
 Limit: a plot needs ground under about 25% grade, because its walls stay within the 1.5 m pad cap. Rows stop there.
 

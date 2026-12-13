@@ -92,7 +92,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 | Parameters | terrace depth 8-20 m, wall height 1.5-5 m, wall material from the town style, batter, drain spouts, parapet |
 | Rule | A terrace is a level strip along a contour, cut on the uphill side and filled on the downhill side, with a wall on the fill face. Wall height never exceeds its limit; if the slope needs more, add another terrace. The wall is a wall run and gets the same skirts and contact stamps as any wall |
 | Terrain | Moderate: one or two low terraces. Steep: stacked terraces, each one plot deep. Cliff: none |
-| Today | On a hillside the lanes leave room for one row of plots and its wall. House rows, fields and garden banks stand on levelled plots that share walls, cuts and stairs (`docs/ground-pads.md`); walls stay within the 1.5 m pad cap |
+| Today | On a hillside house rows leave room for one or two rows of plots and their wall between lanes. House rows, fields and garden banks stand on levelled plots that share walls, cuts and stairs (`docs/ground-pads.md`); walls stay within the 1.5 m pad cap |
 
 ## Stair and walkway cut
 
