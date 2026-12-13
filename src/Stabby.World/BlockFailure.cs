@@ -6,11 +6,15 @@ namespace Stabby.World
 {
     sealed class BlockFailure
     {
+        public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
-        const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatedTilt = 0.2f, TiltLo = 0.02f, TiltHi = 0.16f, RoughM = 0.8f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, StreamM2 = 2e5f, DrainGrade = 0.03f;
+        const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatedTilt = 0.2f, TiltLo = 0.02f, TiltHi = 0.16f, RoughM = 0.8f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f;
+        const float FacedGrade = 0.6f;
+        const int EdgeSplit = 4;
 
         readonly WorldConfig c;
         readonly RockMass rock;
@@ -19,6 +23,9 @@ namespace Stabby.World
         readonly int n, count;
         readonly int[] label, start, cells, foot;
         readonly float[] cut, fell, under;
+        readonly bool[] was;
+        public readonly float[] Notch;
+        public readonly bool[] Heap, Gone;
         public readonly List<Fall> Falls = new List<Fall>();
         readonly List<float> raised = new List<float>();
 
@@ -44,6 +51,156 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++) if (!sea[i]) cells[at[label[i]]++] = i;
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
+            was = new bool[n * n]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
+        }
+
+        public void Enter(bool[] gone, float[] notch, float[] h)
+        {
+            for (int b = 0; b < count; b++)
+            {
+                if (!gone[rock.Blocks.Parent(b)]) continue;
+                for (int k = start[b]; k < start[b + 1]; k++) Drown(cells[k], h);
+            }
+            var land = new bool[n * n];
+            for (int i = 0; i < n * n; i++) land[i] = !sea[i];
+            var d = WorldSketch.CoastDistance(n, land);
+            Parallel.For(0, count, b =>
+            {
+                float least = float.MaxValue;
+                for (int k = start[b]; k < start[b + 1]; k++) if (!sea[cells[k]]) least = Math.Min(least, d[cells[k]]);
+                if (least < float.MaxValue) Notch[b] = Math.Max(0, notch[rock.Blocks.Parent(b)] - (least - 1) * c.CellMeters);
+            });
+        }
+
+        public void Edges(float[] h)
+        {
+            var from = (float[])h.Clone();
+            Parallel.For(1, n - 1, y =>
+            {
+                var sum = new float[9]; var num = new int[9]; var lab = new int[9];
+                for (int x = 1; x < n - 1; x++)
+                {
+                    int i = y * n + x, kinds = 0;
+                    if (sea[i]) continue;
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int j = i + dy * n + dx, l = sea[j] ? -1 : label[j], k = 0;
+                            float v = Level(from, j);
+                            lo = Math.Min(lo, v); hi = Math.Max(hi, v);
+                            while (k < kinds && lab[k] != l) k++;
+                            if (k == kinds) { lab[k] = l; sum[k] = 0; num[k] = 0; kinds++; }
+                            sum[k] += v; num[k]++;
+                        }
+                    if (kinds < 2 || hi - lo < MinDropM) continue;
+                    float total = 0;
+                    for (int b = 0; b < EdgeSplit; b++)
+                        for (int a = 0; a < EdgeSplit; a++)
+                        {
+                            float u = (a + 0.5f) / EdgeSplit, v = (b + 0.5f) / EdgeSplit;
+                            int l = rock.Blocks.At((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0;
+                            bool cut = false;
+                            for (int dy = -1; dy <= 1 && !cut; dy++)
+                                for (int dx = -1; dx <= 1 && !cut; dx++) cut = sea[i + dy * n + dx] && label[i + dy * n + dx] == l;
+                            if (cut)
+                            {
+                                float wet = 0;
+                                for (int dy = -1; dy <= 1; dy++)
+                                    for (int dx = -1; dx <= 1; dx++)
+                                        if (sea[i + dy * n + dx]) wet += Erosion.Bell(dx - u + 0.5f) * Erosion.Bell(dy - v + 0.5f);
+                                if (wet > 0.5f) continue;
+                            }
+                            while (k < kinds && lab[k] != l) k++;
+                            if (k == kinds) { k = 0; while (k < kinds && lab[k] != -1) k++; }
+                            total += k == kinds || l == label[i] ? from[i] : sum[k] / num[k];
+                        }
+                    h[i] = Math.Max(Erosion.MinLandHeight, total / (EdgeSplit * EdgeSplit));
+                }
+            });
+        }
+
+        void Drown(int i, float[] h) { sea[i] = true; h[i] = PlatformM; }
+
+        float Fetch(int i)
+        {
+            int open = 0, reach = (int)(FetchM / c.CellMeters), x0 = i % n, y0 = i / n;
+            for (int d = 0; d < 8; d++)
+            {
+                bool free = true;
+                for (int r = 2; r <= reach && free; r += 2)
+                {
+                    int x = x0 + Grid.DX[d] * r, y = y0 + Grid.DY[d] * r;
+                    if (x < 0 || y < 0 || x >= n || y >= n) break;
+                    free = was[y * n + x];
+                }
+                if (free) open++;
+            }
+            return Grid.Smoothstep(FetchLo, FetchHi, open / 8f);
+        }
+
+        public void Waves(float[] h, Sediment sed, int step)
+        {
+            Array.Copy(sea, was, sea.Length);
+            Parallel.For(0, count, b => Wave(b, h, sed, step));
+        }
+
+        void Wave(int b, float[] h, Sediment sed, int step)
+        {
+            int a = start[b], e = start[b + 1], iF = -1, iB = -1, left = 0;
+            float top = float.MinValue, mx = 0, my = 0;
+            for (int k = a; k < e; k++)
+            {
+                int i = cells[k], x = i % n, y = i / n;
+                if (sea[i]) continue;
+                left++; mx += x; my += y;
+                top = Math.Max(top, h[i]);
+                if (x > 0 && y > 0 && x < n - 1 && y < n - 1 && (iB < 0 || h[i] > h[iB]))
+                    foreach (int j in new[] { i - 1, i + 1, i - n, i + n }) if (was[j]) { iF = j; iB = i; break; }
+            }
+            if (iF < 0 || left == 0) return;
+            float fetch = Fetch(iF);
+            if (Heap[b])
+            {
+                bool all = c.CellMeters > Blocks.CoarsestCellM;
+                float clear = HeapClearM * fetch, most = 0;
+                for (int k = a; k < e; k++)
+                {
+                    int i = cells[k];
+                    if (sea[i]) continue;
+                    float off = clear * (0.7f + 0.6f * rock.Blocks.Draw(i, step, 21));
+                    sed?.Strip(i, off);
+                    h[i] -= off;
+                    most = Math.Max(most, h[i]);
+                }
+                for (int k = a; k < e; k++)
+                {
+                    int i = cells[k];
+                    if (sea[i]) continue;
+                    if (all ? most < MinDropM : h[i] < 1f) Drown(i, h); else h[i] = Math.Max(Erosion.MinLandHeight, h[i]);
+                }
+                if (all && most < MinDropM) Gone[b] = true;
+                return;
+            }
+            if (top < MinDropM) return;
+            fetch *= Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]);
+            Notch[b] += c.TimeStepYears * c.WaveCut * fetch * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
+            float width = Math.Max(MinWidthM, (float)Math.Sqrt(left) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
+            if (Notch[b] <= c.BlockHold * width * strength) return;
+            mx /= left; my /= left;
+            float dx = mx - iF % n, dy = my - iF / n, dl = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f, high = Math.Min(HeapCapM, PileHeightShare * top), half = 0.6f * width / c.CellMeters;
+            for (int k = a; k < e; k++)
+            {
+                int i = cells[k];
+                if (sea[i]) continue;
+                float back = ((i % n - mx) * dx + (i / n - my) * dy) / dl / half, to = Erosion.MinLandHeight + high * Math.Max(0.1f, 0.5f + 0.5f * back) * (0.4f + 0.6f * rock.Blocks.Draw(i, step, 20));
+                if (h[i] <= to) continue;
+                sed?.Strip(i, h[i]);
+                sed?.Add(i, to, Sediment.TalusGrade(1f));
+                h[i] = to;
+            }
+            Heap[b] = true;
+            cut[b] = 0;
         }
 
         [ThreadStatic] static float[] Rim;
@@ -53,7 +210,7 @@ namespace Stabby.World
         public void Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, Sediment sed)
         {
             Array.Copy(h, src, h.Length);
-            Parallel.For(0, count, b => fell[b] = Try(b, h, src, q, power, step, first, sed));
+            Parallel.For(0, count, b => fell[b] = Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed));
             for (int b = 0; b < count; b++)
                 if (fell[b] > 0)
                 {
@@ -62,15 +219,29 @@ namespace Stabby.World
                 }
         }
 
-        public void Share(float[] hard)
+        float Faced(int b, float[] h)
+        {
+            float most = 0;
+            for (int k = start[b]; k < start[b + 1]; k++)
+            {
+                int i = cells[k], x = i % n, y = i / n;
+                if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+                foreach (int d in new[] { 1, -1, n, -n }) most = Math.Max(most, Math.Abs(h[i] - Level(h, i + d)));
+            }
+            return Grid.Smoothstep(FacedGrade, 2 * FacedGrade, most / c.CellMeters);
+        }
+
+        public void Share(float[] hard, float[] h)
         {
             Parallel.For(0, count, b =>
             {
                 int a = start[b], e = start[b + 1];
                 float sum = 0;
+                if (a == e || sea[cells[a]]) return;
                 for (int k = a; k < e; k++) sum += hard[cells[k]];
                 sum /= Math.Max(1, e - a);
-                for (int k = a; k < e; k++) hard[cells[k]] = sum;
+                float f = Faced(b, h);
+                for (int k = a; k < e; k++) hard[cells[k]] += (sum - hard[cells[k]]) * f;
             });
         }
 
@@ -81,9 +252,9 @@ namespace Stabby.World
             Parallel.For(0, count, b =>
             {
                 int a = start[b], e = start[b + 1];
-                if (a == e) return;
+                if (a == e || sea[cells[a]] || Heap[b]) return;
                 float firm = RockMass.Hold(c, hard[cells[a]]), sum = 0, weight = 0;
-                firm = Grid.Smoothstep(0, RigidHold, firm);
+                firm = Grid.Smoothstep(0, RigidHold, firm) * Faced(b, src);
                 if (firm <= 0) return;
                 for (int k = a; k < e; k++)
                 {
@@ -111,7 +282,7 @@ namespace Stabby.World
         float Try(int b, float[] h, float[] src, float[] q, float[] power, int step, bool first, Sediment sed)
         {
             int a = start[b], e = start[b + 1];
-            if (a == e) return 0;
+            if (a == e || sea[cells[a]]) return 0;
             float top = float.MinValue, low = float.MaxValue, mx = 0, my = 0;
             int iT = -1, iF = -1, sides = 0;
             float[] rim = Rim ?? (Rim = new float[256]);
@@ -157,7 +328,7 @@ namespace Stabby.World
             if (first)
             {
                 float open = Math.Min(1f, soft / SoftFaceM);
-                cut[b] = soft <= 0 ? 0 : cut[b] + c.TimeStepYears * open * (c.WeatherCut + (sea[iF] ? c.WaveCut : 0)) + (sea[iF] ? 0 : c.UndercutRate * open * power[iF]);
+                cut[b] = soft <= 0 ? 0 : cut[b] + c.TimeStepYears * open * c.WeatherCut + (sea[iF] ? 0 : c.UndercutRate * open * power[iF]);
             }
             float free = 0, hold = 0;
             if (sides > 0)
@@ -271,7 +442,8 @@ namespace Stabby.World
             var found = new List<(int Cell, float Cut)>();
             for (int b = 0; b < count; b++)
             {
-                if (cut[b] < least) continue;
+                float back = Heap[b] ? 0 : Math.Max(cut[b], Notch[b]);
+                if (back < least) continue;
                 float steepest = 0;
                 int lip = -1;
                 for (int k = start[b]; k < start[b + 1]; k++)
@@ -282,7 +454,7 @@ namespace Stabby.World
                         float fall = (h[i] - Level(h, y * n + x)) / Grid.Dist[d];
                         if (fall > steepest) { steepest = fall; lip = i; }
                     }
-                if (lip >= 0) found.Add((lip, cut[b]));
+                if (lip >= 0) found.Add((lip, back));
             }
             found.Sort();
             at = found.ConvertAll(f => f.Cell).ToArray();

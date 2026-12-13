@@ -180,9 +180,9 @@ namespace Stabby.World
             var rocks = RockMass.Place(c, materials, sketch, h);
             var rock = new RockMass(c, 1, rocks, materials);
             var sed = new Sediment(h.Length);
-            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
+            Erosion.Run(c, sketch, materials, rocks, rock, sea, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
             sed.Top = (float[])h.Clone();
-            Erosion.CarveLakes(c, sketch, h);
+            Erosion.CarveLakes(c, sketch, sea, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             Volcanoes.RaiseBig(c, sketch, sea, h);
             Volcanoes.Raise(c, sketch, sea, h, raw, biomes);

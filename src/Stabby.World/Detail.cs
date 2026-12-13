@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public sealed class TerrainDetail
     {
-        public const float WetFadeCells = 3f;
+        public const float WetFadeCells = 3f, SeaClearM = 3f, SeaRiseM = 15f;
 
         NearArrays cells;
         NearView view;
@@ -21,14 +21,15 @@ namespace Stabby.World
             n = w.Config.Size;
             cm = w.Config.CellMeters;
             var h = w.Height;
-            float[] amp = null, offsets = null;
+            float[] amp = null, sea = null, offsets = null;
             byte[] hard = null, bare = null;
             List<RiverPiece> pieces = null;
             var lineStarts = new List<int>();
             int[] index = null, items = null;
             bool strata = w.Materials != null && w.Materials.Strata.Count > 0;
             Parallel.Invoke(
-                () => amp = WetDistance(w),
+                () => amp = WetDistance(w, false),
+                () => sea = WetDistance(w, true),
                 () => offsets = strata ? w.Materials.Offsets(w.Config) : new float[n * n],
                 () => hard = strata ? Hard(w) : Array.Empty<byte>(),
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
@@ -40,19 +41,19 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    float dist = amp[i], lo = float.MaxValue, hi = float.MinValue, low = float.MaxValue, hc = h[i];
+                    float lo = float.MaxValue, hi = float.MinValue, hc = h[i];
+                    if (hc <= 0) { amp[i] = 0; continue; }
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
                             float k = soft * (dx != 0 && dy != 0 ? 1.41421356f : dx != 0 || dy != 0 ? 1f : 0f);
                             float u = h[Clamp(y + dy) * n + Clamp(x + dx)], v = Math.Max(hc - k, Math.Min(hc + k, u));
-                            low = Math.Min(low, u); lo = Math.Min(lo, v); hi = Math.Max(hi, v);
+                            lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                         }
-                    if (low <= 0) { amp[i] = 0; continue; }
                     float a = 2f + 0.12f * (hi - lo);
-                    a *= Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, dist);
+                    a *= Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, amp[i]) * Math.Max(Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, sea[i]), Grid.Smoothstep(SeaClearM, SeaRiseM, hc));
                     if (reliefScale != null) a *= reliefScale[i];
-                    amp[i] = Math.Min(Math.Min(a, 40f), 0.6f * low);
+                    amp[i] = Math.Min(a, 40f);
                 }
             });
             Dunes.Build(w, index, out var dunes, out var specs);
@@ -225,12 +226,12 @@ namespace Stabby.World
 
         int Clamp(int v) => v < 0 ? 0 : v >= n ? n - 1 : v;
 
-        static float[] WetDistance(GeneratedWorld w)
+        static float[] WetDistance(GeneratedWorld w, bool sea)
         {
             int n = w.Config.Size;
             var d = new float[n * n];
-            for (int i = 0; i < d.Length; i++) d[i] = w.Sea[i] ? 0f : float.MaxValue;
-            if (w.Water != null)
+            for (int i = 0; i < d.Length; i++) d[i] = sea && w.Sea[i] ? 0f : float.MaxValue;
+            if (!sea && w.Water != null)
                 foreach (var lake in w.Water.Lakes)
                     foreach (int i in lake.Cells) d[i] = 0f;
             for (int pass = 0; pass < 2; pass++)

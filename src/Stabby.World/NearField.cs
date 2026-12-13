@@ -483,6 +483,8 @@ namespace Stabby.World
         public const float DetailReach = 1.35f + CragFrac + Relief.ReachFrac, OutcropUpReach = OutcropReach * OutcropSteepReach * OutcropFrac * (1 + OutcropTilt) * (1 + CrestTooth);
         public const float OutcropTopM = 1f + OutcropGradMax * OutcropCellM * OutcropCapHi * (1 - OutcropCapVary) * (1 + 2 * OutcropTilt) / ((1 + OutcropScarp) * (1 - OutcropLacunarity));
         public const float OutcropDownM = (OutcropScree + OutcropScreeBlend) * OutcropMaxM * (1 + CrestTooth);
+        const float SeaShare = 0.6f;
+
         public static float ReachUp(float amp) => DetailReach * amp + Math.Min(OutcropUpReach * amp, OutcropTopM);
         public static float ReachDown(float amp) => DetailReach * amp + Math.Min((OutcropScree + OutcropScreeBlend) * OutcropFrac * (1 + CrestTooth) * amp, OutcropDownM);
         const float Deepest = (1 + BarSkew) * (1 + BedNoise);
@@ -554,7 +556,7 @@ namespace Stabby.World
             float tx = gx - x0, tz = gz - z0;
             int ax = Clamp(x0, n), az = Clamp(z0, n), bx = Clamp(x0 + 1, n), bz = Clamp(z0 + 1, n);
             int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
-            float a = Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
+            float a = Math.Min(Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz), SeaShare * Math.Max(0, b));
 
             int cell = CellOf(x, z, cm, n), s0 = c.PieceStart(cell), s1 = c.PieceStart(cell + 1);
             float fade = 1f, f = Fade(cm);
