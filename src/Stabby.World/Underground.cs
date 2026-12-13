@@ -369,7 +369,7 @@ namespace Stabby.World
                 }
                 Out.Add(e);
                 var items = Out.GetRange(Start, Out.Count - Start).ToArray();
-                if (BridgeFault(Detail, items, e) == null) return true;
+                if (Array.TrueForAll(items, x => x.Shape != FeatureEdit.Bridge || BridgeFault(Detail, items, x) == null)) return true;
                 Out.RemoveAt(Out.Count - 1);
                 return false;
             }
