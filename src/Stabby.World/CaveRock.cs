@@ -114,8 +114,9 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const float StepWideM = 1f, StepSlope = 1.3f, LeanShare = 0.5f;
-        public const float BedM = 3f, BedOutM = 2.2f, JointM = 5f, JointOutM = 0.9f, BendM = 7f, BendSpanM = 27f, SlabM = 5f, SlabOutM = 3.4f, BlockM = 2.6f, BlockOutM = 1.5f;
-        public const float ScoopM = 3.4f, ScoopOutM = 2f, FluteM = 2.2f, FluteOutM = 0.35f, PocketM = 1.2f, ColumnM = 2.2f, ColumnOutM = 1.6f, ShelfM = 0.8f;
+        public const float BedM = 3f, BedOutM = 2.4f, LedgeRunM = 8f, BendM = 7f, BendSpanM = 27f, BlockM = 4f, BlockOutM = 1.6f;
+        public const float SlabM = 9f, SlabOutM = 3.2f, CrackWideM = 2.2f, CrackDeepM = 1.9f, CrackShare = 0.5f;
+        public const float ScoopM = 5f, ScoopOutM = 3.6f, PillarM = 4.5f, PillarOutM = 2.6f, PocketM = 1.6f, ColumnM = 3f, ColumnOutM = 1.6f, BenchM = 1.5f, DripM = 0.9f;
 
         public bool Fabricked => Natural && Bed != 0f && !Ice && !Obsidian;
 
@@ -147,6 +148,38 @@ namespace Stabby.World
             float own = most * (Unit(Hash(seed, k, 5, 1)) - 0.5f), rise = most * (Unit(Hash(seed, k + 1, 5, 1)) - 0.5f) - own, lean = LeanShare * most * Unit(Hash(seed, k, 9, 1));
             float wide = Math.Min(hi - lo, Math.Max(StepWideM, 1.5f * Math.Abs(rise - lean) / StepSlope) / spacing), step = Smooth(hi - wide, hi, s);
             return own + rise * step + lean * (1f - step) * (s - lo) / (hi - lo);
+        }
+
+        static float Ledges(uint seed, float s, float spacing, float most, float along, float across)
+        {
+            s /= spacing;
+            int k = (int)Math.Floor(s);
+            float cut = k + Break(seed, k), lo, hi;
+            if (s < cut) { hi = cut; k--; lo = k + Break(seed, k); }
+            else { lo = cut; hi = k + 1 + Break(seed, k + 1); }
+            float own = Ledge(seed, k, most, along, across), rise = Ledge(seed, k + 1, most, along, across) - own;
+            float wide = Math.Min(hi - lo, Math.Max(StepWideM, 1.5f * Math.Abs(rise) / StepSlope) / spacing);
+            return own + rise * Smooth(hi - wide, hi, s);
+        }
+
+        static float Ledge(uint seed, int k, float most, float along, float across)
+        {
+            float v = Value(seed + (uint)k * 0x9E3779B1u, along / LedgeRunM, 0.5f, across / LedgeRunM);
+            float own = Unit(Hash(seed, k, 5, 1));
+            return (k & 1) == 0 ? -0.35f * most * own : most * ((0.5f + 0.5f * own) * Smooth(0.25f, 0.6f, v) - 0.25f);
+        }
+
+        static float Cracks(uint seed, float s, float spacing)
+        {
+            float q = s / spacing, deep = 0f;
+            int k = (int)Math.Floor(q);
+            for (int i = k - 1; i <= k + 1; i++)
+            {
+                if (Unit(Hash(seed, i, 7, 2)) > CrackShare) continue;
+                float away = Math.Abs(q - i - Break(seed, i)) * spacing / CrackWideM;
+                if (away < 1f) deep = Math.Max(deep, (1f - away) * (1f - away) * (1f + 2f * away));
+            }
+            return deep;
         }
 
         static float Break(uint seed, int k) => 0.1f + 0.8f * Unit(Hash(seed, k, 3, 7));
@@ -205,21 +238,26 @@ namespace Stabby.World
             az *= al;
             float s1 = 0.92f * (ax * wx + az * wz) + 0.4f * wy, s2 = 0.88f * (0.94f * (ax * wz - az * wx) + 0.34f * (ax * wx + az * wz)) - 0.47f * wy;
             float bedded = f.Bedded * whole, massive = f.Massive * whole, soluble = f.Soluble * whole, lava = f.Lava * whole;
-            if (bedded > 0.01f) d += bedded * (Smooth(0.3f, 0.42f, patch) * Beds(seed ^ 0x59F111F1u, level, BedM, BedOutM) + Beds(seed ^ 0x923F82A4u, s1, JointM, JointOutM));
-            if (massive > 0.01f) d += massive * SlabOutM * (Lobes(seed ^ 0xAB1C5ED5u, s1, s2, 0.8f * wy, SlabM) + 0.1f);
+            if (bedded > 0.01f) d += bedded * (0.6f + 0.4f * Smooth(0.35f, 0.5f, patch)) * Ledges(seed ^ 0x59F111F1u, level, BedM, BedOutM, s1, s2);
+            if (massive > 0.01f)
+            {
+                float slab = Beds(seed ^ 0xAB1C5ED5u, s1, SlabM, SlabOutM) + Beds(seed ^ 0x923F82A4u, s2, 1.3f * SlabM, SlabOutM);
+                d += massive * (slab - CrackDeepM * Math.Max(Cracks(seed ^ 0xAB1C5ED5u, s1, SlabM), Cracks(seed ^ 0x923F82A4u, s2, 1.3f * SlabM)));
+            }
             if (f.Broken > 0.01f) d += f.Broken * (Beds(seed ^ 0x12835B01u, level, BlockM, BlockOutM) + Beds(seed ^ 0x243185BEu, s1, 1.2f * BlockM, BlockOutM) + Beds(seed ^ 0x550C7DC3u, s2, 1.5f * BlockM, BlockOutM));
             if (soluble > 0.01f)
             {
-                float flute = 2f * Value(seed ^ 0x80DEB1FEu, wx / FluteM, wy / 11f, wz / FluteM) - 1f;
-                d -= soluble * (ScoopOutM * (Lobes(seed ^ 0x72BE5D74u, wx, 1.3f * wy, wz, ScoopM) + 0.1f) - FluteOutM * Smooth(0.45f, 0.65f, patch) * flute + PocketM * Smooth(0.55f, 0.9f, lump));
+                float pillar = Smooth(0.5f, 0.62f, patch), pocket = Value(seed ^ 0x80DEB1FEu, wx / 4f, wy / 3.5f, wz / 4f);
+                if (pillar > 0.01f) d += soluble * pillar * PillarOutM * (Value(seed ^ 0xC67178F2u, wx / PillarM, wy / 16f, wz / PillarM) - 0.5f) * 1.6f;
+                if (pillar < 0.99f) d -= soluble * (1f - pillar) * ScoopOutM * (Lobes(seed ^ 0x72BE5D74u, wx, 1.4f * wy, wz, ScoopM) + 0.15f);
+                d -= soluble * PocketM * Smooth(0.55f, 0.95f, pocket);
             }
             if (lava > 0.01f)
             {
-                float shelf = up + 2.4f * (patch - 0.5f);
-                float column = Smooth(0.46f, 0.56f, patch) * Smooth(0f, 1.5f, up);
+                float shelf = up + 1.6f * (lump - 0.5f);
+                float column = Smooth(0.5f, 0.58f, patch) * Smooth(0f, 1.5f, up);
                 if (column > 0.01f) d += lava * column * ColumnOutM * Columns(seed ^ 0x9BDC06A7u, x - 0.5f * gx * y, z - 0.5f * gz * y);
-                if (column < 0.99f) d += lava * (1f - column) * ShelfM * Smooth(0.9f, 1.4f, shelf) * Smooth(2.4f, 1.6f, shelf);
-                if (column < 0.99f) d += lava * (1f - column) * 0.5f * (Value(seed ^ 0xC19BF174u, x / 1.8f, y / 3.5f, z / 1.8f) - 0.5f);
+                if (column < 0.99f) d += lava * (1f - column) * (BenchM * Smooth(0.3f, 0.45f, patch) * Smooth(2.6f, 1.2f, shelf) + DripM * Smooth(3.4f, 4.4f, shelf) * Smooth(6f, 4.8f, shelf));
             }
             return Math.Max(-ReliefLo, Math.Min(ReliefHi, r + sharp * d));
         }

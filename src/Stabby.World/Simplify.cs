@@ -27,7 +27,7 @@ namespace Stabby.World
         public const float FaceToleranceM = 0.2f;
         public const float GroundNy = 0.6f;
         const int Passes = 10, Link = 32;
-        const float FlipDot = 0.3f, FaceDot = 0.9f;
+        const float FlipDot = 0.3f, FaceDot = 0.9f, BendDot = 0.97f;
 
         public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
         {
@@ -61,6 +61,7 @@ namespace Stabby.World
                         if (m.GetInt(locked + v) != 0) continue;
                         int sv = m.GetInt(stamp + v), su = m.GetInt(stamp + u);
                         if (sv == pass || su == pass || pass > 0 && sv < pass - 1 && su < pass - 1) continue;
+                        if (m.NX(v) * m.NX(u) + m.NY(v) * m.NY(u) + m.NZ(v) * m.NZ(u) < BendDot) continue;
                         if (Error(ref m, v, m.X(u) - ox, m.Y(u) - oy, m.Z(u) - oz) > tol2) continue;
                         if (!Safe(ref m, v, u, start, adj, link)) continue;
                         Collapse(ref m, v, u, start, adj, stamp, pass);
@@ -214,15 +215,14 @@ namespace Stabby.World
 
         static float Facing<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
         {
-            float sx = 0, sy = 0, sz = 0;
+            float least = 1;
             for (int q = 0; q < 3; q++)
             {
                 int c = m.Corner(3 * t + q);
                 if (c == v) c = u;
-                sx += m.NX(c); sy += m.NY(c); sz += m.NZ(c);
+                least = Math.Min(least, (nx * m.NX(c) + ny * m.NY(c) + nz * m.NZ(c)) / len);
             }
-            float l = (float)Math.Sqrt(sx * sx + sy * sy + sz * sz) * len;
-            return l > 0 ? (nx * sx + ny * sy + nz * sz) / l : 1;
+            return least;
         }
 
         static void Normal<T>(ref T m, int t, int v, int u, ref float nx, ref float ny, ref float nz) where T : struct, ISimplifyMesh
