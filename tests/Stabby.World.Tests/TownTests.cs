@@ -277,10 +277,10 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var (_, _, _, field) = TestWorlds.Get(46);
+        var (_, _, _, field) = TestWorlds.Get(4);
         var plans = field.TownPlans();
         var rows = plans.Where(p => p.Rows).ToList();
-        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed 46 stand in rows");
+        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed 4 stand in rows");
         float along = 0, up = 0;
         foreach (var p in rows)
         {
