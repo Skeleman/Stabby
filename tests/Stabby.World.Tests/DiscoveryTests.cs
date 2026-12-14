@@ -461,7 +461,7 @@ public class DiscoveryTests
     {
         var p = TestWorlds.Place(VolcanoSeed);
         Assert.NotEmpty(p.W.Sketch.Volcanoes);
-        Assert.Equal(p.W.Sketch.Volcanoes.Count, p.Field.VolcanoPools().Length);
+        Assert.Equal(p.W.Sketch.Volcanoes.Count(v => Volcanoes.HasPool(p.W, v)), p.Field.VolcanoPools().Length);
         Assert.Empty(WorldChecks.VolcanoFaults(p.W, p.Field));
         var loaded = WorldFile.Read(WorldFile.Write(WorldFile.Read(WorldFile.Write(p.W), p.W.Materials)), p.W.Materials);
         loaded.Objects = Objects;

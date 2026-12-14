@@ -167,6 +167,7 @@ namespace Stabby.World
 
         public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, bool[] sea, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null)
         {
+            var eruptions = new Eruptions(c, 1, s.Volcanoes, rock, sea);
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
@@ -204,7 +205,9 @@ namespace Stabby.World
             var start = (float[])hc.Clone();
             var coarseRock = new RockMass(cc, f, bodies, lib, rock.Blocks);
             var coarseSea = SeaOf(cs.Land);
+            var early = new Eruptions(cc, f, s.Volcanoes, coarseRock, coarseSea);
             var shore = Steps(cc, cs, coarseRock, coarseSea, hc, cl, c.ErosionSteps - fine, 0);
+            var grown = (float[])hc.Clone();
             for (int i = 0; i < m * m; i++) hc[i] = !coarseSea[i] ? hc[i] - start[i] : 0;
             rock.Years = (c.ErosionSteps - fine) * c.TimeStepYears;
             var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
@@ -230,6 +233,7 @@ namespace Stabby.World
                     h[i] += Spline(hc, m, u, v);
                 }
             });
+            eruptions.Enter(early, grown, h, f);
             if (fine > 0) Steps(c, s, rock, sea, h, p, fine, c.ErosionSteps - fine, sed, shore);
             else
                 for (int i = 0; i < n * n; i++)
@@ -514,6 +518,7 @@ namespace Stabby.World
                     for (int i = y * n, end = i + n; i < end; i++)
                         if (!sea[i]) h[i] = Math.Max(MinLandHeight, Math.Min(h[i], beachCap[i]));
                 });
+                rock.Eruptions?.Erupt(done + step, h);
             }
             if (sed != null)
             {

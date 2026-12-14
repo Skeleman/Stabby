@@ -13,22 +13,27 @@ namespace Stabby.World
     public static class Volcanoes
     {
         public static readonly string[] Biomes = { "tundra", "steppe", "shrubland", "desert", "cold-desert", "alpine" };
-        public const float MinRoM = 235f, MaxRoM = 250f, MinCrater = 0.26f, MaxCrater = 0.31f, FloorShare = 0.62f, ApronShare = 0.3f, A0 = 0.8f, Slope = 0.62f, SlopeLimit = 0.675f;
-        public const float OutlineShare = 0.04f, CraterNoise = 0.04f, RimNoiseM = 1.5f, GullyM = 1.2f, DirK = 1.5f, GullyK = 5f, ReliefShare = 1f, CoreShare = 0.4f, RimSlackM = 0.3f;
+        public const float MinRoM = 235f, MaxRoM = 250f, MinCrater = 0.26f, MaxCrater = 0.31f, FloorShare = 0.62f, ApronShare = 0.3f, A0 = 0.8f, Slope = 0.62f;
+        public const float OutlineShare = 0.04f, CraterNoise = 0.04f, RimNoiseM = 1.5f, ReliefShare = 1f, RimSlackM = 0.3f;
         public const float MinDrop = 0.12f, MaxDrop = 0.2f, MinBreachDrop = 0.3f, MaxBreachDrop = 0.4f, BreachChance = 0.35f, ActiveChance = 0.5f;
         public const float MinLavaFill = 0.5f, MaxLavaFill = 0.85f, MinWaterFill = 0.3f, MaxWaterFill = 0.7f;
         public const float GapM = 3000f, LandmarkGapM = 1200f, RoadGapM = 500f, CoastPadM = 300f, RiverPadM = 300f, MesaPadM = 200f, SampleM = 20f;
         public const float CarveShare = 0.85f, CarveRound = 1.5f, CarveTaper = -1.4f, CarveP = -0.15f, CarveN = 0.3f, MinDepthM = 4f, MaxDepthM = 10f, RingPadM = 2f, TopPadM = 2f;
         public const float NoneChance = 0.3f, OneChance = 0.75f, RainPadMm = 120f;
-        public const float BigMinRoM = 600f, BigMaxRoM = 1300f, StratoSearchM = 4000f, SpineJitterM = 250f, IslandSearchM = 400f, IslandPadM = 150f, LiftShare = 1.5f, ToeShare = 0.5f, FadeSpan = 3f, MaxCarveM = 60f, CinderReachM = 6000f;
-        public const int BigTries = 400, MaxClosed = 2, Tries = 1500, RimDirs = 256, RingDirs = 48, ReachPasses = 4;
+        public const float BigMinRoM = 600f, BigMaxRoM = 1300f, StratoSearchM = 4000f, SpineJitterM = 250f, IslandSearchM = 400f, IslandPadM = 150f, MaxCarveM = 60f, CinderReachM = 6000f, CraterSearch = 1.5f, MinCraterM = 4f, MinPoolM = 12f;
+        public const int BigTries = 400, MaxClosed = 2, Tries = 1500, RingDirs = 48, ReachPasses = 4;
         const ulong CraterTag = 0xC4A7E5D1B3F29A61UL;
 
-        public static void RaiseBig(WorldConfig c, WorldSketch s, bool[] sea, float[] h)
+        public static void Place(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, IReadOnlyList<BiomeDef> biomes)
+        {
+            PlaceBig(c, s, sea, h);
+            PlaceSmall(c, s, sea, h, climate, biomes);
+        }
+
+        static void PlaceBig(WorldConfig c, WorldSketch s, bool[] sea, float[] h)
         {
             int n = c.Size;
             float cm = c.CellMeters;
-            float[] flow = null;
             var v = new float[12];
             ulong bigSeed = Rng.Stream(c.Seed, "stratovolcanoes").NextU64();
             var spine = new List<float>();
@@ -52,18 +57,14 @@ namespace Stabby.World
                         px = spine[2 * j]; pz = spine[2 * j + 1];
                     }
                     var b = Shape(px + (2f * v[0] - 1f) * reach, pz + (2f * v[1] - 1f) * reach, v, BigMinRoM, BigMaxRoM);
-                    if (!Site(c, s, sea, h, null, b, island ? IslandPadM : CoastPadM, out float drop)) continue;
-                    flow ??= Mesas.Flow(c, sea, h);
-                    if (Mesas.Wet(c, flow, b.X, b.Z, b.Rc + RiverPadM)) continue;
-                    b.RimLow = Low(b);
-                    Stamp(c, s, sea, h, b, drop);
+                    if (!Site(c, s, sea, h, null, b, island ? IslandPadM : CoastPadM)) continue;
                     s.Volcanoes.Add(b);
                     break;
                 }
             }
         }
 
-        public static void Raise(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, IReadOnlyList<BiomeDef> biomes)
+        static void PlaceSmall(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, IReadOnlyList<BiomeDef> biomes)
         {
             var root = Rng.Stream(c.Seed, "volcanoes");
             ulong baseSeed = root.NextU64();
@@ -72,7 +73,6 @@ namespace Stabby.World
             if (count == 0 || biomes == null) return;
             int n = c.Size;
             float cm = c.CellMeters;
-            float[] flow = null;
             var v = new float[12];
             var open = OpenCells(c, s, sea, h, climate, biomes);
             int edge = (int)Math.Ceiling((MaxRoM + CoastPadM) / cm) + 1;
@@ -94,11 +94,7 @@ namespace Stabby.World
                     for (int q = 0; q < v.Length; q++) v[q] = r.NextFloat();
                     int cell = cells[Math.Min(cells.Count - 1, (int)(v[0] * cells.Count))];
                     var b = Shape((cell % n + v[1] - 0.5f) * cm, (cell / n + v[11] - 0.5f) * cm, v, MinRoM, MaxRoM);
-                    if (!Site(c, s, sea, h, open, b, CoastPadM, out _)) continue;
-                    flow ??= Mesas.Flow(c, sea, h);
-                    if (Mesas.Wet(c, flow, b.X, b.Z, b.Ro + RiverPadM)) continue;
-                    b.RimLow = Low(b);
-                    Stamp(c, s, sea, h, b, 0f);
+                    if (!Site(c, s, sea, h, open, b, CoastPadM)) continue;
                     s.Volcanoes.Add(b);
                     break;
                 }
@@ -145,26 +141,6 @@ namespace Stabby.World
             };
         }
 
-        static float Dir(VolcanoSketch v, uint k, float ux, float uz, float f) => Noise.Fbm(v.Seed ^ k, ux * f + 11.3f, uz * f + 23.7f, 2);
-
-        static void Radii(VolcanoSketch v, float ux, float uz, out float rd, out float rcd, out float rfd, out float ad, out float rim, out float apron)
-        {
-            rd = v.R * (1f + OutlineShare * Dir(v, 0x68E31DA4u, ux, uz, DirK));
-            rcd = v.Rc * (1f + CraterNoise * Dir(v, 0xB5297A4Du, ux, uz, DirK));
-            rfd = v.Rf * rcd / v.Rc;
-            ad = v.A * rd / v.R;
-            float t = 0.5f * (1f + ux * v.Lx + uz * v.Lz), b = t * t;
-            if (v.Breached) b = b * b * b;
-            rim = v.H * (1f - v.Drop * b) + RimNoiseM * Dir(v, 0x1B56C4E9u, ux, uz, DirK);
-            apron = rim * A0 / (rd - rcd) * ad * 0.5f;
-        }
-
-        public static float Top(VolcanoSketch v, float ux, float uz)
-        {
-            Radii(v, ux, uz, out _, out _, out _, out _, out float rim, out float apron);
-            return v.Base + apron + rim;
-        }
-
         public static void Ring(int k, int count, out float ux, out float uz)
         {
             float s = 8f * k / count;
@@ -174,53 +150,6 @@ namespace Stabby.World
             uz = side == 0 ? f : side == 1 ? 1f : side == 2 ? -f : -1f;
             float l = (float)Math.Sqrt(ux * ux + uz * uz);
             ux /= l; uz /= l;
-        }
-
-        static float Low(VolcanoSketch v)
-        {
-            float low = float.MaxValue;
-            for (int k = 0; k < RimDirs; k++)
-            {
-                Ring(k, RimDirs, out float ux, out float uz);
-                low = Math.Min(low, Top(v, ux, uz));
-            }
-            return low - RimSlackM;
-        }
-
-        public readonly struct ConeRay
-        {
-            public readonly float Rd, Rcd, Rfd, Ad, Rim, Apron;
-            public ConeRay(float rd, float rcd, float rfd, float ad, float rim, float apron) { Rd = rd; Rcd = rcd; Rfd = rfd; Ad = ad; Rim = rim; Apron = apron; }
-        }
-
-        public static ConeRay Ray(VolcanoSketch v, float ux, float uz)
-        {
-            Radii(v, ux, uz, out float rd, out float rcd, out float rfd, out float ad, out float rim, out float apron);
-            return new ConeRay(rd, rcd, rfd, ad, rim, apron);
-        }
-
-        public static float Gully(VolcanoSketch v, float ux, float uz) => Math.Max(0f, Dir(v, 0x27D4EB2Fu, ux, uz, GullyK));
-
-        public static float Profile(VolcanoSketch v, float x, float z)
-        {
-            float dx = x - v.X, dz = z - v.Z, rr = (float)Math.Sqrt(dx * dx + dz * dz), ux = 1f, uz = 0f;
-            if (rr > 1e-3f) { ux = dx / rr; uz = dz / rr; }
-            var c = Ray(v, ux, uz);
-            return Profile(v, c, rr, rr > c.Rcd && rr <= c.Rd ? Gully(v, ux, uz) : 0f);
-        }
-
-        public static float Profile(VolcanoSketch v, in ConeRay c, float rr, float gully)
-        {
-            float top = v.Base + c.Apron + c.Rim;
-            if (rr <= c.Rfd) return v.RimLow;
-            if (rr <= c.Rcd) { float t = (rr - c.Rfd) / (c.Rcd - c.Rfd); return v.RimLow + (top - v.RimLow) * t * t; }
-            if (rr <= c.Rd)
-            {
-                float u = (c.Rd - rr) / (c.Rd - c.Rcd);
-                return v.Base + c.Apron + c.Rim * u * (A0 + (1f - A0) * u) - GullyM * 4f * u * (1f - u) * gully;
-            }
-            if (rr <= c.Rd + c.Ad) { float q = 1f - (rr - c.Rd) / c.Ad; return v.Base + c.Apron * q * q; }
-            return float.MinValue;
         }
 
         static bool[] OpenCells(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, IReadOnlyList<BiomeDef> biomes)
@@ -255,9 +184,8 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
-        static bool Site(WorldConfig c, WorldSketch s, bool[] sea, float[] h, bool[] open, VolcanoSketch b, float pad, out float drop)
+        static bool Site(WorldConfig c, WorldSketch s, bool[] sea, float[] h, bool[] open, VolcanoSketch b, float pad)
         {
-            drop = 0f;
             bool big = open == null;
             int n = c.Size;
             float cm = c.CellMeters;
@@ -305,93 +233,101 @@ namespace Stabby.World
                 for (int dx = -coast; dx <= coast; dx += step)
                     if (dx * dx + dy * dy <= coast * coast && sea[(cy + dy) * n + cx + dx]) return false;
             int rr = (int)Math.Ceiling(b.Ro / cm);
-            float lo = float.MaxValue, hi = float.MinValue, core = float.MinValue;
             for (int dy = -rr; dy <= rr; dy++)
                 for (int dx = -rr; dx <= rr; dx++)
                 {
                     if (dx * dx + dy * dy > rr * rr) continue;
                     int i = (cy + dy) * n + cx + dx;
-                    bool inCore = (dx * dx + dy * dy) * cm * cm <= b.R * b.R;
                     if (s.Beach[i] > 0f && s.Coast[i] * cm < c.BeachMeters) return false;
                     if (s.Landmark[i] || (!big && (s.Cliff[i] > 0f || s.Valley[i] > Mesas.ValleyMax))) return false;
-                    lo = Math.Min(lo, h[i]); hi = Math.Max(hi, h[i]);
-                    if (inCore) core = Math.Max(core, h[i]);
                 }
-            if (lo <= 0f) return false;
-            if (big)
-            {
-                b.Base = Math.Max(lo, core - CoreShare * b.H);
-                if (b.Base - lo > LiftShare * b.H) return false;
-                drop = b.Base - lo;
-                int far = (int)Math.Ceiling(Reach(b, drop) / cm) + 1;
-                return cx - far >= 0 && cy - far >= 0 && cx + far < n && cy + far < n;
-            }
-            if (core - lo > CoreShare * b.H || hi - lo > ReliefShare * b.H) return false;
-            b.Base = lo;
             return true;
         }
 
-        static void Stamp(WorldConfig c, WorldSketch s, bool[] sea, float[] h, VolcanoSketch b, float drop)
+        public static bool HasCrater(VolcanoSketch v) => v.Rf > 0f;
+
+        public static bool HasPool(GeneratedWorld w, VolcanoSketch v)
+        {
+            float cm = w.Config.CellMeters;
+            return HasCrater(v) && (v.Active || w.Water == null || w.Water.Lake((int)Math.Round(v.Z / cm) * w.Config.Size + (int)Math.Round(v.X / cm)) < 0);
+        }
+
+        public static bool[] Measure(WorldConfig c, WorldSketch s, float[] h)
+        {
+            var heap = new MinHeap();
+            var open = new bool[h.Length];
+            foreach (var v in s.Volcanoes) Measure(c, v, h, heap, open);
+            return open;
+        }
+
+        static void Measure(WorldConfig c, VolcanoSketch v, float[] h, MinHeap heap, bool[] open)
         {
             int n = c.Size;
-            float cm = c.CellMeters, ext = Reach(b, drop) + cm;
-            int x0 = Math.Max(0, (int)Math.Floor((b.X - ext) / cm)), x1 = Math.Min(n - 1, (int)Math.Ceiling((b.X + ext) / cm));
-            int y0 = Math.Max(0, (int)Math.Floor((b.Z - ext) / cm)), y1 = Math.Min(n - 1, (int)Math.Ceiling((b.Z + ext) / cm));
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    int i = y * n + x;
-                    if (sea[i]) continue;
-                    float g = Profile(b, x * cm, y * cm);
-                    if (drop > 0f)
-                    {
-                        float sk = Skirt(b, x * cm, y * cm, drop);
-                        if (g == float.MinValue && sk == float.MinValue) continue;
-                        float k = Math.Min(1f, Math.Max(0f, Math.Min((LakeGap(s, x, y) * cm - RiverPadM) / (FadeSpan * RiverPadM), (s.Coast[i] * cm - CoastPadM) / CoastPadM)));
-                        float e = g == float.MinValue ? h[i] : g + (Math.Min(h[i], g) - g) * Ease(b, x * cm, y * cm);
-                        g = sk > float.MinValue ? e + (sk - e) * k : g + (e - g) * (1f - k);
-                    }
-                    h[i] = Math.Max(h[i], g);
-                }
-        }
-
-        static float LakeGap(WorldSketch s, int x, int y)
-        {
-            float best = float.MaxValue;
-            foreach (var lake in s.Lakes) best = Math.Min(best, lake.Gap(x, y, 1));
-            return best;
-        }
-
-        static float Ease(VolcanoSketch v, float x, float z)
-        {
-            float dx = x - v.X, dz = z - v.Z, rr = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (rr < 1e-3f) return 0f;
-            Radii(v, dx / rr, dz / rr, out float rd, out float rcd, out _, out float ad, out _, out _);
-            float m = 0.5f * (rcd + rd), t = Math.Min(1f, Math.Max(0f, (rr - m) / (rd + ad - m)));
-            return t * t * (3f - 2f * t);
-        }
-
-        static float Skirt(VolcanoSketch v, float x, float z, float drop)
-        {
-            float dx = x - v.X, dz = z - v.Z, rr = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (rr < 1e-3f) return float.MinValue;
-            Radii(v, dx / rr, dz / rr, out float rd, out _, out _, out float ad, out _, out float apron);
-            float m = 2f * apron / ad, l = SkirtLength(apron, ad, drop), t = rr - rd;
-            return t < 0f || t > l ? float.MinValue : v.Base + apron - m * t + m * (1f - ToeShare) * t * t / (2f * l);
-        }
-
-        static float SkirtLength(float apron, float ad, float drop) => (apron + drop) * ad / (apron * (1f + ToeShare));
-
-        static float Reach(VolcanoSketch v, float drop)
-        {
-            float far = v.Ro;
-            for (int k = 0; k < RimDirs; k++)
+            float cm = c.CellMeters, around = 0f, top = float.MinValue, search = CraterSearch * v.Rc;
+            int cx = (int)Math.Round(v.X / cm), cy = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(search / cm), low = -1;
+            for (int k = 0; k < RingDirs; k++)
             {
-                Ring(k, RimDirs, out float ux, out float uz);
-                Radii(v, ux, uz, out float rd, out _, out _, out float ad, out _, out float apron);
-                far = Math.Max(far, rd + SkirtLength(apron, ad, drop));
+                Ring(k, RingDirs, out float ux, out float uz);
+                around += h[Math.Min(n - 1, Math.Max(0, (int)Math.Round((v.Z + uz * v.Ro) / cm))) * n + Math.Min(n - 1, Math.Max(0, (int)Math.Round((v.X + ux * v.Ro) / cm)))] / RingDirs;
             }
-            return far;
+            for (int dy = -rr; dy <= rr; dy++)
+                for (int dx = -rr; dx <= rr; dx++)
+                {
+                    int x = cx + dx, y = cy + dy, i = y * n + x;
+                    if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1 || (dx * dx + dy * dy) * cm * cm > search * search) continue;
+                    top = Math.Max(top, h[i]);
+                    if ((dx * dx + dy * dy) * 4f * cm * cm <= search * search && (low < 0 || h[i] < h[low])) low = i;
+                }
+            v.Base = around; v.H = top - around; v.Rf = 0f; v.RimLow = top;
+            if (low < 0) return;
+            heap.Clear();
+            var seen = new HashSet<int> { low };
+            var pool = new List<int>();
+            float level = h[low], reach = search + v.Rc;
+            heap.Push(h[low], low);
+            while (heap.Count > 0)
+            {
+                int i = heap.Pop(out float z), x = i % n, y = i / n;
+                if (z < level) break;
+                level = z;
+                pool.Add(i);
+                if ((x * cm - v.X) * (x * cm - v.X) + (y * cm - v.Z) * (y * cm - v.Z) > reach * reach) { pool.Clear(); break; }
+                for (int k = 0; k < 8; k++)
+                {
+                    int ax = x + Grid.DX[k], ay = y + Grid.DY[k], a = ay * n + ax;
+                    if (ax < 0 || ay < 0 || ax >= n || ay >= n || !seen.Add(a)) continue;
+                    heap.Push(h[a], a);
+                }
+            }
+            if (level - h[low] < MinCraterM || pool.Count == 0) return;
+            var inside = new HashSet<int>();
+            foreach (int i in pool) if (h[i] < level) inside.Add(i);
+            var rim = new List<int>();
+            foreach (int i in pool)
+                if (inside.Contains(i))
+                    for (int k = 0; k < 8; k += 2)
+                        if (!inside.Contains(i + Grid.DY[k] * n + Grid.DX[k])) { rim.Add(i); break; }
+            float best = 0f, far = 0f;
+            int at = low;
+            foreach (int i in pool)
+            {
+                if (!inside.Contains(i)) continue;
+                float gap = float.MaxValue;
+                foreach (int b in rim) gap = Math.Min(gap, Gap(n, i, b));
+                if (gap > best) { best = gap; at = i; }
+            }
+            foreach (int b in rim) far = Math.Max(far, Gap(n, at, b));
+            if ((float)Math.Sqrt(best) * cm < MinPoolM) return;
+            v.X = at % n * cm; v.Z = at / n * cm;
+            v.Rc = ((float)Math.Sqrt(far) + 1f) * cm; v.Rf = Math.Min(v.Rc, (float)Math.Sqrt(best) * cm);
+            v.RimLow = level - RimSlackM;
+            if (v.Active) foreach (int i in inside) open[i] = true;
+        }
+
+        static float Gap(int n, int a, int b)
+        {
+            float dx = a % n - b % n, dy = a / n - b / n;
+            return dx * dx + dy * dy;
         }
 
         public static float Near(WorldSketch s, float x, float z)

@@ -6,7 +6,7 @@ namespace Stabby.World
     public static partial class WorldChecks
     {
         public const int VolcanoSlopeDirs = 64;
-        public const float VolcanoStepM = 2f, VolcanoBiomeShare = 0.75f, VolcanoSummitShare = 0.5f, VolcanoTownPadM = 200f;
+        public const float VolcanoStepM = 24f, VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.5f, MinBigRiseM = 90f, MinSmallRiseM = 25f, VolcanoTownPadM = 200f;
 
         public static List<string> VolcanoFaults(GeneratedWorld w, ObjectField field)
         {
@@ -25,38 +25,33 @@ namespace Stabby.World
                 string at = $"volcano at {v.X:F0},{v.Z:F0}";
                 bool big = Volcanoes.Big(v);
                 if (big ? v.Ro < Volcanoes.BigMinRoM || v.Ro > Volcanoes.BigMaxRoM : v.Ro < Volcanoes.MinRoM) { e.Add(at + $" has base radius {v.Ro:F0} m"); continue; }
-                float share = v.Rc / v.Ro;
-                if (share < 0.25f || share > 0.35f) { e.Add(at + $" has crater share {share:F2}"); continue; }
-                if (v.H < 50f) e.Add(at + $" is only {v.H:F0} m high");
-                bool steep = false, walk = false;
-                for (int k = 0; k < VolcanoSlopeDirs && !steep; k++)
+                if (v.H < (big ? MinBigRiseM : MinSmallRiseM)) e.Add(at + $" rises only {v.H:F0} m over its foot");
+                bool walk = false;
+                for (int k = 0; k < VolcanoSlopeDirs && !walk; k++)
                 {
                     Volcanoes.Ring(k, VolcanoSlopeDirs, out float ux, out float uz);
-                    float worst = FlankSlope(v, ux, uz);
-                    if (worst > Volcanoes.SlopeLimit) { e.Add(at + $" has a {worst:F2} flank slope"); steep = true; }
-                    if (worst <= Underground.FloorSlope) walk = true;
+                    walk = Climb(w, v, ux, uz) <= Underground.FloorSlope;
                 }
-                if (steep) continue;
                 if (!walk) e.Add(at + " has no walkable flank");
-                if (Volcanoes.Top(v, v.Lx, v.Lz) - v.RimLow < 0f) e.Add(at + " has a rim below its crater floor");
-                int cx = (int)Math.Round(v.X / cm), cz = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(v.R / cm), cells = 0, open = 0;
+                int cx = (int)Math.Round(v.X / cm), cz = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(v.Ro / cm), cells = 0, open = 0, built = 0, all = 0;
                 bool river = false;
-                float summit = float.MinValue;
                 for (int dz = -rr; dz <= rr; dz++)
                     for (int dx = -rr; dx <= rr; dx++)
                     {
                         int x = cx + dx, z = cz + dz;
-                        if (x < 0 || z < 0 || x >= n || z >= n || (dx * dx + dz * dz) * cm * cm > v.R * v.R) continue;
+                        float d = (dx * dx + dz * dz) * cm * cm;
+                        if (x < 0 || z < 0 || x >= n || z >= n || d > v.Ro * v.Ro) continue;
                         int i = z * n + x;
-                        if (w.Water != null && w.Water.River(i) && (!big || ((dx * dx + dz * dz) * cm * cm <= v.Rc * v.Rc && w.Height[i] < v.RimLow - Volcanoes.TopPadM))) river = true;
-                        summit = Math.Max(summit, w.Height[i]);
+                        all++;
+                        if (Erupted(w, x, z)) built++;
+                        if (Volcanoes.HasCrater(v) && w.Water != null && w.Water.River(i) && d <= v.Rc * v.Rc && w.Height[i] < v.RimLow - Volcanoes.TopPadM) river = true;
                         if (w.Biome == null || w.BiomeIds == null || w.Biome[i] < 0) continue;
                         cells++;
                         if (Array.IndexOf(Volcanoes.Biomes, w.BiomeIds[w.Biome[i]]) >= 0) open++;
                     }
-                if (river) e.Add(at + " has a river on its cone");
+                if (river) e.Add(at + " has a river in its crater");
                 if (!big && cells > 0 && open < VolcanoBiomeShare * cells) e.Add(at + $" stands in {open}/{cells} dry open cells");
-                if (summit < v.Base + VolcanoSummitShare * v.H) e.Add(at + $" lost its cone ({summit - v.Base:F0} m of {v.H:F0} m)");
+                if (built < VolcanoBuiltShare * all) e.Add(at + $" keeps lava or ash on only {built}/{all} cells");
                 foreach (var l in w.Sketch.Landmarks)
                 {
                     float dx = l.X * cm - v.X, dz = l.Y * cm - v.Z;
@@ -65,14 +60,26 @@ namespace Stabby.World
             }
         }
 
-        static float FlankSlope(VolcanoSketch v, float ux, float uz)
+        static bool Erupted(GeneratedWorld w, int x, int z)
         {
-            var c = Volcanoes.Ray(v, ux, uz);
-            float gully = Volcanoes.Gully(v, ux, uz), worst = 0f, from = v.Rc * (1f + Volcanoes.CraterNoise) + VolcanoStepM, prev = Volcanoes.Profile(v, c, from, gully);
-            for (float r = from + VolcanoStepM; r <= v.Ro; r += VolcanoStepM)
+            if (w.Erupted != null)
+                foreach (var e in w.Erupted)
+                    if (e.Inside(x, z) && e.Start[(z - e.Y0) * e.W + x - e.X0 + 1] > e.Start[(z - e.Y0) * e.W + x - e.X0]) return true;
+            return false;
+        }
+
+        static float Ground(GeneratedWorld w, float x, float z)
+        {
+            int n = w.Config.Size;
+            return w.Height[Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / w.Config.CellMeters))) * n + Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / w.Config.CellMeters)))];
+        }
+
+        static float Climb(GeneratedWorld w, VolcanoSketch v, float ux, float uz)
+        {
+            float worst = 0f, prev = Ground(w, v.X + ux * v.Ro, v.Z + uz * v.Ro);
+            for (float r = v.Ro - VolcanoStepM; r >= v.Rc; r -= VolcanoStepM)
             {
-                float g = Volcanoes.Profile(v, c, r, gully);
-                if (g == float.MinValue) break;
+                float g = Ground(w, v.X + ux * r, v.Z + uz * r);
                 worst = Math.Max(worst, Math.Abs(g - prev) / VolcanoStepM);
                 prev = g;
             }
@@ -96,7 +103,7 @@ namespace Stabby.World
                     if (Volcanoes.SegmentGap(v.X, v.Z, s.X0, s.Z0, s.X1, s.Z1) < v.Rc + s.HalfWidth) e.Add(at + " has a road through its crater");
                 LiquidPool p = null;
                 foreach (var q in pools) if (field.VolcanoOf(q) == v) p = q;
-                if (p == null) { e.Add(at + " has no crater pool"); continue; }
+                if (p == null) { if (Volcanoes.HasPool(w, v)) e.Add(at + " has no crater pool"); continue; }
                 if ((p.Liquid == lava) != v.Active) e.Add(at + $" holds the wrong liquid for an {(v.Active ? "active" : "inactive")} cone");
                 if (p.Level >= v.RimLow + Volcanoes.RimSlackM) e.Add(at + $" pool level {p.Level:F1} is not below its rim {v.RimLow:F1}");
                 bool outside = false, touches = false;

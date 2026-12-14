@@ -119,20 +119,21 @@ namespace Stabby.World
 
         public static float Runoff(WorldConfig c, bool sea, float precipitationMm) => sea ? 0 : c.CellMeters * c.CellMeters * precipitationMm / 1000f / SecondsPerYear;
 
-        public static Hydrology Build(WorldConfig c, float[] h, bool[] sea, float[] precipitationMm, bool[] keepDry, RockMass rock = null)
+        public static Hydrology Build(WorldConfig c, float[] h, bool[] sea, float[] precipitationMm, bool[] keepDry, bool[] keepOpen = null, RockMass rock = null)
         {
             int n = c.Size;
             var hy = new Hydrology();
             var level = Drainage.Fill(h, sea, n, 0f);
             hy.LakeId = new int[n * n];
             for (int i = 0; i < n * n; i++) hy.LakeId[i] = -1;
-            FindLakes(c, h, sea, level, keepDry, hy);
+            FindLakes(c, h, sea, level, keepDry, keepOpen, hy);
 
             var surface = Drainage.Fill(h, sea, n, 1e-3f);
             hy.WaterSurface = (float[])surface.Clone();
             for (int i = 0; i < n * n; i++)
             {
                 if (sea[i]) hy.WaterSurface[i] = 0;
+                else if (keepOpen != null && keepOpen[i]) hy.WaterSurface[i] = h[i];
                 else if (hy.LakeId[i] >= 0) hy.WaterSurface[i] = hy.Lakes[hy.LakeId[i]].Level;
             }
             hy.Receiver = Drainage.Receivers(surface, sea, n, c.CellMeters);
@@ -190,7 +191,7 @@ namespace Stabby.World
             }
         }
 
-        static void FindLakes(WorldConfig c, float[] h, bool[] sea, float[] level, bool[] keepDry, Hydrology hy)
+        static void FindLakes(WorldConfig c, float[] h, bool[] sea, float[] level, bool[] keepDry, bool[] keepOpen, Hydrology hy)
         {
             int n = c.Size;
             var seen = new bool[n * n];
@@ -200,12 +201,13 @@ namespace Stabby.World
                 if (seen[s] || sea[s] || level[s] - h[s] <= 1e-4f) continue;
                 queue.Clear(); queue.Add(s); seen[s] = true;
                 float lv = level[s], maxDepth = 0;
-                bool dry = false;
+                bool dry = false, open = false;
                 for (int q = 0; q < queue.Count; q++)
                 {
                     int i = queue[q];
                     maxDepth = Math.Max(maxDepth, lv - h[i]);
                     dry |= keepDry[i];
+                    open |= keepOpen != null && keepOpen[i];
                     int x = i % n, y = i / n;
                     for (int k = 0; k < 8; k++)
                     {
@@ -216,6 +218,7 @@ namespace Stabby.World
                         seen[j] = true; queue.Add(j);
                     }
                 }
+                if (open) continue;
                 if (!dry && maxDepth >= c.LakeMinDepth && queue.Count * c.CellMeters * c.CellMeters >= c.LakeMinAreaM2)
                 {
                     var lake = new Lake { Id = hy.Lakes.Count, Level = lv };

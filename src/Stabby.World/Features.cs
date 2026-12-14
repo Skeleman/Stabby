@@ -1464,7 +1464,7 @@ namespace Stabby.World
             var hoodoos = Landforms.BiomeMask(w, Landforms.HoodooBiomes);
             var buttes = Landforms.BiomeMask(w, Mesas.Biomes);
             var craters = new List<FeatureEdit>();
-            if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) craters.Add(Volcanoes.Crater(detail, v));
+            if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) if (Volcanoes.HasPool(w, v)) craters.Add(Volcanoes.Crater(detail, v));
             int from = 0;
             var tile = new List<FeatureEdit>();
             for (int ty = 0; ty < tiles; ty++)
