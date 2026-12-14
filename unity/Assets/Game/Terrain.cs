@@ -1078,7 +1078,7 @@ namespace Stabby.Game
                 var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
                 float cover = Cover(edits, columns, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);
-                p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
+                p.Color = new float4(col.xyz, 1 + stone);
                 bool stairs = false;
                 int cls = 0;
                 float2 lane = 0;
@@ -1112,7 +1112,7 @@ namespace Stabby.Game
                     var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
                     float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, Mix(sc.w, sLift, sStone, sRock)));
-                    p.StitchColor = new half4(new float4(sc.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, sCover) + sStone * (1 - math.max(sRock, 0))));
+                    p.StitchColor = new half4(new float4(sc.xyz, 1 + sStone * (1 - math.max(sRock, 0))));
                     p.Dark.y = (half)Dark(near, nearLight, p.Stitch.xyz, sCover);
                     if (cell >= 0)
                     {

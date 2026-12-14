@@ -113,7 +113,7 @@ Shader "Stabby/VertexLit"
                 [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
                 float3 n = normalize(i.normalWS);
                 float3 color = i.color.rgb;
-                float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = min(i.color.a, 1), fw = fwidth(i.foot.x), foot = 0;
+                float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = 1 - 0.55 * smoothstep(6, 45, -i.foot.x), fw = fwidth(i.foot.x), foot = 0;
                 tmScar = saturate(stone - mix);
                 stone -= tmScar;
                 f = min(f, 1 - tmScar);
@@ -155,7 +155,7 @@ Shader "Stabby/VertexLit"
                     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
                     float bed = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
                     mix = lerp(mix, min(mix, 0.5), (1 - f) * (1 - stone) * smoothstep(0.8, 0.97, n.y) * smoothstep(-1, 0, h - bed));
-                    ao *= lerp(1, lerp(0.5, 1, saturate((h - bed) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8)), stone);
+                    ao *= lerp(1, lerp(0.5, 1, saturate((h - bed) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8)), stone * (1 - smoothstep(0, 2, -i.foot.x)));
                 }
                 {
                     float2 xc = (i.xz + OrgOrigin(_WorldSpaceCameraPos)) * _StabbyFieldUV.x + _StabbyFieldUV.y;
