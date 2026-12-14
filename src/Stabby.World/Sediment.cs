@@ -39,24 +39,23 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, Sediment sed)
+        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed)
         {
+            silt.Mark(stack, recv, sea, pool, h);
             float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * c.TimeStepYears;
             for (int k = stack.Length - 1; k >= 0; k--)
             {
-                int i = stack[k], r = recv[i];
+                int i = stack[k], r = recv[i], end = silt.End[i];
+                if (end >= 0)
+                {
+                    if (end != i) continue;
+                    float over = silt.Settle(c, i, pool, h, flux, sed);
+                    if (!sea[r] && r != i) flux[r] += over;
+                    continue;
+                }
                 float f = flux[i];
                 flux[i] = 0;
                 if (sea[i] || f <= 0) continue;
-                if (pool[i] > h[i])
-                {
-                    float fill = Math.Min(f / area, pool[i] - h[i]);
-                    h[i] += fill;
-                    f -= fill * area;
-                    sed?.Add(i, fill, SiltGrade);
-                    if (!sea[r] && r != i) flux[r] += f;
-                    continue;
-                }
                 if (r == i) continue;
                 float len = Drainage.StepLength(n, i, r, c.CellMeters), slope = Math.Max(0f, (h[i] - h[r]) / len);
                 float spare = f - c.TransportCapacityM2 * power[i] * slope;

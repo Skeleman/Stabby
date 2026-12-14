@@ -441,6 +441,7 @@ namespace Stabby.World
             var power = new float[n * n];
             var flux = new float[n * n];
             var pool = new float[n * n];
+            var silt = new PoolSilt(n);
             var open = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
@@ -501,7 +502,7 @@ namespace Stabby.World
                 for (int pass = 0; pass < c.BlockPasses; pass++) blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null);
                 if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
-                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, rec ? sed : null);
+                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 Diffuse(c, s, diffuse, hard, h, sea, src);
                 Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
