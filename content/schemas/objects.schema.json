@@ -386,6 +386,7 @@
               "clusterRadiusM": { "type": "number", "minimum": 0, "maximum": 30 },
               "patchM": { "type": "number", "minimum": 0, "maximum": 200 },
               "patchCover": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "soilNeed": { "type": "number", "minimum": 0, "maximum": 0.85, "description": "How settled the ground must be, 0 to 1, before this plant takes hold; new lava and ash are near 0, ordinary ground is 1" },
               "rainMinMm": { "type": "number", "minimum": 0, "maximum": 4000 },
               "sink": { "type": "number", "minimum": 0, "maximum": 0.9 },
               "alignToSlope": { "type": "number", "minimum": 0, "maximum": 1 },

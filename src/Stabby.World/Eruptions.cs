@@ -14,6 +14,30 @@ namespace Stabby.World
         public short[] Tops;
         public byte[] Kinds;
 
+        public const float LavaBare = 0.1f, AshBare = 0.2f, LavaAged = 0.72f, AshAged = 0.95f;
+        public const float DustM = 0.4f, BuryM = 2.5f, StandM = 170f, StandVary = 0.45f, StandFrom = 0.34f, StandFull = 0.44f;
+
+        public float CoverM(int x, int y, float h) => h - Tops[Start[(y - Y0) * W + x - X0]] * StepM;
+
+        public static float Settled(GeneratedWorld w, float xm, float zm)
+        {
+            if (w.Erupted == null) return 1f;
+            int n = w.Config.Size, x = Math.Max(0, Math.Min(n - 1, (int)(xm / w.Config.CellMeters + 0.5f))), y = Math.Max(0, Math.Min(n - 1, (int)(zm / w.Config.CellMeters + 0.5f)));
+            float h = w.HeightOf(y * n + x);
+            foreach (var e in w.Erupted)
+            {
+                if (!e.Inside(x, y)) continue;
+                byte k = e.KindAt(x, y, h);
+                if (k == None) continue;
+                uint salt = (uint)w.Config.Seed * 0x9E3779B9u ^ (uint)(e.Y0 * n + e.X0);
+                float noise = Noise.Fbm(salt, xm / StandM, zm / StandM, 4);
+                float bare = k == Lava ? e.Fresh ? LavaBare : LavaAged : e.Fresh ? AshBare : AshAged;
+                float own = Math.Max(0f, Math.Min(1f, Math.Max(bare + StandVary * noise, Grid.Smoothstep(StandFrom, StandFull, noise))));
+                return 1f + (own - 1f) * Grid.Smoothstep(DustM, BuryM, e.CoverM(x, y, h));
+            }
+            return 1f;
+        }
+
         public bool Inside(int x, int y) => x >= X0 && y >= Y0 && x < X0 + W && y < Y0 + H;
 
         public byte KindAt(int x, int y, float h)

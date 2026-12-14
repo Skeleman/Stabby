@@ -17,7 +17,7 @@ namespace Stabby.World
         const float CoreUplift = 0.42f, BeltUplift = 0.18f, FloodCells = 6f;
         const float WarpShare = 0.06f, WarpFreq = 5f, FaciesFreq = 3f, BeltNoise = 0.06f, BeltFreq = 8f, EdgeNoise = 0.8f;
         const float LimeBelow = -0.12f, SandAbove = 0.15f, CoastLimeCells = 6f, ValleyShale = 0.6f, PlateauSand = 0.3f;
-        const float MesaReach = 4f, VolcanoReach = 2.5f, HotspotReach = 1.3f, PlumeReachM = 1200f, LavaSoil = 0.12f, AshSoil = 0.45f;
+        const float MesaReach = 4f, VolcanoReach = 2.5f, HotspotReach = 1.3f, PlumeReachM = 1200f;
 
         readonly int n;
         readonly float cm;
@@ -64,8 +64,7 @@ namespace Stabby.World
                     float weather = Weathering[(int)k] * (0.4f + 0.6f * Grid.Smoothstep(100f, 1200f, rain)) * (0.3f + 0.7f * Grid.Smoothstep(-8f, 12f, temp));
                     float flood = Flood(i, t);
                     float soil = MaxSoilM * Math.Min(1f, weather * steep + 0.6f * flood);
-                    byte erupted = EruptionLayers.At(w.Erupted, x, y, w.HeightOf(i));
-                    if (erupted != EruptionLayers.None) soil *= erupted == EruptionLayers.Lava ? LavaSoil : AshSoil;
+                    soil *= EruptionLayers.Settled(w, x * cm, y * cm);
                     float moist = Grid.Smoothstep(150f, 700f, rain) * (1f - 0.35f * Grid.Smoothstep(2000f, 3500f, rain));
                     float warm = Grid.Smoothstep(-4f, 14f, temp);
                     SoilM[i] = soil;

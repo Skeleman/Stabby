@@ -470,6 +470,7 @@ public class DiscoveryTests
             string id = w.Ground[i] < table.Count ? table[w.Ground[i]].Id : "";
             if (rock == EruptionLayers.None || w.Sea[i]) { Assert.NotEqual(s.FreshLava, id); continue; }
             if (!young || w.Biome[i] < 0 || id == s.ShoreMaterial) continue;
+            if (EruptionLayers.Settled(w, i % n * w.Config.CellMeters, i / n * w.Config.CellMeters) > 0.3f) continue;
             if (rock == EruptionLayers.Lava) { fresh++; if (id == s.FreshLava) own++; else odd.Add($"{i % n},{i / n} {id}"); }
             else { ash++; if (id == s.AshGround || id == s.ScoriaGround) ashOwn++; else if (id == s.FreshLava) shed++; }
         }
@@ -480,6 +481,35 @@ public class DiscoveryTests
         Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
         var back = WorldFile.Read(WorldFile.Write(w), w.Materials);
         Assert.Equal(w.Erupted.Select(e => e.Fresh), back.Erupted.Select(e => e.Fresh));
+    }
+
+    [Fact]
+    public void PlantsWaitForEruptedGroundToSettle()
+    {
+        var spruce = Objects.Objects.First(o => o.Id == "spruce");
+        var bush = Objects.Objects.First(o => o.Id == "bush");
+        (double Tree, double Shrub, double Stand) Share(ulong seed)
+        {
+            var w = TestWorlds.Place(seed).W;
+            int n = w.Config.Size, cells = 0;
+            double tree = 0, shrub = 0, stand = 0;
+            for (int i = 0; i < w.Ground.Length; i++)
+            {
+                if (w.Sea[i] || EruptionLayers.At(w.Erupted, i % n, i / n, w.HeightOf(i), out _) == EruptionLayers.None) continue;
+                float settled = EruptionLayers.Settled(w, i % n * w.Config.CellMeters, i / n * w.Config.CellMeters);
+                cells++;
+                tree += spruce.Placement.RootsIn(settled);
+                shrub += bush.Placement.RootsIn(settled);
+                if (spruce.Placement.RootsIn(settled) > 0.5f) stand++;
+            }
+            output.WriteLine($"seed {seed}: {cells} erupted cells, tree {tree / cells:F3}, shrub {shrub / cells:F3}, stands {stand / cells:F3}");
+            return (tree / cells, shrub / cells, stand / cells);
+        }
+        Assert.Equal(1f, spruce.Placement.RootsIn(1f));
+        var young = Share(VolcanoSeed);
+        var old = Share(5);
+        Assert.True(young.Tree < 0.4 && young.Tree <= young.Shrub && young.Stand > 0, $"young flank trees {young.Tree:F2}, shrubs {young.Shrub:F2}, stands {young.Stand:F2}");
+        Assert.True(old.Tree > 0.6 && old.Tree > 1.5 * young.Tree, $"old flank trees {old.Tree:F2}, young {young.Tree:F2}");
     }
 
     [Fact]

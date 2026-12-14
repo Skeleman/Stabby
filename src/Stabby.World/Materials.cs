@@ -268,12 +268,13 @@ namespace Stabby.World
                     if (w.Sea[i] || k < 0) continue;
                     float gx = (w.Height[y * n + Math.Min(x + 1, n - 1)] - w.Height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
                     float gz = (w.Height[Math.Min(y + 1, n - 1) * n + x] - w.Height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
-                    float slope = (float)Math.Sqrt(gx * gx + gz * gz), broad = 0, needle = 0;
+                    float slope = (float)Math.Sqrt(gx * gx + gz * gz), settled = EruptionLayers.Settled(w, x * cm, y * cm), broad = 0, needle = 0;
                     for (int t = 0; t < trees.Count; t++)
                     {
                         float r = reach[t * biomes + k];
                         if (r <= 0) continue;
                         r *= Saturate((trees[t].Placement.SlopeMax * 1.2f - slope) / (trees[t].Placement.SlopeMax * 0.6f));
+                        r *= trees[t].Placement.RootsIn(settled);
                         if (leaf[t]) broad += r; else needle += r;
                     }
                     float cover = 1f - (float)FMath.Exp(-(broad + needle));
@@ -313,7 +314,7 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
-        public const float AshHold = 0.04f;
+        public const float AshHold = 0.04f, SettledSoil = 0.5f;
         public const int MaxGround = 64;
         const float RestEdge = 0.03f;
 
@@ -374,8 +375,9 @@ namespace Stabby.World
                 {
                     byte rock = EruptionLayers.At(w.Erupted, x, y, w.Height[i], out bool fresh);
                     if (rock == EruptionLayers.None || (!fresh && g[i] < table.Count && table[g[i]].Ground.Coat == Snow)) return;
-                    float slope = Slope(x);
-                    if (!fresh && Saturate((slope - s.EruptedSlope[0]) / (s.EruptedSlope[1] - s.EruptedSlope[0])) - 0.6f * cue + 0.6f * lj < 0.5f) return;
+                    float slope = Slope(x), ny = 1f / (float)Math.Sqrt(1 + slope * slope);
+                    bool aged = EruptionLayers.Settled(w, x * cm, y * cm) + 0.15f * lj > SettledSoil, steep = ny < (g[i] < table.Count ? table[g[i]].Ground.Repose : 0.9f);
+                    if (aged && !steep && Saturate((slope - s.EruptedSlope[0]) / (s.EruptedSlope[1] - s.EruptedSlope[0])) - 0.6f * cue + 0.6f * lj < 0.5f) return;
                     int loose = Noise.Gradient(salt ^ 0x2545f491u, x * 0.11f, y * 0.11f) + 0.4f * lj > 0.08f ? scoria : ash;
                     float rest = table[loose].Ground.Repose + AshHold;
                     bool holds = rock != EruptionLayers.Lava && (1 + slope * slope) * rest * rest < 1;
@@ -519,6 +521,7 @@ namespace Stabby.World
         public bool BiomeTone;
         public string Under;
         public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Warp, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
+        public float OwnStone, Clods = 1f, Blocks;
     }
 
     public sealed class MaterialLibrary
@@ -725,6 +728,7 @@ namespace Stabby.World
                     if (gp.CoverOrder < 0 || gp.CoverOrder > 9) errors.Add($"materials {m.Id}: ground.coverOrder {gp.CoverOrder} outside 0..9");
                     if (!(gp.Coverage >= 0.1f && gp.Coverage <= 1f)) errors.Add($"materials {m.Id}: ground.coverage {gp.Coverage} outside 0.1..1");
                     if (!(gp.LeafShare >= 0f && gp.LeafShare <= 1f)) errors.Add($"materials {m.Id}: ground.leafShare {gp.LeafShare} outside 0..1");
+                    if (!(gp.OwnStone >= 0f && gp.OwnStone <= 1f) || !(gp.Clods >= 0f && gp.Clods <= 1f) || !(gp.Blocks >= 0f && gp.Blocks <= 1f)) errors.Add($"materials {m.Id}: ground.ownStone, clods and blocks must be 0..1");
                     if (!(gp.Warp >= 0f && gp.Warp <= 1f)) errors.Add($"materials {m.Id}: ground.warp {gp.Warp} outside 0..1");
                     if (gp.Under != null && !lib.GroundTable().Exists(u => u.Id == gp.Under && u.Ground.Under == null)) errors.Add($"materials {m.Id}: ground.under {gp.Under} is not a ground material without its own under");
                     if (!(gp.FarStreak >= 0f && gp.FarStreak <= 1f) || !(gp.FarPatch >= 0f && gp.FarPatch <= 1f)) errors.Add($"materials {m.Id}: ground.far outside 0..1");

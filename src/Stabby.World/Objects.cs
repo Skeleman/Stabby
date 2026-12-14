@@ -860,7 +860,9 @@ namespace Stabby.World
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return 0f;
             int b = BiomeBorder.Zone(w, x, z);
-            return b >= 0 ? zoneDensity[d][b] : 0f;
+            if (b < 0) return 0f;
+            var pl = lib.Objects[d].Placement;
+            return pl.SoilNeed > 0 ? zoneDensity[d][b] * pl.RootsIn(EruptionLayers.Settled(w, x, z)) : zoneDensity[d][b];
         }
 
         public bool Foot(ObjectPlacement pl, float x, float z)

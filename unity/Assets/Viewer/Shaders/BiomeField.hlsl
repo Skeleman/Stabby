@@ -66,7 +66,7 @@ float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float4 own; float2 relief; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -89,13 +89,14 @@ float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
 float TmGroundWarp(float4 s)
 {
     float4 k;
-    [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2) : 0;
+    [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2 & 15) : 0;
     return max(max(k.x, k.y), max(k.z, k.w)) / 15.0;
 }
 
 void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
 {
     r = (TmGroundOut)0;
+    r.relief = float2(1, 0);
     uint nx, ny, nm;
     _StabbyForest.GetDimensions(0, nx, ny, nm);
     float lod = clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
@@ -136,6 +137,7 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     float4 bw;
     [unroll] for (int v = 0; v < 4; v++) bw[v] = on[v] ? TmCover(sc[v] - smax, 2 * e * ew[v]) : 0;
     bw /= max(dot(bw, 1), 1e-6);
+    r.relief = 0;
     float best = 0, mw = 0, cs = 0;
     [unroll] for (int u = 0; u < 4; u++)
     {
@@ -156,6 +158,9 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
                 r.a += cu + ub;
                 r.rep += bw[u] * R.z;
                 cs += bw[u];
+                uint3 own = (uint)F.w >> uint3(6, 10, 14) & 15;
+                r.own += bw[u] * own.x / 15.0 * float4(C.rgb, 1);
+                r.relief += bw[u] * own.yz / 15.0;
                 r.far += bw[u] * F.xy;
                 r.i = bw[u] > best ? j : r.i;
                 best = max(best, bw[u]);
@@ -170,6 +175,7 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     }
     r.mix /= max(mw, 1e-3);
     r.rep /= max(cs, 1e-3);
+    r.relief = cs > 0 ? r.relief / cs : float2(1, 0);
     r.leaf /= max(r.lit.x, 1e-3);
     r.h = na + nd;
 }

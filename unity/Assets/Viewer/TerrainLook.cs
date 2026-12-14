@@ -232,7 +232,7 @@ namespace Stabby.Viewer
                 c[i] = new Vector4(rgb.x, rgb.y, rgb.z, gp.Coat + 4 * gp.Family + (gp.BiomeTone ? 16 : 0) + 32 * under);
                 p[i] = new Vector4(gp.Grain, gp.Normal, gp.Roughness, gp.Wet);
                 r[i] = new Vector4(gp.Rock, 0.1f * gp.CoverOrder, gp.Repose, gp.LeafShare);
-                f[i] = new Vector4(gp.FarStreak, gp.FarPatch, gp.Coverage, gp.Edge + 4 * Mathf.Round(gp.Warp * 15));
+                f[i] = new Vector4(gp.FarStreak, gp.FarPatch, gp.Coverage, gp.Edge + 4 * Mathf.Round(gp.Warp * 15) + 64 * Mathf.Round(gp.OwnStone * 15) + 1024 * Mathf.Round(gp.Clods * 15) + 16384 * Mathf.Round(gp.Blocks * 15));
             }
         }
 

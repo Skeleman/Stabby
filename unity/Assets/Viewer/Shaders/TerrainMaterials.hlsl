@@ -40,6 +40,8 @@ static float tmGA;
 static float tmScar;
 static float2 tmVariant;
 static float3 tmGC;
+static float4 tmOwn;
+static float2 tmRelief;
 static int tmGI;
 #if defined(STABBY_TERRAIN_DEBUG)
 float _StabbyTerrainDebug;
@@ -688,6 +690,18 @@ float3 TmLichen(float2 p, float3 c, float fp, float share)
     return lerp(c, lerp(c, float3(0.36, 0.37, 0.3), 0.5), op);
 }
 
+float3 TmBlocks(float2 p, float f, float salt, float fp, inout float shade)
+{
+    float w = OrgFade(f, fp);
+    if (w <= 0) return 0;
+    float3 nw = OrgLN2(p, 1.7 * f, salt, w);
+    float3 c = OrgCells2(p + 0.22 / f * nw.x * float2(1, -0.7), f, salt, 0.95);
+    float2 tilt = frac(c.z * float2(17.31, 71.93)) - 0.5;
+    float gap = 1 - smoothstep(0.03, 0.2 + 0.08 * nw.x, c.y);
+    shade *= 1 - w * (0.5 * gap - 0.3 * (c.z - 0.5));
+    return float3(w * (1 - gap), w * (1.5 * tilt + 0.12 * nw.yz));
+}
+
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
 {
     float2 p = wp.xz;
@@ -715,7 +729,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(p, B.y * 2.3, bx * fq, 41, gq, ring2, tint2);
     TM_DBGMAX(37, saturate(max(h1, h2) / max(B.x, 1e-4)))
     G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI].x);
-    float3 clod = A.x * cb * (1 - 0.3 * G.z - 0.6 * G.w);
+    float3 clod = A.x * cb * (1 - 0.3 * G.z - 0.6 * G.w) * tmRelief.x;
     float fg = OrgRungW(2, fp), ga = A.z * fg * (1 + 0.8 * G.x - 0.4 * G.z - 0.65 * G.w);
     float3 grain = OrgLN2(p, OrgF(2), 9.1, fg);
     float2 g = clod.yz + (h1 >= h2 ? gp : gq) + 0.4 * ga * grain.yz;
@@ -728,11 +742,19 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float3 stone = lerp(float3(0.32, 0.29, 0.25), float3(0.22, 0.2, 0.18), tint * 2 + 0.5);
     stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
     stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
+    stone = lerp(stone, base * (1.15 + 0.7 * t), saturate(tmOwn.a));
     c = lerp(c, stone * (1 + B.w * t), pw);
     c *= 1 - 0.35 * max(ring * fpk, ring2 * fq) * (1 - pw);
+    [branch] if (tmRelief.y > 0.01)
+    {
+        float shade = 1;
+        float3 b0 = TmBlocks(wp.xz, OrgF(-1), 53.7, fp, shade), b1 = TmBlocks(wp.xz, OrgF(0), 59.3, fp, shade);
+        c *= lerp(1, shade, tmRelief.y);
+        g += tmRelief.y * 0.5 * (b0.yz + 0.7 * b1.yz);
+    }
     [branch] if (cold > 0.01)
     {
-        c = lerp(c, TmLichen(p, c, fp, 0.3), cold);
+        c = lerp(c, TmLichen(p, c, fp, 0.3 * (1 - saturate(tmOwn.a))), cold);
         float lie = TmSnowLie(p, saturate(-clod.x * TmCoatF() * 4), cold * 0.5 * smoothstep(620, 950, TmTurn(wp, tmSide).y), fp);
         TM_DBGMAX(40, lie)
         c = lerp(c, TmSnowAlbedo(saturate(-clod.x * TmCoatF() * 4)), lie);
@@ -1179,6 +1201,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     gd.a *= 1 - tmScar;
     tmGA = gd.a;
     tmGC = gd.c;
+    tmOwn = gd.own;
+    tmRelief = float2(lerp(1, gd.relief.x, gd.a), gd.relief.y * gd.a);
     tmGI = gd.i;
     coatColor = coatColor * (1 - gd.a) + gd.c;
     grassColor = grassColor * (1 - gd.a) + gd.c;
@@ -1336,7 +1360,12 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
             TM_DBGN(24, n, ew * e.grad)
         }
     }
-    [branch] if (m > 0.01) TmAdd(o, TmRock(wp, n, v, fp, off, dux, duy, stone), m);
+    [branch] if (m > 0.01)
+    {
+        TmOut rock = TmRock(wp, n, v, fp, off, dux, duy, stone);
+        rock.albedo = lerp(rock.albedo, tmOwn.rgb / max(tmOwn.a, 1e-3) * clamp(dot(rock.albedo, Luma) / max(dot(rk, Luma), 1e-3), 0.5, 1.6), saturate(tmOwn.a));
+        TmAdd(o, rock, m);
+    }
     [branch] if (nw > 0)
     {
         [branch] if (stone > 0.01 && !TmP(2048)) TmStoneCover(o, wp, n, cw, fp, stone * nw, m);
@@ -1348,6 +1377,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         {
             float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
             float3 sc = lerp(bank, dot(sm, Luma) * float3(1.04, 1, 0.92), 0.55 - 0.25 * ew);
+            sc = lerp(sc, tmOwn.rgb / max(tmOwn.a, 1e-3), saturate(tmOwn.a));
             o.albedo = lerp(o.albedo, sc * (1 + 0.3 * mr.x * (1 - ew)), 0.55 * scr);
             o.grad += 0.55 * scr * ew * e.grad;
         }
