@@ -20,7 +20,7 @@ namespace Stabby.World
         public const float GapM = 3000f, LandmarkGapM = 1200f, RoadGapM = 500f, CoastPadM = 300f, RiverPadM = 300f, MesaPadM = 200f, SampleM = 20f;
         public const float CarveShare = 0.85f, CarveRound = 1.5f, CarveTaper = -1.4f, CarveP = -0.15f, CarveN = 0.3f, MinDepthM = 4f, MaxDepthM = 10f, RingPadM = 2f, TopPadM = 2f;
         public const float NoneChance = 0.3f, OneChance = 0.75f, RainPadMm = 120f;
-        public const float BigMinRoM = 600f, BigMaxRoM = 1300f, StratoSearchM = 4000f, SpineJitterM = 250f, IslandSearchM = 400f, IslandPadM = 150f, MaxCarveM = 60f, CinderReachM = 6000f, CraterSearch = 1.5f, MinCraterM = 4f, MinPoolM = 12f;
+        public const float BigMinRoM = 600f, BigMaxRoM = 1300f, StratoSearchM = 4000f, SpineJitterM = 250f, IslandSearchM = 400f, IslandPadM = 150f, MaxCarveM = 60f, CinderReachM = 6000f, CraterSearch = 1.5f, MinCraterM = 4f, MinPoolM = 12f, KeptShare = 0.35f, MinBigRiseM = 90f, MinSmallRiseM = 25f;
         public const int BigTries = 400, MaxClosed = 2, Tries = 1500, RingDirs = 48, ReachPasses = 4;
         const ulong CraterTag = 0xC4A7E5D1B3F29A61UL;
 
@@ -252,15 +252,28 @@ namespace Stabby.World
             return HasCrater(v) && (v.Active || w.Water == null || w.Water.Lake((int)Math.Round(v.Z / cm) * w.Config.Size + (int)Math.Round(v.X / cm)) < 0);
         }
 
-        public static bool[] Measure(WorldConfig c, WorldSketch s, float[] h)
+        static bool Kept(WorldConfig c, VolcanoSketch v, float[] h, Eruptions eruptions)
+        {
+            int n = c.Size, cx = (int)Math.Round(v.X / c.CellMeters), cy = (int)Math.Round(v.Z / c.CellMeters), rr = (int)Math.Ceiling(v.Ro / c.CellMeters), all = 0, kept = 0;
+            for (int y = Math.Max(0, cy - rr); y <= Math.Min(n - 1, cy + rr); y++)
+                for (int x = Math.Max(0, cx - rr); x <= Math.Min(n - 1, cx + rr); x++)
+                {
+                    if (((x - cx) * (x - cx) + (y - cy) * (y - cy)) * c.CellMeters * c.CellMeters > v.Ro * v.Ro) continue;
+                    all++;
+                    if (eruptions.KindAt(y * n + x, h[y * n + x]) != EruptionLayers.None) kept++;
+                }
+            return kept >= KeptShare * all;
+        }
+
+        public static bool[] Measure(WorldConfig c, WorldSketch s, float[] h, Eruptions eruptions)
         {
             var heap = new MinHeap();
             var open = new bool[h.Length];
-            foreach (var v in s.Volcanoes) Measure(c, v, h, heap, open);
+            s.Volcanoes.RemoveAll(v => !Kept(c, v, h, eruptions) || !Measure(c, v, h, heap, open));
             return open;
         }
 
-        static void Measure(WorldConfig c, VolcanoSketch v, float[] h, MinHeap heap, bool[] open)
+        static bool Measure(WorldConfig c, VolcanoSketch v, float[] h, MinHeap heap, bool[] open)
         {
             int n = c.Size;
             float cm = c.CellMeters, around = 0f, top = float.MinValue, search = CraterSearch * v.Rc;
@@ -279,7 +292,8 @@ namespace Stabby.World
                     if ((dx * dx + dy * dy) * 4f * cm * cm <= search * search && (low < 0 || h[i] < h[low])) low = i;
                 }
             v.Base = around; v.H = top - around; v.Rf = 0f; v.RimLow = top;
-            if (low < 0) return;
+            if (v.H < (Big(v) ? MinBigRiseM : MinSmallRiseM)) return false;
+            if (low < 0) return true;
             heap.Clear();
             var seen = new HashSet<int> { low };
             var pool = new List<int>();
@@ -299,7 +313,7 @@ namespace Stabby.World
                     heap.Push(h[a], a);
                 }
             }
-            if (level - h[low] < MinCraterM || pool.Count == 0) return;
+            if (level - h[low] < MinCraterM || pool.Count == 0) return true;
             var inside = new HashSet<int>();
             foreach (int i in pool) if (h[i] < level) inside.Add(i);
             var rim = new List<int>();
@@ -317,11 +331,12 @@ namespace Stabby.World
                 if (gap > best) { best = gap; at = i; }
             }
             foreach (int b in rim) far = Math.Max(far, Gap(n, at, b));
-            if ((float)Math.Sqrt(best) * cm < MinPoolM) return;
+            if ((float)Math.Sqrt(best) * cm < MinPoolM) return true;
             v.X = at % n * cm; v.Z = at / n * cm;
             v.Rc = ((float)Math.Sqrt(far) + 1f) * cm; v.Rf = Math.Min(v.Rc, (float)Math.Sqrt(best) * cm);
             v.RimLow = level - RimSlackM;
             if (v.Active) foreach (int i in inside) open[i] = true;
+            return true;
         }
 
         static float Gap(int n, int a, int b)

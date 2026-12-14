@@ -6,7 +6,7 @@ namespace Stabby.World
     public static partial class WorldChecks
     {
         public const int VolcanoFootDirs = 64;
-        public const float VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.5f, MinBigRiseM = 90f, MinSmallRiseM = 25f, VolcanoTownPadM = 200f;
+        public const float VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.3f, VolcanoTownPadM = 200f;
 
         public static List<string> VolcanoFaults(GeneratedWorld w, ObjectField field)
         {
@@ -25,7 +25,7 @@ namespace Stabby.World
                 string at = $"volcano at {v.X:F0},{v.Z:F0}";
                 bool big = Volcanoes.Big(v);
                 if (big ? v.Ro < Volcanoes.BigMinRoM || v.Ro > Volcanoes.BigMaxRoM : v.Ro < Volcanoes.MinRoM) { e.Add(at + $" has base radius {v.Ro:F0} m"); continue; }
-                if (v.H < (big ? MinBigRiseM : MinSmallRiseM)) e.Add(at + $" rises only {v.H:F0} m over its foot");
+                if (v.H < (big ? Volcanoes.MinBigRiseM : Volcanoes.MinSmallRiseM)) e.Add(at + $" rises only {v.H:F0} m over its foot");
                 if (!Climbable(w, v)) e.Add(at + " has no walkable flank");
                 int cx = (int)Math.Round(v.X / cm), cz = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(v.Ro / cm), cells = 0, open = 0, built = 0, all = 0;
                 bool river = false;

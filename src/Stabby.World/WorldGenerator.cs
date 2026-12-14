@@ -192,7 +192,7 @@ namespace Stabby.World
             var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             stage?.Invoke("climate");
             Erosion.DeepenNearShore(c, sea, h);
-            var craters = Volcanoes.Measure(c, sketch, h);
+            var craters = Volcanoes.Measure(c, sketch, h, rock.Eruptions);
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, craters, rock);
             rock.Erupted = rock.Eruptions.Pack(h);
             rock.Eruptions = null;
