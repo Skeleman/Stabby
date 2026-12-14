@@ -21,7 +21,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 24, Sections = 6, Stored = 3;
+        public const int Format = 25, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -269,7 +269,7 @@ namespace Stabby.World
                 o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
                 o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed); o.Float(e.Above);
                 o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
-                if (e.Shape == FeatureEdit.Slabs) { o.Long(e.TopLo); o.Long(e.TopHi); o.Long(e.BackLo); o.Long(e.BackHi); o.Long(e.TiltLo); o.Long(e.TiltHi); }
+                if (e.Shape == FeatureEdit.Slabs) { o.Long(e.TopLo); o.Long(e.TopHi); o.Long(e.BackLo); o.Long(e.BackHi); o.Long(e.TiltLo); o.Long(e.TiltHi); o.Long(e.JointNear); o.Long(e.JointFar); o.Long(e.Worn); o.Float(e.Step); }
             }
         }
 
@@ -286,7 +286,7 @@ namespace Stabby.World
                     Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
                 };
                 if (edits[k].Shape != FeatureEdit.Slabs) continue;
-                edits[k].TopLo = i.Long(); edits[k].TopHi = i.Long(); edits[k].BackLo = i.Long(); edits[k].BackHi = i.Long(); edits[k].TiltLo = i.Long(); edits[k].TiltHi = i.Long();
+                edits[k].TopLo = i.Long(); edits[k].TopHi = i.Long(); edits[k].BackLo = i.Long(); edits[k].BackHi = i.Long(); edits[k].TiltLo = i.Long(); edits[k].TiltHi = i.Long(); edits[k].JointNear = i.Long(); edits[k].JointFar = i.Long(); edits[k].Worn = i.Long(); edits[k].Step = i.Float();
             }
             return edits;
         }

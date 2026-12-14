@@ -22,7 +22,7 @@ namespace Stabby.World
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
             var e = AtStep(stepM);
-            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM;
+            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM && (Shape != Slabs || SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
         }
 
         public bool FineIn(float x0, float z0, float x1, float z1)
@@ -78,7 +78,7 @@ namespace Stabby.World
         public float Thick => Shape == Cliff ? R + 2f * W : R + Math.Min(W, H);
 
         public bool Fine, Ice, Obsidian, Link;
-        public ulong TopLo, TopHi, BackLo, BackHi, TiltLo, TiltHi;
+        public ulong TopLo, TopHi, BackLo, BackHi, TiltLo, TiltHi, JointNear, JointFar, Worn;
 
         public FeatureEdit Finer()
         {
@@ -350,9 +350,7 @@ namespace Stabby.World
             hi = MaxY;
             if (Shape == Slabs)
             {
-                var c = SlabAt(x, z);
-                if (c.Ok) lo = Math.Max(lo, c.Floor - HoleSpan);
-                else { lo = float.MaxValue; hi = float.MinValue; }
+                SlabSpan(x, z, out lo, out hi, out _);
                 return;
             }
             if (Shape != Cliff) return;
@@ -1232,7 +1230,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
+                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Slabs && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
                     if (e.Fine && e.Shape != FeatureEdit.Pad && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;

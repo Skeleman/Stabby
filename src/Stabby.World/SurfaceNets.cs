@@ -600,15 +600,21 @@ namespace Stabby.World
         static void NodeRange<TEdits>(TEdits edits, float h, float l, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
         {
             float x = ni * s, z = nk * s;
-            int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1;
+            int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1, clear = int.MaxValue;
+            bool raised = false;
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 e.Column(x, z, out float yLo, out float yHi);
-                if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); }
-                else if (yHi > yLo) bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
+                if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) { top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); raised = true; } }
+                else if (yHi > yLo)
+                {
+                    bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
+                    if (e.Shape == FeatureEdit.Slabs && e.SlabOpen(x, z) is var open && open > float.MinValue) clear = Math.Min(clear, (int)Math.Ceiling(open / s) + 1);
+                }
             }
+            if (!raised) top = Math.Max(bottom, Math.Min(top, clear));
             const int b = Features.ColumnBlock;
             Span<float> up = stackalloc float[b], down = stackalloc float[b], hole = stackalloc float[b], low = stackalloc float[b], k = stackalloc float[b], sink = stackalloc float[b];
             int ub = bottom, un = 0, db = 0, dn = 0;
