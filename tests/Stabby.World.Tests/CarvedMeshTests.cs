@@ -7,7 +7,7 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
-    public const ulong MazeSeed = 2;
+    public const ulong MazeSeed = 13;
 
     readonly ITestOutputHelper output;
 
@@ -294,5 +294,41 @@ public class CarvedMeshTests
         }
 
         (float X, float Y, float Z) At(NetsBuffers f, int v) => (f.Verts[6 * v], f.Verts[6 * v + 1], f.Verts[6 * v + 2]);
+    }
+
+    [Fact]
+    public void SteepTileBordersStaySmoothWhateverTheEditCount()
+    {
+        var world = TestWorlds.Place(MazeSeed);
+        float worldM = world.W.Config.Size * world.W.Config.CellMeters;
+        var grid = new EditGrid(world.Edits, worldM);
+        var picks = WorldChecks.SteepBorders(world.Detail, grid, WorldChecks.BorderTiles);
+        Assert.Equal(WorldChecks.BorderTiles, picks.Count);
+        var boulder = Array.Find(world.Edits, e => e.Shape == FeatureEdit.Boulder && !e.Fine);
+        var more = world.Edits.Concat(Enumerable.Repeat(boulder, 1000)).ToArray();
+        Assert.Equal(picks, WorldChecks.SteepBorders(world.Detail, new EditGrid(more, worldM), WorldChecks.BorderTiles));
+        var faults = new List<string>();
+        WorldChecks.CheckTileBorders(world.Detail, grid, faults);
+        Assert.Empty(faults);
+    }
+
+    [Fact]
+    public void CaveRockHasNoJumpBetweenItsBeds()
+    {
+        var room = TestWorlds.Place(MazeSeed).Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
+        const float step = 0.01f;
+        float worst = 0f;
+        for (int a = 0; a < 16; a++)
+        {
+            float angle = a * MathF.PI / 8, x = room.Ax + room.HoleR * MathF.Cos(angle), z = room.Az + room.HoleR * MathF.Sin(angle), was = float.NaN;
+            for (float y = -0.4f * room.HoleR; y < 0.6f * room.HoleR; y += step)
+            {
+                float now = room.Reach(x, room.Ay + y, z, out float d) ? d : float.NaN;
+                if (Math.Abs(now - was) > worst) worst = Math.Abs(now - was);
+                was = now;
+            }
+        }
+        output.WriteLine($"room radius {room.HoleR:F1} m, largest change over {step} m is {worst:F3} m");
+        Assert.InRange(worst, 0.001f, 8 * step);
     }
 }
