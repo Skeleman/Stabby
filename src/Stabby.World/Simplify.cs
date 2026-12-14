@@ -32,8 +32,8 @@ namespace Stabby.World
         public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
         {
             int nv = m.VertexCount, nt = m.CornerCount / 3, few = nt;
-            int locked = 0, stamp = nv, start = 2 * nv, adj = 3 * nv + 1, link = adj + 3 * nt;
-            m.Begin(link + 2 * Link, 11 * nv);
+            int locked = 0, stamp = nv, start = 2 * nv, adj = 3 * nv + 1, link = adj + 3 * nt, act = link + 2 * Link;
+            m.Begin(act + nt, 11 * nv);
             for (int v = 0; v < nv; v++)
             {
                 float x = m.X(v), z = m.Z(v);
@@ -45,14 +45,16 @@ namespace Stabby.World
             float ox = 0, oy = 0, oz = 0;
             if (nv > 0) { ox = m.X(0); oy = m.Y(0); oz = m.Z(0); }
             for (int t = 0; t < nt; t++) AddPlane(ref m, t, locked, ox, oy, oz);
+            int live = Active(ref m, nv, nt, locked, stamp, act);
             float tol2 = tolerance * tolerance;
             for (int pass = 0; pass < Passes; pass++)
             {
-                Adjacency(ref m, nv, nt, start, adj);
+                Adjacency(ref m, nv, act, live, start, adj);
                 int done = 0;
-                for (int t = 0; t < nt; t++)
+                for (int r = 0; r < live; r++)
                     for (int e = 0; e < 3; e++)
                     {
+                        int t = m.GetInt(act + r);
                         int a = m.Corner(3 * t);
                         if (a < 0) break;
                         int v = m.Corner(3 * t + e), u = m.Corner(3 * t + (e + 1) % 3);
@@ -64,17 +66,40 @@ namespace Stabby.World
                         Collapse(ref m, v, u, start, adj, stamp, pass);
                         done++;
                     }
-                int kept = 0;
-                for (int t = 0; t < nt; t++)
-                {
-                    if (m.Corner(3 * t) < 0) continue;
-                    if (kept != t) for (int q = 0; q < 3; q++) m.SetCorner(3 * kept + q, m.Corner(3 * t + q));
-                    kept++;
-                }
-                nt = kept;
                 if (done * 100 < few) break;
+                int left = 0;
+                for (int r = 0; r < live; r++)
+                {
+                    int t = m.GetInt(act + r);
+                    if (m.Corner(3 * t) >= 0) m.SetInt(act + left++, t);
+                }
+                live = left;
             }
-            m.Truncate(3 * nt);
+            int kept = 0;
+            for (int t = 0; t < nt; t++)
+            {
+                if (m.Corner(3 * t) < 0) continue;
+                if (kept != t) for (int q = 0; q < 3; q++) m.SetCorner(3 * kept + q, m.Corner(3 * t + q));
+                kept++;
+            }
+            m.Truncate(3 * kept);
+        }
+
+        static int Active<T>(ref T m, int nv, int nt, int locked, int near, int act) where T : struct, ISimplifyMesh
+        {
+            for (int t = 0; t < nt; t++)
+            {
+                int a = m.Corner(3 * t), b = m.Corner(3 * t + 1), c = m.Corner(3 * t + 2);
+                if (m.GetInt(locked + a) != 0 && m.GetInt(locked + b) != 0 && m.GetInt(locked + c) != 0) continue;
+                m.SetInt(near + a, 0);
+                m.SetInt(near + b, 0);
+                m.SetInt(near + c, 0);
+            }
+            int live = 0;
+            for (int t = 0; t < nt; t++)
+                if (m.GetInt(near + m.Corner(3 * t)) == 0 || m.GetInt(near + m.Corner(3 * t + 1)) == 0 || m.GetInt(near + m.Corner(3 * t + 2)) == 0) m.SetInt(act + live++, t);
+            for (int v = 0; v < nv; v++) m.SetInt(near + v, -1);
+            return live;
         }
 
         static void AddPlane<T>(ref T m, int t, int locked, float ox, float oy, float oz) where T : struct, ISimplifyMesh
@@ -112,18 +137,18 @@ namespace Stabby.World
             return e / w;
         }
 
-        static void Adjacency<T>(ref T m, int nv, int nt, int start, int adj) where T : struct, ISimplifyMesh
+        static void Adjacency<T>(ref T m, int nv, int act, int live, int start, int adj) where T : struct, ISimplifyMesh
         {
             for (int v = 0; v <= nv; v++) m.SetInt(start + v, 0);
-            for (int t = 0; t < nt; t++)
+            for (int r = 0; r < live; r++)
             {
-                if (m.Corner(3 * t) < 0) continue;
+                int t = m.GetInt(act + r);
                 for (int q = 0; q < 3; q++) { int k = start + m.Corner(3 * t + q) + 1; m.SetInt(k, m.GetInt(k) + 1); }
             }
             for (int v = 0; v < nv; v++) m.SetInt(start + v + 1, m.GetInt(start + v + 1) + m.GetInt(start + v));
-            for (int t = 0; t < nt; t++)
+            for (int r = 0; r < live; r++)
             {
-                if (m.Corner(3 * t) < 0) continue;
+                int t = m.GetInt(act + r);
                 for (int q = 0; q < 3; q++)
                 {
                     int k = start + m.Corner(3 * t + q), at = m.GetInt(k);
@@ -183,8 +208,8 @@ namespace Stabby.World
             float lo = (float)Math.Sqrt(ox * ox + oy * oy + oz * oz), lp = (float)Math.Sqrt(px * px + py * py + pz * pz);
             if (lp < 1e-6f * (lo + 1e-6f)) return false;
             if (ox * px + oy * py + oz * pz <= FlipDot * lo * lp) return false;
-            float was = Facing(ref m, t, v, v, ox, oy, oz, lo), now = Facing(ref m, t, v, u, px, py, pz, lp);
-            return now >= FaceDot || now >= was;
+            float now = Facing(ref m, t, v, u, px, py, pz, lp);
+            return now >= FaceDot || now >= Facing(ref m, t, v, v, ox, oy, oz, lo);
         }
 
         static float Facing<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh

@@ -7,7 +7,7 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
-    public const ulong MazeSeed = 2;
+    public const ulong MazeSeed = 13;
 
     readonly ITestOutputHelper output;
 
@@ -293,5 +293,89 @@ public class CarvedMeshTests
         }
 
         (float X, float Y, float Z) At(NetsBuffers f, int v) => (f.Verts[6 * v], f.Verts[6 * v + 1], f.Verts[6 * v + 2]);
+    }
+
+    [Fact]
+    public void SteepTileBordersStaySmoothWhateverTheEditCount()
+    {
+        var world = TestWorlds.Place(MazeSeed);
+        float worldM = world.W.Config.Size * world.W.Config.CellMeters;
+        var grid = new EditGrid(world.Edits, worldM);
+        var picks = WorldChecks.SteepBorders(world.Detail, grid, WorldChecks.BorderTiles);
+        Assert.Equal(WorldChecks.BorderTiles, picks.Count);
+        var boulder = Array.Find(world.Edits, e => e.Shape == FeatureEdit.Boulder && !e.Fine);
+        var more = world.Edits.Concat(Enumerable.Repeat(boulder, 1000)).ToArray();
+        Assert.Equal(picks, WorldChecks.SteepBorders(world.Detail, new EditGrid(more, worldM), WorldChecks.BorderTiles));
+        var faults = new List<string>();
+        WorldChecks.CheckTileBorders(world.Detail, grid, faults);
+        Assert.Empty(faults);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(12)]
+    [InlineData(40)]
+    public void EditsPickedPerCellMatchTheWholeList(int copies)
+    {
+        var edits = TestWorlds.Place(MazeSeed).Edits;
+        var picks = new List<FeatureEdit>();
+        foreach (var kind in edits.GroupBy(e => (e.Kind, e.Shape)))
+        {
+            var at = kind.First();
+            picks.AddRange(edits.Where(e => e.MaxX >= at.MinX && e.MinX <= at.MaxX && e.MaxZ >= at.MinZ && e.MinZ <= at.MaxZ).Take(6));
+        }
+        var rng = new Rng(Rng.Mix(MazeSeed));
+        int culled = 0, changed = 0;
+        Span<int> pick = stackalloc int[EditRow.Most];
+        Span<float> minX = stackalloc float[EditRow.Most], maxX = stackalloc float[EditRow.Most];
+        var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
+        foreach (var at in picks)
+        {
+            var all = new EditArray { Items = picks.Concat(Enumerable.Repeat(at, copies)).ToArray() };
+            for (int n = 0; n < 40; n++)
+            {
+                float x = at.MinX - 2 + rng.NextFloat() * (at.MaxX - at.MinX + 4), z = at.MinZ - 2 + rng.NextFloat() * (at.MaxZ - at.MinZ + 4);
+                float y = at.Ay + (2 * rng.NextFloat() - 1) * 2 * at.R, d = (2 * rng.NextFloat() - 1) * 3;
+                row.Fill(all, z - 1, z + 1, true);
+                var near = new CellEdits<EditArray>(all, row, x - 1, x + 1);
+                var box = new CellEdits<EditArray>(all, x - 1, z - 1, x + 1, z + 1);
+                Assert.Equal(box.Count, near.Count);
+                foreach (bool smooth in new[] { false, true })
+                {
+                    float want = Features.Edit(all, d, x, y, z, smooth);
+                    Assert.Equal(want, Features.Edit(near, d, x, y, z, smooth));
+                    if (want != d) changed++;
+                }
+                foreach (var e in picks)
+                {
+                    if (!e.Beyond(x, z, d)) continue;
+                    culled++;
+                    Assert.True(e.R - e.BoulderDistance(x, y, z) <= d);
+                    if (e.Reach(x, y, z, out float dist, out _)) Assert.True(e.R - dist <= d);
+                }
+            }
+        }
+        output.WriteLine($"{picks.Count} edits, {culled} bounds skipped, {changed} values changed by an edit");
+        Assert.True(culled > 100 && changed > 100);
+    }
+
+    [Fact]
+    public void CaveRockHasNoJumpBetweenItsBeds()
+    {
+        var room = TestWorlds.Place(MazeSeed).Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
+        const float step = 0.01f;
+        float worst = 0f;
+        for (int a = 0; a < 16; a++)
+        {
+            float angle = a * MathF.PI / 8, x = room.Ax + room.HoleR * MathF.Cos(angle), z = room.Az + room.HoleR * MathF.Sin(angle), was = float.NaN;
+            for (float y = -0.4f * room.HoleR; y < 0.6f * room.HoleR; y += step)
+            {
+                float now = room.Reach(x, room.Ay + y, z, out float d) ? d : float.NaN;
+                if (Math.Abs(now - was) > worst) worst = Math.Abs(now - was);
+                was = now;
+            }
+        }
+        output.WriteLine($"room radius {room.HoleR:F1} m, largest change over {step} m is {worst:F3} m");
+        Assert.InRange(worst, 0.001f, 8 * step);
     }
 }

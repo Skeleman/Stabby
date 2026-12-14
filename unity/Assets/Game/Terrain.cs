@@ -388,9 +388,9 @@ namespace Stabby.Game
     {
         public NativeList<TerrainVertex> Verts;
         public NativeList<int> Tris;
-        public NativeList<int> Ints;
-        public NativeList<float> Floats;
         public NativeArray<float3> At, Normals;
+        NativeArray<int> corners, ints;
+        NativeArray<float> floats;
 
         public int VertexCount => Verts.Length;
         public int CornerCount => Tris.Length;
@@ -400,21 +400,22 @@ namespace Stabby.Game
         public float NX(int v) => Normals[v].x;
         public float NY(int v) => Normals[v].y;
         public float NZ(int v) => Normals[v].z;
-        public int Corner(int k) => Tris[k];
-        public void SetCorner(int k, int v) => Tris[k] = v;
+        public int Corner(int k) => corners[k];
+        public void SetCorner(int k, int v) => corners[k] = v;
         public void Truncate(int corners) => Tris.Resize(corners, NativeArrayOptions.UninitializedMemory);
-        public void Begin(int ints, int floats)
+        public void Begin(int intCount, int floatCount)
         {
-            Ints.ResizeUninitialized(ints);
-            Floats.ResizeUninitialized(floats);
+            corners = Tris.AsArray();
+            ints = new NativeArray<int>(intCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            floats = new NativeArray<float>(floatCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             At = new NativeArray<float3>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             Normals = new NativeArray<float3>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int v = 0; v < Verts.Length; v++) { At[v] = Verts[v].Pos; Normals[v] = Verts[v].Normal; }
         }
-        public int GetInt(int k) => Ints[k];
-        public void SetInt(int k, int v) => Ints[k] = v;
-        public float GetFloat(int k) => Floats[k];
-        public void SetFloat(int k, float v) => Floats[k] = v;
+        public int GetInt(int k) => ints[k];
+        public void SetInt(int k, int v) => ints[k] = v;
+        public float GetFloat(int k) => floats[k];
+        public void SetFloat(int k, float v) => floats[k] = v;
     }
 
     struct CachedColumns : IColumnField
@@ -969,7 +970,7 @@ namespace Stabby.Game
             }
             if (Edits.Length > 0)
             {
-                var simp = new SimplifySink { Verts = Verts, Tris = Tris, Ints = new NativeList<int>(Allocator.Temp), Floats = new NativeList<float>(Allocator.Temp) };
+                var simp = new SimplifySink { Verts = Verts, Tris = Tris };
                 Simplify.Faces(ref simp, Simplify.FaceToleranceM * s, x0m + 2 * s, z0m + 2 * s, x1m - s, z1m - s);
             }
             var crusts = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
@@ -1069,6 +1070,10 @@ namespace Stabby.Game
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
 
+            int room = math.min(near.Count, EditRow.Most), band = int.MinValue;
+            Span<int> pick = stackalloc int[room];
+            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
+            var reach = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
             var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
             var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
             var cellOf = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
@@ -1083,7 +1088,8 @@ namespace Stabby.Game
                 if (!cellIds.TryGetValue(key, out int id))
                 {
                     var made = new StitchCell();
-                    made.Cell = LodStitch.Cell(coarse, near, 2 * s, key.x, key.y, key.z, out made.Point);
+                    if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
+                    made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
                     id = cells.Length;
                     cells.Add(made);
                     cellIds.Add(key, id);

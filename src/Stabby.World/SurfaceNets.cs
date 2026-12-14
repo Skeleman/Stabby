@@ -8,6 +8,7 @@ namespace Stabby.World
         float Density(int i, int j, int k);
         bool Sharp(int i, int j, int k);
         bool Round(int i, int j, int k);
+        bool Rough(int i, int j, int k);
         float Base(int i, int j, int k);
         float Ground(float x, float z);
         float Edit(float d, float x, float y, float z);
@@ -41,6 +42,7 @@ namespace Stabby.World
         public float Density(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
         public bool Sharp(int i, int j, int k) => false;
         public bool Round(int i, int j, int k) => false;
+        public bool Rough(int i, int j, int k) => false;
         public float Base(int i, int j, int k) => Density(i, j, k);
         public float Ground(float x, float z) => Columns.At(x, z);
         public float Edit(float d, float x, float y, float z) => d;
@@ -394,13 +396,21 @@ namespace Stabby.World
         {
             int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, nodes = 3 * w * w;
             float s = c.StepM;
+            int room = Math.Min(edits.Count, EditRow.Most);
+            Span<int> pick = stackalloc int[room];
+            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
+            var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
             for (int k = k0; k < k1; k++)
+            {
+                row.Fill(edits, (bz + k) * s, (bz + k) * s, false);
                 for (int i = 0; i < hw; i++)
                 {
-                    NodeRange(edits, H(ref sink, rw, i, k), s, bx + i, bz + k, out int lo, out int hi);
+                    var near = new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i) * s);
+                    NodeRange(near, H(ref sink, rw, i, k), s, bx + i, bz + k, out int lo, out int hi);
                     sink.SetInt(nodes + NodeInts * (k * hw + i) + 3, lo);
                     sink.SetInt(nodes + NodeInts * (k * hw + i) + 4, hi);
                 }
+            }
         }
 
         static int Clip<TSink>(ref TSink sink, int w, int hw, int nodes, int i, int k, int j, int end, int next) where TSink : struct, INetsSink
@@ -420,12 +430,19 @@ namespace Stabby.World
         {
             int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, nodes = 3 * w * w, total = 0;
             float s = c.StepM;
+            int room = Math.Min(edits.Count, EditRow.Most);
+            Span<int> pick = stackalloc int[room];
+            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
+            var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
             for (int k = 0; k < w; k++)
+            {
+                row.Fill(edits, (bz + k) * s, (bz + k + 1) * s, false);
                 for (int i = 0; i < w; i++)
                 {
-                    Span(edits, H(ref sink, rw, i, k), H(ref sink, rw, i + 1, k), H(ref sink, rw, i, k + 1), H(ref sink, rw, i + 1, k + 1), s, bx + i, bz + k, out int j, out int end);
+                    Span(new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i + 1) * s), H(ref sink, rw, i, k), H(ref sink, rw, i + 1, k), H(ref sink, rw, i, k + 1), H(ref sink, rw, i + 1, k + 1), s, bx + i, bz + k, out int j, out int end);
                     Clip(ref sink, w, hw, nodes, i, k, j, end, 0);
                 }
+            }
             for (int k = 0; k < hw; k++)
                 for (int i = 0; i < hw; i++)
                 {
@@ -452,15 +469,22 @@ namespace Stabby.World
             float s = c.StepM;
             const int b = Features.ColumnBlock;
             Span<float> d = stackalloc float[b], hole = stackalloc float[b], low = stackalloc float[b], kk = stackalloc float[b], cut = stackalloc float[b];
+            int room = Math.Min(edits.Count, EditRow.Most);
+            Span<int> pick = stackalloc int[room];
+            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
+            var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
             for (int k = k0; k < k1; k++)
+            {
+                row.Fill(edits, (bz + k) * s, (bz + k) * s, false);
                 for (int i = 0; i < hw; i++)
                 {
+                    var near = new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i) * s);
                     int n = nodes + NodeInts * (k * hw + i), off = sink.GetInt(n + 2), start = sink.GetInt(n), end = sink.GetInt(n + 1);
                     float h = H(ref sink, rw, i, k), l = sink.GetFloat(sl + k * hw + i), x = (bx + i) * s, z = (bz + k) * s;
                     for (int j = start; j <= end; j += b)
                     {
                         int m = Math.Min(b, end - j + 1);
-                        Features.EditColumn(edits, h, l, x, z, s, j, m, d, hole, low, kk, cut);
+                        Features.EditColumn(near, h, l, x, z, s, j, m, d, hole, low, kk, cut);
                         for (int t = 0; t < m; t++) sink.SetNode(off + j + t, d[t]);
                     }
                     int lo = Math.Max(start, sink.GetInt(n + 3)), hi = Math.Min(end, sink.GetInt(n + 4));
@@ -469,6 +493,7 @@ namespace Stabby.World
                     sink.SetInt(n + 3, lo);
                     sink.SetInt(n + 4, hi);
                 }
+            }
         }
 
         public static int Spans<TSink>(NetsChunk c, ref TSink sink) where TSink : struct, INetsSink
@@ -495,10 +520,17 @@ namespace Stabby.World
         {
             int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w;
             float s = c.StepM;
-            var solid = new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s };
+            int room = Math.Min(edits.Count, EditRow.Most);
+            Span<int> pick = stackalloc int[room];
+            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
+            var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
             for (int k = k0; k < k1; k++)
+            {
+                row.Fill(edits, (bz + k - CellReach) * s, (bz + k + 1 + CellReach) * s, true);
                 for (int i = 0; i < w; i++)
                 {
+                    var near = new CellEdits<TEdits>(edits, row, (bx + i - CellReach) * s, (bx + i + 1 + CellReach) * s);
+                    var solid = new EditedSolid<TCols, CellEdits<TEdits>> { Columns = columns, Edits = near, StepM = s };
                     int ci = bx + i, ck = bz + k, col = 3 * (k * w + i);
                     float h00 = H(ref sink, rw, i, k), h10 = H(ref sink, rw, i + 1, k);
                     float h01 = H(ref sink, rw, i, k + 1), h11 = H(ref sink, rw, i + 1, k + 1);
@@ -507,12 +539,13 @@ namespace Stabby.World
                     int n00 = nodes + NodeInts * (k * hw + i), n10 = n00 + NodeInts, n01 = n00 + NodeInts * hw, n11 = n01 + NodeInts;
                     for (int j = sink.GetInt(col), end = sink.GetInt(col + 1); j < end; j++)
                     {
-                        if (!skip) { Emit(ref sink, solid, edits, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true); continue; }
+                        if (!skip) { Emit(ref sink, solid, near, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true); continue; }
                         int v = Cell(ref sink, solid, ci, j, ck, s, Node(ref sink, n00, j), Node(ref sink, n10, j), Node(ref sink, n00, j + 1), Node(ref sink, n10, j + 1),
                             Node(ref sink, n01, j), Node(ref sink, n11, j), Node(ref sink, n01, j + 1), Node(ref sink, n11, j + 1));
                         if (v < 0) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
                     }
                 }
+            }
         }
 
         public static void Quads<TEdits, TSink>(TEdits edits, NetsChunk c, ref TSink sink, bool skip, int k0, int k1)
@@ -736,6 +769,7 @@ namespace Stabby.World
                 gx = uy * uz * (d1 - d0) + fy * uz * (d3 - d2) + uy * fz * (d5 - d4) + fy * fz * (d7 - d6);
                 gy = ux * uz * (d2 - d0) + fx * uz * (d3 - d1) + ux * fz * (d6 - d4) + fx * fz * (d7 - d5);
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
+                if (field.Rough(ci, j, ck)) Seat(Corners(field, ci, j, ck, s), gx, gy, gz, ref fx, ref fy, ref fz);
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             float inv = len > 0 ? -1f / len : 0;
@@ -753,7 +787,9 @@ namespace Stabby.World
 
         const float SettleStepM = 1f, SettleGrade = 0.9f, SettleTwist = 0.4f, SettleOver = 0.5f;
         const float SettleWall = 0.4f, SettleSlackM = 0.1f, SettleReachM = 0.25f;
-        const int SettleTries = 3;
+        const float SeatReach = 0.2f;
+        const int SettleTries = 3, SeatTries = 4;
+        public const float CellReach = 2f * QefStep;
         const float QefStep = 0.05f, QefDrop = 0.1f, QefSlack = 0.1f;
         const int RootSteps = 4;
 
@@ -774,6 +810,22 @@ namespace Stabby.World
             float at = near + (far - near) * a / (a - b);
             fx = Clamp01(fx + ux * at / s);
             fz = Clamp01(fz + uz * at / s);
+        }
+
+        static void Seat<TField>(CellField<TField> f, float gx, float gy, float gz, ref float fx, ref float fy, ref float fz) where TField : struct, ISolidField
+        {
+            float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz), off = f.At(fx, fy, fz);
+            if (!(len > 0)) return;
+            for (int t = 0; t < SeatTries && Math.Abs(off) > QefSlack * f.S; t++)
+            {
+                float step = Math.Max(-SeatReach, Math.Min(SeatReach, off / f.S)) / len;
+                float x = Clamp01(fx - gx * step), y = Clamp01(fy - gy * step), z = Clamp01(fz - gz * step), next = f.At(x, y, z);
+                if (Math.Abs(next) >= Math.Abs(off)) return;
+                fx = x;
+                fy = y;
+                fz = z;
+                off = next;
+            }
         }
 
         static void Gradient<TField>(ref CellField<TField> f, float fx, float fy, float fz, out float gx, out float gy, out float gz) where TField : struct, ISolidField
