@@ -1581,6 +1581,7 @@ namespace Stabby.World
                 Together(e,
                     f => { if (field != null) CheckObjects(w, detail, grid, field, f); },
                     f => CheckLandforms(w, detail, edits, f),
+                    f => CheckSlabs(detail, edits, f),
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
                     f => CheckCliffs(w, detail, edits, field, f),
@@ -1612,7 +1613,7 @@ namespace Stabby.World
             {
                 Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
-                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
@@ -1661,6 +1662,31 @@ namespace Stabby.World
                     if (solid.Density(bi, bj, bk) >= 0) e.Add($"cave at {x.Ax:F0},{x.Az:F0} is not hollow at its first bend");
                     if (cols.Height(bi, bk) < x.By + x.R) e.Add($"cave at {x.Ax:F0},{x.Az:F0} has no roof at its first bend");
                 }
+            }
+        }
+
+        public static void CheckSlabs(TerrainDetail detail, FeatureEdit[] edits, List<string> e)
+        {
+            for (int q = 0; q < edits.Length; q++)
+            {
+                var x = edits[q];
+                if (x.Shape != FeatureEdit.Slabs) continue;
+                string at = $"slab stack at {x.Ax:F0},{x.Az:F0}";
+                if (x.Kind != FeatureEdit.Carve) { e.Add(at + " adds solid"); return; }
+                if (Math.Max(Math.Abs(x.D), Math.Abs(x.F)) > FeatureEdit.SlabMaxMitre) { e.Add(at + " has a joint too sharp to mitre"); return; }
+                if (Math.Min(x.Ay, x.By) < 1f) { e.Add(at + " cuts its foot below the sea"); return; }
+                if (q + 1 < edits.Length && edits[q + 1].Shape == FeatureEdit.Slabs && edits[q + 1].Ax == x.Bx && edits[q + 1].Az == x.Bz && (edits[q + 1].S != x.S || edits[q + 1].H != x.H || edits[q + 1].D != x.F || edits[q + 1].P != x.Coarse)) { e.Add(at + " does not share its joint with the next stack"); return; }
+                float was = x.S, ex = x.Bx - x.Ax, ez = x.Bz - x.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                for (int k = 0; k < x.SlabCount; k++)
+                {
+                    float top = x.SlabTop(k);
+                    if (top <= was) { e.Add($"{at} has an empty slab {k}"); return; }
+                    was = top;
+                    if (x.SlabBack(k) > FeatureEdit.SlabDeepM) { e.Add($"{at} sets slab {k} back {x.SlabBack(k):F1} m"); return; }
+                }
+                if (was < x.S + x.H) { e.Add(at + " leaves rock over its top slab"); return; }
+                float mx = 0.5f * (x.Ax + x.Bx) - ez / len * x.W, mz = 0.5f * (x.Az + x.Bz) + ex / len * x.W;
+                if (detail.Sample(mx, mz) > x.MaxY) { e.Add(at + " stops below the rim"); return; }
             }
         }
 

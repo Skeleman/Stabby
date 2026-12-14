@@ -746,6 +746,12 @@ namespace Stabby.Game
                         continue;
                     }
                     if (earth) continue;
+                    if (e.Shape == FeatureEdit.Slabs)
+                    {
+                        var face = e.SlabAt(p.x, p.z);
+                        if (!face.Ok) continue;
+                        return math.min(cover, math.max(face.Q, 0));
+                    }
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
                     return cover;
