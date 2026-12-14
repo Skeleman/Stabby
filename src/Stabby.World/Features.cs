@@ -82,7 +82,7 @@ namespace Stabby.World
         public float Thick => Shape == Cliff ? R + 2f * W : R + Math.Min(W, H);
 
         public bool Fine, Ice, Obsidian, Link;
-        public ulong TopLo, TopHi, BackLo, BackHi, TiltLo, TiltHi, JointNear, JointFar, Worn;
+        public ulong TopLo, TopHi, BackLo, BackHi, TiltLo, TiltHi, JointNear, JointFar, RiseNear, RiseFar, ChipLo, ChipHi, Worn;
 
         public FeatureEdit Finer()
         {

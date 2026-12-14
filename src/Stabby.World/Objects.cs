@@ -1265,6 +1265,20 @@ namespace Stabby.World
                     if (contact)
                         foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) AddLocal(o, p, c, rs, list);
                 }
+                else if (p.Shape == ObjectPart.RockSlab)
+                {
+                    ObjectMeshes.SlabForm(ObjectMeshes.Key(def.Id, pi, o.Variant), out _, out float deep);
+                    float wide = p.ScaleX * o.Size, rad = 0.45f * Math.Min(deep * p.ScaleZ, p.ScaleX) * o.Size;
+                    int count = Math.Max(1, (int)Math.Ceiling(0.5f * wide / rad));
+                    Rotate(o, 0, 1, 0, out _, out float up, out _);
+                    float half = 0.5f * tall * Math.Abs(up);
+                    for (int k = 0; k < count; k++)
+                    {
+                        float t = count > 1 ? (wide - 2f * rad) * ((float)k / (count - 1) - 0.5f) : 0f;
+                        Rotate(o, p.OffsetX * o.Size + t, p.OffsetY * o.Size + 0.5f * tall, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
+                        list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = cy + o.Y - half, Top = cy + o.Y + half });
+                    }
+                }
                 else if (p.Shape == ObjectPart.Log)
                 {
                     Rotate(o, p.OffsetX * o.Size, (p.OffsetY + 0.5f * p.ScaleY) * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
@@ -1319,6 +1333,12 @@ namespace Stabby.World
 
     public sealed class PartShapes
     {
+        static float SlabHigh(ulong key)
+        {
+            ObjectMeshes.SlabForm(key, out float high, out _);
+            return high;
+        }
+
         public float[][][] Heights;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
@@ -1350,7 +1370,7 @@ namespace Stabby.World
                     for (int v = 0; v < def.Variants; v++)
                     {
                         ulong k = ObjectMeshes.Key(def.Id, p, v);
-                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : 1f;
+                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : shape == ObjectPart.RockSlab ? SlabHigh(k) : 1f;
                         if (!built) continue;
                         var l = Structures.Layout(shape, k);
                         s.Columns[d][p][v] = l.Columns.ToArray();

@@ -94,10 +94,10 @@ public class SlabTests
         var e = Stack(0, 30, 6);
         e.SetSlab(2, 44, 8, 0, 0);
         e.SetSlabLimits(6, 6);
-        e.SetSlabJoint(0, -7, 0);
-        e.SetSlabJoint(1, -7, 0);
-        e.SetSlabJoint(2, 7, 0);
-        e.SetSlabJoint(3, 7, 0);
+        e.SetSlabJoint(0, -7, -7, 0, 0);
+        e.SetSlabJoint(1, -7, -7, 0, 0);
+        e.SetSlabJoint(2, 7, 7, 0, 0);
+        e.SetSlabJoint(3, 7, 7, 0, 0);
         float Edge(float y)
         {
             for (float x = -12; x < 20; x += 0.25f)
@@ -105,6 +105,29 @@ public class SlabTests
             return 99;
         }
         Assert.InRange(Math.Abs(Edge(13) - Edge(33)), 8, 16);
+    }
+
+    [Fact]
+    public void BrokenCornersOnlyMoveTheirOwnCorner()
+    {
+        var whole = Stack(0, 30, 6);
+        whole.SetSlab(2, 44, 8, 0, 0);
+        var broken = whole;
+        broken.SetSlabChip(2, 3, false, 0, 7);
+        var held = whole;
+        held.SetSlabChip(2, 3, true, 0, 7);
+        int Count(FeatureEdit e, float x0, float x1)
+        {
+            int n = 0;
+            for (float x = x0; x < x1; x += 0.5f)
+                for (float y = 25; y < 44; y += 0.5f)
+                    for (float z = 0.25f; z < 24; z += 0.5f)
+                        if (Carved(e, x, y, z)) n++;
+            return n;
+        }
+        Assert.Equal(Count(whole, 0, 8), Count(broken, 0, 8));
+        Assert.True(Count(broken, 8, 30) > Count(whole, 8, 30), "a broken corner takes no rock");
+        Assert.True(Count(held, 8, 30) < Count(whole, 8, 30), "a held corner leaves no rock");
     }
 
     [Fact]
@@ -155,7 +178,7 @@ public class SlabTests
             {
                 if (!p.Field.IsEdgeScree(o) || !slabs.Any(s => Math.Abs(s.Ax - o.X) < 40 && Math.Abs(s.Az - o.Z) < 40)) continue;
                 fallen++;
-                Assert.True(Features.Edit(new EditArray { Items = slabs }, p.Detail.Sample(o.X, o.Z) - o.Y, o.X, o.Y, o.Z) > -2, $"block at {o.X:F1},{o.Z:F1} hangs in the air at {o.Y:F1}");
+                Assert.True(new[] { 0, 0.2f, 0.4f }.Max(up => Features.Edit(new EditArray { Items = slabs }, p.Detail.Sample(o.X, o.Z) - o.Y - up * o.Size, o.X, o.Y + up * o.Size, o.Z)) > -2, $"block at {o.X:F1},{o.Z:F1} hangs in the air at {o.Y:F1}");
             }
         }
         Assert.True(fallen > 0, "no fallen blocks at the foot");

@@ -175,7 +175,7 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float SlabBlocksPerM2 = 0.1f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f;
+        const float SlabBlocksPerM2 = 0.1f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f, SlabRestLean = 0.3f, SlabPieceMost = 0.6f;
         int cutScreeDef = -2, slabBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
@@ -241,7 +241,7 @@ namespace Stabby.World
         int SlabBlockDef()
         {
             int d = slabBlockDef;
-            return d != -2 ? d : slabBlockDef = lib.Objects.FindIndex(o => o.Id == "boulder");
+            return d != -2 ? d : slabBlockDef = lib.Objects.FindIndex(o => o.Id == "fallen-slab");
         }
 
         float EdgeSoil(in FeatureEdit e) => GeoFields.Of(w).SoilAt(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz));
@@ -697,18 +697,55 @@ namespace Stabby.World
             if (rubble < 0 || block < 0) return;
             float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), heap = 0.5f * (e.Bed + e.Above), fan = heap / FeatureEdit.SlabTalus;
             int blocks = (int)(len * Math.Min(RockSlabs.HeapMaxM, FeatureEdit.SlabHeap(e.SlabFallen)) * SlabBlocksPerM2 + rng.NextFloat()), count = (int)(blocks * SlabScreePerBlock);
+            var forms = new (float High, float Deep)[lib.Objects[block].Variants];
+            for (int v = 0; v < forms.Length; v++) ObjectMeshes.SlabForm(ObjectMeshes.Key(lib.Objects[block].Id, 0, v), out forms[v].High, out forms[v].Deep);
             for (int k = 0; k < blocks + count; k++)
             {
-                int d = k < blocks ? block : rubble;
+                bool slab = k < blocks;
+                int d = slab ? block : rubble;
                 var pl = lib.Objects[d].Placement;
-                float u = rng.NextFloat(), v = rng.NextFloat(), t = rng.NextFloat(), spin = rng.Range(-1f, 1f);
+                float u = rng.NextFloat(), v = rng.NextFloat(), t = rng.NextFloat(), spin = rng.Range(-1f, 1f), leanX = rng.Range(-SlabRestLean, SlabRestLean), leanZ = rng.Range(-SlabRestLean, SlabRestLean);
                 int variant = rng.Range(0, lib.Objects[d].Variants);
-                float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t * t, r = footprint[d] * size, q = SlabFanM - (fan + SlabFanM) * (k < blocks ? 0.35f + 0.9f * t * v + 0.3f * v : 1.2f * v);
-                float x = e.Ax + ex * u - ez * q / len, z = e.Az + ez * u + ex * q / len;
-                float y = EdgeGround(x, z), gx = EdgeGround(x + 1f, z) - EdgeGround(x - 1f, z), gz = EdgeGround(x, z + 1f) - EdgeGround(x, z - 1f);
-                if (gx * gx + gz * gz > 4f * SlabRestSlope * SlabRestSlope || !Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || OnRoad(x, z, r)) continue;
-                scree.Add(new ObjectInstance { Def = d, Variant = variant, X = x, Y = y - pl.Sink * size, Z = z, Size = size, Qy = spin, Qw = (float)Math.Sqrt(1f - spin * spin) });
+                float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t * t * (slab ? t : 1f), high = 1f;
+                if (slab)
+                {
+                    size = Math.Min(size, SlabPiece(e, len, forms, ref rng, ref variant));
+                    if (size < pl.SizeMinM) continue;
+                    high = forms[variant].High;
+                }
+                float r = footprint[d] * size, q = SlabFanM - (fan + SlabFanM) * (slab ? 0.35f + 0.9f * t * v + 0.3f * v : 1.2f * v);
+                float x = e.Ax + ex * u - ez * q / len, z = e.Az + ez * u + ex * q / len, g = Math.Max(1f, 0.35f * size);
+                float y = EdgeGround(x, z), gx = (EdgeGround(x + g, z) - EdgeGround(x - g, z)) / (2f * g), gz = (EdgeGround(x, z + g) - EdgeGround(x, z - g)) / (2f * g);
+                if (gx * gx + gz * gz > SlabRestSlope * SlabRestSlope || !Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || OnRoad(x, z, r)) continue;
+                float nx = leanX - gx, nz = leanZ - gz, nl = (float)Math.Sqrt(nx * nx + 1f + nz * nz), tx = nz / nl, tz = -nx / nl, tw = 1f + 1f / nl, tl = (float)Math.Sqrt(tx * tx + tz * tz + tw * tw), yw = (float)Math.Sqrt(1f - spin * spin);
+                tx /= tl; tz /= tl; tw /= tl;
+                float sink = pl.Sink * high + 0.35f * (float)Math.Sqrt(leanX * leanX + leanZ * leanZ);
+                scree.Add(new ObjectInstance { Def = d, Variant = variant, X = x, Y = y - sink * size, Z = z, Size = size, Qx = tx * yw - tz * spin, Qy = tw * spin, Qz = tz * yw + tx * spin, Qw = tw * yw });
             }
+        }
+
+        static float SlabPiece(in FeatureEdit e, float wide, (float High, float Deep)[] forms, ref Rng rng, ref int variant)
+        {
+            float total = 0f, thick = 0f, deep = 0f;
+            for (int k = 0, n = e.SlabCount; k < n; k++)
+            {
+                if (!e.SlabCutAt(k) || e.SlabBack(k) <= 0f) continue;
+                float tall = e.SlabTop(k) - (k > 0 ? e.SlabTop(k - 1) : e.S), area = tall * e.SlabBack(k);
+                total += area;
+                if (rng.NextFloat() * total > area) continue;
+                thick = tall; deep = e.SlabBack(k);
+            }
+            float a = wide * rng.Range(0.5f, 1f), b = thick * rng.Range(0.5f, 1f), c = deep * rng.Range(0.5f, 1f);
+            float most = Math.Max(a, Math.Max(b, c)), least = Math.Min(a, Math.Min(b, c)), mid = a + b + c - most - least, best = float.MaxValue;
+            if (most <= 0f) return 0f;
+            for (int v = 0; v < forms.Length; v++)
+            {
+                float dh = forms[v].High - least / most, dd = forms[v].Deep - mid / most, off = dh * dh + dd * dd;
+                if (off >= best) continue;
+                best = off;
+                variant = v;
+            }
+            return SlabPieceMost * most;
         }
 
         void EmitScree(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal, bool nearRoads)
