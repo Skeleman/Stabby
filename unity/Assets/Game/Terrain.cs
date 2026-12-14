@@ -361,6 +361,7 @@ namespace Stabby.Game
     {
         [NativeDisableParallelForRestriction] public NativeArray<int> Ints;
         [ReadOnly] public NativeArray<float> Floats;
+        [NativeDisableParallelForRestriction] public NativeArray<float> Nodes;
 
         public void Begin(int ints, int floats) { }
         public int GetInt(int k) => Ints[k];
@@ -368,8 +369,8 @@ namespace Stabby.Game
         public float GetFloat(int k) => Floats[k];
         public void SetFloat(int k, float v) { }
         public void BeginNodes(int count) { }
-        public float GetNode(int k) => 0;
-        public void SetNode(int k, float v) { }
+        public float GetNode(int k) => Nodes[k];
+        public void SetNode(int k, float v) => Nodes[k] = v;
         public int AddVertex(float x, float y, float z, float nx, float ny, float nz) => 0;
         public void AddTriangle(int a, int b, int c) { }
     }
@@ -535,13 +536,14 @@ namespace Stabby.Game
             int slabCount = (c.Cells + rows) / rows, batch = (slabCount + threads - 1) / threads;
             var layout = new TerrainLayoutJob { Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
             var ranges = new TerrainRangeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats }.Schedule(b.Slabs, batch, layout);
-            var spans = new TerrainSpanJob { Chunk = c.Nets, Edits = b.Edits, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Verts = verts, Tris = tris }.Schedule(ranges);
-            var nodes = new TerrainLatticeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray() }.Schedule(b.Slabs, batch, spans);
+            var reach = new TerrainReachJob { Chunk = c.Nets, Edits = b.Edits, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Verts = verts, Tris = tris }.Schedule(ranges);
+            var nodes = new TerrainLatticeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray() }.Schedule(b.Slabs, batch, reach);
+            var spans = new TerrainSpanJob { Chunk = c.Nets, Edits = b.Edits, Ints = b.Ints, Verts = verts }.Schedule(nodes);
             var slabs = new TerrainRowsJob
             {
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray(), Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
-            }.Schedule(b.Slabs, batch, nodes);
+            }.Schedule(b.Slabs, batch, spans);
             return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
@@ -663,7 +665,7 @@ namespace Stabby.Game
     }
 
     [BurstCompile]
-    struct TerrainSpanJob : IJob
+    struct TerrainReachJob : IJob
     {
         public NetsChunk Chunk;
         public NativeList<FeatureEdit> Edits;
@@ -677,7 +679,23 @@ namespace Stabby.Game
         {
             if (Edits.Length == 0) return;
             var sink = new TerrainSink { Verts = Verts, Tris = Tris, Ints = Ints, Floats = Floats, Nodes = Nodes };
-            Verts.ResizeUninitialized(SurfaceNets.Spans(new NativeEdits { Items = Edits }, Chunk, ref sink));
+            SurfaceNets.NodeSpans(new NativeEdits { Items = Edits }, Chunk, ref sink);
+        }
+    }
+
+    [BurstCompile]
+    struct TerrainSpanJob : IJob
+    {
+        public NetsChunk Chunk;
+        public NativeList<FeatureEdit> Edits;
+        public NativeArray<int> Ints;
+        public NativeList<TerrainVertex> Verts;
+
+        public void Execute()
+        {
+            if (Edits.Length == 0) return;
+            var sink = new RangeSink { Ints = Ints };
+            Verts.ResizeUninitialized(SurfaceNets.Spans(Chunk, ref sink));
         }
     }
 
@@ -688,13 +706,13 @@ namespace Stabby.Game
         public RowEdits Edits;
         public NetsChunk Chunk;
         public int Rows;
-        [ReadOnly] public NativeArray<int> Ints;
+        [NativeDisableParallelForRestriction] public NativeArray<int> Ints;
         [ReadOnly] public NativeArray<float> Floats;
         [NativeDisableParallelForRestriction] public NativeArray<float> Nodes;
 
         public void Execute(int p)
         {
-            var sink = new RowSink { Ints = Ints, Floats = Floats, Nodes = Nodes };
+            var sink = new RangeSink { Ints = Ints, Floats = Floats, Nodes = Nodes };
             SurfaceNets.Nodes(Edits, Chunk, ref sink, p * Rows, SurfaceNets.NodeRows(Chunk, Rows, p * Rows));
         }
     }

@@ -99,7 +99,6 @@ public class CarvedMeshTests
         var lay = new RowSink();
         int count = SurfaceNets.Layout(cols, list, c, ref lay);
         lay.Verts = new float[6 * count];
-        SurfaceNets.Nodes(list, c, ref lay, 0, c.Cells + 2);
         int rows = c.Cells + 1, slab = 7;
         var parts = new List<int>[(rows + slab - 1) / slab];
         for (int p = parts.Length - 1; p >= 0; p--)

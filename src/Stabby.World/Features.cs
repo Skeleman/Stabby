@@ -354,7 +354,8 @@ namespace Stabby.World
             hi = MaxY;
             if (Shape == Slabs)
             {
-                SlabSpan(x, z, out lo, out hi, out _);
+                var wave = new SlabWave();
+                SlabSpan(x, z, ref wave, out lo, out hi, out _);
                 return;
             }
             if (Shape != Cliff) return;
@@ -1134,6 +1135,7 @@ namespace Stabby.World
             {
                 var e = edits.At(q);
                 if (!e.RoundsFar && (e.MaxX < x0 || e.MinX > x1 || e.MaxZ < z0 || e.MinZ > z1)) continue;
+                if (e.Shape == FeatureEdit.Slabs && !e.SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0), 0.5f * (z1 - z0))) continue;
                 if (count == Most || q > 255) { every = true; return; }
                 picks |= (ulong)q << (8 * count++);
             }
@@ -1210,13 +1212,14 @@ namespace Stabby.World
                 hole[t] = low[t] = float.MaxValue;
                 k[t] = sink[t] = 0f;
             }
+            var wave = new FeatureEdit.SlabWave();
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 var c = e.Shape == FeatureEdit.Cliff ? e.CliffAt(x, z) : default;
                 if (e.Shape == FeatureEdit.Cliff && !c.Ok) continue;
-                var slab = e.Shape == FeatureEdit.Slabs ? e.SlabAt(x, z) : default;
+                var slab = e.Shape == FeatureEdit.Slabs ? e.SlabAt(x, z, ref wave) : default;
                 if (e.Shape == FeatureEdit.Slabs && !slab.Ok) continue;
                 var rn = new FeatureEdit.CliffNoise();
                 for (int t = 0; t < n; t++)

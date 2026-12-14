@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const int SlabMax = 16, SlabFresh = 0, SlabWorn = 3;
         public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabJointM = 8f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f, SlabChipM = 2f;
-        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f;
+        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f;
         internal const float SlabHeapShare = 0.5f, SlabHeapM = 8f;
 
         static int SlabByte(ulong lo, ulong hi, int k) => (int)((k < 8 ? lo >> (8 * k) : hi >> (8 * (k - 8))) & 255);
@@ -86,9 +86,25 @@ namespace Stabby.World
 
         public struct SlabCut
         {
-            public bool Ok, HasUp, HasDown, Dipped;
-            public float X, Z, T, U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, FaceDown, Len, Chip, ChipU, ChipY;
+            public bool Ok, HasUp, HasDown, Shut;
+            public float T, U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, FaceDown, Len, Chip, ChipU, ChipY;
             public int Corner;
+            public float StrikeA, StrikeB;
+        }
+
+        public struct SlabWave
+        {
+            bool ok;
+            float p, coarse, dip;
+
+            public float At(in FeatureEdit e, float x, float z)
+            {
+                if (ok && p == e.P && coarse == e.Coarse) return dip;
+                ok = true;
+                p = e.P;
+                coarse = e.Coarse;
+                return dip = e.SlabDip(x, z);
+            }
         }
 
         bool SlabPlan(float x, float z, out SlabCut c, out float u, out float t)
@@ -108,7 +124,7 @@ namespace Stabby.World
             return c.A - c.LimitA < HoleSpan && c.B - c.LimitB < HoleSpan && c.Front < HoleSpan && q < W + HoleSpan;
         }
 
-        bool SlabNear(float x, float z, float hx, float hz)
+        internal bool SlabNear(float x, float z, float hx, float hz)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len, px = x - Ax, pz = z - Az, u = px * ux + pz * uz, q = pz * ux - px * uz;
             float along = hx * Math.Abs(ux) + hz * Math.Abs(uz), across = hx * Math.Abs(uz) + hz * Math.Abs(ux), lo = Math.Max(q - across, -T - HoleSpan), hi = Math.Min(q + across, W + HoleSpan);
@@ -132,22 +148,29 @@ namespace Stabby.World
 
         public SlabCut SlabAt(float x, float z)
         {
+            var wave = new SlabWave();
+            return SlabAt(x, z, ref wave);
+        }
+
+        public SlabCut SlabAt(float x, float z, ref SlabWave wave)
+        {
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return c;
             c.Floor = SlabFloor(c.Q, t);
-            c.X = x;
-            c.Z = z;
+            c.Dip = wave.At(this, x, z);
+            c.StrikeA = SlabStrikeOf(Ax, Az) * c.Q;
+            c.StrikeB = SlabStrikeOf(Bx, Bz) * c.Q;
             c.T = t;
             c.U = u;
             c.Ok = true;
             return c;
         }
 
-        void SlabSpan(float x, float z, out float lo, out float hi, out float open)
+        void SlabSpan(float x, float z, ref SlabWave wave, out float lo, out float hi, out float open)
         {
             lo = float.MaxValue;
             hi = open = float.MinValue;
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return;
-            float dip = SlabDip(x, z), far = HoleSpan + SlabRoundM;
+            float dip = wave.At(this, x, z), far = HoleSpan + SlabRoundM;
             bool inside = c.A + c.LimitA < -HoleSpan && c.B + c.LimitB < -HoleSpan && c.Front < -HoleSpan;
             hi = MaxY;
             open = inside ? float.MaxValue : float.MinValue;
@@ -170,21 +193,18 @@ namespace Stabby.World
             open = open == float.MaxValue ? floor + HoleSpan : open > float.MinValue ? Math.Max(open, floor + HoleSpan) : open;
         }
 
-        public float SlabOpen(float x, float z)
-        {
-            SlabSpan(x, z, out _, out _, out float open);
-            return open;
-        }
+        public void SlabColumn(float x, float z, ref SlabWave wave, out float lo, out float hi, out float open) => SlabSpan(x, z, ref wave, out lo, out hi, out open);
 
         float HoleSpan => 1.25f * R * Blend;
 
         const uint SlabWaveSeed = 0x3C6EF372u;
 
-        void SlabJoint(float x, float z, ulong joints, ulong rises, float limit, int k, float q, out float joint, out float rise)
+        static float SlabStrikeOf(float x, float z) => SlabStrike * ((Hash(SlabWaveSeed, (int)(x * 8f), 99, (int)(z * 8f)) & 255) / 127.5f - 1f);
+
+        void SlabJoint(float strike, ulong joints, ulong rises, float limit, int k, out float joint, out float rise)
         {
             int n = SlabNibble(joints, k) - 7;
-            uint strike = Hash(SlabWaveSeed, (int)(x * 8f), 99, (int)(z * 8f));
-            joint = limit / 7f * n + SlabStrike * ((strike & 255) / 127.5f - 1f) * q;
+            joint = limit / 7f * n + strike;
             rise = limit / 7f * (SlabNibble(rises, k) - 7 - n) / (SlabTop(k) - (k > 0 ? SlabTop(k - 1) : S));
         }
 
@@ -213,8 +233,12 @@ namespace Stabby.World
             c.To = c.HasUp ? top : float.MaxValue;
             c.Down = k > 0 ? SlabTop(k - 1) : S;
             c.Up = SlabTop(k);
-            SlabJoint(Ax, Az, JointNear, RiseNear, c.LimitA, k, c.Q, out c.JointA, out c.RiseA);
-            SlabJoint(Bx, Bz, JointFar, RiseFar, c.LimitB, k, c.Q, out c.JointB, out c.RiseB);
+            SlabJoint(c.StrikeA, JointNear, RiseNear, c.LimitA, k, out c.JointA, out c.RiseA);
+            SlabJoint(c.StrikeB, JointFar, RiseFar, c.LimitB, k, out c.JointB, out c.RiseB);
+            float thick = c.Up - c.Down;
+            c.Shut = c.HasUp && c.HasDown && (c.A + Math.Min(SlabJoint(c.JointA, c.RiseA, c.LimitA, 0f), SlabJoint(c.JointA, c.RiseA, c.LimitA, thick)) >= HoleSpan + SlabSlackM
+                || c.B - Math.Max(SlabJoint(c.JointB, c.RiseB, c.LimitB, 0f), SlabJoint(c.JointB, c.RiseB, c.LimitB, thick)) >= HoleSpan + SlabSlackM);
+            if (c.Shut) return;
             c.Face = SlabFace(k, c.U, out c.Lean, out c.Mid);
             if (c.HasUp) c.FaceUp = SlabFace(k + 1, c.U, c.Up);
             if (c.HasDown) c.FaceDown = SlabFace(k - 1, c.U, c.Down);
@@ -235,10 +259,10 @@ namespace Stabby.World
             dist = R;
             float bound = Math.Max(c.Front, c.Floor - y);
             if (bound >= HoleSpan) return false;
-            if (!c.Dipped) { c.Dip = SlabDip(c.X, c.Z); c.Dipped = true; }
             y -= c.Dip;
             float share = 255f * (y - S) / H;
             if (!(share >= c.From && share < c.To)) SlabBed(ref c, share);
+            if (c.Shut) return false;
             float a = c.A + SlabJoint(c.JointA, c.RiseA, c.LimitA, y - c.Down), b = c.B - SlabJoint(c.JointB, c.RiseB, c.LimitB, y - c.Down), face = c.Face + c.Lean * (y - c.Mid);
             bound = Math.Max(bound, Math.Max(a, b));
             if (bound >= HoleSpan || c.Q >= face + HoleSpan + SlabRoundM + Math.Max(0f, c.Chip) && !(c.HasUp && c.Up - y < HoleSpan) && !(c.HasDown && y - c.Down < HoleSpan)) return false;
