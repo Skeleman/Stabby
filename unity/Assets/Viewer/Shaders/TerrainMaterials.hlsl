@@ -55,6 +55,7 @@ static float3 tmDbg;
 #define TM_DBGN(k, n, g)
 #endif
 static float tmRoof;
+static float tmOver;
 static float4 tmShore;
 static float tmSteep;
 static float tmRaised;
@@ -1231,7 +1232,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, (1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)) * (1 - tmVariant.x)));
-    float dh = 14 * (sl - gd.rep + 0.12 * tmRoof) + 0.6 * gd.h - 0.8 * br;
+    float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br;
     m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.12 + saturate(0.08 * fp)));
     TmOut o;
     tmRough = LookRough();

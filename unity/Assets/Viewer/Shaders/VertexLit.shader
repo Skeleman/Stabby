@@ -172,6 +172,7 @@ Shader "Stabby/VertexLit"
                     tmShore = float4(gm / max(gl, 1e-5), gl, smoothstep(0.004, 0.014, gl) * smoothstep(0.32, 0.18, gl) * smoothstep(0.82, 0.96, coh));
                 }
                 tmRoof = i.sky.y;
+                tmOver = max(0, n.y - face.y - 0.25);
                 tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
                 float3 ng = n;
                 tmFace = i.foot.z > 0.5 ? face : n;
