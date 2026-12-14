@@ -15,6 +15,8 @@ namespace Stabby.World
 
         public readonly bool CaveCarve => Kind == Carve && IsCaveCarve(Shape);
 
+        public readonly bool RoundsFar => Kind == Add && Shape == Boulder;
+
         public const float Blend = 0.5f;
 
         public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f;
@@ -1131,7 +1133,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.MaxX < x0 || e.MinX > x1 || e.MaxZ < z0 || e.MinZ > z1) continue;
+                if (!e.RoundsFar && (e.MaxX < x0 || e.MinX > x1 || e.MaxZ < z0 || e.MinZ > z1)) continue;
                 if (count == Most || q > 255) { every = true; return; }
                 picks |= (ulong)q << (8 * count++);
             }
@@ -1179,7 +1181,7 @@ namespace Stabby.World
                 }
                 if (!e.Reach(x, y, z, out float dist, out float floor))
                 {
-                    if (smooth && hole == float.MaxValue && e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder) d = Math.Max(d, e.R - e.BoulderDistance(x, y, z));
+                    if (smooth && hole == float.MaxValue && e.RoundsFar) d = Math.Max(d, e.R - e.BoulderDistance(x, y, z));
                     continue;
                 }
                 if (e.Kind == FeatureEdit.Add)
