@@ -767,6 +767,7 @@ namespace Stabby.Game
                     if (earth) continue;
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
+                    else if (e.Fabricked) { stone = Unlayered * (1 - e.FabricAt(p.x, p.y, p.z).Bedded) * Lift(cover); boulderBase = p.y; }
                     return cover;
                 }
             }
@@ -791,7 +792,7 @@ namespace Stabby.Game
 
         static float Lift(float cover) => cover < 0 ? math.smoothstep(0.3f, 0.9f, -cover) : math.smoothstep(2f, 6f, cover);
 
-        const float SinterFadeM = 0.9f;
+        const float SinterFadeM = 0.9f, Unlayered = 0.75f;
 
         static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p)
         {
