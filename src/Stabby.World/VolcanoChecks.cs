@@ -5,8 +5,8 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const int VolcanoSlopeDirs = 64;
-        public const float VolcanoStepM = 24f, VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.5f, MinBigRiseM = 90f, MinSmallRiseM = 25f, VolcanoTownPadM = 200f;
+        public const int VolcanoFootDirs = 64;
+        public const float VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.5f, MinBigRiseM = 90f, MinSmallRiseM = 25f, VolcanoTownPadM = 200f;
 
         public static List<string> VolcanoFaults(GeneratedWorld w, ObjectField field)
         {
@@ -26,13 +26,7 @@ namespace Stabby.World
                 bool big = Volcanoes.Big(v);
                 if (big ? v.Ro < Volcanoes.BigMinRoM || v.Ro > Volcanoes.BigMaxRoM : v.Ro < Volcanoes.MinRoM) { e.Add(at + $" has base radius {v.Ro:F0} m"); continue; }
                 if (v.H < (big ? MinBigRiseM : MinSmallRiseM)) e.Add(at + $" rises only {v.H:F0} m over its foot");
-                bool walk = false;
-                for (int k = 0; k < VolcanoSlopeDirs && !walk; k++)
-                {
-                    Volcanoes.Ring(k, VolcanoSlopeDirs, out float ux, out float uz);
-                    walk = Climb(w, v, ux, uz) <= Underground.FloorSlope;
-                }
-                if (!walk) e.Add(at + " has no walkable flank");
+                if (!Climbable(w, v)) e.Add(at + " has no walkable flank");
                 int cx = (int)Math.Round(v.X / cm), cz = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(v.Ro / cm), cells = 0, open = 0, built = 0, all = 0;
                 bool river = false;
                 for (int dz = -rr; dz <= rr; dz++)
@@ -68,22 +62,34 @@ namespace Stabby.World
             return false;
         }
 
-        static float Ground(GeneratedWorld w, float x, float z)
+        static bool Climbable(GeneratedWorld w, VolcanoSketch v)
         {
             int n = w.Config.Size;
-            return w.Height[Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / w.Config.CellMeters))) * n + Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / w.Config.CellMeters)))];
-        }
-
-        static float Climb(GeneratedWorld w, VolcanoSketch v, float ux, float uz)
-        {
-            float worst = 0f, prev = Ground(w, v.X + ux * v.Ro, v.Z + uz * v.Ro);
-            for (float r = v.Ro - VolcanoStepM; r >= v.Rc; r -= VolcanoStepM)
+            float cm = w.Config.CellMeters, rise = Underground.FloorSlope * cm;
+            int cx = (int)Math.Round(v.X / cm), cz = (int)Math.Round(v.Z / cm), reach = (int)Math.Ceiling(v.Ro / cm);
+            float goal = v.Rc / cm + 1f;
+            var seen = new HashSet<int>();
+            var open = new Queue<int>();
+            for (int k = 0; k < VolcanoFootDirs; k++)
             {
-                float g = Ground(w, v.X + ux * r, v.Z + uz * r);
-                worst = Math.Max(worst, Math.Abs(g - prev) / VolcanoStepM);
-                prev = g;
+                Volcanoes.Ring(k, VolcanoFootDirs, out float ux, out float uz);
+                int x = (int)Math.Round((v.X + ux * v.Ro) / cm), z = (int)Math.Round((v.Z + uz * v.Ro) / cm);
+                if (x > 0 && z > 0 && x < n - 1 && z < n - 1 && !w.Sea[z * n + x] && seen.Add(z * n + x)) open.Enqueue(z * n + x);
             }
-            return worst;
+            while (open.Count > 0)
+            {
+                int i = open.Dequeue(), x = i % n, z = i / n;
+                if ((x - cx) * (x - cx) + (z - cz) * (z - cz) <= goal * goal) return true;
+                for (int k = 0; k < 8; k++)
+                {
+                    int ax = x + Grid.DX[k], az = z + Grid.DY[k], a = az * n + ax;
+                    if ((ax - cx) * (ax - cx) + (az - cz) * (az - cz) > (reach + 1) * (reach + 1) || ax < 1 || az < 1 || ax >= n - 1 || az >= n - 1 || seen.Contains(a)) continue;
+                    if (Math.Abs(w.Height[a] - w.Height[i]) > rise * Grid.Dist[k]) continue;
+                    seen.Add(a);
+                    open.Enqueue(a);
+                }
+            }
+            return false;
         }
 
         static void CheckVolcanoPools(GeneratedWorld w, ObjectField field, List<string> e)
