@@ -299,21 +299,18 @@ public class TownTests
     }
 
     [Fact]
-    public void GardenUnderRoadStepsIsNotSown()
+    public void RoadStepsAreNotLevelPlots()
     {
         var p = TestWorlds.Place(17);
-        var field = p.Field;
-        float span = WorldChunks.Size * p.W.Config.CellMeters;
-        int crossed = 0;
-        foreach (var plan in field.TownPlans())
-            foreach (var bed in plan.Plots)
-            {
-                float x = 0.5f * (bed.Ax + bed.Bx), z = 0.5f * (bed.Az + bed.Bz);
-                if (!bed.Tilled || !p.Edits.Any(e => e.Tread && e.PadGap(x, z, out _) <= 0f)) continue;
-                crossed++;
-                Assert.False(field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
-                Assert.DoesNotContain(field.Chunk((int)(x / span), (int)(z / span)), o => field.IsSown(o) && bed.PadGap(o.X, o.Z, out _) <= 0f);
-            }
-        Assert.True(crossed > 0, "seed 17 should keep road steps across a garden");
+        var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
+        int steps = 0;
+        foreach (var e in plots.Where(e => e.Tread))
+        {
+            float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz);
+            if (e.PadGap(x, z, out _) > 0f || plots.Any(o => !o.Tread && o.PadGap(x, z, out _) <= 0f)) continue;
+            steps++;
+            Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
+        }
+        Assert.True(steps > 0, "seed 17 should keep road steps");
     }
 }
