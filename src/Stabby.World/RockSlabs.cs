@@ -8,6 +8,7 @@ namespace Stabby.World
         public const int SlabMax = 16, SlabFresh = 0, SlabWorn = 3;
         public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabJointM = 8f, SlabJointShare = 0.42f, SlabJointLean = 0.35f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f;
         const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f;
+        internal const float SlabHeapShare = 0.5f, SlabHeapM = 8f;
 
         static int SlabByte(ulong lo, ulong hi, int k) => (int)((k < 8 ? lo >> (8 * k) : hi >> (8 * (k - 8))) & 255);
 
@@ -26,6 +27,19 @@ namespace Stabby.World
         public bool SlabCutAt(int k) => SlabByte(BackLo, BackHi, k) > 0;
         public int SlabWear(int k) => SlabNibble(Worn, k) & 3;
         public float SlabLimit(bool far) => SlabLimitM * ((int)Step >> (far ? 6 : 0) & 63);
+
+        public float SlabFallen
+        {
+            get
+            {
+                float area = 0f;
+                for (int k = 0, n = SlabCount; k < n; k++)
+                    if (SlabCutAt(k)) area += SlabHeapShare * Math.Min(SlabHeapM, Math.Max(0f, SlabBack(k))) * (SlabTop(k) - (k > 0 ? SlabTop(k - 1) : S));
+                return area;
+            }
+        }
+
+        public static float SlabHeap(float fallen) => (float)Math.Sqrt(SlabTalus * fallen);
 
         public int SlabCount
         {
@@ -512,7 +526,7 @@ namespace Stabby.World
             {
                 var j = joints[k];
                 float area = 0.5f * (stack.Fallen[Math.Max(0, k - 1)] + stack.Fallen[Math.Min(cols - 1, k)]);
-                j.Heap = sea ? SeaHeapM : Math.Min(HeapMaxM, (float)Math.Sqrt(2f * FeatureEdit.SlabTalus * 0.5f * area));
+                j.Heap = sea ? SeaHeapM : Math.Min(HeapMaxM, FeatureEdit.SlabHeap(area));
                 joints[k] = j;
             }
             var seams = new int[cols + 1, beds.Count];
@@ -708,7 +722,7 @@ namespace Stabby.World
         static void Drop(Stack s, int c, Block b)
         {
             for (int q = b.Low; q < b.High; q++)
-                if (s.Skin[c, q] < OpenM - 1f) s.Fallen[c] += Math.Min(8f, Math.Max(0f, s.Back(c, q) - s.Skin[c, q])) * (s.Bed[q] - s.Lo(q)) * 0.5f;
+                if (s.Skin[c, q] < OpenM - 1f) s.Fallen[c] += FeatureEdit.SlabHeapShare * Math.Min(FeatureEdit.SlabHeapM, Math.Max(0f, s.Back(c, q) - s.Skin[c, q])) * (s.Bed[q] - s.Lo(q));
         }
 
         static void Wedges(Stack s, int round, ref Rng r)

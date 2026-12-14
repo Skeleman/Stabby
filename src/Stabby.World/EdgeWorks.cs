@@ -175,7 +175,7 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float SlabBlocksPerM2 = 0.07f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f;
+        const float SlabBlocksPerM2 = 0.1f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f;
         int cutScreeDef = -2, slabBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
@@ -696,7 +696,7 @@ namespace Stabby.World
         {
             if (rubble < 0 || block < 0) return;
             float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), heap = 0.5f * (e.Bed + e.Above), fan = heap / FeatureEdit.SlabTalus;
-            int blocks = (int)(len * heap * SlabBlocksPerM2 + rng.NextFloat()), count = (int)(blocks * SlabScreePerBlock);
+            int blocks = (int)(len * Math.Min(RockSlabs.HeapMaxM, FeatureEdit.SlabHeap(e.SlabFallen)) * SlabBlocksPerM2 + rng.NextFloat()), count = (int)(blocks * SlabScreePerBlock);
             for (int k = 0; k < blocks + count; k++)
             {
                 int d = k < blocks ? block : rubble;
