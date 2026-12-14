@@ -48,9 +48,9 @@ public class TownWorksTests
     public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
     {
         int windmills = 0, gins = 0;
-        foreach (ulong seed in new ulong[] { 14, 17 })
+        foreach (var (seed, size) in new (ulong, int)[] { (14, 256), (3, 512) })
         {
-            var (w, detail, _, field) = TestWorlds.Get(seed);
+            var (w, detail, _, field) = TestWorlds.Get(seed, size);
             var contacts = new List<ObjectColumn>();
             foreach (var p in field.TownPlans())
             {

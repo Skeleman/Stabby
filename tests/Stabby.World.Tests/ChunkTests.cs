@@ -52,6 +52,7 @@ public class ChunkTests
         var host = Decoded(Gen(42));
         var peer = Decoded(Gen(43));
         peer.Sketch = host.Sketch;
+        peer.Erupted = host.Erupted;
         var hostSums = WorldChunks.Checksums(host);
         var stale = Differing(hostSums, WorldChunks.Checksums(peer));
         Assert.NotEmpty(stale);
