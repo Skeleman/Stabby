@@ -612,6 +612,8 @@ namespace Stabby.World
             return bands;
         }
 
+        public RockKind[] BandRocks(float stepM) => Array.ConvertAll(Bands(stepM), k => (RockKind)Math.Max(0, Array.IndexOf(RockKindIds, Strata[k].Rock)));
+
         public float[] Offsets(GeneratedWorld w) => Offsets(w.Config);
 
         public float[] Offsets(WorldConfig c)

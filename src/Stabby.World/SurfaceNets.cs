@@ -515,10 +515,10 @@ namespace Stabby.World
                             continue;
                         }
                         float yb = j * s, yt = (j + 1) * s;
-                        bool p = Features.Edit(edits, (h - yb) / l, xa, yb, za) > 0;
-                        if (p != Features.Edit(edits, (hx - yb) / lx, xb, yb, za) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
-                        if (p != Features.Edit(edits, (h - yt) / l, xa, yt, za) > 0) QuadAt(ref sink, p, cxz, j, cx, j, col, j, cz, j);
-                        if (p != Features.Edit(edits, (hz - yb) / lz, xa, yb, zb) > 0) QuadAt(ref sink, p, cx, j - 1, col, j - 1, col, j, cx, j);
+                        bool p = Features.Edit(edits, Features.Level(h - yb, l), xa, yb, za) > 0;
+                        if (p != Features.Edit(edits, Features.Level(hx - yb, lx), xb, yb, za) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
+                        if (p != Features.Edit(edits, Features.Level(h - yt, l), xa, yt, za) > 0) QuadAt(ref sink, p, cxz, j, cx, j, col, j, cz, j);
+                        if (p != Features.Edit(edits, Features.Level(hz - yb, lz), xa, yb, zb) > 0) QuadAt(ref sink, p, cx, j - 1, col, j - 1, col, j, cx, j);
                     }
                 }
         }
@@ -660,10 +660,10 @@ namespace Stabby.World
             float yb = j * s, yt = (j + 1) * s;
             float xa = ci * s, xb = (ci + 1) * s, za = ck * s, zb = (ck + 1) * s;
             int v = Cell(ref sink, solid, ci, j, ck, s,
-                Features.Edit(edits, (h00 - yb) / l00, xa, yb, za), Features.Edit(edits, (h10 - yb) / l10, xb, yb, za),
-                Features.Edit(edits, (h00 - yt) / l00, xa, yt, za), Features.Edit(edits, (h10 - yt) / l10, xb, yt, za),
-                Features.Edit(edits, (h01 - yb) / l01, xa, yb, zb), Features.Edit(edits, (h11 - yb) / l11, xb, yb, zb),
-                Features.Edit(edits, (h01 - yt) / l01, xa, yt, zb), Features.Edit(edits, (h11 - yt) / l11, xb, yt, zb));
+                Features.Edit(edits, Features.Level(h00 - yb, l00), xa, yb, za), Features.Edit(edits, Features.Level(h10 - yb, l10), xb, yb, za),
+                Features.Edit(edits, Features.Level(h00 - yt, l00), xa, yt, za), Features.Edit(edits, Features.Level(h10 - yt, l10), xb, yt, za),
+                Features.Edit(edits, Features.Level(h01 - yb, l01), xa, yb, zb), Features.Edit(edits, Features.Level(h11 - yb, l11), xb, yb, zb),
+                Features.Edit(edits, Features.Level(h01 - yt, l01), xa, yt, zb), Features.Edit(edits, Features.Level(h11 - yt, l11), xb, yt, zb));
             if (v < 0 && fill) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
             return v >= 0;
         }

@@ -236,6 +236,7 @@ namespace Stabby.World
             public float Roof = Features.CaveRoof, Seal = float.NaN;
             public bool Shallow;
             readonly List<int> parents = new List<int>();
+            CaveRock rock;
 
             float Ground(float x, float z) => Detail.HeightAt(x / Cm, z / Cm);
 
@@ -528,7 +529,9 @@ namespace Stabby.World
             FeatureEdit Carve(int shape, float r, float ax, float af, float az, float bx, float bf, float bz, float lumps)
             {
                 float lift = r * Features.CaveHollow;
-                return new FeatureEdit { Kind = FeatureEdit.Carve, Shape = shape, R = r, Ax = ax, Ay = af + lift, Az = az, Bx = bx, By = bf + lift, Bz = bz, N = lumps, S = R.NextFloat(), F = Grain };
+                var e = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = shape, R = r, Ax = ax, Ay = af + lift, Az = az, Bx = bx, By = bf + lift, Bz = bz, N = lumps, S = R.NextFloat(), F = Grain };
+                (rock ??= new CaveRock(W, G.Nodes[0].X, G.Nodes[0].Z)).Set(ref e);
+                return e;
             }
 
             bool Fits(FeatureEdit e, float open, float ground)
