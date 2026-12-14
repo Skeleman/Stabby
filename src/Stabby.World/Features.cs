@@ -728,7 +728,16 @@ namespace Stabby.World
             float lump = Value(seed, wx / 6f, wy / 5f, wz / 6f);
             float facet = 1f - Math.Abs(2f * Value(seed ^ 0x5851F42Du, wx / 2.6f, wy / 2.2f, wz / 2.6f) - 1f);
             float s = wy / 1.8f + 1.5f * lump, f = s - (float)Math.Floor(s);
-            return 2.6f * (lump - 0.5f) + (1f - Coarse) * (1.2f * (facet - 0.5f) + 0.9f * (f * f * f - 0.25f));
+            return 2.6f * (lump - 0.5f) + (1f - Coarse) * (1.2f * (facet - 0.5f) + 0.9f * (Ledge(f) - 0.25f));
+        }
+
+        public const float LedgeDrop = 0.25f;
+
+        static float Ledge(float f)
+        {
+            if (f > 1f - LedgeDrop) return Smooth(0f, 1f, (1f - f) / LedgeDrop);
+            float t = f / (1f - LedgeDrop);
+            return t * t * t;
         }
 
         float Debris(float x, float z) => 0.35f * Value(RockSeed ^ 0x9E3779B9u, x / 8f, 0f, z / 8f);
@@ -1137,6 +1146,7 @@ namespace Stabby.World
         public float Density(int i, int j, int k) => Features.Apply(Columns, Edits, Columns.Height(i, k) - j * StepM, i, j, k, StepM);
         public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Rough(int i, int j, int k) => Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public float Base(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
         public float Ground(float x, float z) => Columns.At(x, z);
 
@@ -1248,7 +1258,7 @@ namespace Stabby.World
                 var e = edits.At(q);
                 if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
-                    if (e.Fine && e.Shape != FeatureEdit.Pad && ((e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || s < NearField.NodeStep(0))) return false;
+                    if (e.Shape != FeatureEdit.Pad && (s < NearField.NodeStep(0) || (e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
                     any = true;
                 }
@@ -1263,6 +1273,17 @@ namespace Stabby.World
             {
                 var e = edits.At(q);
                 if (e.Shape == FeatureEdit.Boulder && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z) return true;
+            }
+            return false;
+        }
+
+        public static bool Roughs<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
+        {
+            if (s >= NearField.NodeStep(0)) return false;
+            for (int q = 0, n = edits.Count; q < n; q++)
+            {
+                var e = edits.At(q);
+                if (!e.Fine && e.Shape != FeatureEdit.Boulder && e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z) return true;
             }
             return false;
         }
