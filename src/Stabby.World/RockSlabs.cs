@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const int SlabMax = 16, SlabFresh = 0, SlabWorn = 3;
         public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabJointM = 8f, SlabJointShare = 0.42f, SlabJointLean = 0.35f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f;
-        const float SlabIntact = -1000f, SlabLimitM = 0.25f;
+        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f;
 
         static int SlabByte(ulong lo, ulong hi, int k) => (int)((k < 8 ? lo >> (8 * k) : hi >> (8 * (k - 8))) & 255);
 
@@ -63,8 +63,8 @@ namespace Stabby.World
 
         public struct SlabCut
         {
-            public bool Ok, HasUp, HasDown;
-            public float U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, FaceDown;
+            public bool Ok, HasUp, HasDown, Dipped;
+            public float X, Z, T, U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, FaceDown;
         }
 
         bool SlabPlan(float x, float z, out SlabCut c, out float u, out float t)
@@ -109,7 +109,9 @@ namespace Stabby.World
         {
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return c;
             c.Floor = SlabFloor(c.Q, t);
-            c.Dip = SlabDip(x, z, t);
+            c.X = x;
+            c.Z = z;
+            c.T = t;
             c.U = u;
             c.Ok = true;
             return c;
@@ -203,6 +205,7 @@ namespace Stabby.World
             dist = R;
             float bound = Math.Max(c.Front, c.Floor - y);
             if (bound >= HoleSpan) return false;
+            if (!c.Dipped) { c.Dip = SlabDip(c.X, c.Z, c.T); c.Dipped = true; }
             y -= c.Dip;
             float share = 255f * (y - S) / H;
             if (!(share >= c.From && share < c.To)) SlabBed(ref c, share);
@@ -224,9 +227,19 @@ namespace Stabby.World
 
         public float SlabGround(float x, float z, float h)
         {
-            if (!SlabPlan(x, z, out var c, out float u, out float t) || Math.Max(Math.Max(c.A + c.LimitA, c.B + c.LimitB), c.Front) > 0f) return h;
-            return SlabCutAt(0) && c.Q < SlabFace(0, u, S) ? Math.Min(h, SlabFloor(c.Q, t)) : h;
+            var c = SlabAt(x, z);
+            if (!c.Ok || !Open(ref c, h - SlabSkinM)) return h;
+            float lo = h - SlabSkinM, hi = lo, low = SlabFloor(c.Q, c.T);
+            while (lo > low && Open(ref c, lo)) { hi = lo; lo -= SlabProbeM; }
+            for (int k = 0; k < 4; k++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (Open(ref c, mid)) hi = mid; else lo = mid;
+            }
+            return lo;
         }
+
+        bool Open(ref SlabCut c, float y) => SlabReach(ref c, y, out float dist) && dist < R - HoleSpan;
     }
 
     public static class RockSlabs

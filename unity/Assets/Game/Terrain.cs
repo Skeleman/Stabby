@@ -378,6 +378,9 @@ namespace Stabby.Game
     {
         public int Cell;
         public StitchPoint Point;
+        public bool Shaded;
+        public half4 Normal, Color;
+        public half Dark;
     }
 
     struct SimplifySink : ISimplifyMesh
@@ -386,19 +389,27 @@ namespace Stabby.Game
         public NativeList<int> Tris;
         public NativeList<int> Ints;
         public NativeList<float> Floats;
+        public NativeArray<float3> At, Normals;
 
         public int VertexCount => Verts.Length;
         public int CornerCount => Tris.Length;
-        public float X(int v) => Verts[v].Pos.x;
-        public float Y(int v) => Verts[v].Pos.y;
-        public float Z(int v) => Verts[v].Pos.z;
-        public float NX(int v) => Verts[v].Normal.x;
-        public float NY(int v) => Verts[v].Normal.y;
-        public float NZ(int v) => Verts[v].Normal.z;
+        public float X(int v) => At[v].x;
+        public float Y(int v) => At[v].y;
+        public float Z(int v) => At[v].z;
+        public float NX(int v) => Normals[v].x;
+        public float NY(int v) => Normals[v].y;
+        public float NZ(int v) => Normals[v].z;
         public int Corner(int k) => Tris[k];
         public void SetCorner(int k, int v) => Tris[k] = v;
         public void Truncate(int corners) => Tris.Resize(corners, NativeArrayOptions.UninitializedMemory);
-        public void Begin(int ints, int floats) { Ints.ResizeUninitialized(ints); Floats.ResizeUninitialized(floats); }
+        public void Begin(int ints, int floats)
+        {
+            Ints.ResizeUninitialized(ints);
+            Floats.ResizeUninitialized(floats);
+            At = new NativeArray<float3>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            Normals = new NativeArray<float3>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int v = 0; v < Verts.Length; v++) { At[v] = Verts[v].Pos; Normals[v] = Verts[v].Normal; }
+        }
         public int GetInt(int k) => Ints[k];
         public void SetInt(int k, int v) => Ints[k] = v;
         public float GetFloat(int k) => Floats[k];
@@ -531,7 +542,7 @@ namespace Stabby.Game
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray(), Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
             }.Schedule(b.Slabs, batch, nodes);
-            return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
+            return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
         public int RowCapacity
@@ -724,11 +735,19 @@ namespace Stabby.Game
         [ReadOnly] public NativeArray<int> Ints;
         [ReadOnly] public NativeList<int> Slabs;
         [ReadOnly] public NativeArray<UnsafeList<int>> Rows;
+        [ReadOnly] public NativeArray<float> Cells;
         public NativeList<TerrainVertex> Verts;
         public NativeList<int> Tris;
         public NativeArray<float3> Bounds;
 
-        float Cover(NativeEdits edits, GroundColumns columns, float3 p, float up, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock)
+        static float Lattice<T>(T columns, float step, float x, float z) where T : struct, IColumnField
+        {
+            float u = x / step, v = z / step;
+            int i = (int)math.floor(u), k = (int)math.floor(v);
+            return TerrainLook.Bilinear(columns.Height(i, k), columns.Height(i + 1, k), columns.Height(i, k + 1), columns.Height(i + 1, k + 1), u - i, v - k);
+        }
+
+        float Cover<T>(NativeEdits edits, T columns, float step, float3 p, float up, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock) where T : struct, IColumnField
         {
             float cut = 0, scar = 0;
             rock = -1;
@@ -742,8 +761,11 @@ namespace Stabby.Game
                 ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
-                    float depth = 0;
-                    if (e.Shape == FeatureEdit.Slabs && (earth || !e.SlabDepth(p.x, p.z, out depth))) continue;
+                    if (e.Shape == FeatureEdit.Slabs)
+                    {
+                        if (earth || !e.SlabDepth(p.x, p.z, out float depth)) continue;
+                        return depth > 0 ? math.clamp(Lattice(columns, step, p.x, p.z) - p.y, 0, depth) : 0;
+                    }
                     if (cover == float.MaxValue) cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Pad)
                     {
@@ -756,7 +778,6 @@ namespace Stabby.Game
                         continue;
                     }
                     if (earth) continue;
-                    if (e.Shape == FeatureEdit.Slabs) return math.min(cover, math.max(depth, 0));
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
                     return cover;
@@ -919,6 +940,7 @@ namespace Stabby.Game
             int n = look.N, m = chunk.Cells, w = m + 1;
             float cm = g.CellMeters, top = n - 1, s = chunk.StepM;
             var columns = Chunk.Columns;
+            var cached = Chunk.Read(Cells);
             var edits = new NativeEdits { Items = Edits };
             var light = Light;
             float x0m = chunk.X0 * s, z0m = chunk.Z0 * s, x1m = x0m + m * s, z1m = z0m + m * s;
@@ -1029,7 +1051,9 @@ namespace Stabby.Game
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
 
-            var cells = new NativeHashMap<int3, StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
+            var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
+            var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
+            var cellOf = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
@@ -1038,13 +1062,17 @@ namespace Stabby.Game
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
                 var key = new int3(LodStitch.CellOf(chunk.X0 + i), j >> 1, LodStitch.CellOf(chunk.Z0 + k));
-                if (!cells.TryGetValue(key, out var found))
+                if (!cellIds.TryGetValue(key, out int id))
                 {
-                    found.Cell = LodStitch.Cell(coarse, near, 2 * s, key.x, key.y, key.z, out found.Point);
-                    cells.Add(key, found);
+                    var made = new StitchCell();
+                    made.Cell = LodStitch.Cell(coarse, near, 2 * s, key.x, key.y, key.z, out made.Point);
+                    id = cells.Length;
+                    cells.Add(made);
+                    cellIds.Add(key, id);
                 }
-                var t = found.Point;
-                bool hit = LodStitch.Hits(found.Cell, t, 2 * s, j, p.Pos.y);
+                var t = cells[id].Point;
+                bool hit = LodStitch.Hits(cells[id].Cell, t, 2 * s, j, p.Pos.y);
+                cellOf[v] = hit ? id : -1;
                 float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                 p.StitchNormal = new half4(new float4(tn, 0));
                 p.Stitch = new float4(tp, bits);
@@ -1061,7 +1089,7 @@ namespace Stabby.Game
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
                 float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
                 var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
-                float cover = Cover(edits, columns, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
+                float cover = Cover(edits, cached, s, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);
                 p.Color = new float4(col.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, cover) + stone);
                 bool stairs = false;
@@ -1081,16 +1109,32 @@ namespace Stabby.Game
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
                 float dark = Dark(edits, light, p.Pos, cover);
                 p.Dark = new half2(new float2(dark, dark));
-                if (stitch)
+                int cell = stitch ? cellOf[v] : -1;
+                if (cell >= 0 && cells[cell].Shaded)
+                {
+                    var far = cells[cell];
+                    p.StitchNormal = far.Normal;
+                    p.StitchColor = far.Color;
+                    p.Dark.y = far.Dark;
+                }
+                else if (stitch)
                 {
                     float3 sn = new float4(p.StitchNormal).xyz;
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
                     int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
                     var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
-                    float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
+                    float sCover = Cover(near, coarse, 2 * s, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, Mix(sc.w, sLift, sStone, sRock)));
                     p.StitchColor = new half4(new float4(sc.xyz, 1 - 0.55f * math.smoothstep(6f, 45f, sCover) + sStone * (1 - math.max(sRock, 0))));
                     p.Dark.y = (half)Dark(near, nearLight, p.Stitch.xyz, sCover);
+                    if (cell >= 0)
+                    {
+                        ref var made = ref cells.ElementAt(cell);
+                        made.Shaded = true;
+                        made.Normal = p.StitchNormal;
+                        made.Color = p.StitchColor;
+                        made.Dark = p.Dark.y;
+                    }
                 }
                 Verts[v] = p;
                 lo = math.min(lo, p.Pos);

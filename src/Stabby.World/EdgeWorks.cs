@@ -269,8 +269,12 @@ namespace Stabby.World
         public float EdgeGround(float x, float z)
         {
             float h = GroundAt(detail, cm, x, z);
-            foreach (int q in slabEdits)
-                if (solid[q].MinX <= x && solid[q].MaxX >= x && solid[q].MinZ <= z && solid[q].MaxZ >= z) h = solid[q].SlabGround(x, z, h);
+            for (float was = float.MaxValue; h < was;)
+            {
+                was = h;
+                foreach (int q in slabEdits)
+                    if (solid[q].MinX <= x && solid[q].MaxX >= x && solid[q].MinZ <= z && solid[q].MaxZ >= z) h = solid[q].SlabGround(x, z, h);
+            }
             var list = edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)];
             if (list == null) return h;
             foreach (int q in list)
