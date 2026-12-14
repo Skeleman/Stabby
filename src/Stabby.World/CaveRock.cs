@@ -113,9 +113,9 @@ namespace Stabby.World
 
     public partial struct FeatureEdit
     {
-        public const float StepWideM = 1f, StepSlope = 1.2f, LeanShare = 0.5f;
-        public const float BedM = 3f, BedOutM = 2.2f, JointM = 5f, JointOutM = 0.9f, BendM = 7f, BendSpanM = 27f, SlabM = 6.5f, SlabOutM = 3.2f, BlockM = 2.6f, BlockOutM = 1.5f;
-        public const float ScoopM = 3.4f, ScoopOutM = 1.7f, FluteM = 2.2f, FluteOutM = 0.35f, PocketM = 1.2f, ColumnM = 2.2f, ColumnOutM = 1.6f, ShelfM = 0.8f;
+        public const float StepWideM = 1f, StepSlope = 1.3f, LeanShare = 0.5f;
+        public const float BedM = 3f, BedOutM = 2.2f, JointM = 5f, JointOutM = 0.9f, BendM = 7f, BendSpanM = 27f, SlabM = 5f, SlabOutM = 3.4f, BlockM = 2.6f, BlockOutM = 1.5f;
+        public const float ScoopM = 3.4f, ScoopOutM = 2f, FluteM = 2.2f, FluteOutM = 0.35f, PocketM = 1.2f, ColumnM = 2.2f, ColumnOutM = 1.6f, ShelfM = 0.8f;
 
         public bool Fabricked => Natural && Bed != 0f && !Ice && !Obsidian;
 
