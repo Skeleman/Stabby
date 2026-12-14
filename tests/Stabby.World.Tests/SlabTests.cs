@@ -183,4 +183,53 @@ public class SlabTests
         }
         Assert.True(fallen > 0, "no fallen blocks at the foot");
     }
+
+    [Fact]
+    public void NoRockHangsLooseBetweenTheCuts()
+    {
+        var p = TestWorlds.Place(1, 512);
+        var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
+        foreach (var wall in slabs.GroupBy(e => (e.S, e.H)))
+        {
+            var list = wall.ToArray();
+            int x0 = (int)list.Min(e => e.MinX) - 3, y0 = (int)list.Min(e => e.MinY) - 3, z0 = (int)list.Min(e => e.MinZ) - 3;
+            int nx = (int)list.Max(e => e.MaxX) + 4 - x0, ny = (int)list.Max(e => e.MaxY) + 4 - y0, nz = (int)list.Max(e => e.MaxZ) + 4 - z0;
+            var solid = new bool[nx * ny * nz];
+            Parallel.For(0, nz, k =>
+            {
+                for (int i = 0; i < nx; i++)
+                {
+                    float h = p.Detail.Sample(x0 + i, z0 + k);
+                    var near = new EditArray { Items = list.Where(e => e.SlabAt(x0 + i, z0 + k).Ok).ToArray() };
+                    for (int j = 0; j < ny; j++) solid[(k * ny + j) * nx + i] = h > y0 + j && (near.Count == 0 || Features.Edit(near, h - y0 - j, x0 + i, y0 + j, z0 + k) > 0);
+                }
+            });
+            var next = new Stack<int>();
+            void Take(int i, int j, int k)
+            {
+                if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz || !solid[(k * ny + j) * nx + i]) return;
+                solid[(k * ny + j) * nx + i] = false;
+                next.Push((k * ny + j) * nx + i);
+            }
+            int Fall()
+            {
+                int size = 0;
+                for (; next.Count > 0; size++)
+                {
+                    int v = next.Pop(), i = v % nx, j = v / nx % ny, k = v / nx / ny;
+                    Take(i - 1, j, k); Take(i + 1, j, k); Take(i, j - 1, k); Take(i, j + 1, k); Take(i, j, k - 1); Take(i, j, k + 1);
+                }
+                return size;
+            }
+            for (int k = 0; k < nz; k++) for (int i = 0; i < nx; i++) Take(i, 0, k);
+            Assert.True(Fall() > 0);
+            for (int v = 0; v < solid.Length; v++)
+            {
+                if (!solid[v]) continue;
+                Take(v % nx, v / nx % ny, v / nx / ny);
+                int size = Fall();
+                Assert.True(size <= 4, $"{size} m3 of rock hangs loose at {x0 + v % nx},{y0 + v / nx % ny},{z0 + v / nx / ny}");
+            }
+        }
+    }
 }

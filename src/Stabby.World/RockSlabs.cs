@@ -121,7 +121,7 @@ namespace Stabby.World
             return Lerp(Ay, By, t) + Math.Max(0f, Math.Min(heap, heap + SlabTalus * q));
         }
 
-        float SlabDip(float x, float z, float t) => Lerp(P, Coarse, t) + SlabWaveM * (Value(SlabWaveSeed, x * SlabWaveScale, 0.5f, z * SlabWaveScale) - 0.5f);
+        public float SlabDip(float x, float z) => P * x + Coarse * z + SlabWaveM * (Value(SlabWaveSeed, x * SlabWaveScale, 0.5f, z * SlabWaveScale) - 0.5f);
 
         public bool SlabDepth(float x, float z, out float depth)
         {
@@ -147,7 +147,7 @@ namespace Stabby.World
             lo = float.MaxValue;
             hi = open = float.MinValue;
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return;
-            float dip = SlabDip(x, z, t), far = HoleSpan + SlabRoundM;
+            float dip = SlabDip(x, z), far = HoleSpan + SlabRoundM;
             bool inside = c.A + c.LimitA < -HoleSpan && c.B + c.LimitB < -HoleSpan && c.Front < -HoleSpan;
             hi = MaxY;
             open = inside ? float.MaxValue : float.MinValue;
@@ -235,7 +235,7 @@ namespace Stabby.World
             dist = R;
             float bound = Math.Max(c.Front, c.Floor - y);
             if (bound >= HoleSpan) return false;
-            if (!c.Dipped) { c.Dip = SlabDip(c.X, c.Z, c.T); c.Dipped = true; }
+            if (!c.Dipped) { c.Dip = SlabDip(c.X, c.Z); c.Dipped = true; }
             y -= c.Dip;
             float share = 255f * (y - S) / H;
             if (!(share >= c.From && share < c.To)) SlabBed(ref c, share);
@@ -565,11 +565,24 @@ namespace Stabby.World
                 bottom = Math.Min(bottom, low[c]);
                 top = Math.Max(top, rim[c]);
             }
-            float first = mass.Offset(cell[cols / 2]);
+            float first = mass.Offset(cell[cols / 2]), wx = joints[cols].X - joints[0].X, wz = joints[cols].Z - joints[0].Z, wide = (float)Math.Sqrt(wx * wx + wz * wz);
+            wx /= wide;
+            wz /= wide;
+            double su = 0, sd = 0, suu = 0, sud = 0;
+            for (int c = 0; c < cols; c++)
+            {
+                double u = (0.5f * (joints[c].X + joints[c + 1].X) - joints[0].X) * wx + (0.5f * (joints[c].Z + joints[c + 1].Z) - joints[0].Z) * wz, d = first - mass.Offset(cell[c]);
+                su += u;
+                sd += d;
+                suu += u * u;
+                sud += u * d;
+            }
+            double spread = suu - su * su / cols, tilt = spread > 1 ? (sud - su * sd / cols) / spread : 0;
+            float px0 = (float)(tilt * wx), pz0 = (float)(tilt * wz), level = (float)((sd - tilt * su) / cols) - px0 * joints[0].X - pz0 * joints[0].Z;
             for (int k = 0; k <= cols; k++)
             {
                 var j = joints[k];
-                j.Dip = first - 0.5f * (mass.Offset(cell[Math.Max(0, k - 1)]) + mass.Offset(cell[Math.Min(cols - 1, k)]));
+                j.Dip = level + px0 * j.X + pz0 * j.Z;
                 joints[k] = j;
                 most = Math.Max(most, Math.Abs(j.Dip));
             }
@@ -598,7 +611,7 @@ namespace Stabby.World
             {
                 bool any = false;
                 for (int b = 0; b < beds.Count; b++) any |= stack.At[c, b].Cut;
-                if (any) made.Add(Column(joints, top, c, stack));
+                if (any) made.Add(Column(joints, top, c, stack, px0, pz0, level));
             }
             list.RemoveAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, made, 0));
             list.AddRange(made);
@@ -918,21 +931,21 @@ namespace Stabby.World
             }
         }
 
-        static FeatureEdit Column(List<Joint> joints, float top, int c, Stack s)
+        static FeatureEdit Column(List<Joint> joints, float top, int c, Stack s, float dipX, float dipZ, float level)
         {
             Joint a = joints[c], b = joints[c + 1];
             var e = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Slabs, R = RadiusM, Ax = a.X, Ay = a.Foot, Az = a.Z, Bx = b.X, By = b.Foot, Bz = b.Z, D = a.Mitre, F = b.Mitre, Bed = a.Heap, Above = b.Heap };
-            e.S = s.Bottom;
+            e.S = s.Bottom + level;
             e.H = top - s.Bottom;
-            e.P = a.Dip;
-            e.Coarse = b.Dip;
+            e.P = dipX;
+            e.Coarse = dipZ;
             float near = s.Limit[c], far = s.Limit[c + 1], half = 0.5f * s.Len[c] + Math.Max(near, far);
             e.SetSlabLimits(near, far);
             for (int q = 0; q < s.Beds; q++)
             {
                 var k = s.At[c, q];
                 var chip = s.Chips[c, q];
-                float peak = q == s.Beds - 1 ? top : s.Bed[q], thick = s.Bed[q] - s.Lo(q);
+                float peak = level + (q == s.Beds - 1 ? top : s.Bed[q]), thick = s.Bed[q] - s.Lo(q);
                 if (!k.Cut) e.LeaveSlab(q, peak);
                 else
                 {

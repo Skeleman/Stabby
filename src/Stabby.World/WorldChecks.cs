@@ -1675,7 +1675,7 @@ namespace Stabby.World
                 if (x.Kind != FeatureEdit.Carve) { e.Add(at + " adds solid"); return; }
                 if (Math.Max(Math.Abs(x.D), Math.Abs(x.F)) > FeatureEdit.SlabMaxMitre) { e.Add(at + " has a joint too sharp to mitre"); return; }
                 if (Math.Min(x.Ay, x.By) < 1f) { e.Add(at + " cuts its foot below the sea"); return; }
-                if (q + 1 < edits.Length && edits[q + 1].Shape == FeatureEdit.Slabs && edits[q + 1].Ax == x.Bx && edits[q + 1].Az == x.Bz && (edits[q + 1].S != x.S || edits[q + 1].H != x.H || edits[q + 1].D != x.F || edits[q + 1].P != x.Coarse || edits[q + 1].JointNear != x.JointFar || edits[q + 1].RiseNear != x.RiseFar || edits[q + 1].SlabLimit(false) != x.SlabLimit(true))) { e.Add(at + " does not share its joint with the next stack"); return; }
+                if (q + 1 < edits.Length && edits[q + 1].Shape == FeatureEdit.Slabs && edits[q + 1].Ax == x.Bx && edits[q + 1].Az == x.Bz && (edits[q + 1].S != x.S || edits[q + 1].H != x.H || edits[q + 1].D != x.F || edits[q + 1].P != x.P || edits[q + 1].Coarse != x.Coarse || edits[q + 1].JointNear != x.JointFar || edits[q + 1].RiseNear != x.RiseFar || edits[q + 1].SlabLimit(false) != x.SlabLimit(true))) { e.Add(at + " does not share its joint with the next stack"); return; }
                 float was = x.S, ex = x.Bx - x.Ax, ez = x.Bz - x.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
                 for (int k = 0; k < x.SlabCount; k++)
                 {
