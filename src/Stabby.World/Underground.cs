@@ -133,13 +133,11 @@ namespace Stabby.World
                         for (int j = start; j < output.Count && gem; j++) if (output[j].Shape == FeatureEdit.CrystalCell) { graph.Crystal = true; break; }
                         if (!graph.Crystal && EntranceTempC(w, graph) <= lib.IceMaxTempC && new Rng(ice).NextFloat() < lib.IceChance)
                         {
-                            graph.Ice = true;
-                            for (int j = start; j < output.Count; j++) if (output[j].CaveCarve) { var x = output[j]; x.Ice = true; output[j] = x; }
+                            graph.Ice = Lined(detail, prior, output, start, graph, true);
                         }
                         else if (!graph.Crystal && Volcanic(w, lib, graph) && new Rng(obsidian).NextFloat() < lib.ObsidianChance * GeoFields.LavaTubeShare(kind))
                         {
-                            graph.Obsidian = true;
-                            for (int j = start; j < output.Count; j++) if (output[j].CaveCarve) { var x = output[j]; x.Obsidian = true; output[j] = x; }
+                            graph.Obsidian = Lined(detail, prior, output, start, graph, false);
                         }
                         var q = new Rng(pools);
                         Pools(detail, graph, ref q, output, start);
@@ -914,6 +912,23 @@ namespace Stabby.World
         }
 
         public const float FloorSlope = 0.6f;
+
+        static bool Lined(TerrainDetail detail, List<FeatureEdit> prior, List<FeatureEdit> output, int start, CaveGraph g, bool ice)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int j = start; j < output.Count; j++)
+                {
+                    if (!output[j].CaveCarve) continue;
+                    var x = output[j];
+                    if (ice) x.Ice = pass == 0;
+                    else x.Obsidian = pass == 0;
+                    output[j] = x;
+                }
+                if (pass == 0 && Sound(detail, Near(prior, output, start), g)) return true;
+            }
+            return false;
+        }
 
         static bool Sound(TerrainDetail detail, FeatureEdit[] edits, CaveGraph g)
         {
