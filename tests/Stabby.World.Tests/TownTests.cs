@@ -297,4 +297,23 @@ public class TownTests
         }
         Assert.True(fields > 0 && strips > 1 && stepped > 0 && crops > 0, $"{fields} fields, {strips} strips, {stepped} stepped, {crops} crops");
     }
+
+    [Fact]
+    public void GardenUnderRoadStepsIsNotSown()
+    {
+        var p = TestWorlds.Place(17);
+        var field = p.Field;
+        float span = WorldChunks.Size * p.W.Config.CellMeters;
+        int crossed = 0;
+        foreach (var plan in field.TownPlans())
+            foreach (var bed in plan.Plots)
+            {
+                float x = 0.5f * (bed.Ax + bed.Bx), z = 0.5f * (bed.Az + bed.Bz);
+                if (!bed.Tilled || !p.Edits.Any(e => e.Tread && e.PadGap(x, z, out _) <= 0f)) continue;
+                crossed++;
+                Assert.False(field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
+                Assert.DoesNotContain(field.Chunk((int)(x / span), (int)(z / span)), o => field.IsSown(o) && bed.PadGap(o.X, o.Z, out _) <= 0f);
+            }
+        Assert.True(crossed > 0, "seed 17 should keep road steps across a garden");
+    }
 }
