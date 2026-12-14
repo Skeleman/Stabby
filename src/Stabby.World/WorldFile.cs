@@ -43,7 +43,7 @@ namespace Stabby.World
                     }
                 }
                 var zip = ChunkZip.Deflate(raw);
-                Int(head, e.X0); Int(head, e.Y0); Int(head, e.W); Int(head, e.H); Int(head, tops); Int(head, zip.Length);
+                Int(head, e.X0); Int(head, e.Y0); Int(head, e.W); Int(head, e.H); Int(head, e.Fresh ? 1 : 0); Int(head, tops); Int(head, zip.Length);
                 head.AddRange(zip);
             }
         }
@@ -56,8 +56,8 @@ namespace Stabby.World
             var all = new List<EruptionLayers>(count);
             for (int q = 0; q < count; q++)
             {
-                if (o + 24 > data.Length) throw new FormatException("world file ends inside its eruption layers");
-                var e = new EruptionLayers { X0 = Next(data, ref o), Y0 = Next(data, ref o), W = Next(data, ref o), H = Next(data, ref o) };
+                if (o + 28 > data.Length) throw new FormatException("world file ends inside its eruption layers");
+                var e = new EruptionLayers { X0 = Next(data, ref o), Y0 = Next(data, ref o), W = Next(data, ref o), H = Next(data, ref o), Fresh = Next(data, ref o) != 0 };
                 int tops = Next(data, ref o), zip = Next(data, ref o);
                 if (e.X0 < 0 || e.Y0 < 0 || e.W < 1 || e.H < 1 || e.W > n - e.X0 || e.H > n - e.Y0 || tops < 0 || tops > (long)e.W * e.H * EruptionLayers.MaxLayers || zip < 0 || zip > data.Length - o) throw new FormatException($"world file eruption window {q} is bad");
                 int cells = e.W * e.H, at = 0;

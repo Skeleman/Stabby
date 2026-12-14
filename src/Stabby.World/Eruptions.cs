@@ -9,6 +9,7 @@ namespace Stabby.World
         public const float StepM = 0.125f, ThinM = 0.5f;
         public const int MaxLayers = 12;
         public int X0, Y0, W, H;
+        public bool Fresh;
         public int[] Start;
         public short[] Tops;
         public byte[] Kinds;
@@ -23,14 +24,19 @@ namespace Stabby.World
             return Kinds[e - 1];
         }
 
-        public static byte At(List<EruptionLayers> all, int x, int y, float h)
+        public static byte At(List<EruptionLayers> all, int x, int y, float h) => At(all, x, y, h, out _);
+
+        public static byte At(List<EruptionLayers> all, int x, int y, float h, out bool fresh)
         {
+            fresh = false;
             if (all == null) return None;
             foreach (var e in all)
             {
                 if (!e.Inside(x, y)) continue;
                 byte k = e.KindAt(x, y, h);
-                if (k != None) return k;
+                if (k == None) continue;
+                fresh = e.Fresh;
+                return k;
             }
             return None;
         }
@@ -401,7 +407,7 @@ namespace Stabby.World
             foreach (var e in vents)
             {
                 if (e.Tops.Count == 0) continue;
-                var p = new EruptionLayers { X0 = e.X0, Y0 = e.Y0, W = e.W, H = e.H, Start = new int[e.W * e.H + 1] };
+                var p = new EruptionLayers { X0 = e.X0, Y0 = e.Y0, W = e.W, H = e.H, Fresh = e.V.Active, Start = new int[e.W * e.H + 1] };
                 var t = new List<short>();
                 var d = new List<byte>();
                 for (int j = 0; j < e.W * e.H; j++)

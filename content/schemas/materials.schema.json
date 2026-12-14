@@ -222,6 +222,18 @@
             "cue": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
+        "erupted": {
+          "type": "object",
+          "required": ["lava", "oldLava", "ash", "scoria", "oldSlope"],
+          "additionalProperties": false,
+          "properties": {
+            "lava": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "oldLava": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "ash": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "scoria": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "oldSlope": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 2 }, "minItems": 2, "maxItems": 2 }
+          }
+        },
         "tones": {
           "type": "array",
           "items": {

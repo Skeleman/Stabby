@@ -6,7 +6,7 @@ namespace Stabby.World
     public static partial class WorldChecks
     {
         public const int VolcanoFootDirs = 64;
-        public const float VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.3f, VolcanoTownPadM = 200f;
+        public const float VolcanoBiomeShare = 0.75f, VolcanoBuiltShare = 0.5f, VolcanoTownPadM = 200f;
 
         public static List<string> VolcanoFaults(GeneratedWorld w, ObjectField field)
         {

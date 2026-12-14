@@ -489,6 +489,13 @@ namespace Stabby.Content
             if (shore != null) { d.ShoreMaterial = shore.String("material", ""); d.ShoreAboveWaterM = shore.Float("aboveWaterM", 2.2f); shore.End(); }
             var litter = e.Object("litter");
             if (litter != null) { d.NeedleLitter = litter.String("needle", ""); d.LeafLitter = litter.String("leaf", ""); d.LitterCue = litter.Float("cue", 0.45f); litter.End(); }
+            var erupted = e.Object("erupted");
+            if (erupted != null)
+            {
+                d.FreshLava = erupted.String("lava", ""); d.OldLava = erupted.String("oldLava", ""); d.AshGround = erupted.String("ash", ""); d.ScoriaGround = erupted.String("scoria", "");
+                d.EruptedSlope = erupted.Floats("oldSlope", d.EruptedSlope);
+                erupted.End();
+            }
             var coats = e.Object("coats");
             for (int k = 0; k < SurfaceDetail.CoatKinds.Length; k++)
             {

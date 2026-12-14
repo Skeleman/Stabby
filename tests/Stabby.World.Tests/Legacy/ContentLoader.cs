@@ -194,6 +194,7 @@ public static class ContentLoader
         public CoatsEntry? Coats { get; set; }
         public ShoreEntry? Shore { get; set; }
         public LitterEntry? Litter { get; set; }
+        public EruptedEntry? Erupted { get; set; }
         public StuccosEntry? Stucco { get; set; }
         public List<ToneEntry> Tones { get; set; } = new();
         public List<GroundEntry> Ground { get; set; } = new();
@@ -229,6 +230,15 @@ public static class ContentLoader
     {
         public string Material { get; set; } = "";
         public float AboveWaterM { get; set; } = 2.2f;
+    }
+
+    sealed class EruptedEntry
+    {
+        public string Lava { get; set; } = "";
+        public string OldLava { get; set; } = "";
+        public string Ash { get; set; } = "";
+        public string Scoria { get; set; } = "";
+        public float[] OldSlope { get; set; } = { 0.1f, 0.5f };
     }
 
     sealed class LitterEntry
@@ -465,6 +475,7 @@ public static class ContentLoader
         };
         if (e.Shore != null) { d.ShoreMaterial = e.Shore.Material; d.ShoreAboveWaterM = e.Shore.AboveWaterM; }
         if (e.Litter != null) { d.NeedleLitter = e.Litter.Needle; d.LeafLitter = e.Litter.Leaf; d.LitterCue = e.Litter.Cue; }
+        if (e.Erupted != null) { d.FreshLava = e.Erupted.Lava; d.OldLava = e.Erupted.OldLava; d.AshGround = e.Erupted.Ash; d.ScoriaGround = e.Erupted.Scoria; d.EruptedSlope = e.Erupted.OldSlope; }
         var coats = new[] { e.Coats?.Grass, e.Coats?.Soil, e.Coats?.Sand, e.Coats?.Snow };
         for (int k = 0; k < coats.Length; k++)
         {

@@ -20,7 +20,7 @@ namespace Stabby.World
         public const float GapM = 3000f, LandmarkGapM = 1200f, RoadGapM = 500f, CoastPadM = 300f, RiverPadM = 300f, MesaPadM = 200f, SampleM = 20f;
         public const float CarveShare = 0.85f, CarveRound = 1.5f, CarveTaper = -1.4f, CarveP = -0.15f, CarveN = 0.3f, MinDepthM = 4f, MaxDepthM = 10f, RingPadM = 2f, TopPadM = 2f;
         public const float NoneChance = 0.3f, OneChance = 0.75f, RainPadMm = 120f;
-        public const float BigMinRoM = 600f, BigMaxRoM = 1300f, StratoSearchM = 4000f, SpineJitterM = 250f, IslandSearchM = 400f, IslandPadM = 150f, MaxCarveM = 60f, CinderReachM = 6000f, CraterSearch = 1.5f, MinCraterM = 4f, MinPoolM = 12f, KeptShare = 0.35f, MinBigRiseM = 90f, MinSmallRiseM = 25f;
+        public const float BigMinRoM = 600f, BigMaxRoM = 1300f, StratoSearchM = 4000f, SpineJitterM = 250f, IslandSearchM = 400f, IslandPadM = 150f, MaxCarveM = 60f, CinderReachM = 6000f, CraterSearch = 1.5f, MinCraterM = 4f, MinPoolM = 12f, KeptShare = 0.5f, MinBigRiseM = 90f, MinSmallRiseM = 25f;
         public const int BigTries = 400, MaxClosed = 2, Tries = 1500, RingDirs = 48, ReachPasses = 4;
         const ulong CraterTag = 0xC4A7E5D1B3F29A61UL;
 
@@ -277,7 +277,7 @@ namespace Stabby.World
         {
             int n = c.Size;
             float cm = c.CellMeters, around = 0f, top = float.MinValue, search = CraterSearch * v.Rc;
-            int cx = (int)Math.Round(v.X / cm), cy = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(search / cm), low = -1;
+            int cx = (int)Math.Round(v.X / cm), cy = (int)Math.Round(v.Z / cm), rr = (int)Math.Ceiling(search / cm);
             for (int k = 0; k < RingDirs; k++)
             {
                 Ring(k, RingDirs, out float ux, out float uz);
@@ -286,46 +286,26 @@ namespace Stabby.World
             for (int dy = -rr; dy <= rr; dy++)
                 for (int dx = -rr; dx <= rr; dx++)
                 {
-                    int x = cx + dx, y = cy + dy, i = y * n + x;
+                    int x = cx + dx, y = cy + dy;
                     if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1 || (dx * dx + dy * dy) * cm * cm > search * search) continue;
-                    top = Math.Max(top, h[i]);
-                    if ((dx * dx + dy * dy) * 4f * cm * cm <= search * search && (low < 0 || h[i] < h[low])) low = i;
+                    top = Math.Max(top, h[y * n + x]);
                 }
             v.Base = around; v.H = top - around; v.Rf = 0f; v.RimLow = top;
             if (v.H < (Big(v) ? MinBigRiseM : MinSmallRiseM)) return false;
-            if (low < 0) return true;
-            heap.Clear();
-            var seen = new HashSet<int> { low };
-            var pool = new List<int>();
-            float level = h[low], reach = search + v.Rc;
-            heap.Push(h[low], low);
-            while (heap.Count > 0)
-            {
-                int i = heap.Pop(out float z), x = i % n, y = i / n;
-                if (z < level) break;
-                level = z;
-                pool.Add(i);
-                if ((x * cm - v.X) * (x * cm - v.X) + (y * cm - v.Z) * (y * cm - v.Z) > reach * reach) { pool.Clear(); break; }
-                for (int k = 0; k < 8; k++)
-                {
-                    int ax = x + Grid.DX[k], ay = y + Grid.DY[k], a = ay * n + ax;
-                    if (ax < 0 || ay < 0 || ax >= n || ay >= n || !seen.Add(a)) continue;
-                    heap.Push(h[a], a);
-                }
-            }
-            if (level - h[low] < MinCraterM || pool.Count == 0) return true;
-            var inside = new HashSet<int>();
-            foreach (int i in pool) if (h[i] < level) inside.Add(i);
+            var pool = Basin(n, (int)Math.Ceiling((search + v.Rc) / cm), cx, cy, 0.5f * search / cm, h, heap, out float level);
+            if (pool.Count == 0) return true;
+            int low = pool[0];
+            foreach (int i in pool) if (h[i] < h[low]) low = i;
+            if (level - h[low] < MinCraterM) return true;
+            var inside = new HashSet<int>(pool);
             var rim = new List<int>();
             foreach (int i in pool)
-                if (inside.Contains(i))
-                    for (int k = 0; k < 8; k += 2)
-                        if (!inside.Contains(i + Grid.DY[k] * n + Grid.DX[k])) { rim.Add(i); break; }
+                for (int k = 0; k < 8; k += 2)
+                    if (!inside.Contains(i + Grid.DY[k] * n + Grid.DX[k])) { rim.Add(i); break; }
             float best = 0f, far = 0f;
             int at = low;
             foreach (int i in pool)
             {
-                if (!inside.Contains(i)) continue;
                 float gap = float.MaxValue;
                 foreach (int b in rim) gap = Math.Min(gap, Gap(n, i, b));
                 if (gap > best) { best = gap; at = i; }
@@ -337,6 +317,63 @@ namespace Stabby.World
             v.RimLow = level - RimSlackM;
             if (v.Active) foreach (int i in inside) open[i] = true;
             return true;
+        }
+
+        static List<int> Basin(int n, int r, int cx, int cy, float near, float[] h, MinHeap heap, out float level)
+        {
+            int w = 2 * r + 3;
+            var fill = new float[w * w];
+            heap.Clear();
+            for (int j = 0; j < w * w; j++)
+            {
+                int dx = j % w - r - 1, dy = j / w - r - 1, x = cx + dx, y = cy + dy;
+                fill[j] = float.MaxValue;
+                if (dx * dx + dy * dy <= r * r && x > 0 && y > 0 && x < n - 1 && y < n - 1) continue;
+                fill[j] = x < 0 || y < 0 || x >= n || y >= n ? float.MinValue : h[y * n + x];
+                heap.Push(fill[j], j);
+            }
+            while (heap.Count > 0)
+            {
+                int j = heap.Pop(out float z);
+                for (int k = 0; k < 8; k++)
+                {
+                    int ax = j % w + Grid.DX[k], ay = j / w + Grid.DY[k], a = ay * w + ax;
+                    if (ax < 0 || ay < 0 || ax >= w || ay >= w || fill[a] < float.MaxValue) continue;
+                    fill[a] = Math.Max(z, h[(cy + ay - r - 1) * n + cx + ax - r - 1]);
+                    heap.Push(fill[a], a);
+                }
+            }
+            var best = new List<int>();
+            var seen = new bool[w * w];
+            var todo = new Queue<int>();
+            float most = 0f;
+            level = 0f;
+            for (int s = 0; s < w * w; s++)
+            {
+                if (seen[s]) continue;
+                var part = new List<int>();
+                float volume = 0f;
+                bool close = false;
+                seen[s] = true;
+                todo.Enqueue(s);
+                while (todo.Count > 0)
+                {
+                    int j = todo.Dequeue(), dx = j % w - r - 1, dy = j / w - r - 1, x = cx + dx, y = cy + dy;
+                    if (x < 0 || y < 0 || x >= n || y >= n || fill[j] <= h[y * n + x]) continue;
+                    part.Add(y * n + x);
+                    volume += fill[j] - h[y * n + x];
+                    if (dx * dx + dy * dy <= near * near) close = true;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        int ax = j % w + Grid.DX[k], ay = j / w + Grid.DY[k], a = ay * w + ax;
+                        if (ax < 0 || ay < 0 || ax >= w || ay >= w || seen[a] || fill[a] != fill[j]) continue;
+                        seen[a] = true;
+                        todo.Enqueue(a);
+                    }
+                }
+                if (close && volume > most) { most = volume; level = fill[s]; best = part; }
+            }
+            return best;
         }
 
         static float Gap(int n, int a, int b)

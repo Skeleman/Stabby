@@ -158,6 +158,7 @@ namespace Stabby.World
         public float Height(int cell) => view.Height(cell);
         public float Amplitude(int cell) => view.Amp(cell);
         public float Outcrop(int cell) => NearField.OutcropWeight(view.Bare(cell), view.Hard(cell));
+        public float OutcropAt(float x, float z) => NearField.OutcropAt(Cells, x, z);
         public float[] Offsets => released ? null : cells.Offsets;
 
         const int MemoBits = 16;
