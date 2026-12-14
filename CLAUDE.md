@@ -114,3 +114,7 @@
     Expensive invariants belong in sweep check groups, not per-seed tests.
     Going over budget warns and never blocks a merge; only a runaway (5x
     budget or 10 min) fails.
+15. Any fixed limit with a slower fallback counts how often the fallback
+    runs. Each major system reports its work as counts (items checked per
+    result), by kind of content. The daily check warns when a count jumps.
+    Counters are compiled out of play builds.
