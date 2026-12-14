@@ -130,7 +130,7 @@ Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and wh
 
 | Principle | Rule the code follows | Code | State |
 |---|---|---|---|
-| Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. All lanes share one width | `TownLanes`, `SideLanes`, `Wind` | Partial: no width tiers, no alleys |
+| Paths | A main lane by layout, side lanes off it, and steep lanes wound into zigzags. On a hillside the lanes are house rows (below). All lanes share one width | `TownLanes`, `SideLanes`, `Wind`, `RowLanes` | Partial: no width tiers, no alleys |
 | Nodes | The centre is the main crossroads, with the plaza ring and market square ring around it. Towns with a market square also pave a smaller square (`TownNodeM` of it) where three or more lanes meet away from the plaza; sites and lamps keep off every square, and about two in three hold a well or stall from the market kit | `LayTown`, `Junctions`, `NodeFeatures`, `TownPlan.SquareGap` | Done for towns and cities; hamlets and villages have none |
 | Edges | The outline hugs the members; walls follow open sides; water and steep ground stop the town | `Outline`, `Hug`, `OutlineWall` | Edges do not split districts yet |
 | Districts | Market, residential, farm, craft, harbour and civic by position; one style per town | `DistrictAt`, `StyleTown` | Partial: style does not vary by district |
@@ -139,6 +139,29 @@ Roadmap row 43, slice 1. How the town plan follows Lynch's five elements, and wh
 | Compact | Lanes are clipped to the houses' reach and the outline hugs the members, so there is no empty filler | `Snug`, `Hug` | Done |
 
 
+### House rows
+
+One rule, with the slope as its input. `HillAxis` fits a plane to the ground of the town core.
+
+| Core grade | Lanes |
+|---|---|
+| Under `RowGrade` (8%) | The layout lanes above, unchanged |
+| From `RowGrade` | Contour lanes joined by a few steep links, where they serve the town at least as well as the layout lanes |
+
+- The town is sited and laid out with the layout lanes first. Rows are then tried in the same place, `RowDraws` (8) times, each with its own draw of the `town-rows` stream. So rows never move a town or change its tier.
+- A draw is used only if it holds at least as many houses as the layout, at least as many houses per metre of lane, and at least as many houses that share a level (never under 2). Among those, the one with the most houses and shared levels for its length wins (`Rowed`). If none passes, the town keeps its layout lanes.
+- The main lane follows the contour through the centre. More lanes follow above and below it. Two lanes stand one row of plots apart, or two rows back to back: the lane, its set-backs, the houses, a short stair, and the retaining wall (`RowGapM`). No lane is added where the ground is too steep for a house.
+- Lanes bend with the hill every 12 m. Each row gets its own length and spacing.
+- One link climbs from each lane to the next, and long rows get a second near the far end.
+- `FillRows` fills one lane before it opens the next. From the centre outward, houses stand side by side on both sides of the lane, 0 to 1.5 m apart beyond the town's normal gap. Each house moves up to 4 m back from the lane to the depth where its plot can share the level of the house beside it. `LevelPlot` and `EdgeRule` then set the levels, walls and stairs as they do everywhere.
+- After about one house in seven, a wider gap of up to 7 m is left for gardens, trees and links.
+- Lanes, lane ends and second links that no house uses are removed.
+- Where the ground is too broken for rows, so that more than 40% of their length would climb past the lane grade, the draw is dropped. `CheckTowns` fails a town whose finished rows climb for more than half their length. Links are not counted.
+
+Limit: a plot needs ground under about 25% grade, because its walls stay within the 1.5 m pad cap. Rows stop there.
+
+Lane lanterns keep their spacing along a whole row rather than per lane piece, and in every town none stands in front of a door, where it would block the steps.
+
 ### Not yet
 
-- Districts do not move slots or choose lanes yet. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.
+- Districts do not move slots yet, and the choice between lanes and house rows is made once for the whole town core. They only label places and pick kinds within the slots that `LayTown` already made. The craft quarter has no yards or clutter of its own yet, and no tannery or smelter kinds. The harbour has no warehouses, boat sheds or net racks yet, and does not follow rivers.

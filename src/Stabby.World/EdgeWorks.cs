@@ -159,7 +159,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeLevelM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, FootStepM = 1f;
-        public const float DoorFlightM = 1.3f, DoorDropM = 0.3f;
+        public const float DoorFlightM = 1.3f, DoorDropM = 0.3f, DoorClearM = 2.5f;
         const int PadFits = 8, EdgeTiers = 12, DoorSteps = 14;
 
         public struct EdgeWall
