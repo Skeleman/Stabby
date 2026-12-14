@@ -26,8 +26,19 @@ namespace Stabby.World
         public static int Cell<TCols, TEdits>(TCols coarse, TEdits near, float s2, int ci, int cj, int ck, out StitchPoint p)
             where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
-            var cellEdits = new CellEdits<TEdits>(near, (ci - 1) * s2, (ck - 1) * s2, (ci + 2) * s2, (ck + 2) * s2);
-            return SurfaceNets.CoarseVertex(coarse, cellEdits, s2, ci, cj, ck, StitchReachCells, out p.X, out p.Y, out p.Z, out p.NX, out p.NY, out p.NZ);
+            float r = SurfaceNets.CellReach;
+            return Local(coarse, new CellEdits<TEdits>(near, (ci - r) * s2, (ck - r) * s2, (ci + 1 + r) * s2, (ck + 1 + r) * s2), s2, ci, cj, ck, out p);
         }
+
+        public static void Row<TEdits>(TEdits near, ref EditRow row, float s2, int ck) where TEdits : struct, IEditList =>
+            row.Fill(near, (ck - SurfaceNets.CellReach) * s2, (ck + 1 + SurfaceNets.CellReach) * s2, true);
+
+        public static int Cell<TCols, TEdits>(TCols coarse, TEdits near, in EditRow row, float s2, int ci, int cj, int ck, out StitchPoint p)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+            => Local(coarse, new CellEdits<TEdits>(near, row, (ci - SurfaceNets.CellReach) * s2, (ci + 1 + SurfaceNets.CellReach) * s2), s2, ci, cj, ck, out p);
+
+        static int Local<TCols, TEdits>(TCols coarse, CellEdits<TEdits> cellEdits, float s2, int ci, int cj, int ck, out StitchPoint p)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+            => SurfaceNets.CoarseVertex(coarse, cellEdits, s2, ci, cj, ck, StitchReachCells, out p.X, out p.Y, out p.Z, out p.NX, out p.NY, out p.NZ);
     }
 }

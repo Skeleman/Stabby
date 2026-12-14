@@ -614,6 +614,16 @@ namespace Stabby.World
             return Shell(x, y, z, px - t * ex, py - t * ey, pz - t * ez, t);
         }
 
+        const float BeyondSlackM = 1e-3f;
+
+        public bool Beyond(float x, float z, float d)
+        {
+            if (!RoundsFar || P > 0f) return false;
+            float ex = Bx - Ax, ez = Bz - Az, hl = ex * ex + ez * ez, px = x - Ax, pz = z - Az;
+            float th = hl > 0 ? Math.Max(0f, Math.Min(1f, (px * ex + pz * ez) / hl)) : 0f, qx = px - th * ex, qz = pz - th * ez, near = R - d + BeyondSlackM;
+            return near <= 0f || qx * qx + qz * qz >= near * near;
+        }
+
         public const float Fill = 0.35f, RockBand = 6f, RockFade = 3f, DebrisBand = 4.5f, RockRefM = 10f, RockFineM = 2f;
 
         public float HoleR => R - 1.25f * R * Blend;
@@ -1112,27 +1122,70 @@ namespace Stabby.World
 
     public struct CellEdits<TEdits> : IEditList where TEdits : struct, IEditList
     {
-        const int Most = 8;
+        const int Most = 32;
         TEdits all;
-        ulong picks;
+        ulong a, b, c, d, e, f, g, h;
         int count;
         bool every;
 
         public int Count => every ? all.Count : count;
-        public FeatureEdit At(int k) => all.At(every ? k : (int)(picks >> (8 * k) & 255));
+        public FeatureEdit At(int k) => all.At(every ? k : (int)((k < 16 ? k < 8 ? k < 4 ? a : b : k < 12 ? c : d : k < 24 ? k < 20 ? e : f : k < 28 ? g : h) >> (16 * (k & 3)) & 65535));
 
-        public CellEdits(TEdits edits, float x0, float z0, float x1, float z1)
+        public CellEdits(TEdits edits, float x0, float z0, float x1, float z1) : this()
         {
             all = edits;
-            picks = 0;
-            count = 0;
-            every = false;
+            for (int q = 0, n = edits.Count; q < n && !every; q++)
+            {
+                var e = edits.At(q);
+                if (e.RoundsFar || (e.MaxX >= x0 && e.MinX <= x1 && e.MaxZ >= z0 && e.MinZ <= z1)) Add(q);
+            }
+        }
+
+        public CellEdits(TEdits edits, in EditRow row, float x0, float x1) : this()
+        {
+            all = edits;
+            every = row.Full;
+            for (int q = 0; q < row.Count && !every; q++)
+                if (row.MaxX[q] >= x0 && row.MinX[q] <= x1) Add(row.Pick[q]);
+        }
+
+        void Add(int q)
+        {
+            if (count == Most || q > 65535) { every = true; return; }
+            ulong v = (ulong)q << (16 * (count & 3));
+            if (count < 4) a |= v;
+            else if (count < 8) b |= v;
+            else if (count < 12) c |= v;
+            else if (count < 16) d |= v;
+            else if (count < 20) e |= v;
+            else if (count < 24) f |= v;
+            else if (count < 28) g |= v;
+            else h |= v;
+            count++;
+        }
+    }
+
+    public ref struct EditRow
+    {
+        public const int Most = 512;
+        public Span<int> Pick;
+        public Span<float> MinX, MaxX;
+        public int Count;
+        public bool Full;
+
+        public void Fill<TEdits>(TEdits edits, float z0, float z1, bool far) where TEdits : struct, IEditList
+        {
+            Count = 0;
+            Full = false;
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (!e.RoundsFar && (e.MaxX < x0 || e.MinX > x1 || e.MaxZ < z0 || e.MinZ > z1)) continue;
-                if (count == Most || q > 255) { every = true; return; }
-                picks |= (ulong)q << (8 * count++);
+                bool keep = far && e.RoundsFar;
+                if (!keep && (e.MaxZ < z0 || e.MinZ > z1)) continue;
+                if (Count == Pick.Length) { Full = true; return; }
+                Pick[Count] = q;
+                MinX[Count] = keep ? float.MinValue : e.MinX;
+                MaxX[Count++] = keep ? float.MaxValue : e.MaxX;
             }
         }
     }
@@ -1177,6 +1230,7 @@ namespace Stabby.World
                     if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
                     continue;
                 }
+                if (hole == float.MaxValue && e.Beyond(x, z, d)) continue;
                 if (!e.Reach(x, y, z, out float dist, out float floor))
                 {
                     if (smooth && hole == float.MaxValue && e.RoundsFar) d = Math.Max(d, e.R - e.BoulderDistance(x, y, z));
@@ -1223,6 +1277,7 @@ namespace Stabby.World
                         if (e.Contains(x, y, z)) sink[t] = Math.Max(sink[t], e.Groove(x, z));
                         continue;
                     }
+                    if (hole[t] == float.MaxValue && e.Beyond(x, z, d[t])) continue;
                     if (!e.Reach(c, ref rn, x, y, z, out float dist, out float floor)) continue;
                     if (e.Kind == FeatureEdit.Add)
                     {
