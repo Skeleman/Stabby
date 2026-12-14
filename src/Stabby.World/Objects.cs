@@ -336,7 +336,7 @@ namespace Stabby.World
         {
             top = 0f;
             foreach (var f in plots)
-                if (f.Under(x, z) && f.PadGap(x, z, out top) <= 0f) return true;
+                if (!f.Tread && f.Under(x, z) && f.PadGap(x, z, out top) <= 0f) return true;
             return false;
         }
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
