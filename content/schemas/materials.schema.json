@@ -347,7 +347,7 @@
               "leafShare": { "type": "number", "minimum": 0, "maximum": 1 },
               "warp": { "type": "number", "minimum": 0, "maximum": 1 },
               "ownStone": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of this ground's own colour in the rock, pebbles and scree that show through it, for grounds made of their own rock" },
-              "clods": { "type": "number", "minimum": 0, "maximum": 1, "description": "Strength of the soft metre-wide lumps of loose soil" },
+              "clods": { "type": "number", "minimum": 0, "maximum": 1, "description": "Strength of the soft lumps and round pebbles of loose soil" },
               "blocks": { "type": "number", "minimum": 0, "maximum": 1, "description": "Strength of broken angular blocks, for rough unweathered rock" },
               "under": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "biomeTone": { "type": "boolean" },
