@@ -452,7 +452,6 @@ namespace Stabby.World
 
         public float Offset(int i) => off[i];
 
-        public float Datum(int i) => lift == null ? off[i] : off[i] + fold[i] - lift[i] * rate * Years;
 
         public RockKind RockAt(int i, float h)
         {

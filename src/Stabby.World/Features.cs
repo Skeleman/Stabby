@@ -707,7 +707,9 @@ namespace Stabby.World
                 nx = x + back * nx;
                 ny = y + back * ny;
                 nz = z + back * nz;
-                wall += k * steep * (own ? Structure(nx, ny, nz, fabric, vf) : Relief(nx, ny, nz)) * Math.Min(1f, (RockBand * k - band) / (RockFade * k));
+                float bulge = k * (own ? Structure(nx, ny, nz, fabric, vf) : Relief(nx, ny, nz));
+                if (own && bulge > 0f) bulge *= Smooth(ProfileRefM, BigRefM, hole);
+                wall += steep * bulge * Math.Min(1f, (RockBand * k - band) / (RockFade * k));
             }
             float under = Math.Max(0f, 1f - Sq((vf - UndercutAtM) / UndercutSpanM));
             wall -= m * UndercutM * cut * under * under;
@@ -1280,7 +1282,7 @@ namespace Stabby.World
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField
             => Level(d, Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s));
 
-        public const float SlopeFullM = 4f, SlopeGoneM = 16f;
+        public const float SlopeFullM = 8f, SlopeGoneM = 24f;
 
         public static float Level(float d, float slope) => d <= SlopeFullM ? d / slope : d / (slope + (1f - slope) * FeatureEdit.Smooth(SlopeFullM, SlopeGoneM, d));
 

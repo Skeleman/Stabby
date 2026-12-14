@@ -732,7 +732,12 @@ namespace Stabby.World
                 gx = uy * uz * (d1 - d0) + fy * uz * (d3 - d2) + uy * fz * (d5 - d4) + fy * fz * (d7 - d6);
                 gy = ux * uz * (d2 - d0) + fx * uz * (d3 - d1) + ux * fz * (d6 - d4) + fx * fz * (d7 - d5);
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
-                if (field.Rough(ci, j, ck)) Seat(Corners(field, ci, j, ck, s), gx, gy, gz, ref fx, ref fy, ref fz);
+                if (field.Rough(ci, j, ck))
+                {
+                    var f = Corners(field, ci, j, ck, s);
+                    Seat(f, gx, gy, gz, ref fx, ref fy, ref fz);
+                    if (s >= NearField.NodeStep(0)) Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
+                }
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             float inv = len > 0 ? -1f / len : 0;
