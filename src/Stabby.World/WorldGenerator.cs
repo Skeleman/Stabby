@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -37,6 +38,9 @@ namespace Stabby.World
         public List<MesaSketch> MesaShapes;
         public List<RockBody> RockBodies;
         public RockMass Rock;
+        public int[] UndercutCells;
+        public float[] UndercutM;
+        public Fall[] Falls;
 
         [NonSerialized] public bool IsShed;
         [NonSerialized] public NearView Near;
@@ -69,7 +73,7 @@ namespace Stabby.World
                 if (cones != null) s.Volcanoes.AddRange(cones);
                 if (mesas != null) s.Mesas.AddRange(mesas);
                 if (!runtime) return s;
-                s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
+                s.Land = null; s.Uplift = null; s.Rise = null; s.Landmark = null; s.Valley = null; s.Coast = null;
                 s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;
                 return s;
             }, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -100,7 +104,7 @@ namespace Stabby.World
             foreach (var r in k.Highlands) { f.Mix(r.Plateau ? 1UL : 2UL); f.F(r.X); f.F(r.Y); f.F(r.Radius); }
             f.Mix((ulong)k.Hotspots.Count);
             foreach (var r in k.Hotspots) { f.Mix((ulong)r.Kind + 1); f.F(r.X); f.F(r.Y); f.F(r.Radius); }
-            f.Bs(k.Land); f.Fs(k.Uplift); f.Bs(k.Landmark); f.Fs(k.Valley); f.Fs(k.Coast);
+            f.Bs(k.Land); f.Fs(k.Uplift); f.Fs(k.Rise); f.Bs(k.Landmark); f.Fs(k.Valley); f.Fs(k.Coast);
             f.Fs(k.ValleyRun); f.Fs(k.Cliff); f.Fs(k.Beach); f.Fs(k.Plateau);
             return f.H;
         }
@@ -176,13 +180,11 @@ namespace Stabby.World
             var rocks = RockMass.Place(c, materials, sketch, h);
             var rock = new RockMass(c, 1, rocks, materials);
             var sed = new Sediment(h.Length);
-            Erosion.Run(c, sketch, materials, rocks, rock, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
+            Erosion.Run(c, sketch, materials, rocks, rock, sea, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
             sed.Top = (float[])h.Clone();
-            Erosion.FlattenTableland(c, sketch, h);
-            Erosion.CarveLakes(c, sketch, h);
+            Erosion.CarveLakes(c, sketch, sea, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             Volcanoes.RaiseBig(c, sketch, sea, h);
-            Mesas.Raise(c, sketch, sea, h, raw);
             Volcanoes.Raise(c, sketch, sea, h, raw, biomes);
             Glacial.Raise(c, sketch, sea, h, raw);
             stage?.Invoke("erosion");
@@ -192,7 +194,7 @@ namespace Stabby.World
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, rock);
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea) };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;

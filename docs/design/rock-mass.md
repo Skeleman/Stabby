@@ -11,7 +11,7 @@ Status: design for Zach's review (12-09). Generation only; no runtime cost.
 
 ## Stages
 
-Order: sketch -> **rock mass** -> erosion (changed) -> tableland, lakes, mesas, glacial -> climate, hydrology -> **faces from hard breaks** -> **process-sited features**.
+Order: sketch -> **rock mass** -> erosion (changed) -> lakes, mesas, glacial -> climate, hydrology -> **faces from hard breaks** -> **process-sited features**.
 
 ### 1. Rock mass (new, after the sketch)
 
@@ -21,22 +21,28 @@ A sparse list of rock bodies, each with a shape, a vertical range and a rock kin
 |---|---|---|
 | Intrusion (granite) | blob, all heights | domes, inselbergs, tors, towers |
 | Dike / resistant bed | long thin band, vertical | hogback ridges, fins |
-| Caprock sheet (sandstone, basalt) | region polygon, thin height band over soft rock | mesas, scarps, stepped canyons |
-| Tilted beds | fault block with dip (reuses strata-break blocks) | cuestas, hogbacks |
+| Sheets (limestone, sandstone, basalt flows) | one rule for every deposit: a main stack of beds and a sparser crossing stack, each with its own tilt. Every bed may be missing, and draws its own thickness, centre and hardness; grain varies all three along the bed, so beds pinch out, merge, split and leave lenses and gaps. A soft band lies under each bed, and between beds the country rock shows, so a deposit has no outline of its own. Beds bend with a damped share of the uplift and fold frame | stepped canyon walls, scarps, ledges and overhangs |
 | Soft basin (shale, mudstone) | region | broad valleys, badlands |
 
-Placement follows the sketch: mountains get intrusions and tilted beds, arid uplands get caprock sheets, volcanic regions get basalt sheets. Each kind uses its own named stream.
+Placement follows the sketch: mountains get intrusions and tilted beds, every landmass, arid upland and cliff shore gets limestone or sandstone sheets, hotspots get basalt flows. Each kind uses its own named stream.
+
+Every kind shares one noise path: a domain warp bends all outlines, and a few stored grain fields, mixed with fresh weights per body and height step, ragged the outline, thickness, height and hardness and open gaps.
 
 The list can be evaluated at any point and stores only shapes, so it is a few kilobytes and can ship with the map. One function, `RockMass.Hardness(x, y, h)`, becomes the single owner of hardness. Strata keep their banding and colour but take hardness from it. The global plateau caprock becomes regional caprock sheets.
 
 ### 2. Erosion that holds cliffs
 
-- **Slope cap by hardness.** Hard rock may hold near-vertical slopes (cap around 10). Soft rock stays near 0.7-1.
-- **Undermining and collapse.** When soft rock under a hard cell erodes past the cap, the hard edge fails. Its material is deposited downslope at the angle of repose. This gives scarp retreat and talus in one step, so debris aprons come from erosion itself instead of a later pass. The Aprons.cs post-pass is dropped.
-- **Canyons.** In dry, uplifted caprock regions with low diffusion, rivers cut while the walls stay up, and alternating hard and soft beds give stepped walls. Wet regions still make valleys.
-- **Edge-aware upsampling.** The coarse erosion change is upsampled with the full-resolution body edges as breaklines, so a wall stays a wall at 11 m. This is the key fix for "10 m faces on 80 m slopes", and it costs less than running more fine steps.
+- **Hard rock fails in blocks.** `Blocks` divides the rock into fixed, uneven joint blocks from its own stream, in world metres, so the 512 and 2048 grids share the same joints. Block size and direction vary by rock and place, mostly tens of metres up to 100-200 m; beds give block tops and bottoms. Every cell of a block shares one hardness and wears down as one piece, never below the drain floor of its rivers, so wear cannot shred a block into one-cell roughness. A block stands until soft rock under it has retreated, a river or waves cut its foot, it is taller than it can hold, or too few of its sides still have neighbours to lean on. Then it falls whole, down to the next bed, and leaves a broken face and a ledge. `BlockFailure` owns this rule.
+- **Soft rock keeps its slopes.** The slope cap and diffusion act on soft rock and loose debris only. Soft beds under hard ones also retreat by weathering, so faces between gullies undercut too.
+- **Debris.** A fall lands as an uneven pile, recorded in `Sediment`. Rivers and waves carry off what they reach; river sediment that meets a pool fills it before moving on, which gives flat valley floors. Falls from the full-grid steps that still show are stored with the map (cell, volume, rock, direction, age) for later boulders; `BoulderShare` reserves their volume and is 0 until that card.
+- **Outlets stay open.** Lowering blocks whole, dropping debris and diffusing soil can all leave a dam across a channel that was open before. `Erosion.Breach` cuts such a dam back to the channel and passes the volume downstream. Pools that the land held before are kept.
+- **Loss on divides.** A divide gathers no water, so between block falls rivers take nothing from it. Three things lower it. A block's exposed part is judged against its neighbours after they have fallen, by the width of the part that stands clear. Half-length steps keep uplift per step small. And `ExposureLoss` weathers every rock by how much of its side area is open to the air, looked up in eight directions at 12, 30 and 60 m: a flat cap or the middle of a wall loses almost nothing, a fin or a lone column loses a lot. The rate grows with softness (`Erodible`), rain and frost, and the waste goes to the sediment budget. It is a loss rate, not a height limit, and it moves nothing between neighbours, so cliff edges stay sharp. Wind was tried as an extra on the windward side in dry climates and showed nothing at this scale.
+- **Fine steps.** Large blocks fail in the coarse steps; only the last 6 of 200 half-length steps (50,000 years each) run on the full grid. More fine steps bring back one-cell gullies in hard rock.
+- **Gully floors and mouths.** A notch one cell wide would read as a slit, so its lower bank is cut back and the floor is never raised. A wall one cell thick between the sea and low ground is breached by waves.
+- **Canyons.** Canyon walls step only where beds contrast. Strata hardness is spread wide enough (`StrataContrast`), and each bed cycle varies, that hard beds reach the standing hardness and soft ones do not; before, nearly all canyon rock was soft enough to be trimmed to a smooth slope.
+- **Smooth upsampling.** The coarse erosion change is upsampled with a spline, and the fine block steps put the edges back. The earlier edge-weighted upsample copied 45 m cells into visible speckle.
 - **Resolution fallback.** If edge-aware upsampling isn't enough, add a 1024 stage (for example 60 steps at 512, 30 at 1024, 12 at 2048). That is about 1.7 times today's erosion cost.
-- Collapse runs in drainage-stack order, so the result stays deterministic under Parallel.
+- Block falls run in a fixed order, so the result stays deterministic under Parallel.
 
 ### River edges and beds
 
@@ -51,7 +57,7 @@ Cliffs.Faces sites faces where a hard body's edge meets a height jump. A face sp
 
 These are candidate fields derived from rock mass plus erosion. Features go where the score is high:
 
-- **Undercut** (soft under hard at a scarp foot): alcoves, overhangs, shelter caves.
+- **Undercut** (soft under hard at a scarp foot): alcoves, overhangs, shelter caves. Erosion records how far the soft bed has retreated under each block still standing; `Overhangs` carves one long recess per site along that bed, joins neighbouring segments that run nearly straight into one edit, and needs a roof of hard rock over its whole length.
 - **Fin** (thin hard body eroded on both sides): arches, windows.
 - **Remnant** (a small caprock patch over soft rock): hoodoos, towers, buttes.
 - **Exposed intrusion**: tors, boulder fields.
@@ -79,6 +85,7 @@ Ground materials (b/ground-lists) merge first, so exposed stone, scree and soil 
 
 ## What changes or goes away
 
+- The tableland flattening after erosion is gone: plateau uplands keep the relief erosion gives them.
 - The global caprock (PlateauHeight) is folded into caprock sheets.
 - Mesas.Raise should come out of erosion over caprock. It stays until card 2 shows erosion makes mesas, then it inherits that path.
 - The b/debris-aprons post-pass is replaced by collapse deposits and won't be merged. Its bare-mask idea (keep faces and cave mouths clear) carries over.

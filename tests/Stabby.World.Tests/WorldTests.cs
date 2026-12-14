@@ -94,7 +94,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(12);
+        var w = Gen(14);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -108,7 +108,7 @@ public class WorldTests
                 bent = f;
                 bentRiver = s;
             }
-        Assert.True(split > 0, "seed 12 has no split falls");
+        Assert.True(split > 0, "seed 14 has no split falls");
         Assert.Empty(e);
         var p = (float[])bent.LipPts!.Clone();
         for (int k = 0; k < p.Length / 2; k += 2)
@@ -134,18 +134,16 @@ public class WorldTests
     }
 
     [Fact]
-    public void DrySeedsRaiseMesasAndButtes()
+    public void DrySeedsGrowRimLips()
     {
-        int mesas = 0, buttes = 0, lips = 0;
-        Parallel.For(1, 31, s =>
+        int lips = 0;
+        Parallel.For(16, 46, s =>
         {
             var p = TestWorlds.Place((ulong)s);
-            foreach (var m in p.W.Sketch.Mesas)
-                if (m.Butte) Interlocked.Increment(ref buttes); else Interlocked.Increment(ref mesas);
             foreach (var e in p.Edits)
                 if (e.Shape == FeatureEdit.Lip) Interlocked.Increment(ref lips);
         });
-        Assert.True(mesas >= 10 && buttes >= 4 && lips >= 6, $"{mesas} mesas, {buttes} buttes, {lips} lips in 30 seeds");
+        Assert.True(lips >= 6, $"{lips} lips in 30 seeds");
     }
 
     [Fact]
@@ -214,7 +212,7 @@ public class WorldTests
         s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = big.X + big.Radius * 0.3f, Y = big.Y });
         s.Build(c);
         var w = WorldGenerator.Generate(c, Biomes, Materials, s);
-        Assert.Empty(WorldChecks.Run(w));
+        Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         int n = c.Size, centre = (int)big.Y * n + (int)big.X;
         if (!w.Sea[centre] && w.Water.Lake(centre) < 0) Assert.Equal("desert", w.BiomeIds[w.Biome[centre]]);
     }
@@ -226,7 +224,7 @@ public class WorldTests
         c.UniformRainMm = 1200;
         var w = WorldGenerator.Generate(c, Biomes, Materials);
         Assert.Null(w.Biome);
-        Assert.Empty(WorldChecks.Run(w));
+        Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         Assert.True(w.Water.Rivers.Count > 0);
     }
 

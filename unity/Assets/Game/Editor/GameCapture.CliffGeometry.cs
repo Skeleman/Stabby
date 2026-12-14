@@ -27,6 +27,7 @@ namespace Stabby.Game.Editor
             cam.fieldOfView = 60f;
             for (var h = ShowHour(11f); h.MoveNext();) yield return null;
             var poses = new List<(string name, Vector3 eye, Vector3 at)>();
+            var hours = new List<float>();
             var given = System.Environment.GetEnvironmentVariable("STABBY_CLIFF_POSES");
             if (!string.IsNullOrEmpty(given))
                 foreach (var spec in given.Split(';'))
@@ -35,6 +36,7 @@ namespace Stabby.Game.Editor
                     var v = parts[1].Split(',');
                     float F(int i) => float.Parse(v[i], CultureInfo.InvariantCulture);
                     poses.Add((parts[0], new Vector3(F(0), F(1), F(2)), new Vector3(F(3), F(4), F(5))));
+                    hours.Add(v.Length > 6 ? F(6) : 11f);
                 }
             else
             {
@@ -50,8 +52,10 @@ namespace Stabby.Game.Editor
                 sb.Append(sb.Length == 0 ? "" : ";").Append(p.name).Append(':').Append(string.Join(",", new[] { p.eye.x, p.eye.y, p.eye.z, p.at.x, p.at.y, p.at.z }.Select(f => f.ToString("F1", CultureInfo.InvariantCulture))));
             GameStatus.Lines["~cliffgeom poses"] = "STABBY_CLIFF_POSES=" + sb;
             var waits = new List<string>();
-            foreach (var p in poses)
+            for (int k = 0; k < poses.Count; k++)
             {
+                var p = poses[k];
+                if (k < hours.Count) for (var h = ShowHour(hours[k]); h.MoveNext();) yield return null;
                 cam.transform.SetPositionAndRotation(p.eye, Quaternion.LookRotation(p.at - p.eye));
                 double waited = LoadWaitTotal();
                 for (var w = Settle(240); w.MoveNext();) yield return null;

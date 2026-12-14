@@ -71,7 +71,7 @@ static class Render
         }, false);
     }
 
-    static readonly uint[] RockBodyColors = { 0xC0392B, 0x7D3C98, 0xE67E22, 0x2E86C1, 0x27AE60 };
+    static readonly uint[] RockBodyColors = { 0xC0392B, 0x7D3C98, 0xE67E22, 0x27AE60 };
 
     public static (int w, int h, uint[] px) RockMassMap(GeneratedWorld w, int scale)
     {

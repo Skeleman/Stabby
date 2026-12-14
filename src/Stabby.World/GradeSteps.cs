@@ -89,13 +89,15 @@ namespace Stabby.World
             return rows;
         }
 
-        public FeatureEdit[] TreadEdits()
+        public FeatureEdit[] TreadEdits() => Treads(true);
+
+        FeatureEdit[] Treads(bool benched)
         {
             var segs = Roads();
             var list = new List<FeatureEdit>();
             if (GradeStepDef() >= 0)
                 for (int k = 0; k < segs.Length; k++)
-                    if (Steppable(segs[k])) GradeSteps(segs, k, null, list, null);
+                    if (Steppable(segs[k])) GradeSteps(segs, k, null, list, null, benched);
             return list.ToArray();
         }
 
@@ -139,16 +141,19 @@ namespace Stabby.World
             return (float)Math.Sqrt(qx * qx + qz * qz);
         }
 
-        float PathGround(FeatureEdit[] pieces, float x, float z)
+        float PathGround(FeatureEdit[] pieces, float x, float z, bool benched)
         {
-            float h = BenchGround(x, z, GroundAt(detail, cm, x, z));
+            float h = GroundAt(detail, cm, x, z);
+            if (benched) h = BenchGround(x, z, h);
             if (pieces == null) return h;
             float sink = 0;
             foreach (var p in pieces) sink = Math.Max(sink, p.Groove(x, z));
             return h - sink;
         }
 
-        void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance, float> put)
+        FeatureEdit[] landforms;
+
+        void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance, float> put, bool benched = true)
         {
             var s = segs[k];
             float ax = s.X0, az = s.Z0, bx = s.X1, bz = s.Z1;
@@ -164,10 +169,10 @@ namespace Stabby.World
             for (int i = 0; i <= n; i++)
             {
                 float t = Math.Min(len, i * StepSampleM), cx = ax + ux * t, cz = az + uz * t;
-                float mid = PathGround(pieces, cx, cz), hi = mid, lo = mid;
+                float mid = PathGround(pieces, cx, cz, benched), hi = mid, lo = mid;
                 for (int j = -m; j <= m; j++)
                 {
-                    float o = reach * j / m, h = PathGround(pieces, cx + px * o, cz + pz * o);
+                    float o = reach * j / m, h = PathGround(pieces, cx + px * o, cz + pz * o, benched);
                     lo = Math.Min(lo, h);
                     if (Math.Abs(o) <= half + 1e-3f) hi = Math.Max(hi, h);
                 }
@@ -205,6 +210,8 @@ namespace Stabby.World
                     if (pass == 0) e.T = Math.Max(StepBatterM, e.H);
                 }
                 if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
+                foreach (var o in landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape)))
+                    if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return;
                 float clear = TunnelStubM + TunnelCoverM + e.W + e.T;
                 foreach (var u in segs)
                     if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return;

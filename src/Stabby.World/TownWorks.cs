@@ -34,10 +34,10 @@ namespace Stabby.World
             if (townGin >= 0) townMember[townGin] = true;
         }
 
-        void TownWorks(TownPlan plan)
+        void TownWorks(TownPlan plan, List<TownPlan> built)
         {
             if (plan.Resource == TownPlan.River && townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
-            if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, out var quay)) plan.Works.Add(quay);
+            if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
             if (plan.Resource == TownPlan.Coast && TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
             if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast || plan.Resource == TownPlan.Pass || plan.Resource == TownPlan.Height) return;
             if (TownStyle(plan) == Structures.StyleAdobe) { if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin); }
@@ -99,7 +99,7 @@ namespace Stabby.World
             return true;
         }
 
-        bool QuayClear(TownPlan plan, float px, float pz, float ux, float uz)
+        bool QuayClear(TownPlan plan, List<TownPlan> built, float px, float pz, float ux, float uz)
         {
             foreach (var m in plan.Members)
             {
@@ -108,7 +108,12 @@ namespace Stabby.World
                 if (ex * ex + ez * ez < g * g) return false;
             }
             for (float a = -Structures.QuayLandM; a <= Structures.QuayLengthM; a += QuayStepM)
-                if (!PlotsClear(plan, px + ux * a, pz + uz * a, QuayHalfM)) return false;
+            {
+                float x = px + ux * a, z = pz + uz * a;
+                if (!PlotsClear(plan, x, z, QuayHalfM)) return false;
+                foreach (var other in built)
+                    if (OnTownGround(other, x, z, QuayHalfM, false)) return false;
+            }
             return true;
         }
 
@@ -152,6 +157,8 @@ namespace Stabby.World
                 if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverUnder(bx, bz, 0, out _, out _)) continue;
                 float y = Math.Max(GroundAt(detail, cm, bx, bz), surf + MillLiftM);
                 if (y - surf > MillDipM) continue;
+                float wheel = Structures.MillWheelZ(2.45f);
+                if (!RiverUnder(bx - ux * wheel, bz - uz * wheel, 0, out float under, out _) || y - under > MillDipM) continue;
                 bool fits = true;
                 for (int k = 0; k < 4 && fits; k++)
                 {
@@ -180,7 +187,7 @@ namespace Stabby.World
             return -1;
         }
 
-        bool TownQuayAt(TownPlan plan, out ObjectInstance quay)
+        bool TownQuayAt(TownPlan plan, List<TownPlan> built, out ObjectInstance quay)
         {
             quay = default;
             float best = float.MaxValue;
@@ -194,7 +201,7 @@ namespace Stabby.World
                     float ox = plan.X + ux * hit - uz * j * QuaySideM, oz = plan.Z + uz * hit + ux * j * QuaySideM;
                     if (!QuayLanding(ox, oz, ux, uz, out float px, out float pz)) continue;
                     float d2 = (px - plan.X) * (px - plan.X) + (pz - plan.Z) * (pz - plan.Z);
-                    if (d2 < best && QuayFits(plan, px, pz, ux, uz, out var q)) { quay = q; best = d2; found = true; }
+                    if (d2 < best && QuayFits(plan, built, px, pz, ux, uz, out var q)) { quay = q; best = d2; found = true; }
                 }
             }
             if (found) return true;
@@ -203,7 +210,7 @@ namespace Stabby.World
                 {
                     float a = (k + 1) / 2 * (k % 2 == 0 ? -QuayTurnRad : QuayTurnRad), c = (float)Math.Cos(a), si = (float)Math.Sin(a);
                     float ux = nx * c - nz * si, uz = nx * si + nz * c;
-                    if (QuayLanding(sx, sz, ux, uz, out float px, out float pz) && QuayFits(plan, px, pz, ux, uz, out quay)) return true;
+                    if (QuayLanding(sx, sz, ux, uz, out float px, out float pz) && QuayFits(plan, built, px, pz, ux, uz, out quay)) return true;
                 }
             return false;
         }
@@ -308,26 +315,27 @@ namespace Stabby.World
         {
             px = pz = 0;
             bool land = false;
-            for (float t = -QuayWalkM; t <= QuayWalkM; t += QuayBackM)
+            float best = float.MaxValue, lx = 0, lz = 0;
+            for (float t = -QuayWalkM; t <= QuayWalkM && t < best; t += QuayBackM)
             {
                 float x = ox + ux * t, z = oz + uz * t;
                 if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
                 bool wet = w.Sea[Cell(z) * n + Cell(x)] || GroundAt(detail, cm, x, z) < 0.1f;
-                if (wet && land) return true;
-                if (!wet) { px = x; pz = z; land = true; }
+                if (wet && land) { px = lx; pz = lz; best = Math.Abs(t); }
+                land = !wet;
+                lx = x; lz = z;
             }
-            return false;
+            return best < float.MaxValue;
         }
 
-        bool QuayFits(TownPlan plan, float px, float pz, float ux, float uz, out ObjectInstance quay)
+        bool QuayFits(TownPlan plan, List<TownPlan> built, float px, float pz, float ux, float uz, out ObjectInstance quay)
         {
             quay = default;
             int i = Cell(pz) * n + Cell(px);
             if (w.Water.Lake(i) >= 0 || RiverUnder(px, pz, 0, out _, out _)) return false;
-            float y = Math.Max(GroundAt(detail, cm, px, pz), QuayMinY);
-            if (y > QuayMaxY) return false;
             float lx = px - ux * Structures.QuayLandM, lz = pz - uz * Structures.QuayLandM, lg = GroundAt(detail, cm, lx, lz);
-            if (lg > y + 0.3f || lg < y - 2f) return false;
+            float y = Math.Max(Math.Max(GroundAt(detail, cm, px, pz), lg - 0.3f), QuayMinY);
+            if (y > QuayMaxY || lg < y - 2f) return false;
             for (float z = 2; z <= Structures.QuayLengthM; z += 2)
             {
                 float x = px + ux * z, zz = pz + uz * z;
@@ -337,7 +345,7 @@ namespace Stabby.World
             }
             float tx = px + ux * Structures.QuayLengthM, tz = pz + uz * Structures.QuayLengthM;
             if (!SeaWater(tx, tz)) return false;
-            if (!QuayClear(plan, px, pz, ux, uz)) return false;
+            if (!QuayClear(plan, built, px, pz, ux, uz)) return false;
             quay = WorkInstance(townQuay, plan, px, y, pz, ux, uz);
             return true;
         }

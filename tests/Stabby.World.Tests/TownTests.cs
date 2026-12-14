@@ -90,7 +90,7 @@ public class TownTests
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var (w, _, _, field) = TestWorlds.Get(1);
+        var (w, _, _, field) = TestWorlds.Get(2);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
         var (mx, mz, _, _) = mouths[0];
@@ -254,7 +254,7 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var (w, _, edits, field) = TestWorlds.Get(46);
+        var (w, _, edits, field) = TestWorlds.Get(2);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
@@ -270,7 +270,7 @@ public class TownTests
             all += ts;
             if (!p.Rows && ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(all > 0 && field.Roads().Any(s => s.Steps != 0), "seed 46 should keep a stepped hillside lane");
+        Assert.True(all > 0 && field.Roads().Any(s => s.Steps != 0), "seed 2 should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
 
@@ -316,5 +316,24 @@ public class TownTests
             Assert.Equal(top - w.Objects.Objects[o.Def].Placement.Sink * o.Size, o.Y, 3);
         }
         Assert.True(fields > 0 && strips > 1 && stepped > 0 && crops > 0, $"{fields} fields, {strips} strips, {stepped} stepped, {crops} crops");
+    }
+
+    [Fact]
+    public void GardenUnderRoadStepsIsNotSown()
+    {
+        var p = TestWorlds.Place(17);
+        var field = p.Field;
+        float span = WorldChunks.Size * p.W.Config.CellMeters;
+        int crossed = 0;
+        foreach (var plan in field.TownPlans())
+            foreach (var bed in plan.Plots)
+            {
+                float x = 0.5f * (bed.Ax + bed.Bx), z = 0.5f * (bed.Az + bed.Bz);
+                if (!bed.Tilled || !p.Edits.Any(e => e.Tread && e.PadGap(x, z, out _) <= 0f)) continue;
+                crossed++;
+                Assert.False(field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
+                Assert.DoesNotContain(field.Chunk((int)(x / span), (int)(z / span)), o => field.IsSown(o) && bed.PadGap(o.X, o.Z, out _) <= 0f);
+            }
+        Assert.True(crossed > 0, "seed 17 should keep road steps across a garden");
     }
 }

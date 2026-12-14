@@ -26,13 +26,23 @@ public class WorldFileTests
     }
 
     [Fact]
-    public void MesasSurviveTheFileForCliffWalls()
+    public void OverhangsSurviveTheFile()
     {
-        var host = TestWorlds.Fresh(14, 256);
-        var loaded = WorldFile.Read(WorldFile.Write(host), Materials);
-        loaded.SketchInBackground();
-        Assert.NotEmpty(host.Sketch.Mesas);
-        Assert.Equal(host.Sketch.Mesas.Select(m => (m.X, m.Z, m.Top, m.Cap, m.Seed, m.Butte, string.Join(",", m.L))), loaded.Sketch.Mesas.Select(m => (m.X, m.Z, m.Top, m.Cap, m.Seed, m.Butte, string.Join(",", m.L))));
+        var p = TestWorlds.Place(5, 512);
+        GeneratedWorld Back(GeneratedWorld w)
+        {
+            var r = WorldFile.Read(WorldFile.Write(w), Materials);
+            (r.Objects, r.Caves) = (p.W.Objects, p.W.Caves);
+            return r;
+        }
+        var baked = Back(p.W);
+        static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
+        Assert.Equal(p.W.UndercutCells, baked.UndercutCells);
+        Assert.Equal(p.W.UndercutM, baked.UndercutM);
+        var want = Overhangs(Features.Place(baked, new TerrainDetail(baked), out _));
+        Assert.NotEmpty(want);
+        var again = Back(baked);
+        Assert.Equal(want, Overhangs(Features.Place(again, new TerrainDetail(again), out _)));
     }
 
     [Fact]

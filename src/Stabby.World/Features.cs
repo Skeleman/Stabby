@@ -147,6 +147,7 @@ namespace Stabby.World
             if (Shape == SlotCanyon) return Slot(x, y, z, out dist);
             if (Shape == Cliff) return Face(x, y, z, out dist);
             if (Shape == Pad) return Plot(x, y, z, out dist);
+            if (Recessed) return Recess(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
             float ex = Bx - Ax, ey = By - Ay, ez = Bz - Az, px = x - Ax, py = y - Ay, pz = z - Az;
             float ll = ex * ex + ey * ey + ez * ez;
@@ -894,6 +895,31 @@ namespace Stabby.World
             return true;
         }
 
+        public const float RecessDroop = 0.5f, RecessFrontM = 8f, RecessRoofM = 0.8f, RecessRoofRunM = 9f, RecessBackRunM = 13f, RecessBackVary = 0.45f, RecessHeel = 0.75f, RecessBedM = 2.2f, RecessBedIn = 0.12f;
+
+        public bool Recessed => Kind == Carve && Shape == Overhang && W > 0f;
+
+        bool Recess(float x, float y, float z, out float dist)
+        {
+            uint seed = Seed;
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, px = x - Ax, pz = z - Az;
+            float u = (px * ex + pz * ez) / len, v = (pz * ex - px * ez) / len, t = Math.Max(0f, Math.Min(1f, u / len));
+            float roof = Ay + (By - Ay) * t + RecessRoofM * (2f * Value(seed, x / RecessRoofRunM, 0f, z / RecessRoofRunM) - 1f);
+            float q = Math.Max(0f, Math.Min(1f, (roof - y) / H)), past = Math.Max(0f, Math.Max(-u, u - len));
+            float deep = (D + (F - D) * t) * (1f - RecessBackVary * Value(seed ^ 0x2F6B19D3u, x / RecessBackRunM, 2f * y / RecessBackRunM, z / RecessBackRunM)) * (1f - RecessHeel * q * q);
+            deep -= RecessBedIn * D * Value(seed ^ 0x6A09E667u, x / RecessBackRunM, y / RecessBedM, z / RecessBackRunM);
+            float s = Math.Max(-v - deep, v - RecessFrontM), drop = 0f;
+            if (past > 0f)
+            {
+                float off = (float)Math.Sqrt(past * past + v * v), wide = deep + (RecessFrontM - deep) * (0.5f + 0.5f * v / off);
+                s = off - wide;
+                drop = RecessDroop * H * Math.Min(1f, past * past / (wide * wide));
+            }
+            s = Math.Max(Math.Max(y - roof + drop, roof - H - y), s);
+            dist = s + R - 1.25f * R * Blend;
+            return dist < R;
+        }
+
         bool Slab(float x, float y, float z, out float dist)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -1024,6 +1050,11 @@ namespace Stabby.World
                 return a * a + v * v <= Sq(Spread + R);
             }
             if (Shape == Cliff) return CliffFrame(x, z, out _, out _, out _);
+            if (Recessed)
+            {
+                float rx = Bx - Ax, rz = Bz - Az, rl = (float)Math.Sqrt(rx * rx + rz * rz) + 1e-6f, u = ((x - Ax) * rx + (z - Az) * rz) / rl, v = ((z - Az) * rx - (x - Ax) * rz) / rl;
+                return u >= -W - R && u <= rl + W + R && v >= -W - R && v <= RecessFrontM + R;
+            }
             if (W > 0f)
             {
                 float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -1076,6 +1107,7 @@ namespace Stabby.World
         public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public float Base(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
+        public float Ground(float x, float z) => Columns.At(x, z);
 
         public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true);
     }
@@ -1084,13 +1116,11 @@ namespace Stabby.World
     {
         public const int TileCells = 32;
         public const int MarginCells = 3;
-        public const float OverhangChance = 0.6f, ArchChance = 0.3f;
-        public const float OverhangMinDrop = 50f, ReferenceCellM = 45f;
+        public const float ArchChance = 0.3f;
+        public const float ReferenceCellM = 45f;
         public const float CaveMinDrop = 30f, CaveRoof = 12f, CaveGrade = 0.18f, RoofSampleM = 4f;
         public const float CaveHollow = 1f - 1.25f * FeatureEdit.Blend, JoinBlend = 0.25f;
         public const float LatticeStepM = 11.25f, MinRadiusSteps = 1.25f;
-        public const float UndercutChance = 0.5f, UndercutMinDrop = 30f, UndercutContrast = 0.12f, UndercutStep = 15f;
-        public const int UndercutReach = 3;
 
         public static float Apply<TCols, TEdits>(TCols columns, TEdits edits, float d, int i, int j, int k, float s) where TCols : struct, IColumnField where TEdits : struct, IEditList
             => Edit(edits, Level(columns, d, i, k, s), i * s, j * s, k * s);
@@ -1392,9 +1422,9 @@ namespace Stabby.World
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
             var mass = RockMass.Of(w);
             int tiles = w.Config.Size / TileCells;
-            ulong ro = Rng.Stream(w.Config.Seed, "overhangs").NextU64(), ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
+            ulong ro = Rng.Stream(w.Config.Seed, "rock-recess").NextU64();
+            ulong ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
             ulong rk = Rng.Stream(w.Config.Seed, "cave-rock").NextU64(), rd = Rng.Stream(w.Config.Seed, "cave-speleothems").NextU64(), rf = Rng.Stream(w.Config.Seed, "cave-flowstone").NextU64();
-            ulong ru = Rng.Stream(w.Config.Seed, "undercuts").NextU64();
             ulong rw = Rng.Stream(w.Config.Seed, "cave-width").NextU64(), rp = Rng.Stream(w.Config.Seed, "cave-pools").NextU64(), rg = Rng.Stream(w.Config.Seed, "cave-crystal").NextU64(), ri = Rng.Stream(w.Config.Seed, "cave-ice").NextU64(), rv = Rng.Stream(w.Config.Seed, "cave-obsidian").NextU64();
             ulong rt = Rng.Stream(w.Config.Seed, "tors").NextU64(), rh = Rng.Stream(w.Config.Seed, "hoodoos").NextU64(), rb = Rng.Stream(w.Config.Seed, "buttes").NextU64();
             ulong rl = Rng.Stream(w.Config.Seed, "mesa-lips").NextU64(), rs = Rng.Stream(w.Config.Seed, "cave-skylights").NextU64();
@@ -1410,11 +1440,11 @@ namespace Stabby.World
                 for (int tx = 0; tx < tiles; tx++)
                 {
                     ulong t = (ulong)(ty * tiles + tx);
-                    var r = new Rng(Rng.Mix(ro + t));
                     tile.Clear();
-                    Overhang(w, detail, tx, ty, ref r, tile);
+                    var rock = new Rng(Rng.Mix(ro + t));
+                    Overhangs.Tile(w, detail, mass, tx, ty, ref rock, tile);
                     Keep(w, tile, list, craters);
-                    r = new Rng(Rng.Mix(ra + t));
+                    var r = new Rng(Rng.Mix(ra + t));
                     tile.Clear();
                     var shape = new Rng(Rng.Mix(rq + t));
                     Arch(w, detail, tx, ty, ref r, ref shape, tile);
@@ -1424,10 +1454,6 @@ namespace Stabby.World
                     var width = new Rng(Rng.Mix(rw + t));
                     Underground.Tile(w, detail, w.Caves, tx, ty, ref r, ref width, Rng.Mix(rk + t), Rng.Mix(rd + t), Rng.Mix(rf + t), Rng.Mix(rp + t), Rng.Mix(rg + t), Rng.Mix(ri + t), Rng.Mix(rv + t), Rng.Mix(rs + t), list.GetRange(from, list.Count - from), tile, out var graph);
                     if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
-                    r = new Rng(Rng.Mix(ru + t));
-                    tile.Clear();
-                    Undercut(w, detail, mass, tx, ty, ref r, tile);
-                    if (tile.Count == 0 || !Overlaps(tile[0], list, from)) Keep(w, tile, list, craters);
                     r = new Rng(Rng.Mix(rb + t));
                     tile.Clear();
                     Landforms.Butte(w, detail, mass, buttes, tx, ty, ref r, tile);
@@ -1452,7 +1478,6 @@ namespace Stabby.World
             Cenotes.Place(w, detail, list);
             SeaStacks.Place(w, detail, list);
             SlotCanyons.Place(w, detail, list);
-            Cliffs.Place(w, detail, mass, list);
             return list.ToArray();
         }
 
@@ -1474,99 +1499,6 @@ namespace Stabby.World
         }
 
         internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.HeightOf(i) > 0;
-
-        static void Overhang(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, List<FeatureEdit> output)
-        {
-            float roll = r.NextFloat(), radius = r.Range(28f, 40f), length = r.Range(60f, 120f), lift = r.Range(0.2f, 0.5f);
-            if (roll >= OverhangChance) return;
-            int n = w.Config.Size, best = -1, bestDir = 0;
-            float bestDrop = Math.Min(OverhangMinDrop, OverhangMinDrop / ReferenceCellM * w.Config.CellMeters);
-            for (int y = ty * TileCells + MarginCells; y < (ty + 1) * TileCells - MarginCells; y++)
-                for (int x = tx * TileCells + MarginCells; x < (tx + 1) * TileCells - MarginCells; x++)
-                {
-                    int i = y * n + x;
-                    if (!Dry(w, i)) continue;
-                    for (int k = 0; k < 8; k++)
-                    {
-                        int j = i + Grid.DY[k] * n + Grid.DX[k];
-                        float drop = (w.Height[i] - w.Height[j]) / Grid.Dist[k];
-                        if (drop > bestDrop && Dry(w, j)) { bestDrop = drop; best = i; bestDir = k; }
-                    }
-                }
-            if (best < 0) return;
-            float cm = w.Config.CellMeters, inv = 1f / Grid.Dist[bestDir];
-            float gx = Grid.DX[bestDir] * inv, gz = Grid.DY[bestDir] * inv;
-            float fx = best % n + 0.7f * gx, fz = best / n + 0.7f * gz;
-            float foot = detail.HeightAt(fx, fz);
-            float inset = radius * 0.6f / cm, cx = fx - gx * inset, cz = fz - gz * inset;
-            float y0 = foot + radius * lift;
-            if (detail.HeightAt(cx, cz) < y0 + radius * 0.3f) return;
-            if (detail.HeightAt(cx - gx * radius / cm, cz - gz * radius / cm) < y0 + radius + 8f) return;
-            float half = length * 0.5f;
-            output.Add(new FeatureEdit
-            {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Overhang, R = radius,
-                Ax = cx * cm - gz * half, Az = cz * cm + gx * half, Ay = y0,
-                Bx = cx * cm + gz * half, Bz = cz * cm - gx * half, By = y0,
-            });
-        }
-
-        static void Undercut(GeneratedWorld w, TerrainDetail detail, RockMass mass, int tx, int ty, ref Rng r, List<FeatureEdit> output)
-        {
-            float roll = r.NextFloat(), radius = r.Range(16f, 22f), length = r.Range(80f, 140f);
-            if (roll >= UndercutChance) return;
-            int n = w.Config.Size, best = -1, bestDir = 0;
-            float bestDrop = Math.Min(UndercutMinDrop, UndercutMinDrop / ReferenceCellM * w.Config.CellMeters);
-            for (int y = ty * TileCells + MarginCells; y < (ty + 1) * TileCells - MarginCells; y++)
-                for (int x = tx * TileCells + MarginCells; x < (tx + 1) * TileCells - MarginCells; x++)
-                {
-                    int i = y * n + x;
-                    if (!Dry(w, i)) continue;
-                    for (int k = 0; k < 8; k++)
-                    {
-                        int j = i + Grid.DY[k] * n + Grid.DX[k];
-                        float drop = (w.Height[i] - w.Height[j]) / Grid.Dist[k];
-                        if (drop > bestDrop && Dry(w, j)) { bestDrop = drop; best = i; bestDir = k; }
-                    }
-                }
-            if (best < 0) return;
-            float cm = w.Config.CellMeters, inv = 1f / Grid.Dist[bestDir];
-            float gx = Grid.DX[bestDir] * inv, gz = Grid.DY[bestDir] * inv;
-            float bx = best % n, bz = best / n, foot = w.Height[best], top = foot;
-            for (int s = 1; s <= UndercutReach; s++)
-            {
-                float h = detail.HeightAt(bx + gx * s, bz + gz * s);
-                if (foot - h < UndercutStep) break;
-                foot = h;
-            }
-            for (int s = 1; s <= UndercutReach; s++)
-            {
-                float h = detail.HeightAt(bx - gx * s, bz - gz * s);
-                if (h - top < UndercutStep) break;
-                top = h;
-            }
-            float y0 = 0, score = UndercutContrast;
-            for (float y = foot + 0.5f * radius; y <= top - 1.2f * radius; y += 1f)
-            {
-                float cap = 0;
-                for (int s = 0; s <= 4; s++) cap += mass.Hardness(best, y + radius * (0.6f + 0.25f * s));
-                float v = cap / 5f - mass.Hardness(best, y);
-                if (v > score) { score = v; y0 = y; }
-            }
-            if (score <= UndercutContrast) return;
-            float fx = bx + gx * UndercutReach, fz = bz + gz * UndercutReach;
-            for (int s = 0; s < 20 * UndercutReach && detail.HeightAt(fx, fz) < y0; s++) { fx -= gx * 0.1f; fz -= gz * 0.1f; }
-            float inset = radius * 0.6f / cm, cx = fx - gx * inset, cz = fz - gz * inset;
-            if (detail.HeightAt(cx, cz) < y0 + radius * 0.3f) return;
-            if (detail.HeightAt(cx - gx * radius / cm, cz - gz * radius / cm) < y0 + radius + 8f) return;
-            float half = length * 0.5f;
-            output.Add(new FeatureEdit
-            {
-                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Overhang, R = radius,
-                Ax = cx * cm - gz * half, Az = cz * cm + gx * half, Ay = y0,
-                Bx = cx * cm + gz * half, Bz = cz * cm - gx * half, By = y0,
-            });
-        }
 
         public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f, ArchFootMin = 1.3f, ArchRiseMax = 0.45f, ArchLopsided = 0.4f, ArchRiseLo = 0.25f, ArchRiseHi = 0.4f, ArchFoot = 1.7f, ArchKnee = 1.3f, ArchCrown = 1.1f, ArchSink = 0.8f, ArchSway = 0.03f, ArchSag = 0.025f, ArchLump = 0.25f;
         public const int FlowSteps = 3;

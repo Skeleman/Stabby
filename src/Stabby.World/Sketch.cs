@@ -88,7 +88,7 @@ namespace Stabby.World
         public List<HotspotSketch> Hotspots = new List<HotspotSketch>();
 
         public bool[] Land;
-        public float[] Uplift;
+        public float[] Uplift, Rise;
         public bool[] Landmark;
         public float[] Valley, Coast;
         public float[] ValleyRun;
@@ -96,8 +96,8 @@ namespace Stabby.World
         public float[] Plateau;
 
         public const int LandmarkPadCells = 2;
-        public const float CorridorDepth = 0.9f, LakeDepth = 0.95f;
-        const float LakeTownClear = 0.4f, LakeTownCells = 6f, LakeCoastCells = 4f;
+        public const float CorridorDepth = 0.9f, LakeDepth = 0.95f, CliffDepth = 0.5f;
+        const float LakeTownClear = 0.4f, LakeTownCells = 6f, LakeCoastCells = 4f, LakeCoastM = 500f, SeaTownMeters = 225f;
         const float CoastReach = 1.45f, WarpReach = 0.045f, Warp = 0.06f;
         const float IsletClear = 0.5f;
         const float HighlandCoastClear = 1.1f;
@@ -148,7 +148,7 @@ namespace Stabby.World
                     var bends = Rng.Stream(c.Seed, "valley-bends");
                     cor = AddValley(n, m, s.Land, inland, s.Ranges, ref ranges, ref bends);
                     var lakes = Rng.Stream(c.Seed, "lakes");
-                    if (cor != null) s.Lakes.Add(ValleyLake(n, m, cor, inland, c.MainLakeRadius, ref lakes));
+                    if (cor != null) s.Lakes.Add(ValleyLake(n, c, m, cor, inland, c.MainLakeRadius, ref lakes));
                     if (cor != null) AddHighlands(n, c, m, s, s.Ranges[firstRange], cor, inland);
                 }
                 else
@@ -167,7 +167,7 @@ namespace Stabby.World
                 }
                 for (int i = 0; i < c.LandmarksPerIsland; i++)
                 {
-                    var l = RandomLandmark(n, m, s.Land, s.Lakes, ref sites);
+                    var l = RandomLandmark(n, m, s.Land, s.Lakes, c.CellMeters, ref sites);
                     if (l != null) s.Landmarks.Add(l);
                 }
             }
@@ -179,7 +179,7 @@ namespace Stabby.World
                     var r = RandomRange(n, m, s.Land, ref ranges);
                     if (r != null) s.Ranges.Add(r);
                 }
-                var l = RandomLandmark(n, m, s.Land, s.Lakes, ref sites);
+                var l = RandomLandmark(n, m, s.Land, s.Lakes, c.CellMeters, ref sites);
                 if (l != null) s.Landmarks.Add(l);
             }
             s.AddHotspots(c, inland);
@@ -455,7 +455,7 @@ namespace Stabby.World
             if (len < 1e-3f) return;
             bx /= len; by /= len;
             float pr = m.Radius * c.PeakRadius;
-            for (int k = 0; k < 40 && Room(n, inland, ax, ay) < pr * 1.5f; k++)
+            for (int k = 0; k < 40 && Room(n, c, inland, ax, ay) < pr * 1.5f; k++)
             {
                 float tx = m.X - ax, ty = m.Y - ay, tl = (float)Math.Sqrt(tx * tx + ty * ty);
                 if (tl < 1) break;
@@ -473,7 +473,7 @@ namespace Stabby.World
                     for (float r = want; r >= m.Radius * c.HighlandRadiusMin * 0.5f; r *= 0.85f)
                     {
                         float x = ax + dx * (r * 0.75f + pr * 0.5f), y = ay + dy * (r * 0.75f + pr * 0.5f);
-                        if (Room(n, inland, x, y) < r * HighlandCoastClear || NearCorridor(cor, x, y, r * 0.7f, 1)) continue;
+                        if (Room(n, c, inland, x, y) < r * HighlandCoastClear || NearCorridor(cor, x, y, r * 0.7f, 1)) continue;
                         bool clear = true;
                         foreach (var l in s.Lakes)
                             foreach (var b in l.Lobes)
@@ -489,14 +489,14 @@ namespace Stabby.World
             if (bestR > 0) s.Highlands.Add(new HighlandSketch { Plateau = true, X = bestX, Y = bestY, Radius = bestR });
         }
 
-        static LandmassSketch ValleyLake(int n, LandmassSketch m, CorridorSketch cor, float[] inland, float size, ref Rng rng)
+        static LandmassSketch ValleyLake(int n, WorldConfig c, LandmassSketch m, CorridorSketch cor, float[] inland, float size, ref Rng rng)
         {
             int a = Math.Min(1, cor.X.Length - 2);
             float t = rng.Range(0.2f, 0.8f);
             float x = cor.X[a] + (cor.X[a + 1] - cor.X[a]) * t, y = cor.Y[a] + (cor.Y[a + 1] - cor.Y[a]) * t;
             float dx = cor.X[a + 1] - cor.X[a], dy = cor.Y[a + 1] - cor.Y[a], len = (float)Math.Sqrt(dx * dx + dy * dy);
             dx /= len; dy /= len;
-            float r = Math.Max(2f, Math.Min(m.Radius * size * rng.Range(0.8f, 1.1f), Room(n, inland, x, y)));
+            float r = Math.Max(2f, Math.Min(m.Radius * size * rng.Range(0.8f, 1.1f), Room(n, c, inland, x, y)));
             var lake = new LandmassSketch { X = x, Y = y, Radius = r, AxisX = dx, AxisY = dy };
             lake.Lobes.Add(new LobeSketch { X = x, Y = y, Radius = r });
             for (int side = -1; side <= 1; side += 2)
@@ -509,7 +509,7 @@ namespace Stabby.World
                     lr = next;
                     float across = r * rng.Range(-0.35f, 0.35f);
                     float lx = x + side * along * dx - across * dy, ly = y + side * along * dy + across * dx;
-                    if (lr > Room(n, inland, lx, ly)) break;
+                    if (lr > Room(n, c, inland, lx, ly)) break;
                     lake.Lobes.Add(new LobeSketch { X = lx, Y = ly, Radius = lr });
                 }
             }
@@ -522,7 +522,7 @@ namespace Stabby.World
             for (int attempt = 0; attempt < 40; attempt++)
             {
                 float x = m.X + m.Radius * rng.Range(-1f, 1f), y = m.Y + m.Radius * rng.Range(-1f, 1f);
-                if (Room(n, inland, x, y) < r + 1) continue;
+                if (Room(n, c, inland, x, y) < r + 1) continue;
                 bool clear = true;
                 foreach (var g in s.Ranges)
                     if (DistanceToPolyline(g.X, g.Y, x, y) < g.Width * 2 + r) { clear = false; break; }
@@ -536,17 +536,17 @@ namespace Stabby.World
                 pond.Lobes.Add(new LobeSketch { X = x, Y = y, Radius = r });
                 RandomDirection(ref rng, out float dx, out float dy);
                 float lr = r * rng.Range(0.5f, 0.8f), off = r * rng.Range(0.6f, 0.9f);
-                if (Room(n, inland, x + dx * off, y + dy * off) >= lr + 1)
+                if (Room(n, c, inland, x + dx * off, y + dy * off) >= lr + 1)
                     pond.Lobes.Add(new LobeSketch { X = x + dx * off, Y = y + dy * off, Radius = lr });
                 return pond;
             }
             return null;
         }
 
-        static float Room(int n, float[] inland, float x, float y)
+        static float Room(int n, WorldConfig c, float[] inland, float x, float y)
         {
             int ix = (int)x, iy = (int)y;
-            return ix < 0 || iy < 0 || ix >= n || iy >= n ? 0 : inland[iy * n + ix] - LakeCoastCells;
+            return ix < 0 || iy < 0 || ix >= n || iy >= n ? 0 : inland[iy * n + ix] - Math.Max(LakeCoastCells, LakeCoastM / c.CellMeters);
         }
 
         static float RunToSea(int n, bool[] land, float x, float y, float dx, float dy)
@@ -731,16 +731,25 @@ namespace Stabby.World
             return false;
         }
 
-        static LandmarkSketch RandomLandmark(int n, LandmassSketch m, bool[] land, List<LandmassSketch> lakes, ref Rng rng)
+        static LandmarkSketch RandomLandmark(int n, LandmassSketch m, bool[] land, List<LandmassSketch> lakes, float cellMeters, ref Rng rng)
         {
+            int sea = (int)Math.Ceiling(SeaTownMeters / cellMeters);
             for (int attempt = 0; attempt < 50; attempt++)
             {
                 float x = m.X + m.Radius * rng.Range(-0.7f, 0.7f), y = m.Y + m.Radius * rng.Range(-0.7f, 0.7f);
                 bool wet = false;
                 foreach (var lk in lakes) wet |= lk.Core(x, y) > -LakeTownClear || lk.Gap(x, y, 1) < LakeTownCells;
-                if (!wet && OnLand(n, land, x, y)) return new LandmarkSketch { Kind = "town", X = (int)x, Y = (int)y };
+                if (!wet && OnLand(n, land, x, y) && ClearOfSea(n, land, (int)x, (int)y, sea)) return new LandmarkSketch { Kind = "town", X = (int)x, Y = (int)y };
             }
             return null;
+        }
+
+        static bool ClearOfSea(int n, bool[] land, int x, int y, int reach)
+        {
+            for (int dy = -reach; dy <= reach; dy++)
+                for (int dx = -reach; dx <= reach; dx++)
+                    if (dx * dx + dy * dy <= reach * reach && !OnLand(n, land, x + dx, y + dy)) return false;
+            return true;
         }
 
         static bool OnLand(int n, bool[] land, float x, float y)
@@ -767,7 +776,7 @@ namespace Stabby.World
         void BuildUplift(WorldConfig c)
         {
             int n = Size;
-            Uplift = new float[n * n];
+            Uplift = new float[n * n]; Rise = new float[n * n];
             uint detail = Rng.Stream(c.Seed, "uplift-detail").NextU32();
             var coast = CoastDistance(n, Land);
             Coast = coast;
@@ -829,9 +838,10 @@ namespace Stabby.World
                         if (v > Valley[i]) { Valley[i] = v; ValleyRun[i] = RemainingAlong(cor.X, cor.Y, x, y); }
                     }
                     foreach (var lk in Lakes) u *= 1 - LakeDepth * Grid.Smoothstep(-0.8f, 0.2f, lk.Core(x, y));
-                    u *= 1 - Grid.Smoothstep(0.6f, 1f, Cliff[i]);
+                    u *= 1 - CliffDepth * Grid.Smoothstep(0.6f, 1f, Cliff[i]);
                     float taper = Grid.Smoothstep(0, Math.Max(c.CoastRampCells * c.CellMeters, u * u * c.CoastRampPerUpliftM * (1 - Beach[i])), coast[i] * c.CellMeters);
-                    Uplift[i] = Math.Max(0, u) * (taper + (1 - taper) * Cliff[i]);
+                    Rise[i] = Math.Max(0, u);
+                    Uplift[i] = Rise[i] * (taper + (1 - taper) * Cliff[i]);
                 }
             });
         }

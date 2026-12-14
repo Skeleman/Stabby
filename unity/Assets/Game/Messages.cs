@@ -54,7 +54,7 @@ namespace Stabby.Game
     public struct GroundData
     {
         public int N, EditAcross;
-        public uint Seed, GullySeed, RockSeed, CoastSeed, CragSeed, RiverSeed;
+        public uint Seed, GullySeed, RockSeed, CoastSeed, CragSeed, RiverSeed, PartingSeed;
         public float JointAx, JointAz, JointBx, JointBz;
         public float CellMeters, Top;
         public BlobArray<float> Height, Amp, Offset;
@@ -108,6 +108,7 @@ namespace Stabby.Game
             public uint CoastSeed => Blob.Value.CoastSeed;
             public uint CragSeed => Blob.Value.CragSeed;
             public uint RiverSeed => Blob.Value.RiverSeed;
+            public uint PartingSeed => Blob.Value.PartingSeed;
             public float JointAx => Blob.Value.JointAx;
             public float JointAz => Blob.Value.JointAz;
             public float JointBx => Blob.Value.JointBx;
@@ -148,6 +149,7 @@ namespace Stabby.Game
             root.CoastSeed = c.CoastSeed;
             root.CragSeed = c.CragSeed;
             root.RiverSeed = c.RiverSeed;
+            root.PartingSeed = c.PartingSeed;
             root.JointAx = c.JointAx;
             root.JointAz = c.JointAz;
             root.JointBx = c.JointBx;

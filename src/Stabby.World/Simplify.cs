@@ -9,7 +9,9 @@ namespace Stabby.World
         float X(int v);
         float Y(int v);
         float Z(int v);
+        float NX(int v);
         float NY(int v);
+        float NZ(int v);
         int Corner(int k);
         void SetCorner(int k, int v);
         void Truncate(int corners);
@@ -25,7 +27,7 @@ namespace Stabby.World
         public const float FaceToleranceM = 0.2f;
         public const float GroundNy = 0.6f;
         const int Passes = 10, Link = 32;
-        const float FlipDot = 0.3f;
+        const float FlipDot = 0.3f, FaceDot = 0.9f;
 
         public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
         {
@@ -175,7 +177,22 @@ namespace Stabby.World
             Normal(ref m, t, v, u, ref px, ref py, ref pz);
             float lo = (float)Math.Sqrt(ox * ox + oy * oy + oz * oz), lp = (float)Math.Sqrt(px * px + py * py + pz * pz);
             if (lp < 1e-6f * (lo + 1e-6f)) return false;
-            return ox * px + oy * py + oz * pz > FlipDot * lo * lp;
+            if (ox * px + oy * py + oz * pz <= FlipDot * lo * lp) return false;
+            float was = Facing(ref m, t, v, v, ox, oy, oz, lo), now = Facing(ref m, t, v, u, px, py, pz, lp);
+            return now >= FaceDot || now >= was;
+        }
+
+        static float Facing<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
+        {
+            float sx = 0, sy = 0, sz = 0;
+            for (int q = 0; q < 3; q++)
+            {
+                int c = m.Corner(3 * t + q);
+                if (c == v) c = u;
+                sx += m.NX(c); sy += m.NY(c); sz += m.NZ(c);
+            }
+            float l = (float)Math.Sqrt(sx * sx + sy * sy + sz * sz) * len;
+            return l > 0 ? (nx * sx + ny * sy + nz * sz) / l : 1;
         }
 
         static void Normal<T>(ref T m, int t, int v, int u, ref float nx, ref float ny, ref float nz) where T : struct, ISimplifyMesh

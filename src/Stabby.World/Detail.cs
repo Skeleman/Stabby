@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public sealed class TerrainDetail
     {
-        public const float WetFadeCells = 3f;
+        public const float WetFadeCells = 3f, SeaClearM = 3f, SeaRiseM = 15f;
 
         NearArrays cells;
         NearView view;
@@ -21,14 +21,15 @@ namespace Stabby.World
             n = w.Config.Size;
             cm = w.Config.CellMeters;
             var h = w.Height;
-            float[] amp = null, offsets = null;
+            float[] amp = null, sea = null, offsets = null;
             byte[] hard = null, bare = null;
             List<RiverPiece> pieces = null;
             var lineStarts = new List<int>();
             int[] index = null, items = null;
             bool strata = w.Materials != null && w.Materials.Strata.Count > 0;
             Parallel.Invoke(
-                () => amp = WetDistance(w),
+                () => amp = WetDistance(w, false),
+                () => sea = WetDistance(w, true),
                 () => offsets = strata ? w.Materials.Offsets(w.Config) : new float[n * n],
                 () => hard = strata ? Hard(w) : Array.Empty<byte>(),
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
@@ -40,19 +41,19 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    float dist = amp[i], lo = float.MaxValue, hi = float.MinValue, low = float.MaxValue, hc = h[i];
+                    float lo = float.MaxValue, hi = float.MinValue, hc = h[i];
+                    if (hc <= 0) { amp[i] = 0; continue; }
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
                             float k = soft * (dx != 0 && dy != 0 ? 1.41421356f : dx != 0 || dy != 0 ? 1f : 0f);
                             float u = h[Clamp(y + dy) * n + Clamp(x + dx)], v = Math.Max(hc - k, Math.Min(hc + k, u));
-                            low = Math.Min(low, u); lo = Math.Min(lo, v); hi = Math.Max(hi, v);
+                            lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                         }
-                    if (low <= 0) { amp[i] = 0; continue; }
                     float a = 2f + 0.12f * (hi - lo);
-                    a *= Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, dist);
+                    a *= Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, amp[i]) * Math.Max(Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, sea[i]), Grid.Smoothstep(SeaClearM, SeaRiseM, hc));
                     if (reliefScale != null) a *= reliefScale[i];
-                    amp[i] = Math.Min(Math.Min(a, 40f), 0.6f * low);
+                    amp[i] = Math.Min(a, 40f);
                 }
             });
             Dunes.Build(w, index, out var dunes, out var specs);
@@ -94,7 +95,7 @@ namespace Stabby.World
         static NearArrays Near(GeneratedWorld w, DetailArrays a)
         {
             var j = new Joints(w.Config.Seed);
-            return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-coast").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(),
+            return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-coast").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed),
                 j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeMask(w));
         }
 
@@ -225,12 +226,12 @@ namespace Stabby.World
 
         int Clamp(int v) => v < 0 ? 0 : v >= n ? n - 1 : v;
 
-        static float[] WetDistance(GeneratedWorld w)
+        static float[] WetDistance(GeneratedWorld w, bool sea)
         {
             int n = w.Config.Size;
             var d = new float[n * n];
-            for (int i = 0; i < d.Length; i++) d[i] = w.Sea[i] ? 0f : float.MaxValue;
-            if (w.Water != null)
+            for (int i = 0; i < d.Length; i++) d[i] = sea && w.Sea[i] ? 0f : float.MaxValue;
+            if (!sea && w.Water != null)
                 foreach (var lake in w.Water.Lakes)
                     foreach (int i in lake.Cells) d[i] = 0f;
             for (int pass = 0; pass < 2; pass++)
@@ -334,12 +335,12 @@ namespace Stabby.World
         readonly float[] lake;
         readonly int n;
         readonly float cm;
-        readonly uint seed, gully, rock, coast, crag, river;
+        readonly uint seed, gully, rock, coast, crag, river, parting;
         readonly float jax, jaz, jbx, jbz;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint coast, uint crag, uint river, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, float[] lake)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint coast, uint crag, uint river, uint parting, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, float[] lake)
         {
-            this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.coast = coast; this.crag = crag; this.river = river;
+            this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.coast = coast; this.crag = crag; this.river = river; this.parting = parting;
             this.jax = jax; this.jaz = jaz; this.jbx = jbx; this.jbz = jbz;
             this.h = h; this.amp = amp; this.off = off; this.hard = hard ?? Array.Empty<byte>(); this.bare = bare ?? Array.Empty<byte>();
             this.pieces = pieces; this.start = start; this.items = items;
@@ -356,6 +357,7 @@ namespace Stabby.World
         public uint CoastSeed => coast;
         public uint CragSeed => crag;
         public uint RiverSeed => river;
+        public uint PartingSeed => parting;
         public float JointAx => jax;
         public float JointAz => jaz;
         public float JointBx => jbx;

@@ -301,7 +301,10 @@ namespace Stabby.World
                 if (seg.End == RiverEnd.Junction) seg.Downstream = startOf[seg.Downstream];
                 Shape(cfg, seg, meander, wobble);
             }
-            foreach (var seg in hy.Rivers) FindFalls(cfg, seg, sea, hy);
+            var joins = new HashSet<int>();
+            foreach (var lake in hy.Lakes)
+                if (lake.Outlet >= 0 && lake.Outflow >= cfg.RiverMinDischarge) joins.Add(hy.Receiver[lake.Outlet]);
+            foreach (var seg in hy.Rivers) FindFalls(cfg, seg, sea, hy, joins);
         }
 
         static void Add(WorldConfig c, RiverSegment seg, Hydrology hy, int i)
@@ -446,7 +449,7 @@ namespace Stabby.World
         const float FallStepFraction = 0.5f, FallPoolBaseM = 1.5f, FallPoolScale = 0.9f, FallPoolWidths = 0.75f, FallPoolMaxM = 15f, FallLipT = 0.5f, FallLipStepT = 0.125f;
         const int FallSpanCells = 2;
 
-        static void FindFalls(WorldConfig c, RiverSegment seg, bool[] sea, Hydrology hy)
+        static void FindFalls(WorldConfig c, RiverSegment seg, bool[] sea, Hydrology hy, HashSet<int> joins)
         {
             int count = seg.Cells.Count;
             float cm = c.CellMeters, step = FallStepFraction * FallMinDrop;
@@ -456,7 +459,7 @@ namespace Stabby.World
             {
                 if (stage[k] - stage[k + 1] < step) continue;
                 int e = k + 1, big = k;
-                while (e + 1 < count && e - k < FallSpanCells && stage[e] - stage[e + 1] >= step)
+                while (e + 1 < count && e - k < FallSpanCells && !joins.Contains(seg.Cells[e]) && stage[e] - stage[e + 1] >= step)
                 {
                     if (stage[e] - stage[e + 1] > stage[big] - stage[big + 1]) big = e;
                     e++;
@@ -475,7 +478,7 @@ namespace Stabby.World
                     float baseY = stage[e], bx = lx + dx * FallBaseOffsetM, bz = lz + dz * FallBaseOffsetM;
                     if (Wet(c, sea, hy, bx, bz)) baseY = Math.Max(baseY, hy.WaterSurface[CellAt(c, bx, bz)]);
                     if (t >= 0) baseY = PoolWater(c, sea, hy, MakeFall(seg, big, lx, lz, stage[k], bx, bz, baseY, dx, dz));
-                    if (t < 0 || stage[k] - baseY < FallMinDrop || InJunction(c, seg, hy, lx, lz)) { k = e - 1; continue; }
+                    if (t < 0 || stage[k] - baseY < FallMinDrop || InJunction(c, seg, hy, lx, lz, stage[k], stage[k] - baseY)) { k = e - 1; continue; }
                     var fall = MakeFall(seg, big, lx, lz, stage[k], bx, bz, baseY, dx, dz);
                     while (seg.Falls.Count > 0 && Overlaps(fall, seg.Falls[seg.Falls.Count - 1]))
                     {
@@ -698,7 +701,9 @@ namespace Stabby.World
             return false;
         }
 
-        static bool InJunction(WorldConfig c, RiverSegment seg, Hydrology hy, float x, float z)
+        const float JunctionCutShare = 0.5f;
+
+        static bool InJunction(WorldConfig c, RiverSegment seg, Hydrology hy, float x, float z, float lipY, float drop)
         {
             int last = seg.Cells.Count - 1;
             if (seg.End != RiverEnd.Junction) return false;
@@ -712,7 +717,8 @@ namespace Stabby.World
                     float ax = o.X[k] * cm, az = o.Y[k] * cm, ex = o.X[k + 1] * cm - ax, ez = o.Y[k + 1] * cm - az, ee = ex * ex + ez * ez;
                     float t = ee > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * ex + (z - az) * ez) / ee)) : 0, px = ax + ex * t - x, pz = az + ez * t - z;
                     float h = 0.5f * Math.Max(o.Width[k], o.Width[k + 1]), rr = h + NearField.Bank(h);
-                    if (px * px + pz * pz < rr * rr) return true;
+                    float dd = px * px + pz * pz, below = lipY - Stage(c, o, k + 1);
+                    if (dd < rr * rr || below * (1 - Grid.Smoothstep(rr, rr + NearField.Fade(cm), (float)Math.Sqrt(dd))) > JunctionCutShare * drop) return true;
                 }
             }
             return false;

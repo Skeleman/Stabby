@@ -261,7 +261,7 @@ namespace Stabby.World
             TrimRows(plan, feet);
         }
 
-        TownPlan Rowed(TownPlan plan, Func<int, TownPlan> lay)
+        TownPlan Rowed(TownPlan plan, Func<int, TownPlan> lay, Func<TownPlan, bool> fits)
         {
             var best = plan;
             int homes = Homes(plan), shared = Math.Max(RowShares, Neighbours(plan));
@@ -269,7 +269,7 @@ namespace Stabby.World
             for (int draw = 1; draw <= RowDraws; draw++)
             {
                 var rows = lay(draw);
-                if (rows == null) continue;
+                if (rows == null || !fits(rows)) continue;
                 int held = Homes(rows), joined = Neighbours(rows);
                 float run = LaneMetres(rows), score = (held + joined) * (held + joined) / run;
                 if (held < homes || joined < shared || held * metres < homes * run || score <= most) continue;

@@ -1210,10 +1210,10 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     cw /= max(dot(cw, 1), 1e-6);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
     cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
-    gd.fam.x = max(gd.fam.x, tmScar);
     float gr = TmGrowth(hw, jn.x);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
+    gd.fam = max(gd.fam, float2(cw.y + cw.z, cw.x + cw.w));
     float silt = saturate(cw.x + cw.y) * (1 - gr);
     TM_DBG(2, mul(cw, float4x3(0.25, 0.75, 0.2, 0.5, 0.32, 0.14, 0.95, 0.85, 0.45, 1, 1, 1)))
     TM_DBG(50, cw.xyz)
@@ -1379,7 +1379,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
         float damp = wd.y;
         tmGrass *= 1 - 0.85 * smoothstep(0.45, 1, wet);
         float lum = dot(o.albedo, Luma);
-        float wr = 1 + gd.a * (_StabbyGroundP[gd.i].w - 1);
+        float wr = 1 + (1 - m) * gd.a * (_StabbyGroundP[gd.i].w - 1);
         o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * wet + 0.12 * damp) * wr)) * (1 - min(0.8, (0.38 * wet + 0.15 * damp) * wr));
         tmRough *= max(0.08, 1 - (0.55 * wet + 0.12 * damp) * wr);
         TM_DBG(11, damp.xxx)
