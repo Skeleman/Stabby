@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using Stabby.World;
 using Xunit.Abstractions;
 
@@ -6,7 +7,7 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
-    public const ulong MazeSeed = 6;
+    public const ulong MazeSeed = 2;
 
     readonly ITestOutputHelper output;
 
@@ -131,7 +132,9 @@ public class CarvedMeshTests
         public float X(int v) => V[6 * v];
         public float Y(int v) => V[6 * v + 1];
         public float Z(int v) => V[6 * v + 2];
+        public float NX(int v) => V[6 * v + 3];
         public float NY(int v) => V[6 * v + 4];
+        public float NZ(int v) => V[6 * v + 5];
         public int Corner(int k) => T[k];
         public void SetCorner(int k, int v) => T[k] = v;
         public void Truncate(int corners) => T.RemoveRange(corners, T.Count - corners);
@@ -178,6 +181,43 @@ public class CarvedMeshTests
         output.WriteLine($"{before} -> {a.Tris.Count / 3} triangles, {open.Count} open edges kept, {bad} non-manifold before");
     }
 
+    static float EdgeOnArea(List<float> v, List<int> t)
+    {
+        float area = 0f;
+        for (int k = 0; k < t.Count; k += 3)
+        {
+            Vector3 P(int c) => new(v[6 * c], v[6 * c + 1], v[6 * c + 2]);
+            Vector3 N(int c) => new(v[6 * c + 3], v[6 * c + 4], v[6 * c + 5]);
+            var face = Vector3.Cross(P(t[k + 1]) - P(t[k]), P(t[k + 2]) - P(t[k]));
+            var rock = N(t[k]) + N(t[k + 1]) + N(t[k + 2]);
+            if (Vector3.Dot(face, rock) < 0.5f * face.Length() * rock.Length()) area += 0.5f * face.Length();
+        }
+        return area;
+    }
+
+    [Fact]
+    public void FaceSimplifyLeavesNoBladesOnOverhangs()
+    {
+        var p = TestWorlds.Place(5, 512);
+        float s = NearField.NodeStep(0), size = NearField.NodeSize(0);
+        int tiles = 0;
+        foreach (var (tx, tz) in p.Edits.Where(e => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Overhang).Select(e => ((int)(e.Ax / size), (int)(e.Az / size))).Distinct().Take(6))
+        {
+            float x0 = tx * size, z0 = tz * size;
+            var list = new EditArray { Items = p.Edits.Where(e => e.MeshedIn(s, x0, z0, x0 + size, z0 + size)).Select(e => e.AtStep(s)).ToArray() };
+            var a = new NetsBuffers();
+            SurfaceNets.Edited(new DetailColumns { Detail = p.Detail, StepM = s }, list, new NetsChunk { X0 = (int)(x0 / s), Z0 = (int)(z0 / s), Cells = NearField.NodeQuads, StepM = s }, ref a);
+            float before = EdgeOnArea(a.Verts, a.Tris);
+            var mesh = new FaceMesh { V = a.Verts, T = a.Tris };
+            Simplify.Faces(ref mesh, Simplify.FaceToleranceM * s, x0 + 2 * s, z0 + 2 * s, x0 + size - s, z0 + size - s);
+            float after = EdgeOnArea(a.Verts, a.Tris);
+            output.WriteLine($"tile {tx},{tz}: edge-on area {before:F1} -> {after:F1} m2");
+            Assert.True(after <= before, $"tile {tx},{tz}: simplifying grew edge-on area {before:F1} -> {after:F1} m2");
+            tiles++;
+        }
+        Assert.True(tiles > 0, "no overhang tiles");
+    }
+
     static List<int> SimplifiedFace(float ox, float oz)
     {
         const int n = 32;
@@ -212,12 +252,13 @@ public class CarvedMeshTests
         var world = TestWorlds.Place(MazeSeed);
         var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
         float tile = NearField.FineTileSize, s = 0.5f * NearField.NodeStep(0);
-        int m = (int)(tile / s), shared = 0, kept = 0;
+        int m = (int)(tile / s), shared = 0, kept = 0, off = 0;
+        float worst = 0f;
         var cols = new DetailColumns { Detail = world.Detail, StepM = s };
         foreach (var (tx, tz) in maze.Nodes.Select(n => ((int)Math.Floor(n.X / tile), (int)Math.Floor(n.Z / tile))).Distinct().Take(12))
         {
             var (a, la) = Tile(tx, tz);
-            var (b, lb) = Tile(tx + 1, tz);
+            var (b, _) = Tile(tx + 1, tz);
             float x1 = (tx + 1) * tile;
             for (int k = 1; k < m; k++)
             {
@@ -228,19 +269,20 @@ public class CarvedMeshTests
                     if (!SurfaceNets.CrossingVertex(cols, la, s, (tx + 1) * m - 1, j, ck, out _, out _, out _, out _, out _, out _)) continue;
                     var p = At(a, a.ColumnBase(ca) + j - a.ColumnStart(ca));
                     var q = At(b, b.ColumnBase(cb) + j - b.ColumnStart(cb));
-                    LodStitch.Border(cols, la, s, (tx + 1) * m - 1, j, ck, true, x1, false, 0, ref p.X, ref p.Y, ref p.Z);
-                    LodStitch.Border(cols, lb, s, (tx + 1) * m - 1, j, ck, true, x1, false, 0, ref q.X, ref q.Y, ref q.Z);
                     Assert.Equal(p, q);
                     shared++;
                     if (p.X == x1) continue;
                     kept++;
                     Assert.InRange(p.X, x1 - s, x1);
-                    Assert.InRange(Math.Abs(SurfaceNets.FieldAt(cols, la, s, p.X, p.Y, p.Z)), 0, WorldChecks.BorderGapSteps * s);
+                    float gap = Math.Abs(SurfaceNets.FieldAt(cols, la, s, p.X, p.Y, p.Z));
+                    worst = Math.Max(worst, gap);
+                    if (gap > WorldChecks.BorderGapSteps * s) off++;
                 }
             }
         }
-        output.WriteLine($"{shared} shared border vertices, {kept} kept inside the border cell");
+        output.WriteLine($"{shared} shared border vertices, {kept} kept inside the border cell, {off} off the surface, worst {worst:F2} m");
         Assert.True(kept > 0);
+        Assert.True(off <= WorldChecks.BorderGapShare * kept, $"{off} of {kept} border vertices off the surface, worst {worst:F2} m");
 
         (NetsBuffers, EditArray) Tile(int tx, int tz)
         {

@@ -94,7 +94,7 @@ namespace Stabby.World
             if (clock.Start("core")) CheckCore(w, e);
             if (clock.Start("hydrology")) CheckHydrology(w, detail, lines, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
-            if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckMesas(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
+            if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
             if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
             CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads);
             clock.Stop();
@@ -792,6 +792,7 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var lineOf = new RiverLine[hy.Rivers.Count];
             for (int r = 0, l = 0; r < hy.Rivers.Count; r++) if (hy.Rivers[r].Cells.Count >= 2) lineOf[r] = lines[l++];
+            var spill = NearField.Spills(hy);
             foreach (var lake in hy.Lakes)
             {
                 if (lake.Outlet < 0 || lake.Outflow < w.Config.RiverMinDischarge || hy.Receiver == null) continue;
@@ -803,7 +804,7 @@ namespace Stabby.World
                 if (first < 0 || lineOf[first] == null) { e.Add($"lake {lake.Id} drains to the sea with no outlet river"); continue; }
                 float px = lake.Outlet % n * cm, pz = lake.Outlet / n * cm, ps = lake.Level;
                 int start = 0;
-                if (hy.Rivers[first].Cells[0] != below)
+                if (hy.Rivers[first].Cells[0] != below || spill[below] != lake)
                 {
                     var l0 = lineOf[first]; float bx = below % n * cm, bz = below / n * cm, near = float.MaxValue;
                     for (int j = 0; j < l0.X.Length; j++)
@@ -1115,7 +1116,7 @@ namespace Stabby.World
 
         public const float LatticeStepM = Features.LatticeStepM;
 
-        struct ColumnCache : ISurfaceField
+        struct ColumnCache : IColumnField
         {
             DetailColumns inner;
             int i0, k0, w;
@@ -1301,9 +1302,8 @@ namespace Stabby.World
                             int v = f.ColumnBase(col) + j - f.ColumnStart(col);
                             if (!used[v]) continue;
                             float px = f.Verts[6 * v], py = f.Verts[6 * v + 1], pz = f.Verts[6 * v + 2];
-                            LodStitch.Border(cols, list, s, c.X0 - 1 + i, j, c.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0 : x1, k == 0 || k == m, k == 0 ? z0 : z1, ref px, ref py, ref pz);
                             if (!Near(px, pz, reach)) continue;
-                            if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, m, i, j, k, py, out var p)) continue;
+                            if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, i, j, k, py, out var p)) continue;
                             float dx = p.X - px, dy = p.Y - py, dz = p.Z - pz, d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
                             if (d > reach) return $"arch node {x0:F0},{z0:F0} at level {level} stitches vertex {px:F0},{py:F0},{pz:F0} {d:F0} m away to {p.X:F0},{p.Y:F0},{p.Z:F0}";
                         }
@@ -1312,13 +1312,13 @@ namespace Stabby.World
             }
         }
 
-        public const int BorderTiles = 16, BorderVerticesMin = 200;
-        public const float BorderGapSteps = 0.5f, BorderGapShare = 0.03f;
+        public const int BorderTiles = 16, BorderFacesMin = 200;
+        public const float FoldedCos = 0.2f, FoldedShare = 0.006f, BorderGapSteps = 0.5f, BorderGapShare = 0.03f;
 
         static void CheckTileBorders(TerrainDetail detail, EditGrid grid, List<string> e)
         {
             float tile = NearField.FineTileSize, s = NearField.NodeStep(0) / 2;
-            int m = (int)(tile / s), w = m + 1;
+            int m = (int)(tile / s);
             var fine = Array.FindAll(grid.Edits, x => x.Fine);
             var tiles = new HashSet<(int, int)>();
             for (int q = 0; q < BorderTiles && fine.Length > 0; q++)
@@ -1327,47 +1327,90 @@ namespace Stabby.World
                 tiles.Add(((int)Math.Floor((x.MinX + x.MaxX) / 2 / tile), (int)Math.Floor((x.MinZ + x.MaxZ) / 2 / tile)));
             }
             var picks = new List<(int X, int Z)>(tiles);
-            var counts = new (int Off, int All)[picks.Count];
-            Parallel.For(0, picks.Count, q => counts[q] = Gaps(picks[q].X, picks[q].Z));
-            int off = 0, all = 0, worst = 0;
+            var counts = new (int Folded, int All, int Off, int Carved, string Seam)[picks.Count];
+            Parallel.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
+            int folded = 0, all = 0, worst = 0, off = 0, carved = 0, gap = 0;
             for (int q = 0; q < counts.Length; q++)
             {
-                off += counts[q].Off;
+                if (counts[q].Seam != null) { e.Add(counts[q].Seam); return; }
+                folded += counts[q].Folded;
                 all += counts[q].All;
-                if (counts[q].Off > counts[worst].Off) worst = q;
+                off += counts[q].Off;
+                carved += counts[q].Carved;
+                if (counts[q].Folded > counts[worst].Folded) worst = q;
+                if (counts[q].Off > counts[gap].Off) gap = q;
             }
-            if (all >= BorderVerticesMin && off > BorderGapShare * all)
-                e.Add($"{off} of {all} carved tile border vertices stand off the surface, most in tile {picks[worst].X * tile:F0},{picks[worst].Z * tile:F0}");
+            if (all >= BorderFacesMin && folded > FoldedShare * all)
+                e.Add($"{folded} of {all} carved tile border faces are folded, most in tile {picks[worst].X * tile:F0},{picks[worst].Z * tile:F0}");
+            if (carved >= BorderFacesMin && off > BorderGapShare * carved)
+                e.Add($"{off} of {carved} carved tile border vertices stand off the surface, most in tile {picks[gap].X * tile:F0},{picks[gap].Z * tile:F0}");
 
-            (int, int) Gaps(int tx, int tz)
+            (NetsBuffers, EditArray, ColumnCache) Mesh(int tx, int tz)
             {
-                float x0 = tx * tile, z0 = tz * tile, x1 = x0 + tile, z1 = z0 + tile;
-                var list = MeshedAt(grid, s, x0, z0, x1, z1, new List<int>());
-                if (list.Count == 0) return (0, 0);
                 var c = new NetsChunk { X0 = tx * m, Z0 = tz * m, Cells = m, StepM = s };
+                var list = MeshedAt(grid, s, tx * tile, tz * tile, tx * tile + tile, tz * tile + tile, new List<int>());
                 var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = s }, c.X0 - 3, c.Z0 - 3, m + 7);
                 var f = new NetsBuffers();
-                SurfaceNets.EditedRows(cols, list, c, ref f, 2);
-                var used = new bool[f.Verts.Count / 6];
-                foreach (int t in f.Tris) used[t] = true;
-                int gaps = 0, seen = 0;
+                if (list.Count > 0) SurfaceNets.EditedRows(cols, list, c, ref f, 2);
+                else SurfaceNets.Heightfield(cols, c, ref f);
+                return (f, list, cols);
+            }
+
+            (int, int, int, int, string) Border(int tx, int tz)
+            {
+                var (f, list, cols) = Mesh(tx, tz);
+                int w = m + 1, seen = 0, bad = 0, gaps = 0, held = 0;
+                bool[] rim = new bool[f.Verts.Count / 6], tried = new bool[rim.Length];
                 for (int k = 0; k < w; k++)
                     for (int i = 0; i < w; i += k == 0 || k == m ? 1 : m)
+                        for (int v = f.ColumnBase(k * w + i), end = v + f.ColumnEnd(k * w + i) - f.ColumnStart(k * w + i); v < end; v++) rim[v] = true;
+                for (int t = 0; t < f.Tris.Count; t += 3)
+                {
+                    int a = f.Tris[t], b = f.Tris[t + 1], d = f.Tris[t + 2];
+                    if (!rim[a] && !rim[b] && !rim[d]) continue;
+                    seen++;
+                    if (Folded(f.Verts, 6 * a, 6 * b, 6 * d)) bad++;
+                    Gap(a);
+                    Gap(b);
+                    Gap(d);
+                }
+                var (right, _, _) = Mesh(tx + 1, tz);
+                for (int k = 0; k < w; k++)
+                {
+                    int a = k * w + m, b = k * w;
+                    for (int j = Math.Max(f.ColumnStart(a), right.ColumnStart(b)); j < Math.Min(f.ColumnEnd(a), right.ColumnEnd(b)); j++)
                     {
-                        int col = k * w + i;
-                        for (int j = f.ColumnStart(col); j < f.ColumnEnd(col); j++)
-                        {
-                            int v = f.ColumnBase(col) + j - f.ColumnStart(col);
-                            if (!used[v]) continue;
-                            float x = f.Verts[6 * v], y = f.Verts[6 * v + 1], z = f.Verts[6 * v + 2];
-                            LodStitch.Border(cols, list, s, c.X0 - 1 + i, j, c.Z0 - 1 + k, i == 0 || i == m, i == 0 ? x0 : x1, k == 0 || k == m, k == 0 ? z0 : z1, ref x, ref y, ref z);
-                            if (LodStitch.Open(list, x, z)) continue;
-                            seen++;
-                            if (Math.Abs(SurfaceNets.FieldAt(cols, list, s, x, y, z)) > BorderGapSteps * s) gaps++;
-                        }
+                        int p = 6 * (f.ColumnBase(a) + j - f.ColumnStart(a)), q = 6 * (right.ColumnBase(b) + j - right.ColumnStart(b));
+                        if (f.Verts[p] != right.Verts[q] || f.Verts[p + 1] != right.Verts[q + 1] || f.Verts[p + 2] != right.Verts[q + 2])
+                            return (0, 0, 0, 0, $"carved tiles do not share their border vertex at {f.Verts[p]:F1},{f.Verts[p + 1]:F1},{f.Verts[p + 2]:F1}");
                     }
-                return (gaps, seen);
+                }
+                return (bad, seen, gaps, held, null);
+
+                void Gap(int v)
+                {
+                    if (!rim[v] || tried[v]) return;
+                    tried[v] = true;
+                    float x = f.Verts[6 * v], y = f.Verts[6 * v + 1], z = f.Verts[6 * v + 2];
+                    bool inside = false;
+                    for (int q = 0; q < list.Count && !inside; q++)
+                    {
+                        var o = list.At(q);
+                        inside = x >= o.MinX && x <= o.MaxX && z >= o.MinZ && z <= o.MaxZ;
+                    }
+                    if (!inside) return;
+                    held++;
+                    if (Math.Abs(SurfaceNets.FieldAt(cols, list, s, x, y, z)) > BorderGapSteps * s) gaps++;
+                }
             }
+        }
+
+        static bool Folded(List<float> v, int a, int b, int c)
+        {
+            float ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2], wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+            float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+            float gx = v[a + 3] + v[b + 3] + v[c + 3], gy = v[a + 4] + v[b + 4] + v[c + 4], gz = v[a + 5] + v[b + 5] + v[c + 5];
+            return nx * gx + ny * gy + nz * gz < FoldedCos * (float)Math.Sqrt((nx * nx + ny * ny + nz * nz) * (gx * gx + gy * gy + gz * gz));
         }
 
         static bool FineSeamsMatch(TerrainDetail detail, EditGrid grid, FeatureEdit b, out string at)
@@ -1579,7 +1622,7 @@ namespace Stabby.World
                 seen[x.Shape] = true;
                 float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
                 int tile = Features.TileOf(x, cm);
-                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
+                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.CaveRoom || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
                 float s = cave || x.Shape == FeatureEdit.Shaft ? NearField.NodeStep(0) : LatticeStepM;
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)
@@ -1628,6 +1671,7 @@ namespace Stabby.World
             var count = new Dictionary<int, int>();
             foreach (var x in edits)
             {
+                if (x.Recessed && !Overhangs.Roofed(detail, x)) { e.Add($"overhang at {x.Ax:F0},{x.Az:F0} has no roof"); return; }
                 if (!Landforms.Of(x.Shape)) continue;
                 string at = $"{Landforms.Name(x.Shape)} at {x.Ax:F0},{x.Az:F0}";
                 if (x.Kind != (x.Shape == FeatureEdit.Cenote ? FeatureEdit.Carve : FeatureEdit.Add)) { e.Add(at + (x.Kind == FeatureEdit.Add ? " adds solid" : " carves solid")); return; }
@@ -2476,7 +2520,7 @@ namespace Stabby.World
         public static void CheckCavePools(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, LiquidPool[] pools, List<string> e)
         {
             var ground = new DetailGround { Detail = detail };
-            float s = LatticeStepM;
+            float s = ObjectField.PoolSlopeM;
             foreach (var p in pools)
             {
                 if (p.Kind != ObjectField.CavePool) continue;

@@ -363,7 +363,7 @@
     {
       "id": "stone-ring", "name": "Standing stones", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "ring", "shape": "stone-ring" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "shrubland", "boreal", "tundra", "alpine", "savanna"], "perHectare": 0, "discovery": "hilltop", "needs": { "summit": 1 }, "spacingM": 900, "chance": 0.7, "slopeMax": 0.5, "sizeMinM": 14, "sizeMaxM": 18, "sink": 0.004 }
+      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "shrubland", "boreal", "tundra", "alpine", "savanna"], "perHectare": 0, "discovery": "hilltop", "needs": { "summit": 1 }, "spacingM": 2000, "chance": 0.7, "slopeMax": 0.5, "sizeMinM": 14, "sizeMaxM": 18, "sink": 0.004 }
     },
     {
       "id": "reeds", "name": "Reeds and cattails", "kind": "animated", "material": "reed-brown", "variants": 8,
@@ -448,7 +448,7 @@
     {
       "id": "lost-camp", "name": "Lost camp", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "camp", "shape": "lost-camp" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine", "tropical-forest"], "perHectare": 0, "discovery": "lost-camp", "needs": { "remote": 1 }, "spacingM": 1400, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine", "tropical-forest"], "perHectare": 0, "discovery": "lost-camp", "needs": { "remote": 1 }, "spacingM": 1700, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
     },
     {
       "id": "ranger-hut", "name": "Ranger hut", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
@@ -483,7 +483,7 @@
     {
       "id": "wayside-shrine", "name": "Wayside shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "wayside" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "shrine", "needs": { "water": 1, "summit": 1 }, "spacingM": 400, "chance": 0.8, "slopeMax": 0.5, "sizeMinM": 7, "sizeMaxM": 7.5, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "shrine", "needs": { "water": 1, "summit": 1 }, "spacingM": 550, "chance": 0.8, "slopeMax": 0.5, "sizeMinM": 7, "sizeMaxM": 7.5, "sink": 0.002 }
     },
     {
       "id": "ruin", "name": "Ruin", "kind": "structure", "material": "ruin-stone", "variants": 6,
@@ -518,17 +518,17 @@
     {
       "id": "wolf-den", "name": "Wolf den", "kind": "structure", "material": "lichen-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "wolf-den" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tundra"], "perHectare": 0, "discovery": "wolf-den", "needs": { "remote": 1, "stone": 0.5 }, "spacingM": 800, "chance": 0.6, "slopeMax": 0.3, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tundra"], "perHectare": 0, "discovery": "wolf-den", "needs": { "remote": 1, "stone": 0.5 }, "spacingM": 1250, "chance": 0.6, "slopeMax": 0.3, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
       "id": "overlook", "name": "Overlook", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "overlook" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tundra", "steppe", "shrubland", "savanna", "tropical-forest", "alpine", "cold-desert", "desert"], "perHectare": 0, "discovery": "overlook", "needs": { "ridge": 1, "summit": 0.5 }, "spacingM": 800, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 8, "sizeMaxM": 9, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tundra", "steppe", "shrubland", "savanna", "tropical-forest", "alpine", "cold-desert", "desert"], "perHectare": 0, "discovery": "overlook", "needs": { "ridge": 1, "summit": 0.5 }, "spacingM": 1000, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 8, "sizeMaxM": 9, "sink": 0.002 }
     },
     {
       "id": "salt-tower", "name": "Salt tower", "kind": "structure", "material": "salt-crust", "variants": 6,
       "parts": [ { "id": "site", "shape": "salt-tower", "material": "salt-crust" } ],
-      "placement": { "biomes": ["steppe", "cold-desert", "desert"], "perHectare": 0, "discovery": "salt-tower", "needs": { "barren": 1, "remote": 0.3 }, "spacingM": 800, "chance": 0.6, "slopeMax": 0.3, "sizeMinM": 11, "sizeMaxM": 13, "sink": 0.002 }
+      "placement": { "biomes": ["steppe", "cold-desert", "desert"], "perHectare": 0, "discovery": "salt-tower", "needs": { "barren": 1, "remote": 0.3 }, "spacingM": 1300, "chance": 0.6, "slopeMax": 0.3, "sizeMinM": 11, "sizeMaxM": 13, "sink": 0.002 }
     },
     {
       "id": "road-bridge", "name": "Road bridge", "kind": "structure", "material": "hewn-timber", "variants": 4,
@@ -553,7 +553,7 @@
     {
       "id": "fallen-tree", "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "fallen-tree" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "needs": { "woods": 1, "fertile": 0.5 }, "spacingM": 800, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 6, "floatM": 0.2 } }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "needs": { "woods": 1, "fertile": 0.5 }, "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 6, "floatM": 0.2 } }
     },
     {
       "id": "stalactite", "name": "Stalactite", "kind": "static", "material": "dripstone", "variants": 8,
@@ -693,7 +693,7 @@
     {
       "id": "bones", "name": "Giant bones", "kind": "structure", "material": "aged-bone", "variants": 6,
       "parts": [ { "id": "site", "shape": "bones" } ],
-      "placement": { "biomes": ["steppe", "savanna", "shrubland", "desert", "cold-desert"], "perHectare": 0, "discovery": "bones", "needs": { "barren": 1, "remote": 0.5 }, "spacingM": 1000, "chance": 1, "slopeMax": 0.25, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 16, "reliefM": 1, "floatM": 0.15, "buryM": 0.1 } }
+      "placement": { "biomes": ["steppe", "savanna", "shrubland", "desert", "cold-desert"], "perHectare": 0, "discovery": "bones", "needs": { "barren": 1, "remote": 0.5 }, "spacingM": 650, "chance": 1, "slopeMax": 0.25, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 16, "reliefM": 1, "floatM": 0.15, "buryM": 0.1 } }
     },
     {
       "id": "lone-inn", "name": "Roadside inn", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
@@ -703,17 +703,17 @@
     {
       "id": "monument", "name": "Monument", "kind": "structure", "material": "pale-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "monument" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine"], "perHectare": 0, "discovery": "monument", "needs": { "road": 1, "ridge": 1 }, "spacingM": 800, "chance": 0.8, "slopeMax": 0.15, "sizeMinM": 11, "sizeMaxM": 13, "sink": 0.002 }
+      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine"], "perHectare": 0, "discovery": "monument", "needs": { "road": 1, "ridge": 1 }, "spacingM": 1200, "chance": 0.8, "slopeMax": 0.15, "sizeMinM": 11, "sizeMaxM": 13, "sink": 0.002 }
     },
     {
       "id": "shipwreck", "name": "Shipwreck", "kind": "structure", "material": "wet-timber", "variants": 6,
       "parts": [ { "id": "site", "shape": "shipwreck" } ],
-      "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "shipwreck", "needs": { "coast": 1, "remote": 0.3 }, "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 14, "sizeMaxM": 16, "sink": 0.002, "siteFit": { "probeM": 8, "reliefM": 1.2 } }
+      "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "shipwreck", "needs": { "coast": 1, "remote": 0.3 }, "spacingM": 1450, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 14, "sizeMaxM": 16, "sink": 0.002, "siteFit": { "probeM": 8, "reliefM": 1.2 } }
     },
     {
       "id": "watchtower", "name": "Watchtower", "kind": "structure", "material": "ruin-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "watchtower" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine"], "perHectare": 0, "discovery": "watchtower", "needs": { "pass": 1, "ridge": 1, "road": 0.5 }, "spacingM": 900, "chance": 0.85, "slopeMax": 0.2, "sizeMinM": 12, "sizeMaxM": 13, "sink": 0.002 }
+      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine"], "perHectare": 0, "discovery": "watchtower", "needs": { "pass": 1, "ridge": 1, "road": 0.5 }, "spacingM": 1080, "chance": 0.85, "slopeMax": 0.2, "sizeMinM": 12, "sizeMaxM": 13, "sink": 0.002 }
     },
     {
       "id": "sunken-temple", "name": "Sunken temple", "kind": "structure", "material": "ruin-stone", "variants": 6,
@@ -736,17 +736,17 @@
     {
       "id": "great-mushroom", "name": "Great mushroom", "kind": "structure", "material": "mushroom-cap", "variants": 6,
       "parts": [ { "id": "site", "shape": "great-mushroom" } ],
-      "placement": { "biomes": ["temperate-forest", "temperate-rain", "tropical-forest", "boreal"], "perHectare": 0, "discovery": "great-mushroom", "needs": { "woods": 1, "water": 0.5, "fertile": 0.5 }, "spacingM": 900, "chance": 0.8, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002 }
+      "placement": { "biomes": ["temperate-forest", "temperate-rain", "tropical-forest", "boreal"], "perHectare": 0, "discovery": "great-mushroom", "needs": { "woods": 1, "water": 0.5, "fertile": 0.5 }, "spacingM": 2000, "chance": 0.8, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002 }
     },
     {
       "id": "lodestone", "name": "Lodestone outcrop", "kind": "structure", "material": "lodestone", "variants": 6,
       "parts": [ { "id": "site", "shape": "lodestone", "material": "lodestone" } ],
-      "placement": { "biomes": ["boreal", "tundra", "alpine", "steppe", "shrubland", "cold-desert", "temperate-forest"], "perHectare": 0, "discovery": "lodestone", "needs": { "ore": 1, "summit": 0.3 }, "spacingM": 1500, "chance": 0.7, "slopeMax": 0.25, "sizeMinM": 13, "sizeMaxM": 15, "sink": 0.01, "stampFoot": 0 }
+      "placement": { "biomes": ["boreal", "tundra", "alpine", "steppe", "shrubland", "cold-desert", "temperate-forest"], "perHectare": 0, "discovery": "lodestone", "needs": { "ore": 1, "summit": 0.3 }, "spacingM": 2900, "chance": 0.7, "slopeMax": 0.25, "sizeMinM": 13, "sizeMaxM": 15, "sink": 0.01, "stampFoot": 0 }
     },
     {
       "id": "petrified-forest", "name": "Petrified forest", "kind": "structure", "material": "petrified-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "petrified-forest" } ],
-      "placement": { "biomes": ["desert", "savanna", "cold-desert", "steppe", "shrubland"], "perHectare": 0, "discovery": "petrified-forest", "needs": { "barren": 1, "stone": 0.5 }, "spacingM": 1500, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 10, "reliefM": 1.2, "floatM": 0.12, "buryM": 0.15 } }
+      "placement": { "biomes": ["desert", "savanna", "cold-desert", "steppe", "shrubland"], "perHectare": 0, "discovery": "petrified-forest", "needs": { "barren": 1, "stone": 0.5 }, "spacingM": 2000, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 10, "reliefM": 1.2, "floatM": 0.12, "buryM": 0.15 } }
     },
     {
       "id": "town-wall", "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 10,

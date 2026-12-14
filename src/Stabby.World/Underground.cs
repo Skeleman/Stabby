@@ -369,7 +369,7 @@ namespace Stabby.World
                 }
                 Out.Add(e);
                 var items = Out.GetRange(Start, Out.Count - Start).ToArray();
-                if (BridgeFault(Detail, items, e) == null) return true;
+                if (Array.TrueForAll(items, x => x.Shape != FeatureEdit.Bridge || BridgeFault(Detail, items, x) == null)) return true;
                 Out.RemoveAt(Out.Count - 1);
                 return false;
             }
@@ -772,6 +772,8 @@ namespace Stabby.World
                 float dx = o.Ax - e.Ax, dz = o.Az - e.Az, keep = o.R + e.R;
                 if (dx * dx + dz * dz < keep * keep) return false;
             }
+            for (int q = start; q < end; q++)
+                if (output[q].Shape == FeatureEdit.Spring && Math.Min(e.Ay, e.By) < BasinTop(output[q]) && Plan(output[q], e.Ax, e.Az) < e.R + e.N + PoolSealM) return false;
             made.Add(e);
             return true;
         }

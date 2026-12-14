@@ -1022,7 +1022,10 @@ namespace Stabby.World
             return worst;
         }
 
-        bool Clear(int i, int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
+        static bool InPlan(in FeatureEdit f, float x, float y, float z, float r, int site)
+            => (f.Shape != FeatureEdit.Vault || (site <= 0 && y <= f.MaxY)) && x + r >= f.MinX && x - r <= f.MaxX && z + r >= f.MinZ && z - r <= f.MaxZ;
+
+        bool Ashore(int gx, int gz, float y, bool bank)
         {
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
@@ -1030,10 +1033,24 @@ namespace Stabby.World
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
                     int j = az * n + ax;
-                    if (w.Sea[j] && (j == i || y < ShoreClearM)) return false;
+                    if (w.Sea[j] && (dx == 0 && dz == 0 || y < ShoreClearM)) return false;
                     int lake = w.Water.Lake(j);
-                    if (!bank && lake >= 0 && (j == i || y < w.Water.Lakes[lake].Level + ShoreClearM)) return false;
+                    if (!bank && lake >= 0 && (dx == 0 && dz == 0 || y < w.Water.Lakes[lake].Level + ShoreClearM)) return false;
                 }
+            return true;
+        }
+
+        bool OffEdits(float x, float y, float z, float r)
+        {
+            int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
+            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+                if (blockItems[k] < 0 && !solid[~blockItems[k]].Link && InPlan(solid[~blockItems[k]], x, y, z, r, 0)) return false;
+            return true;
+        }
+
+        bool Clear(int i, int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
+        {
+            if (!Ashore(gx, gz, y, bank)) return false;
             for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
             {
                 int item = blockItems[k];
@@ -1044,8 +1061,7 @@ namespace Stabby.World
                     if (f.Link) continue;
                     if (town && (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Spring)) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
-                    if (f.Shape == FeatureEdit.Vault && (site > 0 || y > f.MaxY)) continue;
-                    if (x + r >= f.MinX && x - r <= f.MaxX && z + r >= f.MinZ && z - r <= f.MaxZ) return false;
+                    if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                     continue;
                 }

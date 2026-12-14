@@ -63,7 +63,7 @@ Status: design for Zach's review (12-10). Generation only. Load time and map siz
 3. Geology field: per cell lift, fold offset and pluton top. Cheap 2D arrays, evaluated once per grid.
 4. Initial height near sea level.
 5. Erosion steps: coarse, then fine. Each step sets `RockMass.Years` so z_rock follows cumulative uplift.
-6. Tableland, lakes, mesas, volcanoes, glacial, climate, hydrology: unchanged.
+6. Lakes, mesas, volcanoes, glacial, climate, hydrology: unchanged.
 7. Provinces, biomes, features.
 
 ## Determinism

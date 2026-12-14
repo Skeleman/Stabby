@@ -21,7 +21,6 @@ namespace Stabby.Game.Editor
         static readonly string only = System.Environment.GetEnvironmentVariable("STABBY_CAPTURE_ONLY");
         static readonly string variantOnly = System.Environment.GetEnvironmentVariable("STABBY_CAPTURE_VARIANT");
         static bool bank, lake;
-        const float UndercutMaxR = 25f;
         static double playAt = -1;
 
         static GameCapture()
@@ -1717,7 +1716,7 @@ namespace Stabby.Game.Editor
                 var ground = q.GetSingleton<Ground>();
                 ref var g = ref ground.Blob.Value;
                 int at = -1;
-                for (int k = 0; k < g.Edits.Length && at < 0; k++) if (g.Edits[k].Shape == shape && (shape != FeatureEdit.Overhang || (g.Edits[k].R < UndercutMaxR) == undercut)) at = k;
+                for (int k = 0; k < g.Edits.Length && at < 0; k++) if (g.Edits[k].Shape == shape) at = k;
                 if (at < 0) return false;
                 var first = g.Edits[at];
                 var last = shape == FeatureEdit.Arch ? g.Edits[at + 4] : first;

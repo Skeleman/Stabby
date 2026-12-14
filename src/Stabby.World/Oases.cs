@@ -225,6 +225,8 @@ namespace Stabby.World
                         float rr = inner + (far - inner) * at, px = ox + ux / ul * rr, pz = oz + uz / ul * rr;
                         float y = OasisGround(e, px, pz);
                         if (y < lo || y > hi) continue;
+                        int biome = BiomeBorder.At(w, px, pz);
+                        if (pl.Biomes.Count > 0 && (biome < 0 || !pl.Biomes.Contains(w.BiomeIds[biome]))) continue;
                         if (kind == OasisPalm)
                         {
                             bool close = false;

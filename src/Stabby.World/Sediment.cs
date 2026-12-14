@@ -10,6 +10,9 @@ namespace Stabby.World
         public const int SmoothCells = 2;
         public readonly float[] Depth, Grain, Scratch;
         public float[] Top;
+        public Fall[] Falls = Array.Empty<Fall>();
+        public int[] UndercutCells = Array.Empty<int>();
+        public float[] UndercutM = Array.Empty<float>();
 
         public Sediment(int cells)
         {
@@ -36,7 +39,7 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] filled, float[] h, float[] flux, Sediment sed)
+        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, Sediment sed)
         {
             float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * c.TimeStepYears;
             for (int k = stack.Length - 1; k >= 0; k--)
@@ -45,11 +48,16 @@ namespace Stabby.World
                 float f = flux[i];
                 flux[i] = 0;
                 if (sea[i] || f <= 0) continue;
-                if (r == i || filled[i] - h[i] > 0.01f)
+                if (pool[i] > h[i])
                 {
-                    sed?.Add(i, f / area, SiltGrade);
+                    float fill = Math.Min(f / area, pool[i] - h[i]);
+                    h[i] += fill;
+                    f -= fill * area;
+                    sed?.Add(i, fill, SiltGrade);
+                    if (!sea[r] && r != i) flux[r] += f;
                     continue;
                 }
+                if (r == i) continue;
                 float len = Drainage.StepLength(n, i, r, c.CellMeters), slope = Math.Max(0f, (h[i] - h[r]) / len);
                 float spare = f - c.TransportCapacityM2 * power[i] * slope;
                 if (spare > 0)

@@ -224,7 +224,7 @@ namespace Stabby.World
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
-                        TownWorks(plan);
+                        TownWorks(plan, plans);
                         TownGardens(plan);
                         plans.Add(plan);
                         foreach (var o in Concat(plan.Members, plan.Works))
@@ -292,11 +292,11 @@ namespace Stabby.World
             return pads.ToArray();
         }
 
-        FeatureEdit[] allTreads;
+        FeatureEdit[] plainTreads;
 
         bool OnTreads(in FeatureEdit plot)
         {
-            var treads = allTreads ??= TreadEdits();
+            var treads = plainTreads ??= Treads(false);
             float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
             float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz);
             for (int j = 0; j < 25; j++)
@@ -358,6 +358,13 @@ namespace Stabby.World
             int need = 0;
             foreach (var st in t.Sites) need += st.Min;
             return Math.Max(TownMinMembers, need);
+        }
+
+        int Housed(TownPlan p)
+        {
+            int n = 0;
+            foreach (var m in p.Members) if (!IsTownWall(m.Def)) n++;
+            return n;
         }
 
         int Buildings(TownPlan p, out int n)
@@ -464,6 +471,12 @@ namespace Stabby.World
                 float radius = TownExtent(t);
                 int need = TownNeed(t), floor = 0;
                 foreach (var lower in lib.Towns) if (lower.Tier < t.Tier) floor = Math.Max(floor, TownNeed(lower));
+                int least = 0, most = int.MaxValue;
+                foreach (var p in placed)
+                {
+                    if (p.Tier < t.Tier) least = Math.Max(least, Housed(p));
+                    if (p.Tier > t.Tier) most = Math.Min(most, Housed(p));
+                }
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var spots = new List<(float score, int k)>();
                 for (int k = 0; k < offsets.Count; k++)
@@ -486,7 +499,8 @@ namespace Stabby.World
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, hub, rng, lanes);
                     if (plan == null) continue;
-                    if (Buildings(plan, out int sited) >= need && sited >= floor) { best = plan; break; }
+                    int housed = Housed(plan);
+                    if (Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most) { best = plan; break; }
                 }
                 if (best == null) continue;
                 used[ti]++;
@@ -1494,7 +1508,7 @@ namespace Stabby.World
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * footprint[d] * lib.Objects[d].Placement.SizeMaxM;
             Facing(plan.X - x, plan.Z - z, out qa, out qb);
             if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) return false;
-            return Accept(d, x, z, fit, qa, qb, out _, town: true, terraced: true);
+            return Accept(d, x, z, fit, qa, qb, out var o, town: true, terraced: true) && (!Plotted(d) || SeatedLevel(o) || (SeatPlot(o, out var plot, plan: plan) && PlotFitsTown(plan, o, ref plot)));
         }
 
         public bool LandmarkInnerFits(TownPlan plan, int d)
