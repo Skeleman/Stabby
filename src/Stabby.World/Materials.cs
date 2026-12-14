@@ -313,6 +313,7 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
+        public const float AshHold = 0.04f;
         public const int MaxGround = 64;
         const float RestEdge = 0.03f;
 
@@ -372,9 +373,13 @@ namespace Stabby.World
                 void Erupted(int i, int x, float cue, float lj)
                 {
                     byte rock = EruptionLayers.At(w.Erupted, x, y, w.Height[i], out bool fresh);
-                    if (rock == EruptionLayers.None || (g[i] < table.Count && table[g[i]].Ground.Coat == Snow)) return;
-                    if (!fresh && Saturate((Slope(x) - s.EruptedSlope[0]) / (s.EruptedSlope[1] - s.EruptedSlope[0])) - 0.6f * cue + 0.6f * lj < 0.5f) return;
-                    g[i] = (byte)(rock == EruptionLayers.Lava ? fresh ? lava : oldLava : Noise.Gradient(salt ^ 0x2545f491u, x * 0.11f, y * 0.11f) + 0.4f * lj > 0.08f ? scoria : ash);
+                    if (rock == EruptionLayers.None || (!fresh && g[i] < table.Count && table[g[i]].Ground.Coat == Snow)) return;
+                    float slope = Slope(x);
+                    if (!fresh && Saturate((slope - s.EruptedSlope[0]) / (s.EruptedSlope[1] - s.EruptedSlope[0])) - 0.6f * cue + 0.6f * lj < 0.5f) return;
+                    int loose = Noise.Gradient(salt ^ 0x2545f491u, x * 0.11f, y * 0.11f) + 0.4f * lj > 0.08f ? scoria : ash;
+                    float rest = table[loose].Ground.Repose + AshHold;
+                    bool holds = rock != EruptionLayers.Lava && (1 + slope * slope) * rest * rest < 1;
+                    g[i] = (byte)(holds ? loose : fresh ? lava : oldLava);
                 }
 
                 void Layers(int i, int x, int b)

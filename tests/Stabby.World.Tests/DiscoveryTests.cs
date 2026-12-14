@@ -462,19 +462,19 @@ public class DiscoveryTests
         var w = TestWorlds.Place(VolcanoSeed).W;
         var s = w.Materials.Surface;
         var table = w.Materials.GroundTable();
-        int n = w.Config.Size, fresh = 0, own = 0, ash = 0, ashOwn = 0;
+        int n = w.Config.Size, fresh = 0, own = 0, ash = 0, ashOwn = 0, shed = 0;
         var odd = new List<string>();
         for (int i = 0; i < w.Ground.Length; i++)
         {
             byte rock = EruptionLayers.At(w.Erupted, i % n, i / n, w.HeightOf(i), out bool young);
             string id = w.Ground[i] < table.Count ? table[w.Ground[i]].Id : "";
             if (rock == EruptionLayers.None || w.Sea[i]) { Assert.NotEqual(s.FreshLava, id); continue; }
-            if (!young || w.Biome[i] < 0 || id == s.ShoreMaterial || id.Contains("snow")) continue;
+            if (!young || w.Biome[i] < 0 || id == s.ShoreMaterial) continue;
             if (rock == EruptionLayers.Lava) { fresh++; if (id == s.FreshLava) own++; else odd.Add($"{i % n},{i / n} {id}"); }
-            else { ash++; if (id == s.AshGround || id == s.ScoriaGround) ashOwn++; }
+            else { ash++; if (id == s.AshGround || id == s.ScoriaGround) ashOwn++; else if (id == s.FreshLava) shed++; }
         }
         Assert.True(fresh > 0 && own == fresh, $"{own}/{fresh} {string.Join("; ", odd.Take(8))}");
-        Assert.True(ash > 0 && ashOwn == ash, $"{ashOwn}/{ash}");
+        Assert.True(ashOwn > 0 && ashOwn + shed == ash, $"{ashOwn}+{shed}/{ash}");
         var old = TestWorlds.Place(5).W;
         Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
         Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
