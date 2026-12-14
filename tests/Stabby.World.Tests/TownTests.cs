@@ -258,7 +258,7 @@ public class TownTests
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
-        float worst = 0, len = 0, steep = 0;
+        float worst = 0, len = 0, steep = 0, all = 0;
         foreach (var p in field.TownPlans())
         {
             var l = p.Lanes; float tl = 0, ts = 0;
@@ -267,10 +267,30 @@ public class TownTests
                 ts += field.LaneSteepM(l[k], l[k + 1], l[k + 2], l[k + 3]);
                 tl += MathF.Sqrt((l[k + 2] - l[k]) * (l[k + 2] - l[k]) + (l[k + 3] - l[k + 1]) * (l[k + 3] - l[k + 1]));
             }
-            if (ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
+            all += ts;
+            if (!p.Rows && ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(steep > 0 && field.Roads().Any(s => s.Steps != 0), "seed 2 should keep a stepped hillside lane");
+        Assert.True(all > 0 && field.Roads().Any(s => s.Steps != 0), "seed 2 should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
+    }
+
+    [Fact]
+    public void HillsideHousesStandInRows()
+    {
+        var (_, _, _, field) = TestWorlds.Get(4);
+        var plans = field.TownPlans();
+        var rows = plans.Where(p => p.Rows).ToList();
+        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed 4 stand in rows");
+        float along = 0, up = 0;
+        foreach (var p in rows)
+        {
+            Assert.Null(WorldChecks.RowFault(field, p));
+            Assert.True(field.Neighbours(p) >= 2, $"{field.Neighbours(p)} houses share a level at {p.X:F0},{p.Z:F0}");
+            var across = new TownPlan { X = p.X, Z = p.Z, Ux = -p.Uz, Uz = p.Ux, Lanes = p.Lanes };
+            along += field.RowClimb(p);
+            up += field.RowClimb(across);
+        }
+        Assert.True(up > along, $"the links climb {up}, the rows {along}");
     }
 
     [Fact]
