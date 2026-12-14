@@ -8,6 +8,7 @@ namespace Stabby.World
         float Density(int i, int j, int k);
         bool Sharp(int i, int j, int k);
         bool Round(int i, int j, int k);
+        bool Rough(int i, int j, int k);
         float Base(int i, int j, int k);
         float Ground(float x, float z);
         float Edit(float d, float x, float y, float z);
@@ -41,6 +42,7 @@ namespace Stabby.World
         public float Density(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
         public bool Sharp(int i, int j, int k) => false;
         public bool Round(int i, int j, int k) => false;
+        public bool Rough(int i, int j, int k) => false;
         public float Base(int i, int j, int k) => Density(i, j, k);
         public float Ground(float x, float z) => Columns.At(x, z);
         public float Edit(float d, float x, float y, float z) => d;
@@ -730,6 +732,7 @@ namespace Stabby.World
                 gx = uy * uz * (d1 - d0) + fy * uz * (d3 - d2) + uy * fz * (d5 - d4) + fy * fz * (d7 - d6);
                 gy = ux * uz * (d2 - d0) + fx * uz * (d3 - d1) + ux * fz * (d6 - d4) + fx * fz * (d7 - d5);
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
+                if (field.Rough(ci, j, ck)) Seat(Corners(field, ci, j, ck, s), gx, gy, gz, ref fx, ref fy, ref fz);
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             float inv = len > 0 ? -1f / len : 0;
@@ -747,7 +750,8 @@ namespace Stabby.World
 
         const float SettleStepM = 1f, SettleGrade = 0.9f, SettleTwist = 0.4f, SettleOver = 0.5f;
         const float SettleWall = 0.4f, SettleSlackM = 0.1f, SettleReachM = 0.25f;
-        const int SettleTries = 3;
+        const float SeatReach = 0.2f;
+        const int SettleTries = 3, SeatTries = 4;
         const float QefStep = 0.05f, QefDrop = 0.1f, QefSlack = 0.1f;
         const int RootSteps = 4;
 
@@ -768,6 +772,22 @@ namespace Stabby.World
             float at = near + (far - near) * a / (a - b);
             fx = Clamp01(fx + ux * at / s);
             fz = Clamp01(fz + uz * at / s);
+        }
+
+        static void Seat<TField>(CellField<TField> f, float gx, float gy, float gz, ref float fx, ref float fy, ref float fz) where TField : struct, ISolidField
+        {
+            float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz), off = f.At(fx, fy, fz);
+            if (!(len > 0)) return;
+            for (int t = 0; t < SeatTries && Math.Abs(off) > QefSlack * f.S; t++)
+            {
+                float step = Math.Max(-SeatReach, Math.Min(SeatReach, off / f.S)) / len;
+                float x = Clamp01(fx - gx * step), y = Clamp01(fy - gy * step), z = Clamp01(fz - gz * step), next = f.At(x, y, z);
+                if (Math.Abs(next) >= Math.Abs(off)) return;
+                fx = x;
+                fy = y;
+                fz = z;
+                off = next;
+            }
         }
 
         static void Gradient<TField>(ref CellField<TField> f, float fx, float fy, float fz, out float gx, out float gy, out float gz) where TField : struct, ISolidField

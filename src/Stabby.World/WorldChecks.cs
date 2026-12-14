@@ -1312,21 +1312,70 @@ namespace Stabby.World
             }
         }
 
-        public const int BorderTiles = 16, BorderFacesMin = 200;
-        public const float FoldedCos = 0.2f, FoldedShare = 0.006f, BorderGapSteps = 0.5f, BorderGapShare = 0.03f;
+        public const int BorderTiles = 32, BorderFacesMin = 200;
+        public const float FoldedCos = 0.2f, FoldedShare = 0.006f, BorderGapSteps = 0.5f, BorderGapShare = 0.03f, BorderProbeM = 2f;
 
-        static void CheckTileBorders(TerrainDetail detail, EditGrid grid, List<string> e)
+        public static List<(int X, int Z)> SteepBorders(TerrainDetail detail, EditGrid grid, int most)
+        {
+            float tile = NearField.FineTileSize, s = NearField.NodeStep(0) / 2;
+            var tiles = new HashSet<(int X, int Z)>();
+            foreach (var x in grid.Edits)
+                if (x.Fine)
+                    for (int tz = (int)Math.Floor(x.MinZ / tile); tz <= (int)Math.Floor(x.MaxZ / tile); tz++)
+                        for (int tx = (int)Math.Floor(x.MinX / tile); tx <= (int)Math.Floor(x.MaxX / tile); tx++) tiles.Add((tx, tz));
+            var all = new List<(int X, int Z)>(tiles);
+            all.Sort((a, b) => a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.X.CompareTo(b.X));
+            var steep = new int[all.Count];
+            var order = new int[all.Count];
+            Parallel.For(0, steep.Length, q => { order[q] = q; steep[q] = Steep(all[q].X * tile, all[q].Z * tile); });
+            Array.Sort(order, (a, b) => steep[a] != steep[b] ? steep[b].CompareTo(steep[a]) : a.CompareTo(b));
+            var picks = new List<(int X, int Z)>();
+            for (int q = 0; q < order.Length && q < most && steep[order[q]] > 0; q++) picks.Add(all[order[q]]);
+            return picks;
+
+            int Steep(float x0, float z0)
+            {
+                var list = MeshedAt(grid, s, x0, z0, x0 + tile, z0 + tile, new List<int>());
+                if (list.Count == 0) return 0;
+                float low = float.MaxValue, high = float.MinValue;
+                for (int q = 0; q < list.Count; q++)
+                {
+                    low = Math.Min(low, list.At(q).MinY);
+                    high = Math.Max(high, list.At(q).MaxY);
+                }
+                int rows = (int)((high - low) / BorderProbeM) + 2, side = (int)(tile / BorderProbeM), found = 0;
+                bool[] was = new bool[rows], wasCut = new bool[rows];
+                for (int i = 0; i <= 4 * side; i++)
+                {
+                    float a = i % side * BorderProbeM, x = x0, z = z0;
+                    switch (i / side % 4)
+                    {
+                        case 0: x += a; break;
+                        case 1: x += tile; z += a; break;
+                        case 2: x += tile - a; z += tile; break;
+                        default: z += tile - a; break;
+                    }
+                    float h = detail.Sample(x, z);
+                    bool below = true, belowCut = false;
+                    for (int j = 0; j < rows; j++)
+                    {
+                        float y = low + j * BorderProbeM;
+                        bool solid = Features.Edit(list, h - y, x, y, z) > 0, cut = solid != h - y > 0;
+                        if (i > 0 && solid != was[j] && (cut || wasCut[j])) found++;
+                        if (solid && !below && belowCut) found++;
+                        was[j] = below = solid;
+                        wasCut[j] = belowCut = cut;
+                    }
+                }
+                return found;
+            }
+        }
+
+        public static void CheckTileBorders(TerrainDetail detail, EditGrid grid, List<string> e)
         {
             float tile = NearField.FineTileSize, s = NearField.NodeStep(0) / 2;
             int m = (int)(tile / s);
-            var fine = Array.FindAll(grid.Edits, x => x.Fine);
-            var tiles = new HashSet<(int, int)>();
-            for (int q = 0; q < BorderTiles && fine.Length > 0; q++)
-            {
-                var x = fine[(int)((long)q * fine.Length / BorderTiles)];
-                tiles.Add(((int)Math.Floor((x.MinX + x.MaxX) / 2 / tile), (int)Math.Floor((x.MinZ + x.MaxZ) / 2 / tile)));
-            }
-            var picks = new List<(int X, int Z)>(tiles);
+            var picks = SteepBorders(detail, grid, BorderTiles);
             var counts = new (int Folded, int All, int Off, int Carved, string Seam)[picks.Count];
             Parallel.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
             int folded = 0, all = 0, worst = 0, off = 0, carved = 0, gap = 0;
