@@ -13,14 +13,16 @@ namespace Stabby.World
 
         public static bool IsRoom(int shape) => shape == CaveRoom || shape == CrystalCell;
 
-        public bool CaveCarve => Kind == Carve && IsCaveCarve(Shape);
+        public readonly bool CaveCarve => Kind == Carve && IsCaveCarve(Shape);
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
+            float far = (1f + GrowSteps) * stepM;
+            if (MaxX <= x0 - far || MinX >= x1 + far || MaxZ <= z0 - far || MinZ >= z1 + far) return false;
             var e = AtStep(stepM);
             return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM && (Shape != Slabs || SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
         }
@@ -1061,7 +1063,7 @@ namespace Stabby.World
                 return a * a + v * v <= Sq(Spread + R);
             }
             if (Shape == Cliff) return CliffFrame(x, z, out _, out _, out _);
-            if (Shape == Slabs) return SlabAt(x, z).Ok;
+            if (Shape == Slabs) return SlabDepth(x, z, out _);
             if (Recessed)
             {
                 float rx = Bx - Ax, rz = Bz - Az, rl = (float)Math.Sqrt(rx * rx + rz * rz) + 1e-6f, u = ((x - Ax) * rx + (z - Az) * rz) / rl, v = ((z - Az) * rx - (x - Ax) * rz) / rl;
@@ -1107,6 +1109,33 @@ namespace Stabby.World
         public FeatureEdit[] Items;
         public int Count => Items == null ? 0 : Items.Length;
         public FeatureEdit At(int k) => Items[k];
+    }
+
+    public struct CellEdits<TEdits> : IEditList where TEdits : struct, IEditList
+    {
+        const int Most = 8;
+        TEdits all;
+        ulong picks;
+        int count;
+        bool every;
+
+        public int Count => every ? all.Count : count;
+        public FeatureEdit At(int k) => all.At(every ? k : (int)(picks >> (8 * k) & 255));
+
+        public CellEdits(TEdits edits, float x0, float z0, float x1, float z1)
+        {
+            all = edits;
+            picks = 0;
+            count = 0;
+            every = false;
+            for (int q = 0, n = edits.Count; q < n; q++)
+            {
+                var e = edits.At(q);
+                if (e.MaxX < x0 || e.MinX > x1 || e.MaxZ < z0 || e.MinZ > z1) continue;
+                if (count == Most || q > 255) { every = true; return; }
+                picks |= (ulong)q << (8 * count++);
+            }
+        }
     }
 
     public struct EditedSolid<TCols, TEdits> : ISolidField where TCols : struct, IColumnField where TEdits : struct, IEditList

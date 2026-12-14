@@ -98,6 +98,13 @@ namespace Stabby.World
 
         float SlabDip(float x, float z, float t) => Lerp(P, Coarse, t) + SlabWaveM * (Value(SlabWaveSeed, x * SlabWaveScale, 0.5f, z * SlabWaveScale) - 0.5f);
 
+        public bool SlabDepth(float x, float z, out float depth)
+        {
+            bool near = SlabPlan(x, z, out var c, out _, out _);
+            depth = c.Q;
+            return near;
+        }
+
         public SlabCut SlabAt(float x, float z)
         {
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return c;

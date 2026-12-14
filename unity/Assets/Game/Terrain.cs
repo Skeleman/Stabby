@@ -279,6 +279,7 @@ namespace Stabby.Game
         public NativeList<FeatureEdit> Items;
         public int Count => Items.Length;
         public FeatureEdit At(int k) => Items[k];
+        public unsafe ref FeatureEdit Ref(int k) => ref UnsafeUtility.ArrayElementAsRef<FeatureEdit>(Items.GetUnsafeReadOnlyPtr(), k);
     }
 
     struct GroundColumns : IColumnField
@@ -371,6 +372,12 @@ namespace Stabby.Game
         public void SetNode(int k, float v) { }
         public int AddVertex(float x, float y, float z, float nx, float ny, float nz) => 0;
         public void AddTriangle(int a, int b, int c) { }
+    }
+
+    struct StitchCell
+    {
+        public int Cell;
+        public StitchPoint Point;
     }
 
     struct SimplifySink : ISimplifyMesh
@@ -615,7 +622,7 @@ namespace Stabby.Game
             Slabs.Clear();
             for (int f = 0; f < g.Edits.Length; f++)
             {
-                var e = g.Edits[f];
+                ref var e = ref g.Edits[f];
                 if (e.MeshedIn(s, x0m, z0m, x1m, z1m)) { Edits.Add(e.AtStep(s)); Light.Add(g.CaveLight[f]); }
             }
             var cached = Chunk.Read(Cells);
@@ -729,12 +736,15 @@ namespace Stabby.Game
             earth = false;
             boulderBase = 0;
             boulder = false;
+            float cover = float.MaxValue;
             for (int q = 0; q < edits.Count; q++)
             {
-                var e = edits.Items[q];
+                ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
-                    float cover = columns.At(p.x, p.z) - p.y;
+                    float depth = 0;
+                    if (e.Shape == FeatureEdit.Slabs && (earth || !e.SlabDepth(p.x, p.z, out depth))) continue;
+                    if (cover == float.MaxValue) cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Pad)
                     {
                         float bare = e.PadScar(p.x, p.z, cover, out float r);
@@ -746,12 +756,7 @@ namespace Stabby.Game
                         continue;
                     }
                     if (earth) continue;
-                    if (e.Shape == FeatureEdit.Slabs)
-                    {
-                        var face = e.SlabAt(p.x, p.z);
-                        if (!face.Ok) continue;
-                        return math.min(cover, math.max(face.Q, 0));
-                    }
+                    if (e.Shape == FeatureEdit.Slabs) return math.min(cover, math.max(depth, 0));
                     if (e.Shape == FeatureEdit.Boulder) { stone = Lift(math.min(cover, 0)); boulderBase = e.Ay - ObjectField.BoulderLift * e.R; boulder = true; }
                     else if (e.Shape == FeatureEdit.Cenote) { stone = e.CenoteScree(p.x, p.y, p.z); boulderBase = p.y; }
                     return cover;
@@ -770,7 +775,7 @@ namespace Stabby.Game
             float inside = 0, lit = 0;
             for (int q = 0; q < edits.Count; q++)
             {
-                var e = edits.Items[q];
+                ref var e = ref edits.Ref(q);
                 if (CaveLight.Lit(e)) CaveDark.Add(e, light[q], p, ref inside, ref lit);
             }
             return CaveDark.Of(inside, lit, cover);
@@ -786,7 +791,7 @@ namespace Stabby.Game
             for (int q = 0; q < crusts.Count; q++) w = math.max(w, crusts.Items[q].Crust(p.x, p.z));
             for (int q = 0; q < edits.Count; q++)
             {
-                var e = edits.Items[q];
+                ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.Spring || e.Kind != FeatureEdit.Add || e.F < 0.5f || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
                 float d = math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.W - e.R;
                 clay = math.max(clay, 1 - math.smoothstep(-SinterFadeM, 0, d));
@@ -799,7 +804,7 @@ namespace Stabby.Game
             float sand = 0;
             for (int q = 0; q < edits.Count; q++)
             {
-                var e = edits.Items[q];
+                ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.SlotCanyon || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
                 sand = math.max(sand, e.SlotSand(p.x, p.y, p.z));
             }
@@ -811,7 +816,7 @@ namespace Stabby.Game
             float peat = 0;
             for (int q = 0; q < edits.Count; q++)
             {
-                var e = edits.Items[q];
+                ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.Spring || e.Kind != FeatureEdit.Carve || e.F > -0.5f || e.F <= -ObjectField.OasisTag || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
                 float edge = ObjectField.BogMargin(-e.F), d = math.length(new float2(p.x - e.Ax, p.z - e.Az));
                 d += ObjectField.BogPeatFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.3f + e.S * 97f));
@@ -885,9 +890,10 @@ namespace Stabby.Game
             float inside = 0, lit = 0;
             for (int q = 0; q < edits.Count; q++)
             {
-                var e = edits.Items[q];
+                ref var e = ref edits.Ref(q);
                 if ((glass ? e.Obsidian : e.Ice) && e.CaveCarve) CaveDark.Add(e, light[q], p, ref inside, ref lit);
             }
+            if (inside == 0) return 0;
             float warm = 0.5f + 0.5f * noise.snoise(p * 0.11f);
             return inside * math.smoothstep(0.5f, 3f, cover) * (1 - 0.85f * math.smoothstep(0.25f, 0.85f, lit + 0.25f * warm));
         }
@@ -929,7 +935,7 @@ namespace Stabby.Game
             var crusts = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             for (int f = 0; f < g.Edits.Length; f++)
             {
-                var e = g.Edits[f];
+                ref var e = ref g.Edits[f];
                 if (!e.Crusts) continue;
                 float ext = e.CrustExtent;
                 if (e.Ax + ext > x0m && e.Ax - ext < x1m && e.Az + ext > z0m && e.Az - ext < z1m) crusts.Items.Add(e);
@@ -937,7 +943,7 @@ namespace Stabby.Game
             var fertile = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             for (int f = 0; f < g.Edits.Length; f++)
             {
-                var e = g.Edits[f];
+                ref var e = ref g.Edits[f];
                 if (!e.Oasis) continue;
                 float ext = e.FertileExtent;
                 if (e.Ax + ext > x0m && e.Ax - ext < x1m && e.Az + ext > z0m && e.Az - ext < z1m) fertile.Items.Add(e);
@@ -945,7 +951,7 @@ namespace Stabby.Game
             var beds = new NativeList<FeatureEdit>(Allocator.Temp);
             for (int f = 0; f < g.Edits.Length; f++)
             {
-                var e = g.Edits[f];
+                ref var e = ref g.Edits[f];
                 if (e.Tilled && e.Kind == FeatureEdit.Carve && e.MaxX > x0m - s && e.MinX < x1m + s && e.MaxZ > z0m - s && e.MinZ < z1m + s) beds.Add(e);
             }
             var roads = new NativeList<RoadSegment>(Allocator.Temp);
@@ -969,7 +975,7 @@ namespace Stabby.Game
             var nearLight = new NativeList<float2>(Allocator.Temp);
             for (int f = 0; stitch && f < g.Edits.Length; f++)
             {
-                var e = g.Edits[f];
+                ref var e = ref g.Edits[f];
                 if (e.MeshedIn(2 * s, x0m - m * s, z0m - m * s, x1m + m * s, z1m + m * s)) { near.Items.Add(e.AtStep(2 * s)); nearLight.Add(g.CaveLight[f]); }
             }
 
@@ -1023,6 +1029,7 @@ namespace Stabby.Game
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
 
+            var cells = new NativeHashMap<int3, StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
@@ -1030,7 +1037,14 @@ namespace Stabby.Game
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
-                bool hit = LodStitch.Target(coarse, near, 2 * s, chunk.X0, chunk.Z0, i, j, k, p.Pos.y, out var t);
+                var key = new int3(LodStitch.CellOf(chunk.X0 + i), j >> 1, LodStitch.CellOf(chunk.Z0 + k));
+                if (!cells.TryGetValue(key, out var found))
+                {
+                    found.Cell = LodStitch.Cell(coarse, near, 2 * s, key.x, key.y, key.z, out found.Point);
+                    cells.Add(key, found);
+                }
+                var t = found.Point;
+                bool hit = LodStitch.Hits(found.Cell, t, 2 * s, j, p.Pos.y);
                 float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                 p.StitchNormal = new half4(new float4(tn, 0));
                 p.Stitch = new float4(tp, bits);

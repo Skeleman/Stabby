@@ -527,6 +527,10 @@ namespace Stabby.World
 
         public static int CoarseVertex<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, out float x, out float y, out float z, out float nx, out float ny, out float nz)
             where TCols : struct, IColumnField where TEdits : struct, IEditList
+            => CoarseVertex(columns, edits, s, ci, j, ck, int.MaxValue, out x, out y, out z, out nx, out ny, out nz);
+
+        public static int CoarseVertex<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, int reach, out float x, out float y, out float z, out float nx, out float ny, out float nz)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             float h00 = columns.Height(ci, ck), h10 = columns.Height(ci + 1, ck), h01 = columns.Height(ci, ck + 1), h11 = columns.Height(ci + 1, ck + 1);
             float l00 = Features.Slope(h10, columns.Height(ci - 1, ck), h01, columns.Height(ci, ck - 1), s);
@@ -540,6 +544,7 @@ namespace Stabby.World
             int cell = j;
             for (int d = 0; d < end - start; d++)
             {
+                if (d > reach) { cell = int.MinValue / 2; break; }
                 int a = j - d, b = j + d;
                 if (a >= start && Emit(ref sink, solid, edits, ci, a, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false)) { cell = a; break; }
                 if (d > 0 && b < end && Emit(ref sink, solid, edits, ci, b, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false)) { cell = b; break; }
