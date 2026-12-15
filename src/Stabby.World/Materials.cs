@@ -378,7 +378,7 @@ namespace Stabby.World
                     float slope = Slope(x), ny = 1f / (float)Math.Sqrt(1 + slope * slope);
                     bool aged = EruptionLayers.Settled(w, x * cm, y * cm) + 0.15f * lj > SettledSoil, steep = ny < (g[i] < table.Count ? table[g[i]].Ground.Repose : 0.9f);
                     if (aged && !steep && Saturate((slope - s.EruptedSlope[0]) / (s.EruptedSlope[1] - s.EruptedSlope[0])) - 0.6f * cue + 0.6f * lj < 0.5f) return;
-                    int loose = Noise.Gradient(salt ^ 0x2545f491u, x * 0.11f, y * 0.11f) + 0.4f * lj > 0.08f ? scoria : ash;
+                    int loose = Noise.Gradient(salt ^ 0x2545f491u, x * 0.035f, y * 0.035f) + 0.5f * lj > 0.08f ? scoria : ash;
                     float rest = table[loose].Ground.Repose + AshHold;
                     bool holds = rock != EruptionLayers.Lava && (1 + slope * slope) * rest * rest < 1;
                     g[i] = (byte)(holds ? loose : fresh ? lava : oldLava);

@@ -74,6 +74,7 @@ namespace Stabby.World
         public const float BigVolume = 1.5f, SmallVolume = 1.15f, BigAshLo = 0.4f, BigAshHi = 0.62f, SmallAshLo = 0.82f, SmallAshHi = 0.95f;
         public const float YieldM = 10f, YieldVary = 0.7f, HotDrop = 0.82f, HotCells = 60f, RateLo = 14f, RateHi = 60f, FlankShare = 0.35f;
         public const float WidthLo = 0.38f, WidthHi = 0.9f, PitShare = 0.8f, SpreadM = 210f, Waver = 0.9f, BowlDepth = 0.42f, BowlRagged = 0.32f, VentWander = 0.3f, AshFall = 0.75f, AshRagged = 0.85f, WindShare = 0.55f, NoiseM = 260f;
+        public const float FrayM = 70f, FrayDepthM = 6f, FrayFadeM = 12f;
         const int SlidePasses = 160, RestPasses = 260;
 
         sealed class Vent
@@ -167,6 +168,7 @@ namespace Stabby.World
                 if (from.Tops.Count == 0) continue;
                 to.Floor = Lower(to, from, from.Floor);
                 for (int k = 0; k < from.Tops.Count; k++) { to.Tops.Add(Lower(to, from, from.Tops[k])); to.Kinds.Add(from.Kinds[k]); }
+                Fray(to);
             }
 
             float[] Lower(Vent to, Vent from, float[] tops)
@@ -189,6 +191,22 @@ namespace Stabby.World
                 {
                     int i = (from.Y0 + y) * m + from.X0 + x;
                     return Math.Max(0f, coarseH[i] - coarse.rock.Raised(i) - tops[y * from.W + x]);
+                }
+            }
+        }
+
+        void Fray(Vent e)
+        {
+            float u = c.CellMeters / FrayM;
+            uint salt = (uint)e.Seed ^ 0x68e31da4u;
+            for (int j = 0; j < e.W * e.H; j++)
+            {
+                float n = Math.Max(0f, Math.Min(1f, 0.5f + Noise.Fbm(salt, (e.X0 + j % e.W) * u, (e.Y0 + j / e.W) * u, 3))), under = e.Floor[j];
+                foreach (var t in e.Tops)
+                {
+                    float d = t[j] - under;
+                    if (d > 0 && d < FrayFadeM) t[j] = under + Math.Max(0f, d - FrayDepthM * n * (1f - d / FrayFadeM));
+                    under = Math.Max(under, t[j]);
                 }
             }
         }
