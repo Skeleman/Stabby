@@ -100,7 +100,10 @@ namespace Stabby.World
         public float SizeMinM = 1f, SizeMaxM = 1f;
         public int ClusterCount = 1;
         public float ClusterRadiusM;
-        public float PatchM, PatchCover = 0.5f, RainMinMm;
+        public float PatchM, PatchCover = 0.5f, RainMinMm, SoilNeed;
+
+        public float RootsIn(float settled) => SoilNeed <= 0 || settled >= 1f ? 1f : Grid.Smoothstep(SoilNeed - 0.12f, SoilNeed + 0.12f, settled);
+
         public float Sink;
         public float AlignToSlope;
         public float FootRiseM, FootReachM = 12f;
@@ -500,6 +503,7 @@ namespace Stabby.World
                 if (pl.ClusterCount < 1 || pl.ClusterCount > 32) errors.Add(d.Id + ": clusterCount must be 1-32");
                 if (pl.Oasis != null && ObjectField.OasisKind(pl.Oasis) == 0) errors.Add(d.Id + ": oasis must be palm, reeds, grass or shrub");
                 if (pl.ClusterRadiusM < 0 || pl.ClusterRadiusM > 30) errors.Add(d.Id + ": clusterRadiusM must be 0-30");
+                if (pl.SoilNeed < 0 || pl.SoilNeed > 0.85f) errors.Add(d.Id + ": soilNeed must be 0-0.85");
                 if (pl.PatchM < 0 || pl.PatchM > 200 || pl.PatchCover <= 0 || pl.PatchCover > 1) errors.Add(d.Id + ": patchM must be 0-200 and patchCover above 0, at most 1");
                 if (pl.Sink < 0 || pl.Sink > 0.9f) errors.Add(d.Id + ": sink must be 0-0.9");
                 if (pl.AlignToSlope < 0 || pl.AlignToSlope > 1) errors.Add(d.Id + ": alignToSlope must be 0-1");

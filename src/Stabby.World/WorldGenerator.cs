@@ -35,6 +35,7 @@ namespace Stabby.World
         public WorldBake Bake;
         public int HeightScale = -1;
         public List<VolcanoSketch> Cones;
+        public List<EruptionLayers> Erupted;
         public List<MesaSketch> MesaShapes;
         public List<RockBody> RockBodies;
         public RockMass Rock;
@@ -180,21 +181,24 @@ namespace Stabby.World
             var rocks = RockMass.Place(c, materials, sketch, h);
             var rock = new RockMass(c, 1, rocks, materials);
             var sed = new Sediment(h.Length);
-            Erosion.Run(c, sketch, materials, rocks, rock, sea, h, (rc, rh, rs) => (terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs)), sed);
+            Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs);
+            Volcanoes.Place(c, sketch, sea, h, weather(c, h, sea), biomes);
+            Erosion.Run(c, sketch, materials, rocks, rock, sea, h, weather, sed);
             sed.Top = (float[])h.Clone();
             Erosion.CarveLakes(c, sketch, sea, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
-            Volcanoes.RaiseBig(c, sketch, sea, h);
-            Volcanoes.Raise(c, sketch, sea, h, raw, biomes);
             Glacial.Raise(c, sketch, sea, h, raw);
             stage?.Invoke("erosion");
             var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             stage?.Invoke("climate");
             Erosion.DeepenNearShore(c, sea, h);
-            var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, rock);
+            var craters = Volcanoes.Measure(c, sketch, h, rock.Eruptions);
+            var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, craters, rock);
+            rock.Erupted = rock.Eruptions.Pack(h);
+            rock.Eruptions = null;
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;

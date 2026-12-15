@@ -62,6 +62,9 @@ public static class ContentLoader
         public string Edge { get; set; } = "soft";
         public float LeafShare { get; set; }
         public float Warp { get; set; }
+        public float OwnStone { get; set; }
+        public float Clods { get; set; } = 1;
+        public float Blocks { get; set; }
         public string? Under { get; set; }
         public bool BiomeTone { get; set; }
         public float Repose { get; set; } = 0.9f;
@@ -196,6 +199,7 @@ public static class ContentLoader
         public CoatsEntry? Coats { get; set; }
         public ShoreEntry? Shore { get; set; }
         public LitterEntry? Litter { get; set; }
+        public EruptedEntry? Erupted { get; set; }
         public StuccosEntry? Stucco { get; set; }
         public List<ToneEntry> Tones { get; set; } = new();
         public List<GroundEntry> Ground { get; set; } = new();
@@ -231,6 +235,15 @@ public static class ContentLoader
     {
         public string Material { get; set; } = "";
         public float AboveWaterM { get; set; } = 2.2f;
+    }
+
+    sealed class EruptedEntry
+    {
+        public string Lava { get; set; } = "";
+        public string OldLava { get; set; } = "";
+        public string Ash { get; set; } = "";
+        public string Scoria { get; set; } = "";
+        public float[] OldSlope { get; set; } = { 0.1f, 0.5f };
     }
 
     sealed class LitterEntry
@@ -415,7 +428,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
                 Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f } }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f } }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -467,6 +480,7 @@ public static class ContentLoader
         };
         if (e.Shore != null) { d.ShoreMaterial = e.Shore.Material; d.ShoreAboveWaterM = e.Shore.AboveWaterM; }
         if (e.Litter != null) { d.NeedleLitter = e.Litter.Needle; d.LeafLitter = e.Litter.Leaf; d.LitterCue = e.Litter.Cue; }
+        if (e.Erupted != null) { d.FreshLava = e.Erupted.Lava; d.OldLava = e.Erupted.OldLava; d.AshGround = e.Erupted.Ash; d.ScoriaGround = e.Erupted.Scoria; d.EruptedSlope = e.Erupted.OldSlope; }
         var coats = new[] { e.Coats?.Grass, e.Coats?.Soil, e.Coats?.Sand, e.Coats?.Snow };
         for (int k = 0; k < coats.Length; k++)
         {
@@ -800,6 +814,7 @@ public static class ContentLoader
         public float ClusterRadiusM { get; set; }
         public float PatchM { get; set; }
         public float PatchCover { get; set; } = 0.5f;
+        public float SoilNeed { get; set; }
         public float RainMinMm { get; set; }
         public float Sink { get; set; }
         public float AlignToSlope { get; set; }
@@ -902,7 +917,7 @@ public static class ContentLoader
             {
                 Biomes = pl.Biomes, PerHectare = pl.PerHectare, SlopeMin = pl.SlopeMin, SlopeMax = pl.SlopeMax,
                 HardnessMin = pl.HardnessMin, HardnessMax = pl.HardnessMax, SizeMinM = pl.SizeMinM, SizeMaxM = pl.SizeMaxM,
-                ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
+                ClusterCount = pl.ClusterCount, ClusterRadiusM = pl.ClusterRadiusM, PatchM = pl.PatchM, PatchCover = pl.PatchCover, RainMinMm = pl.RainMinMm, SoilNeed = pl.SoilNeed, Sink = pl.Sink, AlignToSlope = pl.AlignToSlope,
                 FootRiseM = pl.FootRiseM, FootReachM = pl.FootReachM, StampFoot = pl.StampFoot, FanM = pl.FanM, EditMinSizeM = pl.EditMinSizeM,
                 ChainMin = pl.ChainMin, ChainMax = pl.ChainMax, ChainCorner = pl.ChainCorner, ChainGate = pl.ChainGate, ChainHead = pl.ChainHead, Bank = pl.Bank, PerHundredM = pl.PerHundredM,
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,

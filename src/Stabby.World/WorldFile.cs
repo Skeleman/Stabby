@@ -20,8 +20,69 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 16, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
+        public const int Version = 17, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
+
+        static void Layers(List<byte> head, List<EruptionLayers> all)
+        {
+            Int(head, all?.Count ?? 0);
+            if (all == null) return;
+            foreach (var e in all)
+            {
+                int cells = e.W * e.H, tops = e.Tops.Length;
+                var raw = new byte[cells + 3 * tops];
+                for (int j = 0; j < cells; j++)
+                {
+                    raw[j] = (byte)(e.Start[j + 1] - e.Start[j]);
+                    int before = 0;
+                    for (int k = e.Start[j]; k < e.Start[j + 1]; k++)
+                    {
+                        int step = e.Tops[k] - before;
+                        raw[cells + k] = e.Kinds[k]; raw[cells + tops + k] = (byte)step; raw[cells + 2 * tops + k] = (byte)(step >> 8);
+                        before = e.Tops[k];
+                    }
+                }
+                var zip = ChunkZip.Deflate(raw);
+                Int(head, e.X0); Int(head, e.Y0); Int(head, e.W); Int(head, e.H); Int(head, e.Fresh ? 1 : 0); Int(head, tops); Int(head, zip.Length);
+                head.AddRange(zip);
+            }
+        }
+
+        static List<EruptionLayers> Layers(byte[] data, ref int o, int n)
+        {
+            if (o + 4 > data.Length) throw new FormatException("world file ends before its eruption layers");
+            int count = Next(data, ref o);
+            if (count < 0 || count > MaxVolcanoes) throw new FormatException($"world file eruption count {count} is bad");
+            var all = new List<EruptionLayers>(count);
+            for (int q = 0; q < count; q++)
+            {
+                if (o + 28 > data.Length) throw new FormatException("world file ends inside its eruption layers");
+                var e = new EruptionLayers { X0 = Next(data, ref o), Y0 = Next(data, ref o), W = Next(data, ref o), H = Next(data, ref o), Fresh = Next(data, ref o) != 0 };
+                int tops = Next(data, ref o), zip = Next(data, ref o);
+                if (e.X0 < 0 || e.Y0 < 0 || e.W < 1 || e.H < 1 || e.W > n - e.X0 || e.H > n - e.Y0 || tops < 0 || tops > (long)e.W * e.H * EruptionLayers.MaxLayers || zip < 0 || zip > data.Length - o) throw new FormatException($"world file eruption window {q} is bad");
+                int cells = e.W * e.H, at = 0;
+                var packed = new byte[zip];
+                Buffer.BlockCopy(data, o, packed, 0, zip);
+                o += zip;
+                var raw = ChunkZip.Inflate(packed, cells + 3 * tops);
+                e.Start = new int[cells + 1]; e.Tops = new short[tops]; e.Kinds = new byte[tops];
+                for (int j = 0; j < cells; j++)
+                {
+                    e.Start[j] = at;
+                    int end = at + raw[j], z = 0;
+                    if (end > tops) throw new FormatException($"world file eruption window {q} has too many layers");
+                    for (; at < end; at++)
+                    {
+                        z += (short)(raw[cells + tops + at] | raw[cells + 2 * tops + at] << 8);
+                        e.Tops[at] = (short)z; e.Kinds[at] = raw[cells + at];
+                    }
+                }
+                e.Start[cells] = at;
+                if (at != tops) throw new FormatException($"world file eruption window {q} has {at} layers, header says {tops}");
+                all.Add(e);
+            }
+            return all;
+        }
 
         public static byte[] Write(GeneratedWorld w, ulong contentHash = 0) => Write(w, contentHash, WorldBake.NotRaised, null);
 
@@ -69,6 +130,7 @@ namespace Stabby.World
             int falls = w.Falls?.Length ?? 0;
             Int(head, falls);
             for (int k = 0; k < falls; k++) { Int(head, w.Falls[k].Cell); Int(head, BitConverter.SingleToInt32Bits(w.Falls[k].VolumeM3)); Int(head, w.Falls[k].Rock | w.Falls[k].Direction << 8 | w.Falls[k].Age << 16); }
+            Layers(head, w.Erupted);
             var sums = new ulong[count];
             var packed = new byte[count][];
             var pool = new ConcurrentBag<byte[]>();
@@ -207,6 +269,8 @@ namespace Stabby.World
                 (falls[k].Rock, falls[k].Direction, falls[k].Age) = ((byte)bits, (byte)(bits >> 8), (ushort)(bits >> 16));
                 if (falls[k].Cell <= (k > 0 ? falls[k - 1].Cell : -1) || falls[k].Cell >= c.Size * c.Size) throw new FormatException($"world file fall cell {falls[k].Cell} is out of order or off the map");
             }
+            var erupted = Layers(data, ref o, c.Size);
+            if (o + 12L * count > data.Length) throw new FormatException("world file ends inside its eruption layers");
             var bake = new WorldBake { Mound = mound, Sums = new ulong[count], Packed = data, At = new int[count], Len = new int[count] };
             long at = o + 12L * count;
             for (int k = 0; k < count; k++)
@@ -227,6 +291,7 @@ namespace Stabby.World
             var w = Empty(c, biomeIds, materials);
             w.ZoneIds = zoneIds;
             w.Cones = cones;
+            w.Erupted = erupted;
             w.MesaShapes = mesas;
             w.RockBodies = rocks;
             w.UndercutCells = cutCells;

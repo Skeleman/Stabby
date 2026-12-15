@@ -66,7 +66,7 @@ float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -89,7 +89,7 @@ float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
 float TmGroundWarp(float4 s)
 {
     float4 k;
-    [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2) : 0;
+    [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2 & 15) : 0;
     return max(max(k.x, k.y), max(k.z, k.w)) / 15.0;
 }
 
@@ -170,6 +170,7 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     }
     r.mix /= max(mw, 1e-3);
     r.rep /= max(cs, 1e-3);
+    r.edge = saturate(4 * best - 2);
     r.leaf /= max(r.lit.x, 1e-3);
     r.h = na + nd;
 }

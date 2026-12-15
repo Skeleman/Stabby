@@ -457,11 +457,67 @@ public class DiscoveryTests
     }
 
     [Fact]
+    public void EruptedRockAtTheSurfaceWearsItsOwnGround()
+    {
+        var w = TestWorlds.Place(VolcanoSeed).W;
+        var s = w.Materials.Surface;
+        var table = w.Materials.GroundTable();
+        int n = w.Config.Size, fresh = 0, own = 0, ash = 0, ashOwn = 0, shed = 0;
+        var odd = new List<string>();
+        for (int i = 0; i < w.Ground.Length; i++)
+        {
+            byte rock = EruptionLayers.At(w.Erupted, i % n, i / n, w.HeightOf(i), out bool young);
+            string id = w.Ground[i] < table.Count ? table[w.Ground[i]].Id : "";
+            if (rock == EruptionLayers.None || w.Sea[i]) { Assert.NotEqual(s.FreshLava, id); continue; }
+            if (!young || w.Biome[i] < 0 || id == s.ShoreMaterial) continue;
+            if (EruptionLayers.Settled(w, i % n * w.Config.CellMeters, i / n * w.Config.CellMeters) > 0.3f) continue;
+            if (rock == EruptionLayers.Lava) { fresh++; if (id == s.FreshLava) own++; else odd.Add($"{i % n},{i / n} {id}"); }
+            else { ash++; if (id == s.AshGround || id == s.ScoriaGround) ashOwn++; else if (id == s.FreshLava) shed++; }
+        }
+        Assert.True(fresh > 0 && own == fresh, $"{own}/{fresh} {string.Join("; ", odd.Take(8))}");
+        Assert.True(ashOwn > 0 && ashOwn + shed == ash, $"{ashOwn}+{shed}/{ash}");
+        var old = TestWorlds.Place(5).W;
+        Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
+        Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
+        var back = WorldFile.Read(WorldFile.Write(w), w.Materials);
+        Assert.Equal(w.Erupted.Select(e => e.Fresh), back.Erupted.Select(e => e.Fresh));
+    }
+
+    [Fact]
+    public void PlantsWaitForEruptedGroundToSettle()
+    {
+        var spruce = Objects.Objects.First(o => o.Id == "spruce");
+        var bush = Objects.Objects.First(o => o.Id == "bush");
+        (double Tree, double Shrub, double Stand) Share(ulong seed)
+        {
+            var w = TestWorlds.Place(seed).W;
+            int n = w.Config.Size, cells = 0;
+            double tree = 0, shrub = 0, stand = 0;
+            for (int i = 0; i < w.Ground.Length; i++)
+            {
+                if (w.Sea[i] || EruptionLayers.At(w.Erupted, i % n, i / n, w.HeightOf(i), out _) == EruptionLayers.None) continue;
+                float settled = EruptionLayers.Settled(w, i % n * w.Config.CellMeters, i / n * w.Config.CellMeters);
+                cells++;
+                tree += spruce.Placement.RootsIn(settled);
+                shrub += bush.Placement.RootsIn(settled);
+                if (spruce.Placement.RootsIn(settled) > 0.5f) stand++;
+            }
+            output.WriteLine($"seed {seed}: {cells} erupted cells, tree {tree / cells:F3}, shrub {shrub / cells:F3}, stands {stand / cells:F3}");
+            return (tree / cells, shrub / cells, stand / cells);
+        }
+        Assert.Equal(1f, spruce.Placement.RootsIn(1f));
+        var young = Share(VolcanoSeed);
+        var old = Share(5);
+        Assert.True(young.Tree < 0.4 && young.Tree <= young.Shrub && young.Stand > 0, $"young flank trees {young.Tree:F2}, shrubs {young.Shrub:F2}, stands {young.Stand:F2}");
+        Assert.True(old.Tree > 0.6 && old.Tree > 1.5 * young.Tree, $"old flank trees {old.Tree:F2}, young {young.Tree:F2}");
+    }
+
+    [Fact]
     public void VolcanoHoldsACraterPoolBelowItsRim()
     {
         var p = TestWorlds.Place(VolcanoSeed);
         Assert.NotEmpty(p.W.Sketch.Volcanoes);
-        Assert.Equal(p.W.Sketch.Volcanoes.Count, p.Field.VolcanoPools().Length);
+        Assert.Equal(p.W.Sketch.Volcanoes.Count(v => Volcanoes.HasPool(p.W, v)), p.Field.VolcanoPools().Length);
         Assert.Empty(WorldChecks.VolcanoFaults(p.W, p.Field));
         var loaded = WorldFile.Read(WorldFile.Write(WorldFile.Read(WorldFile.Write(p.W), p.W.Materials)), p.W.Materials);
         loaded.Objects = Objects;
