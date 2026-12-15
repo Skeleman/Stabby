@@ -20,6 +20,7 @@ switch (args.FirstOrDefault())
     case "bake": return Bake();
     case "compose": return Compose();
     case "ledger": return LedgerRun();
+    case "sections": return SectionsRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
         Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
@@ -64,6 +65,32 @@ int LedgerRun()
         if (k == 1 && Opt("maps", "1") != "0") Ledger.Maps(w, dir, int.Parse(Opt("scale", c.Size <= 256 ? "3" : c.Size <= 512 ? "2" : "1"), CultureInfo.InvariantCulture), Save);
     }
     File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
+    Console.WriteLine($"-> {dir}");
+    return 0;
+}
+
+int SectionsRun()
+{
+    ulong seed = ulong.Parse(Opt("seed", "16"), CultureInfo.InvariantCulture);
+    var sizes = Opt("sizes", "512,1024,2048").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+    var dir = Opt("out", Path.Combine("out", "sections", $"seed{seed}"));
+    Directory.CreateDirectory(dir);
+    var worlds = new GeneratedWorld[sizes.Length];
+    var lines = new List<string>();
+    for (int k = 0; k < sizes.Length; k++)
+    {
+        var sw = Stopwatch.StartNew();
+        worlds[k] = WorldGenerator.Generate(Config(seed, sizes[k]), biomes, materials, null, null, objects, caves, new ErosionLedger());
+        lines.Add($"{Sections.Stats(worlds[k])}; {sw.ElapsedMilliseconds} ms");
+        Console.WriteLine(lines[^1]);
+    }
+    var at = opts.TryGetValue("at", out var fixedAt) ? fixedAt.Split(';').Select(p => p.Split(',')).Select(p => (X: float.Parse(p[0], CultureInfo.InvariantCulture), Y: float.Parse(p[1], CultureInfo.InvariantCulture))).ToList() : Sections.Pick(worlds[0], int.Parse(Opt("lines", "3"), CultureInfo.InvariantCulture));
+    for (int l = 0; l < at.Count; l++)
+    {
+        Save(Path.Combine(dir, $"section{l}.png"), Sections.Draw(worlds, at[l]));
+        lines.Add($"section{l}: --at {at[l].X:F0},{at[l].Y:F0}, row y {at[l].Y:F0} m, x {at[l].X - 0.5f * Sections.SpanM:F0}..{at[l].X + 0.5f * Sections.SpanM:F0} m, panels {string.Join("/", sizes)} top to bottom");
+    }
+    File.WriteAllLines(Path.Combine(dir, "sections.txt"), lines);
     Console.WriteLine($"-> {dir}");
     return 0;
 }
