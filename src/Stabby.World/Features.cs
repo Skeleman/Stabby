@@ -1172,7 +1172,7 @@ namespace Stabby.World
 
         void Add(int q)
         {
-            if (count == Most || q > 65535) { every = true; return; }
+            if (count == Most || q > 65535) { every = true; Counts.Add(Counts.CellEditsEvery); return; }
             ulong v = (ulong)q << (16 * (count & 3));
             if (count < 4) a |= v;
             else if (count < 8) b |= v;
@@ -1206,7 +1206,7 @@ namespace Stabby.World
                 var e = edits.At(q);
                 bool keep = far && e.RoundsFar;
                 if (!keep && (e.MaxZ < z0 || e.MinZ > z1)) continue;
-                if (Count == Pick.Length) { Full = true; return; }
+                if (Count == Pick.Length) { Full = true; Counts.Add(Counts.EditRowFull); return; }
                 Pick[Count] = q;
                 Slabs |= e.Shape == FeatureEdit.Slabs;
                 MinX[Count] = keep ? float.MinValue : e.MinX;
