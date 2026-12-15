@@ -40,14 +40,44 @@ namespace Stabby.Game.Editor
                 cam.transform.SetPositionAndRotation(new Vector3(F(1), F(2), F(3)), new Quaternion(F(4), F(5), F(6), F(7)));
                 for (var w = Settle(180); w.MoveNext();) yield return null;
                 if (!warm) { Shot(cam, null, "warmup"); warm = true; }
-                if (p[0].StartsWith("rc-cave")) GeometryShot(cam, dir, p[0]);
-                else Shot(cam, dir, p[0]);
+                Light torch = null;
+                if (p[0].StartsWith("rc-cave"))
+                {
+                    torch = new GameObject("rockcolour-torch").AddComponent<Light>();
+                    torch.transform.position = cam.transform.position + Vector3.up * 0.3f + cam.transform.forward * 1.5f;
+                    torch.type = LightType.Point;
+                    torch.color = new Color(1f, 0.72f, 0.45f);
+                    torch.range = 14f;
+                    torch.intensity = 4f;
+                    for (var w = Settle(30); w.MoveNext();) yield return null;
+                }
+                Shot(cam, dir, p[0]);
+                if (torch != null)
+                {
+                    ExposedShot(cam, dir, p[0] + "-ev", CaveDebugExposure);
+                    Object.DestroyImmediate(torch.gameObject);
+                }
             }
+        }
+
+        static bool Sunlit(Ground ground, Vector3 p, Vector3 toSun)
+        {
+            if (toSun.y < 0.1f) return false;
+            for (float t = 4f; t < 600f; t += 8f)
+            {
+                var q = p + toSun * t;
+                if (ground.HeightAt(q.x, q.z) > q.y) return false;
+            }
+            return true;
         }
 
         static List<string> RockColourPoses(Ground ground, GeneratedWorld map)
         {
             var geo = GeoFields.Of(map);
+            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
+            var away = sun != null ? sun.transform.forward : Vector3.forward;
+            var toSun = -away;
+            away = new Vector3(away.x, 0, away.z).normalized;
             var lines = new List<string>();
             float size = map.Config.Size * map.Config.CellMeters;
             var steep = new Dictionary<RockKind, (float r, Vector3 p, Vector3 d)>();
@@ -60,10 +90,11 @@ namespace Stabby.Game.Editor
                     {
                         float a = k * Mathf.PI / 4;
                         var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                        if (Vector3.Dot(d, away) < 0.6f) continue;
                         float r = ground.HeightAt(x + 25 * d.x, z + 25 * d.z) - h;
                         if (ground.HeightAt(x - 60 * d.x, z - 60 * d.z) > h + 4f) continue;
                         var kind = geo.RockAt(x + 12 * d.x, z + 12 * d.z);
-                        if (!steep.TryGetValue(kind, out var cur) || r > cur.r) steep[kind] = (r, new Vector3(x, h, z), d);
+                        if ((!steep.TryGetValue(kind, out var cur) || r > cur.r) && Sunlit(ground, new Vector3(x + 18 * d.x, h + 0.5f * r, z + 18 * d.z), toSun)) steep[kind] = (r, new Vector3(x, h, z), d);
                     }
                 }
             foreach (var kv in steep.OrderByDescending(kv => kv.Value.r).Take(4))
@@ -100,7 +131,7 @@ namespace Stabby.Game.Editor
                 var e = g.Edits[k];
                 if (e.Shape != FeatureEdit.Boulder || e.S != 0f || (e.Ax == e.Bx && e.Az == e.Bz)) continue;
                 var kind = geo.RockAt(e.Ax, e.Az);
-                if (!stones.TryGetValue(kind, out var best) || e.R > best.R) stones[kind] = e;
+                if ((!stones.TryGetValue(kind, out var best) || e.R > best.R) && Sunlit(ground, new Vector3(0.5f * (e.Ax + e.Bx), 0.5f * (e.Ay + e.By) + 0.5f * e.R, 0.5f * (e.Az + e.Bz)) - away * e.R, toSun)) stones[kind] = e;
             }
             int n = 0;
             foreach (var kv in stones)
@@ -108,15 +139,10 @@ namespace Stabby.Game.Editor
                 if (n++ >= 3) break;
                 var b = kv.Value;
                 var mid = new Vector3(0.5f * (b.Ax + b.Bx), 0.5f * (b.Ay + b.By), 0.5f * (b.Az + b.Bz));
-                var side = new Vector3(-(b.Bz - b.Az), 0, b.Bx - b.Ax).normalized;
-                if (side == Vector3.zero) side = Vector3.right;
-                var eye = mid + side * 3.2f * b.R;
+                var eye = mid - away * 3.2f * b.R;
                 eye.y = Mathf.Max(mid.y + 0.6f * b.R, ground.HeightAt(eye.x, eye.z) + 1.7f);
                 lines.Add(PoseLine("rc-boulder-" + kv.Key.ToString().ToLowerInvariant(), eye, Quaternion.LookRotation(mid + Vector3.up * 0.2f * b.R - eye)));
             }
-            var sun = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
-            var away = sun != null ? sun.transform.forward : Vector3.forward;
-            away = new Vector3(away.x, 0, away.z).normalized;
             int cells = map.Config.Size;
             float cm = map.Config.CellMeters, top = 0;
             var peak = Vector3.zero;
