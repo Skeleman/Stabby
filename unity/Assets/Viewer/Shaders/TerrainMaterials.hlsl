@@ -1127,6 +1127,25 @@ float TmNearW(float fp)
 #endif
 }
 
+void TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout float3 coat, inout float3 grass, inout TmGroundOut gd)
+{
+    int gi = (int)_StabbyCaveGround.x;
+    float3 pn = OrgLN2(wa, 0.31, 23.9, OrgFade(0.31, fp));
+    float wall = smoothstep(0.97, 0.8, n.y + 0.04 * pn.x);
+    float3 dust = lerp(_StabbyGroundC[gi].rgb, rk, 0.6 + 0.15 * pn.x);
+    float a = ug * saturate(0.75 + 0.3 * pn.x);
+    gd.c = lerp(gd.c, dust * a, ug);
+    gd.a = lerp(gd.a, a, ug);
+    gd.k = lerp(gd.k, float4(0, 1 - wall, 0, wall), ug);
+    gd.i = ug > 0.5 ? gi : gd.i;
+    gd.rep = lerp(gd.rep, _StabbyGroundR[gi].z, ug);
+    gd.far *= 1 - ug;
+    gd.lit *= 1 - ug;
+    gd.leaf *= 1 - ug;
+    coat = lerp(coat, dust, ug);
+    grass = lerp(grass, dust, ug);
+}
+
 float2 TmWet(float3 wp, float hw, float fp)
 {
     float fw = OrgFade(0.8, fp);
@@ -1137,6 +1156,8 @@ float2 TmWet(float3 wp, float hw, float fp)
     float wet = (1 - smoothstep(0.12, 1, t)) * saturate(1 + edge * (0.5 * fw * dry.x + 0.12 * tide.x));
     return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
 }
+
+float4 _StabbyCaveGround;
 
 TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
 {
@@ -1171,6 +1192,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, TmP(262144), gd);
+    float ug = smoothstep(0.15, 0.6, tmRoof);
+    [branch] if (ug > 0) TmCaveGround(wa, n, fp, rk, ug, coatColor, grassColor, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
     float2 fln = TmFallLine(wa, n, fp, gpn);
     float flm = clamp(1 + (0.35 + 0.65 * gfw) * (gd.far.x + 0.8 * (1 - gd.a)) * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
@@ -1210,7 +1233,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     cw /= max(dot(cw, 1), 1e-6);
     cw = lerp(cw, float4(0, 0, 1, 0), sb);
     cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
-    float gr = TmGrowth(hw, jn.x);
+    float gr = TmGrowth(hw, jn.x) * (1 - ug);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
     gd.fam = max(gd.fam, float2(cw.y + cw.z, cw.x + cw.w));
