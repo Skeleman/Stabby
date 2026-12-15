@@ -49,7 +49,8 @@ public class TownWorksTests
     {
         int windmills = 0, gins = 0;
         var mill = TestWorlds.Find("a windmill", p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill))).Seed;
-        foreach (var (seed, size) in new (ulong, int)[] { (mill, 256), (44, 256) })
+        var gin = TestWorlds.Find("an animal gin", p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin))).Seed;
+        foreach (var (seed, size) in new (ulong, int)[] { (mill, 256), (gin, 256) }.Distinct())
         {
             var (w, detail, _, field) = TestWorlds.Get(seed, size);
             var contacts = new List<ObjectColumn>();
