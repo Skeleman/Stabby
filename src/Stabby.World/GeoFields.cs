@@ -28,6 +28,32 @@ namespace Stabby.World
 
         public float SeaDistanceM(int i) => toSea[i] * cm;
 
+        GeoFields(int size, float cellMeters) { n = size; cm = cellMeters; }
+
+        public static ushort[] RockBlocks(GeneratedWorld w)
+        {
+            var c = w.Config;
+            int n = c.Size, f = Math.Max(1, n / 256), m = n / f;
+            var r = Rng.Stream(c.Seed, "geology");
+            uint warp = r.NextU32(), facies = r.NextU32(), belt = r.NextU32();
+            var geo = new GeoFields(n, c.CellMeters);
+            var counts = new ushort[m * m * KindCount];
+            Parallel.For(0, m, z =>
+            {
+                for (int x = 0; x < m; x++)
+                {
+                    int at = (z * m + x) * KindCount;
+                    for (int dz = 0; dz < f; dz++)
+                        for (int dx = 0; dx < f; dx++)
+                        {
+                            int cx = x * f + dx, cz = z * f + dz;
+                            counts[at + (int)geo.KindAt(w, null, 0f, warp, facies, belt, cx, cz, cz * n + cx)]++;
+                        }
+                }
+            });
+            return counts;
+        }
+
         public static GeoFields Of(GeneratedWorld w) => w.Geo ?? (w.Geo = new GeoFields(w));
 
         public GeoFields(GeneratedWorld w)
