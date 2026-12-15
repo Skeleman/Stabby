@@ -240,10 +240,29 @@ namespace Stabby.World
 
         internal static float SlabEdge(int wear, float thick) => Math.Min(SlabRoundM, CutWornShare * wear / SlabWorn * thick);
 
-        void SlabBed(ref SlabCut c, float share)
+        int SlabIndex(float share)
         {
             int k = 0;
             while (k < SlabMax - 1 && SlabByte(TopLo, TopHi, k) <= share && SlabByte(TopLo, TopHi, k) < 255) k++;
+            return k;
+        }
+
+        public bool SlabOwns(float x, float y, float z, out int bed, out float q)
+        {
+            var c = SlabAt(x, z);
+            bed = -1;
+            q = c.Q;
+            if (!c.Ok) return false;
+            y -= c.Dip;
+            float share = 255f * (y - S) / H;
+            SlabBed(ref c, share);
+            bed = SlabIndex(share);
+            return c.A + SlabJoint(c.JointA, c.RiseA, c.LimitA, y - c.Down) < 0f && c.B - SlabJoint(c.JointB, c.RiseB, c.LimitB, y - c.Down) < 0f;
+        }
+
+        void SlabBed(ref SlabCut c, float share)
+        {
+            int k = SlabIndex(share);
             int top = SlabByte(TopLo, TopHi, k);
             c.HasUp = top < 255 && k < SlabMax - 1;
             c.HasDown = k > 0;
@@ -332,9 +351,9 @@ namespace Stabby.World
     public static class RockSlabs
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
-        public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, LidM = 2f, OffM = 30f, SwingM = 9f, FreeM = 2f;
+        public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, LooseClearM = 1f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, LidM = 2f, OffM = 30f, SwingM = 9f, FreeM = 2f;
         public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f;
-        public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
+        public const int LooseRounds = 3, LooseMinM3 = 4, LooseCapM3 = 40, Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
         {
@@ -796,22 +815,149 @@ namespace Stabby.World
             Cracks(joints, stack, ref r);
             for (int c = 0; c < cols; c++) stack.Notch[c] = joints[c].Wet || joints[c + 1].Wet ? WetNotchM : DryNotchM;
             Fail(blocks, stack, ref r);
-            for (int k = 0; k <= cols; k++)
+            Heaps(joints, stack);
+            Slivers(joints, stack);
+            var owner = new List<int>();
+            var made = Emit(joints, stack, px0, pz0, level, owner);
+            for (int round = 0; round < LooseRounds; round++)
+            {
+                int fell = Loose(detail, made, owner, stack, level, out int pieces, out int m3);
+                Count(w, pieces, m3);
+                if (fell == 0) break;
+                Heaps(joints, stack);
+                made = Emit(joints, stack, px0, pz0, level, owner);
+            }
+            return made;
+        }
+
+        static void Heaps(List<Joint> joints, Stack s)
+        {
+            for (int k = 0; k <= s.Cols; k++)
             {
                 var j = joints[k];
-                float area = 0.5f * (stack.Fallen[Math.Max(0, k - 1)] + stack.Fallen[Math.Min(cols - 1, k)]);
+                float area = 0.5f * (s.Fallen[Math.Max(0, k - 1)] + s.Fallen[Math.Min(s.Cols - 1, k)]);
                 j.Heap = Math.Min(j.Wet ? WetHeapM : HeapMaxM, FeatureEdit.SlabHeap(area));
                 joints[k] = j;
             }
-            Slivers(joints, stack);
+        }
+
+        static List<FeatureEdit> Emit(List<Joint> joints, Stack s, float px0, float pz0, float level, List<int> owner)
+        {
             var made = new List<FeatureEdit>();
-            for (int c = 0; c < cols; c++)
+            owner.Clear();
+            for (int c = 0; c < s.Cols; c++)
             {
                 bool any = false;
-                for (int b = from[c]; b < to[c]; b++) any |= stack.At[c, b].Cut || stack.Trim[c, b] != 0f;
-                if (any) made.Add(Column(joints, c, stack, px0, pz0, level));
+                for (int b = s.From[c]; b < s.To[c]; b++) any |= s.At[c, b].Cut || s.Trim[c, b] != 0f;
+                if (!any) continue;
+                made.Add(Column(joints, c, s, px0, pz0, level));
+                owner.Add(c);
             }
             return made;
+        }
+
+        [System.Diagnostics.Conditional("STABBY_COUNTERS")]
+        static void Count(GeneratedWorld w, int pieces, int m3)
+        {
+            System.Threading.Interlocked.Add(ref w.SlabFalls, pieces);
+            System.Threading.Interlocked.Add(ref w.SlabFallM3, m3);
+        }
+
+        static int Loose(TerrainDetail detail, List<FeatureEdit> made, List<int> owner, Stack s, float level, out int pieces, out int volume)
+        {
+            pieces = volume = 0;
+            var all = made.ToArray();
+            var fall = new Dictionary<(int, int), float>();
+            int moved = 0;
+            foreach (var cell in Fragments(detail, all, out int x0, out int y0, out int z0, out int nx, out int ny))
+            {
+                if (cell.Count <= LooseMinM3 || cell.Count > LooseCapM3) continue;
+                bool falls = false;
+                foreach (int u in cell)
+                {
+                    float x = x0 + u % nx, y = y0 + u / nx % ny, z = z0 + u / nx / ny;
+                    for (int m = 0; m < all.Length; m++)
+                    {
+                        if (!all[m].SlabOwns(x, y, z, out int k, out float q)) continue;
+                        int c = owner[m], b = Math.Min(Top(s, c) - 1, s.From[c] + k);
+                        if (q + LooseClearM <= 0f) continue;
+                        falls = true;
+                        fall.TryGetValue((c, b), out float deep);
+                        fall[(c, b)] = Math.Max(deep, q + LooseClearM);
+                    }
+                }
+                if (!falls) continue;
+                pieces++;
+                volume += cell.Count;
+            }
+            foreach (var kv in fall)
+            {
+                var (c, b) = kv.Key;
+                var block = s.At[c, b];
+                if (block.Cut && block.Yaw == 0f && block.Lean == 0f && s.Trim[c, b] == 0f && s.Face(c, b) >= kv.Value) continue;
+                var piece = block.Piece(s, c, c + 1, b, b + 1);
+                piece.Yaw = piece.Lean = 0f;
+                piece.Set(s, Math.Max(kv.Value, s.Face(c, b)), Rounds - 1);
+                s.Trim[c, b] = 0f;
+                Drop(s, c, piece);
+                moved++;
+            }
+            return moved;
+        }
+
+        public static List<List<int>> Fragments(TerrainDetail detail, FeatureEdit[] wall, out int x0, out int y0, out int z0, out int nx, out int ny)
+        {
+            x0 = y0 = z0 = int.MaxValue;
+            int x1 = int.MinValue, y1 = int.MinValue, z1 = int.MinValue;
+            foreach (var e in wall)
+            {
+                x0 = Math.Min(x0, (int)e.MinX - 3); y0 = Math.Min(y0, (int)e.MinY - 3); z0 = Math.Min(z0, (int)e.MinZ - 3);
+                x1 = Math.Max(x1, (int)e.MaxX + 4); y1 = Math.Max(y1, (int)e.MaxY + 4); z1 = Math.Max(z1, (int)e.MaxZ + 4);
+            }
+            var found = new List<List<int>>();
+            if (wall.Length == 0) { nx = ny = 0; return found; }
+            nx = x1 - x0; ny = y1 - y0;
+            int nz = z1 - z0, sx = nx, sy = ny, ax = x0, ay = y0, az = z0;
+            var solid = new bool[nx * ny * nz];
+            var near = new List<FeatureEdit>();
+            for (int k = 0; k < nz; k++)
+                for (int i = 0; i < nx; i++)
+                {
+                    float h = detail.Sample(ax + i, az + k);
+                    near.Clear();
+                    foreach (var e in wall)
+                        if (e.SlabAt(ax + i, az + k).Ok) near.Add(e);
+                    var list = new EditArray { Items = near.ToArray() };
+                    for (int j = 0; j < ny && ay + j < h; j++) solid[(k * ny + j) * nx + i] = list.Count == 0 || Features.Edit(list, h - ay - j, ax + i, ay + j, az + k) > 0;
+                }
+            var next = new Stack<int>();
+            void Take(int i, int j, int k)
+            {
+                if (i < 0 || j < 0 || k < 0 || i >= sx || j >= sy || k >= nz || !solid[(k * sy + j) * sx + i]) return;
+                solid[(k * sy + j) * sx + i] = false;
+                next.Push((k * sy + j) * sx + i);
+            }
+            List<int> Flood()
+            {
+                var cell = new List<int>();
+                while (next.Count > 0)
+                {
+                    int v = next.Pop(), i = v % sx, j = v / sx % sy, k = v / sx / sy;
+                    cell.Add(v);
+                    Take(i - 1, j, k); Take(i + 1, j, k); Take(i, j - 1, k); Take(i, j + 1, k); Take(i, j, k - 1); Take(i, j, k + 1);
+                }
+                return cell;
+            }
+            for (int k = 0; k < nz; k++)
+                for (int i = 0; i < nx; i++) Take(i, 0, k);
+            Flood();
+            for (int v = 0; v < solid.Length; v++)
+            {
+                if (!solid[v]) continue;
+                Take(v % sx, v / sx % sy, v / sx / sy);
+                found.Add(Flood());
+            }
+            return found;
         }
 
         static void Skin(TerrainDetail detail, Joint a, Joint b, int c, Stack s)

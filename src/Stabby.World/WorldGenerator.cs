@@ -43,6 +43,7 @@ namespace Stabby.World
         public float[] UndercutM;
         public Fall[] Falls;
         public ErosionLedger Ledger;
+        [NonSerialized] public int SlabFalls, SlabFallM3;
 
         [NonSerialized] public bool IsShed;
         [NonSerialized] public NearView Near;
