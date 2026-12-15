@@ -664,7 +664,7 @@ namespace Stabby.World
         sealed class Stack
         {
             public Block[,] At;
-            public float[,] Skin, Reach, Trim, Over, Clear;
+            public float[,] Skin, Reach, Trim;
             public float[] Notch, Limit, Deep, Inset, Act, Fallen, Along, Len, Bed;
             public float[,,] Edge;
             public Chip[,] Chips;
@@ -785,7 +785,7 @@ namespace Stabby.World
             var from = new int[cols];
             var to = new int[cols];
             float tall = Fit(w, mass, cell[cols / 2], beds, bottom, low, rim, from, to, ref r);
-            var stack = new Stack { From = from, To = to, Tall = tall, Loose = loose, Notch = new float[cols], At = new Block[cols, beds.Count], Skin = new float[cols, beds.Count], Reach = new float[cols, beds.Count], Over = new float[cols, beds.Count], Clear = new float[cols, beds.Count], Limit = new float[cols + 1], Deep = deep, Inset = inset, Act = Activity(joints, ref r), Fallen = new float[cols], Along = new float[cols], Len = new float[cols], Bed = beds.ToArray(), Edge = new float[cols + 1, beds.Count, 2], Chips = new Chip[cols, beds.Count], Bottom = bottom, Cols = cols, Beds = beds.Count };
+            var stack = new Stack { From = from, To = to, Tall = tall, Loose = loose, Notch = new float[cols], At = new Block[cols, beds.Count], Skin = new float[cols, beds.Count], Reach = new float[cols, beds.Count], Limit = new float[cols + 1], Deep = deep, Inset = inset, Act = Activity(joints, ref r), Fallen = new float[cols], Along = new float[cols], Len = new float[cols], Bed = beds.ToArray(), Edge = new float[cols + 1, beds.Count, 2], Chips = new Chip[cols, beds.Count], Bottom = bottom, Cols = cols, Beds = beds.Count };
             for (int c = 0; c < cols; c++)
             {
                 stack.Along[c] = joints[c].Along;
@@ -817,11 +817,7 @@ namespace Stabby.World
         static void Skin(TerrainDetail detail, Joint a, Joint b, int c, Stack s)
         {
             float ux = (b.X - a.X) / s.Len[c], uz = (b.Z - a.Z) / s.Len[c];
-            for (int k = 0; k < s.Beds; k++)
-            {
-                s.Reach[c, k] = s.Over[c, k] = float.MaxValue;
-                s.Clear[c, k] = float.MinValue;
-            }
+            for (int k = 0; k < s.Beds; k++) s.Reach[c, k] = float.MaxValue;
             for (int i = 0; i < 3; i++)
             {
                 float x = Lerp(a.X, b.X, 0.5f * i), z = Lerp(a.Z, b.Z, 0.5f * i), dip = Lerp(a.Dip, b.Dip, 0.5f * i), q = -Math.Max(a.Out, b.Out), high = detail.Sample(x - q * uz, z + q * ux);
@@ -831,15 +827,6 @@ namespace Stabby.World
                     s.Reach[c, k] = Math.Min(s.Reach[c, k], q);
                     while (high < s.Level(k) + dip && q < OpenM) high = detail.Sample(x - (q += 1f) * uz, z + q * ux);
                     if (i == 1) s.Skin[c, k] = q;
-                }
-                q = -Math.Max(a.Out, b.Out);
-                high = detail.Sample(x - q * uz, z + q * ux);
-                for (int k = 0; k < s.Beds; k++)
-                {
-                    while (high < s.Bed[k] + dip && q < OpenM) high = detail.Sample(x - (q += 1f) * uz, z + q * ux);
-                    s.Over[c, k] = Math.Min(s.Over[c, k], q);
-                    while (high < s.Bed[k] + dip + ThinM && q < OpenM) high = detail.Sample(x - (q += 1f) * uz, z + q * ux);
-                    s.Clear[c, k] = Math.Max(s.Clear[c, k], q);
                 }
             }
         }
@@ -1231,51 +1218,34 @@ namespace Stabby.World
             float near = s.Limit[c], far = s.Limit[c + 1], half = 0.5f * s.Len[c] + Math.Max(near, far);
             e.SetSlabLimits(near, far);
             e.T = Math.Max(Front(s, c), Math.Max(c > 0 ? Front(s, c - 1) : 0f, c + 1 < s.Cols ? Front(s, c + 1) : 0f));
-            int top = Top(s, c), i = 0, hi;
-            for (int q = s.From[c]; q < top; q = hi + 1, i++)
+            int top = Top(s, c);
+            for (int q = s.From[c]; q < top; q++)
             {
-                int pick = q;
-                hi = q;
-                while (hi + 2 < top && Thin(s, c, q, hi)) hi++;
-                for (int u = q; u <= hi; u++)
-                    if (Cuts(s, c, u) && (!Cuts(s, c, pick) || s.Face(c, u) > s.Face(c, pick))) pick = u;
-                var k = s.At[c, pick];
-                var chip = s.Chipped(c, pick);
-                float peak = level + (hi == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[hi]), thick = s.Bed[hi] - s.Lo(q);
-                float trim = s.Trim[c, pick];
+                int i = q - s.From[c];
+                var k = s.At[c, q];
+                var chip = s.Chipped(c, q);
+                float peak = level + (q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q]), thick = s.Bed[q] - s.Lo(q);
+                float trim = s.Trim[c, q];
                 if (!k.Cut && trim == 0f) e.LeaveSlab(i, peak);
                 else
                 {
-                    float lean = FeatureEdit.SlabLean * 0.5f * thick * Math.Abs(k.Lean), back = s.Face(c, pick);
+                    float lean = FeatureEdit.SlabLean * 0.5f * thick * Math.Abs(k.Lean), back = s.Face(c, q);
                     e.SetSlab(i, peak, back, k.Yaw, k.Lean);
                     int wear = Math.Min(FeatureEdit.SlabWorn, (Rounds - 1 - k.Last + 1) / 2 + (k.Firm < SoftWear ? 1 : 0));
                     float step = Math.Max(FeatureEdit.SlabStepM, FeatureEdit.SlabEdge(wear, thick));
-                    e.SetSlabEnds(i, wear, Proud(s, c, c - 1, pick, s.Along[c], step), Proud(s, c, c + 1, pick, s.Along[c] + s.Len[c], step));
+                    e.SetSlabEnds(i, wear, Proud(s, c, c - 1, q, s.Along[c], step), Proud(s, c, c + 1, q, s.Along[c] + s.Len[c], step));
                     e.W = Math.Max(e.W, back + FeatureEdit.SlabYaw * Math.Abs(k.Yaw) * half + lean + FeatureEdit.SlabRoundM + (chip.Left ? 0f : FeatureEdit.SlabChipM * chip.Depth));
                     e.SetSlabChip(i, chip.Corner, chip.Left, chip.Leg, chip.Depth);
                 }
-                float stretch = hi == top - 1 ? (s.Lo(s.From[c]) + s.Tall - s.Lo(q)) / Math.Max(0.01f, thick) : 1f;
-                int nearJ = s.Nibble(c, q, 0), farJ = s.Nibble(c + 1, q, 0), nearTop = Stretched(nearJ, s.Nibble(c, hi, 1), stretch), farTop = Stretched(farJ, s.Nibble(c + 1, hi, 1), stretch);
-                if (hi == top - 1 && c > 0 && Top(s, c - 1) > top) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
-                if (hi == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
+                float stretch = q == top - 1 ? (s.Lo(s.From[c]) + s.Tall - s.Lo(q)) / Math.Max(0.01f, thick) : 1f;
+                int nearJ = s.Nibble(c, q, 0), farJ = s.Nibble(c + 1, q, 0), nearTop = Stretched(nearJ, s.Nibble(c, q, 1), stretch), farTop = Stretched(farJ, s.Nibble(c + 1, q, 1), stretch);
+                if (q == top - 1 && c > 0 && Top(s, c - 1) > top) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
+                if (q == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
                 e.SetSlabJoint(i, nearJ, nearTop, farJ, farTop);
             }
             float reach = Math.Max(e.W, e.T), m = Math.Max(Math.Abs(e.D), Math.Abs(e.F));
             e.N = reach * (float)Math.Sqrt(1f + m * m) + Math.Max(near, far);
             return e;
-        }
-
-        static bool Cuts(Stack s, int c, int b) => s.At[c, b].Cut || s.Trim[c, b] != 0f;
-
-        static float Facing(Stack s, int c, int b) => Cuts(s, c, b) ? s.Face(c, b) : s.Skin[c, b];
-
-        static bool Thin(Stack s, int c, int q, int hi)
-        {
-            if (!Cuts(s, c, hi + 1) && !Cuts(s, c, hi)) return false;
-            float own = Facing(s, c, q);
-            for (int b = q + 1; b <= hi; b++) own = Math.Max(own, Facing(s, c, b));
-            float up = Facing(s, c, hi + 1), lo = Math.Min(own, up), far = Math.Max(own, up);
-            return far > lo && s.Over[c, hi] < far && s.Clear[c, hi] >= far;
         }
 
         static int Top(Stack s, int c)
