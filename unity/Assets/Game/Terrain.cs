@@ -545,7 +545,7 @@ namespace Stabby.Game
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray(), Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
             }.Schedule(b.Slabs, batch, spans);
-            return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
+            return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
         public int RowCapacity
@@ -754,11 +754,19 @@ namespace Stabby.Game
         [ReadOnly] public NativeArray<int> Ints;
         [ReadOnly] public NativeList<int> Slabs;
         [ReadOnly] public NativeArray<UnsafeList<int>> Rows;
+        [ReadOnly] public NativeArray<float> Cells;
         public NativeList<TerrainVertex> Verts;
         public NativeList<int> Tris;
         public NativeArray<float3> Bounds;
 
-        float Cover(NativeEdits edits, GroundColumns columns, float3 p, float up, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock)
+        static float Lattice<T>(T columns, float step, float x, float z) where T : struct, IColumnField
+        {
+            float u = x / step, v = z / step;
+            int i = (int)math.floor(u), k = (int)math.floor(v);
+            return TerrainLook.Bilinear(columns.Height(i, k), columns.Height(i + 1, k), columns.Height(i, k + 1), columns.Height(i + 1, k + 1), u - i, v - k);
+        }
+
+        float Cover<T>(NativeEdits edits, T columns, float step, float3 p, float up, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock) where T : struct, IColumnField
         {
             float cut = 0, scar = 0;
             rock = -1;
@@ -772,6 +780,11 @@ namespace Stabby.Game
                 ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
+                    if (e.Shape == FeatureEdit.Slabs)
+                    {
+                        if (earth || !e.SlabDepth(p.x, p.z, out float depth)) continue;
+                        return depth > 0 ? math.clamp(Lattice(columns, step, p.x, p.z) - p.y, 0, depth) : 0;
+                    }
                     if (cover == float.MaxValue) cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Pad)
                     {
@@ -812,13 +825,30 @@ namespace Stabby.Game
 
         const float SinterFadeM = 0.9f;
 
-        static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p)
+        static float Reach(in FeatureEdit e, float3 p)
+        {
+            float2 a = new float2(e.Ax, e.Az), ab = new float2(e.Bx, e.Bz) - a, ap = p.xz - a;
+            float ll = math.dot(ab, ab);
+            return math.length(ap - ab * (ll > 0 ? math.saturate(math.dot(ap, ab) / ll) : 0));
+        }
+
+        const float CaveClay = 0.72f, CaveCrust = 0.6f, CaveWetReachM = 4f, CaveWetFullM = 1.5f, DripReachM = 1.5f, UndergroundM = 2f;
+
+        static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p, float cover)
         {
             float w = 0, clay = 0;
             for (int q = 0; q < crusts.Count; q++) w = math.max(w, crusts.Items[q].Crust(p.x, p.z));
+            bool under = cover > UndergroundM;
             for (int q = 0; q < edits.Count; q++)
             {
                 ref var e = ref edits.Ref(q);
+                if (under && p.x >= e.MinX - CaveWetReachM && p.x <= e.MaxX + CaveWetReachM && p.z >= e.MinZ - CaveWetReachM && p.z <= e.MaxZ + CaveWetReachM && p.y <= e.MaxY + 1f)
+                {
+                    if (e.Shape == FeatureEdit.Spring && e.Kind == FeatureEdit.Carve && e.F > -0.5f)
+                        clay = math.max(clay, CaveClay * (1 - math.smoothstep(CaveWetFullM, CaveWetReachM, Reach(e, p) - e.R - e.W + e.T * math.clamp(p.y - e.Ay + e.H, 0, 2 * e.H))));
+                    else if (e.Shape == FeatureEdit.Speleothem)
+                        w = math.max(w, CaveCrust * (1 - math.smoothstep(0, DripReachM + e.R, math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.R)));
+                }
                 if (e.Shape != FeatureEdit.Spring || e.Kind != FeatureEdit.Add || e.F < 0.5f || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
                 float d = math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.W - e.R;
                 clay = math.max(clay, 1 - math.smoothstep(-SinterFadeM, 0, d));
@@ -946,6 +976,7 @@ namespace Stabby.Game
             int n = look.N, m = chunk.Cells, w = m + 1;
             float cm = g.CellMeters, top = n - 1, s = chunk.StepM;
             var columns = Chunk.Columns;
+            var cached = Chunk.Read(Cells);
             var edits = new NativeEdits { Items = Edits };
             var light = Light;
             float x0m = chunk.X0 * s, z0m = chunk.Z0 * s, x1m = x0m + m * s, z1m = z0m + m * s;
@@ -1099,7 +1130,7 @@ namespace Stabby.Game
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
                 float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
                 var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
-                float cover = Cover(edits, columns, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
+                float cover = Cover(edits, cached, s, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);
                 p.Color = new float4(col.xyz, 1 + stone);
                 bool stairs = false;
@@ -1113,7 +1144,7 @@ namespace Stabby.Game
                     stairs = false;
                 }
                 p.Lane = new half2(lane);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
@@ -1133,7 +1164,7 @@ namespace Stabby.Game
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
                     int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
                     var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
-                    float sCover = Cover(near, coarse.Columns, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
+                    float sCover = Cover(near, coarse, 2 * s, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, Mix(sc.w, sLift, sStone, sRock)));
                     p.StitchColor = new half4(new float4(sc.xyz, 1 + sStone * (1 - math.max(sRock, 0))));
                     p.Dark.y = (half)Dark(near, nearLight, p.Stitch.xyz, sCover);

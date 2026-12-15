@@ -336,7 +336,7 @@ Shader "Stabby/Foliage"
                 ao *= groundAo;
                 float ndl = dot(n, l.direction);
                 float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), imp ? trans : leaf ? 1 : 0);
-                float3 ambient = HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5) * sky;
+                float3 ambient = CaveLit(HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5), sky);
                 float vl = saturate(dot(-v, l.direction));
                 float back = vl * vl * vl * 0.8 + saturate(-ndl) * 0.35;
                 float self = imp ? lerp(0.45, 1, ao * ao) : 1;
@@ -345,7 +345,7 @@ Shader "Stabby/Foliage"
                 float leafy = imp ? trans : leaf ? 1 : 0;
                 float3 sun = lerp(1, float3(1.1, 1.04, 0.86), leafy * saturate(ndl) * (imp ? 0.35 : 1)), cool = lerp(1, lerp(float3(0.84, 0.93, 1.06), 1, ao * ao), leafy);
                 float3 c = albedo * (direct * diffuse * lerp(0.6, 1, ao) * sun + (ambient * cool + LocalLights(wp, n, i.positionCS)) * (leaf && !imp ? lerp(0.3, 1.15, ao) : ao)) + albedo * float3(1.1, 1.2, 0.55) * 1.35 * glow * back * trans;
-                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.fog), alpha);
+                return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.fog), alpha);
             }
             ENDHLSL
         }

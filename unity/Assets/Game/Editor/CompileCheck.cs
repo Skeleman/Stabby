@@ -24,8 +24,22 @@ namespace Stabby.Game.Editor
                 EditorApplication.Exit(2);
                 return;
             }
+            CheckShaders();
             start = EditorApplication.timeSinceStartup;
             EditorApplication.update += Poll;
+        }
+
+        static void CheckShaders()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                if (shader == null || !ShaderUtil.ShaderHasError(shader)) continue;
+                var msgs = ShaderUtil.GetShaderMessages(shader);
+                var text = msgs.Length > 0 ? $"{msgs[0].file}({msgs[0].line}): {msgs[0].message}" : "compile failed";
+                Debug.LogError($"Stabby shader error {path}: {text}");
+            }
         }
 
         static void Poll()

@@ -127,7 +127,7 @@ namespace Stabby.World
                     if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) claimed[y * n + x] = true;
         }
 
-        static bool OnContour(TerrainDetail detail, float mid, ref float x, ref float z, float ux, float uz, float slope)
+        internal static bool OnContour(TerrainDetail detail, float mid, ref float x, ref float z, float ux, float uz, float slope)
         {
             float prev = detail.Sample(x, z) - mid, best = float.MaxValue, bx = x, bz = z;
             for (int side = -1; side <= 1; side += 2)
@@ -163,7 +163,7 @@ namespace Stabby.World
             return (float)Math.Sqrt(gx * gx + gz * gz);
         }
 
-        static List<float> Trace(GeneratedWorld w, TerrainDetail detail, float mid, float x, float z, float dir, int most, float slope, Func<int, bool> keep)
+        internal static List<float> Trace(GeneratedWorld w, TerrainDetail detail, float mid, float x, float z, float dir, int most, float slope, Func<int, bool> keep)
         {
             var pts = new List<float>();
             int n = w.Config.Size;

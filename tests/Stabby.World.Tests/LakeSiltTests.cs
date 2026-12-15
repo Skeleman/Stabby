@@ -1,0 +1,85 @@
+using Stabby.Content;
+using Stabby.World;
+
+namespace Stabby.World.Tests;
+
+public class LakeSiltTests
+{
+    const int N = 24, Mid = 12, Edge = 20;
+    const float Level = 40f;
+
+    static (int[] stack, int[] recv, bool[] sea, float[] pool, float[] h) Basin()
+    {
+        var recv = new int[N * N];
+        var pool = new float[N * N];
+        var h = new float[N * N];
+        var stack = new List<int>();
+        for (int i = 0; i < recv.Length; i++)
+        {
+            int x = i % N, y = i / N;
+            bool wet = x >= 2 && x <= Edge && y >= 2 && y <= Edge;
+            h[i] = wet ? 0 : Level;
+            pool[i] = Level;
+            recv[i] = !wet ? i : x < Edge ? i + 1 : y < Mid ? i + N : y > Mid ? i - N : i + 1;
+            if (!wet) stack.Add(i);
+        }
+        for (int x = Edge; x >= 2; x--)
+            for (int d = 0; d <= Mid; d++)
+                foreach (int y in d == 0 ? new[] { Mid } : new[] { Mid - d, Mid + d })
+                    if (y >= 2 && y <= Edge) stack.Add(y * N + x);
+        return (stack.ToArray(), recv, new bool[N * N], pool, h);
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.6)]
+    [InlineData(1.5)]
+    public void SiltSpreadsOverThePoolBedAndKeepsItsLoad(double share)
+    {
+        var c = new WorldConfig { Size = N };
+        var (stack, recv, sea, pool, h) = Basin();
+        double area = c.CellMeters * c.CellMeters, room = (Edge - 1) * (Edge - 1) * Level * area, load = share * room;
+        var flux = new float[N * N];
+        flux[Mid * N + 2] = (float)load;
+        var silt = new PoolSilt(N);
+        silt.Mark(stack, recv, sea, pool, h);
+        int end = Mid * N + Edge;
+        Assert.Equal(end, silt.End[Mid * N + 2]);
+        float over = silt.Settle(c, end, pool, h, flux, null);
+        double held = 0;
+        float step = 0;
+        for (int y = 2; y <= Edge; y++)
+            for (int x = 2; x <= Edge; x++)
+            {
+                int i = y * N + x;
+                held += h[i] * area;
+                Assert.InRange(h[i], 0, Level);
+                if (x < Edge) step = Math.Max(step, Math.Abs(h[i] - h[i + 1]));
+                if (y < Edge) step = Math.Max(step, Math.Abs(h[i] - h[i + N]));
+            }
+        Assert.Equal(1, (held + over) / load, 3);
+        Assert.Equal(share > 1, over > 0.01 * load);
+        Assert.True(step <= c.PoolFanSlope * c.CellMeters * 1.001f, $"bed steps {step:F2} m between cells");
+    }
+
+    [Fact]
+    public void ADryWallStandingInDeepWaterIsCaught()
+    {
+        var w = new GeneratedWorld { Config = new WorldConfig { Size = N }, Sea = new bool[N * N], Height = new float[N * N], Water = Hydrology.Dry(N) };
+        w.Water.Lakes.Add(new Lake { Level = Level });
+        void Flood()
+        {
+            var cells = Enumerable.Range(0, N * N).Where(i => w.Height[i] < Level).ToList();
+            w.Water.LakeCells = CellMap.Build(N, cells, cells.Select(_ => 0).ToList());
+        }
+        Flood();
+        Assert.Empty(WorldChecks.LakeWalls(w));
+        for (int x = 6; x < 14; x++) w.Height[Mid * N + x] = Level + 5;
+        Flood();
+        Assert.Equal(8, Assert.Single(WorldChecks.LakeWalls(w)).Count);
+        for (int y = Mid; y < Mid + 6; y++)
+            for (int x = 6; x < 14; x++) w.Height[y * N + x] = Level + 5;
+        Flood();
+        Assert.Empty(WorldChecks.LakeWalls(w));
+    }
+}

@@ -90,7 +90,8 @@ public class TownTests
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var (w, _, _, field) = TestWorlds.Get(2);
+        var at = TestWorlds.Find("a mine town", p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
+        var (w, field) = (at.W, at.Field);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
         var (mx, mz, _, _) = mouths[0];
@@ -225,22 +226,28 @@ public class TownTests
         Assert.True(quarters > 0, "no craft quarter on seed 1");
     }
 
+    static bool Dry(ObjectField field, TownPlan p)
+    {
+        float r = ObjectField.TownRadius(Objects.Towns[p.Town]), gap = float.MaxValue;
+        for (int k = 0; k < TownPlan.Rays; k++)
+        {
+            p.Ray(k, r, out float ax, out float az);
+            p.Ray(k + 1, r, out float bx, out float bz);
+            gap = MathF.Min(gap, field.HarbourGap(0.5f * (ax + bx), 0.5f * (az + bz), ObjectField.HarbourShoreM));
+        }
+        return gap > ObjectField.HarbourShoreM;
+    }
+
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var (_, _, _, field) = TestWorlds.Get(2);
+        var at = TestWorlds.Find("a harbour town and a dry town", p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => Dry(p.Field, t)));
+        var field = at.Field;
         int harbours = 0, dry = 0;
         foreach (var p in field.TownPlans())
         {
             var t = Objects.Towns[p.Town];
-            float r = ObjectField.TownRadius(t), gap = float.MaxValue;
-            for (int k = 0; k < TownPlan.Rays; k++)
-            {
-                p.Ray(k, r, out float ax, out float az);
-                p.Ray(k + 1, r, out float bx, out float bz);
-                gap = MathF.Min(gap, field.HarbourGap(0.5f * (ax + bx), 0.5f * (az + bz), ObjectField.HarbourShoreM));
-            }
-            if (gap > ObjectField.HarbourShoreM) { Assert.Equal(0, p.HarbourArc); dry++; continue; }
+            if (Dry(field, p)) { Assert.Equal(0, p.HarbourArc); dry++; continue; }
             if (p.HarbourArc == 0) continue;
             harbours++;
             int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
@@ -249,12 +256,13 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed 2");
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed {at.Seed}");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var (w, _, edits, field) = TestWorlds.Get(2);
+        var at = TestWorlds.Find("a stepped lane", p => p.Field.Roads().Any(s => s.Steps != 0));
+        var (w, edits, field) = (at.W, at.Edits, at.Field);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
@@ -270,7 +278,7 @@ public class TownTests
             all += ts;
             if (!p.Rows && ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(all > 0 && field.Roads().Any(s => s.Steps != 0), "seed 2 should keep a stepped hillside lane");
+        Assert.True(all > 0 && field.Roads().Any(s => s.Steps != 0), $"seed {at.Seed} should keep a stepped hillside lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
 

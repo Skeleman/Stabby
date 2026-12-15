@@ -32,7 +32,7 @@ namespace Stabby.World
             return -1;
         }
 
-        public static readonly string[] Groups = { "core", "hydrology", "biomes", "sketch", "surface", "meshing", "caves", "sites", "roads", "objects", "creatures" };
+        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "caves", "sites", "roads", "objects", "creatures" };
 
         sealed class GroupClock
         {
@@ -93,6 +93,7 @@ namespace Stabby.World
             }
             if (clock.Start("core")) CheckCore(w, e);
             if (clock.Start("hydrology")) CheckHydrology(w, detail, lines, e);
+            if (clock.Start("lakes")) CheckLakeWalls(w, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
             if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
@@ -1630,6 +1631,7 @@ namespace Stabby.World
                 Together(e,
                     f => { if (field != null) CheckObjects(w, detail, grid, field, f); },
                     f => CheckLandforms(w, detail, edits, f),
+                    f => CheckSlabs(detail, edits, f),
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
                     f => CheckCliffs(w, detail, edits, field, f),
@@ -1661,7 +1663,7 @@ namespace Stabby.World
             {
                 Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
-                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
@@ -1713,6 +1715,46 @@ namespace Stabby.World
             }
         }
 
+        static bool SharesJoint(FeatureEdit x, FeatureEdit y)
+        {
+            if (x.H != y.H || x.P != y.P || x.Coarse != y.Coarse) return x.F == 0f && y.D == 0f;
+            if (x.F != y.D || x.SlabLimit(true) != y.SlabLimit(false)) return false;
+            float foot = x.S, near = 0.25f * x.H / 255f;
+            for (int k = 0; k < x.SlabCount; foot = x.SlabTop(k++))
+            {
+                float from = y.S;
+                for (int j = 0; j < y.SlabCount; from = y.SlabTop(j++))
+                    if (Math.Abs(from - foot) < near && Math.Abs(y.SlabTop(j) - x.SlabTop(k)) < near
+                        && (FeatureEdit.SlabNibble(x.JointFar, k) != FeatureEdit.SlabNibble(y.JointNear, j) || FeatureEdit.SlabNibble(x.RiseFar, k) != FeatureEdit.SlabNibble(y.RiseNear, j))) return false;
+            }
+            return true;
+        }
+
+        public static void CheckSlabs(TerrainDetail detail, FeatureEdit[] edits, List<string> e)
+        {
+            for (int q = 0; q < edits.Length; q++)
+            {
+                var x = edits[q];
+                if (x.Shape != FeatureEdit.Slabs) continue;
+                string at = $"slab stack at {x.Ax:F0},{x.Az:F0}";
+                if (x.Kind != FeatureEdit.Carve) { e.Add(at + " adds solid"); return; }
+                if (Math.Max(Math.Abs(x.D), Math.Abs(x.F)) > FeatureEdit.SlabMaxMitre) { e.Add(at + " has a joint too sharp to mitre"); return; }
+                if (Math.Min(x.Ay, x.By) < 1f) { e.Add(at + " cuts its foot below the sea"); return; }
+                if (q + 1 < edits.Length && edits[q + 1].Shape == FeatureEdit.Slabs && edits[q + 1].Ax == x.Bx && edits[q + 1].Az == x.Bz && edits[q + 1].P == x.P && edits[q + 1].Coarse == x.Coarse && !SharesJoint(x, edits[q + 1])) { e.Add(at + " does not share its joint with the next stack"); return; }
+                float was = x.S, ex = x.Bx - x.Ax, ez = x.Bz - x.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                for (int k = 0; k < x.SlabCount; k++)
+                {
+                    float top = x.SlabTop(k);
+                    if (top <= was) { e.Add($"{at} has an empty slab {k}"); return; }
+                    was = top;
+                    if (x.SlabBack(k) > FeatureEdit.SlabDeepM) { e.Add($"{at} sets slab {k} back {x.SlabBack(k):F1} m"); return; }
+                }
+                if (!x.SlabTopped) { e.Add(at + " leaves rock over its top slab"); return; }
+                float mx = 0.5f * (x.Ax + x.Bx) - ez / len * x.W, mz = 0.5f * (x.Az + x.Bz) + ex / len * x.W;
+                if (detail.Sample(mx, mz) > x.MaxY) { e.Add(at + " stops below the rim"); return; }
+            }
+        }
+
         public static void CheckLandforms(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)
         {
             float cm = w.Config.CellMeters, span = w.Config.Size * cm;
@@ -1737,7 +1779,7 @@ namespace Stabby.World
                 if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
                     if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && !y.Tread && !y.PadRoad && Features.TileOf(y, cm) == tile
-                        && x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ) { e.Add(at + " overlaps a terrain feature"); return; }
+                        && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add(at + " overlaps a terrain feature"); return; }
             }
         }
 

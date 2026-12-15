@@ -5,6 +5,7 @@
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <RootNamespace>Stabby.World</RootNamespace>
+    <DefineConstants>$(DefineConstants);STABBY_COUNTERS</DefineConstants>
   </PropertyGroup>
 
 </Project>

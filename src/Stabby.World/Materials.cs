@@ -481,7 +481,7 @@ namespace Stabby.World
     {
         public string Id, Name;
         public uint Color;
-        public float Glow, Translucency, Grime;
+        public float Glow, Translucency, Grime, JointM, BedM;
         public int GlowPattern;
         public bool KeepHue, Rust;
         public GroundProfile Ground;
@@ -557,6 +557,8 @@ namespace Stabby.World
 
         public static readonly string[] RockKindIds = { "granite", "limestone", "sandstone", "basalt", "shale" };
 
+        public static RockKind RockOf(StratumDef s) => (RockKind)Math.Max(0, Array.IndexOf(RockKindIds, s.Rock));
+
         public LibraryMaterial RockMaterial(RockKind kind) => Find(RockKindIds[(int)kind]);
 
         public float[] KitGrime()
@@ -611,8 +613,6 @@ namespace Stabby.World
             }
             return bands;
         }
-
-        public RockKind[] BandRocks(float stepM) => Array.ConvertAll(Bands(stepM), k => (RockKind)Math.Max(0, Array.IndexOf(RockKindIds, Strata[k].Rock)));
 
         public float[] Offsets(GeneratedWorld w) => Offsets(w.Config);
 
@@ -713,7 +713,11 @@ namespace Stabby.World
             }
             if (lib.GroundTable().Count > SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround}");
             foreach (var id in RockKindIds)
-                if (!names.Contains(id)) errors.Add($"materials: rock kind '{id}' required");
+            {
+                if (!names.Contains(id)) { errors.Add($"materials: rock kind '{id}' required"); continue; }
+                Len(errors, $"materials {id}: jointM", lib.Find(id).JointM);
+                Len(errors, $"materials {id}: bedM", lib.Find(id).BedM);
+            }
             foreach (var s in lib.Strata)
                 if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)

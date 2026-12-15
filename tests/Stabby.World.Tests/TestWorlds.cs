@@ -106,6 +106,16 @@ static class TestWorlds
         return map;
     }
 
+    public static Placed Find(string what, Func<Placed, bool> has)
+    {
+        foreach (var (seed, _) in Seeds(1, 20, DefaultSize).Prepend((DefaultSeed, DefaultSize)))
+        {
+            var p = Place(seed, DefaultSize);
+            if (has(p)) return p;
+        }
+        throw new Xunit.Sdk.XunitException($"no {DefaultSize} test world in seeds 1..20 has {what}");
+    }
+
     public static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) Get(ulong seed, int size = 256)
     {
         var p = Place(seed, size);

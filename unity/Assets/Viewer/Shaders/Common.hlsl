@@ -23,6 +23,11 @@ float3 HemiAmbient(float3 ground, float up)
     return lerp(set ? ground : float3(0.25, 0.24, 0.22), set ? _StabbySky.rgb : float3(0.45, 0.5, 0.58), up);
 }
 
+float3 CaveLit(float3 c, float sky)
+{
+    return lerp(dot(c, Luma) * float3(1.06, 1, 0.9), c, sky * sky) * sky;
+}
+
 float2 Grad(int2 p)
 {
     uint2 q = asuint(p) * uint2(1597334673u, 3812015801u);
