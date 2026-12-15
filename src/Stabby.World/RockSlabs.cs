@@ -175,7 +175,7 @@ namespace Stabby.World
             lo = float.MaxValue;
             hi = open = float.MinValue;
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return;
-            float dip = wave.At(this, x, z), far = HoleSpan + SlabRoundM;
+            float dip = wave.At(this, x, z), far = HoleSpan + SlabRoundM, strikeA = SlabStrikeOf(Ax, Az) * c.Q, strikeB = SlabStrikeOf(Bx, Bz) * c.Q, below = Math.Min(0f, SlabFloor(c.Q, t) - HoleSpan - dip - S);
             bool inside = c.A + c.LimitA < -HoleSpan && c.B + c.LimitB < -HoleSpan && c.Front < -HoleSpan;
             hi = MaxY;
             open = inside ? float.MaxValue : float.MinValue;
@@ -190,7 +190,7 @@ namespace Stabby.World
                     half = Math.Abs(tilt % 16 - 7) * (SlabLean / 7f) * 0.5f * (SlabTop(k) - bottom);
                 }
                 if (open == float.MaxValue && !(c.Q < mid - half + Math.Min(0f, chip) - HoleSpan)) open = k == count - 1 ? float.MinValue : SlabTop(k) + dip + HoleSpan;
-                if (c.Q < mid + half + Math.Max(0f, chip) + far) lo = bottom + dip - HoleSpan;
+                if (c.Q < mid + half + Math.Max(0f, chip) + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - bottom : SlabOpenUpM)) lo = bottom + dip - HoleSpan;
             }
             if (lo == float.MaxValue) { hi = open = float.MinValue; return; }
             float floor = SlabFloor(c.Q, t);
@@ -198,9 +198,20 @@ namespace Stabby.World
             open = open == float.MaxValue ? floor + HoleSpan : open > float.MinValue ? Math.Max(open, floor + HoleSpan) : open;
         }
 
+        bool SlabHits(ref SlabCut c, float strikeA, float strikeB, int k, float from, float to)
+        {
+            SlabJoint(strikeA, JointNear, RiseNear, c.LimitA, k, out float a, out float riseA);
+            SlabJoint(strikeB, JointFar, RiseFar, c.LimitB, k, out float b, out float riseB);
+            float reach = HoleSpan + SlabSlackM;
+            return c.A + Math.Min(SlabJoint(a, riseA, c.LimitA, from), SlabJoint(a, riseA, c.LimitA, to)) < reach * (float)Math.Sqrt(1f + riseA * riseA)
+                && c.B - Math.Max(SlabJoint(b, riseB, c.LimitB, from), SlabJoint(b, riseB, c.LimitB, to)) < reach * (float)Math.Sqrt(1f + riseB * riseB);
+        }
+
         public void SlabColumn(float x, float z, ref SlabWave wave, out float lo, out float hi, out float open) => SlabSpan(x, z, ref wave, out lo, out hi, out open);
 
         float HoleSpan => 1.25f * R * Blend;
+
+        const float SlabOpenUpM = 1e6f;
 
         const uint SlabWaveSeed = 0x3C6EF372u;
 
@@ -728,7 +739,7 @@ namespace Stabby.World
                 rim[c] = Math.Max(Rim(detail, x, z, uz, -ux, RimReachM), Math.Max(Rim(detail, a.X, a.Z, uz, -ux, RimReachM), Rim(detail, b.X, b.Z, uz, -ux, RimReachM))) + RimSlackM;
                 low[c] = Math.Min(a.Foot, b.Foot);
                 float close = a.Mitre + b.Mitre;
-                deep[c] = close > 0f ? Math.Min(FeatureEdit.SlabDeepM, (len - 2f) / close) : FeatureEdit.SlabDeepM;
+                deep[c] = close > 0f ? Math.Min(FeatureEdit.SlabDeepM, (len + 2f * FeatureEdit.SlabLapM) / close) : FeatureEdit.SlabDeepM;
                 for (int k = 0; k < face.X.Length; k++)
                 {
                     float px = face.X[k] - a.X, pz = face.Z[k] - a.Z, u = px * ux + pz * uz;
@@ -1179,12 +1190,14 @@ namespace Stabby.World
             e.Coarse = dipZ;
             float near = s.Limit[c], far = s.Limit[c + 1], half = 0.5f * s.Len[c] + Math.Max(near, far);
             e.SetSlabLimits(near, far);
-            for (int q = s.From[c]; q < s.To[c]; q++)
+            int top = s.To[c];
+            while (top - 1 > s.From[c] && !s.At[c, top - 1].Cut && s.Trim[c, top - 1] == 0f && s.Skin[c, top - 1] >= OpenM - 1f) top--;
+            for (int q = s.From[c]; q < top; q++)
             {
                 int i = q - s.From[c];
                 var k = s.At[c, q];
                 var chip = s.Chipped(c, q);
-                float peak = level + (q == s.To[c] - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q]), thick = s.Bed[q] - s.Lo(q);
+                float peak = level + (q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q]), thick = s.Bed[q] - s.Lo(q);
                 float trim = s.Trim[c, q];
                 if (!k.Cut && trim == 0f) e.LeaveSlab(i, peak);
                 else

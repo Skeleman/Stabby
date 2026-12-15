@@ -661,6 +661,14 @@ namespace Stabby.World
             if (cluster != null && c > cluster[k]) cluster[k] = c;
         }
 
+        internal List<VentSite> CalmVentSites()
+        {
+            var sites = new List<VentSite>();
+            var hot = Hotspots;
+            for (int h = 0; h < hot.Count; h++) VentSites(hot.X[h], hot.Z[h], hot.R[h], sites);
+            return sites;
+        }
+
         public int HotspotSites(int h) => VentSites(Hotspots.X[h], Hotspots.Z[h], Hotspots.R[h]);
 
         public int KindCluster(int h, int discovery)

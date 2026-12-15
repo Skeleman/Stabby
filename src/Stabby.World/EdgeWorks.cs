@@ -175,7 +175,7 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float SlabBlocksPerM2 = 0.12f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f, SlabRestLean = 0.3f, SlabPieceMost = 0.95f;
+        const float SlabBlocksPerM2 = 0.12f, SlabFanM = 4f, SlabRestSlope = 1f, SlabRestLean = 0.3f, SlabPieceMost = 0.95f;
         int cutScreeDef = -2, slabBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
@@ -383,7 +383,7 @@ namespace Stabby.World
                 {
                     if (solid[q].Shape != FeatureEdit.Slabs) return;
                     var rng = new Rng(Rng.Mix(slabSeed + (ulong)q));
-                    SlabFoot(solid[q], rubble, block, ref rng, feet[q] = new List<ObjectInstance>());
+                    SlabFoot(solid[q], block, ref rng, feet[q] = new List<ObjectInstance>());
                 });
                 foreach (var foot in feet) if (foot != null) scree.AddRange(foot);
                 walls.AddRange(spoil);
@@ -707,28 +707,21 @@ namespace Stabby.World
             }
         }
 
-        void SlabFoot(in FeatureEdit e, int rubble, int block, ref Rng rng, List<ObjectInstance> scree)
+        void SlabFoot(in FeatureEdit e, int d, ref Rng rng, List<ObjectInstance> scree)
         {
-            if (rubble < 0 || block < 0) return;
+            if (d < 0) return;
             float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), heap = 0.5f * (e.Bed + e.Above), fan = heap / FeatureEdit.SlabTalus;
-            int blocks = (int)(len * Math.Min(RockSlabs.HeapMaxM, FeatureEdit.SlabHeap(e.SlabFallen)) * SlabBlocksPerM2 + rng.NextFloat()), count = (int)(blocks * SlabScreePerBlock);
-            var forms = new (float High, float Deep)[lib.Objects[block].Variants];
-            for (int v = 0; v < forms.Length; v++) ObjectMeshes.SlabForm(ObjectMeshes.Key(lib.Objects[block].Id, 0, v), out forms[v].High, out forms[v].Deep);
-            for (int k = 0; k < blocks + count; k++)
+            int blocks = (int)(len * Math.Min(RockSlabs.HeapMaxM, FeatureEdit.SlabHeap(e.SlabFallen)) * SlabBlocksPerM2 + rng.NextFloat());
+            var forms = new (float High, float Deep)[lib.Objects[d].Variants];
+            for (int v = 0; v < forms.Length; v++) ObjectMeshes.SlabForm(ObjectMeshes.Key(lib.Objects[d].Id, 0, v), out forms[v].High, out forms[v].Deep);
+            var pl = lib.Objects[d].Placement;
+            for (int k = 0; k < blocks; k++)
             {
-                bool slab = k < blocks;
-                int d = slab ? block : rubble;
-                var pl = lib.Objects[d].Placement;
                 float u = rng.NextFloat(), v = rng.NextFloat(), t = rng.NextFloat(), spin = rng.Range(-1f, 1f), leanX = rng.Range(-SlabRestLean, SlabRestLean), leanZ = rng.Range(-SlabRestLean, SlabRestLean);
                 int variant = rng.Range(0, lib.Objects[d].Variants);
-                float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t * (slab ? 1f : t), high = 1f;
-                if (slab)
-                {
-                    size = Math.Min(size, SlabPiece(e, len, forms, ref rng, ref variant));
-                    if (size < pl.SizeMinM) continue;
-                    high = forms[variant].High;
-                }
-                float r = footprint[d] * size, q = SlabFanM - (fan + SlabFanM) * (slab ? 0.35f + 0.9f * t * v + 0.3f * v : 1.2f * v);
+                float size = Math.Min(pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t, SlabPiece(e, len, forms, ref rng, ref variant));
+                if (size < pl.SizeMinM) continue;
+                float high = forms[variant].High, r = footprint[d] * size, q = SlabFanM - (fan + SlabFanM) * (0.35f + 0.9f * t * v + 0.3f * v);
                 float x = e.Ax + ex * u - ez * q / len, z = e.Az + ez * u + ex * q / len, g = Math.Max(1f, 0.35f * size);
                 float y = EdgeGround(x, z), gx = (EdgeGround(x + g, z) - EdgeGround(x - g, z)) / (2f * g), gz = (EdgeGround(x, z + g) - EdgeGround(x, z - g)) / (2f * g);
                 if (gx * gx + gz * gz > SlabRestSlope * SlabRestSlope || !Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || !OffRivers(x, y, z, r) || OnRoad(x, z, r)) continue;

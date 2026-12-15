@@ -1475,6 +1475,7 @@ namespace Stabby.World
             terrain = Sunk(terrain, CaveBrooks.Sinks(w, detail, terrain, caves));
             discoveries = null;
             if (w.Objects == null || w.Biome == null) return Brooked(w, detail, terrain, caves);
+            terrain = Settled(w, detail, terrain);
             field = new ObjectField(w, detail, terrain, w.Objects);
             field.QuicksandPools();
             var boulders = field.Boulders();
@@ -1505,6 +1506,17 @@ namespace Stabby.World
             all = DungeonLinks.Place(w, detail, field, discoveries, all, graphs);
             caves = graphs.ToArray();
             return Brooked(w, detail, all, caves);
+        }
+
+        static FeatureEdit[] Settled(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] terrain)
+        {
+            var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
+            if (bare.Length == terrain.Length) return terrain;
+            var field = new ObjectField(w, detail, bare, w.Objects);
+            var towns = field.TownPlans();
+            var vents = field.CalmVentSites();
+            float g = ObjectField.VentFieldRadiusM;
+            return Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs || !(Array.Exists(towns, p => e.SlabNear(p.X, p.Z, p.Radius, p.Radius)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
         }
 
         static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)
