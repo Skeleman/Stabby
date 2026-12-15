@@ -64,6 +64,7 @@ namespace Stabby.World
                     float weather = Weathering[(int)k] * (0.4f + 0.6f * Grid.Smoothstep(100f, 1200f, rain)) * (0.3f + 0.7f * Grid.Smoothstep(-8f, 12f, temp));
                     float flood = Flood(i, t);
                     float soil = MaxSoilM * Math.Min(1f, weather * steep + 0.6f * flood);
+                    soil *= EruptionLayers.Settled(w, x * cm, y * cm);
                     float moist = Grid.Smoothstep(150f, 700f, rain) * (1f - 0.35f * Grid.Smoothstep(2000f, 3500f, rain));
                     float warm = Grid.Smoothstep(-4f, 14f, temp);
                     SoilM[i] = soil;

@@ -19,14 +19,14 @@ namespace Stabby.World
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f, StencilSteps = 1.1f, NearSteps = StencilSteps + GrowSteps;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
-            float far = (1f + GrowSteps) * stepM;
+            float reach = StencilSteps * stepM, far = NearSteps * stepM;
             if (MaxX <= x0 - far || MinX >= x1 + far || MaxZ <= z0 - far || MinZ >= z1 + far) return false;
             var e = AtStep(stepM);
-            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - stepM && e.MinX < x1 + stepM && e.MaxZ > z0 - stepM && e.MinZ < z1 + stepM && (Shape != Slabs || SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
+            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - reach && e.MinX < x1 + reach && e.MaxZ > z0 - reach && e.MinZ < z1 + reach && (Shape != Slabs || SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
         }
 
         public bool FineIn(float x0, float z0, float x1, float z1)
@@ -1586,7 +1586,7 @@ namespace Stabby.World
             var hoodoos = Landforms.BiomeMask(w, Landforms.HoodooBiomes);
             var buttes = Landforms.BiomeMask(w, Mesas.Biomes);
             var craters = new List<FeatureEdit>();
-            if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) craters.Add(Volcanoes.Crater(detail, v));
+            if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) if (Volcanoes.HasPool(w, v)) craters.Add(Volcanoes.Crater(detail, v));
             int from = 0;
             var tile = new List<FeatureEdit>();
             for (int ty = 0; ty < tiles; ty++)
