@@ -145,7 +145,7 @@ namespace Stabby.World
                         Skylight(w, detail, lib, graph, ref k, output, start);
                         var d = new Rng(drip);
                         var f = new Rng(flow);
-                        Speleothems(detail, w.Config.CellMeters, ref d, ref f, output, start);
+                        Speleothems(w, detail, ref d, ref f, output, start);
                         return;
                     }
                     output.RemoveRange(start, output.Count - start);
@@ -164,7 +164,7 @@ namespace Stabby.World
             width = b.Width;
             graph = ok ? b.G : null;
             if (!ok) output.RemoveRange(mark, output.Count - mark);
-            else Speleothems(detail, w.Config.CellMeters, ref drip, ref flow, output, mark);
+            else Speleothems(w, detail, ref drip, ref flow, output, mark);
             return ok;
         }
 
@@ -556,8 +556,46 @@ namespace Stabby.World
         public const float DripPerM = 1f / 5f, DripClearM = 2.5f, PassM = 1.5f, BridgeKeepM = 6f, DripGapM = 4f, ColumnGapM = 14f, HeadroomM = 0.7f;
         public const float ColumnChance = 0.12f, FlowPerM = 1f / 8f, FlowReachM = 9f, FlowWallM = 1f;
 
-        static void Speleothems(TerrainDetail detail, float cm, ref Rng r, ref Rng f, List<FeatureEdit> output, int start)
+        public const float DripSoluble = 0.3f, DripEditM = 2f, DripEditPerM = 1f / 6f, DripMiteMostM = 5f, DripHangMostM = 7f, DripRootM = 0.5f, DripTipM = 0.2f, DripNearM = 1f;
+        public const float DripCurtainShare = 0.2f, DripMiteShare = 0.55f, DripPairShare = 0.4f, DripJoinShare = 0.35f, DripBrokenShare = 0.2f, DripLean = 0.15f, DripCurtainStepM = 0.7f, DripHallPerM2 = 1f / 12f, DripHallReach = 0.8f, DripMiteLean = 0.4f;
+        public const int DripClusterMost = 3, DripCurtainMost = 7;
+
+        public static bool Dissolves(FeatureEdit c, float x, float y, float z) => c.Fabricked && c.FabricAt(x, y, z).Soluble >= DripSoluble;
+
+        public static bool Dissolves(IList<FeatureEdit> items, int from, int to, float x, float y, float z)
         {
+            for (int q = from; q < to; q++)
+                if (items[q].CaveCarve && Reach3(items[q], x, y, z) + items[q].HoleR - items[q].R <= DripNearM && Dissolves(items[q], x, y, z)) return true;
+            return false;
+        }
+
+        public static bool Dissolves(IList<FeatureEdit> items, int from, int to, FeatureEdit e) => Dissolves(items, from, to, e.Ax, e.Ay, e.Az) || Dissolves(items, from, to, 0.5f * (e.Ax + e.Bx), 0.5f * (e.Ay + e.By), 0.5f * (e.Az + e.Bz)) || Dissolves(items, from, to, e.Bx, e.By, e.Bz);
+
+        public static int NearestCarve(IList<FeatureEdit> items, int from, int to, float x, float y, float z)
+        {
+            float best = float.MaxValue;
+            int near = -1;
+            for (int q = from; q < to; q++)
+            {
+                if (!items[q].CaveCarve) continue;
+                float r = Reach3(items[q], x, y, z);
+                if (r < best) { best = r; near = q; }
+            }
+            return near;
+        }
+
+        internal static float Reach3(FeatureEdit c, float x, float y, float z)
+        {
+            float ex = c.Bx - c.Ax, ey = c.By - c.Ay, ez = c.Bz - c.Az, ll = ex * ex + ey * ey + ez * ez;
+            float px = x - c.Ax, py = y - c.Ay, pz = z - c.Az;
+            float t = ll > 0 ? Math.Max(0f, Math.Min(1f, (px * ex + py * ey + pz * ez) / ll)) : 0f;
+            float qx = px - t * ex, qy = py - t * ey, qz = pz - t * ez;
+            return (float)Math.Sqrt(qx * qx + qy * qy + qz * qz) - c.HoleR;
+        }
+
+        static void Speleothems(GeneratedWorld w, TerrainDetail detail, ref Rng r, ref Rng f, List<FeatureEdit> output, int start)
+        {
+            float cm = w.Config.CellMeters;
             var ground = new DetailGround { Detail = detail };
             var rock = new EditArray { Items = output.GetRange(start, output.Count - start).ToArray() };
             float s = Features.LatticeStepM;
@@ -576,7 +614,7 @@ namespace Stabby.World
                     float t = r.NextFloat(), u = r.Range(-0.9f, 0.9f) * wf, kind = r.NextFloat(), girth = r.NextFloat(), seed = r.NextFloat();
                     if (kind >= ColumnChance) continue;
                     float x = c.Ax + ex * t + px * u, z = c.Az + ez * t + pz * u, ay = c.Ay + (c.By - c.Ay) * t;
-                    if (Walk.Solid(ground, rock, s, x, ay - 0.2f * hole, z) >= 0) continue;
+                    if (!Dissolves(c, x, ay, z) || Walk.Solid(ground, rock, s, x, ay - 0.2f * hole, z) >= 0) continue;
                     float floor = Walk.Surface(ground, rock, s, x, z, ay - 0.2f * hole, ay - hole - 6f);
                     if (floor <= ay - hole - 6f) continue;
                     float ceil = Ceiling(ground, rock, s, x, floor + 1f, z, floor + 3f * hole);
@@ -602,7 +640,7 @@ namespace Stabby.World
                     if (dl < 0.2f) continue;
                     dx /= dl; dz /= dl;
                     float x = c.Ax + ex * t, z = c.Az + ez * t, ay = c.Ay + (c.By - c.Ay) * t;
-                    if (Walk.Solid(ground, rock, s, x, ay - 0.2f * hole, z) >= 0) continue;
+                    if (!Dissolves(c, x, ay, z) || Walk.Solid(ground, rock, s, x, ay - 0.2f * hole, z) >= 0) continue;
                     float floor = Walk.Surface(ground, rock, s, x, z, ay - 0.2f * hole, ay - hole - 6f);
                     if (floor <= ay - hole - 6f) continue;
                     float ceil = Ceiling(ground, rock, s, x, floor + 1f, z, floor + 3f * hole);
@@ -620,7 +658,88 @@ namespace Stabby.World
                     Drop(e, made, output, ground, rock, s, cm, start, end);
                 }
             }
+            ulong key = Rng.Stream(w.Config.Seed, "cave-dripstone").NextU64();
+            for (int q = start; q < end; q++)
+            {
+                var c = output[q];
+                if (c.Kind != FeatureEdit.Carve || !c.Fabricked) continue;
+                float ex = c.Bx - c.Ax, ez = c.Bz - c.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                bool hall = FeatureEdit.IsRoom(c.Shape);
+                if (len < 1f && !hall) continue;
+                float px = len > 0f ? -ez / len : 0f, pz = len > 0f ? ex / len : 1f, wf = c.FloorHalf, hole = c.HoleR;
+                var g = new Rng(Rng.Mix(key ^ ObjectField.CarveKey(c)));
+                int tries = Math.Max(1, (int)(len * DripEditPerM + (hall ? c.R * c.R * DripHallPerM2 : 0f)));
+                for (int k = 0; k < tries; k++)
+                {
+                    float t = g.NextFloat(), u = g.Range(-0.9f, 0.9f) * wf, kind = g.NextFloat(), grow = g.NextFloat(), fat = g.NextFloat(), pair = g.NextFloat(), join = g.NextFloat(), turn = g.Range(-1f, 1f), turn2 = g.Range(-1f, 1f);
+                    int members = 1 + (int)(g.NextU32() % (uint)DripClusterMost);
+                    float hx = g.Range(-1f, 1f), hz = g.Range(-1f, 1f);
+                    float x = c.Ax + ex * t + (hall ? hx * DripHallReach * c.R : px * u), z = c.Az + ez * t + (hall ? hz * DripHallReach * c.R : pz * u), ay = c.Ay + (c.By - c.Ay) * t;
+                    if (!Dissolves(c, x, ay, z) || !Gap(ground, rock, s, x, z, ay, hole, out float floor, out float ceil)) continue;
+                    int mine = made.Count;
+                    if (kind < DripCurtainShare)
+                    {
+                        float dl = (float)Math.Sqrt(turn * turn + turn2 * turn2) + 1e-3f, cx = turn / dl, cz = turn2 / dl, most = Math.Min(DripHangMostM, ceil - floor - Walk.Height - HeadroomM - DripTipM);
+                        int folds = 3 + (int)(g.NextU32() % (uint)(DripCurtainMost - 2));
+                        for (int i = 0; i < folds; i++)
+                        {
+                            float wave = g.NextFloat(), mx = x + cx * i * DripCurtainStepM, mz = z + cz * i * DripCurtainStepM;
+                            float h = Math.Min(most, DripEditM + (most - DripEditM) * grow * (0.5f + 0.5f * wave) * (1f - Math.Abs(2f * i / (folds - 1f) - 1f) * 0.5f));
+                            if (h < DripEditM || !Gap(ground, rock, s, mx, mz, ay, hole, out _, out float top)) continue;
+                            Drop(Drip(mx, mz, top, -h, 0.5f + 0.15f * wave, 0f, 0f, false, g.NextFloat()), made, output, ground, rock, s, cm, start, end, mine);
+                        }
+                        continue;
+                    }
+                    bool mites = hall && kind < DripCurtainShare + DripMiteShare;
+                    for (int m = 0; m < members; m++)
+                    {
+                        float ox = g.Range(-1f, 1f), oz = g.Range(-1f, 1f), lx = g.Range(-1f, 1f), lz = g.Range(-1f, 1f), thin = g.NextFloat(), broken = g.NextFloat(), seed = g.NextFloat(), seed2 = g.NextFloat();
+                        float share = m == 0 ? 1f : 0.35f + 0.45f * thin, mx = x, mz = z;
+                        if (m > 0)
+                        {
+                            float rr = 1.2f * (DripEditM + 2f) * (0.16f + 0.12f * fat);
+                            mx += ox * rr; mz += oz * rr;
+                            if (!Gap(ground, rock, s, mx, mz, ay, hole, out floor, out ceil)) continue;
+                        }
+                        float gap = ceil - floor, room = mites ? 0.6f * gap : gap - Walk.Height - HeadroomM - DripTipM;
+                        float most = Math.Min(mites ? DripMiteMostM : DripHangMostM, room), h = Math.Min(most, (DripEditM + (most - DripEditM) * grow * grow) * (m == 0 ? 1f : 0.6f + 0.4f * thin));
+                        bool stub = broken < DripBrokenShare;
+                        if (stub) h = Math.Max(DripEditM, 0.6f * h);
+                        if (h < DripEditM) continue;
+                        float rad = Math.Max(0.5f, Math.Min(2.2f, h * (0.16f + 0.12f * fat) * share));
+                        float tilt = mites ? Math.Min(DripLean * h, DripMiteLean * rad) : DripLean * h, leanX = tilt * lx, leanZ = tilt * lz;
+                        var e = mites ? Drip(mx, mz, floor, h, rad, leanX, leanZ, stub, seed) : Drip(mx, mz, ceil, -h, rad, leanX, leanZ, stub, seed);
+                        if (!Drop(e, made, output, ground, rock, s, cm, start, end, mine) || !mites || m > 0 || pair >= DripPairShare) continue;
+                        float reach = ceil - floor - h + (join < DripJoinShare ? 0.3f : -0.5f - 1.5f * join);
+                        if (reach < DripEditM || reach > DripHangMostM) continue;
+                        var above = Drip(e.Bx, e.Bz, ceil, -reach, Math.Max(0.5f, Math.Min(2.2f, reach * (0.14f + 0.1f * fat))), 0f, 0f, false, seed2);
+                        Drop(above, made, output, ground, rock, s, cm, start, end, mine);
+                    }
+                }
+            }
             output.AddRange(made);
+        }
+
+        static bool Gap(DetailGround ground, EditArray rock, float s, float x, float z, float ay, float hole, out float floor, out float ceil)
+        {
+            ceil = float.NaN;
+            floor = float.NaN;
+            if (Walk.Solid(ground, rock, s, x, ay - 0.2f * hole, z) >= 0) return false;
+            floor = Walk.Surface(ground, rock, s, x, z, ay - 0.2f * hole, ay - hole - 6f);
+            if (floor <= ay - hole - 6f) return false;
+            ceil = Ceiling(ground, rock, s, x, floor + 1f, z, floor + 3f * hole);
+            return !float.IsNaN(ceil) && ceil - floor >= DripGapM;
+        }
+
+        static FeatureEdit Drip(float x, float z, float root, float h, float rad, float leanX, float leanZ, bool stub, float seed)
+        {
+            float up = Math.Sign(h), len = Math.Abs(h);
+            return new FeatureEdit
+            {
+                Kind = FeatureEdit.Add, Shape = FeatureEdit.Speleothem, S = seed, R = rad, T = 1f, P = stub ? 0.4f : 0.62f, N = 0.12f * rad,
+                D = 0.06f + 0.08f * seed, F = Math.Max(2f, len / 0.7f),
+                Ax = x, Az = z, Ay = root - up * DripRootM, Bx = x + leanX, Bz = z + leanZ, By = root + h
+            };
         }
 
         public const int PoolTries = 4, PoolHallMost = 2;
@@ -765,11 +884,13 @@ namespace Stabby.World
 
         public static bool PoolBasin(IList<FeatureEdit> rooms, FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Spring && e.F == 0f && e.R == PoolRound && e.T == -PoolBank && InChamber(rooms, e.Ax, e.Ay + e.H + e.R, e.Az);
 
-        static bool Drop(FeatureEdit e, List<FeatureEdit> made, List<FeatureEdit> output, DetailGround ground, EditArray rock, float s, float cm, int start, int end)
+        static bool Drop(FeatureEdit e, List<FeatureEdit> made, List<FeatureEdit> output, DetailGround ground, EditArray rock, float s, float cm, int start, int end, int mine = -1)
         {
-            if (!Features.Inside(e, cm) || DripFault(ground, rock, s, e, output, start, end, DripClearM) != null) return false;
-            foreach (var o in made)
+            if (!Features.Inside(e, cm) || !Dissolves(output, start, end, e) || DripFault(ground, rock, s, e, output, start, end, DripClearM) != null) return false;
+            for (int i = 0; i < made.Count; i++)
             {
+                var o = made[i];
+                if (mine >= 0 && i >= mine) continue;
                 float dx = o.Ax - e.Ax, dz = o.Az - e.Az, keep = o.R + e.R;
                 if (dx * dx + dz * dz < keep * keep) return false;
             }
@@ -1082,7 +1203,7 @@ namespace Stabby.World
             r = b.R;
             graph = ok ? b.G : null;
             if (!ok) output.RemoveRange(mark, output.Count - mark);
-            else Speleothems(detail, w.Config.CellMeters, ref drip, ref flow, output, mark);
+            else Speleothems(w, detail, ref drip, ref flow, output, mark);
             return ok;
         }
 
