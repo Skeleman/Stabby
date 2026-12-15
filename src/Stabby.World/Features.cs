@@ -1516,7 +1516,7 @@ namespace Stabby.World
             var towns = field.TownPlans();
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            return Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs || !(Array.Exists(towns, p => e.SlabNear(p.X, p.Z, p.Radius, p.Radius)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
+            return Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs || !(Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
         }
 
         static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)

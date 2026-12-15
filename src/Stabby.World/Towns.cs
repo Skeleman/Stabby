@@ -84,6 +84,12 @@ namespace Stabby.World
 
         public bool Inside(float x, float z, float r) => InsideGap(x, z) >= r;
 
+        public bool HoldsBox(float minX, float minZ, float maxX, float maxZ, bool outline = true)
+        {
+            float fx = Math.Max(minX, Math.Min(X, maxX)), fz = Math.Max(minZ, Math.Min(Z, maxZ));
+            return (fx - X) * (fx - X) + (fz - Z) * (fz - Z) < Radius * Radius && (!outline || Inside(fx, fz, 0));
+        }
+
         public bool AtNode(float x, float z)
         {
             if (x == X && z == Z) return true;
