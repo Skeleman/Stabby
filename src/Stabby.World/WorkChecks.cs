@@ -18,7 +18,7 @@ namespace Stabby.World
             for (int q = 0; q < placed.Length; q++)
             {
                 if (spots[3] == null && placed[q].Shape == FeatureEdit.Cave) spots[3] = (placed[q].Ax, placed[q].Az);
-                if (spots[4] == null && placed[q].Shape == FeatureEdit.Cliff) spots[4] = (placed[q].Ax, placed[q].Az);
+                if (spots[4] == null && RockFace(placed[q].Shape)) spots[4] = (placed[q].Ax, placed[q].Az);
             }
             int best = 0;
             for (int q = 0; q < placed.Length; q++)
@@ -51,6 +51,8 @@ namespace Stabby.World
                 for (int c = 0; c < Fallbacks.Kinds; c++) tally[$"work {w.Config.Seed} {WorkKinds[k]} {Fallbacks.Names[c]}"] = (int)Math.Min(counts[c], int.MaxValue);
             }
         }
+
+        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Slabs || shape == FeatureEdit.Overhang || shape == FeatureEdit.Tor || shape == FeatureEdit.Butte || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
 
         static void MeshWorkChunk(TerrainDetail detail, EditGrid grid, float sx, float sz)
         {
