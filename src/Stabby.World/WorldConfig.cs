@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 392;
+        public const int GeneratorVersion = 394;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -68,7 +68,7 @@ namespace Stabby.World
         public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.08e-3f, PlateStartRelief = 30f;
         public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.72f, PlutonFadeM = 200f;
         public float PlateDiffusion = 6f;
-        public float SettleSlope = 0.15f, TransportCapacityM2 = 380f, DepositLengthM = 16f, DepositRateM = 1e-5f;
+        public float SettleSlope = 0.15f, PoolFanSlope = 0.1f, TransportCapacityM2 = 380f, DepositLengthM = 16f, DepositRateM = 1e-5f;
         public float PlateCoastLand = 0.5f, CoastRampCells = 6f, CoastRampPerUpliftM = 2500f;
         public float RangeTaper = 0.7f, RangeNarrowing = 0.7f, RangeCrestNoise = 0.35f;
         public float HighlandRadiusMin = 0.16f, HighlandRadiusMax = 0.24f;

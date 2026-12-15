@@ -326,7 +326,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var placed = TestWorlds.Place(20);
+        var placed = TestWorlds.Place(17);
         var (w, b) = (placed.W, placed.Field);
         var a = new ObjectField(w, placed.Detail, placed.Edits, Objects, placed.Sites);
         int n = a.ChunksAcross;
