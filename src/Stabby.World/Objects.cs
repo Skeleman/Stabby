@@ -628,7 +628,7 @@ namespace Stabby.World
             if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
             if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) EmitCrops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
-            if (d == CutScreeDef() && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
+            if ((d == CutScreeDef() || d == SlabBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == BridgeDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
@@ -1042,11 +1042,11 @@ namespace Stabby.World
             return true;
         }
 
-        bool OffEdits(float x, float y, float z, float r)
+        bool OffEdits(float x, float y, float z, float r, bool slabs = false)
         {
             int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
             for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
-                if (blockItems[k] < 0 && !solid[~blockItems[k]].Link && InPlan(solid[~blockItems[k]], x, y, z, r, 0)) return false;
+                if (blockItems[k] < 0 && !solid[~blockItems[k]].Link && !(slabs && solid[~blockItems[k]].Shape == FeatureEdit.Slabs) && InPlan(solid[~blockItems[k]], x, y, z, r, 0)) return false;
             return true;
         }
 
@@ -1067,11 +1067,22 @@ namespace Stabby.World
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                     continue;
                 }
-                if (bank) continue;
-                float dist = Distance(item, x, z), hw = phw[item];
-                if (dist < hw + r + RiverClearM) return false;
-                if (dist < 2 * hw + r + BankReachM && y < psurf[item] + ShoreClearM) return false;
+                if (!bank && InRiver(item, x, y, z, r)) return false;
             }
+            return true;
+        }
+
+        bool InRiver(int item, float x, float y, float z, float r)
+        {
+            float dist = Distance(item, x, z), hw = phw[item];
+            return dist < hw + r + RiverClearM || dist < 2 * hw + r + BankReachM && y < psurf[item] + ShoreClearM;
+        }
+
+        bool OffRivers(float x, float y, float z, float r)
+        {
+            int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
+            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+                if (blockItems[k] >= 0 && InRiver(blockItems[k], x, y, z, r)) return false;
             return true;
         }
 
@@ -1267,6 +1278,20 @@ namespace Stabby.World
                     if (contact)
                         foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) AddLocal(o, p, c, rs, list);
                 }
+                else if (p.Shape == ObjectPart.RockSlab)
+                {
+                    ObjectMeshes.SlabForm(ObjectMeshes.Key(def.Id, pi, o.Variant), out _, out float deep);
+                    float wide = p.ScaleX * o.Size, rad = 0.45f * Math.Min(deep * p.ScaleZ, p.ScaleX) * o.Size;
+                    int count = Math.Max(1, (int)Math.Ceiling(0.5f * wide / rad));
+                    Rotate(o, 0, 1, 0, out _, out float up, out _);
+                    float half = 0.5f * tall * Math.Abs(up);
+                    for (int k = 0; k < count; k++)
+                    {
+                        float t = count > 1 ? (wide - 2f * rad) * ((float)k / (count - 1) - 0.5f) : 0f;
+                        Rotate(o, p.OffsetX * o.Size + t, p.OffsetY * o.Size + 0.5f * tall, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
+                        list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = cy + o.Y - half, Top = cy + o.Y + half });
+                    }
+                }
                 else if (p.Shape == ObjectPart.Log)
                 {
                     Rotate(o, p.OffsetX * o.Size, (p.OffsetY + 0.5f * p.ScaleY) * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
@@ -1321,6 +1346,12 @@ namespace Stabby.World
 
     public sealed class PartShapes
     {
+        static float SlabHigh(ulong key)
+        {
+            ObjectMeshes.SlabForm(key, out float high, out _);
+            return high;
+        }
+
         public float[][][] Heights;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
@@ -1352,7 +1383,7 @@ namespace Stabby.World
                     for (int v = 0; v < def.Variants; v++)
                     {
                         ulong k = ObjectMeshes.Key(def.Id, p, v);
-                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : 1f;
+                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : shape == ObjectPart.RockSlab ? SlabHigh(k) : 1f;
                         if (!built) continue;
                         var l = Structures.Layout(shape, k);
                         s.Columns[d][p][v] = l.Columns.ToArray();

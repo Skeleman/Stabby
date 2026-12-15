@@ -328,6 +328,8 @@
           "grime": { "type": "number", "minimum": 0, "maximum": 1 },
           "glowPattern": { "enum": ["facet", "cap"] },
           "keepHue": { "type": "boolean" },
+          "jointM": { "type": "number", "minimum": 2, "maximum": 60 },
+          "bedM": { "type": "number", "minimum": 2, "maximum": 60 },
           "rust": { "type": "boolean" },
           "ground": {
             "type": "object",
