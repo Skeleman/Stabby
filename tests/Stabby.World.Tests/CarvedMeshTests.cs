@@ -7,7 +7,8 @@ namespace Stabby.World.Tests;
 
 public class CarvedMeshTests
 {
-    public const ulong MazeSeed = 13;
+    static readonly Lazy<ulong> Maze = new(() => TestWorlds.Find("a labyrinth", p => p.Graphs.Any(g => g.Class == "labyrinth")).Seed);
+    public static ulong MazeSeed => Maze.Value;
 
     readonly ITestOutputHelper output;
 
