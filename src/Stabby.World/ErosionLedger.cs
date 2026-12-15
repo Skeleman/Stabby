@@ -95,7 +95,7 @@ namespace Stabby.World
             lastLoad = load;
         }
 
-        internal void Shift(int from, int to, double m) { at.Cut[from] -= m * area; at.Cut[to] += m * area; }
+        internal void Shift(int from, int to, double m) { at.Cut[from] -= m * area; at.Cut[to] += m * area; at.Load[from] -= m * area; at.Load[to] += m * area; }
 
         internal void Out(int kind, bool sea, double m3)
         {

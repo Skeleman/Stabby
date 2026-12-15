@@ -500,13 +500,13 @@ namespace Stabby.World
                         h[i] = Math.Max(bed, gone);
                     }
                     if (f > 0) h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
-                    flux[i] = (h0 - h[i]) * c.CellMeters * c.CellMeters;
                     if (RockMass.Hold(c, hard[i]) < c.StandHold)
                     {
                         float top = h[i];
                         h[i] = rock.SoftTop(c, i, hr, h[i], len, slope[i]);
                         ledger?.Shift(ErosionLedger.River, ErosionLedger.SoftTrim, top - h[i]);
                     }
+                    flux[i] = (h0 - h[i]) * c.CellMeters * c.CellMeters;
                     if (rec) sed.Strip(i, h0 - h[i]);
                 }
 
