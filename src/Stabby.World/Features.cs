@@ -1247,6 +1247,7 @@ namespace Stabby.World
         public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false) where TEdits : struct, IEditList
         {
             float hole = float.MaxValue, low = float.MaxValue, k = 0f, sink = 0f;
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
@@ -1288,6 +1289,7 @@ namespace Stabby.World
                 k[t] = sink[t] = 0f;
             }
             var wave = new FeatureEdit.SlabWave();
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
@@ -1337,6 +1339,7 @@ namespace Stabby.World
         public static bool Covers<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
         {
             bool any = false;
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
@@ -1353,6 +1356,7 @@ namespace Stabby.World
         public static bool Rounds<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
         {
             if (s > NearField.NodeStep(0)) return false;
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
@@ -1364,6 +1368,7 @@ namespace Stabby.World
         public static bool Roughs<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
         {
             if (s >= NearField.NodeStep(0)) return false;
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);

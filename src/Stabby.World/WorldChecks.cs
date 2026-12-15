@@ -32,7 +32,7 @@ namespace Stabby.World
             return -1;
         }
 
-        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "caves", "sites", "roads", "objects", "creatures" };
+        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "work", "caves", "sites", "roads", "objects", "creatures" };
 
         sealed class GroupClock
         {
@@ -85,7 +85,7 @@ namespace Stabby.World
             bool rivers = clock.Has("hydrology") || clock.Has("surface");
             TerrainDetail detail = null;
             List<RiverLine> lines = null;
-            if (rivers || clock.Has("meshing") || clock.Has("caves") || clock.Has("sites") || clock.Has("roads") || clock.Has("objects") || (creatures != null && clock.Has("creatures")))
+            if (rivers || clock.Has("meshing") || clock.Has("work") || clock.Has("caves") || clock.Has("sites") || clock.Has("roads") || clock.Has("objects") || (creatures != null && clock.Has("creatures")))
             {
                 clock.Time("features");
                 detail = new TerrainDetail(w) { Memoize = true };
@@ -1613,7 +1613,7 @@ namespace Stabby.World
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
         {
-            bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
+            bool surface = clock.Has("surface") || clock.Has("meshing") || clock.Has("work"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
             if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
             clock.Time("features");
             if (edits == null) edits = Features.Place(w, detail, out caves, out sites, out roads);
@@ -1665,6 +1665,7 @@ namespace Stabby.World
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
+            if (clock.Start("work") && tally != null) TallyWork(w, detail, grid, tally);
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
             foreach (var x in edits)

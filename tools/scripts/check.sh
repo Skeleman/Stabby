@@ -106,9 +106,10 @@ phase_tests() {
 }
 phase_sweep() {
   local s=$SECONDS rc=0 line from=$((dseed - $1 + 1)); [ $from -lt 1 ] && from=1
-  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --from $from --count $1 --size $2 --groups $sg --low-while out/check/busy > out/check/sweep$2.log 2>&1 || rc=1
+  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --from $from --count $1 --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
+  grep -h "WARN work" out/check/sweep$2.log | head -8 >> out/check/sweep$2.sum
 }
 ps_main='if (Get-CimInstance Win32_Process -Filter "Name=''Unity.exe''" | Where-Object { $_.CommandLine -and $_.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\unity") }) { "open" }'
 seed_library() {
