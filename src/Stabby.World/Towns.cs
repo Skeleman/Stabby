@@ -84,6 +84,12 @@ namespace Stabby.World
 
         public bool Inside(float x, float z, float r) => InsideGap(x, z) >= r;
 
+        public bool HoldsBox(float minX, float minZ, float maxX, float maxZ, bool outline = true)
+        {
+            float fx = Math.Max(minX, Math.Min(X, maxX)), fz = Math.Max(minZ, Math.Min(Z, maxZ));
+            return (fx - X) * (fx - X) + (fz - Z) * (fz - Z) < Radius * Radius && (!outline || Inside(fx, fz, 0));
+        }
+
         public bool AtNode(float x, float z)
         {
             if (x == X && z == Z) return true;
@@ -1702,7 +1708,7 @@ namespace Stabby.World
             if (water > t.WaterM) return float.MaxValue;
             foreach (var f in edits)
             {
-                if (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || f.Link) continue;
+                if (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Slabs || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || f.Link) continue;
                 float ext = f.Crusts ? f.CrustExtent : 0f;
                 float cx = Math.Max(Math.Min(f.MinX, f.Ax - ext), Math.Min(x, Math.Max(f.MaxX, f.Ax + ext)));
                 float cz = Math.Max(Math.Min(f.MinZ, f.Az - ext), Math.Min(z, Math.Max(f.MaxZ, f.Az + ext)));

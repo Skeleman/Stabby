@@ -52,9 +52,16 @@ namespace Stabby.Game.Editor
                 sb.Append(sb.Length == 0 ? "" : ";").Append(p.name).Append(':').Append(string.Join(",", new[] { p.eye.x, p.eye.y, p.eye.z, p.at.x, p.at.y, p.at.z }.Select(f => f.ToString("F1", CultureInfo.InvariantCulture))));
             GameStatus.Lines["~cliffgeom poses"] = "STABBY_CLIFF_POSES=" + sb;
             var waits = new List<string>();
+            var buried = new List<string>();
             for (int k = 0; k < poses.Count; k++)
             {
                 var p = poses[k];
+                float under = ground.HeightAt(p.eye.x, p.eye.z) - p.eye.y;
+                if (under > 0.5f)
+                {
+                    buried.Add($"{p.name} eye {under:F1} m under ground");
+                    continue;
+                }
                 if (k < hours.Count) for (var h = ShowHour(hours[k]); h.MoveNext();) yield return null;
                 cam.transform.SetPositionAndRotation(p.eye, Quaternion.LookRotation(p.at - p.eye));
                 double waited = LoadWaitTotal();
@@ -71,6 +78,7 @@ namespace Stabby.Game.Editor
                 }
                 TerrainColour.SetMode(0);
             }
+            if (buried.Count > 0) GameStatus.Lines["~cliffgeom buried"] = GameStatus.Failure = "cliffgeom: " + string.Join(", ", buried);
         }
 
         static List<FeatureEdit> CliffSegments(Ground ground)

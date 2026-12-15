@@ -107,6 +107,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
+                        if (field.IsEdgeScree(o)) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Slabs);
                         ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
                     }
@@ -728,10 +729,7 @@ namespace Stabby.World
                 foreach (var f in grid.Edits)
                 {
                     if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail) continue;
-                    float fx = Math.Max(f.MinX, Math.Min(p.X, f.MaxX)), fz = Math.Max(f.MinZ, Math.Min(p.Z, f.MaxZ));
-                    if ((fx - p.X) * (fx - p.X) + (fz - p.Z) * (fz - p.Z) >= p.Radius * p.Radius) continue;
-                    if (f.Shape != FeatureEdit.Boulder && !p.Inside(fx, fz, 0)) continue;
-                    if (f.Shape == FeatureEdit.Boulder ? field.InTownGround(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), f.R, true) : true) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
+                    if (f.Shape == FeatureEdit.Boulder ? p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, false) && field.InTownGround(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), f.R, true) : p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, true)) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
                 }
                 foreach (var s in field.Discoveries())
                 {

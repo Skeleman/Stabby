@@ -209,7 +209,7 @@ namespace Stabby.World
             if (lp < 1e-6f * (lo + 1e-6f)) return false;
             if (ox * px + oy * py + oz * pz <= FlipDot * lo * lp) return false;
             float now = Facing(ref m, t, v, u, px, py, pz, lp);
-            return now >= FaceDot || now >= Facing(ref m, t, v, v, ox, oy, oz, lo);
+            return now >= FaceDot || lp <= lo && now >= Facing(ref m, t, v, v, ox, oy, oz, lo);
         }
 
         static float Facing<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
