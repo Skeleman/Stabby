@@ -21,6 +21,7 @@ static float3 tmCoat;
 
 bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0; }
 float4 _StabbyFarTier;
+float4 _StabbyCaveGround;
 
 float TmNearK()
 {
@@ -55,6 +56,7 @@ static float3 tmDbg;
 #define TM_DBGN(k, n, g)
 #endif
 static float tmRoof;
+static float tmCave;
 static float4 tmShore;
 static float tmSteep;
 static float tmRaised;
@@ -694,6 +696,14 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float4 G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI].x);
     float bx = B.x * (1 - 0.45 * G.x + 0.7 * G.y - 0.75 * G.z - G.w);
     [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
+    float big = 0;
+    [branch] if (tmCave > 0)
+    {
+        float near = saturate(2.5 * (1 - n.y) + 8 * tmCurv);
+        float pm = OrgLN2(wp.xz, 0.45, 87.3, 1).x + 0.4 * OrgLN2(wp.xz, 1.3, 89.1, OrgFade(1.3, fp)).x;
+        bx *= lerp(1, smoothstep(0.1, 0.7, 0.15 + 0.8 * near + 0.9 * pm), tmCave);
+        big = tmCave * smoothstep(0.2, 0.8, 1.3 * near + 0.8 * pm);
+    }
     float fpk = OrgFade(B.y, fp);
     float2 gp, gq;
     float ring, tint, ring2, tint2;
@@ -713,10 +723,17 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     gp = 0; gq = 0; ring = 0; ring2 = 0; tint = 0; tint2 = 0;
     [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(p, B.y, bx * fpk, 21, gp, ring, tint);
     [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(p, B.y * 2.3, bx * fq, 41, gq, ring2, tint2);
+    [branch] if (big > 0 && bx > 0)
+    {
+        float2 g0;
+        float r0, t0, f0 = OrgFade(B.y * 0.45, fp);
+        float h0 = TmPebbles(p, B.y * 0.45, bx * f0 * big, 61, g0, r0, t0);
+        if (h0 > max(h1, h2)) { h1 = h0; gp = g0; ring = r0; tint = t0; fpk = f0; }
+    }
     TM_DBGMAX(37, saturate(max(h1, h2) / max(B.x, 1e-4)))
     G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI].x);
     float3 clod = A.x * cb * (1 - 0.3 * G.z - 0.6 * G.w);
-    float fg = OrgRungW(2, fp), ga = A.z * fg * (1 + 0.8 * G.x - 0.4 * G.z - 0.65 * G.w);
+    float fg = OrgRungW(2, fp), ga = A.z * fg * (1 + 0.8 * G.x - 0.4 * G.z - 0.65 * G.w) * (1 + 0.5 * tmCave);
     float3 grain = OrgLN2(p, OrgF(2), 9.1, fg);
     float2 g = clod.yz + (h1 >= h2 ? gp : gq) + 0.4 * ga * grain.yz;
     float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
@@ -728,8 +745,8 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float3 stone = lerp(float3(0.32, 0.29, 0.25), float3(0.22, 0.2, 0.18), tint * 2 + 0.5);
     stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
     stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
-    c = lerp(c, stone * (1 + B.w * t), pw);
-    c *= 1 - 0.35 * max(ring * fpk, ring2 * fq) * (1 - pw);
+    c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave));
+    c *= 1 - 0.35 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
     [branch] if (cold > 0.01)
     {
         c = lerp(c, TmLichen(p, c, fp, 0.3), cold);
@@ -1157,8 +1174,6 @@ float2 TmWet(float3 wp, float hw, float fp)
     return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
 }
 
-float4 _StabbyCaveGround;
-
 TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
 {
     float3 grassColor = coatColor;
@@ -1193,6 +1208,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, TmP(262144), gd);
     float ug = smoothstep(0.15, 0.6, tmRoof);
+    tmCave = ug;
     [branch] if (ug > 0) TmCaveGround(wa, n, fp, rk, ug, coatColor, grassColor, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
     float2 fln = TmFallLine(wa, n, fp, gpn);
