@@ -175,14 +175,14 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float SlabBlocksPerM2 = 0.1f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f, SlabRestLean = 0.3f, SlabPieceMost = 0.6f;
+        const float SlabBlocksPerM2 = 0.12f, SlabScreePerBlock = 5f, SlabFanM = 4f, SlabRestSlope = 1f, SlabRestLean = 0.3f, SlabPieceMost = 0.95f;
         int cutScreeDef = -2, slabBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
         int edgeAcross;
         List<EdgeWall> edgeWalls;
         List<EdgeFlight> edgeFlights;
-        int[] slabEdits = Array.Empty<int>();
+        int[][] slabBins;
         ObjectInstance[][] edgeScree, flightBins;
 
         public FeatureEdit[] EdgePads { get { EdgeWorks(); return edgePads; } }
@@ -254,28 +254,36 @@ namespace Stabby.World
             var seen = new HashSet<(int, int, int)>();
             order.RemoveAll(e => e.PadRoad && !seen.Add(((int)Math.Round(5f * (e.Ax + e.Bx)), (int)Math.Round(5f * (e.Az + e.Bz)), (int)Math.Round(10f * e.W))));
             edgePads = order.ToArray();
-            int a = Math.Max(1, (int)Math.Ceiling(worldM / BenchBinM));
+            edgeAcross = Math.Max(1, (int)Math.Ceiling(worldM / BenchBinM));
+            return PlanBins(edgePads, e => true);
+        }
+
+        int[][] PlanBins(FeatureEdit[] edits, Predicate<FeatureEdit> takes)
+        {
+            int a = edgeAcross;
             var lists = new List<int>[a * a];
-            for (int q = 0; q < edgePads.Length; q++)
+            for (int q = 0; q < edits.Length; q++)
             {
-                var e = edgePads[q];
+                var e = edits[q];
+                if (!takes(e)) continue;
                 for (int bz = Bin(e.MinZ, a); bz <= Bin(e.MaxZ, a); bz++)
                     for (int bx = Bin(e.MinX, a); bx <= Bin(e.MaxX, a); bx++) (lists[bz * a + bx] ??= new List<int>()).Add(q);
             }
-            edgeAcross = a;
             return Array.ConvertAll(lists, l => l?.ToArray());
         }
 
         public float EdgeGround(float x, float z)
         {
             float h = GroundAt(detail, cm, x, z);
-            for (float was = float.MaxValue; h < was;)
+            int bin = Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross);
+            var slabs = slabBins[bin];
+            for (float was = float.MaxValue; slabs != null && h < was;)
             {
                 was = h;
-                foreach (int q in slabEdits)
+                foreach (int q in slabs)
                     if (solid[q].MinX <= x && solid[q].MaxX >= x && solid[q].MinZ <= z && solid[q].MaxZ >= z) h = solid[q].SlabGround(x, z, h);
             }
-            var list = edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)];
+            var list = edgeBins[bin];
             if (list == null) return h;
             foreach (int q in list)
             {
@@ -344,9 +352,7 @@ namespace Stabby.World
             {
                 if (edgeWalls != null) return;
                 edgeBins = EdgeBins();
-                var slabs = new List<int>();
-                for (int q = 0; q < solid.Length; q++) if (solid[q].Shape == FeatureEdit.Slabs) slabs.Add(q);
-                slabEdits = slabs.ToArray();
+                slabBins = PlanBins(solid, e => e.Shape == FeatureEdit.Slabs);
                 var walls = new List<EdgeWall>();
                 var doors = EdgeDoors(true);
                 var flights = new List<EdgeFlight>();
@@ -370,7 +376,16 @@ namespace Stabby.World
                     }
                 }
                 var slabRng = Rng.Stream(w.Config.Seed, "slab-scree");
-                foreach (int q in slabEdits) SlabFoot(solid[q], rubble, SlabBlockDef(), ref slabRng, scree);
+                ulong slabSeed = slabRng.NextU64();
+                int block = SlabBlockDef();
+                var feet = new List<ObjectInstance>[solid.Length];
+                System.Threading.Tasks.Parallel.For(0, solid.Length, q =>
+                {
+                    if (solid[q].Shape != FeatureEdit.Slabs) return;
+                    var rng = new Rng(Rng.Mix(slabSeed + (ulong)q));
+                    SlabFoot(solid[q], rubble, block, ref rng, feet[q] = new List<ObjectInstance>());
+                });
+                foreach (var foot in feet) if (foot != null) scree.AddRange(foot);
                 walls.AddRange(spoil);
                 edgeScree = ByChunk(scree);
                 var treads = new List<ObjectInstance>();
@@ -706,7 +721,7 @@ namespace Stabby.World
                 var pl = lib.Objects[d].Placement;
                 float u = rng.NextFloat(), v = rng.NextFloat(), t = rng.NextFloat(), spin = rng.Range(-1f, 1f), leanX = rng.Range(-SlabRestLean, SlabRestLean), leanZ = rng.Range(-SlabRestLean, SlabRestLean);
                 int variant = rng.Range(0, lib.Objects[d].Variants);
-                float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t * t * (slab ? t : 1f), high = 1f;
+                float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t * (slab ? 1f : t), high = 1f;
                 if (slab)
                 {
                     size = Math.Min(size, SlabPiece(e, len, forms, ref rng, ref variant));
@@ -716,7 +731,7 @@ namespace Stabby.World
                 float r = footprint[d] * size, q = SlabFanM - (fan + SlabFanM) * (slab ? 0.35f + 0.9f * t * v + 0.3f * v : 1.2f * v);
                 float x = e.Ax + ex * u - ez * q / len, z = e.Az + ez * u + ex * q / len, g = Math.Max(1f, 0.35f * size);
                 float y = EdgeGround(x, z), gx = (EdgeGround(x + g, z) - EdgeGround(x - g, z)) / (2f * g), gz = (EdgeGround(x, z + g) - EdgeGround(x, z - g)) / (2f * g);
-                if (gx * gx + gz * gz > SlabRestSlope * SlabRestSlope || !Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || OnRoad(x, z, r)) continue;
+                if (gx * gx + gz * gz > SlabRestSlope * SlabRestSlope || !Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || !OffRivers(x, y, z, r) || OnRoad(x, z, r)) continue;
                 float nx = leanX - gx, nz = leanZ - gz, nl = (float)Math.Sqrt(nx * nx + 1f + nz * nz), tx = nz / nl, tz = -nx / nl, tw = 1f + 1f / nl, tl = (float)Math.Sqrt(tx * tx + tz * tz + tw * tw), yw = (float)Math.Sqrt(1f - spin * spin);
                 tx /= tl; tz /= tl; tw /= tl;
                 float sink = pl.Sink * high + 0.35f * (float)Math.Sqrt(leanX * leanX + leanZ * leanZ);

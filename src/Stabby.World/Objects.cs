@@ -1065,11 +1065,22 @@ namespace Stabby.World
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                     continue;
                 }
-                if (bank) continue;
-                float dist = Distance(item, x, z), hw = phw[item];
-                if (dist < hw + r + RiverClearM) return false;
-                if (dist < 2 * hw + r + BankReachM && y < psurf[item] + ShoreClearM) return false;
+                if (!bank && InRiver(item, x, y, z, r)) return false;
             }
+            return true;
+        }
+
+        bool InRiver(int item, float x, float y, float z, float r)
+        {
+            float dist = Distance(item, x, z), hw = phw[item];
+            return dist < hw + r + RiverClearM || dist < 2 * hw + r + BankReachM && y < psurf[item] + ShoreClearM;
+        }
+
+        bool OffRivers(float x, float y, float z, float r)
+        {
+            int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
+            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+                if (blockItems[k] >= 0 && InRiver(blockItems[k], x, y, z, r)) return false;
             return true;
         }
 

@@ -756,7 +756,7 @@
     {
       "id": "fallen-slab", "name": "Fallen slab", "kind": "static", "material": "boulder-grey", "variants": 16,
       "parts": [ { "id": "body", "shape": "rock-slab" } ],
-      "placement": { "perHectare": 0, "sizeMinM": 0.7, "sizeMaxM": 9, "sink": 0.2 }
+      "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 14, "sink": 0.2 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "shadowTexels": 1, "farShadePixels": 4, "swellFinePixels": 0.5 },

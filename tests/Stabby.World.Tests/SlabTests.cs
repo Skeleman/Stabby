@@ -189,7 +189,7 @@ public class SlabTests
     {
         var p = TestWorlds.Place(1, 512);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
-        foreach (var wall in slabs.GroupBy(e => (e.S, e.H)))
+        foreach (var wall in slabs.GroupBy(e => (e.H, e.P, e.Coarse)))
         {
             var list = wall.ToArray();
             int x0 = (int)list.Min(e => e.MinX) - 3, y0 = (int)list.Min(e => e.MinY) - 3, z0 = (int)list.Min(e => e.MinZ) - 3;
