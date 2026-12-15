@@ -19,9 +19,10 @@ switch (args.FirstOrDefault())
     case "sweep": return Sweep();
     case "bake": return Bake();
     case "compose": return Compose();
+    case "ledger": return LedgerRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -37,6 +38,33 @@ int Compose()
         rows[i] = Composition.Measure(w);
     });
     Composition.Print(rows, Console.WriteLine);
+    return 0;
+}
+
+int LedgerRun()
+{
+    var c0 = Config(ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
+    var dir = Opt("out", Path.Combine("out", "ledger", $"seed{c0.Seed}-{c0.Size}"));
+    Directory.CreateDirectory(dir);
+    var lines = new List<string>();
+    void Say(string s) { Console.WriteLine(s); lines.Add(s); }
+    foreach (var part in Opt("rates", "1,2,4").Split(','))
+    {
+        int k = int.Parse(part, CultureInfo.InvariantCulture);
+        var c = c0.Clone();
+        c.TimeStepYears /= k; c.ErosionSteps *= k; c.FineSteps *= k;
+        var sw = Stopwatch.StartNew();
+        var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves, new ErosionLedger());
+        Say($"seed {c.Seed} at {c.Size}, time step 1/{k} ({c.ErosionSteps} steps of {c.TimeStepYears:F0} y), {sw.ElapsedMilliseconds} ms");
+        Ledger.Print(w, Say);
+        var slope = Ledger.Slopes(w);
+        Say("  landforms: " + Ledger.Landforms(w, slope));
+        Say("  slope by rock kind:");
+        foreach (var l in Ledger.SlopeByRock(w, slope)) Say(l);
+        if (k == 1 && Opt("maps", "1") != "0") Ledger.Maps(w, dir, int.Parse(Opt("scale", c.Size <= 256 ? "3" : c.Size <= 512 ? "2" : "1"), CultureInfo.InvariantCulture), Save);
+    }
+    File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
+    Console.WriteLine($"-> {dir}");
     return 0;
 }
 
@@ -266,7 +294,7 @@ int Sweep()
         }
         var mine = new List<(string, double)>();
         void Note(string name) { double before = last; Mark(name); mine.Add((name, last - before)); }
-        var w = WorldGenerator.Generate(c, biomes, materials, null, Note, objects, caves);
+        var w = WorldGenerator.Generate(c, biomes, materials, null, Note, objects, caves, checks && (groups == null || groups.Contains("erosion")) ? new ErosionLedger() : null);
         long genMs = sw.ElapsedMilliseconds;
         times.Add((genMs, c.Seed, string.Join(" ", mine.Select(m => $"{m.Item1} {m.Item2:F0}"))));
         if (decoded)
