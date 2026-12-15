@@ -333,7 +333,7 @@ namespace Stabby.World
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
         public const float WidthLoM = 4f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, OffM = 30f, SwingM = 9f, FreeM = 2f;
-        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f;
+        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f, BreakShare = 0.6f, LooseM = 1.5f;
         public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
@@ -952,6 +952,7 @@ namespace Stabby.World
         {
             var notch = new float[s.Cols];
             var plane = new float[s.Cols];
+            var cut = new float[s.Cols];
             for (int c = 0; c < s.Cols;)
             {
                 float from = s.Along[c], run = r.Range(2f, 5f) * WidthHiM, most = 0f;
@@ -964,8 +965,9 @@ namespace Stabby.World
             {
                 if (round == WedgeRound) Wedges(s, round, ref r);
                 if (round == SeatRound) Seats(s, round, ref r);
-                foreach (var b in blocks)
+                for (int i = 0, count = blocks.Count; i < count; i++)
                 {
+                    var b = blocks[i];
                     bool buried = true;
                     float under = 0f, load = 0f, act = 0f, own = 0f, rest = 0f, start = float.MinValue;
                     for (int c = b.From; c < b.To; c++)
@@ -984,7 +986,8 @@ namespace Stabby.World
                         }
                         sum = below;
                         for (int q = s.From[c]; q < b.Low; q++) { float t = s.Bed[q] - s.Lo(q); sum += s.Back(c, q) * t; thick += t; }
-                        under += Math.Max(below - back, LeanShare * (sum / thick - back)) * part;
+                        cut[c] = Math.Max(below - back, LeanShare * (sum / thick - back));
+                        under += cut[c] * part;
                         for (int q = b.High; q < s.To[c]; q++) if (s.Back(c, q) < back + 1f) load += (s.Bed[q] - s.Lo(q)) * part;
                     }
                     float roll = r.NextFloat(), size = r.NextFloat(), turn = r.NextFloat(), tip = r.Range(-1f, 1f), jitter = r.Range(-0.2f, 0.2f);
@@ -1004,8 +1007,20 @@ namespace Stabby.World
                     if (b.To < s.Cols && s.Back(b.To, b.Low) > own + FreeM) free++;
                     float carry = b.Strength * (1.2f + 0.12f * b.Thick) * (1.15f - 0.25f * free) / (0.4f + 1.6f * act), press = load / 100f, bare = Math.Max(0f, 1f - own / ShelterM);
                     if (under * Math.Abs(under) <= CantileverM * carry && roll >= act * act * (0.14f + 0.14f * free + 0.06f * press + 0.2f * (1f - b.Firm))) continue;
-                    float most = Math.Min(20f, 4f + 0.5f * b.Thick + 0.12f * b.Wide), depth = bare * (1.2f + most * size * size * size * (0.5f + act)), lim = Math.Min(1f, SwingM / (FeatureEdit.SlabYaw * b.Wide));
-                    b.Set(s, own + Math.Max(depth, bare * Math.Min(SeatHiM, under) * (0.55f + 0.4f * size)), round);
+                    bool broke = under * Math.Abs(under) > CantileverM * carry;
+                    if (broke && b.To - b.From > 1)
+                    {
+                        int peak = b.From;
+                        for (int c = b.From + 1; c < b.To; c++) if (cut[c] > cut[peak]) peak = c;
+                        int lo = peak, hi = peak + 1;
+                        while (lo > b.From && cut[lo - 1] >= BreakShare * cut[peak]) lo--;
+                        while (hi < b.To && cut[hi] >= BreakShare * cut[peak]) hi++;
+                        if (lo > b.From) blocks.Add(b.Piece(s, b.From, lo, b.Low, b.High));
+                        if (hi < b.To) blocks.Add(b.Piece(s, hi, b.To, b.Low, b.High));
+                        b.Take(s, lo, hi, b.Low, b.High);
+                    }
+                    float most = Math.Min(20f, 4f + 0.5f * b.Thick + 0.12f * b.Wide), depth = broke ? bare * (1.2f + most * size * size * size * (0.5f + act)) : bare * LooseM * (0.3f + size), lim = Math.Min(1f, SwingM / (FeatureEdit.SlabYaw * b.Wide));
+                    b.Set(s, own + (broke ? Math.Max(depth, bare * Math.Min(SeatHiM, under) * (0.55f + 0.4f * size)) : depth), round);
                     b.Yaw = Math.Max(-lim, Math.Min(lim, (turn < 0.45f ? 0f : turn < 0.72f ? swing : counter) + jitter));
                     b.Lean = Math.Max(-1f, Math.Min(1f, tip * tip * tip + 0.15f));
                     for (int c = b.From; c < b.To; c++)
@@ -1123,7 +1138,7 @@ namespace Stabby.World
                     var k = s.At[c, bed];
                     float off = Math.Max(0f, Math.Abs(s.Along[k.From] + 0.5f * k.Wide - mid) - 0.5f * k.Wide) / half;
                     if (off >= 1f || !seen.Add(k)) continue;
-                    k.Set(s, Math.Max(s.Inset[c], s.Back(c, bed)) + depth * (1f - off * off), round);
+                    k.Set(s, Math.Max(s.Inset[c], s.Back(c, bed)) + depth * (1f - off * off) * Math.Min(1f, 1.2f - k.Firm), round);
                     k.Yaw = 0f;
                     for (int q = k.From; q < k.To; q++) Drop(s, q, k);
                 }
