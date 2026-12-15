@@ -686,7 +686,7 @@ namespace Stabby.World
                 Edge[k, b, end] = Math.Max(-Limit[k], Math.Min(Limit[k], at));
             }
 
-            public float Face(int c, int b, float u) => (At[c, b].Cut ? Math.Max(Skin[c, b], Cut(c, b, u)) : Skin[c, b]) + Trim[c, b];
+            public float Face(int c, int b, float u) => At[c, b].Cut || Trim[c, b] != 0f ? Face(c, b) + At[c, b].Yaw * FeatureEdit.SlabYaw * (u - Along[c] - 0.5f * Len[c]) : Skin[c, b];
 
             public Chip Chipped(int c, int b)
             {
@@ -702,6 +702,8 @@ namespace Stabby.World
             float Crack(List<Joint> j, int k, int b, int end, float q)
                 => Math.Max(-Limit[k], Math.Min(Limit[k], Limit[k] / 7f * Nibble(k, b, end) + FeatureEdit.SlabStrikeOf(j[k].X, j[k].Z) * q));
 
+            public float Joint(List<Joint> j, int k, int b, float q) => (k < Cols ? Along[k] : Along[k - 1] + Len[k - 1]) + 0.5f * (Crack(j, k, b, 0, q) + Crack(j, k, b, 1, q));
+
             public float Width(List<Joint> j, int c, int b, float q)
                 => Len[c] - (j[c].Mitre + j[c + 1].Mitre) * q + Math.Min(Crack(j, c + 1, b, 0, q) - Crack(j, c, b, 0, q), Crack(j, c + 1, b, 1, q) - Crack(j, c, b, 1, q));
 
@@ -709,6 +711,8 @@ namespace Stabby.World
             public float Level(int b) => 0.5f * (Lo(b) + Bed[b]);
             public float Cut(int c, int b, float u) => At[c, b].Back + At[c, b].Yaw * FeatureEdit.SlabYaw * (u - At[c, b].Mid) + At[c, b].Lean * FeatureEdit.SlabLean * (Level(b) - At[c, b].Level);
             public float Back(int c, int b) => At[c, b].Cut ? Math.Max(Skin[c, b], Cut(c, b, Along[c] + 0.5f * Len[c])) : Skin[c, b];
+            public float Half(int c) => 0.5f * Len[c] + Math.Max(Limit[c], Limit[c + 1]);
+            public float Face(int c, int b) => Math.Max(0f, Math.Min(FeatureEdit.SlabDeepM, Math.Min(Deep[c] - FeatureEdit.SlabYaw * Math.Abs(At[c, b].Yaw) * Half(c), Trim[c, b] == 0f ? Cut(c, b, Along[c] + 0.5f * Len[c]) : Back(c, b)) + Trim[c, b]));
         }
 
         static List<FeatureEdit> Add(GeneratedWorld w, TerrainDetail detail, RockMass mass, Wall face, Rng r)
@@ -1165,18 +1169,41 @@ namespace Stabby.World
             for (int round = 0; round < 2; round++)
             {
                 for (int c = 0; c < s.Cols; c++)
-                    for (int b = s.From[c]; b < s.To[c]; b++) was[c, b] = s.Back(c, b) + s.Trim[c, b];
+                    for (int b = s.From[c]; b < s.To[c]; b++) was[c, b] = s.At[c, b].Cut || s.Trim[c, b] != 0f ? s.Face(c, b) : s.Skin[c, b];
                 for (int c = 0; c < s.Cols; c++)
                     for (int b = s.From[c]; b < s.To[c]; b++)
                     {
                         if (s.Skin[c, b] >= OpenM - 1f) continue;
-                        float left = c > 0 && b >= s.From[c - 1] && b < s.To[c - 1] ? was[c - 1, b] : was[c, b], right = c + 1 < s.Cols && b >= s.From[c + 1] && b < s.To[c + 1] ? was[c + 1, b] : was[c, b];
-                        float own = was[c, b], at = own, high = Math.Max(left, right), low = Math.Min(left, right);
-                        while (at > high && s.Width(joints, c, b, at) + 2f * FeatureEdit.SlabLapM < SliverM) at = Math.Max(high, at - SliverStepM);
-                        for (float q = own; q < low; q = Math.Min(low, q + SliverStepM))
-                            if (s.Width(joints, c, b, Math.Min(low, q + SliverStepM)) - 2f * FeatureEdit.SlabLapM < SliverM) at = Math.Min(low, q + SliverStepM);
+                        float own = was[c, b] + Yaw(c, b, 0.5f * (s.Joint(joints, c, b, was[c, b]) + s.Joint(joints, c + 1, b, was[c, b]))), at = own, left = Side(c, b, -1, own), right = Side(c, b, 1, own), high = Math.Max(left, right), low = Math.Min(left, right), deep = Math.Max(low, Math.Min(high, s.Deep[c] + own - was[c, b]));
+                        while (at > high && Free(c, b, at) + 2f * FeatureEdit.SlabLapM < SliverM) at = Math.Max(high, at - SliverStepM);
+                        for (float q = own; q < deep; q = Math.Min(deep, q + SliverStepM))
+                            if (Free(c, b, Math.Min(deep, q + SliverStepM)) - 2f * FeatureEdit.SlabLapM < SliverM) at = Math.Min(deep, q + SliverStepM);
                         s.Trim[c, b] += at - own;
                     }
+            }
+
+            bool In(int c, int b) => c >= 0 && c < s.Cols && b >= s.From[c] && b < s.To[c];
+
+            float Side(int c, int b, int dir, float q)
+            {
+                int n = c + dir;
+                while (In(n, b) && In(n + dir, b) && s.Width(joints, n, b, q) <= 0f) n += dir;
+                return In(n, b) ? was[n, b] + Yaw(n, b, s.Joint(joints, dir < 0 ? c : c + 1, b, q)) : q;
+            }
+
+            float Yaw(int c, int b, float u) => s.At[c, b].Cut || s.Trim[c, b] != 0f ? s.At[c, b].Yaw * FeatureEdit.SlabYaw * (u - s.Along[c] - 0.5f * s.Len[c]) : 0f;
+
+            float Free(int c, int b, float q)
+            {
+                float w = s.Width(joints, c, b, q);
+                for (int dir = -1; dir <= 1; dir += 2)
+                    for (int n = c + dir; In(n, b) && In(n + dir, b); n += dir)
+                    {
+                        float o = s.Width(joints, n, b, q);
+                        if (o > 0f) break;
+                        w += o;
+                    }
+                return w;
             }
         }
 
@@ -1190,8 +1217,8 @@ namespace Stabby.World
             e.Coarse = dipZ;
             float near = s.Limit[c], far = s.Limit[c + 1], half = 0.5f * s.Len[c] + Math.Max(near, far);
             e.SetSlabLimits(near, far);
-            int top = s.To[c];
-            while (top - 1 > s.From[c] && !s.At[c, top - 1].Cut && s.Trim[c, top - 1] == 0f && s.Skin[c, top - 1] >= OpenM - 1f) top--;
+            e.T = Math.Max(Front(s, c), Math.Max(c > 0 ? Front(s, c - 1) : 0f, c + 1 < s.Cols ? Front(s, c + 1) : 0f));
+            int top = Top(s, c);
             for (int q = s.From[c]; q < top; q++)
             {
                 int i = q - s.From[c];
@@ -1202,8 +1229,7 @@ namespace Stabby.World
                 if (!k.Cut && trim == 0f) e.LeaveSlab(i, peak);
                 else
                 {
-                    e.T = Math.Max(e.T, EndM - s.Reach[c, q]);
-                    float lean = FeatureEdit.SlabLean * 0.5f * thick * Math.Abs(k.Lean), back = Math.Max(0f, Math.Min(s.Deep[c] - FeatureEdit.SlabYaw * Math.Abs(k.Yaw) * half, trim == 0f ? s.Cut(c, q, s.Along[c] + 0.5f * s.Len[c]) : s.Back(c, q) + trim));
+                    float lean = FeatureEdit.SlabLean * 0.5f * thick * Math.Abs(k.Lean), back = s.Face(c, q);
                     e.SetSlab(i, peak, back, k.Yaw, k.Lean);
                     int wear = Math.Min(FeatureEdit.SlabWorn, (Rounds - 1 - k.Last + 1) / 2 + (k.Firm < SoftWear ? 1 : 0));
                     float step = Math.Max(FeatureEdit.SlabStepM, FeatureEdit.SlabEdge(wear, thick));
@@ -1211,11 +1237,39 @@ namespace Stabby.World
                     e.W = Math.Max(e.W, back + FeatureEdit.SlabYaw * Math.Abs(k.Yaw) * half + lean + FeatureEdit.SlabRoundM + (chip.Left ? 0f : FeatureEdit.SlabChipM * chip.Depth));
                     e.SetSlabChip(i, chip.Corner, chip.Left, chip.Leg, chip.Depth);
                 }
-                e.SetSlabJoint(i, s.Nibble(c, q, 0), s.Nibble(c, q, 1), s.Nibble(c + 1, q, 0), s.Nibble(c + 1, q, 1));
+                float stretch = q == top - 1 ? (s.Lo(s.From[c]) + s.Tall - s.Lo(q)) / Math.Max(0.01f, thick) : 1f;
+                int nearJ = s.Nibble(c, q, 0), farJ = s.Nibble(c + 1, q, 0), nearTop = Stretched(nearJ, s.Nibble(c, q, 1), stretch), farTop = Stretched(farJ, s.Nibble(c + 1, q, 1), stretch);
+                if (q == top - 1 && c > 0 && Top(s, c - 1) > top) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
+                if (q == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
+                e.SetSlabJoint(i, nearJ, nearTop, farJ, farTop);
             }
             float reach = Math.Max(e.W, e.T), m = Math.Max(Math.Abs(e.D), Math.Abs(e.F));
             e.N = reach * (float)Math.Sqrt(1f + m * m) + Math.Max(near, far);
             return e;
+        }
+
+        static int Top(Stack s, int c)
+        {
+            int top = s.To[c];
+            while (top - 1 > s.From[c] && !s.At[c, top - 1].Cut && s.Trim[c, top - 1] == 0f && s.Skin[c, top - 1] >= OpenM - 1f) top--;
+            return top;
+        }
+
+        static int Spanned(Stack s, int k, int from, int to, int dir)
+        {
+            int most = s.Nibble(k, from, 0) * dir;
+            for (int b = from; b < to; b++) most = Math.Max(most, Math.Max(s.Nibble(k, b, 0) * dir, s.Nibble(k, b, 1) * dir));
+            return most * dir;
+        }
+
+        static int Stretched(int joint, int top, float stretch) => Math.Max(-7, Math.Min(7, (int)Math.Round(joint + (top - joint) * stretch)));
+
+        static float Front(Stack s, int c)
+        {
+            float t = 0f;
+            for (int q = s.From[c]; q < s.To[c]; q++)
+                if (s.At[c, q].Cut || s.Trim[c, q] != 0f) t = Math.Max(t, EndM - s.Reach[c, q]);
+            return t;
         }
 
         static bool Proud(Stack s, int c, int other, int q, float u, float step)
