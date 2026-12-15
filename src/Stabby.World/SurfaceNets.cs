@@ -125,7 +125,11 @@ namespace Stabby.World
         public TerrainDetail Detail;
         public float StepM;
 
-        public float Height(int i, int k) => Detail.Sample(i * StepM, k * StepM);
+        public float Height(int i, int k)
+        {
+            Fallbacks.Add(Fallbacks.MeshPoints);
+            return Detail.Sample(i * StepM, k * StepM);
+        }
 
         public float At(float x, float z) => Detail.Sample(x, z);
     }
@@ -655,6 +659,7 @@ namespace Stabby.World
             while (AllInside(h00, h10, h01, h11, j, s)) j++;
             end = j;
             while (!AllOutside(h00, h10, h01, h11, end, s)) end++;
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
@@ -670,6 +675,7 @@ namespace Stabby.World
             int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1, clear = int.MaxValue;
             bool raised = false;
             var wave = new FeatureEdit.SlabWave();
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);

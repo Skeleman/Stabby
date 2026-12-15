@@ -858,7 +858,8 @@ Shader "Stabby/Water"
                 UNITY_BRANCH if (L5.w > 0.01)
                 {
                     float2 fq = mul(Turn, xz) * lerp(0.4, 1.1, molten) + StabbyTime * lerp(float2(0.01, 0), float2(0.012, 0.007), molten);
-                    float fn = Noise(fq).x + 0.5 * Noise(fq * 2.3 + 7.1).x + 0.25 * Noise(xz * 3.7 + 2.9 + StabbyTime * 0.02 * molten).x * saturate(2 - fr * 4);
+                    float fn = Noise(fq).x + 0.5 * Noise(fq * 2.3 + 7.1).x * saturate(2 - fr * 6) + 0.25 * Noise(xz * 3.7 + 2.9 + StabbyTime * 0.02 * molten).x * saturate(2 - fr * 10);
+                    UNITY_BRANCH if (molten > 0.01) fn += molten * (0.22 + 0.15 * saturate(fr * 4 - 0.5) + 0.7 * Noise(fq * 0.11 + 4.7).x);
                     float plate = smoothstep(-0.02, 0.05 + fp * 0.2, fn - 0.02);
                     film = L5.w * lerp(smoothstep(-0.05, 0.45, fn), plate, molten);
                     seam = molten * (1 - smoothstep(-0.25, 0.02, fn - 0.02));

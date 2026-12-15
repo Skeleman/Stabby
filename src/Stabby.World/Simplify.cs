@@ -176,7 +176,7 @@ namespace Stabby.World
                     if (c == v || c == u) continue;
                     bool seen = false;
                     for (int r = 0; r < nv; r++) seen |= m.GetInt(link + r) == c;
-                    if (!seen) { if (nv == Link) return false; m.SetInt(link + nv++, c); }
+                    if (!seen) { if (nv == Link) { Fallbacks.Add(Fallbacks.SimplifyLinkFull); return false; } m.SetInt(link + nv++, c); }
                 }
                 if (hasU) continue;
                 if (!Keeps(ref m, t, v, u)) return false;
@@ -193,7 +193,7 @@ namespace Stabby.World
                     bool seen = false;
                     for (int r = 0; r < nu; r++) seen |= m.GetInt(link + Link + r) == c;
                     if (seen) continue;
-                    if (nu == Link) return false;
+                    if (nu == Link) { Fallbacks.Add(Fallbacks.SimplifyLinkFull); return false; }
                     m.SetInt(link + Link + nu++, c);
                     for (int r = 0; r < nv; r++) if (m.GetInt(link + r) == c) { shared++; break; }
                 }

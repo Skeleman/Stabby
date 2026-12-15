@@ -422,7 +422,7 @@ namespace Stabby.Content
             if (g == null) return null;
             var p = new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, g.String("grain", "")), Normal = g.Float("normal", 1), Roughness = g.Float("roughness", 0.85f), Wet = g.Float("wet", 1), Rock = g.Float("rock", 0), Coat = Array.IndexOf(SurfaceDetail.CoatKinds, g.String("coat", "soil")), Repose = g.Float("repose", 0.9f),
                 Family = Array.IndexOf(GroundProfile.Families, g.String("family", "")), CoverOrder = g.Int("coverOrder", 0), Coverage = g.Float("coverage", 1), Edge = Array.IndexOf(GroundProfile.Edges, g.String("edge", "soft")),
-                LeafShare = g.Float("leafShare", 0), Warp = g.Float("warp", 0), Under = g.String("under", null), BiomeTone = g.Bool("biomeTone", false) };
+                LeafShare = g.Float("leafShare", 0), OwnStone = g.Float("ownStone", 0), Clods = g.Float("clods", 1), Blocks = g.Float("blocks", 0), Warp = g.Float("warp", 0), Under = g.String("under", null), BiomeTone = g.Bool("biomeTone", false) };
             var far = g.Floats("far", null);
             if (far != null && far.Length == 2) { p.FarStreak = far[0]; p.FarPatch = far[1]; }
             g.End();
@@ -489,6 +489,13 @@ namespace Stabby.Content
             if (shore != null) { d.ShoreMaterial = shore.String("material", ""); d.ShoreAboveWaterM = shore.Float("aboveWaterM", 2.2f); shore.End(); }
             var litter = e.Object("litter");
             if (litter != null) { d.NeedleLitter = litter.String("needle", ""); d.LeafLitter = litter.String("leaf", ""); d.LitterCue = litter.Float("cue", 0.45f); litter.End(); }
+            var erupted = e.Object("erupted");
+            if (erupted != null)
+            {
+                d.FreshLava = erupted.String("lava", ""); d.OldLava = erupted.String("oldLava", ""); d.AshGround = erupted.String("ash", ""); d.ScoriaGround = erupted.String("scoria", "");
+                d.EruptedSlope = erupted.Floats("oldSlope", d.EruptedSlope);
+                erupted.End();
+            }
             var coats = e.Object("coats");
             for (int k = 0; k < SurfaceDetail.CoatKinds.Length; k++)
             {
@@ -1025,7 +1032,7 @@ namespace Stabby.Content
                     SlopeMin = pl.Float("slopeMin", 0), SlopeMax = pl.Float("slopeMax", 10f),
                     HardnessMin = pl.Float("hardnessMin", 0), HardnessMax = pl.Float("hardnessMax", 1f),
                     SizeMinM = pl.Float("sizeMinM", 1f), SizeMaxM = pl.Float("sizeMaxM", 1f),
-                    ClusterCount = pl.Int("clusterCount", 1), ClusterRadiusM = pl.Float("clusterRadiusM", 0), PatchM = pl.Float("patchM", 0), PatchCover = pl.Float("patchCover", 0.5f), RainMinMm = pl.Float("rainMinMm", 0),
+                    ClusterCount = pl.Int("clusterCount", 1), ClusterRadiusM = pl.Float("clusterRadiusM", 0), PatchM = pl.Float("patchM", 0), PatchCover = pl.Float("patchCover", 0.5f), RainMinMm = pl.Float("rainMinMm", 0), SoilNeed = pl.Float("soilNeed", 0),
                     Sink = pl.Float("sink", 0), AlignToSlope = pl.Float("alignToSlope", 0),
                     FootRiseM = pl.Float("footRiseM", 0), FootReachM = pl.Float("footReachM", 12f), StampFoot = pl.Float("stampFoot", -1f), FanM = pl.Float("fanM", 0), EditMinSizeM = pl.Float("editMinSizeM", 0),
                     ChainMin = pl.Int("chainMin", 1), ChainMax = pl.Int("chainMax", 1),

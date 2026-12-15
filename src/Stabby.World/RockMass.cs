@@ -106,6 +106,16 @@ namespace Stabby.World
         readonly float rate, plutonHard, plutonFade;
 
         public float Years { get; set; }
+        public Eruptions Eruptions { get; set; }
+        public List<EruptionLayers> Erupted { get; set; }
+
+        public float Raised(int i) => lift == null ? 0 : lift[i] * rate * Years;
+
+        byte EruptedAt(int i, float h)
+        {
+            if (Eruptions != null) return Eruptions.KindAt(i, h);
+            return f == 1 ? EruptionLayers.At(Erupted, i % n, i / n, h) : EruptionLayers.None;
+        }
 
         public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h)
         {
@@ -421,7 +431,7 @@ namespace Stabby.World
             return w;
         }
 
-        public static RockMass Of(GeneratedWorld w) => w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials));
+        public static RockMass Of(GeneratedWorld w) => w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted });
 
         static float[] Bands(WorldConfig c, MaterialLibrary lib, out float norm)
         {
@@ -474,6 +484,7 @@ namespace Stabby.World
 
         public byte KindAt(int i, float h)
         {
+            if (EruptedAt(i, h) != EruptionLayers.None) return (byte)RockKind.Basalt;
             int b = Strongest(i, h);
             return b < 0 ? Fall.Strata : (byte)bodies[b].Rock;
         }
@@ -490,6 +501,9 @@ namespace Stabby.World
 
         float Massive(int i, float h, bool parted)
         {
+            byte erupted = EruptedAt(i, h);
+            if (erupted == EruptionLayers.Ash) return Eruptions.AshHardness;
+            if (erupted == EruptionLayers.Lava) return parted ? Parted(i, h, Eruptions.LavaHardness, KindParted[(int)RockKind.Basalt]) : Eruptions.LavaHardness;
             float bed = lift == null ? Bed(i, h) : Lithology(i, h);
             int a = start[i], e = start[i + 1];
             float share = StrataParted;

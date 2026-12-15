@@ -32,7 +32,7 @@ namespace Stabby.World
             return -1;
         }
 
-        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "caves", "sites", "roads", "objects", "creatures" };
+        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "work", "caves", "sites", "roads", "objects", "creatures" };
 
         sealed class GroupClock
         {
@@ -85,7 +85,7 @@ namespace Stabby.World
             bool rivers = clock.Has("hydrology") || clock.Has("surface");
             TerrainDetail detail = null;
             List<RiverLine> lines = null;
-            if (rivers || clock.Has("meshing") || clock.Has("caves") || clock.Has("sites") || clock.Has("roads") || clock.Has("objects") || (creatures != null && clock.Has("creatures")))
+            if (rivers || clock.Has("meshing") || clock.Has("work") || clock.Has("caves") || clock.Has("sites") || clock.Has("roads") || clock.Has("objects") || (creatures != null && clock.Has("creatures")))
             {
                 clock.Time("features");
                 detail = new TerrainDetail(w) { Memoize = true };
@@ -1191,7 +1191,7 @@ namespace Stabby.World
                     var cols = new DetailColumns { Detail = detail, StepM = sm };
                     var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
                     var meshed = new List<FeatureEdit>();
-                    grid.Near(x0 - 1.5f * sm, z0 - 1.5f * sm, x1 + 1.5f * sm, z1 + 1.5f * sm, ids);
+                    grid.Near(x0 - FeatureEdit.NearSteps * sm, z0 - FeatureEdit.NearSteps * sm, x1 + FeatureEdit.NearSteps * sm, z1 + FeatureEdit.NearSteps * sm, ids);
                     foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x1, z1)) meshed.Add(placed[q].AtStep(sm));
                     var f = new NetsBuffers();
                     var list = new EditArray { Items = meshed.ToArray() };
@@ -1227,7 +1227,7 @@ namespace Stabby.World
                 float sm = NearField.NodeStep(level), size = NearField.NodeSize(level);
                 float x0 = (float)Math.Floor(pillar.Ax / size) * size, z0 = (float)Math.Floor(pillar.Az / size) * size;
                 var ids = new List<int>();
-                grid.Near(x0 - 1.5f * sm, z0 - 1.5f * sm, x0 + size + 1.5f * sm, z0 + size + 1.5f * sm, ids);
+                grid.Near(x0 - FeatureEdit.NearSteps * sm, z0 - FeatureEdit.NearSteps * sm, x0 + size + FeatureEdit.NearSteps * sm, z0 + size + FeatureEdit.NearSteps * sm, ids);
                 var meshed = new List<FeatureEdit>();
                 foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x0 + size, z0 + size)) meshed.Add(placed[q].AtStep(sm));
                 if (meshed.Count == 0) return null;
@@ -1512,7 +1512,7 @@ namespace Stabby.World
         static EditArray MeshedAt(EditGrid grid, float s, float x0, float z0, float x1, float z1, List<int> ids)
         {
             var list = new List<FeatureEdit>();
-            grid.Near(x0 - 1.5f * s, z0 - 1.5f * s, x1 + 1.5f * s, z1 + 1.5f * s, ids);
+            grid.Near(x0 - FeatureEdit.NearSteps * s, z0 - FeatureEdit.NearSteps * s, x1 + FeatureEdit.NearSteps * s, z1 + FeatureEdit.NearSteps * s, ids);
             foreach (int q in ids) if (grid.Edits[q].MeshedIn(s, x0, z0, x1, z1)) list.Add(grid.Edits[q].AtStep(s));
             return new EditArray { Items = list.ToArray() };
         }
@@ -1613,7 +1613,7 @@ namespace Stabby.World
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
         {
-            bool surface = clock.Has("surface") || clock.Has("meshing"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
+            bool surface = clock.Has("surface") || clock.Has("meshing") || clock.Has("work"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
             if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
             clock.Time("features");
             if (edits == null) edits = Features.Place(w, detail, out caves, out sites, out roads);
@@ -1665,6 +1665,7 @@ namespace Stabby.World
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
+            if (clock.Start("work") && tally != null) TallyWork(w, detail, grid, tally);
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
             foreach (var x in edits)
@@ -2177,7 +2178,7 @@ namespace Stabby.World
             int i0 = (int)Math.Floor(x / sm) - BedCells / 2, k0 = (int)Math.Floor(z / sm) - BedCells / 2;
             float x0 = i0 * sm, z0 = k0 * sm, x1 = x0 + BedCells * sm, z1 = z0 + BedCells * sm;
             meshed.Clear();
-            grid.Near(x0 - 1.5f * sm, z0 - 1.5f * sm, x1 + 1.5f * sm, z1 + 1.5f * sm, ids);
+            grid.Near(x0 - FeatureEdit.NearSteps * sm, z0 - FeatureEdit.NearSteps * sm, x1 + FeatureEdit.NearSteps * sm, z1 + FeatureEdit.NearSteps * sm, ids);
             foreach (int id in ids) if (edits[id].MeshedIn(sm, x0, z0, x1, z1)) meshed.Add(edits[id].AtStep(sm));
             var f = new NetsBuffers();
             var cols = new DetailColumns { Detail = detail, StepM = sm };
@@ -2648,7 +2649,7 @@ namespace Stabby.World
                 float sm = NearField.NodeStep(level), size = NearField.NodeSize(level);
                 float x0 = (float)Math.Floor(spot.X / size) * size, z0 = (float)Math.Floor(spot.Z / size) * size, x1 = x0 + size, z1 = z0 + size;
                 var meshed = new List<FeatureEdit>();
-                grid.Near(x0 - 1.5f * sm, z0 - 1.5f * sm, x1 + 1.5f * sm, z1 + 1.5f * sm, ids);
+                grid.Near(x0 - FeatureEdit.NearSteps * sm, z0 - FeatureEdit.NearSteps * sm, x1 + FeatureEdit.NearSteps * sm, z1 + FeatureEdit.NearSteps * sm, ids);
                 foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x1, z1)) meshed.Add(placed[q].AtStep(sm));
                 if (meshed.Count == 0) continue;
                 var list = new EditArray { Items = meshed.ToArray() };
@@ -2840,7 +2841,7 @@ namespace Stabby.World
                 if (x < cm || z < cm || x > (n - 2) * cm || z > (n - 2) * cm) return false;
                 int cell = NearField.CellOf(x, z, cm, n);
                 if (w.Sea[cell] || (w.Water != null && w.Water.Lake(cell) >= 0)) return false;
-                if (detail.Cells.PieceStart(cell) != detail.Cells.PieceStart(cell + 1) || detail.Outcrop(cell) > ReliefRockMax) return false;
+                if (detail.Cells.PieceStart(cell) != detail.Cells.PieceStart(cell + 1) || detail.OutcropAt(x, z) > ReliefRockMax) return false;
                 if (BaseSlope(detail, x, z) > FootSlope + 0.1f) return false;
                 foreach (var f in edits)
                     if (x >= f.MinX - 2f && x <= f.MaxX + 2f && z >= f.MinZ - 2f && z <= f.MaxZ + 2f) return false;

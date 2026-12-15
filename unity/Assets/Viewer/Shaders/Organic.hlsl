@@ -304,6 +304,32 @@ float4 OrgRidged3(float3 l, float f, float c)
     return float4(1 - abs(n.x), -sign(n.x) * n.yzw);
 }
 
+float3 OrgCellEdge2(float2 l, float f, float c, float jitter, out float2 edge)
+{
+    float q = OrgQ(f);
+    float2 p = l * q + c;
+    float2 fl = floor(p), fr = p - fl;
+    int2 i = (int2)fl + OrgShift(q);
+    float d1 = 8, d2 = 8, id = 0;
+    float2 o1 = 0, o2 = 0;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 cell = i + int2(x, y);
+            uint m = (uint)cell.x * 0x8da6b343u ^ (uint)cell.y * 0xd8163841u;
+            float3 hc = OrgMix4(m ^ uint4(3 * 0xcb1ab31fu, 5 * 0xcb1ab31fu, 7 * 0xcb1ab31fu, 0)).xyz * (1.0 / 4294967296.0);
+            float2 o = float2(x, y) + 0.5 + jitter * (hc.xy - 0.5) - fr;
+            float d = dot(o, o);
+            if (d < d1) { d2 = d1; o2 = o1; d1 = d; o1 = o; id = hc.z; }
+            else if (d < d2) { d2 = d; o2 = o; }
+        }
+    d1 = sqrt(d1);
+    d2 = sqrt(d2);
+    edge = o2 - o1;
+    edge /= max(length(edge), 1e-4);
+    return float3(d1, d2 - d1, id);
+}
+
 float3 OrgCells2(float2 l, float f, float c, float jitter)
 {
     float q = OrgQ(f);

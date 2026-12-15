@@ -158,6 +158,7 @@ namespace Stabby.World
         public float Height(int cell) => view.Height(cell);
         public float Amplitude(int cell) => view.Amp(cell);
         public float Outcrop(int cell) => NearField.OutcropWeight(view.Bare(cell), view.Hard(cell));
+        public float OutcropAt(float x, float z) => NearField.OutcropAt(Cells, x, z);
         public float[] Offsets => released ? null : cells.Offsets;
 
         const int MemoBits = 16;
@@ -215,6 +216,7 @@ namespace Stabby.World
         public void ChunkRange<TEdits>(TEdits edits, float x0, float z0, float size, float pad, out float lo, out float hi) where TEdits : struct, IEditList
         {
             view.Range(x0, z0, x0 + size, z0 + size, out lo, out hi);
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
