@@ -664,7 +664,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(7);
+        var (_, _, _, field) = TestWorlds.Get(3);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -877,7 +877,7 @@ public class DiscoveryTests
     [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
-        var placed = TestWorlds.Default;
+        var placed = TestWorlds.Find("quicksand", p => p.Field.QuicksandPools().Length > 0);
         var w = placed.W;
         var field = placed.Field;
         var sands = field.QuicksandPools();
