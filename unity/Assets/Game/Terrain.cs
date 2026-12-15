@@ -825,13 +825,30 @@ namespace Stabby.Game
 
         const float SinterFadeM = 0.9f;
 
-        static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p)
+        static float Reach(in FeatureEdit e, float3 p)
+        {
+            float2 a = new float2(e.Ax, e.Az), ab = new float2(e.Bx, e.Bz) - a, ap = p.xz - a;
+            float ll = math.dot(ab, ab);
+            return math.length(ap - ab * (ll > 0 ? math.saturate(math.dot(ap, ab) / ll) : 0));
+        }
+
+        const float CaveClay = 0.72f, CaveCrust = 0.6f, CaveWetReachM = 4f, CaveWetFullM = 1.5f, DripReachM = 1.5f, UndergroundM = 2f;
+
+        static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p, float cover)
         {
             float w = 0, clay = 0;
             for (int q = 0; q < crusts.Count; q++) w = math.max(w, crusts.Items[q].Crust(p.x, p.z));
+            bool under = cover > UndergroundM;
             for (int q = 0; q < edits.Count; q++)
             {
                 ref var e = ref edits.Ref(q);
+                if (under && p.x >= e.MinX - CaveWetReachM && p.x <= e.MaxX + CaveWetReachM && p.z >= e.MinZ - CaveWetReachM && p.z <= e.MaxZ + CaveWetReachM && p.y <= e.MaxY + 1f)
+                {
+                    if (e.Shape == FeatureEdit.Spring && e.Kind == FeatureEdit.Carve && e.F > -0.5f)
+                        clay = math.max(clay, CaveClay * (1 - math.smoothstep(CaveWetFullM, CaveWetReachM, Reach(e, p) - e.R - e.W + e.T * math.clamp(p.y - e.Ay + e.H, 0, 2 * e.H))));
+                    else if (e.Shape == FeatureEdit.Speleothem)
+                        w = math.max(w, CaveCrust * (1 - math.smoothstep(0, DripReachM + e.R, math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.R)));
+                }
                 if (e.Shape != FeatureEdit.Spring || e.Kind != FeatureEdit.Add || e.F < 0.5f || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
                 float d = math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.W - e.R;
                 clay = math.max(clay, 1 - math.smoothstep(-SinterFadeM, 0, d));
@@ -1127,7 +1144,7 @@ namespace Stabby.Game
                     stairs = false;
                 }
                 p.Lane = new half2(lane);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
