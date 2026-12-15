@@ -6,7 +6,7 @@ namespace Stabby.World
     public static partial class WorldChecks
     {
         public const float LedgerShare = 0.01f;
-        static readonly int[] Handed = { ErosionLedger.River, ErosionLedger.SoftTrim, ErosionLedger.Carry, ErosionLedger.Falls, ErosionLedger.Exposure, ErosionLedger.Transport };
+        static readonly int[] Handed = { ErosionLedger.River, ErosionLedger.SoftTrim, ErosionLedger.Carry, ErosionLedger.Breach, ErosionLedger.Falls, ErosionLedger.Exposure, ErosionLedger.Transport, ErosionLedger.Diffuse, ErosionLedger.Clamp };
 
         static void CheckErosion(GeneratedWorld w, List<string> e)
         {

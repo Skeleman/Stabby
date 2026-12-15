@@ -15,7 +15,7 @@ namespace Stabby.World
             public int Size, Steps;
             public float CellM;
             public readonly double[] Cut = new double[Kinds], Fill = new double[Kinds], Load = new double[Kinds], Sea = new double[Kinds], Pit = new double[Kinds];
-            public double LeftM3;
+            public double LeftM3, LooseM3;
             public float[] CutMap, FillMap;
 
             public double Gap(int k) => k == Uplift ? 0 : Cut[k] - Fill[k] - Load[k] - Sea[k] - Pit[k];
@@ -96,6 +96,11 @@ namespace Stabby.World
         }
 
         internal void Shift(int from, int to, double m) { at.Cut[from] -= m * area; at.Cut[to] += m * area; at.Load[from] -= m * area; at.Load[to] += m * area; }
+
+        internal void Loose(float[] depth)
+        {
+            at.LooseM3 = Sum(depth) * area;
+        }
 
         internal void Out(int kind, bool sea, double m3)
         {
