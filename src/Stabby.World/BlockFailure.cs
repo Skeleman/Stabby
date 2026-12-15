@@ -282,16 +282,19 @@ namespace Stabby.World
 
         float Level(float[] h, int i) => sea[i] ? 0 : h[i];
 
-        public void Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, Sediment sed)
+        public double Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, Sediment sed)
         {
             Array.Copy(h, src, h.Length);
             Parallel.For(0, count, b => fell[b] = Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed));
+            double lost = 0;
             for (int b = 0; b < count; b++)
                 if (fell[b] > 0)
                 {
                     Pile(b, h, q, step, sed);
                     if (!sea[foot[b]]) flux[foot[b]] += fell[b] * (1 - c.DebrisShare);
+                    else lost += fell[b] * (1 - c.DebrisShare);
                 }
+            return lost;
         }
 
         float Faced(int b, float[] h)
