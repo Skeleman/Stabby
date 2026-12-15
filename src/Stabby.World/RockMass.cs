@@ -94,6 +94,7 @@ namespace Stabby.World
         public readonly Blocks Blocks;
         readonly List<RockBody> bodies;
         readonly float[] off, band;
+        readonly RockKind[] bandRock;
         readonly float norm;
         readonly uint cycles;
         readonly int[] start;
@@ -204,6 +205,7 @@ namespace Stabby.World
             off = lib.Offsets(grid);
             partings = Partings.Seed(grid.Seed);
             band = Bands(grid, lib, out norm);
+            bandRock = Array.ConvertAll(lib.Bands(BandStepM), k => MaterialLibrary.RockOf(lib.Strata[k]));
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
             Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
@@ -463,6 +465,16 @@ namespace Stabby.World
         {
             int b = Strongest(i, h);
             return b < 0 ? Fall.Strata : (byte)bodies[b].Rock;
+        }
+
+        public float Jointing(int i) => joint[i];
+
+        public RockKind RockAt(int i, float h)
+        {
+            int b = Strongest(i, h);
+            if (b >= 0) return bodies[b].Rock;
+            float u = ((lift == null ? h : h - lift[i] * rate * Years + fold[i]) + off[i]) / period;
+            return bandRock[Math.Min(bandRock.Length - 1, (int)((u - (float)Math.Floor(u)) * bandRock.Length))];
         }
 
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);

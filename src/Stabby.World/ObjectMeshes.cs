@@ -55,6 +55,7 @@ namespace Stabby.World
             if (shape == ObjectPart.Crystals) return Crystals(key, lod);
             if (shape == ObjectPart.Dripstone) return Dripstone(key, lod, aspect > 0 ? aspect : 0.3f);
             if (shape == ObjectPart.DripColumn) return DripColumn(key, lod);
+            if (shape == ObjectPart.RockSlab) return RockSlab(key, lod);
             return Rock(key, RockLevels[lod]);
         }
 
@@ -380,6 +381,85 @@ namespace Stabby.World
                 b.P[v * 3] = (b.P[v * 3] - cx) * sh;
                 b.P[v * 3 + 1] = (b.P[v * 3 + 1] - minY) * sv * height;
                 b.P[v * 3 + 2] = (b.P[v * 3 + 2] - cz) * sh;
+            }
+            return b.Finish();
+        }
+
+        static readonly int[] SlabBreaks = { 7, 4, 2, 0 };
+
+        public static void SlabForm(ulong key, out float high, out float deep)
+        {
+            var rng = new Rng(Rng.Mix(key ^ 0x51AB0F0A11E5EEDUL));
+            deep = rng.Range(0.4f, 0.95f);
+            high = deep * rng.Range(0.3f, 0.95f);
+        }
+
+        internal static ObjectMesh RockSlab(ulong key, int lod)
+        {
+            SlabForm(key, out float high, out float deep);
+            var rng = new Rng(Rng.Mix(key ^ 0xB0CCA5ED9E5EEDUL));
+            float hx = 0.5f, hy = 0.5f * high, hz = 0.5f * deep;
+            var planes = new float[(6 + SlabBreaks[0]) * 4];
+            for (int k = 0; k < 6 + SlabBreaks[0]; k++)
+            {
+                float x, y, z, off;
+                if (k < 6)
+                {
+                    int axis = k >> 1;
+                    float side = (k & 1) == 0 ? 1f : -1f, lean = k == 3 ? 0f : 0.16f;
+                    x = axis == 0 ? side : rng.Range(-lean, lean);
+                    y = axis == 1 ? side : rng.Range(-lean, lean);
+                    z = axis == 2 ? side : rng.Range(-lean, lean);
+                    off = 0f;
+                }
+                else
+                {
+                    x = rng.Range(0.25f, 1f) * (rng.NextFloat() < 0.5f ? -1f : 1f) / hx;
+                    y = rng.Range(0f, 1f) * (rng.NextFloat() < 0.25f ? -1f : 1f) / hy;
+                    z = rng.Range(0.25f, 1f) * (rng.NextFloat() < 0.5f ? -1f : 1f) / hz;
+                    off = rng.Range(0.12f, 0.4f);
+                }
+                float reach = Math.Abs(x) * hx + Math.Abs(y) * hy + Math.Abs(z) * hz, cut = k < 6 ? 2f * reach - 2f * (k < 2 ? hx : k < 4 ? hy : hz) : off * reach;
+                planes[k * 4] = x; planes[k * 4 + 1] = y; planes[k * 4 + 2] = z; planes[k * 4 + 3] = reach - cut + y * hy;
+            }
+            return Hull(planes, 6 + SlabBreaks[lod]);
+        }
+
+        static ObjectMesh Hull(float[] planes, int count)
+        {
+            var b = Builder.New();
+            for (int k = 0; k < count; k++)
+            {
+                float nx = planes[k * 4], ny = planes[k * 4 + 1], nz = planes[k * 4 + 2], nn = nx * nx + ny * ny + nz * nz, at = planes[k * 4 + 3] / nn;
+                float ox = Math.Abs(ny) < 0.7f * (float)Math.Sqrt(nn) ? 0f : 1f, oy = 1f - ox;
+                float ux = -oy * nz, uy = ox * nz, uz = oy * nx - ox * ny, ul = 4f / (float)Math.Sqrt(ux * ux + uy * uy + uz * uz);
+                ux *= ul; uy *= ul; uz *= ul;
+                float vl = 1f / (float)Math.Sqrt(nn), vx = (ny * uz - nz * uy) * vl, vy = (nz * ux - nx * uz) * vl, vz = (nx * uy - ny * ux) * vl;
+                var ring = new List<(float X, float Y, float Z)>
+                {
+                    (nx * at - ux - vx, ny * at - uy - vy, nz * at - uz - vz), (nx * at + ux - vx, ny * at + uy - vy, nz * at + uz - vz),
+                    (nx * at + ux + vx, ny * at + uy + vy, nz * at + uz + vz), (nx * at - ux + vx, ny * at - uy + vy, nz * at - uz + vz),
+                };
+                for (int q = 0; q < count && ring.Count > 2; q++)
+                {
+                    if (q == k) continue;
+                    var kept = new List<(float X, float Y, float Z)>();
+                    for (int i = 0; i < ring.Count; i++)
+                    {
+                        var a = ring[i];
+                        var c = ring[(i + 1) % ring.Count];
+                        float ga = planes[q * 4] * a.X + planes[q * 4 + 1] * a.Y + planes[q * 4 + 2] * a.Z - planes[q * 4 + 3], gc = planes[q * 4] * c.X + planes[q * 4 + 1] * c.Y + planes[q * 4 + 2] * c.Z - planes[q * 4 + 3];
+                        if (ga <= 0f) kept.Add(a);
+                        if (ga <= 0f == gc <= 0f) continue;
+                        float t = ga / (ga - gc);
+                        kept.Add((a.X + (c.X - a.X) * t, a.Y + (c.Y - a.Y) * t, a.Z + (c.Z - a.Z) * t));
+                    }
+                    ring = kept;
+                }
+                if (ring.Count < 3) continue;
+                int first = b.P.Count / 3;
+                foreach (var p in ring) b.Add(p.X, p.Y, p.Z);
+                for (int i = 2; i < ring.Count; i++) b.Tri(first, first + i - 1, first + i);
             }
             return b.Finish();
         }
