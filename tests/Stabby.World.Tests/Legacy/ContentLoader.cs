@@ -24,6 +24,7 @@ public static class ContentLoader
         public SinterEntry? Sinter { get; set; }
         public MudEntry? Mud { get; set; }
         public PeatEntry? Peat { get; set; }
+        public WallEntry? Walls { get; set; }
         public List<SurfaceVariantEntry> Variants { get; set; } = new();
         public WakeEntry Wakes { get; set; } = new();
         public LookEntry? Look { get; set; }
@@ -126,6 +127,16 @@ public static class ContentLoader
         public float Relief { get; set; }
         public float Roughness { get; set; }
         public float[] Tint { get; set; } = Array.Empty<float>();
+    }
+
+    sealed class WallEntry
+    {
+        public string Vein { get; set; } = "";
+        public string Ore { get; set; } = "";
+        public string Crust { get; set; } = "";
+        public float VeinWidthM { get; set; }
+        public float SeepDark { get; set; }
+        public float CrackDepth { get; set; }
     }
 
     sealed class PeatEntry
@@ -407,6 +418,11 @@ public static class ContentLoader
             {
                 Wet = Hex(file.Peat.Wet, path, "peat.wet"), Dark = Hex(file.Peat.Dark, path, "peat.dark"),
                 Fibre = Hex(file.Peat.Fibre, path, "peat.fibre"), Roughness = file.Peat.Roughness,
+            },
+            Walls = file.Walls == null ? null! : new WallDef
+            {
+                Vein = Hex(file.Walls.Vein, path, "walls.vein"), Ore = Hex(file.Walls.Ore, path, "walls.ore"), Crust = Hex(file.Walls.Crust, path, "walls.crust"),
+                VeinWidthM = file.Walls.VeinWidthM, SeepDark = file.Walls.SeepDark, CrackDepth = file.Walls.CrackDepth,
             },
             Variants = file.Variants.Select(v => new SurfaceVariant { Id = v.Id, Pattern = v.Pattern, Normal = v.Normal, Relief = v.Relief, Roughness = v.Roughness, Tint = v.Tint }).ToList(),
             Wakes = new WakeDef

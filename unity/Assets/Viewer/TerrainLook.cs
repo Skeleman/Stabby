@@ -15,16 +15,16 @@ namespace Stabby.Viewer
         public float3[] Bands;
         public float[] Hardness;
         public float PeriodM;
-        public byte[] Forest, Tone, RockTone;
+        public byte[] Forest, Tone, RockTone, Wall;
         public byte[][] ForestMips;
         public float[] WaterLevel, Beach;
-        public int N, RockToneN;
+        public int N, RockToneN, WallN;
         public float CellM;
         public Vector4 Surface, Detail, Wobble, RockA, RockB, RockC, Look, CoatRough;
         public Vector4[] CoatA, CoatB;
         public Vector4[] Liquids;
         public Vector4 Tints;
-        public Vector4[] Sinter;
+        public Vector4[] Sinter, Walls;
         public Vector4[] VariantA, VariantB;
         public Vector4[] Kit, KitSrgb, Stucco, Grime;
         public Vector4[] RoadA, RoadB, RoadC, RoadD;
@@ -58,7 +58,7 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f;
 
-        static Texture2D strataTexture, forestTexture, levelTexture, toneTexture, rockToneTexture;
+        static Texture2D strataTexture, forestTexture, levelTexture, toneTexture, rockToneTexture, wallTexture;
 
         public static byte[] Forest;
         public static int ForestN, ForestBuilds;
@@ -118,6 +118,12 @@ namespace Stabby.Viewer
             rockToneTexture.SetPixelData(s.RockTone, 0);
             rockToneTexture.Apply(false, true);
             Shader.SetGlobalTexture("_StabbyRockTone", rockToneTexture);
+            if (wallTexture != null) UnityEngine.Object.Destroy(wallTexture);
+            wallTexture = new Texture2D(s.WallN, s.WallN, TextureFormat.RGBA32, false, true) { name = "WallDetail", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            wallTexture.SetPixelData(s.Wall, 0);
+            wallTexture.Apply(false, true);
+            Shader.SetGlobalTexture("_StabbyWallDetail", wallTexture);
+            Shader.SetGlobalVectorArray("_StabbyWall", s.Walls);
             yield return "strata tones";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
@@ -454,6 +460,12 @@ namespace Stabby.Viewer
             return rt;
         }
 
+        static Vector4[] WallLook(WallDef d)
+        {
+            float3 v = ToLinear(Unpack(d.Vein)), o = ToLinear(Unpack(d.Ore)), c = ToLinear(Unpack(d.Crust));
+            return new[] { new Vector4(v.x, v.y, v.z, d.VeinWidthM), new Vector4(o.x, o.y, o.z, d.SeepDark), new Vector4(c.x, c.y, c.z, d.CrackDepth) };
+        }
+
         static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, out int m)
         {
             var rock = GeoFields.Of(w).Rock;
@@ -504,12 +516,13 @@ namespace Stabby.Viewer
                 coatR[k] = c.Roughness;
             }
             float[] off = offsets, water = null;
-            byte[] forest = null, tone = null, rockTone = null;
-            int rockN = 0;
+            byte[] forest = null, tone = null, rockTone = null, wall = null;
+            int rockN = 0, wallN = 0;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => tone = d.ToneWeights(w),
                 () => rockTone = RockTones(w, lib, out rockN),
+                () => wall = WallDetail.Field(w, out wallN),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
                 () => beach ??= WaterQuery.BeachGrid(w));
@@ -519,7 +532,7 @@ namespace Stabby.Viewer
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Forest = forest, ForestMips = mips.ToArray(), Tone = tone, RockTone = rockTone, RockToneN = rockN, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Forest = forest, ForestMips = mips.ToArray(), Tone = tone, RockTone = rockTone, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),

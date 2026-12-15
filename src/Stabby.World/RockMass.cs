@@ -564,4 +564,61 @@ namespace Stabby.World
             return line;
         }
     }
+
+    public static class WallDetail
+    {
+        public const int Texels = 512;
+        public const float HaloShare = 0.3f, EdgeVein = 0.4f, VeinFloor = 0.15f, SwarmWaveM = 900f, SwarmLo = -0.25f, SwarmHi = 0.35f;
+        public const float WetLoMm = 400f, WetHiMm = 1600f, RainShare = 0.7f, WaterReachM = 350f, SeepFloor = 0.3f, EdgeCrack = 0.6f, WeakCrack = 0.8f;
+        static readonly float[] Soluble = { 0f, 1f, 0.25f, 0f, 0.15f };
+        static readonly float[] Crumble = { 0.5f, 0.6f, 0.8f, 0.7f, 1f };
+
+        public static byte[] Field(GeneratedWorld w, out int m)
+        {
+            var c = w.Config;
+            int n = c.Size, f = Math.Max(1, n / Texels), side = m = n / f;
+            float cm = c.CellMeters, tm = f * cm;
+            var geo = GeoFields.Of(w);
+            var bodies = w.RockBodies ?? new List<RockBody>();
+            var blocks = w.Rock?.Blocks ?? new Blocks(c.Seed, n * cm, cm, bodies);
+            uint swarm = Rng.Stream(c.Seed, "rock-veins").NextU32();
+            var rain = w.Climate?.PrecipitationMm;
+            var id = new int[side * side];
+            Parallel.For(0, side, z => { for (int x = 0; x < side; x++) id[z * side + x] = blocks.At((x + 0.5f) * tm, (z + 0.5f) * tm); });
+            var px = new byte[side * side * 4];
+            Parallel.For(0, side, z =>
+            {
+                for (int x = 0; x < side; x++)
+                {
+                    int k = z * side + x, b = id[k], ci = Math.Min(n - 1, z * f + f / 2) * n + Math.Min(n - 1, x * f + f / 2), kind = geo.Rock[ci];
+                    bool edge = (x > 0 && id[k - 1] != b) || (x < side - 1 && id[k + 1] != b) || (z > 0 && id[k - side] != b) || (z < side - 1 && id[k + side] != b);
+                    float e = edge ? 1f : 0f, weak = Math.Max(0f, -blocks.Hard(b));
+                    float halo = Halo(bodies, (x + 0.5f) * f, (z + 0.5f) * f);
+                    float sw = Grid.Smoothstep(SwarmLo, SwarmHi, Noise.Fbm(swarm, (x + 0.5f) * tm / SwarmWaveM, (z + 0.5f) * tm / SwarmWaveM, 2));
+                    float vein = geo.Ore(ci) * sw * Math.Max(VeinFloor, Math.Max(halo, EdgeVein * e));
+                    float wet = Math.Max(RainShare * Grid.Smoothstep(WetLoMm, WetHiMm, rain != null ? rain[ci] : 600f), 1f - Grid.Smoothstep(0f, WaterReachM, geo.WaterDistanceM(ci)));
+                    float seep = wet * (SeepFloor + (1f - SeepFloor) * Math.Max(e, Math.Min(1f, 2f * weak)));
+                    float crack = Math.Min(1f, EdgeCrack * e + WeakCrack * weak) * Crumble[kind];
+                    int o = 4 * k;
+                    px[o] = Byte(vein); px[o + 1] = Byte(seep); px[o + 2] = Byte(Soluble[kind]); px[o + 3] = Byte(crack);
+                }
+            });
+            return px;
+        }
+
+        static byte Byte(float v) => (byte)Math.Round(Math.Max(0f, Math.Min(1f, v)) * 255f);
+
+        static float Halo(List<RockBody> bodies, float x, float y)
+        {
+            float best = 0f;
+            foreach (var b in bodies)
+            {
+                if (b.Kind != RockBody.Intrusion && b.Kind != RockBody.Dike) continue;
+                float vx = b.X2 - b.X, vy = b.Y2 - b.Y, ll = vx * vx + vy * vy, t = ll > 0 ? Math.Max(0, Math.Min(1, ((x - b.X) * vx + (y - b.Y) * vy) / ll)) : 0;
+                float ax = x - b.X - vx * t, ay = y - b.Y - vy * t, d = (float)Math.Sqrt(ax * ax + ay * ay) / Math.Max(1e-3f, b.R);
+                best = Math.Max(best, 1f - Grid.Smoothstep(0f, HaloShare, Math.Abs(d - 1f)));
+            }
+            return best;
+        }
+    }
 }

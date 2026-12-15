@@ -357,6 +357,14 @@ namespace Stabby.Content
                 Fibre = Hex(peat.String("fibre", ""), source, "peat.fibre"), Roughness = peat.Float("roughness", 0),
             };
             peat?.End();
+            var walls = root.Object("walls");
+            lib.Walls = walls == null ? null : new WallDef
+            {
+                Vein = Hex(walls.String("vein", ""), source, "walls.vein"), Ore = Hex(walls.String("ore", ""), source, "walls.ore"),
+                Crust = Hex(walls.String("crust", ""), source, "walls.crust"), VeinWidthM = walls.Float("veinWidthM", 0),
+                SeepDark = walls.Float("seepDark", -1), CrackDepth = walls.Float("crackDepth", -1),
+            };
+            walls?.End();
             foreach (var v in root.Objects("variants"))
             {
                 lib.Variants.Add(new SurfaceVariant
