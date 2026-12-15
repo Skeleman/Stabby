@@ -35,6 +35,7 @@ content/schemas/* all
 tools/Stabby.Cli/* all
 src/Stabby.World/Detail.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/Features.cs surface,meshing,work,caves,sites,objects,roads
+src/Stabby.World/CaveRock.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/Dunes.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/Relief.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/DuneChecks.cs surface,sites,roads

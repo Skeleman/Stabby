@@ -462,6 +462,17 @@ namespace Stabby.World
 
         public float Offset(int i) => off[i];
 
+
+        public RockKind RockAt(int i, float h)
+        {
+            int b = Strongest(i, h);
+            if (b >= 0) return bodies[b].Rock;
+            float z = lift == null ? h : h - lift[i] * rate * Years;
+            float u = (z + off[i] + (lift == null ? 0f : fold[i])) / period;
+            u -= (float)Math.Floor(u);
+            return bandRock[Math.Min(bandRock.Length - 1, (int)(u * bandRock.Length))];
+        }
+
         float Parted(int i, float h, float hard, float share)
         {
             if (hard <= PartingHardness) return hard;
@@ -479,14 +490,6 @@ namespace Stabby.World
         }
 
         public float Jointing(int i) => joint[i];
-
-        public RockKind RockAt(int i, float h)
-        {
-            int b = Strongest(i, h);
-            if (b >= 0) return bodies[b].Rock;
-            float u = ((lift == null ? h : h - lift[i] * rate * Years + fold[i]) + off[i]) / period;
-            return bandRock[Math.Min(bandRock.Length - 1, (int)((u - (float)Math.Floor(u)) * bandRock.Length))];
-        }
 
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 

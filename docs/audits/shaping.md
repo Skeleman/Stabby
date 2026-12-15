@@ -10,7 +10,7 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - NearField.cs:934 (Fine): rock Fbm noise on final heights over rock. Natural source: weathering of jointed rock.
 - BlockFailure.cs:148-167 Rise: extra uplift toward s.Rise near open sea on firm rock that is not beach. It forces sea cliffs that the wave notch and block failure already make.
 - Hydrology.cs:780-800 CarveBeds RiverGorgeRise/RiverGorgeSteep: hardness-based bank rise after erosion. It builds gorge walls up instead of letting incision cut them down.
-- NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision.
+- NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision. Moved to (b) 12-15: WallLift/WallSlope only lower ground; the sample-time bank lift (SmoothMax(h, s+Rise)) stands in for a sub-cell channel, because at 256/512 the bank lies inside the river cell. Replace with the river channel process.
 
 ## (b) Stands in for a missing process: replace when the process exists
 - Erosion.cs:33-42 InitialHeight cliff staircase (CliffRise, CliffStepMeters, +3 m noise) from the sketch Cliff mask. Process: bedded strata + block failure + wave retreat.

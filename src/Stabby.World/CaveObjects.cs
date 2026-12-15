@@ -210,7 +210,7 @@ namespace Stabby.World
         }
         public const float LavaGlowJitterM = 0.3f, LavaGlowAboveM = 0.1f;
         public const float CrystalFloorShare = 0.4f, CrystalCeilingShare = 0.3f, CrystalJitter = 0.5f, CrystalStepM = 0.5f, CrystalLift = 0.6f;
-        public const float CaveKeepShare = 2.2f, CaveColumnKeepM = 0.6f, CaveTipHeadroomM = 1f, CaveMiteHeadM = 1f, CaveWalkLineM = 0.9f, CavePairShare = 0.4f, CaveTwinScale = 0.6f;
+        public const float CaveKeepShare = 2.2f, CaveColumnKeepM = 0.6f, CaveTipHeadroomM = 1f, CaveMiteHeadM = 1f, CaveWalkLineM = 0.9f, CaveStandMinM = 0.4f, CavePairShare = 0.4f, CaveTwinScale = 0.6f;
         public const float CaveColumnGapMinM = 2.4f, CaveColumnGapMaxM = 8f, CaveColumnEmbedM = 0.4f, CaveDripPerHundredM = 10f, CaveDripSurveyM = 150f;
 
         [ThreadStatic] static List<float> caveSeenX, caveSeenZ;
@@ -425,11 +425,21 @@ namespace Stabby.World
                         }
                         if (kind != CaveStalactite && (Walk.Solid(ground, rock, s, mx, o.Y, mz) < 0 || Walk.Solid(ground, rock, s, mx, o.Y + 0.5f * o.Size + 0.3f, mz) >= 0)) continue;
                         if (kind == CaveStalactite && Walk.Solid(ground, rock, s, mx, o.Y - o.Size, mz) >= 0) continue;
+                        if (Loose(kind) && Perched(ground, rock, s, mx, floor, mz, foot * o.Size)) continue;
                         o.Id = ObjectIds.Make(chunk, d, ordinal++);
                         list.Add(o);
                     }
                 }
             }
+        }
+
+        static bool Loose(int kind) => kind == CaveRubble || kind == CaveStalagmite;
+
+        static bool Perched(DetailGround ground, EditSlice rock, float s, float x, float floor, float z, float reach)
+        {
+            float d = Math.Max(CaveStandMinM, reach), y = floor - d;
+            return Walk.Solid(ground, rock, s, x - d, y, z) < 0 || Walk.Solid(ground, rock, s, x + d, y, z) < 0
+                || Walk.Solid(ground, rock, s, x, y, z - d) < 0 || Walk.Solid(ground, rock, s, x, y, z + d) < 0;
         }
 
         public string CaveFault(ObjectInstance o)
@@ -468,6 +478,7 @@ namespace Stabby.World
                 if (kind == CaveColumn && Walk.Solid(ground, rock, s, o.X, o.Y + o.Size, o.Z) < 0) return at + " does not reach the ceiling";
                 if (Walk.Solid(ground, rock, s, o.X, o.Y, o.Z) < 0) return at + " floats above the cave floor";
                 if (Walk.Solid(ground, rock, s, o.X, o.Y + 0.5f * o.Size + 0.3f, o.Z) >= 0) return at + " is buried in rock";
+                if (Loose(kind) && Perched(ground, rock, s, o.X, o.Y + def.Placement.Sink * o.Size, o.Z, reach)) return at + " stands on a steep wall";
             }
             if (kind == CaveRubble) return null;
             string crowd = Crowded(rock, o.X, o.Z, reach, kind == CaveStalactite, kind == CaveStalagmite || kind == CaveColumn);
