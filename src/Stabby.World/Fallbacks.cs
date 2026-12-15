@@ -3,7 +3,7 @@ using System.Threading;
 
 namespace Stabby.World
 {
-    public static class Counts
+    public static class Fallbacks
     {
         public const int CellEditsEvery = 0, EditRowFull = 1, Kinds = 2;
         static readonly long[] runs = new long[Kinds];

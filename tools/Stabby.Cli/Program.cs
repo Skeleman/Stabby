@@ -308,7 +308,7 @@ int Sweep()
     if (tallies.TryGetValue("mines", out int mines)) Console.WriteLine($"  mines: {tallies["mines linked"]}/{mines} linked to the road net, {tallies["mines cut off"]} cut off by water{(unlinked.IsEmpty ? "" : $", unlinked on dry land in seeds {string.Join(",", unlinked.OrderBy(x => x))}")}");
     if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {tallies["towns shaped by terrain"]}/{townCount} towns shaped by terrain, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns part walled")} partial, {tallies.GetValueOrDefault("towns unwalled")} none");
     if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
-    Console.WriteLine($"  fallbacks: {string.Join(", ", Enumerable.Range(0, Counts.Kinds).Select(k => $"{Counts.Names[k]} {Counts.Get(k)}"))}");
+    Console.WriteLine($"  fallbacks: {string.Join(", ", Enumerable.Range(0, Fallbacks.Kinds).Select(k => $"{Fallbacks.Names[k]} {Fallbacks.Get(k)}"))}");
     foreach (var f in failures.OrderBy(x => x).Take(30)) Console.WriteLine("  " + f);
     var list = Opt("violations", "");
     if (list != "") File.WriteAllLines(list, perSeed.OrderBy(p => p.Key).SelectMany(p => p.Value.Select(v => $"seed {p.Key}: {v}")));

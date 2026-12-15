@@ -142,6 +142,7 @@ src/Stabby.World/WaterSwell.cs core
 src/Stabby.World/WaterQuery.cs core
 src/Stabby.World/WorldFile.cs core
 src/Stabby.World/LoadTimes.cs core
+src/Stabby.World/Fallbacks.cs meshing
 src/Stabby.World/ChunkZip.cs core
 src/Stabby.World/ChunkCodes.cs core
 src/Stabby.World/Mound.cs core
