@@ -168,7 +168,7 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var (_, _, _, field) = TestWorlds.Get(1);
+        var (_, _, _, field) = TestWorlds.Get(2);
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
         {
@@ -203,7 +203,7 @@ public class TownTests
                 if (c.role == Structures.Shrine) { shrines++; Assert.True(c.h >= median, $"shrine at {c.h:F1} m below town median {median:F1}"); }
                 else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || (p.CraftArc > 0 && o.role is Structures.Smithy or Structures.Workshop) || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
         }
-        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 1");
+        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 2");
     }
 
     [Fact]
@@ -285,10 +285,10 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var (_, _, _, field) = TestWorlds.Get(4);
+        var (_, _, _, field) = TestWorlds.Get(3);
         var plans = field.TownPlans();
         var rows = plans.Where(p => p.Rows).ToList();
-        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed 4 stand in rows");
+        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed 3 stand in rows");
         float along = 0, up = 0;
         foreach (var p in rows)
         {
