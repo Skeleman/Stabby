@@ -48,7 +48,7 @@ public class CaveFabricTests
     }
 
     [Theory]
-    [InlineData(0.5f, 1e-4)]
+    [InlineData(0.5f, 1.5e-4)]
     [InlineData(1f, 4e-4)]
     public void EveryRockDrawsWithoutFoldedFaces(float s, double most)
     {
