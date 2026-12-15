@@ -6,7 +6,7 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Shapes = 25;
+        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Fall = 25, Shapes = 26;
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;
@@ -156,6 +156,7 @@ namespace Stabby.World
                 var c = SlabAt(x, z);
                 return c.Ok && SlabReach(ref c, y, out dist);
             }
+            if (Shape == Fall) return FallReach(x, y, z, out dist);
             if (Shape == Pad) return Plot(x, y, z, out dist);
             if (Recessed) return Recess(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
@@ -1060,6 +1061,7 @@ namespace Stabby.World
 
         public bool Under(float x, float z)
         {
+            if (Shape == Fall) return x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
             if (Shape == Pad) return PadGap(x, z, out _) <= T;
             if (Shape == Spring)
             {
@@ -1515,13 +1517,13 @@ namespace Stabby.World
 
         static FeatureEdit[] Settled(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] terrain)
         {
-            var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
+            var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs && e.Shape != FeatureEdit.Fall);
             if (bare.Length == terrain.Length) return terrain;
             var field = new ObjectField(w, detail, bare, w.Objects);
             var towns = field.TownPlans();
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            return Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs || !(Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
+            return Array.FindAll(terrain, e => (e.Shape != FeatureEdit.Slabs && e.Shape != FeatureEdit.Fall) || !(Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
         }
 
         static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)
