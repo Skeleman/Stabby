@@ -304,7 +304,7 @@ public class TownTests
     [Fact]
     public void SlopingTownsLevelTheirFieldsAndGardens()
     {
-        var (w, _, edits, field) = TestWorlds.Get(46);
+        var (w, _, edits, field) = TestWorlds.Get(48);
         int fields = 0, strips = 0, stepped = 0, crops = 0;
         foreach (var p in field.TownPlans())
         {

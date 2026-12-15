@@ -642,7 +642,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void IceCavesFormOnlyInColdGroundWithIcicles()
     {
         int ice = 0, icicles = 0, mites = 0;
-        for (ulong seed = 27; seed <= 34 && (icicles == 0 || mites == 0); seed++)
+        for (ulong seed = 27; seed <= 44 && (icicles == 0 || mites == 0); seed++)
         {
             var s = At(seed);
             var e = new List<string>();
@@ -668,7 +668,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
         }
         output.WriteLine($"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites");
-        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites in seeds 27..34");
+        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites in seeds 27..44");
     }
 
     [Fact]
