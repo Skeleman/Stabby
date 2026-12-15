@@ -574,6 +574,8 @@ namespace Stabby.World
         static readonly float[] Soluble = { 0f, 1f, 0.25f, 0f, 0.15f };
         static readonly float[] Crumble = { 0.5f, 0.6f, 0.8f, 0.7f, 1f };
 
+        public static int Side(int size) => size / Math.Max(1, size / Texels);
+
         public static byte[] Field(GeneratedWorld w, out int m)
         {
             var c = w.Config;
