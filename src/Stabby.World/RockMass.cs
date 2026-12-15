@@ -468,6 +468,7 @@ namespace Stabby.World
             int b = Strongest(i, h);
             if (b >= 0) return bodies[b].Rock;
             float z = lift == null ? h : h - lift[i] * rate * Years;
+            if (lift != null && -z > pluton[i]) return RockKind.Granite;
             float u = (z + off[i] + (lift == null ? 0f : fold[i])) / period;
             u -= (float)Math.Floor(u);
             return bandRock[Math.Min(bandRock.Length - 1, (int)(u * bandRock.Length))];
