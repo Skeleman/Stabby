@@ -332,8 +332,8 @@ namespace Stabby.World
     public static class RockSlabs
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
-        public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, OffM = 30f, SwingM = 9f, FreeM = 2f;
-        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f;
+        public const float WidthLoM = 4f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, OffM = 30f, SwingM = 9f, FreeM = 2f;
+        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f;
         public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
@@ -582,7 +582,7 @@ namespace Stabby.World
         static float Width(float joint, ref Rng r)
         {
             float u = r.NextFloat();
-            return Math.Max(WidthLoM, Math.Min(WidthHiM, joint * (0.5f + 1.5f * u * u)));
+            return Math.Max(WidthLoM, Math.Min(WidthHiM, joint * (0.5f + 2f * u * u * u)));
         }
 
         static List<Joint> Joints(Wall f, float joint, ref Rng r)
@@ -868,7 +868,7 @@ namespace Stabby.World
                 for (int c = 0; c < s.Cols; c++)
                 {
                     if (s.At[c, b] != null) continue;
-                    float u = r.NextFloat(), v = r.NextFloat(), want = Math.Min(SlabWideM, rock[b].JointM * s.Loose * (0.6f + 3.5f * firm[b] * firm[b] * u * u * u) + 0.5f * (s.Bed[b] - s.Lo(b)) * v);
+                    float u = r.NextFloat(), want = Math.Min(SlabWideM, Math.Max(rock[b].JointM * s.Loose, BedSpacing * (s.Bed[b] - s.Lo(b))) * (0.45f + 3.5f * firm[b] * firm[b] * u * u * u));
                     var k = new Block { From = c, To = c + 1, Low = b, High = b + 1, Wide = s.Len[c], Last = -1, Firm = firm[b], Strength = (0.3f + firm[b]) * r.Range(0.55f, 1.5f) };
                     while (k.To < s.Cols && s.At[k.To, b] == null && k.Wide + 0.5f * s.Len[k.To] < want && Math.Abs(joints[k.To].Mitre) < 0.15f) k.Wide += s.Len[k.To++];
                     while (k.High < s.Beds && Math.Min(firm[b], firm[k.High]) >= 0.4f && s.Bed[k.High] - s.Lo(b) <= Math.Min(MergeM, MergeBeds * rock[b].BedM * s.Loose) && r.NextFloat() < 0.5f + 0.35f * firm[b])

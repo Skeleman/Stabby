@@ -69,7 +69,7 @@ namespace Stabby.World
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
         public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f, CoastFold = 3f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
-        public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
+        public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f;
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
         public const int OutcropOctaves = 3;
         public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 3.5f, OutcropRoundM = 1.4f, OutcropRoundMax = 0.35f;
@@ -1044,12 +1044,6 @@ namespace Stabby.World
             return (k >> 8) * (1f / 16777216f);
         }
 
-        static void CragJoint(int i, out float ux, out float uz)
-        {
-            ux = i == 0 ? 1f : i == 2 ? 0f : i == 1 ? 0.70710678f : -0.70710678f;
-            uz = i == 0 ? 0f : i == 2 ? 1f : 0.70710678f;
-        }
-
         static float Crack(uint seed, int k) => (k + 0.5f + CrackJitter * (Unit(Noise.Hash(seed, k, 1)) - 0.5f)) * CrackM;
 
         static float Panels(uint seed, float along, float across)
@@ -1071,10 +1065,10 @@ namespace Stabby.World
             float wu = x / CragWarpWaveM, wv = z / CragWarpWaveM;
             float wx = x + CragWarpM * Noise.Gradient(s + 1u, wu, wv), wz = z + CragWarpM * Noise.Gradient(s + 2u, wu + 31.7f, wv - 17.3f);
             float wsum = 1e-4f, m = 0;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 2; i++)
             {
-                CragJoint(i, out float ux, out float uz);
-                float dot = ux * dx + uz * dz, w = dot * dot * dot * dot - CragWeightFloor;
+                float ux = i == 0 ? c.JointAx : c.JointBx, uz = i == 0 ? c.JointAz : c.JointBz;
+                float dot = ux * dx + uz * dz, w = dot * dot * dot * dot;
                 if (w <= 0) continue;
                 m += w * Panels(s + 16u + (uint)i * 0x9E3779B9u, wx * ux + wz * uz, wz * ux - wx * uz);
                 wsum += w;
