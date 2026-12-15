@@ -38,6 +38,7 @@ namespace Stabby.Viewer
         public NativeArray<float>[] Bed;
         public NativeArray<ushort> Biome;
         public Vector4[] Palette, GroundC, GroundP, GroundR, GroundF;
+        public Vector4 CaveGround;
 
         public void Dispose()
         {
@@ -213,6 +214,7 @@ namespace Stabby.Viewer
         }
 
         const int GroundMips = 3;
+        const string CaveGroundId = "gravel";
 
         public static void Ground(MaterialLibrary lib, out Vector4[] c, out Vector4[] p, out Vector4[] r, out Vector4[] f)
         {
@@ -318,7 +320,7 @@ namespace Stabby.Viewer
                     }
                 });
                 Mips(bed, res);
-                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr };
+                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
             }
             catch
             {
@@ -373,6 +375,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyGroundP", f.GroundP);
             Shader.SetGlobalVectorArray("_StabbyGroundR", f.GroundR);
             Shader.SetGlobalVectorArray("_StabbyGroundF", f.GroundF);
+            Shader.SetGlobalVector("_StabbyCaveGround", f.CaveGround);
         }
 
         public sealed class FieldUpload : IDisposable
