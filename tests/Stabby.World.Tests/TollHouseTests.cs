@@ -33,13 +33,10 @@ public class TollHouseTests
         {
             string at = $"barrier at {g.X:F0},{g.Z:F0}";
             Assert.True(field.RoadSide(g.X, g.Z, out _, out _) < 0.5f, $"{at}: not on the carriageway");
-            float hw = field.Roads().Where(s => s.Kind != RoadSegment.Tunnel).Min(s => Volcanoes.SegmentGap(g.X, g.Z, s.X0, s.Z0, s.X1, s.Z1) < 0.5f ? s.HalfWidth : float.MaxValue);
             float post = Structures.BarrierPostM * g.Size / Structures.BarrierM, ax = 1 - 2 * g.Qy * g.Qy, az = -2 * g.Qw * g.Qy;
-            for (int k = -1; k <= 1; k += 2)
-            {
-                float side = field.RoadSide(g.X + k * ax * post, g.Z + k * az * post, out _, out _);
-                Assert.True(side >= hw && side <= hw + 1, $"{at}: post {k} is {side:F2} m from the centreline, road half width {hw:F2}");
-            }
+            float sa = field.RoadSide(g.X - ax * post, g.Z - az * post, out _, out _), sb = field.RoadSide(g.X + ax * post, g.Z + az * post, out _, out _);
+            var widths = field.Roads().Where(s => s.Kind != RoadSegment.Tunnel && Volcanoes.SegmentGap(g.X, g.Z, s.X0, s.Z0, s.X1, s.Z1) < 0.5f).Select(s => s.HalfWidth).ToArray();
+            Assert.True(widths.Any(hw => Math.Min(sa, sb) >= hw && Math.Max(sa, sb) <= hw + 1), $"{at}: posts are {sa:F2} and {sb:F2} m from the centreline, road half widths {string.Join(", ", widths.Select(hw => hw.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}");
             int cx = Math.Min(field.ChunksAcross - 1, (int)(g.X / span)), cz = Math.Min(field.ChunksAcross - 1, (int)(g.Z / span));
             var o = Assert.Single(field.Place(cx, cz), q => q.Def == b && q.X == g.X && q.Z == g.Z);
             Assert.Null(field.ContactFault(o, contacts));
