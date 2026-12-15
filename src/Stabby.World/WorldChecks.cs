@@ -32,7 +32,7 @@ namespace Stabby.World
             return -1;
         }
 
-        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "work", "caves", "sites", "roads", "objects", "creatures" };
+        public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "work", "caves", "sites", "roads", "objects", "creatures", "erosion" };
 
         sealed class GroupClock
         {
@@ -94,6 +94,7 @@ namespace Stabby.World
             if (clock.Start("core")) CheckCore(w, e);
             if (clock.Start("hydrology")) CheckHydrology(w, detail, lines, e);
             if (clock.Start("lakes")) CheckLakeWalls(w, e);
+            if (clock.Start("erosion")) CheckErosion(w, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
             if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }

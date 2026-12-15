@@ -79,6 +79,7 @@ sweep 256 features 27000 38000 shared feature, edit grid and object field setup 
 sweep 256 core 100 200 border, sea level, drainage and receivers per seed
 sweep 256 hydrology 1400 2500 river beds, lakes, mouths, outlets, falls and river shape per seed
 sweep 256 lakes 50 100 dry silt walls standing in deep lake water per seed
+sweep 256 erosion 50 100 erosion ledger balance per process and stage per seed
 sweep 256 biomes 100 100 coverage, tint, lake cover and coat contrast per seed
 sweep 256 sketch 150 300 sketch, shores and mesas per seed
 sweep 256 surface 5000 9000 detail, near field, geometry, chunk bounds, cliff foot per seed
@@ -93,6 +94,7 @@ sweep 512 features 28500 43000 shared feature, edit grid and object field setup 
 sweep 512 core 100 150 border, sea level, drainage and receivers per seed
 sweep 512 hydrology 3291 5693 river beds, lakes, mouths, outlets, falls and river shape per seed
 sweep 512 lakes 50 100 dry silt walls standing in deep lake water per seed
+sweep 512 erosion 50 100 erosion ledger balance per process and stage per seed
 sweep 512 biomes 100 500 coverage, tint, lake cover and coat contrast per seed
 sweep 512 sketch 1200 2500 sketch, shores and mesas per seed
 sweep 512 surface 8000 12000 detail, near field, geometry, chunk bounds, cliff foot per seed

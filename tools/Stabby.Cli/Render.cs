@@ -151,6 +151,9 @@ static class Render
         return (cols * tw, rows * th, px);
     }
 
+    public static (int w, int h, uint[] px) Scalar(GeneratedWorld w, int scale, Func<int, float> v, uint lo, uint hi) =>
+        Draw(w, scale, i => w.Sea[i] ? SeaColor : Lerp(lo, hi, v(i)), true, false);
+
     static (int w, int h, uint[] px) Draw(GeneratedWorld w, int scale, Func<int, uint> color, bool shade, bool waterOverlay = true)
     {
         int n = w.Config.Size, size = n * scale;
