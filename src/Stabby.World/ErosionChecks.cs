@@ -1,0 +1,25 @@
+using System;
+using System.Collections.Generic;
+
+namespace Stabby.World
+{
+    public static partial class WorldChecks
+    {
+        public const float LedgerShare = 0.01f;
+        static readonly int[] Handed = { ErosionLedger.River, ErosionLedger.Exposure, ErosionLedger.Transport };
+
+        static void CheckErosion(GeneratedWorld w, List<string> e)
+        {
+            if (w.Ledger == null) return;
+            foreach (var s in w.Ledger.Stages)
+            {
+                double removed = Math.Max(1, s.Removed);
+                foreach (int k in Handed)
+                {
+                    double u = s.Unaccounted(k);
+                    if (Math.Abs(u) > LedgerShare * removed) e.Add($"erosion {s.Name}: {ErosionLedger.Names[k]} leaves {u / 1e6:F1} Mm3 unaccounted ({100 * u / removed:F1}% of {removed / 1e6:F0} Mm3 removed)");
+                }
+            }
+        }
+    }
+}
