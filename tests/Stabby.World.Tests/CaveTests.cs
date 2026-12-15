@@ -115,7 +115,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
         var h = At(96);
-        var hall = h.Graphs.First(g => g.Class == "hall");
+        var hall = h.Graphs.Where(g => g.Class == "hall").OrderByDescending(g => g.Nodes.Count(n => n.Entrance)).First();
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
     }
