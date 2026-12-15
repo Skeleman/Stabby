@@ -579,10 +579,10 @@ namespace Stabby.World
                             continue;
                         }
                         float yb = j * s, yt = (j + 1) * s;
-                        bool p = Features.Edit(edits, (h - yb) / l, xa, yb, za) > 0;
-                        if (p != Features.Edit(edits, (hx - yb) / lx, xb, yb, za) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
-                        if (p != Features.Edit(edits, (h - yt) / l, xa, yt, za) > 0) QuadAt(ref sink, p, cxz, j, cx, j, col, j, cz, j);
-                        if (p != Features.Edit(edits, (hz - yb) / lz, xa, yb, zb) > 0) QuadAt(ref sink, p, cx, j - 1, col, j - 1, col, j, cx, j);
+                        bool p = Features.Edit(edits, Features.Level(h - yb, l), xa, yb, za) > 0;
+                        if (p != Features.Edit(edits, Features.Level(hx - yb, lx), xb, yb, za) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
+                        if (p != Features.Edit(edits, Features.Level(h - yt, l), xa, yt, za) > 0) QuadAt(ref sink, p, cxz, j, cx, j, col, j, cz, j);
+                        if (p != Features.Edit(edits, Features.Level(hz - yb, lz), xa, yb, zb) > 0) QuadAt(ref sink, p, cx, j - 1, col, j - 1, col, j, cx, j);
                     }
                 }
         }
@@ -775,7 +775,12 @@ namespace Stabby.World
                 gx = uy * uz * (d1 - d0) + fy * uz * (d3 - d2) + uy * fz * (d5 - d4) + fy * fz * (d7 - d6);
                 gy = ux * uz * (d2 - d0) + fx * uz * (d3 - d1) + ux * fz * (d6 - d4) + fx * fz * (d7 - d5);
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
-                if (field.Rough(ci, j, ck)) Seat(Corners(field, ci, j, ck, s), gx, gy, gz, ref fx, ref fy, ref fz);
+                if (field.Rough(ci, j, ck))
+                {
+                    var f = Corners(field, ci, j, ck, s);
+                    Seat(f, gx, gy, gz, ref fx, ref fy, ref fz);
+                    if (s >= NearField.NodeStep(0)) Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
+                }
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             float inv = len > 0 ? -1f / len : 0;

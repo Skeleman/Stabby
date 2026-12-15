@@ -166,7 +166,7 @@ namespace Stabby.World
             if (CaveCarve)
             {
                 if (qx * qx + qy * qy + qz * qz >= R * R) return false;
-                dist = Rock(x, y, z, qx, qy, qz, out floor);
+                dist = Rock(x, y, z, qx, qy, qz, t, out floor);
                 return dist < R;
             }
             dist = Shell(x, y, z, qx, qy, qz, t);
@@ -666,9 +666,9 @@ namespace Stabby.World
 
         uint RockSeed => (uint)(F * 16777216f) * 0x9E3779B1u + 0x7F4A7C15u;
 
-        float Rock(float x, float y, float z, float qx, float qy, float qz, out float floor)
+        float Rock(float x, float y, float z, float qx, float qy, float qz, float t, out float floor)
         {
-            if (Natural) return Passage(x, y, z, qx, qy, qz, out floor);
+            if (Natural) return Passage(x, y, z, qx, qy, qz, t, out floor);
             float hole = HoleR, sy = qy + Fill * hole;
             bool cell = Shape == CrystalCell;
             float wall = (cell ? Facets(qx, sy, qz) : (float)Math.Sqrt(qx * qx + sy * sy + qz * qz)) - Fill * hole;
@@ -680,38 +680,69 @@ namespace Stabby.World
             return Math.Max(wall, floor);
         }
 
-        bool Natural => Shape == Cave || Shape == CaveRoom;
+        public bool Natural => Shape == Cave || Shape == CaveRoom;
 
-        public const float ProfileRefM = 2.2f, LeanMax = 0.35f, LeanSpanM = 9f, SideSpanM = 11f, CeilShift = 0.45f, ShiftSpanM = 13f, SectionSpanM = 12f, WideW = 0.25f, WideH = 0.2f, RiftFloorW = 0.05f, RiftTopW = 0.3f, RiftH = 0.7f;
-        public const float LedgeStepM = 1.1f, UndercutM = 0.6f, UndercutAtM = 0.8f, UndercutSpanM = 0.55f, CeilBumpM = 0.35f, CeilDropM = 0.9f, CeilDomeM = 1.0f, CeilSpanM = 21f, MoundM = 0.3f, BankM = 0.5f;
+        public const float ProfileRefM = 2.2f, BigRefM = 4.5f, LeanMax = 0.35f, LeanSpanM = 9f, SideSpanM = 11f, CeilShift = 0.45f, ShiftSpanM = 13f, SectionSpanM = 12f, WideW = 0.25f, WideH = 0.2f, RiftFloorW = 0.05f, RiftTopW = 0.3f, RiftH = 0.7f;
+        public const float LedgeStepM = 1.1f, LedgeRise = 0.6f, UndercutM = 0.6f, UndercutAtM = 0.8f, UndercutSpanM = 0.55f, CeilBumpM = 0.35f, CeilDropM = 0.9f, CeilDomeM = 1.0f, CeilSpanM = 21f, MoundM = 0.3f, BankM = 0.5f;
         const uint ProfileSeed = 0x3C6EF372u;
 
-        float Passage(float x, float y, float z, float qx, float qy, float qz, out float floor)
+        float Passage(float x, float y, float z, float qx, float qy, float qz, float t, out float floor)
         {
             float hole = HoleR, m = Math.Min(1f, hole / ProfileRefM), shell = 2f * (float)Math.Sqrt(qx * qx + qy * qy + qz * qz) - R;
-            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
-            float px = len > 1e-3f ? -ez / len : 1f, pz = len > 1e-3f ? ex / len : 0f;
+            float ex = Bx - Ax, ez = Bz - Az, run = (float)Math.Sqrt(ex * ex + ez * ez);
+            float px = run > 1e-3f ? -ez / run : 1f, pz = run > 1e-3f ? ex / run : 0f;
             float u = qx * px + qz * pz, a2 = Math.Max(0f, qx * qx + qz * qz - u * u), half = FloorHalf;
-            float vf = qy + hole, side = 2f * Value(ProfileSeed ^ 0xA54FF53Au, x / SideSpanM, 0f, z / SideSpanM) - 1f;
-            float tilt = CeilShift * hole * (2f * Value(ProfileSeed ^ 0x6A09E667u, x / ShiftSpanM, 0f, z / ShiftSpanM) - 1f) * Smooth(0.3f * hole, 1.3f * hole, vf);
-            float su = u - LeanMax * (2f * Value(ProfileSeed ^ 0x510E527Fu, x / LeanSpanM, 0f, z / LeanSpanM) - 1f) * vf - tilt;
-            float sec = Value(ProfileSeed ^ 0xBB67AE85u, x / SectionSpanM, 0f, z / SectionSpanM), wide = Smooth(0.35f, 0.15f, sec), rift = Smooth(0.65f, 0.85f, sec);
+            float k = Math.Min(1f, hole / RockRefM), vf = qy + hole, big = 1f / Math.Max(1f, hole / BigRefM), side = 2f * Value(ProfileSeed ^ 0xA54FF53Au, x / SideSpanM, 0f, z / SideSpanM) - 1f;
+            float tilt = CeilShift * hole * (2f * Value(ProfileSeed ^ 0x6A09E667u, x * big / ShiftSpanM, 0f, z * big / ShiftSpanM) - 1f) * Smooth(0.3f * hole, 1.3f * hole, vf);
+            float lean = LeanMax * (2f * Value(ProfileSeed ^ 0x510E527Fu, x * big / LeanSpanM, 0f, z * big / LeanSpanM) - 1f), su = u - lean * vf - tilt;
+            float sec = Value(ProfileSeed ^ 0xBB67AE85u, x * big / SectionSpanM, 0f, z * big / SectionSpanM), wide = Smooth(0.35f, 0.15f, sec), rift = Smooth(0.65f, 0.85f, sec);
             float sw = 1f + WideW * wide - rift * (RiftFloorW + RiftTopW * Smooth(0f, 1.5f * hole, vf)), sh = 1f - WideH * wide + RiftH * rift;
-            float ledge = Smooth(0.2f, 0.7f, side * su / hole) * Smooth(0.6f, 1.4f, vf), cut = Smooth(0.2f, 0.7f, -side * su / hole);
-            float g = vf / LedgeStepM, gf = g - (float)Math.Floor(g), sy = qy + Fill * hole + ledge * LedgeStepM * (gf * gf * gf * (gf * (6f * gf - 15f) + 10f) - gf);
-            float wall = hole + ((float)Math.Sqrt(Sq(su / sw) + a2 + Sq(sy / sh)) - (1f + Fill) * hole) * Math.Min(sw, sh);
-            if (N > 0f) wall += N * Lump(x, y, z);
-            float k = Math.Min(1f, hole / RockRefM), band = Math.Abs(wall - hole);
-            if (band < RockBand * k) wall += k * Relief(x, y, z) * Math.Min(1f, (RockBand * k - band) / (RockFade * k));
-            float under = Math.Max(0f, 1f - Sq((vf - UndercutAtM) / UndercutSpanM));
-            wall -= m * UndercutM * cut * under * under;
-            float c = Value(ProfileSeed ^ 0x9B05688Cu, x / CeilSpanM, 0f, z / CeilSpanM);
-            float roof = CeilBumpM * (2f * Value(ProfileSeed ^ 0x1F83D9ABu, x / 3.5f, y / 3.5f, z / 3.5f) - 1f) + CeilDropM * Smooth(0.6f, 0.85f, c) - CeilDomeM * Smooth(0.6f, 0.85f, 1f - c);
-            wall += m * roof * Smooth(0.2f * hole, 0.9f * hole, qy);
             float off = Math.Abs(u) / half;
             floor = -qy + m * (MoundM * Value(ProfileSeed ^ 0x5BE0CD19u, x / 4.5f, 0f, z / 4.5f) * Smooth(0.75f, 0.95f, off) + BankM * Smooth(0.75f, 1.05f, off));
             if (Math.Abs(floor - hole) < DebrisBand * k) floor += k * Debris(x, z);
-            return Math.Max(Math.Max(wall, floor), shell);
+            float most = Math.Max(floor, shell);
+            bool own = Fabricked;
+            float ledge = Smooth(0.2f, 0.7f, side * su / hole) * Smooth(0.6f, 1.4f, vf), cut = Smooth(0.2f, 0.7f, -side * su / hole);
+            var fabric = default(CaveFabric);
+            bool known = false;
+            if (own && ledge > 0f)
+            {
+                fabric = Fabric(t, vf);
+                known = true;
+                ledge *= fabric.Lava * (1f - fabric.Broken);
+            }
+            float sy = qy + Fill * hole;
+            if (ledge > 0f)
+            {
+                float g = vf / LedgeStepM, gf = g - (float)Math.Floor(g);
+                sy += ledge * LedgeRise * LedgeStepM * (gf * gf * gf * (gf * (6f * gf - 15f) + 10f) - gf);
+            }
+            float near = Math.Min(sw, sh), len = (float)Math.Sqrt(Sq(su / sw) + a2 + Sq(sy / sh)), wall = hole + (len - (1f + Fill) * hole) * near;
+            if (wall + N + k * ReliefHi + m * (CeilBumpM + CeilDropM) <= most) return most;
+            if (N > 0f) wall += N * Lump(x, y, z);
+            float band = Math.Abs(wall - hole);
+            if (band < RockBand * k)
+            {
+                if (own && !known) fabric = Fabric(t, vf);
+                float nu = su / (sw * sw), ny = sy / (sh * sh) - lean * nu, nx = qx + (nu - u) * px, nz = qz + (nu - u) * pz;
+                float n2 = nx * nx + ny * ny + nz * nz + 1e-6f, back = (hole - wall) * len / (near * n2), steep = Math.Min(1f, near * (float)Math.Sqrt(n2) / (len + 1e-3f));
+                nx = x + back * nx;
+                ny = y + back * ny;
+                nz = z + back * nz;
+                float bulge = k * (own ? Structure(nx, ny, nz, fabric, vf) : Relief(nx, ny, nz));
+                if (own && bulge > 0f) bulge *= Smooth(ProfileRefM, BigRefM, hole);
+                wall += steep * bulge * Math.Min(1f, (RockBand * k - band) / (RockFade * k));
+            }
+            float under = Math.Max(0f, 1f - Sq((vf - UndercutAtM) / UndercutSpanM));
+            wall -= m * UndercutM * cut * under * under;
+            float above = Smooth(0.2f * hole, 0.9f * hole, qy);
+            if (above > 0f)
+            {
+                float c = Value(ProfileSeed ^ 0x9B05688Cu, x / CeilSpanM, 0f, z / CeilSpanM);
+                float roof = CeilBumpM * (2f * Value(ProfileSeed ^ 0x1F83D9ABu, x / 3.5f, y / 3.5f, z / 3.5f) - 1f) + CeilDropM * Smooth(0.6f, 0.85f, c) - CeilDomeM * Smooth(0.6f, 0.85f, 1f - c);
+                wall += m * roof * above;
+            }
+            return Math.Max(wall, most);
         }
 
         static float Sq(float v) => v * v;
@@ -748,12 +779,12 @@ namespace Stabby.World
             float w = 3f * (Value(seed ^ 0x1B56C4E9u, x / 9f, y / 9f, z / 9f) - 0.5f);
             float wx = x + w, wy = y + 0.5f * w, wz = z - w;
             float lump = Value(seed, wx / 6f, wy / 5f, wz / 6f);
-            float facet = 1f - Math.Abs(2f * Value(seed ^ 0x5851F42Du, wx / 2.6f, wy / 2.2f, wz / 2.6f) - 1f);
+            float facet = 1f - Math.Abs(2f * Value(seed ^ 0x5851F42Du, wx / 3.6f, wy / 3.2f, wz / 3.6f) - 1f);
             float s = wy / 1.8f + 1.5f * lump, f = s - (float)Math.Floor(s);
-            return 2.6f * (lump - 0.5f) + (1f - Coarse) * (1.2f * (facet - 0.5f) + 0.9f * (Ledge(f) - 0.25f));
+            return 2.6f * (lump - 0.5f) + (1f - Coarse) * (0.9f * (facet - 0.5f) + 0.9f * (Ledge(f) - 0.25f));
         }
 
-        public const float LedgeDrop = 0.25f;
+        public const float LedgeDrop = 0.65f;
 
         static float Ledge(float f)
         {
@@ -1264,8 +1295,7 @@ namespace Stabby.World
                 }
                 if (e.Kind == FeatureEdit.Add)
                 {
-                    if (hole < float.MaxValue) { d = FeatureEdit.Cut(d, Math.Max(hole, low), k); hole = low = float.MaxValue; k = 0f; }
-                    d = Math.Max(d, e.R - dist);
+                    Fill(e.R - dist, ref d, ref hole, ref low, ref k);
                 }
                 else
                 {
@@ -1278,13 +1308,22 @@ namespace Stabby.World
             return (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
         }
 
+        static void Fill(float rock, ref float d, ref float hole, ref float low, ref float k)
+        {
+            d = Math.Max(d, rock);
+            if (hole == float.MaxValue) return;
+            k *= 1f - FeatureEdit.Smooth(0f, 1f, rock - Math.Max(hole, low));
+            hole = Math.Max(hole, rock);
+            low = Math.Max(low, rock);
+        }
+
         public const int ColumnBlock = 32;
 
         public static void EditColumn<TEdits>(TEdits edits, float h, float l, float x, float z, float s, int j0, int n, Span<float> d, Span<float> hole, Span<float> low, Span<float> k, Span<float> sink) where TEdits : struct, IEditList
         {
             for (int t = 0; t < n; t++)
             {
-                d[t] = (h - (j0 + t) * s) / l;
+                d[t] = Level(h - (j0 + t) * s, l);
                 hole[t] = low[t] = float.MaxValue;
                 k[t] = sink[t] = 0f;
             }
@@ -1312,8 +1351,7 @@ namespace Stabby.World
                     if (e.Shape == FeatureEdit.Slabs ? !e.SlabReach(ref slab, y, out dist) : !e.Reach(c, ref rn, x, y, z, out dist, out floor)) continue;
                     if (e.Kind == FeatureEdit.Add)
                     {
-                        if (hole[t] < float.MaxValue) { d[t] = FeatureEdit.Cut(d[t], Math.Max(hole[t], low[t]), k[t]); hole[t] = low[t] = float.MaxValue; k[t] = 0f; }
-                        d[t] = Math.Max(d[t], e.R - dist);
+                        Fill(e.R - dist, ref d[t], ref hole[t], ref low[t], ref k[t]);
                     }
                     else
                     {
@@ -1328,7 +1366,11 @@ namespace Stabby.World
         }
 
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField
-            => d / Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s);
+            => Level(d, Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s));
+
+        public const float SlopeFullM = 8f, SlopeGoneM = 24f;
+
+        public static float Level(float d, float slope) => d <= SlopeFullM ? d / slope : d / (slope + (1f - slope) * FeatureEdit.Smooth(SlopeFullM, SlopeGoneM, d));
 
         public static float Slope(float xp, float xm, float zp, float zm, float s)
         {
@@ -1345,7 +1387,7 @@ namespace Stabby.World
                 var e = edits.At(q);
                 if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Slabs && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
                 {
-                    if (e.Shape != FeatureEdit.Pad && (s < NearField.NodeStep(0) || (e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine))) return false;
+                    if (e.Natural || e.Shape != FeatureEdit.Pad && (s < NearField.NodeStep(0) || (e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
                     any = true;
                 }
@@ -1367,12 +1409,12 @@ namespace Stabby.World
 
         public static bool Roughs<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
         {
-            if (s >= NearField.NodeStep(0)) return false;
+            bool near = s < NearField.NodeStep(0);
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (!e.Fine && e.Shape != FeatureEdit.Boulder && e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z) return true;
+                if ((e.Natural || near && !e.Fine && e.Shape != FeatureEdit.Boulder && e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff) && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z) return true;
             }
             return false;
         }
