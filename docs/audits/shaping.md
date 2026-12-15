@@ -1,0 +1,78 @@
+# Stabby shaping audit (main, read-only), against rule 12-11: landforms from rock placement + erosion
+
+Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > RockMass.Place > Erosion.Run > CarveLakes > Glacial.Raise > DeepenNearShore > Hydrology.Build (deltas, beds) > Quantise; runtime NearField.Sample adds Relief, Detail, Fine, Dunes, river and falls shaping; FeatureEdits add or carve SDF shapes.
+
+## (a) Fights erosion: remove
+- NearField.cs:590-594 + Detail.cs:40-57: macro Fbm noise added to final sampled height, amplitude 2 m + 0.12 x local relief (up to 40 m) x reliefScale. It boosts relief after erosion. Natural source: incision and block failure at finer grid scale.
+- Relief.cs:121-147 (blended by biome at 42-78, applied at NearField.cs:594): Rugged ridged noise added to final heights. Natural source: joint-controlled incision.
+- Relief.cs:121-147: Terrace quantisation (TerraceM 5 m) of final heights. Natural source: bedded strata with differential erosion plus block failure.
+- Relief.cs:121-147: Rolling swell (SwellM up to 85 m) added at sample time. Natural source: rock-mass uplift before erosion, not a sample-time term.
+- NearField.cs:934 (Fine): rock Fbm noise on final heights over rock. Natural source: weathering of jointed rock.
+- BlockFailure.cs:148-167 Rise: extra uplift toward s.Rise near open sea on firm rock that is not beach. It forces sea cliffs that the wave notch and block failure already make.
+- Hydrology.cs:780-800 CarveBeds RiverGorgeRise/RiverGorgeSteep: hardness-based bank rise after erosion. It builds gorge walls up instead of letting incision cut them down.
+- NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision.
+
+## (b) Stands in for a missing process: replace when the process exists
+- Erosion.cs:33-42 InitialHeight cliff staircase (CliffRise, CliffStepMeters, +3 m noise) from the sketch Cliff mask. Process: bedded strata + block failure + wave retreat.
+- Erosion.cs:43-44 InitialHeight beach cap (MinLandHeight + BeachGrade). Process: wave planation and beach deposition.
+- Erosion.cs:45-49 valley corridor floor clamp (ValleyRun x CorridorGradient). Process: fluvial and glacial incision along weak rock.
+- Erosion.cs:415-424 beachCap clamp every erosion step. Process: beach deposition and wave reworking.
+- Erosion.cs:465 sea receiver base level = max(s.Cliff, Bluff) x h, so streams hang at sketch cliffs. Process: wave cliff retreat faster than stream incision.
+- Erosion.cs:593-619 Diffuse wall = s.Cliff x src, so the sketch cliff mask blocks diffusion to the sea. Process: wave undercut and removal of talus.
+- Erosion.cs:89-98 seabed profile (shelf, slope, CliffFootDepth, 25 % noise). Process: marine erosion and shelf sedimentation (the seabed is not eroded).
+- Erosion.cs:100-139 AddSeaRidges. Process: drowned landforms or marine erosion.
+- Erosion.cs:57-62 DeepenNearShore after erosion (NearShoreDepth). Process: wave-base erosion.
+- Erosion.cs:244 + 318-335 OpenMouths lowers bank cells to the sea. Process: river-mouth incision and wave breaching.
+- Erosion.cs:539-563 CarveLakes: sketch lakes carved after erosion (level - 1 to 25 m, LakeBasinDepth). Process: glacial scour, tectonic basin or landslide damming.
+- Sketch.cs:836-841 corridor, lake and cliff cuts into the uplift field (CorridorDepth, LakeDepth, CliffDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
+- Sketch.cs:842-844 coast taper of uplift. Process: tectonic margin plus wave erosion (borderline (d)).
+- Sketch.cs:226-255 BuildShores/BuildPlateaus Cliff/Beach/Plateau masks. They drive the cliff, beach and valley terms above. Process: rock hardness and strata placement.
+- BlockFailure.cs:233 failed-block heap floored at beach grade. Process: beach deposition.
+- Glacial.cs:57 + 262-274 Stamp: moraine ridge added after erosion. Process: ice flow and till deposition.
+- Glacial.cs:68-97 Breach: notches cut through moraines. Process: meltwater incision.
+- Glacial.cs:313-341 Dig: kettles, including a bench flattened to the rim at 327-328 and a bowl at 338. Process: melt of buried ice blocks.
+- Hydrology.cs:755-812 CarveBeds: bed carve after erosion (wetBed), banks cut or filled with a levee peak, and the bed held below the surface at 811. Process: channel-scale incision, lateral migration and overbank deposition.
+- RiverDeltas.cs:142-146 + 226: delta plain target (PlainGrade, IsletRiseM noise islets) overwrites h. Process: deltaic deposition by Sediment.Transport.
+- NearField.cs:544-557 coast domain-warp noise. Process: differential coastal erosion by rock hardness.
+- NearField.cs:901-956 Fine gully ridged noise. Process: sub-cell fluvial incision.
+- NearField.cs:1068 Crag. Process: joint-controlled block failure.
+- NearField.cs:1085 Ledge. Process: differential erosion of strata.
+- NearField.cs:1001 Outcrop. Process: weathering and regolith stripping (tors).
+- NearField.cs:596 + Dunes.cs:26 (Barchan/Linear). Process: aeolian transport and deposition.
+- NearField.cs:608-683 river sample: bank Rise and levee, bar lift, BedNoise, rapid boulder noise at 655, bank noise, MouthDepthM, Hold. Process: lateral deposition, boulder lag and mouth scour.
+- NearField.cs:769 Gorge, 783 Carve, 867 Pool (plunge bowl, rim lift, talus noise, outlet notch). Process: plunge-pool scour and knickpoint retreat.
+- NearField.cs:390 Isles. Process: channel bar deposition.
+- Hummock term in Relief.cs:121-147. Process: periglacial or thermokarst (it fights erosion if no such climate applies).
+- Landforms.cs:144-178 Butte Add, 208-263 Tor Add, 265-300 Hoodoo Add. Sites are picked by hardness, but the shapes are stamped. Process: differential weathering and erosion at sub-cell scale.
+- Mesas.cs:21-51 Lip: carves an overhanging caprock lip at the steepest drop from a flat bench. Process: undercut of soft rock below the caprock.
+- SeaStacks.cs:139 Add. Process: wave erosion of headlands.
+- SlotCanyons.cs:115 carve + 191 boulders. Process: narrow incision in hard rock.
+- Cenotes.cs:65. Process: karst dissolution and roof collapse.
+- Features.cs:1713 Arch Add. Process: wave or weathering breach of a fin.
+- Objects.cs:803-804 Boulder Add, Objects.cs:151 WolfDen. Process: rockfall and talus.
+- RockSlabs.cs:1213 Slabs carve. Process: exfoliation or block failure (borderline (d)).
+- CaveBrooks.cs:78 + 308 Sink, and the underground cave carves. Process: karst dissolution.
+
+## (c) Legitimate
+- Erosion.cs:392-402 + 524 Breach: pit breaching for drainage (numeric).
+- Erosion.cs:482-486 + 237-240 MinLandHeight clamps: numeric safety, but there is no counter.
+- Erosion.cs:564-566 FlatGrade fill under 5 cm: numeric.
+- Hydrology.cs:230 small depressions filled to spill level: numeric pit fill, no counter.
+- Eruptions.cs:257 lava and ash surface: volcanic construction, which is a natural process.
+- Volcanoes.cs:398 Crater carve: an eruption landform.
+- Overhangs.cs:13-30+ carve: driven by w.UndercutM from the sediment and wave process, so it follows erosion.
+- BlockFailure.cs:244 BankWearM: part of the wave process.
+- Built: Towns.cs:282 Pad; TownGardens.cs:201 + 259 Pad; GradeSteps.cs:200 Pad; Features.cs:1439 Pad; Features.cs:782 TrailPiece; Terraces.cs (town terraces); Roads, RoadBenches, RoadBridges, EdgeWorks, PadWorks, StairWorks, Works and TownWorks grading (not read in detail); DungeonLayout Vault; Mines Mine.
+
+## (d) Unclear
+- Erosion.cs:32 InitialHeight: 25 m Fbm noise plus uplift. This is the initial condition before erosion, probably fine.
+- Erosion.cs:141-164 SmoothSeabed (3 passes): smoothing of the seabed, which is not eroded.
+- Erosion.cs:177 + 242 SmoothRills: crest and bank spike cut after erosion (RillPasses, SpikeStep). This is a numeric cleanup with no counter, and it fights erosion if it is large.
+- Erosion.cs:570-590 DrainPads: fills landmark pads to spill level. This is either built ground or shaping.
+- BlockFailure.cs:75-139 Edges: supersampled block-edge resample after erosion that can turn sea cells into land (RockShoreM).
+- Discoveries.cs:855, 907 and 913 Spring add and carve.
+- Cliffs.cs:11 Place has no callers and looks dead. Only OnContour, Trace and Wet are used, by RockSlabs and CliffChecks.
+
+## Shader and meshing
+- No landform displacement or parallax that changes height was found.
+- VertexLit.shader:474 shadow-caster skirt lift for flagged LOD stitch vertices; Object.shader:103 object contact bed; TerrainStitch LOD blend; SurfaceNets vertex-fit clamps. These are all rendering or meshing, not landform: (c).
