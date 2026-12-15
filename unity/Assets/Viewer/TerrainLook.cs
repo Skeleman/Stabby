@@ -15,10 +15,10 @@ namespace Stabby.Viewer
         public float3[] Bands;
         public float[] Hardness;
         public float PeriodM;
-        public byte[] Forest, Tone;
+        public byte[] Forest, Tone, RockTone;
         public byte[][] ForestMips;
         public float[] WaterLevel, Beach;
-        public int N;
+        public int N, RockToneN;
         public float CellM;
         public Vector4 Surface, Detail, Wobble, RockA, RockB, RockC, Look, CoatRough;
         public Vector4[] CoatA, CoatB;
@@ -58,7 +58,7 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f;
 
-        static Texture2D strataTexture, forestTexture, levelTexture, toneTexture;
+        static Texture2D strataTexture, forestTexture, levelTexture, toneTexture, rockToneTexture;
 
         public static byte[] Forest;
         public static int ForestN, ForestBuilds;
@@ -113,6 +113,11 @@ namespace Stabby.Viewer
             toneTexture = new Texture2D(s.N, s.N, TextureFormat.RGBA32, false, true) { name = "Tones", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             toneTexture.SetPixelData(s.Tone, 0);
             toneTexture.Apply(false, true);
+            if (rockToneTexture != null) UnityEngine.Object.Destroy(rockToneTexture);
+            rockToneTexture = new Texture2D(s.RockToneN, s.RockToneN, TextureFormat.RGBA32, false, true) { name = "RockTones", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            rockToneTexture.SetPixelData(s.RockTone, 0);
+            rockToneTexture.Apply(false, true);
+            Shader.SetGlobalTexture("_StabbyRockTone", rockToneTexture);
             yield return "strata tones";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
@@ -449,6 +454,36 @@ namespace Stabby.Viewer
             return rt;
         }
 
+        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, out int m)
+        {
+            var rock = GeoFields.Of(w).Rock;
+            int n = w.Config.Size, f = math.max(1, n / 256);
+            m = n / f;
+            var kc = new float3[GeoFields.KindCount];
+            for (int k = 0; k < kc.Length; k++) kc[k] = ToLinear(Unpack(lib.RockMaterial((RockKind)k).Color));
+            var px = new byte[m * m * 4];
+            for (int z = 0; z < m; z++)
+                for (int x = 0; x < m; x++)
+                {
+                    float3 s = 0;
+                    float hard = 0;
+                    for (int dz = 0; dz < f; dz++)
+                        for (int dx = 0; dx < f; dx++)
+                        {
+                            int r = rock[(z * f + dz) * n + x * f + dx];
+                            s += kc[r];
+                            if (r == (int)RockKind.Granite || r == (int)RockKind.Basalt) hard += 1;
+                        }
+                    float inv = 1f / (f * f);
+                    int i = 4 * (z * m + x);
+                    px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
+                    px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
+                    px[i + 2] = (byte)math.round(math.saturate(s.z * inv) * 255);
+                    px[i + 3] = (byte)math.round(hard * inv * 255);
+                }
+            return px;
+        }
+
         public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null)
         {
             var ids = lib.Bands(BandStepM);
@@ -469,10 +504,12 @@ namespace Stabby.Viewer
                 coatR[k] = c.Roughness;
             }
             float[] off = offsets, water = null;
-            byte[] forest = null, tone = null;
+            byte[] forest = null, tone = null, rockTone = null;
+            int rockN = 0;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => tone = d.ToneWeights(w),
+                () => rockTone = RockTones(w, lib, out rockN),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
                 () => beach ??= WaterQuery.BeachGrid(w));
@@ -482,7 +519,7 @@ namespace Stabby.Viewer
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Forest = forest, ForestMips = mips.ToArray(), Tone = tone, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Forest = forest, ForestMips = mips.ToArray(), Tone = tone, RockTone = rockTone, RockToneN = rockN, WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
