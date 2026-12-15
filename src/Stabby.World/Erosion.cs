@@ -439,6 +439,7 @@ namespace Stabby.World
             var pool = new float[n * n];
             var silt = new PoolSilt(n);
             var open = new float[n * n];
+            var face = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
@@ -500,7 +501,8 @@ namespace Stabby.World
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
                 Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
-                Diffuse(c, s, diffuse, hard, h, sea, src);
+                blocks.Faces(s.Cliff, face);
+                Diffuse(c, face, diffuse, hard, h, sea, src);
                 Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
                 if (rec)
                     Parallel.For(0, n * n, i =>
@@ -584,7 +586,7 @@ namespace Stabby.World
             }
         }
 
-        static void Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
+        static void Diffuse(WorldConfig c, float[] face, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
         {
             int n = c.Size;
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
@@ -599,7 +601,7 @@ namespace Stabby.World
                     {
                         int i = y * n + x;
                         if (sea[i]) continue;
-                        float wi = rate[i], wall = s.Cliff[i] * src[i], flux = 0;
+                        float wi = rate[i], wall = face[i] * src[i], flux = 0;
                         flux += Flow(sea, src, rate, i, i - 1, wi, wall);
                         flux += Flow(sea, src, rate, i, i + 1, wi, wall);
                         flux += Flow(sea, src, rate, i, i - n, wi, wall);
