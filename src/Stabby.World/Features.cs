@@ -1140,6 +1140,7 @@ namespace Stabby.World
 
         public static float Cut(float d, float c, float k)
         {
+            if (k == 0f) return Math.Min(d, c);
             float h = Math.Max(0f, Math.Min(1f, 0.5f + 0.5f * (c - d) / k));
             return c + (d - c) * h - k * h * (1 - h);
         }
