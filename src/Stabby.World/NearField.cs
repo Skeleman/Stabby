@@ -733,7 +733,7 @@ namespace Stabby.World
                 if (d >= wb + reach) continue;
                 float sq = q.Sa + (q.Sb - q.Sa) * t, a = Math.Max(0, sq + Rise(w) - h) * (1 - Grid.Smoothstep(wb, wb + reach, d));
                 if (a == 0) continue;
-                if (n == HoldCap) return -2;
+                if (n == HoldCap) { Fallbacks.Add(Fallbacks.HoldFull); return -2; }
                 hs[n] = sq;
                 ha[n++] = a;
             }
