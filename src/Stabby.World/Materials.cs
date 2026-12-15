@@ -315,8 +315,6 @@ namespace Stabby.World
 
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f;
-        public const float MarginShare = 0.12f, MarginCut = 0.45f;
-        public const int MarginCells = 2;
         public const int MaxGround = 64;
         const float RestEdge = 0.03f;
 
@@ -373,22 +371,10 @@ namespace Stabby.World
                     return (float)Math.Sqrt(gx * gx + gz * gz);
                 }
 
-                int Margin(int x)
-                {
-                    int open = 0;
-                    for (int k = 0; k < 8; k++)
-                    {
-                        int xo = Math.Max(0, Math.Min(n - 1, x + MarginCells * Grid.DX[k])), yo = Math.Max(0, Math.Min(n - 1, y + MarginCells * Grid.DY[k]));
-                        if (EruptionLayers.At(w.Erupted, xo, yo, w.Height[yo * n + xo]) != EruptionLayers.Lava) open++;
-                    }
-                    return open;
-                }
-
                 void Erupted(int i, int x, float cue, float lj)
                 {
                     byte rock = EruptionLayers.At(w.Erupted, x, y, w.Height[i], out bool fresh);
                     if (rock == EruptionLayers.None || (!fresh && g[i] < table.Count && table[g[i]].Ground.Coat == Snow)) return;
-                    if (rock == EruptionLayers.Lava && !fresh && 0.5f * lj + MarginShare * Margin(x) > MarginCut) return;
                     float slope = Slope(x), ny = 1f / (float)Math.Sqrt(1 + slope * slope);
                     bool aged = EruptionLayers.Settled(w, x * cm, y * cm) + 0.15f * lj > SettledSoil, steep = ny < (g[i] < table.Count ? table[g[i]].Ground.Repose : 0.9f);
                     if (aged && !steep && Saturate((slope - s.EruptedSlope[0]) / (s.EruptedSlope[1] - s.EruptedSlope[0])) - 0.6f * cue + 0.6f * lj < 0.5f) return;

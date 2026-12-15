@@ -705,9 +705,9 @@ void TmBlocks(float2 p, float f, float salt, float fp, float tilt, float3 nw)
     {
         float2 edge;
         float3 c = OrgCellEdge2(p, f, salt, 0.95, edge);
-        float t = saturate(c.y / (0.3 + 0.12 * nw.x)), gap = (1 - t) * (1 - t);
+        float t = saturate(c.y / (0.16 + 0.12 * nw.x)), gap = (1 - t) * (1 - t);
         tmBroken.x *= 1 - w * (0.6 * gap - 0.35 * (c.z - 0.5));
-        tmBroken.yz += w * tilt * (frac(c.z * float2(17.31, 71.93)) - 0.5 + 0.25 * nw.yz - 0.9 * (1 - t) * edge);
+        tmBroken.yz += w * tilt * (frac(c.z * float2(17.31, 71.93)) - 0.5 + 0.25 * nw.yz - 1.4 * (1 - t) * edge);
     }
 }
 
