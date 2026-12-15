@@ -5,6 +5,7 @@ src/Stabby.World/Glacial.cs all
 src/Stabby.World/Erosion.cs all
 src/Stabby.World/ErosionLedger.cs all
 src/Stabby.World/ErosionChecks.cs erosion
+src/Stabby.World/Eruptions.cs all
 src/Stabby.World/Sediment.cs all
 src/Stabby.World/PoolSilt.cs all
 src/Stabby.World/Drainage.cs all

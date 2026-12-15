@@ -87,4 +87,16 @@ public class EditGridTests
         cave.Shape = FeatureEdit.Cave;
         Assert.False(cave.MeshedIn(8, 0, 0, 20, 20));
     }
+
+    [Fact]
+    public void ATileMeshesEveryEditItsBorderGradientsRead()
+    {
+        var trail = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Boulder, R = 3, Ay = 5, Az = 8, By = 5, Bz = 8 };
+        const float s = 0.5f;
+        trail.Bx = trail.Ax = -1.04f * s - trail.MaxX;
+        Assert.Equal(-1.04f * s, trail.MaxX, 4);
+        Assert.True(trail.MeshedIn(s, 0, 0, 16, 16));
+        trail.Bx = trail.Ax -= 2 * s;
+        Assert.False(trail.MeshedIn(s, 0, 0, 16, 16));
+    }
 }

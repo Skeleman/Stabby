@@ -167,6 +167,7 @@ namespace Stabby.World
 
         public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, bool[] sea, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null, ErosionLedger ledger = null)
         {
+            var eruptions = new Eruptions(c, 1, s.Volcanoes, rock, sea);
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps);
             if (m <= 0 || n <= m || n % m != 0)
@@ -206,8 +207,10 @@ namespace Stabby.World
             var start = (float[])hc.Clone();
             var coarseRock = new RockMass(cc, f, bodies, lib, rock.Blocks);
             var coarseSea = SeaOf(cs.Land);
+            var early = new Eruptions(cc, f, s.Volcanoes, coarseRock, coarseSea);
             ledger?.Open("coarse", m, cc.CellMeters, hc, coarseSea);
             var shore = Steps(cc, cs, coarseRock, coarseSea, hc, cl, c.ErosionSteps - fine, 0, null, null, ledger);
+            var grown = (float[])hc.Clone();
             ledger?.Open("fine", n, c.CellMeters, h, sea);
             for (int i = 0; i < m * m; i++) hc[i] = !coarseSea[i] ? hc[i] - start[i] : 0;
             rock.Years = (c.ErosionSteps - fine) * c.TimeStepYears;
@@ -234,6 +237,7 @@ namespace Stabby.World
                     h[i] += Spline(hc, m, u, v);
                 }
             });
+            eruptions.Enter(early, grown, h, f);
             ledger?.Note(ErosionLedger.Upsample, h, sea, null);
             if (fine > 0) Steps(c, s, rock, sea, h, p, fine, c.ErosionSteps - fine, sed, shore, ledger);
             else
@@ -543,6 +547,8 @@ namespace Stabby.World
                         if (!sea[i]) h[i] = Math.Max(MinLandHeight, Math.Min(h[i], beachCap[i]));
                 });
                 ledger?.Note(ErosionLedger.Clamp, h, sea, flux);
+                rock.Eruptions?.Erupt(done + step, h);
+                ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
             }
             if (sed != null)
             {

@@ -974,6 +974,15 @@ namespace Stabby.World
 
         public static float OutcropWeight(float bare, float hard) => bare * Grid.Smoothstep(OutcropHardLo, OutcropHardHi, hard);
 
+        public static float OutcropAt<T>(T c, float x, float z) where T : struct, INearCells
+        {
+            int n = c.N;
+            float gx = x / c.CellMeters, gz = z / c.CellMeters;
+            int x0 = (int)Math.Floor(gx), z0 = (int)Math.Floor(gz), ax = Clamp(x0, n), az = Clamp(z0, n), bx = Clamp(x0 + 1, n), bz = Clamp(z0 + 1, n);
+            int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
+            return OutcropWeight(Lerp2(c.Bare(i00), c.Bare(i10), c.Bare(i01), c.Bare(i11), gx - x0, gz - z0), Lerp2(c.Hard(i00), c.Hard(i10), c.Hard(i01), c.Hard(i11), gx - x0, gz - z0));
+        }
+
         static float Turn<T>(T c, int x, int z) where T : struct, INearCells
         {
             int n = c.N;
