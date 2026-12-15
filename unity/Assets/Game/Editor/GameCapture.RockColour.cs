@@ -40,22 +40,18 @@ namespace Stabby.Game.Editor
                 cam.transform.SetPositionAndRotation(new Vector3(F(1), F(2), F(3)), new Quaternion(F(4), F(5), F(6), F(7)));
                 for (var w = Settle(180); w.MoveNext();) yield return null;
                 if (!warm) { Shot(cam, null, "warmup"); warm = true; }
-                Light torch = null;
+                Shot(cam, dir, p[0]);
                 if (p[0].StartsWith("rc-cave"))
                 {
-                    torch = new GameObject("rockcolour-torch").AddComponent<Light>();
-                    torch.transform.position = cam.transform.position + Vector3.up * 0.3f + cam.transform.forward * 1.5f;
-                    torch.type = LightType.Point;
-                    torch.color = new Color(1f, 0.72f, 0.45f);
-                    torch.range = 14f;
-                    torch.intensity = 4f;
-                    for (var w = Settle(30); w.MoveNext();) yield return null;
-                }
-                Shot(cam, dir, p[0]);
-                if (torch != null)
-                {
-                    ExposedShot(cam, dir, p[0] + "-ev", CaveDebugExposure);
-                    Object.DestroyImmediate(torch.gameObject);
+                    var lamp = new GameObject("RockLamp").AddComponent<Light>();
+                    lamp.type = LightType.Point;
+                    lamp.range = 120f;
+                    lamp.intensity = 90f;
+                    lamp.color = new Color(1f, 0.93f, 0.82f);
+                    lamp.shadows = LightShadows.None;
+                    lamp.transform.position = cam.transform.position - 5f * cam.transform.right + 2.5f * Vector3.up;
+                    GeometryShot(cam, dir, p[0] + "-lit");
+                    Object.DestroyImmediate(lamp.gameObject);
                 }
             }
         }
@@ -90,11 +86,11 @@ namespace Stabby.Game.Editor
                     {
                         float a = k * Mathf.PI / 4;
                         var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                        if (Vector3.Dot(d, away) < 0.6f) continue;
+                        if (Vector3.Dot(d, away) < 0.8f) continue;
                         float r = ground.HeightAt(x + 25 * d.x, z + 25 * d.z) - h;
-                        if (ground.HeightAt(x - 60 * d.x, z - 60 * d.z) > h + 4f) continue;
+                        if (ground.HeightAt(x - 30 * d.x, z - 30 * d.z) > h + 4f || ground.HeightAt(x - 60 * d.x, z - 60 * d.z) > h + 4f || ground.HeightAt(x - 90 * d.x, z - 90 * d.z) > h + 4f) continue;
                         var kind = geo.RockAt(x + 12 * d.x, z + 12 * d.z);
-                        if ((!steep.TryGetValue(kind, out var cur) || r > cur.r) && Sunlit(ground, new Vector3(x + 18 * d.x, h + 0.5f * r, z + 18 * d.z), toSun)) steep[kind] = (r, new Vector3(x, h, z), d);
+                        if ((!steep.TryGetValue(kind, out var cur) || r > cur.r) && Sunlit(ground, new Vector3(x + 10 * d.x, h + 0.2f * r, z + 10 * d.z), toSun) && Sunlit(ground, new Vector3(x + 18 * d.x, h + 0.5f * r, z + 18 * d.z), toSun) && Sunlit(ground, new Vector3(x + 22 * d.x, h + 0.8f * r, z + 22 * d.z), toSun)) steep[kind] = (r, new Vector3(x, h, z), d);
                     }
                 }
             foreach (var kv in steep.OrderByDescending(kv => kv.Value.r).Take(4))
@@ -102,8 +98,8 @@ namespace Stabby.Game.Editor
                 var (r, p, d) = kv.Value;
                 var c = p + d * 20f;
                 c.y = p.y + 0.5f * r;
-                var eye = p - d * 55f;
-                eye.y = ground.HeightAt(eye.x, eye.z) + 2f;
+                var eye = p - d * 90f;
+                eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z) + 3f, p.y + 0.4f * r);
                 lines.Add(PoseLine("rc-cliff-" + kv.Key.ToString().ToLowerInvariant(), eye, Quaternion.LookRotation(c - eye)));
             }
             ref var g = ref ground.Blob.Value;
@@ -111,7 +107,7 @@ namespace Stabby.Game.Editor
             for (int k = 0; k < g.Edits.Length; k++)
             {
                 var e = g.Edits[k];
-                if (e.Shape != FeatureEdit.CaveRoom || e.Kind != FeatureEdit.Carve || e.R < 8f) continue;
+                if (e.Shape != FeatureEdit.CaveRoom || e.Kind != FeatureEdit.Carve || e.Ice || e.Obsidian || e.R < 8f) continue;
                 var kind = geo.RockAt(e.Ax, e.Az);
                 if (!rooms.TryGetValue(kind, out var best) || e.R > best.R) rooms[kind] = e;
             }
@@ -121,7 +117,7 @@ namespace Stabby.Game.Editor
                 var toward = new Vector3(e.Bx - e.Ax, 0, e.Bz - e.Az);
                 toward = toward.sqrMagnitude > 1e-3f ? toward.normalized : Vector3.forward;
                 float floor = e.Ay - e.R * Features.CaveHollow;
-                var eye = new Vector3(e.Ax - toward.x * 0.35f * e.R, floor + Mathf.Min(0.45f * e.R * Features.CaveHollow, 4f), e.Az - toward.z * 0.35f * e.R);
+                var eye = new Vector3(e.Ax, floor + Mathf.Min(0.45f * e.R * Features.CaveHollow, 4f), e.Az);
                 var look = new Vector3(e.Ax + toward.x * e.R, floor + 0.3f * e.R * Features.CaveHollow, e.Az + toward.z * e.R);
                 lines.Add(PoseLine("rc-cave-" + kv.Key.ToString().ToLowerInvariant(), eye, Quaternion.LookRotation(look - eye)));
             }

@@ -354,7 +354,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float3 pal = lerp(float3(1.02, 1, 0.95), lerp(lerp(float3(1.16, 1.04, 0.8), float3(1.13, 1.05, 0.74), saturate((sc.g - sc.b) / sl * 3 - 0.5)), float3(1.1, 1.01, 0.86), pinkish), warm);
     float ex = max(wall, layered * cf * smoothstep(0.62, 0.45, n.y));
     float sl2 = lerp(dot(sw2, lw), sl, saturate(0.06 * cg + 0.32 * bk + 0.45 * wall + 0.3 * smoothstep(0.12, 1.6, fp) * cf * layered * lerp(0.35, 1, ex)));
-    sc = lerp(sc, sl2 * lerp(pal, sc / sl, 0.7), 0.8 * layered);
+    sc = lerp(sc, sl2 * lerp(pal, sc / sl, 0.7), 0.8);
     sc *= (1 + lerp(0.09, 0.3, ex) * layered * OrgFade(1.0 / 13, fp) * bt) * lerp(1, float3(1.08, 1, 0.88), lerp(0.25, 0.7, ex) * layered * bh);
     [branch] if (wt.w > 0)
     {
@@ -366,7 +366,6 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 rkt = SAMPLE_TEXTURE2D_LOD(_StabbyRockTone, sampler_StabbyRockTone, cq * _StabbyCoatUV.x, 0);
     float rkl = max(dot(rkt.rgb, lw), 1e-3), scl0 = dot(sc, lw), rkw = lerp(lerp(0.5, 0.8, rkt.a), 0.8, stone) * step(1e-3, rkl);
     sc = lerp(sc, scl0 * lerp(1, rkl / max(dot(sm, lw), 1e-3), 0.5) * rkt.rgb / rkl, rkw);
-    sc = lerp(sc, dot(sc, lw) * float3(1.02, 1, 0.97), 0.25 * stone);
     float3 c = sc * (1 - 0.22 * dsp * lerp(0.4, 1, max(rkt.a, stone))) * (1 + ra.x * gw * grain.x) * (1 + ra.x * 0.9 * fw2 * speck) * (1 + 0.06 * bk * OrgFade(_StabbyRockB.x, fp) * (lerp(OrgHash(int2((int)bed, 11)), OrgHash(int2((int)bed + 1, 11)), smoothstep(0.7, 1, bedF)) * 2 - 1));
     float fh = OrgFade(0.12, fp) * (TmP(16) ? 0 : 1);
     float4 drift = OrgLN3(q, 0.12, 37.9, fh);
@@ -485,8 +484,6 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         }
         float pit = smoothstep(0.1, 0.6, -bump.x * ra.w - 0.25 * fwt * weather.x);
         c *= 1 + stone * (0.12 * fwt * weather.x - (0.5 + 0.5 * wx) * seam - 0.12 * pit + 0.06 * lip);
-        float cs = dot(c, lw);
-        c = lerp(c, cs * float3(1.04, 1, 0.93), 0.8 * stone);
         o.grad += stone * 0.06 * fwt * weather.yzw;
     }
     o.albedo = c;
