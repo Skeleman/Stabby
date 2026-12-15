@@ -332,7 +332,7 @@ namespace Stabby.World
     public static class RockSlabs
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
-        public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, OffM = 30f, SwingM = 9f, FreeM = 2f;
+        public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, LidM = 2f, OffM = 30f, SwingM = 9f, FreeM = 2f;
         public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f;
         public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
@@ -664,7 +664,7 @@ namespace Stabby.World
         sealed class Stack
         {
             public Block[,] At;
-            public float[,] Skin, Reach, Trim;
+            public float[,] Skin, Reach, Trim, Ground;
             public float[] Notch, Limit, Deep, Inset, Act, Fallen, Along, Len, Bed;
             public float[,,] Edge;
             public Chip[,] Chips;
@@ -785,7 +785,7 @@ namespace Stabby.World
             var from = new int[cols];
             var to = new int[cols];
             float tall = Fit(w, mass, cell[cols / 2], beds, bottom, low, rim, from, to, ref r);
-            var stack = new Stack { From = from, To = to, Tall = tall, Loose = loose, Notch = new float[cols], At = new Block[cols, beds.Count], Skin = new float[cols, beds.Count], Reach = new float[cols, beds.Count], Limit = new float[cols + 1], Deep = deep, Inset = inset, Act = Activity(joints, ref r), Fallen = new float[cols], Along = new float[cols], Len = new float[cols], Bed = beds.ToArray(), Edge = new float[cols + 1, beds.Count, 2], Chips = new Chip[cols, beds.Count], Bottom = bottom, Cols = cols, Beds = beds.Count };
+            var stack = new Stack { From = from, To = to, Tall = tall, Loose = loose, Notch = new float[cols], At = new Block[cols, beds.Count], Skin = new float[cols, beds.Count], Ground = new float[cols, (int)FeatureEdit.SlabDeepM + 2], Reach = new float[cols, beds.Count], Limit = new float[cols + 1], Deep = deep, Inset = inset, Act = Activity(joints, ref r), Fallen = new float[cols], Along = new float[cols], Len = new float[cols], Bed = beds.ToArray(), Edge = new float[cols + 1, beds.Count, 2], Chips = new Chip[cols, beds.Count], Bottom = bottom, Cols = cols, Beds = beds.Count };
             for (int c = 0; c < cols; c++)
             {
                 stack.Along[c] = joints[c].Along;
@@ -827,6 +827,15 @@ namespace Stabby.World
                     s.Reach[c, k] = Math.Min(s.Reach[c, k], q);
                     while (high < s.Level(k) + dip && q < OpenM) high = detail.Sample(x - (q += 1f) * uz, z + q * ux);
                     if (i == 1) s.Skin[c, k] = q;
+                }
+            }
+            for (int q = 0; q < s.Ground.GetLength(1); q++)
+            {
+                s.Ground[c, q] = float.MaxValue;
+                for (int i = 0; i < 3; i++)
+                {
+                    float x = Lerp(a.X, b.X, 0.5f * i), z = Lerp(a.Z, b.Z, 0.5f * i);
+                    s.Ground[c, q] = Math.Min(s.Ground[c, q], detail.Sample(x - q * uz, z + q * ux) - Lerp(a.Dip, b.Dip, 0.5f * i));
                 }
             }
         }
@@ -966,8 +975,8 @@ namespace Stabby.World
                 if (round == SeatRound) Seats(s, round, ref r);
                 foreach (var b in blocks)
                 {
-                    bool buried = true;
-                    float under = 0f, load = 0f, act = 0f, own = 0f, rest = 0f, start = float.MinValue;
+                    bool buried = true, thin = false;
+                    float lid = 0f, under = 0f, load = 0f, act = 0f, own = 0f, rest = 0f, start = float.MinValue;
                     for (int c = b.From; c < b.To; c++)
                     {
                         float part = s.Len[c] / b.Wide, back = s.Back(c, b.Low), below, sum, thick = 1f;
@@ -985,11 +994,12 @@ namespace Stabby.World
                         sum = below;
                         for (int q = s.From[c]; q < b.Low; q++) { float t = s.Bed[q] - s.Lo(q); sum += s.Back(c, q) * t; thick += t; }
                         under += Math.Max(below - back, LeanShare * (sum / thick - back)) * part;
+                        if (below > back + FreeM && b.Low > s.From[c] && Roof(s, c, b.Low, back, below) < LidM) { thin = true; lid = Math.Max(lid, below); }
                         for (int q = b.High; q < s.To[c]; q++) if (s.Back(c, q) < back + 1f) load += (s.Bed[q] - s.Lo(q)) * part;
                     }
                     float roll = r.NextFloat(), size = r.NextFloat(), turn = r.NextFloat(), tip = r.Range(-1f, 1f), jitter = r.Range(-0.2f, 0.2f);
                     if (act < 0.01f || start >= OpenM - 1f || buried) continue;
-                    if (!b.Cut)
+                    if (!b.Cut && !thin)
                     {
                         if (round > 1 || roll > 5f * act) continue;
                         b.Cut = true;
@@ -1003,9 +1013,9 @@ namespace Stabby.World
                     if (b.From > 0 && s.Back(b.From - 1, b.Low) > own + FreeM) free++;
                     if (b.To < s.Cols && s.Back(b.To, b.Low) > own + FreeM) free++;
                     float carry = b.Strength * (1.2f + 0.12f * b.Thick) * (1.15f - 0.25f * free) / (0.4f + 1.6f * act), press = load / 100f, bare = Math.Max(0f, 1f - own / ShelterM);
-                    if (under * Math.Abs(under) <= CantileverM * carry && roll >= act * act * (0.14f + 0.14f * free + 0.06f * press + 0.2f * (1f - b.Firm))) continue;
+                    if (!thin && under * Math.Abs(under) <= CantileverM * carry && roll >= act * act * (0.14f + 0.14f * free + 0.06f * press + 0.2f * (1f - b.Firm))) continue;
                     float most = Math.Min(20f, 4f + 0.5f * b.Thick + 0.12f * b.Wide), depth = bare * (1.2f + most * size * size * size * (0.5f + act)), lim = Math.Min(1f, SwingM / (FeatureEdit.SlabYaw * b.Wide));
-                    b.Set(s, own + Math.Max(depth, bare * Math.Min(SeatHiM, under) * (0.55f + 0.4f * size)), round);
+                    b.Set(s, Math.Max(lid, own + Math.Max(depth, bare * Math.Min(SeatHiM, under) * (0.55f + 0.4f * size))), round);
                     b.Yaw = Math.Max(-lim, Math.Min(lim, (turn < 0.45f ? 0f : turn < 0.72f ? swing : counter) + jitter));
                     b.Lean = Math.Max(-1f, Math.Min(1f, tip * tip * tip + 0.15f));
                     for (int c = b.From; c < b.To; c++)
@@ -1128,6 +1138,14 @@ namespace Stabby.World
                     for (int q = k.From; q < k.To; q++) Drop(s, q, k);
                 }
             }
+        }
+
+        static float Roof(Stack s, int c, int low, float from, float to)
+        {
+            float least = float.MaxValue;
+            int last = s.Ground.GetLength(1) - 1;
+            for (int q = Math.Max(0, (int)from); q <= Math.Min(last, (int)Math.Ceiling(to)); q++) least = Math.Min(least, s.Ground[c, q] - s.Lo(low));
+            return least;
         }
 
         static void Drop(Stack s, int c, Block b)
