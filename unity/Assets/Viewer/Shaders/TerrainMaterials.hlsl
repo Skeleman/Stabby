@@ -1223,6 +1223,25 @@ float2 TmWet(float3 wp, float hw, float fp)
     return float2(wet, (1 - smoothstep(0.6, 4.2 + 0.5 * tide.x, hw + 0.6 * fw * dry.x)) * (1 - wet));
 }
 
+float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
+{
+    float2 wd = TmWet(wp, hw, fp);
+    float lum = dot(albedo, Luma);
+    albedo = max(0, lerp(lum, albedo, 1 + (0.3 * wd.x + 0.12 * wd.y) * wr)) * (1 - min(0.8, (0.38 * wd.x + 0.15 * wd.y) * wr));
+    tmRough *= max(0.08, 1 - (0.55 * wd.x + 0.12 * wd.y) * wr);
+    return wd;
+}
+
+float TmWaterAbove(float2 wa, float y) { return y - SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).r; }
+
+TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 duy)
+{
+    TmOut o = TmRock(wp, n, normalize(_WorldSpaceCameraPos - orgO - wp), fp, off, dux, duy, 0);
+    float hw = TmWaterAbove(wp.xz + orgO.xz, wp.y);
+    [branch] if (hw < 4.8 && !TmP(2048)) TmWetten(o.albedo, wp, hw, fp, 1);
+    return o;
+}
+
 TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
 {
     float3 grassColor = coatColor;
@@ -1486,13 +1505,10 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float wet = 0;
     [branch] if (hw < 4.8 && !TmP(2048))
     {
-        float2 wd = TmWet(wp, hw, fp);
+        float2 wd = TmWetten(o.albedo, wp, hw, fp, wr);
         wet = wd.x;
         float damp = wd.y;
         tmGrass *= 1 - 0.85 * smoothstep(0.45, 1, wet);
-        float lum = dot(o.albedo, Luma);
-        o.albedo = max(0, lerp(lum, o.albedo, 1 + (0.3 * wet + 0.12 * damp) * wr)) * (1 - min(0.8, (0.38 * wet + 0.15 * damp) * wr));
-        tmRough *= max(0.08, 1 - (0.55 * wet + 0.12 * damp) * wr);
         TM_DBG(11, damp.xxx)
         TM_DBG(56, float3(wet, damp, 0))
     }

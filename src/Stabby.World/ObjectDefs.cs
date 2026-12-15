@@ -48,6 +48,7 @@ namespace Stabby.World
         public static bool IsFixture(int shape) => shape == WallTorch || (shape >= HangingLantern && shape <= HandTorch);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
         public static bool IsMine(int shape) => shape >= MineTimber && shape <= MineCart;
+        public static bool NaturalRock(ObjectPart p) => IsStone(p.Shape) && !IsStructure(p.Shape) && p.Glow <= 0f && p.Translucency <= 0f;
         public static bool IsStone(int shape) => shape == Rock || shape == RockSlab || shape == BasaltColumns || shape == Crystals || shape == Dripstone || shape == DripColumn || IsStructure(shape);
         public const int EndsAuto = 0, EndsTorn = 1, EndsSawn = 2, EndsRooted = 3, EndsSnapped = 4, EndsWorn = 5;
         public static readonly string[] EndNames = { "auto", "torn", "sawn", "rooted", "snapped", "worn" };
@@ -64,7 +65,7 @@ namespace Stabby.World
         public float Glow, Translucency;
         public int GlowPattern;
         public bool KeepHue, Rust;
-        public bool HasColor;
+        public bool HasColor, Own;
         public uint LeafColor;
         public bool HasLeafColor;
         public int Ends;
@@ -153,6 +154,9 @@ namespace Stabby.World
         public float Glow, Translucency;
         public int GlowPattern;
         public bool KeepHue, Rust;
+        public int Surface;
+        public static readonly string[] SurfaceNames = { "", "host", "own" };
+        public const int SurfaceHost = 1, SurfaceOwn = 2;
         public int Variants = 1;
         public string Verb, Style;
         public float ReachM;
@@ -475,12 +479,16 @@ namespace Stabby.World
                     if (ObjectPart.IsFoliage(p.Shape) && !p.HasLeafColor) errors.Add(d.Id + ": part " + p.Id + " needs a leafMaterial");
                     if (p.ScaleX <= 0 || p.ScaleY <= 0 || p.ScaleZ <= 0) errors.Add(d.Id + ": part " + p.Id + " scale must be above 0");
                     if (ObjectPart.IsStructure(p.Shape) ? d.Kind != Structure : d.Kind == Structure && !ObjectPart.IsFoliage(p.Shape)) errors.Add(d.Id + ": structure shapes belong only to structure objects, which may add foliage parts");
+                    if (ObjectPart.NaturalRock(p) && d.Surface == 0) errors.Add(d.Id + ": part " + p.Id + " is rock and needs surface \"host\" or \"own\"");
+                    if (ObjectPart.NaturalRock(p) && d.Surface == ObjectDef.SurfaceHost && (p.HasColor || p.KeepHue || p.Rust)) errors.Add(d.Id + ": part " + p.Id + " takes its surface from its host, so its material has no effect");
                     if (p.Trim < 0 || p.Trim > MaterialLibrary.KitNames.Length) errors.Add(d.Id + ": part " + p.Id + " has an unknown trim");
                     if (p.Ends < 0 || p.Ends >= ObjectPart.EndNames.Length) errors.Add(d.Id + ": part " + p.Id + " has unknown ends");
                     else if (p.Ends != ObjectPart.EndsAuto && p.Shape != ObjectPart.Log && p.Shape != ObjectPart.Stump) errors.Add(d.Id + ": part " + p.Id + " ends belong only to logs and stumps");
                     else if ((p.Ends == ObjectPart.EndsRooted || p.Ends == ObjectPart.EndsWorn) && p.Shape != ObjectPart.Log) errors.Add(d.Id + ": part " + p.Id + " " + ObjectPart.EndNames[p.Ends] + " ends belong only to logs");
                     else if (p.Ends == ObjectPart.EndsSnapped && p.Shape != ObjectPart.Stump) errors.Add(d.Id + ": part " + p.Id + " snapped ends belong only to stumps");
                 }
+                if (d.Surface < 0 || d.Surface >= ObjectDef.SurfaceNames.Length) errors.Add(d.Id + ": unknown surface");
+                else if (d.Surface != 0 && !d.Parts.Exists(ObjectPart.NaturalRock)) errors.Add(d.Id + ": surface belongs only to objects with rock parts");
                 if (d.Grip != null && (d.Grip.Length != 3 || !(Math.Abs(d.Grip[0]) <= d.Placement.SizeMaxM && Math.Abs(d.Grip[1]) <= d.Placement.SizeMaxM && Math.Abs(d.Grip[2]) <= d.Placement.SizeMaxM)))
                     errors.Add(d.Id + ": grip needs 3 numbers within the object's size");
                 if (d.Light != null)
