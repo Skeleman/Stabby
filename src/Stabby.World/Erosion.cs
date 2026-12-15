@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -396,16 +397,19 @@ namespace Stabby.World
             return cs;
         }
 
-        static void Breach(WorldConfig c, int[] stack, int[] recv, bool[] sea, float[] before, float[] h, float[] flux, Sediment sed, float[] q, float least)
+        static double Breach(WorldConfig c, int[] stack, int[] recv, bool[] sea, float[] before, float[] h, float[] flux, Sediment sed, float[] q, float least)
         {
+            double cut = 0;
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i];
                 if (sea[i] || sea[r] || h[r] <= h[i] || before[r] > before[i] || q[i] < least) continue;
                 if (flux != null) flux[r] += (h[r] - h[i]) * c.CellMeters * c.CellMeters;
                 sed?.Strip(r, h[r] - h[i]);
+                cut += h[r] - h[i];
                 h[r] = h[i];
             }
+            return cut * c.CellMeters * c.CellMeters;
         }
 
         static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)
@@ -451,12 +455,12 @@ namespace Stabby.World
             var pool = new float[n * n];
             var silt = new PoolSilt(n);
             var open = new float[n * n];
-            var ground = sed ?? deposit;
+            var ground = deposit ?? sed;
             float area = c.CellMeters * c.CellMeters;
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
-                bool rec = sed != null && done + step >= c.ErosionSteps - c.FineSteps, net = ground != null && !rec;
+                bool rec = sed != null && done + step >= c.ErosionSteps - c.FineSteps, net = deposit != null && !rec;
                 ledger?.Step(flux);
                 blocks.Waves(h, rec ? sed : null, done + step);
                 ledger?.Note(ErosionLedger.Waves, h, sea, flux);
@@ -510,7 +514,7 @@ namespace Stabby.World
                         h[i] = rock.SoftTop(c, i, hr, h[i], len, slope[i]);
                         ledger?.Shift(ErosionLedger.River, ErosionLedger.SoftTrim, top - h[i]);
                     }
-                    flux[i] += (h0 - h[i]) * area;
+                    flux[i] = (h0 - h[i]) * area;
                     ground?.Strip(i, h0 - h[i]);
                 }
                 if (net) Array.Copy(h, ground.Scratch, h.Length);
@@ -537,7 +541,8 @@ namespace Stabby.World
                 double crept = Diffuse(c, s, diffuse, hard, h, sea, src);
                 ledger?.Note(ErosionLedger.Diffuse, h, sea, flux);
                 ledger?.Out(ErosionLedger.Diffuse, true, crept);
-                Breach(c, stack, recv, sea, open, h, flux, null, q, BreachM2 * c.ErosionRainMm / 1000);
+                double dropped = Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
+                ledger?.Drop(ErosionLedger.Breach, dropped);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 if (rec)
                     Parallel.For(0, n * n, i =>
@@ -547,16 +552,18 @@ namespace Stabby.World
                         if (dh > 0) sed.Add(i, dh, Sediment.ColluviumGrade);
                         else sed.Strip(i, -dh);
                     });
+                var clamped = new double[n];
                 Parallel.For(0, n, y =>
                 {
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) continue;
-                        float top = Math.Min(h[i], beachCap[i]);
-                        flux[i] += (h[i] - top) * area;
-                        h[i] = Math.Max(MinLandHeight, top);
+                        float to = Math.Max(MinLandHeight, Math.Min(h[i], beachCap[i]));
+                        clamped[y] += h[i] - to;
+                        h[i] = to;
                     }
                 });
+                ledger?.Drop(ErosionLedger.Clamp, clamped.Sum() * area);
                 ledger?.Note(ErosionLedger.Clamp, h, sea, flux);
                 if (net)
                     Parallel.For(0, n * n, i =>
@@ -576,7 +583,7 @@ namespace Stabby.World
                 var order = Drainage.Stack(down, n, scratch);
                 blocks.Edges(h);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
-                Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
+                ledger?.Drop(ErosionLedger.Breach, Breach(c, order, down, sea, open, h, null, null, open, float.MinValue));
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 sed.Falls = blocks.Shown(sed);
                 blocks.Standing(h, Overhangs.MinCutM, out sed.UndercutCells, out sed.UndercutM);
