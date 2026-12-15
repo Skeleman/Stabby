@@ -81,11 +81,11 @@ Shader "Stabby/GrassBlade"
                 float sky = CaveSky(i.positionWS);
                 l.color *= l.shadowAttenuation * sky;
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
-                float3 ambient = HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5) * sky;
+                float3 ambient = CaveLit(HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5), sky);
                 float back = _GrassLook.z * saturate(dot(-l.direction, v)) * i.look.x * i.look.z;
                 float occ = 1 - i.color.a * (1 - smoothstep(0, 0.5, i.look.x));
                 float3 c = (LookColor(lerp(i.color.rgb, i.tint.rgb * (1 + 0.08 * l.shadowAttenuation), saturate(i.tint.a * lerp(0.3, 1.2, l.shadowAttenuation))), 1) * (l.color * (saturate(dot(n, l.direction)) + back) + ambient + LocalLights(i.positionWS, n, i.positionCS)) * occ + LookSheen(n, v, l.direction, l.color, LookRough())) * i.look.y;
-                return half4(MixFogColor(c, unity_FogColor.rgb * sky, i.look.w), 1);
+                return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.look.w), 1);
             }
             ENDHLSL
         }

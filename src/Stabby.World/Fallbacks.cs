@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Threading;
 
@@ -5,15 +6,35 @@ namespace Stabby.World
 {
     public static class Fallbacks
     {
-        public const int CellEditsEvery = 0, EditRowFull = 1, Kinds = 2;
+        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, FallbackKinds = 4;
+        public const int MeshPoints = 4, EditChecks = 5, Kinds = 6;
         static readonly long[] runs = new long[Kinds];
+        static readonly AsyncLocal<long[]> scope = new AsyncLocal<long[]>();
 
-        public static readonly string[] Names = { "cell-edits-every", "edit-row-full" };
+        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "mesh-points", "edit-checks" };
 
         [Conditional("STABBY_COUNTERS")]
-        public static void Add(int kind) => Interlocked.Increment(ref runs[kind]);
+        public static void Add(int kind) => Add(kind, 1);
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Add(int kind, int count)
+        {
+            if (kind < FallbackKinds) Interlocked.Add(ref runs[kind], count);
+            var mine = scope.Value;
+            if (mine != null) Interlocked.Add(ref mine[kind], count);
+        }
 
         public static long Get(int kind) => Interlocked.Read(ref runs[kind]);
+
+        public static long[] Measure(Action run)
+        {
+            var tally = new long[Kinds];
+            var outer = scope.Value;
+            scope.Value = tally;
+            try { run(); }
+            finally { scope.Value = outer; }
+            return tally;
+        }
 
         [Conditional("STABBY_COUNTERS")]
         public static void Clear()

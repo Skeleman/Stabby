@@ -216,6 +216,7 @@ namespace Stabby.World
         public void ChunkRange<TEdits>(TEdits edits, float x0, float z0, float size, float pad, out float lo, out float hi) where TEdits : struct, IEditList
         {
             view.Range(x0, z0, x0 + size, z0 + size, out lo, out hi);
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
