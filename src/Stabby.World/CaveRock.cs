@@ -116,7 +116,7 @@ namespace Stabby.World
         public const float StepWideM = 1f, StepSlope = 1.3f, LeanShare = 0.5f;
         public const float BedM = 3f, BedOutM = 2.4f, LedgeRunM = 8f, BendM = 7f, BendSpanM = 27f, BlockM = 4f, BlockOutM = 1.6f;
         public const float SlabM = 9f, SlabOutM = 3.2f, CrackWideM = 2.2f, CrackDeepM = 1.9f, CrackShare = 0.5f;
-        public const float ScoopM = 5f, ScoopOutM = 3.6f, PillarM = 4.5f, PillarOutM = 2.6f, PocketM = 1.6f, ColumnM = 3f, ColumnOutM = 1.6f, BenchM = 1.5f, DripM = 0.9f;
+        public const float ScoopM = 5f, ScoopOutM = 3.6f, PillarM = 4.5f, PillarOutM = 2.6f, PocketM = 1.6f, ColumnM = 3f, ColumnOutM = 1.6f, BenchM = 1.5f, DripM = 0.9f, FacetM = 2.6f, FacetOutM = 1.2f, CreaseSoft = 0.06f, StepM = 1.8f, StepOutM = 0.5f;
 
         public bool Fabricked => Natural && Bed != 0f && !Ice && !Obsidian;
 
@@ -204,6 +204,12 @@ namespace Stabby.World
             return best;
         }
 
+        static float Facet(uint seed, float x, float y, float z, float wide, float tall)
+        {
+            float a = 2f * Value(seed, x / wide, y / tall, z / wide) - 1f;
+            return 0.5f - (float)Math.Sqrt(a * a + CreaseSoft);
+        }
+
         static float Columns(uint seed, float x, float z)
         {
             x /= ColumnM;
@@ -243,6 +249,12 @@ namespace Stabby.World
             {
                 float slab = Beds(seed ^ 0xAB1C5ED5u, s1, SlabM, SlabOutM) + Beds(seed ^ 0x923F82A4u, s2, 1.3f * SlabM, SlabOutM);
                 d += massive * (slab - CrackDeepM * Math.Max(Cracks(seed ^ 0xAB1C5ED5u, s1, SlabM), Cracks(seed ^ 0x923F82A4u, s2, 1.3f * SlabM)));
+            }
+            d += FacetOutM * ((massive + lava + f.Broken) * Facet(seed ^ 0x5851F42Du, wx, wy, wz, FacetM, 0.85f * FacetM) + bedded * Facet(seed ^ 0x6A09E667u, wx, wy, wz, 1.3f * FacetM, 0.5f * FacetM) - soluble * Facet(seed ^ 0x3C6EF372u, wx, wy, wz, 0.65f * FacetM, 0.65f * FacetM));
+            if (bedded > 0.01f)
+            {
+                float lift = level / StepM + 1.5f * lump;
+                d += bedded * StepOutM * (Ledge(lift - (float)Math.Floor(lift)) - 0.25f);
             }
             if (f.Broken > 0.01f) d += f.Broken * (Beds(seed ^ 0x12835B01u, level, BlockM, BlockOutM) + Beds(seed ^ 0x243185BEu, s1, 1.2f * BlockM, BlockOutM) + Beds(seed ^ 0x550C7DC3u, s2, 1.5f * BlockM, BlockOutM));
             if (soluble > 0.01f)
