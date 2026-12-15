@@ -17,7 +17,7 @@
   },
   "mud": { "surface": "#6e6152", "clay": "#9c8c74", "grey": "#8c897f", "roughness": 0.3 },
   "peat": { "wet": "#6e5b43", "dark": "#54432f", "fibre": "#8c7754", "roughness": 0.22 },
-  "walls": { "vein": "#d8d2c2", "ore": "#7a4a2c", "crust": "#d9d0b8", "veinWidthM": 0.12, "seepDark": 0.45, "crackDepth": 0.6 },
+  "walls": { "vein": "#d8d2c2", "ore": "#7a4a2c", "crust": "#d9d0b8", "veinWidthM": 0.2, "seepDark": 0.45, "crackDepth": 0.6 },
   "variants": [
     { "id": "cut", "pattern": "hewn", "normal": 0.6, "relief": 0.35, "roughness": 0.04, "tint": [1.05, 1.04, 1.02] }
   ],

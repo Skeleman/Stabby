@@ -302,16 +302,22 @@ float TmStrataWarp(float2 xz, float h)
     return fold + swell + dip + broad + thick + pinch + fine;
 }
 
-float4 TmWallField(float2 cq) { return SAMPLE_TEXTURE2D_LOD(_StabbyWallDetail, sampler_StabbyWallDetail, cq * _StabbyCoatUV.x, 0); }
+float4 TmWallField(float2 cq) { float2 uv = cq * _StabbyCoatUV.x; return SAMPLE_TEXTURE2D_LOD(_StabbyWallDetail, sampler_StabbyWallDetail, uv + OrgNoise2(uv * 170 + 5.1).xz * (1.5 / 512), 0); }
 
-float TmWallSet(float2 p, float y, float2 d, float dip, float spacing, int salt, float density, float width, float3 n, float fp, out float sg, out float tp, out float hv, out float3 pn)
+float TmWallSet(float2 p, float y, float dipRange, float spacing, int salt, float density, float width, float3 n, float fp, out float sg, out float tp, out float hv, out float3 pn)
 {
-    float il = rsqrt(1 + dip * dip);
+    float3 rg = OrgNoise2(p * (1.0 / 170) + 0.37 * salt);
+    float2 rcf = floor((p + 35 * rg.xz) * (1.0 / 120));
+    int sd = (int)OrgHashU(uint3((uint2)(int2)rcf, (uint)salt));
+    float2 pl = p - rcf * 120;
+    float ha = OrgHash(int3(sd, 1, salt)), hb = OrgHash(int3(sd, 2, salt));
+    float2 d = normalize(lerp(tmJ1, tmJ2, step(0.5, ha)) + (frac(ha * 9.1) - 0.5) * 0.5 * lerp(tmJ2, tmJ1, step(0.5, ha)));
+    float dip = (hb - 0.5) * dipRange, il = rsqrt(1 + dip * dip);
     pn = float3(d.x, dip, d.y) * il;
-    float2 a = float2(dot(p, float2(-d.y, d.x)), y);
-    float s = (dot(p, d) + dip * y) * il + 0.3 * spacing * OrgNoise2(a * (1.0 / 11) + salt).x;
+    float2 a = float2(dot(pl, float2(-d.y, d.x)), y);
+    float s = (dot(pl, d) + dip * y) * il + 0.12 * spacing * OrgNoise2(a * (1.0 / 13) + salt).x;
     float i = floor(s / spacing + 0.5);
-    hv = OrgHash(int2((int)i, salt));
+    hv = OrgHash(int3((int)i, sd, salt));
     float e = s - i * spacing - (hv - 0.5) * 0.3 * spacing;
     float wv = width * lerp(0.5, 1.6, frac(hv * 7.3)) * smoothstep(-0.35, 0.25, OrgNoise2(a * (1.0 / 17) + hv * 37).x);
     float cn = dot(n, pn), sn = max(sqrt(saturate(1 - cn * cn)), 0.2), aa = 0.6 * fp;
@@ -330,9 +336,7 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, i
     float fv = vg * OrgFade(0.25, fp);
     [branch] if (fv > 0 && wd.r > 0.03)
     {
-        float3 rg = OrgNoise2(p * (1.0 / 90) + 5.7);
-        float2 d = normalize(lerp(tmJ1, tmJ2, smoothstep(-0.2, 0.2, rg.x)) + 0.3 * rg.y * float2(0.7, 0.7));
-        float k = fv * TmWallSet(p, q.y, d, 0.7 * rg.z, 4, 211, saturate(1.4 * wd.r), _StabbyWall[0].w, n, fp, sg, tp, hv, pn);
+        float k = fv * TmWallSet(p, q.y, 1.4, 5, 211, saturate(1.2 * wd.r), _StabbyWall[0].w, n, fp, sg, tp, hv, pn);
         float3 mc = lerp(_StabbyWall[0].rgb, _StabbyWall[1].rgb, step(0.65, frac(hv * 3.1)) * smoothstep(0.3, 0.7, wd.r));
         c = lerp(c, mc * (0.9 + 0.2 * gx), 0.85 * k);
         grad -= 0.2 * k * 6 * tp * (1 - tp) * sg * (pn - n * dot(n, pn));
@@ -340,28 +344,27 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, i
     float fs = vg * OrgFade(1.0 / 6, fp);
     [branch] if (fs > 0 && wd.g > 0.05)
     {
-        float u = dot(p, float2(-n.z, n.x)) / max(length(n.xz), 1e-3);
-        float cn = 0.5 + 0.5 * OrgNoise2(float2(u * (1.0 / 2.3), q.y * (1.0 / 31)) + 47.3).x + 0.1 * gx;
-        float fr = frac(q.y * (1.0 / 9) + 0.6 * OrgNoise2(float2(u * (1.0 / 13), q.y * (1.0 / 7)) + 29.1).x);
-        float sk = fs * wd.g * smoothstep(0.55 - 0.3 * wd.g, 0.85 - 0.3 * wd.g, cn) * smoothstep(0.05, 0.9, fr) * smoothstep(1, 0.97, fr);
+        float cn = 0.5 + 0.5 * OrgLN3(q * float3(1, 0.12, 1), 0.25, 47.3, 1).x;
+        float t = frac(q.y * (1.0 / 12) + 0.5 * OrgLN3(q * float3(1, 0.3, 1), 0.05, 29.1, 1).x);
+        float sk = fs * wd.g * smoothstep(0.5 - 0.25 * wd.g, 0.8 - 0.25 * wd.g, cn) * sqrt(t) * smoothstep(1, 0.85, t);
         c *= 1 - _StabbyWall[1].w * sk * float3(1, 0.96, 0.9);
         tmRough = lerp(tmRough, 0.3, 0.6 * sk);
-        float ck = fs * wd.g * wd.b * smoothstep(0.4, 0.7, cn) * smoothstep(0.75, 0.15, fr);
+        float ck = fs * wd.g * wd.b * smoothstep(0.6, 0.85, cn) * smoothstep(0.55, 0.9, t) * smoothstep(1, 0.88, t);
         [branch] if (ck > 0.01)
         {
-            float4 lump = OrgLN3(q, 1.7, 19.3, OrgFade(1.7, fp));
-            float cr = saturate(ck * (1.2 + 0.6 * lump.x));
-            c = lerp(c, _StabbyWall[2].rgb * (0.92 + 0.12 * lump.x + 0.06 * gx), 0.8 * cr);
+            float fl = OrgFade(0.6, fp);
+            float4 lump = OrgLN3(q, 0.6, 19.3, fl);
+            float dr = lerp(0.6, smoothstep(-0.1, 0.4, OrgLN3(q * float3(1, 0.15, 1), 0.7, 61.7, fl).x), fl);
+            float cr = saturate(ck * dr * (1.1 + 0.4 * fl * lump.x));
+            c = lerp(c, _StabbyWall[2].rgb * (0.94 + 0.08 * fl * lump.x + 0.06 * gx), 0.75 * cr);
             tmRough = lerp(tmRough, 0.85, cr);
-            grad += 0.12 * cr * lump.yzw;
+            grad += 0.06 * cr * fl * lump.yzw;
         }
     }
     float fc = vg * OrgFade(1.0 / 3, fp);
     [branch] if (fc > 0 && wd.a > 0.05)
     {
-        float3 rg = OrgNoise2(p * (1.0 / 70) + 61.3);
-        float2 d = normalize(lerp(tmJ2, tmJ1, smoothstep(-0.2, 0.2, rg.x)) + 0.2 * rg.y * tmJ2);
-        float k = fc * TmWallSet(p, q.y, d, 0.15 * rg.z, 3, 223, saturate(1.2 * wd.a), 0.1, n, fp, sg, tp, hv, pn);
+        float k = fc * TmWallSet(p, q.y, 0.3, 4, 223, saturate(wd.a), 0.1, n, fp, sg, tp, hv, pn);
         c *= 1 - 0.8 * _StabbyWall[2].w * k;
         grad += 0.5 * _StabbyWall[2].w * k * 6 * tp * (1 - tp) * sg * (pn - n * dot(n, pn));
     }

@@ -570,6 +570,7 @@ namespace Stabby.World
         public const int Texels = 512;
         public const float HaloShare = 0.3f, EdgeVein = 0.4f, VeinFloor = 0.15f, SwarmWaveM = 900f, SwarmLo = -0.25f, SwarmHi = 0.35f;
         public const float WetLoMm = 400f, WetHiMm = 1600f, RainShare = 0.7f, WaterReachM = 350f, SeepFloor = 0.3f, EdgeCrack = 0.6f, WeakCrack = 0.8f;
+        public const int BlurPasses = 3;
         static readonly float[] Soluble = { 0f, 1f, 0.25f, 0f, 0.15f };
         static readonly float[] Crumble = { 0.5f, 0.6f, 0.8f, 0.7f, 1f };
 
@@ -603,8 +604,25 @@ namespace Stabby.World
                     px[o] = Byte(vein); px[o + 1] = Byte(seep); px[o + 2] = Byte(Soluble[kind]); px[o + 3] = Byte(crack);
                 }
             });
+            for (int pass = 0; pass < BlurPasses; pass++) { Blur(px, side, 1); Blur(px, side, side); }
             return px;
         }
+
+        static void Blur(byte[] px, int side, int step)
+        {
+            var src = (byte[])px.Clone();
+            int along = step == 1 ? 1 : side;
+            Parallel.For(0, side, r =>
+            {
+                for (int i = 0; i < side; i++)
+                {
+                    int k = step == 1 ? r * side + i : i * side + r, lo = i > 0 ? k - along : k, hi = i < side - 1 ? k + along : k;
+                    foreach (int ch in Blurred) px[4 * k + ch] = (byte)((src[4 * lo + ch] + 2 * src[4 * k + ch] + src[4 * hi + ch] + 2) / 4);
+                }
+            });
+        }
+
+        static readonly int[] Blurred = { 0, 1, 3 };
 
         static byte Byte(float v) => (byte)Math.Round(Math.Max(0f, Math.Min(1f, v)) * 255f);
 
