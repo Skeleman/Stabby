@@ -65,7 +65,7 @@ namespace Stabby.World
 
     public static class NearField
     {
-        public const float MacroM = 180f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, RockM = 10f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
+        public const float GullyFrac = 0.25f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
         public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f, CoastFold = 3f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
@@ -77,7 +77,7 @@ namespace Stabby.World
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgeMaxM = 4.5f, LedgeGradeLo = 6f, LedgeGradeHi = 12f, LedgeSlipLoM = 4f, LedgeSlipHiM = 10f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
         public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
-        public const int MacroOctaves = 5, Chaikin = 2, StepReach = 4, StepMinPieces = 3;
+        public const int Chaikin = 2, StepReach = 4, StepMinPieces = 3;
         static readonly float[] Plunge = { 0.55f, 0.5f, 0.25f };
         public const int NodeQuads = 64, NodeLevels = 9;
 
@@ -488,7 +488,7 @@ namespace Stabby.World
 
         static float PoolDist(RiverPiece q, float along, float side) => (float)Math.Sqrt((along - q.Fc) * (along - q.Fc) + side * side);
 
-        public const float DetailReach = 1.35f + CragFrac + Relief.ReachFrac, OutcropUpReach = OutcropReach * OutcropSteepReach * OutcropFrac * (1 + OutcropTilt) * (1 + CrestTooth);
+        public const float DetailReach = GullyFrac + RockWeathering.DownFrac + CragFrac + Relief.ReachFrac, OutcropUpReach = OutcropReach * OutcropSteepReach * OutcropFrac * (1 + OutcropTilt) * (1 + CrestTooth);
         public const float OutcropTopM = 1f + OutcropGradMax * OutcropCellM * OutcropCapHi * (1 - OutcropCapVary) * (1 + 2 * OutcropTilt) / ((1 + OutcropScarp) * (1 - OutcropLacunarity));
         public const float OutcropDownM = (OutcropScree + OutcropScreeBlend) * OutcropMaxM * (1 + CrestTooth);
         const float SeaShare = 0.6f;
@@ -589,9 +589,7 @@ namespace Stabby.World
             float h = b;
             if (a > 0 && fade > 0)
             {
-                float m = Noise.Fbm(c.Seed, x / MacroM, z / MacroM, MacroOctaves);
-                float macro = a * Math.Max(-1f, Math.Min(1f, m));
-                h += fade * (macro + Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, b + macro, a, i00, i10, i01, i11, tx, tz));
+                h += fade * (Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, a, i00, i10, i01, i11, tx, tz));
             }
             h += Dunes.At(c, x, z);
             if (!near) return isles ? Isles(c, s0, s1, x, z, h) : h;
@@ -908,8 +906,7 @@ namespace Stabby.World
             float dx = -gx * inv, dz = -gz * inv;
             float off = Lerp2(c.Offset(az * n + ax), c.Offset(az * n + bx), c.Offset(bz * n + ax), c.Offset(bz * n + bx), tx, tz);
             float hard = Lerp2(c.Hard(az * n + ax), c.Hard(az * n + bx), c.Hard(bz * n + ax), c.Hard(bz * n + bx), tx, tz), sf = Grid.Smoothstep(0.05f, 0.6f, slope);
-            float ga = Math.Min(GullyDepthM * (0.4f + 1 - hard) * sf, 0.25f * a);
-            float ra = Math.Min(0.25f + 0.5f * hard * sf, 0.1f * a);
+            float ga = Math.Min(GullyDepthM * (0.4f + 1 - hard) * sf, GullyFrac * a);
             float fine = 0, turn = slope * cm * cm / (1e-3f + Lerp2(Turn(c, ax, az), Turn(c, bx, az), Turn(c, ax, bz), Turn(c, bx, bz), tx, tz));
             ga = Math.Min(ga, TurnFrac * turn);
             if (ga > 0)
@@ -931,9 +928,10 @@ namespace Stabby.World
                 }
                 fine += ga * Math.Max(-1f, Math.Min(1f, g / wsum));
             }
-            if (ra > 0) fine += ra * Math.Max(-1f, Math.Min(1f, Noise.Fbm(c.RockSeed, x / RockM, z / RockM, 2)));
+            float bare = Lerp2(c.Bare(az * n + ax), c.Bare(az * n + bx), c.Bare(bz * n + ax), c.Bare(bz * n + bx), tx, tz);
+            fine += RockWeathering.At(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, hard, bare, slope, a);
             float ca = Math.Min(Math.Min(CragMaxM, TurnFrac * turn), CragFrac * a) * Grid.Smoothstep(CragGridLo, CragGridHi, slope) * (0.4f + 0.6f * hard);
-            float oa = Math.Min(OutcropMaxM, OutcropFrac * a) * OutcropWeight(Lerp2(c.Bare(az * n + ax), c.Bare(az * n + bx), c.Bare(bz * n + ax), c.Bare(bz * n + bx), tx, tz), hard);
+            float oa = Math.Min(OutcropMaxM, OutcropFrac * a) * OutcropWeight(bare, hard);
             float climb = ca <= CragFloorM && oa <= OutcropFloorM ? 0 : Lerp2(Climb(c, ax, az), Climb(c, bx, az), Climb(c, ax, bz), Climb(c, bx, bz), tx, tz);
             if (ca > CragFloorM)
             {
