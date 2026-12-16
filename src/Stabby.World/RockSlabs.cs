@@ -677,6 +677,19 @@ namespace Stabby.World
             public float Bottom, Tall, Loose;
             public int Cols, Beds;
 
+            public float EdgeAt(int k, int b, float h)
+            {
+                while (b > 0 && h < Lo(b)) b--;
+                while (b < Beds - 1 && h > Bed[b]) b++;
+                return Edge[k, b, 0] + (Edge[k, b, 1] - Edge[k, b, 0]) * (h - Lo(b)) / Math.Max(0.01f, Bed[b] - Lo(b));
+            }
+
+            public int Nibble(int k, int b, float lo, float hi, int end)
+            {
+                float e0 = EdgeAt(k, b, lo), e1 = EdgeAt(k, b, hi), mid = 0.5f * (e0 + e1), half = 0.5f * JointRise * (hi - lo);
+                return Math.Max(-7, Math.Min(7, (int)Math.Round(7f * Math.Max(mid - half, Math.Min(mid + half, end == 0 ? e0 : e1)) / Limit[k])));
+            }
+
             public int Nibble(int k, int b, int end)
             {
                 float mid = 0.5f * (Edge[k, b, 0] + Edge[k, b, 1]), half = 0.5f * JointRise * (Bed[b] - Lo(b));
@@ -1275,8 +1288,8 @@ namespace Stabby.World
                     e.W = Math.Max(e.W, back + FeatureEdit.SlabYaw * Math.Abs(k.Yaw) * half + lean + FeatureEdit.SlabRoundM + (chip.Left ? 0f : FeatureEdit.SlabChipM * chip.Depth));
                     e.SetSlabChip(i, chip.Corner, chip.Left, chip.Leg, chip.Depth);
                 }
-                float stretch = q == top - 1 ? (s.Lo(s.From[c]) + s.Tall - s.Lo(q)) / Math.Max(0.01f, thick) : 1f;
-                int nearJ = s.Nibble(c, q, 0), farJ = s.Nibble(c + 1, q, 0), nearTop = Stretched(nearJ, s.Nibble(c, q, 1), stretch), farTop = Stretched(farJ, s.Nibble(c + 1, q, 1), stretch);
+                float lo = q > s.From[c] ? s.Bed[q - 1] + s.Part[c, q - 1] : s.Lo(q), hi = q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q];
+                int nearJ = s.Nibble(c, q, lo, hi, 0), farJ = s.Nibble(c + 1, q, lo, hi, 0), nearTop = s.Nibble(c, q, lo, hi, 1), farTop = s.Nibble(c + 1, q, lo, hi, 1);
                 if (q == top - 1 && c > 0 && Top(s, c - 1) > top) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
                 if (q == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
                 e.SetSlabJoint(i, nearJ, nearTop, farJ, farTop);
@@ -1289,6 +1302,7 @@ namespace Stabby.World
         static void Partings(Stack s, ref Rng r)
         {
             s.Part = new float[s.Cols, s.Beds];
+            float step = 1.5f * s.Tall / 255f;
             var seen = new HashSet<Block>();
             for (int c = 0; c < s.Cols; c++)
                 for (int b = s.From[c]; b < s.To[c] - 1; b++)
@@ -1299,7 +1313,8 @@ namespace Stabby.World
                     if (!low && !up.Cut && s.Trim[c, b + 1] == 0f) continue;
                     var own = low ? k : up;
                     if (seen.Add(own)) own.Rise = r.Range(-1f, 1f);
-                    s.Part[c, b] = PartShare * own.Rise * Math.Max(0f, Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]) - 2f * s.Tall / 255f);
+                    s.Part[c, b] = step * (float)Math.Round(PartShare * own.Rise * Math.Max(0f, Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]) - 4f * s.Tall / 255f) / step);
+                    for (int j = c; j <= c + 1; j++) s.Push(j, b + 1, 0, s.Edge[j, b, 1] - s.Edge[j, b + 1, 0]);
                 }
         }
 
@@ -1316,8 +1331,6 @@ namespace Stabby.World
             for (int b = from; b < to; b++) most = Math.Max(most, Math.Max(s.Nibble(k, b, 0) * dir, s.Nibble(k, b, 1) * dir));
             return most * dir;
         }
-
-        static int Stretched(int joint, int top, float stretch) => Math.Max(-7, Math.Min(7, (int)Math.Round(joint + (top - joint) * stretch)));
 
         static float Front(Stack s, int c)
         {
