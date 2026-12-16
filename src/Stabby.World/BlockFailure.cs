@@ -19,7 +19,7 @@ namespace Stabby.World
 
         readonly WorldConfig c;
         readonly RockMass rock;
-        readonly bool[] sea;
+        readonly bool[] sea, pad;
         readonly float[] slope;
         readonly int n, count;
         readonly int[] label, start, cells, foot, up;
@@ -30,9 +30,9 @@ namespace Stabby.World
         public readonly List<Fall> Falls = new List<Fall>();
         readonly List<float> raised = new List<float>();
 
-        public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope)
+        public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad)
         {
-            this.c = c; this.rock = rock; this.sea = sea; this.slope = slope;
+            this.c = c; this.rock = rock; this.sea = sea; this.slope = slope; this.pad = pad;
             n = c.Size;
             bool parents = c.CellMeters > Blocks.CoarsestCellM;
             count = rock.Blocks.Count(parents);
@@ -139,7 +139,7 @@ namespace Stabby.World
             }
         }
 
-        void Drown(int i, float[] h) { sea[i] = true; h[i] = PlatformM; }
+        void Drown(int i, float[] h) { if (pad != null && pad[i]) return; sea[i] = true; h[i] = PlatformM; }
 
         float Firm(int i) => Grid.Smoothstep(FirmLo, FirmHi, rock.Hardness(i, WaterlineM));
 
