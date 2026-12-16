@@ -930,9 +930,17 @@ namespace Stabby.World
             {
                 var c = items[q];
                 if (!hangs && c.Shape == FeatureEdit.Cave && Plan(c, e.Ax, e.Az) < reach + clear) return at + " blocks a cave passage";
+                if (hangs && c.Shape == FeatureEdit.Cave && Plan(c, e.Bx, e.Bz) < reach + clear && e.By - reach < AxisY(c, e.Bx, e.Bz) + PassM) return at + " hangs into a cave passage";
                 if (c.Shape == FeatureEdit.Bridge && Plan(c, e.Ax, e.Az) < reach + c.R + BridgeKeepM) return at + " crowds a rock bridge";
             }
             return null;
+        }
+
+        static float AxisY(FeatureEdit c, float x, float z)
+        {
+            float ex = c.Bx - c.Ax, ez = c.Bz - c.Az, ll = ex * ex + ez * ez;
+            float t = ll > 0 ? Math.Max(0f, Math.Min(1f, ((x - c.Ax) * ex + (z - c.Az) * ez) / ll)) : 0f;
+            return c.Ay + t * (c.By - c.Ay);
         }
 
         internal static float Plan(FeatureEdit c, float x, float z)
