@@ -11,12 +11,16 @@ static class WorldBudget
     internal static readonly AsyncLocal<WaitClock?> Waited = new();
     static readonly long Limit = LimitBytes();
     static long cached, building, peak;
-    static int builds;
+    static int builds, blocked;
+    [ThreadStatic] static bool parked;
     static Timer? log;
 
     static long LimitBytes()
     {
         if (double.TryParse(Environment.GetEnvironmentVariable("STABBY_TEST_WORLDS"), System.Globalization.CultureInfo.InvariantCulture, out var gb)) return (long)(gb * (1L << 30));
+        var hard = Environment.GetEnvironmentVariable("DOTNET_GCHeapHardLimit");
+        if (hard is { Length: > 0 } && long.TryParse(hard.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? hard[2..] : hard, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var cap))
+            return Math.Clamp(cap / 5 * 4, 4L << 30, 20L << 30);
         GC.Collect(0);
         var i = GC.GetGCMemoryInfo();
         return Math.Clamp(i.TotalAvailableMemoryBytes - i.MemoryLoadBytes - (8L << 30), 4L << 30, 20L << 30);
@@ -35,13 +39,12 @@ static class WorldBudget
         long need = Scratch(size) + Result(size);
         lock (Gate)
         {
-            var waited = System.Diagnostics.Stopwatch.StartNew();
             var clock = Waited.Value;
             clock?.Gate(1);
             while (true)
             {
                 while (cached + building + need > Limit && EvictOne()) { }
-                if (cached + building + need <= Limit || builds == 0 || waited.Elapsed.TotalSeconds > 60) break;
+                if (cached + building + need <= Limit || builds <= blocked) break;
                 Monitor.Wait(Gate, 1000);
             }
             clock?.Gate(-1);
@@ -59,6 +62,11 @@ static class WorldBudget
 
     public static T Own<T>(Func<T> make)
     {
+        if (parked)
+        {
+            parked = false;
+            lock (Gate) blocked--;
+        }
         var clock = Waited.Value;
         clock?.Building(1);
         try { return make(); }
@@ -70,9 +78,19 @@ static class WorldBudget
         if (l.IsValueCreated) return l.Value;
         var clock = Waited.Value;
         clock?.Enter();
-        var v = l.Value;
-        clock?.Exit();
-        return v;
+        bool held = Inside.Value, was = parked;
+        if (held)
+        {
+            lock (Gate) { blocked++; Monitor.PulseAll(Gate); }
+            parked = true;
+        }
+        try { return l.Value; }
+        finally
+        {
+            if (held && parked) lock (Gate) { blocked--; }
+            parked = was;
+            clock?.Exit();
+        }
     }
 
     public static T Keep<T>((ulong, int) k, T v)
