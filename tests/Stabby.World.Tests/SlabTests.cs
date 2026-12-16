@@ -217,7 +217,7 @@ public class SlabTests
                 for (; next.Count > 0; size++)
                 {
                     int v = next.Pop(), i = v % nx, j = v / nx % ny, k = v / nx / ny;
-                    Take(i - 1, j, k); Take(i + 1, j, k); Take(i, j - 1, k); Take(i, j + 1, k); Take(i, j, k - 1); Take(i, j, k + 1);
+                    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) if (Math.Abs(a) + Math.Abs(b) + Math.Abs(c) < 3) Take(i + a, j + b, k + c);
                 }
                 return size;
             }
