@@ -34,9 +34,7 @@ namespace Stabby.World
         {
             var c = w.Config;
             int n = c.Size, f = Math.Max(1, n / 256), m = n / f;
-            var r = Rng.Stream(c.Seed, "geology");
-            uint warp = r.NextU32(), facies = r.NextU32(), belt = r.NextU32();
-            var geo = new GeoFields(n, c.CellMeters);
+            var rock = Of(w).Rock;
             var counts = new ushort[m * m * KindCount];
             Parallel.For(0, m, z =>
             {
@@ -45,10 +43,7 @@ namespace Stabby.World
                     int at = (z * m + x) * KindCount;
                     for (int dz = 0; dz < f; dz++)
                         for (int dx = 0; dx < f; dx++)
-                        {
-                            int cx = x * f + dx, cz = z * f + dz;
-                            counts[at + (int)geo.KindAt(w, null, 0f, warp, facies, belt, cx, cz, cz * n + cx)]++;
-                        }
+                            counts[at + rock[(z * f + dz) * n + x * f + dx]]++;
                 }
             });
             return counts;
