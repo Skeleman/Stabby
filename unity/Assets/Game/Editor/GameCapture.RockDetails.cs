@@ -46,7 +46,7 @@ namespace Stabby.Game.Editor
                     lamp.range = 120f;
                     lamp.intensity = 90f;
                     lamp.color = new Color(1f, 0.93f, 0.82f);
-                    lamp.shadows = LightShadows.None;
+                    lamp.shadows = LightShadows.Soft;
                     lamp.transform.position = cam.transform.position - 3f * cam.transform.right + 1.5f * Vector3.up;
                 }
                 for (int off = 0; off < 2; off++)
