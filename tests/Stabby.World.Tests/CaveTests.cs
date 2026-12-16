@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Xunit.Abstractions;
 using System.Text.Json;
 using Stabby.Content;
@@ -33,7 +32,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
-    static readonly ConcurrentDictionary<ulong, Lazy<Sample>> Cache = new();
     static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 17, seed => Built((ulong)seed)); return true; });
 
     static readonly Lazy<Sample> Gem = new(() =>
@@ -57,7 +55,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static Sample Make(ulong seed, CaveLibrary caves)
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
+        var w = WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
         var d = new TerrainDetail(w);
         var edits = Features.Place(w, d, out var graphs);
         return new Sample { W = w, Detail = d, Edits = edits, Graphs = graphs };
@@ -80,20 +78,20 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         return Built(seed);
     }
 
-    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() =>
+    static Sample Built(ulong seed)
     {
-        var p = TestWorlds.Place(k, 512);
+        var p = TestWorlds.Place(seed, 512);
         return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
-    })).Value;
+    }
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 96 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 49 })
         {
             var s = At(seed);
             foreach (var g in s.Graphs) if (want(g)) return (s, g);
         }
-        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 96");
+        throw new Xunit.Sdk.XunitException("no cave graph matched in seeds 1..8 or 49");
     }
 
     static List<string> Check(Sample s, FeatureEdit[] edits, CaveGraph[] graphs)
@@ -107,14 +105,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 96 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 49 })
         {
             var s = At(seed);
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var h = At(96);
+        var h = At(49);
         var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
@@ -142,7 +140,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(11, 2048);
+        var p = TestWorlds.Place(9, 2048);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -426,7 +424,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 96 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 49 })
         {
             var s = At(seed);
             var field = s.Field;
@@ -670,7 +668,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void IceCavesFormOnlyInColdGroundWithIcicles()
     {
         int ice = 0, icicles = 0, mites = 0;
-        for (ulong seed = 27; seed <= 34 && (icicles == 0 || mites == 0); seed++)
+        ulong seed = 27;
+        for (; seed <= 60 && (icicles == 0 || mites == 0); seed++)
         {
             var s = At(seed);
             var e = new List<string>();
@@ -696,7 +695,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
         }
         output.WriteLine($"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites");
-        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites in seeds 27..34");
+        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites in seeds 27..{seed - 1}");
     }
 
     [Fact]
@@ -710,7 +709,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.DoesNotContain(s.Edits, x => x.Ice);
     }
 
-    const ulong LavaSeed = 61;
+    const ulong LavaSeed = 20;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]

@@ -23,11 +23,11 @@ test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 builds seed 94 at 2
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 30 carves mines on full worlds, walks each from its entrance and places its timber
 test GeoFieldsTests.GeoFieldsAreDeterministicAndHoldEveryRockKind 3 builds the geology fields twice on the cached default world and checks every rock kind appears
 test MineTests.FloatingTimberIsCaught 5 checks a lifted timber fails on the cached default world, built by the class fixture; pays the cached default world build when it runs first in a filtered run
-test MineTests.NpcSitesStandClearInMines 5 builds npc sites in mines and road-tunnel rooms on the cached default world and checks them; pays the cached default world build when it runs first in a filtered run
+test MineTests.NpcSitesStandClearInMines 21 builds npc sites in mines and road-tunnel rooms on the cached default world and checks them; pays the cached default world build when it runs first in a filtered run; about 15 s alone on main too
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on the cached default world, built by the class fixture
 test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds, checks their dungeon link caves and cave darkness
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
-test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 5 rebuilds the default world's object field and places one link chunk in both fields; the class fixture builds the world
+test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 14 rebuilds the default world's object field and places one link chunk in both fields; the class fixture builds the world, about 9 s alone on main too
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
@@ -143,3 +143,4 @@ test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
 test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks
 test ShedTests.ShedWorldPlacesTheSameObjects 8 places every other chunk of the default world twice, before and after shedding
+test TownTests.SlopingTownsLevelTheirFieldsAndGardens 57 builds and places seed 46 at 256 for its towns and crops; one world build is about 46 s alone on main

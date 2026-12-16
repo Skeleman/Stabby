@@ -110,3 +110,5 @@ VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's si
 WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 TerrainViewSystem.Lods counts unbuilt leaves within one finest node of the eye for the world-ready gate; that is ground the player stands on, not a screen-size LOD choice
 TerrainViewSystem.swellPool holds meshes and GPU buffers, no job or task; SwellTeardown disposes it from OnDestroy
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallField lookup warp is a macro offset of about one wall-field texel so texel steps never show
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallSet joint planes are a structural lattice of warped 120 m cells, like the stone joint cells; plane wobble runs in plane-local coordinates

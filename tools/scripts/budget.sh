@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Time budgets (CLAUDE.md rule 14): budget.sh [log dir]. Compares the test and sweep logs a check wrote
 # with tools/scripts/time-budget.txt. BUDGET line at 1.5x a budget or more (unlisted tests: over 10 s);
-# RUNAWAY line at 5x and at least 20 s (sweep medians: 2 s), or over 10 min. Exit 1 only on a runaway: over budget never blocks a merge.
+# RUNAWAY line at 5x and at least 20 s (sweep medians: 2 s), or over 10 min. A test's
+# waits on the world budget gate or another test's world build (wait.log) are shown and not counted. Exit 1 only on a runaway: over budget never blocks a merge.
 dir="${1:-out/check}"; map="$(dirname "$0")/time-budget.txt"
 {
-  [ -f "$dir/test.log" ] && awk -v map="$map" '
-    BEGIN { while ((getline l < map) > 0) { split(l, f, " "); if (f[1] == "test") b[f[2]] = f[3] } }
+  [ -f "$dir/test.log" ] && awk -v map="$map" -v waits="$dir/wait.log" '
+    BEGIN { while ((getline l < map) > 0) { split(l, f, " "); if (f[1] == "test") b[f[2]] = f[3] }
+      while ((getline l < waits) > 0) { split(l, f, " "); if (f[3] > wt[f[2]]) wt[f[2]] = f[3] } }
     ($1 == "Passed" || $1 == "Failed") && ($NF == "s]" || $NF == "ms]") {
       n = $2; sub(/\(.*/, "", n); k = split(n, p, "."); n = p[k - 1] "." p[k]; t = 0
       for (i = 3; i < NF; i++) { v = $i; gsub(/\[/, "", v); u = $(i + 1)
@@ -13,9 +15,9 @@ dir="${1:-out/check}"; map="$(dirname "$0")/time-budget.txt"
       if (t > worst[n]) worst[n] = t
     }
     END {
-      for (n in worst) { t = worst[n]; lim = (n in b) ? b[n] : 10
-        if ((t >= 5 * lim && t >= 20) || t > 600) printf "RUNAWAY test %s: %d s, budget %d s\n", n, t, lim
-        else if ((n in b) ? t >= 1.5 * lim : t > lim) printf "BUDGET test %s: %d s, budget %d s%s\n", n, t, lim, (n in b) ? "" : " (unlisted)" }
+      for (n in worst) { t = worst[n] - wt[n]; if (t < 0) t = 0; lim = (n in b) ? b[n] : 10; w = wt[n] ? sprintf(", waited %d s", wt[n]) : ""
+        if ((t >= 5 * lim && t >= 20) || t > 600) printf "RUNAWAY test %s: %d s, budget %d s%s\n", n, t, lim, w
+        else if ((n in b) ? t >= 1.5 * lim : t > lim) printf "BUDGET test %s: %d s, budget %d s%s%s\n", n, t, lim, (n in b) ? "" : " (unlisted)", w }
     }' "$dir/test.log"
   for size in 256 512; do
     [ -f "$dir/sweep$size.log" ] && awk -v map="$map" -v size="$size" '
