@@ -294,7 +294,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringRunningBackIntoItsMouthFails()
     {
-        var s = At(15);
+        var s = At(1);
         var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).First(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b));
         int st = CaveBrook.Stride, last = (x.Rows - 1) * st;
         var back = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };

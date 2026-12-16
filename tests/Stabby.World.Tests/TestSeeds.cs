@@ -18,10 +18,10 @@ static class TestSeeds
     public static readonly Want Gin = new("an animal gin", 15, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 2, 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
-    public static readonly Want CaveHall = new("a hall cave", 7, 512, p => p.Graphs.Any(g => g.Class == "hall"));
+    public static readonly Want CaveHall = new("a hall cave", 42, 512, p => p.Graphs.Any(g => g.Class == "hall"));
     public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 2, 512, p => p.Graphs.Any(NaturalTunnels));
     public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 2, 512, p => p.Graphs.Any(InnerBranch));
-    public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 1, 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
+    public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 2, 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
     public static readonly Want CaveSink = new("a cave brook into a sink", 2, 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Sink));
     public static readonly Want LitCave = new("a placed cave light", 1, 512, p => Enumerable.Range(0, p.Field.CaveLightCount).Any(i => p.Field.CaveLightAt(i, out _)));
     public static readonly Want WideCavePool = new("a wide cave pool", 1, 512, p => p.Field.CavePools().Any(Wide));
