@@ -723,7 +723,7 @@ Shader "Stabby/Object"
                     float endw = smoothstep(0.55, 0.9, abs(dot(n, g)));
                     a *= 1 - 0.4 * endw;
                     shade = max(shade, 0.35 * endw);
-                    grad = 0.054 * str.yzw * fs + 0.06 * fib.yzw * ff + 0.043 * mid.yzw * fm;
+                    grad = 0.15 * str.yzw * fs + 0.14 * fib.yzw * ff + 0.07 * mid.yzw * fm;
                     float lw = mat == 2 ? smoothstep(0.15, 0.3, abs(g.y)) * smoothstep(0.98, 0.9, abs(g.y)) : 0;
                     [branch] if (lw > 0)
                     {

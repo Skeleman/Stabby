@@ -52,6 +52,7 @@ namespace Stabby.Game.Editor
                 lamp.intensity = 60f;
                 lamp.color = new Color(1f, 0.93f, 0.82f);
                 lamp.shadows = LightShadows.Soft;
+                LightPresenterSystem.TightShadows(lamp);
                 lamp.transform.position = cam.transform.position - 3f * cam.transform.right + 1.5f * Vector3.up;
                 GeometryShot(cam, dir, p[0]);
                 Object.DestroyImmediate(lamp.gameObject);
