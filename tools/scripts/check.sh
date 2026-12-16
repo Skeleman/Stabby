@@ -7,7 +7,7 @@
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. One check or slot.sh job runs at a time machine-wide;
 # STABBY_CHECK_SLOTS (up to 3) allows more from different trees, each extra one waiting until STABBY_CHECK_MIN_FREE_GB (default 12)
-# of RAM is free, and a third until the newest has run 90 s. Children see STABBY_SLOT; the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
+# of RAM is free, and a third until the newest has run 90 s. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
 # while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A holder past its cap (30 min, 60 for slot.sh
@@ -29,6 +29,7 @@ row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
 export STABBY_SLOT=1
+export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
 trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)

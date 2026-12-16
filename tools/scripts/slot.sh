@@ -10,6 +10,6 @@ row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,0,$1,$2,$3,$4"
 take_slot || { row $((SECONDS - t_wait)) 0 1 lock; exit 1; }
 trap free_slot EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS; name=$(basename "$1" | tr -d ',')
-STABBY_SLOT=1 "$@"; rc=$?
+STABBY_SLOT=1 DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5} "$@"; rc=$?
 row $((t0 - t_wait)) $((SECONDS - t0)) $([ $rc = 0 ] && echo 0 || echo 1) "$([ $rc = 0 ] || echo "$name")"
 exit $rc
