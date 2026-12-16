@@ -190,25 +190,8 @@ public class SlabTests
         var p = TestWorlds.Place(1, 512);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
         var falls = p.Edits.Where(e => e.Shape == FeatureEdit.Fall).ToArray();
-        foreach (var wall in Walls(slabs))
-            foreach (var cell in RockSlabs.Fragments(p.Detail, wall, falls, out int x0, out int y0, out int z0, out int nx, out int ny))
-            {
-                int v = cell[0];
-                Assert.Fail($"{cell.Count} m3 of rock hangs loose at {x0 + v % nx},{y0 + v / nx % ny},{z0 + v / nx / ny}");
-            }
-    }
-
-    public static IEnumerable<FeatureEdit[]> Walls(FeatureEdit[] slabs)
-    {
-        foreach (var group in slabs.GroupBy(e => (e.H, e.P, e.Coarse)))
-        {
-            var g = group.OrderBy(e => e.MinX).ToArray();
-            var root = Enumerable.Range(0, g.Length).ToArray();
-            int Find(int a) { while (root[a] != a) a = root[a] = root[root[a]]; return a; }
-            for (int a = 0; a < g.Length; a++)
-                for (int b = a + 1; b < g.Length && g[b].MinX <= g[a].MaxX + 2f; b++)
-                    if (g[b].MinZ <= g[a].MaxZ + 2f && g[a].MinZ <= g[b].MaxZ + 2f) root[Find(a)] = Find(b);
-            foreach (var wall in Enumerable.Range(0, g.Length).GroupBy(Find)) yield return wall.Select(i => g[i]).ToArray();
-        }
+        foreach (var wall in RockSlabs.Clusters(slabs))
+            foreach (var cell in RockSlabs.Fragments(p.Detail, wall.Select(i => slabs[i]).ToArray(), falls))
+                Assert.Fail($"{cell.Count} m3 of rock hangs loose at {cell[0].X},{cell[0].Y},{cell[0].Z}");
     }
 }

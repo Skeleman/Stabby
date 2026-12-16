@@ -1523,7 +1523,13 @@ namespace Stabby.World
             var towns = field.TownPlans();
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            return Array.FindAll(terrain, e => (e.Shape != FeatureEdit.Slabs && e.Shape != FeatureEdit.Fall) || !(Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
+            var gone = Array.FindAll(terrain, e => e.Shape == FeatureEdit.Slabs && (Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
+            if (gone.Length == 0) return terrain;
+            var drop = new HashSet<FeatureEdit>(gone);
+            var kept = new List<FeatureEdit>(terrain.Length);
+            foreach (var e in terrain) if (e.Shape != FeatureEdit.Fall && !drop.Contains(e)) kept.Add(e);
+            kept.AddRange(RockSlabs.Refall(detail, kept.FindAll(e => e.Shape == FeatureEdit.Slabs), gone, Array.FindAll(terrain, e => e.Shape == FeatureEdit.Fall)));
+            return kept.ToArray();
         }
 
         static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)
