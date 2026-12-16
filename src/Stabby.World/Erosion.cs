@@ -442,6 +442,7 @@ namespace Stabby.World
 
             var hard = new float[n * n];
             var blocks = new BlockFailure(c, rock, sea, slope);
+            var plucked = new float[n * n];
             var lift = blocks.Rise(s);
             if (coarse != null) blocks.Enter(coarse.Gone, coarse.Notch, h);
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
@@ -522,14 +523,19 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.River, h, sea, flux);
                 blocks.Carry(h, src, recv, flux, q, hard);
                 ledger?.Note(ErosionLedger.Carry, h, sea, flux);
-                Breach(c, stack, recv, sea, src, h, flux, null, q, 0);
+                Breach(c, stack, recv, sea, src, h, plucked, null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 Array.Copy(h, open, h.Length);
                 for (int pass = 0; pass < c.BlockPasses; pass++)
                 {
-                    double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null);
+                    double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null, pass == 0 ? plucked : null);
                     ledger?.Out(ErosionLedger.Falls, true, lost);
                 }
+                Parallel.For(0, n * n, i =>
+                {
+                    flux[i] += plucked[i];
+                    plucked[i] = 0;
+                });
                 ledger?.Note(ErosionLedger.Falls, h, sea, flux);
                 if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null);
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
