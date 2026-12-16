@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -920,7 +922,7 @@ namespace Stabby.World
             for (int b = 0; b < built.Count; b++)
                 for (int q = 0; q < built[b].Made.Count; q++) { edits.Add(built[b].Made[q]); from.Add((b, q)); }
             var groups = Clusters(edits);
-            var found = Pieces(detail, edits, groups);
+            var found = Pieces(w, detail, edits, groups);
             var moved = new bool[built.Count];
             int pieces = 0, m3 = 0;
             for (int g = 0; g < groups.Count; g++)
@@ -957,11 +959,41 @@ namespace Stabby.World
             return Bricks(found);
         }
 
-        static List<List<(int X, int Y, int Z)>>[] Pieces(TerrainDetail detail, List<FeatureEdit> edits, List<List<int>> groups)
+        static List<List<(int X, int Y, int Z)>>[] Pieces(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> edits, List<List<int>> groups)
         {
             var found = new List<List<(int X, int Y, int Z)>>[groups.Count];
-            Parallel.For(0, groups.Count, g => found[g] = Fragments(detail, groups[g].ConvertAll(i => edits[i]).ToArray(), Array.Empty<FeatureEdit>()));
+            if (w.SlabPieces == null) Interlocked.CompareExchange(ref w.SlabPieces, new ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)>(), null);
+            var memo = w.SlabPieces;
+            Parallel.For(0, groups.Count, g =>
+            {
+                var wall = groups[g].ConvertAll(i => edits[i]).ToArray();
+                long key = PieceKey(wall);
+                if (memo.TryGetValue(key, out var hit) && Same(hit.Item1, wall)) { found[g] = hit.Item2; return; }
+                found[g] = Fragments(detail, wall, Array.Empty<FeatureEdit>());
+                memo[key] = (wall, found[g]);
+            });
             return found;
+        }
+
+        static long PieceKey(FeatureEdit[] wall)
+        {
+            long h = wall.Length;
+            foreach (var e in wall)
+            {
+                h = h * 1099511628211L ^ BitConverter.SingleToInt32Bits(e.MinX);
+                h = h * 1099511628211L ^ BitConverter.SingleToInt32Bits(e.MinZ);
+                h = h * 1099511628211L ^ BitConverter.SingleToInt32Bits(e.MaxX);
+                h = h * 1099511628211L ^ BitConverter.SingleToInt32Bits(e.MaxZ);
+                h = h * 1099511628211L ^ BitConverter.SingleToInt32Bits(e.Ay);
+            }
+            return h;
+        }
+
+        static bool Same(FeatureEdit[] a, FeatureEdit[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (!a[i].Equals(b[i])) return false;
+            return true;
         }
 
         static List<FeatureEdit> Bricks(List<List<(int X, int Y, int Z)>>[] found)
