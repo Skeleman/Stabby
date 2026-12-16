@@ -1741,7 +1741,7 @@ namespace Stabby.World
             e.P = dipX;
             e.Coarse = dipZ;
             float near = s.Limit[c], far = s.Limit[c + 1], half = 0.5f * s.Len[c] + Math.Max(near, far);
-            e.SetSlabLimits(near, far);
+            e.SetSlabLimits(near, far, a.Strike, b.Strike);
             e.T = Math.Max(Front(s, c), Math.Max(c > 0 ? Front(s, c - 1) : 0f, c + 1 < s.Cols ? Front(s, c + 1) : 0f));
             int top = Top(s, c);
             for (int q = s.From[c]; q < top; q++)
@@ -1764,8 +1764,8 @@ namespace Stabby.World
                 }
                 float lo = q > s.From[c] ? s.Bed[q - 1] + s.Part[c, q - 1] : s.Lo(q), hi = q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q];
                 int nearJ = s.Nibble(c, q, lo, hi, 0), farJ = s.Nibble(c + 1, q, lo, hi, 0), nearTop = s.Nibble(c, q, lo, hi, 1), farTop = s.Nibble(c + 1, q, lo, hi, 1);
-                if (q == top - 1 && c > 0 && Top(s, c - 1) > top) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
-                if (q == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
+                if (q == top - 1 && c > 0 && Top(s, c - 1) > top && Below(s, c - 1, q, hi)) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
+                if (q == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top && Below(s, c + 1, q, hi)) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
                 e.SetSlabJoint(i, nearJ, nearTop, farJ, farTop);
             }
             float reach = Math.Max(e.W, e.T), m = Math.Max(Math.Abs(e.D), Math.Abs(e.F));
@@ -1798,6 +1798,8 @@ namespace Stabby.World
             while (top - 1 > s.From[c] && !s.At[c, top - 1].Cut && s.Trim[c, top - 1] == 0f && s.Skin[c, top - 1] >= OpenM - 1f) top--;
             return top;
         }
+
+        static bool Below(Stack s, int n, int q, float hi) => q < s.From[n] || s.Bed[q] + s.Part[n, q] < hi - 0.75f * s.Tall / 255f;
 
         static int Spanned(Stack s, int k, int from, int to, int dir)
         {
