@@ -381,9 +381,15 @@ namespace Stabby.World
         public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f;
         public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
-        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
+        public sealed class Raised
         {
-            if (w.Sea == null || w.Water == null) return;
+            internal object Keep;
+            internal List<FeatureEdit> Forms;
+        }
+
+        public static Raised Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
+        {
+            if (w.Sea == null || w.Water == null) return null;
             var walls = Walls(w, detail, mass, list);
             var made = new Built[walls.Count];
             ulong root = Rng.Stream(w.Config.Seed, "rock-slabs").NextU64();
@@ -392,12 +398,57 @@ namespace Stabby.World
             var keep = new List<Built>();
             foreach (var m in made)
                 if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f)))) keep.Add(m);
-            var bricks = Settle(w, detail, keep, forms);
             var all = new List<FeatureEdit>();
             foreach (var m in keep) all.AddRange(m.Made);
-            all.AddRange(bricks);
             list.RemoveAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, all, 0));
             list.AddRange(all);
+            return new Raised { Keep = keep, Forms = forms };
+        }
+
+        public static FeatureEdit[] Support(GeneratedWorld w, TerrainDetail detail, Raised raised, FeatureEdit[] terrain, Func<FeatureEdit, bool> gone)
+        {
+            if (raised == null || !(raised.Keep is List<Built> keep) || keep.Count == 0) return terrain;
+            var slabs = new List<int>();
+            for (int i = 0; i < terrain.Length; i++) if (terrain[i].Shape == FeatureEdit.Slabs) slabs.Add(i);
+            int total = 0;
+            foreach (var m in keep) total += m.Made.Count;
+            if (total != slabs.Count) throw new InvalidOperationException("slab edits changed between placement and support");
+            var live = new List<Built>();
+            var wall = new int[terrain.Length];
+            var drop = new bool[terrain.Length];
+            int at = 0;
+            foreach (var m in keep)
+            {
+                var made = new List<FeatureEdit>();
+                var owner = new List<int>();
+                for (int q = 0; q < m.Made.Count; q++, at++)
+                {
+                    int i = slabs[at];
+                    wall[i] = live.Count;
+                    if (gone(terrain[i])) { drop[i] = true; continue; }
+                    made.Add(terrain[i]);
+                    owner.Add(m.Owner[q]);
+                }
+                if (made.Count == 0) { for (int q = at - m.Made.Count; q < at; q++) wall[slabs[q]] = -1; continue; }
+                live.Add(new Built { Made = made, Owner = owner, Joints = m.Joints, Stack = m.Stack, Px = m.Px, Pz = m.Pz, Level = m.Level, Whole = made.Count == m.Made.Count });
+            }
+            var bricks = Settle(w, detail, live, raised.Forms, gone);
+            var fresh = new List<FeatureEdit>(bricks);
+            foreach (var m in live) if (m.Moved) fresh.AddRange(m.Made);
+            var list = new List<FeatureEdit>(terrain.Length + bricks.Count);
+            var done = new bool[live.Count];
+            for (int i = 0; i < terrain.Length; i++)
+            {
+                var e = terrain[i];
+                if (e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, fresh, 0)) continue;
+                if (e.Shape != FeatureEdit.Slabs) { list.Add(e); continue; }
+                int b = wall[i];
+                if (b < 0 || done[b]) continue;
+                done[b] = true;
+                list.AddRange(live[b].Made);
+            }
+            list.AddRange(bricks);
+            return list.ToArray();
         }
 
         sealed class Wall
@@ -771,6 +822,7 @@ namespace Stabby.World
             public List<Joint> Joints;
             public Stack Stack;
             public float Px, Pz, Level;
+            public bool Whole, Moved;
         }
 
         static Built Add(GeneratedWorld w, TerrainDetail detail, RockMass mass, Wall face, Rng r)
@@ -861,7 +913,7 @@ namespace Stabby.World
             return made.Count == 0 ? null : new Built { Made = made, Owner = owner, Joints = joints, Stack = stack, Px = px0, Pz = pz0, Level = level };
         }
 
-        static List<FeatureEdit> Settle(GeneratedWorld w, TerrainDetail detail, List<Built> built, List<FeatureEdit> forms)
+        static List<FeatureEdit> Settle(GeneratedWorld w, TerrainDetail detail, List<Built> built, List<FeatureEdit> forms, Func<FeatureEdit, bool> gone)
         {
             var edits = new List<FeatureEdit>();
             var from = new List<(int B, int Q)>();
@@ -895,48 +947,14 @@ namespace Stabby.World
             Count(w, pieces, m3);
             for (int b = 0; b < built.Count; b++)
             {
-                if (!moved[b]) continue;
+                if (!moved[b] || !built[b].Whole) continue;
                 var m = built[b];
                 Heaps(m.Joints, m.Stack);
                 var owner = new List<int>();
                 var again = Emit(m.Joints, m.Stack, m.Px, m.Pz, m.Level, owner);
-                if (!again.Exists(e => forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; }
+                if (!again.Exists(e => gone(e) || forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; m.Moved = true; }
             }
             return Bricks(found);
-        }
-
-        public static List<FeatureEdit> Refall(TerrainDetail detail, List<FeatureEdit> slabs, FeatureEdit[] gone, FeatureEdit[] falls)
-        {
-            var all = new List<FeatureEdit>(slabs);
-            all.AddRange(gone);
-            var groups = Clusters(all);
-            var boxes = new List<(float X0, float Z0, float X1, float Z1, bool Hit)>();
-            foreach (var g in groups)
-            {
-                float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
-                bool hit = false;
-                foreach (int i in g) { var e = all[i]; x0 = Math.Min(x0, e.MinX); z0 = Math.Min(z0, e.MinZ); x1 = Math.Max(x1, e.MaxX); z1 = Math.Max(z1, e.MaxZ); hit |= i >= slabs.Count; }
-                boxes.Add((x0, z0, x1, z1, hit));
-            }
-            for (bool grew = true; grew;)
-            {
-                grew = false;
-                for (int a = 0; a < boxes.Count; a++)
-                    for (int b = 0; b < boxes.Count; b++)
-                        if (boxes[a].Hit && !boxes[b].Hit && boxes[a].X0 <= boxes[b].X1 && boxes[b].X0 <= boxes[a].X1 && boxes[a].Z0 <= boxes[b].Z1 && boxes[b].Z0 <= boxes[a].Z1)
-                        {
-                            boxes[b] = (boxes[b].X0, boxes[b].Z0, boxes[b].X1, boxes[b].Z1, true);
-                            grew = true;
-                        }
-            }
-            bool Hit(FeatureEdit e) => boxes.Exists(b => b.Hit && e.MinX <= b.X1 && b.X0 <= e.MaxX && e.MinZ <= b.Z1 && b.Z0 <= e.MaxZ);
-            var kept = new List<FeatureEdit>();
-            foreach (var f in falls) if (!Hit(f)) kept.Add(f);
-            var redo = new List<FeatureEdit>();
-            for (int g = 0; g < groups.Count; g++)
-                if (boxes[g].Hit) foreach (int i in groups[g]) if (i < slabs.Count) redo.Add(all[i]);
-            kept.AddRange(Bricks(Pieces(detail, redo, Clusters(redo))));
-            return kept;
         }
 
         static List<List<(int X, int Y, int Z)>>[] Pieces(TerrainDetail detail, List<FeatureEdit> edits, List<List<int>> groups)
@@ -1073,10 +1091,10 @@ namespace Stabby.World
                     near.Clear();
                     foreach (var e in buckets[t])
                     {
-                        if (x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ || !e.SlabIn(x, z)) continue;
-                        near.Add(e);
+                        if (x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ) continue;
                         e.SlabColumn(x, z, ref wave, out float l, out _, out float o);
-                        if (l == float.MaxValue) continue;
+                        if (l == float.MaxValue) { if (e.SlabIn(x, z)) near.Add(e); continue; }
+                        near.Add(e);
                         lo = Math.Min(lo, l);
                         if (o == float.MinValue) bare = true;
                         else open = Math.Max(open, o + 2f);
@@ -1093,15 +1111,9 @@ namespace Stabby.World
                 }
             });
             int tall = 0;
-            for (int col = 0; col < cols; col++)
-            {
-                bool on = lists[col].Items != null;
-                at[col + 1] = at[col] + (on ? top[col] - low[col] : 0);
-                if (!on) continue;
-                tall = Math.Max(tall, top[col] - low[col]);
-            }
-            if (at[cols] == 0) return found;
-            var state = new byte[at[cols]];
+            for (int col = 0; col < cols; col++) if (lists[col].Items != null) tall = Math.Max(tall, top[col] - low[col]);
+            var made = new List<int>[tiles.Count];
+            var count = new int[cols + 1];
             Parallel.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
@@ -1110,74 +1122,98 @@ namespace Stabby.World
                 var floor = new float[tall];
                 var soft = new float[tall];
                 var sink = new float[tall];
+                var runs = made[s] = new List<int>();
                 for (int col = s << 8; col < (s + 1) << 8; col++)
                 {
                     int n = top[col] - low[col];
                     if (lists[col].Items == null || n <= 0) continue;
                     float h = ground[col];
                     Features.EditColumn(lists[col], h, 1f, ax + ti + (col & 15), az + tk + (col >> 4 & 15), 1f, low[col], n, d, hole, floor, soft, sink);
-                    for (int q = 0; q < n; q++)
-                        if (low[col] + q < h && d[q] > 0) state[at[col] + q] = 1;
+                    int start = -1;
+                    for (int q = 0; q <= n; q++)
+                    {
+                        bool rock = q < n && low[col] + q < h && d[q] > 0;
+                        if (rock && start < 0) start = low[col] + q;
+                        else if (!rock && start >= 0) { runs.Add(start); runs.Add(low[col] + q); count[col + 1]++; start = -1; }
+                    }
                 }
+            });
+            for (int col = 0; col < cols; col++) at[col + 1] = at[col] + count[col + 1];
+            int total = at[cols];
+            if (total == 0) return found;
+            var y0 = new int[total];
+            var y1 = new int[total];
+            Parallel.For(0, tiles.Count, s =>
+            {
+                int r = at[s << 8], q = 0;
+                var runs = made[s];
+                for (; q < runs.Count; q += 2, r++) { y0[r] = runs[q]; y1[r] = runs[q + 1]; }
             });
             int Col(int i, int k) => i < 0 || k < 0 || i >= sx || k >= nz || slot[(k >> 4) * bx + (i >> 4)] < 0 ? -1 : slot[(k >> 4) * bx + (i >> 4)] << 8 | (k & 15) << 4 | (i & 15);
-            int Fixed(int i, int y, int k)
+            var up = new int[total];
+            var held = new bool[total];
+            for (int r = 0; r < total; r++) up[r] = r;
+            int Root(int r)
             {
-                if (i < 0 || k < 0 || i >= sx || k >= nz) return 2;
+                while (up[r] != r) r = up[r] = up[up[r]];
+                return r;
+            }
+            void Join(int a, int b)
+            {
+                a = Root(a);
+                b = Root(b);
+                if (a == b) return;
+                if (a < b) up[b] = a;
+                else up[a] = b;
+            }
+            bool Holds(int i, int k, int a, int b, bool link, int r)
+            {
+                if (i < 0 || k < 0 || i >= sx || k >= nz) return true;
                 int col = Col(i, k);
-                if (col < 0) return y >= detail.Sample(ax + i, az + k) ? 0 : 2;
-                if (float.IsNaN(ground[col])) ground[col] = detail.Sample(ax + i, az + k);
-                if (y >= ground[col]) return 0;
-                if (lists[col].Items == null || y < low[col]) return 2;
-                if (y >= top[col]) return 2;
-                return -1;
+                float g = col < 0 ? detail.Sample(ax + i, az + k) : float.IsNaN(ground[col]) ? ground[col] = detail.Sample(ax + i, az + k) : ground[col];
+                if (col < 0 || lists[col].Items == null) return a < g;
+                if (link)
+                    for (int o = at[col]; o < at[col + 1]; o++)
+                        if (y0[o] < b && a < y1[o]) Join(r, o);
+                return a < Math.Min(g, low[col]) || Math.Max(a, top[col]) < Math.Min(b, g);
             }
-            var next = new Stack<(int Col, int I, int Y, int K)>();
-            void Visit(int i, int y, int k, byte from, byte to)
+            for (int s = 0; s < tiles.Count; s++)
             {
-                int col = Col(i, k);
-                if (col < 0 || lists[col].Items == null || y < low[col] || y >= top[col]) return;
-                int v = at[col] + y - low[col];
-                if (state[v] != from) return;
-                state[v] = to;
-                next.Push((col, i, y, k));
-            }
-            void Spread(byte from, byte to, List<(int X, int Y, int Z)> cell)
-            {
-                while (next.Count > 0)
+                int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
+                for (int col = s << 8; col < (s + 1) << 8; col++)
                 {
-                    var (_, i, y, k) = next.Pop();
-                    cell?.Add((ax + i, y, az + k));
-                    Visit(i - 1, y, k, from, to); Visit(i + 1, y, k, from, to); Visit(i, y - 1, k, from, to); Visit(i, y + 1, k, from, to); Visit(i, y, k - 1, from, to); Visit(i, y, k + 1, from, to);
+                    if (at[col] == at[col + 1]) continue;
+                    int i = ti + (col & 15), k = tk + (col >> 4 & 15);
+                    for (int r = at[col]; r < at[col + 1]; r++)
+                    {
+                        int a = y0[r], b = y1[r];
+                        bool hold = a == low[col] || (b == top[col] && top[col] < ground[col]);
+                        hold |= Holds(i + 1, k, a, b, true, r);
+                        hold |= Holds(i, k + 1, a, b, true, r);
+                        hold |= Holds(i - 1, k, a, b, false, r);
+                        hold |= Holds(i, k - 1, a, b, false, r);
+                        if (hold) held[r] = true;
+                    }
                 }
             }
-            void Each(Action<int, int, int> act)
+            for (int r = 0; r < total; r++) if (held[r]) held[Root(r)] = true;
+            var piece = new Dictionary<int, List<(int X, int Y, int Z)>>();
+            for (int s = 0; s < tiles.Count; s++)
             {
-                for (int s = 0; s < tiles.Count; s++)
-                {
-                    int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
-                    for (int col = s << 8; col < (s + 1) << 8; col++)
-                        if (lists[col].Items != null) act(col, ti + (col & 15), tk + (col >> 4 & 15));
-                }
+                int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
+                for (int col = s << 8; col < (s + 1) << 8; col++)
+                    for (int r = at[col]; r < at[col + 1]; r++)
+                    {
+                        int root = Root(r);
+                        if (held[root]) continue;
+                        if (!piece.TryGetValue(root, out var cell))
+                        {
+                            piece[root] = cell = new List<(int X, int Y, int Z)>();
+                            found.Add(cell);
+                        }
+                        for (int y = y0[r]; y < y1[r]; y++) cell.Add((ax + ti + (col & 15), y, az + tk + (col >> 4 & 15)));
+                    }
             }
-            Each((col, i, k) =>
-            {
-                for (int y = low[col]; y < top[col]; y++)
-                    if (state[at[col] + y - low[col]] == 1 && (Fixed(i - 1, y, k) == 2 || Fixed(i + 1, y, k) == 2 || Fixed(i, y - 1, k) == 2 || Fixed(i, y + 1, k) == 2 || Fixed(i, y, k - 1) == 2 || Fixed(i, y, k + 1) == 2))
-                        Visit(i, y, k, 1, 2);
-            });
-            Spread(1, 2, null);
-            Each((col, i, k) =>
-            {
-                for (int y = low[col]; y < top[col]; y++)
-                {
-                    if (state[at[col] + y - low[col]] != 1) continue;
-                    var cell = new List<(int X, int Y, int Z)>();
-                    Visit(i, y, k, 1, 3);
-                    Spread(1, 3, cell);
-                    found.Add(cell);
-                }
-            });
             return found;
         }
 
