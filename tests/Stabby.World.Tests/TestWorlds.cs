@@ -16,10 +16,6 @@ static class TestWorlds
     public const ulong DefaultSeed = 13;
     public const int DefaultSize = 256;
     static readonly (ulong, int)[] Heavy = [(7, 2048), (3, 2048), (2, 2048), (2, 1024), (1, 1024), .. Seeds(1, 16, 512), .. Seeds(1, 20, 256)];
-    static readonly long Budget = (double.TryParse(Environment.GetEnvironmentVariable("STABBY_TEST_WORLDS"), System.Globalization.CultureInfo.InvariantCulture, out var gb) ? (long)(gb * 1024) : 16 * 1024) << 20;
-    static readonly LinkedList<(ulong, int)> Recent = new();
-    static readonly Dictionary<(ulong, int), LinkedListNode<(ulong, int)>> Nodes = new();
-    static long held;
 
     static IEnumerable<(ulong, int)> Seeds(ulong first, ulong last, int size)
     {
@@ -34,6 +30,7 @@ static class TestWorlds
             Console.Error.WriteLine("Stabby.World.Tests: run through tools/scripts/slot.sh or check.sh (STABBY_SLOT is not set)");
             Environment.Exit(2);
         }
+        WorldBudget.Log(Environment.GetEnvironmentVariable("STABBY_TEST_MEMLOG"));
         if (Environment.GetEnvironmentVariable("STABBY_TEST_PREFETCH") != "1") return;
         foreach (var (seed, size) in Heavy) Task.Run(() => { if (!WorldCache.Has($"placed-{seed}-{size}")) Place(seed, size); });
     }
@@ -53,42 +50,27 @@ static class TestWorlds
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
 
-    public static GeneratedWorld Fresh(ulong seed, int size) => OnPool(() =>
-        WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves));
+    public static GeneratedWorld Fresh(ulong seed, int size) => WorldBudget.Build(size, () => OnPool(() =>
+        WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves)));
 
     static T OnPool<T>(Func<T> f) => Thread.CurrentThread.IsThreadPoolThread ? f() : Task.Run(f).GetAwaiter().GetResult();
 
     public static GeneratedWorld Cached(string name, Func<GeneratedWorld> make)
     {
         if (WorldCache.Load(name) is [GeneratedWorld hit]) return hit;
-        var w = OnPool(make);
+        var w = WorldBudget.Build(DefaultSize, () => OnPool(make));
         WorldCache.Save(name, [w]);
         return w;
     }
 
     public static GeneratedWorld World(ulong seed, int size = 256) =>
-        Keep((seed, size), Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value);
+        WorldBudget.Keep((seed, size), Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value);
 
-    static T Keep<T>((ulong, int) k, T v)
+    internal static void Forget((ulong, int) k)
     {
-        lock (Recent)
-        {
-            if (Nodes.Remove(k, out var n)) Recent.Remove(n); else held += Weight(k);
-            Nodes[k] = Recent.AddFirst(k);
-            while (held > Budget && Recent.Last != Recent.First)
-            {
-                var old = Recent.Last!.Value;
-                Recent.RemoveLast();
-                Nodes.Remove(old);
-                held -= Weight(old);
-                Full.TryRemove(old, out _);
-                Worlds.TryRemove(old, out _);
-            }
-        }
-        return v;
+        Full.TryRemove(k, out _);
+        Worlds.TryRemove(k, out _);
     }
-
-    static long Weight((ulong, int) k) => (long)k.Item2 * k.Item2 * 1000;
 
     static GeneratedWorld Cached(ulong seed, int size, bool save = true)
     {
@@ -103,7 +85,7 @@ static class TestWorlds
     public static Placed Default => Place(DefaultSeed, DefaultSize);
 
     public static Placed Place(ulong seed, int size = 256) =>
-        Keep((seed, size), Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() => Build(k))).Value);
+        WorldBudget.Keep((seed, size), Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() => Build(k))).Value);
 
     static Placed Build((ulong, int) k) => OnPool(() =>
     {
@@ -113,19 +95,24 @@ static class TestWorlds
             Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
             return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 };
         }
-        w = Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => Cached(j.Item1, j.Item2, false))).Value;
-        detail = new TerrainDetail(w);
-        edits = Features.Place(w, detail, out graphs, out sites, out roads, out var pass);
-        WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
-        return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass };
+        return WorldBudget.Build(k.Item2, () => Make(k, name));
     });
 
-    static ObjectField PassFor(ulong seed, int size)
+    static Placed Make((ulong, int) k, string name)
+    {
+        var w = Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => Cached(j.Item1, j.Item2, false))).Value;
+        var detail = new TerrainDetail(w);
+        var edits = Features.Place(w, detail, out var graphs, out var sites, out var roads, out var pass);
+        WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
+        return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass };
+    }
+
+    static ObjectField PassFor(ulong seed, int size) => WorldBudget.Build(size, () =>
     {
         var w = Fresh(seed, size);
         Features.Place(w, new TerrainDetail(w), out _, out _, out _, out var pass);
         return pass;
-    }
+    });
 
     public static Dictionary<int, ObjectInstance[]> Chunks(ObjectField field, IEnumerable<int> chunks)
     {
