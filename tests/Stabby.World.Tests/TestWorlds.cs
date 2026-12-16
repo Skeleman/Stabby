@@ -35,7 +35,7 @@ static class TestWorlds
         ThreadPool.GetMinThreads(out var workers, out var io);
         ThreadPool.SetMinThreads(Math.Max(workers, 4 * Environment.ProcessorCount), io);
         var queue = new ConcurrentQueue<(ulong, int)>(Heavy);
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 8; i++)
             new Thread(() => { while (queue.TryDequeue(out var k)) if (!WorldCache.Has($"placed-{k.Item1}-{k.Item2}")) Place(k.Item1, k.Item2); }) { IsBackground = true }.Start();
     }
 
