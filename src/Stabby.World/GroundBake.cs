@@ -12,6 +12,7 @@ namespace Stabby.World
     {
         public float[] Amp, Offsets, Beach;
         public ushort[] RockBlocks;
+        public byte[] Wall;
         public byte[] Hard, Bare;
         public RiverPiece[] Pieces;
         public int[] Start, Items;
@@ -42,6 +43,7 @@ namespace Stabby.World
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
             detail.Arrays.Beach = WaterQuery.BeachGrid(w);
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
+            detail.Arrays.Wall = WallDetail.Field(w, out _);
             var bake = new GroundBake
             {
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
@@ -69,7 +71,7 @@ namespace Stabby.World
                 switch (s)
                 {
                     case 0: o.Raw(Detail.Amp); break;
-                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); break;
+                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); o.Raw(Detail.Wall); break;
                     case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); break;
@@ -138,7 +140,7 @@ namespace Stabby.World
                     switch (s)
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
-                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<ushort>(); break;
+                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<ushort>(); d.Wall = i.Raw<byte>(); break;
                         case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); break;
                         default: bake.Rest(i); break;

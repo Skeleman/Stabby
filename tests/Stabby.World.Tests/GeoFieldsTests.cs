@@ -27,6 +27,32 @@ public class GeoFieldsTests
     }
 }
 
+public class WallDetailTests
+{
+    [Fact]
+    public void WallDetailFollowsRockAndWater()
+    {
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var a = WallDetail.Field(w, out int m);
+        Assert.Equal(a, WallDetail.Field(w, out _));
+        Assert.Equal(m * m * 4, a.Length);
+        var geo = GeoFields.Of(w);
+        int n = w.Config.Size, f = n / m;
+        int veins = 0, seeps = 0, cracks = 0, lime = 0;
+        for (int k = 0; k < m * m; k++)
+        {
+            int ci = Math.Min(n - 1, (k / m) * f + f / 2) * n + Math.Min(n - 1, (k % m) * f + f / 2);
+            if (w.Sea[ci]) continue;
+            if (a[4 * k] > 40) veins++;
+            if (a[4 * k + 1] > 100) seeps++;
+            if (a[4 * k + 3] > 100) cracks++;
+            if (geo.Rock[ci] == (byte)RockKind.Limestone) { lime++; Assert.Equal(255, a[4 * k + 2]); }
+            if (geo.Rock[ci] == (byte)RockKind.Granite) Assert.Equal(0, a[4 * k + 2]);
+        }
+        Assert.True(veins > 0 && seeps > 0 && cracks > 0 && lime > 0, $"veins {veins} seeps {seeps} cracks {cracks} lime {lime}");
+    }
+}
+
 public class CaveRockTests
 {
     static readonly string? Report = Environment.GetEnvironmentVariable("CAVE_ROCK_REPORT");

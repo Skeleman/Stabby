@@ -36,7 +36,7 @@ unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTone floor picks the 4 index texels for contact tone only; bilinear weights under an object base never show a line
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmFleck fleck cells are a structural Voronoi lattice, warped by the caller
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmSwash swash ripples are wind-aligned waves warped by noise inside the phase
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWet waterline step is a height threshold softened by noise
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWaterAbove waterline step is a height threshold softened by noise
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmMicro micro streaks are stretched along the slope direction
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmBorderValue value-noise lattice floor mirrors BiomeBorder.Warp in C#; its output is the warp itself
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows the bed thickness of the wall strata, keyed by bed index
@@ -110,3 +110,5 @@ VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's si
 WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 TerrainViewSystem.Lods counts unbuilt leaves within one finest node of the eye for the world-ready gate; that is ground the player stands on, not a screen-size LOD choice
 TerrainViewSystem.swellPool holds meshes and GPU buffers, no job or task; SwellTeardown disposes it from OnDestroy
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallField lookup warp is a macro offset of about one wall-field texel so texel steps never show
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallSet joint planes are a structural lattice of warped 120 m cells, like the stone joint cells; plane wobble runs in plane-local coordinates

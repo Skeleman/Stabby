@@ -24,6 +24,7 @@ public static class ContentLoader
         public SinterEntry? Sinter { get; set; }
         public MudEntry? Mud { get; set; }
         public PeatEntry? Peat { get; set; }
+        public WallEntry? Walls { get; set; }
         public List<SurfaceVariantEntry> Variants { get; set; } = new();
         public WakeEntry Wakes { get; set; } = new();
         public LookEntry? Look { get; set; }
@@ -126,6 +127,16 @@ public static class ContentLoader
         public float Relief { get; set; }
         public float Roughness { get; set; }
         public float[] Tint { get; set; } = Array.Empty<float>();
+    }
+
+    sealed class WallEntry
+    {
+        public string Vein { get; set; } = "";
+        public string Ore { get; set; } = "";
+        public string Crust { get; set; } = "";
+        public float VeinWidthM { get; set; }
+        public float SeepDark { get; set; }
+        public float CrackDepth { get; set; }
     }
 
     sealed class PeatEntry
@@ -407,6 +418,11 @@ public static class ContentLoader
             {
                 Wet = Hex(file.Peat.Wet, path, "peat.wet"), Dark = Hex(file.Peat.Dark, path, "peat.dark"),
                 Fibre = Hex(file.Peat.Fibre, path, "peat.fibre"), Roughness = file.Peat.Roughness,
+            },
+            Walls = file.Walls == null ? null! : new WallDef
+            {
+                Vein = Hex(file.Walls.Vein, path, "walls.vein"), Ore = Hex(file.Walls.Ore, path, "walls.ore"), Crust = Hex(file.Walls.Crust, path, "walls.crust"),
+                VeinWidthM = file.Walls.VeinWidthM, SeepDark = file.Walls.SeepDark, CrackDepth = file.Walls.CrackDepth,
             },
             Variants = file.Variants.Select(v => new SurfaceVariant { Id = v.Id, Pattern = v.Pattern, Normal = v.Normal, Relief = v.Relief, Roughness = v.Roughness, Tint = v.Tint }).ToList(),
             Wakes = new WakeDef
@@ -757,6 +773,7 @@ public static class ContentLoader
         public string Kind { get; set; } = "";
         public string Material { get; set; } = "";
         public string? Style { get; set; }
+        public string Surface { get; set; } = "";
         public int Variants { get; set; } = 1;
         public InteractEntry? Interact { get; set; }
         public ObjectLightEntry? Light { get; set; }
@@ -889,7 +906,7 @@ public static class ContentLoader
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
-            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip };
+            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
             if (o.Light != null)
                 def.Light = new ObjectLight { Category = o.Light.Category, Color = Mat(o.Light.Material), Intensity = o.Light.Intensity, RangeM = o.Light.RadiusM, Importance = o.Light.Importance, Flicker = o.Light.Flicker, FlickerHz = o.Light.FlickerHz, LiftM = o.Light.LiftM, ConeDeg = o.Light.ConeDeg, Daylight = o.Light.Daylight, Core = o.Light.Core };
@@ -901,7 +918,7 @@ public static class ContentLoader
                 {
                     Id = p.Id, Shape = ObjectLibrary.ShapeOf(p.Shape),
                     Solid = ObjectLibrary.Tri(p.Solid), Shadows = ObjectLibrary.Tri(p.Shadows),
-                    HasColor = p.Material != null, Color = p.Material != null ? Mat(p.Material) : def.Color, Glow = p.Material != null ? Glow(p.Material) : def.Glow, Translucency = p.Material != null ? Translucency(p.Material) : def.Translucency, GlowPattern = p.Material != null ? Pattern(p.Material) : def.GlowPattern, KeepHue = p.Material != null ? KeepHue(p.Material) : def.KeepHue, Rust = p.Material != null ? Rust(p.Material) : def.Rust,
+                    HasColor = p.Material != null, Own = p.Material != null || def.Surface == ObjectDef.SurfaceOwn, Color = p.Material != null ? Mat(p.Material) : def.Color, Glow = p.Material != null ? Glow(p.Material) : def.Glow, Translucency = p.Material != null ? Translucency(p.Material) : def.Translucency, GlowPattern = p.Material != null ? Pattern(p.Material) : def.GlowPattern, KeepHue = p.Material != null ? KeepHue(p.Material) : def.KeepHue, Rust = p.Material != null ? Rust(p.Material) : def.Rust,
                     HasLeafColor = p.LeafMaterial != null, LeafColor = p.LeafMaterial != null ? Mat(p.LeafMaterial) : 0, Trim = trim,
                 };
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, p.Ends);
