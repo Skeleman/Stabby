@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const float DripstoneHour = 15f;
-        static readonly string[] HostRocks = { "small-rock", "scree", "talus", "cliff-scree", "field-stone", "boulder", "large-boulder", "boulder-cluster", "fallen-slab", "stalactite", "stalagmite", "cave-rubble", "dripstone-column" };
+        static readonly string[] HostRocks = { "small-rock", "scree", "talus", "cliff-scree", "field-stone", "boulder", "large-boulder", "boulder-cluster", "fallen-slab", "stalactite", "soda-straw", "stalagmite", "cave-rubble", "dripstone-column" };
 
         static System.Collections.IEnumerator DripstoneTour(Camera cam, string dir)
         {
@@ -103,17 +103,28 @@ namespace Stabby.Game.Editor
                     for (int cx = mid - ring; cx <= mid + ring; cx++)
                     {
                         if (System.Math.Max(System.Math.Abs(cx - mid), System.Math.Abs(cz - mid)) != ring || cx < 0 || cz < 0 || cx >= across || cz >= across) continue;
-                        foreach (var o in field.Chunk(cx, cz).Concat(field.CaveChunk(cx, cz)))
-                            if (want.ContainsKey(o.Def) && (!found.TryGetValue(o.Def, out var best) || o.Size > best.Size)) found[o.Def] = o;
+                        var near = field.Chunk(cx, cz).Concat(field.CaveChunk(cx, cz)).ToList();
+                        foreach (var o in near)
+                            if (want.ContainsKey(o.Def) && (!found.TryGetValue(o.Def, out var best) || o.Size > best.Size) && !near.Any(q => q.Size > 2f * o.Size && (q.X - o.X) * (q.X - o.X) + (q.Z - o.Z) * (q.Z - o.Z) < 64f)) found[o.Def] = o;
                     }
             foreach (var kv in found)
             {
                 var o = kv.Value;
                 bool under = o.Y < ground.HeightAt(o.X, o.Z) - 2f;
-                float reach = Mathf.Max(2.5f, 3.5f * o.Size);
-                var c = new Vector3(o.X, o.Y + 0.3f * o.Size, o.Z);
-                var eye = c + new Vector3(reach * 0.8f, reach * 0.45f, reach * 0.6f);
-                if (!under) eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 1.2f);
+                bool hangs = want[kv.Key] == "stalactite" || want[kv.Key] == "soda-straw";
+                float reach = Mathf.Max(1.4f, 2.2f * o.Size);
+                var c = new Vector3(o.X, o.Y + (hangs ? -0.5f : 0.4f) * o.Size, o.Z);
+                var eye = c + new Vector3(reach * 0.8f, hangs ? -0.3f * reach : 0.35f * reach, reach * 0.6f);
+                float best = float.MinValue;
+                for (int a = 0; a < 8 && !under; a++)
+                {
+                    float ang = a * Mathf.PI / 4f;
+                    var e = c + new Vector3(reach * Mathf.Cos(ang), 0.35f * reach, reach * Mathf.Sin(ang));
+                    float low = float.MaxValue;
+                    for (int k = 1; k <= 4; k++) { var q = Vector3.Lerp(c, e, k / 4f); low = Mathf.Min(low, q.y - ground.HeightAt(q.x, q.z)); }
+                    if (low > best) { best = low; eye = e; }
+                }
+                if (!under) eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 0.6f);
                 lines.Add(PoseLine((under ? "dp-host-under-" : "dp-host-") + want[kv.Key], eye, Quaternion.LookRotation(c - eye)));
             }
             return lines;
