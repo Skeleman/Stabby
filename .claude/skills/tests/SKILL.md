@@ -31,6 +31,11 @@ Rules:
   per (seed, size) and shared by every test class. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a
   new `ObjectField` from the shared parts when a test records deltas.
+- Never search seeds for a feature. Test a rule by calling its deciding code
+  on hand-built input; when a test needs a feature only the pipeline makes,
+  pin one seed as a `Want` in `TestSeeds` and read it with `TestSeeds.Pin`.
+  `STABBY_SCAN=1 dotnet test -c Release --no-build --filter Category=Scan`
+  lists matching seeds when a pin drifts.
 - Smaller worlds: `Cfg(seed, size)` scales cells (`60 * 512 / size` m) so the
   world keeps its ~30 km span. Only go larger when a test needs detail.
 - Invariants belong in `WorldChecks`, not in test asserts; tests call
