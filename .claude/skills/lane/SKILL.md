@@ -19,8 +19,9 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    tests, sweeps, Unity compile, LF, comment count. A lane check sweeps two
    worlds (the default seed at 256 and 512) with only the check groups your
    diff maps to; the 6+2 sweep runs at merge and 25+5 in the daily. Phases run in parallel
-   and the ones your diff cannot affect are skipped; one check or slot.sh job runs at a time machine-wide
-   (STABBY_CHECK_SLOTS raises it to three, each extra one only with 12 GB RAM free and never beside a --merge check; others wait
+   and the ones your diff cannot affect are skipped; two check or slot.sh jobs run at once machine-wide
+   (the second only when free RAM covers its kind's recent recorded peak, the first job's remaining growth and a tenth of RAM, else 12 GB
+   when a kind has no peak yet; never beside a --merge check; others wait
    on a lock, a waiting --merge check first; the wait names each holder's tree, mode, pid and age every 5 min).
    A holder whose job died, whose heartbeat stops for 3 min or whose processes use no CPU for 10 min loses
    its slot. Every run is logged with its wait in stabby-checks.csv, and slot takes, frees and cuts in
