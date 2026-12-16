@@ -28,6 +28,7 @@ namespace Stabby.World
 
         public float SeaDistanceM(int i) => toSea[i] * cm;
 
+        public float WaterDistanceM(int i) => toWater[i] * cm;
         GeoFields(int size, float cellMeters) { n = size; cm = cellMeters; }
 
         public static ushort[] RockBlocks(GeneratedWorld w)
