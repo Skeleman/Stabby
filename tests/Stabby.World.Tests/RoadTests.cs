@@ -123,13 +123,13 @@ public class RoadTests
     }
 
     [Fact]
-    public void RoadTunnelsOnSeed6At1024AreWalkableAndMeetTheirRoads()
+    public void RoadTunnelsOnSeed1At1024AreWalkableAndMeetTheirRoads()
     {
-        var p = TestWorlds.Place(6, 1024);
+        var p = TestWorlds.Place(1, 1024);
         var roads = p.Roads;
         var errors = new List<string>();
         WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
-        Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), "seed 6 at 1024 should bore a tunnel; the default world and most 2048 seeds have none");
+        Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), "seed 1 at 1024 should bore a tunnel; the default world and most 2048 seeds have none");
     }
 }

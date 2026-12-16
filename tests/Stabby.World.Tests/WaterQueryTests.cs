@@ -40,7 +40,7 @@ public class WaterQueryTests
                 bool inner = true;
                 for (int j = -1; j <= 1; j++)
                     for (int i = -1; i <= 1; i++)
-                        inner &= WaterQuery.LakeAt(w, x + i, y + j) == id && WaterQuery.LakeHeight(w, x + i, y + j) == WaterQuery.LakeHeight(w, x, y);
+                        inner &= w.Water.Lake((y + j) * n + x + i) == id && WaterQuery.LakeHeight(w, x + i, y + j) == WaterQuery.LakeHeight(w, x, y);
                 if (inner) lake = y * n + x;
             }
         Assert.True(lake >= 0, "no inner lake cell");
