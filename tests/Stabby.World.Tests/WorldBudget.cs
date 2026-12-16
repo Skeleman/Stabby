@@ -28,7 +28,7 @@ static class WorldBudget
 
     public static long Result(int size) => (long)size * size * 160 + (32L << 20);
 
-    public static long Scratch(int size) => (2L << 30) + (long)(1.5 * (1L << 30) * size * size / (1024.0 * 1024));
+    public static long Scratch(int size) => (1L << 30) + (1L << 30) * size / 1024;
 
     public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
         Build(c.Size, () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
