@@ -12,6 +12,14 @@ public class BuildMemoryTests
     }
 
     [Fact]
+    public void ReserveCoversTheLargerOfCleanAndProbePeaks()
+    {
+        Assert.Equal(BuildMemory.Need(5 * G), BuildMemory.Pick(new BuildMemory.Entry(2 * G, 5 * G), 1));
+        Assert.Equal(BuildMemory.Need(4 * G), BuildMemory.Pick(new BuildMemory.Entry(4 * G, 0), 1));
+        Assert.Equal(7, BuildMemory.Pick(null, 7));
+    }
+
+    [Fact]
     public void GrowthIsFlaggedOnlyPastAFifthOverThePreviousProbe()
     {
         Assert.True(BuildMemory.Grew(G, 2 * G));
