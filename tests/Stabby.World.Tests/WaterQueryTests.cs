@@ -41,7 +41,7 @@ public class WaterQueryTests
                 for (int j = -1; j <= 1; j++)
                     for (int i = -1; i <= 1; i++)
                         inner &= WaterQuery.LakeAt(w, x + i, y + j) == id && WaterQuery.LakeHeight(w, x + i, y + j) == WaterQuery.LakeHeight(w, x, y);
-                if (inner) lake = y * n + x;
+                if (inner && s.Detail.Sample(x * cm, y * cm) < WaterQuery.LakeHeight(w, x, y)) lake = y * n + x;
             }
         Assert.True(lake >= 0, "no inner lake cell");
         float level = WaterQuery.LakeHeight(w, lake % n, lake / n);
