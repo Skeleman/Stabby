@@ -319,6 +319,7 @@
           "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "style": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "surface": { "enum": ["host", "own"] },
           "variants": { "type": "integer", "minimum": 1, "maximum": 64 },
           "grip": { "type": "array", "items": { "type": "number", "minimum": -2, "maximum": 2 }, "minItems": 3, "maxItems": 3 },
           "interact": {

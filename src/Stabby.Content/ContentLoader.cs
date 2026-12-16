@@ -967,7 +967,12 @@ namespace Stabby.Content
             var style = styleId == null ? null : styles.Find(s => s.Id == styleId);
             if (styleId != null && o.String("material", null) != null) errors.Add(id + ": give \"material\" or \"style\", not both");
             var def = new ObjectDef { Id = id, Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
-            if (styleId == null)
+            string surface = o.String("surface", "");
+            def.Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, surface));
+            if (def.Surface == 0 && surface.Length > 0) errors.Add(id + ": unknown surface \"" + surface + "\"");
+            bool host = def.Surface == ObjectDef.SurfaceHost;
+            if (host && o.String("material", null) != null) errors.Add(id + ": takes its surface from its host, so \"material\" has no effect");
+            if (styleId == null && !host)
             {
                 def.Color = Material(o, "material", id, materials, errors);
                 def.Glow = Glow(o, "material", materials);
@@ -1012,7 +1017,7 @@ namespace Stabby.Content
                 {
                     Id = pid, Shape = ObjectLibrary.ShapeOf(p.String("shape", "")),
                     Solid = ObjectLibrary.Tri(p.String("solid", "")), Shadows = ObjectLibrary.Tri(p.String("shadows", "")),
-                    HasColor = color, Color = color ? Material(p, "material", id + ".parts." + pid, materials, errors) : def.Color,
+                    HasColor = color, Own = color || def.Surface == ObjectDef.SurfaceOwn, Color = color ? Material(p, "material", id + ".parts." + pid, materials, errors) : def.Color,
                     Glow = color ? Glow(p, "material", materials) : def.Glow, GlowPattern = color ? GlowPattern(p, "material", materials) : def.GlowPattern,
                     Translucency = color ? Translucency(p, "material", materials) : def.Translucency,
                     KeepHue = color ? KeepHue(p, "material", materials) : def.KeepHue,
