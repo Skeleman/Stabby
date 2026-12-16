@@ -347,7 +347,7 @@ namespace Stabby.World
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
             foreach (var m in made)
-                if (!m.Exists(s => forms.Exists(f => s.SlabMeets(f)) || slots.Exists(c => c.MinX < s.MaxX && c.MaxX > s.MinX && c.MinZ < s.MaxZ && c.MaxZ > s.MinZ))) all.AddRange(m);
+                if (!m.Exists(s => forms.Exists(f => s.SlabMeets(f))) && !SlotCanyons.Crosses(slots, m)) all.AddRange(m);
             list.RemoveAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, all, 0));
             list.AddRange(all);
         }
