@@ -149,6 +149,7 @@ phase_unity() {
   [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
   { echo "unity: $n CS/Burst/shader errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error|Stabby shader error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
+    while [ ! -f out/check/tests.rc ]; do sleep 2; done
     dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" > out/check/parity.log 2>&1 || rc=1
     echo "parity: $(grep -E "Passed!|Failed!" out/check/parity.log | sed -E 's/ - Stabby.*//' | tr -s ' ')" >> out/check/unity.sum
   fi

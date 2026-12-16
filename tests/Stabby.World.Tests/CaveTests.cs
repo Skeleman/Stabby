@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Xunit.Abstractions;
 using System.Text.Json;
 using Stabby.Content;
@@ -33,7 +32,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
-    static readonly ConcurrentDictionary<ulong, Lazy<Sample>> Cache = new();
     static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 17, seed => Built((ulong)seed)); return true; });
 
     static readonly Lazy<Sample> Gem = new(() =>
@@ -80,11 +78,11 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         return Built(seed);
     }
 
-    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() =>
+    static Sample Built(ulong seed)
     {
-        var p = TestWorlds.Place(k, 512);
+        var p = TestWorlds.Place(seed, 512);
         return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
-    })).Value;
+    }
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
