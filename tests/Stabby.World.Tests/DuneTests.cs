@@ -19,7 +19,7 @@ public class DuneTests
             s.Regions.Clear();
             s.Regions.Add(region);
             s.Build(c);
-            return WorldGenerator.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, s, null, TestWorlds.Objects, TestWorlds.Caves);
+            return WorldBudget.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, s, null, TestWorlds.Objects, TestWorlds.Caves);
         });
         var d = new TerrainDetail(w);
         Assert.True(d.HasDunes);

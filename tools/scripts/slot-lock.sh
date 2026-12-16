@@ -71,7 +71,7 @@ waiting_merge() {
   [ -n "$wpid" ] && [ "$wpid" != $owner ] && kill -0 "$wpid" 2> /dev/null && [ -n "$(find "$mwait" -mmin -2 2> /dev/null)" ] &&
     echo "$([ "$wmode" = alone ] && echo "alone job" || echo "merge check") waiting in $wtree"
 }
-slots=("$common/stabby-check.lock" "$common/stabby-check.lock2" "$common/stabby-check.lock3"); slots=("${slots[@]:0:${STABBY_CHECK_SLOTS:-3}}")
+slots=("$common/stabby-check.lock" "$common/stabby-check.lock2" "$common/stabby-check.lock3"); slots=("${slots[@]:0:${STABBY_CHECK_SLOTS:-1}}")
 minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
 take_slot() {
   local n s; t_wait=$SECONDS; told=0; owner=$BASHPID
