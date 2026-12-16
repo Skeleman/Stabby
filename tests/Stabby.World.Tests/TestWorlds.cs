@@ -54,7 +54,7 @@ static class TestWorlds
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
 
-    public static GeneratedWorld Fresh(ulong seed, int size) => WorldBudget.Build(size, () => OnPool(() =>
+    public static GeneratedWorld Fresh(ulong seed, int size) => WorldBudget.Build(size, "world", () => OnPool(() =>
         WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves)));
 
     static T OnPool<T>(Func<T> f) => Thread.CurrentThread.IsThreadPoolThread ? f() : Task.Run(f).GetAwaiter().GetResult();
@@ -99,7 +99,7 @@ static class TestWorlds
             Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
             return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 };
         }
-        return WorldBudget.Build(k.Item2, () => Make(k, name));
+        return WorldBudget.Build(k.Item2, "placed", () => Make(k, name));
     });
 
     static Placed Make((ulong, int) k, string name)
@@ -111,7 +111,7 @@ static class TestWorlds
         return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass };
     }
 
-    static ObjectField PassFor(ulong seed, int size) => WorldBudget.Build(size, () =>
+    internal static ObjectField PassFor(ulong seed, int size) => WorldBudget.Build(size, "placed", () =>
     {
         var w = Fresh(seed, size);
         Features.Place(w, new TerrainDetail(w), out _, out _, out _, out var pass);

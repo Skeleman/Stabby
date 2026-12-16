@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
+# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge] [--probe]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
@@ -21,6 +21,7 @@ args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 [ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
+probe=0; [[ "$args" == *" --probe "* ]] && probe=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; failed=""
@@ -173,6 +174,12 @@ if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
 else say "lint: ok"; fi
 fail=0
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
+if [ $probe = 1 ]; then
+  s=$SECONDS; rm -f out/check/probe.log
+  STABBY_BUILD_PROBE=1 STABBY_TEST_BUILDLOG="$PWD/out/check/probe.log" dotnet test -c Release --no-build --filter "FullyQualifiedName~BuildMemoryTests.Probe" > out/check/probe-test.log 2>&1 && [ -s out/check/probe.log ] || { fail=1; failed="$failed probe"; }
+  say "probe: $((SECONDS - s)) s, build memory: $(sort -t' ' -k2 -rn out/check/probe.log 2> /dev/null | head -5 | awk '{ printf "%s%s %s GB %s s", (NR > 1 ? ", " : ""), $1, $2, $4 }')"
+  grep GREW out/check/probe.log 2> /dev/null | sed 's/^/build memory grew: /'
+fi
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
