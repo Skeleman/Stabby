@@ -56,7 +56,6 @@ Shader "Stabby/Object"
             static float iceWrap;
             static float grimeAmp;
             static float tmSheen;
-            static const float WoodSheen = 0.2;
             static bool draped;
             static const float GrimeFreq = 0.35;
             float _StabbyStrataPeriod;
@@ -417,7 +416,7 @@ Shader "Stabby/Object"
             {
                 int mat = (int)floor(tone.x * 0.5);
                 grimeAmp = _StabbyGrime[min(mat, 15)].x;
-                tmSheen = mat == 1 || mat == 2 ? WoodSheen : 1;
+                tmSheen = _StabbyGrime[min(mat, 15)].y;
                 float open = saturate((tone.x - 2 * mat) * 2 - 1);
                 float3 sd = float3(so * 37.1, so * 11.3, so * 23.7);
                 float3 pg = q - g * dot(q, g) * 0.9 + sd;
@@ -947,7 +946,7 @@ Shader "Stabby/Object"
                     float3 gw = _StabbyGround.rgb;
                     [branch] if (_StabbyFieldUV.z > 0) gw = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
                     Wood(i.local, n, normalize(i.axisWS), base.rgb, base.a < 1.5, i.tone, fp, wp, gw, albedo, n);
-                    tmSheen = WoodSheen;
+                    tmSheen = _StabbyGrime[1].y;
                 }
                 float size = max(abs(fade.w), 0.1), ground = fade.z, surface = 0, bedHere = 0;
                 float4x4 mm = UNITY_MATRIX_M;
