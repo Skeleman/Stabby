@@ -454,37 +454,30 @@ namespace Stabby.Viewer
             return rt;
         }
 
-        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, out int m)
+        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, ushort[] blocks, out int m)
         {
-            var rock = GeoFields.Of(w).Rock;
             int n = w.Config.Size, f = math.max(1, n / 256);
             m = n / f;
+            if (blocks == null || blocks.Length != m * m * GeoFields.KindCount) blocks = GeoFields.RockBlocks(w);
             var kc = new float3[GeoFields.KindCount];
             for (int k = 0; k < kc.Length; k++) kc[k] = ToLinear(Unpack(lib.RockMaterial((RockKind)k).Color));
             var px = new byte[m * m * 4];
-            for (int z = 0; z < m; z++)
-                for (int x = 0; x < m; x++)
-                {
-                    float3 s = 0;
-                    float hard = 0;
-                    for (int dz = 0; dz < f; dz++)
-                        for (int dx = 0; dx < f; dx++)
-                        {
-                            int r = rock[(z * f + dz) * n + x * f + dx];
-                            s += kc[r];
-                            if (r == (int)RockKind.Granite || r == (int)RockKind.Basalt) hard += 1;
-                        }
-                    float inv = 1f / (f * f);
-                    int i = 4 * (z * m + x);
-                    px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
-                    px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
-                    px[i + 2] = (byte)math.round(math.saturate(s.z * inv) * 255);
-                    px[i + 3] = (byte)math.round(hard * inv * 255);
-                }
+            float inv = 1f / (f * f);
+            for (int p = 0; p < m * m; p++)
+            {
+                float3 s = 0;
+                for (int k = 0; k < GeoFields.KindCount; k++) s += kc[k] * blocks[p * GeoFields.KindCount + k];
+                float hard = blocks[p * GeoFields.KindCount + (int)RockKind.Granite] + blocks[p * GeoFields.KindCount + (int)RockKind.Basalt];
+                int i = 4 * p;
+                px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
+                px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
+                px[i + 2] = (byte)math.round(math.saturate(s.z * inv) * 255);
+                px[i + 3] = (byte)math.round(hard * inv * 255);
+            }
             return px;
         }
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null, ushort[] rockBlocks = null)
         {
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];
@@ -509,7 +502,7 @@ namespace Stabby.Viewer
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => tone = d.ToneWeights(w),
-                () => rockTone = RockTones(w, lib, out rockN),
+                () => rockTone = RockTones(w, lib, rockBlocks, out rockN),
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
                 () => beach ??= WaterQuery.BeachGrid(w));

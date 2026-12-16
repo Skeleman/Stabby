@@ -2058,7 +2058,7 @@ namespace Stabby.Game
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
             bool same = SameOffsets(world.Materials, lib);
-            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.Beach);
+            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.Beach, detail.Arrays?.RockBlocks);
             if (detail.Arrays != null) detail.Arrays.Beach = null;
             t.Mark("strata");
             var strataOffsets = p.Strata.Offsets;

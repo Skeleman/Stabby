@@ -367,7 +367,7 @@ namespace Stabby.World
             var cs = new WorldSketch
             {
                 Size = m, Land = new bool[m * m], Uplift = new float[m * m], Rise = new float[m * m], Coast = new float[m * m],
-                Beach = new float[m * m], Cliff = new float[m * m],
+                Beach = new float[m * m], Cliff = new float[m * m], Landmark = new bool[m * m],
             };
             float half = (f - 1) * 0.5f, area = f * f;
             foreach (var hl in s.Highlands)
@@ -383,6 +383,7 @@ namespace Stabby.World
                         {
                             int i = (cy * f + dy) * n + cx * f + dx;
                             if (s.Land[i]) land++;
+                            if (s.Landmark[i]) cs.Landmark[cy * m + cx] = true;
                             up += s.Uplift[i]; rise += s.Rise[i]; coast += s.Coast[i]; beach += s.Beach[i]; cliff += s.Cliff[i];
                         }
                     int ci = cy * m + cx;
@@ -435,7 +436,7 @@ namespace Stabby.World
             });
 
             var hard = new float[n * n];
-            var blocks = new BlockFailure(c, rock, sea, slope);
+            var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark);
             var lift = blocks.Rise(s);
             if (coarse != null) blocks.Enter(coarse.Gone, coarse.Notch, h);
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
@@ -449,6 +450,7 @@ namespace Stabby.World
             var pool = new float[n * n];
             var silt = new PoolSilt(n);
             var open = new float[n * n];
+            var face = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
@@ -529,7 +531,8 @@ namespace Stabby.World
                 Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
-                Diffuse(c, s, diffuse, hard, h, sea, src);
+                blocks.Faces(s.Cliff, face);
+                Diffuse(c, face, diffuse, hard, h, sea, src);
                 ledger?.Note(ErosionLedger.Diffuse, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
@@ -620,7 +623,7 @@ namespace Stabby.World
             }
         }
 
-        static void Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
+        static void Diffuse(WorldConfig c, float[] face, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
         {
             int n = c.Size;
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
@@ -635,7 +638,7 @@ namespace Stabby.World
                     {
                         int i = y * n + x;
                         if (sea[i]) continue;
-                        float wi = rate[i], wall = s.Cliff[i] * src[i], flux = 0;
+                        float wi = rate[i], wall = face[i] * src[i], flux = 0;
                         flux += Flow(sea, src, rate, i, i - 1, wi, wall);
                         flux += Flow(sea, src, rate, i, i + 1, wi, wall);
                         flux += Flow(sea, src, rate, i, i - n, wi, wall);

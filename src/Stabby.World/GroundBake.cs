@@ -11,6 +11,7 @@ namespace Stabby.World
     public sealed class DetailArrays
     {
         public float[] Amp, Offsets, Beach;
+        public ushort[] RockBlocks;
         public byte[] Hard, Bare;
         public RiverPiece[] Pieces;
         public int[] Start, Items;
@@ -21,7 +22,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 26, Sections = 6, Stored = 3;
+        public const int Format = 28, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -40,6 +41,7 @@ namespace Stabby.World
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
             detail.Arrays.Beach = WaterQuery.BeachGrid(w);
+            detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
             var bake = new GroundBake
             {
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
@@ -67,7 +69,7 @@ namespace Stabby.World
                 switch (s)
                 {
                     case 0: o.Raw(Detail.Amp); break;
-                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); o.Raw(Detail.Hard); o.Raw(Detail.Bare); break;
+                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); break;
                     case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); break;
@@ -136,7 +138,7 @@ namespace Stabby.World
                     switch (s)
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
-                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); break;
+                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<ushort>(); break;
                         case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); break;
                         default: bake.Rest(i); break;
@@ -269,7 +271,7 @@ namespace Stabby.World
                 o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
                 o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed); o.Float(e.Above);
                 o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
-                if (e.Shape == FeatureEdit.Slabs) { o.Long(e.TopLo); o.Long(e.TopHi); o.Long(e.BackLo); o.Long(e.BackHi); o.Long(e.TiltLo); o.Long(e.TiltHi); o.Long(e.JointNear); o.Long(e.JointFar); o.Long(e.RiseNear); o.Long(e.RiseFar); o.Long(e.ChipLo); o.Long(e.ChipHi); o.Long(e.Worn); o.Float(e.Step); }
+                if (e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Fall) { o.Long(e.TopLo); o.Long(e.TopHi); o.Long(e.BackLo); o.Long(e.BackHi); o.Long(e.TiltLo); o.Long(e.TiltHi); o.Long(e.JointNear); o.Long(e.JointFar); o.Long(e.RiseNear); o.Long(e.RiseFar); o.Long(e.ChipLo); o.Long(e.ChipHi); o.Long(e.Worn); o.Float(e.Step); }
             }
         }
 
@@ -285,7 +287,7 @@ namespace Stabby.World
                     W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(), Above = i.Float(),
                     Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
                 };
-                if (edits[k].Shape != FeatureEdit.Slabs) continue;
+                if (edits[k].Shape != FeatureEdit.Slabs && edits[k].Shape != FeatureEdit.Fall) continue;
                 edits[k].TopLo = i.Long(); edits[k].TopHi = i.Long(); edits[k].BackLo = i.Long(); edits[k].BackHi = i.Long(); edits[k].TiltLo = i.Long(); edits[k].TiltHi = i.Long(); edits[k].JointNear = i.Long(); edits[k].JointFar = i.Long(); edits[k].RiseNear = i.Long(); edits[k].RiseFar = i.Long(); edits[k].ChipLo = i.Long(); edits[k].ChipHi = i.Long(); edits[k].Worn = i.Long(); edits[k].Step = i.Float();
             }
             return edits;
