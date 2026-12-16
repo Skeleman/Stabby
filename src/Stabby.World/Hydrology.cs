@@ -766,8 +766,8 @@ namespace Stabby.World
                     float width = Math.Max(seg.Width[k], seg.Width[k + 1]);
                     float hold = rock == null ? 0 : RockMass.Hold(c, rock.Hardness(seg.Cells[k], seg.Surface[k]));
                     float wet = width * 0.5f / c.CellMeters * (c.RiverSoftBed + (c.RiverHardBed - c.RiverSoftBed) * hold);
-                    float reach = wet * (1 + c.RiverBankWidths * (1 - c.RiverGorgeSteep * hold)), peak = wet + (reach - wet) * c.RiverLeveePeak;
-                    float rise = (c.RiverBankRise + width * c.RiverBankRisePerWidth) * (1 + c.RiverGorgeRise * hold);
+                    float reach = wet * (1 + c.RiverBankWidths), peak = wet + (reach - wet) * c.RiverLeveePeak;
+                    float rise = c.RiverBankRise + width * c.RiverBankRisePerWidth;
                     int x0 = Math.Max(0, (int)Math.Floor(Math.Min(ax, bx) - reach)), x1 = Math.Min(n - 1, (int)Math.Ceiling(Math.Max(ax, bx) + reach));
                     int y0 = Math.Max(0, (int)Math.Floor(Math.Min(ay, by) - reach)), y1 = Math.Min(n - 1, (int)Math.Ceiling(Math.Max(ay, by) + reach));
                     float ex = bx - ax, ey = by - ay, ee = ex * ex + ey * ey;

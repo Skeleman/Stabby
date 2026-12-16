@@ -1315,7 +1315,7 @@ namespace Stabby.World
         }
 
         public const int BorderTiles = 32, BorderFacesMin = 200;
-        public const float FoldedCos = 0.2f, FoldedShare = 0.006f, BorderGapSteps = 0.5f, BorderGapShare = 0.03f, BorderProbeM = 2f;
+        public const float FoldedCos = 0.2f, FoldedShare = 0.0015f, BorderGapSteps = 0.5f, BorderGapShare = 0.03f, BorderProbeM = 2f;
 
         public static List<(int X, int Z)> SteepBorders(TerrainDetail detail, EditGrid grid, int most)
         {

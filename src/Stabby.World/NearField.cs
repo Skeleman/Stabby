@@ -680,7 +680,7 @@ namespace Stabby.World
                 v += Math.Min(carve, Math.Max(0, raised + FallBlendM - v)) * Grid.Smoothstep(0.5f, 1f, Math.Min(bank, off)) * (1 - rim) * (1 - Grid.Smoothstep(-FallBlendM, 0, PoolEdge(q, x, z)));
                 pool = Math.Min(pool, cut < float.MaxValue ? v + past * Math.Max(0, cut - v) : v);
             }
-            float ground = Math.Max(PolyMin(SmoothMin(raised, cut, CutSoft), pool, FallBlendM), low);
+            float ground = Math.Max(PolyMin(PolyMin(raised, cut, CutSoft), pool, FallBlendM), low);
             return isles ? Isles(c, s0, s1, x, z, ground) : ground;
         }
 
@@ -1117,12 +1117,6 @@ namespace Stabby.World
         {
             float m = Math.Max(k - Math.Abs(a - b), 0) / k;
             return Math.Min(a, b) - m * m * k * 0.25f;
-        }
-
-        static float SmoothMin(float a, float b, float k)
-        {
-            float d = a - b;
-            return 0.5f * (a + b - (float)Math.Sqrt(d * d + k * k));
         }
 
         static float SeaWeight(float height) => 1 - Grid.Smoothstep(-1.8f * Erosion.MinLandHeight, -1.2f * Erosion.MinLandHeight, height);
