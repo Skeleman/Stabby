@@ -165,6 +165,23 @@ namespace Stabby.World
             return c.A - c.LimitA < HoleSpan && c.B - c.LimitB < HoleSpan && c.Front < HoleSpan && q < W + HoleSpan;
         }
 
+        internal bool SlabMaybe(float x0, float z0, float x1, float z1)
+        {
+            const float slack = 0.05f;
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len, la = SlabLimit(false), lb = SlabLimit(true);
+            float a = float.MaxValue, b = float.MaxValue, f = float.MaxValue, w = float.MaxValue;
+            for (int c = 0; c < 4; c++)
+            {
+                float px = ((c & 1) == 0 ? x0 : x1) - Ax, pz = ((c & 2) == 0 ? z0 : z1) - Az, q = pz * ux - px * uz, u = px * ux + pz * uz;
+                a = Math.Min(a, D * q - u - SlabLapM - la);
+                b = Math.Min(b, u - len + F * q - SlabLapM - lb);
+                f = Math.Min(f, -q - T);
+                w = Math.Min(w, q - W);
+            }
+            float h = HoleSpan + slack;
+            return a < h && b < h && f < h && w < h;
+        }
+
         internal bool SlabNear(float x, float z, float hx, float hz)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len, px = x - Ax, pz = z - Az, u = px * ux + pz * uz, q = pz * ux - px * uz;
@@ -211,11 +228,11 @@ namespace Stabby.World
             return c;
         }
 
-        void SlabSpan(float x, float z, ref SlabWave wave, out float lo, out float hi, out float open)
+        bool SlabSpan(float x, float z, ref SlabWave wave, out float lo, out float hi, out float open)
         {
             lo = float.MaxValue;
             hi = open = float.MinValue;
-            if (!SlabPlan(x, z, out var c, out float u, out float t)) return;
+            if (!SlabPlan(x, z, out var c, out float u, out float t)) return false;
             float dip = wave.At(this, x, z), far = HoleSpan + SlabRoundM, strikeA = SlabStrikeOf(Ax, Az) * c.Q, strikeB = SlabStrikeOf(Bx, Bz) * c.Q, below = Math.Min(0f, SlabFloor(c.Q, t) - HoleSpan - dip - S);
             bool inside = c.A + c.LimitA < -HoleSpan && c.B + c.LimitB < -HoleSpan && c.Front < -HoleSpan;
             hi = MaxY;
@@ -233,10 +250,11 @@ namespace Stabby.World
                 if (open == float.MaxValue && !(c.Q < mid - half + Math.Min(0f, chip) - HoleSpan)) open = k == count - 1 ? float.MinValue : SlabTop(k) + dip + HoleSpan;
                 if (c.Q < mid + half + Math.Max(0f, chip) + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - bottom : SlabOpenUpM)) lo = bottom + dip - HoleSpan;
             }
-            if (lo == float.MaxValue) { hi = open = float.MinValue; return; }
+            if (lo == float.MaxValue) { hi = open = float.MinValue; return true; }
             float floor = SlabFloor(c.Q, t);
             lo = Math.Max(lo, floor - HoleSpan);
             open = open == float.MaxValue ? floor + HoleSpan : open > float.MinValue ? Math.Max(open, floor + HoleSpan) : open;
+            return true;
         }
 
         bool SlabHits(ref SlabCut c, float strikeA, float strikeB, int k, float from, float to)
@@ -249,6 +267,8 @@ namespace Stabby.World
         }
 
         public void SlabColumn(float x, float z, ref SlabWave wave, out float lo, out float hi, out float open) => SlabSpan(x, z, ref wave, out lo, out hi, out open);
+
+        internal bool SlabColumnIn(float x, float z, ref SlabWave wave, out float lo, out float open) => SlabSpan(x, z, ref wave, out lo, out _, out open);
 
         float HoleSpan => 1.25f * R * Blend;
 
@@ -1112,6 +1132,7 @@ namespace Stabby.World
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
                 var near = new List<FeatureEdit>();
+                var mine = buckets[t].FindAll(e => e.SlabMaybe(ax + ti, az + tk, ax + ti + 15, az + tk + 15));
                 for (int col = s << 8; col < (s + 1) << 8; col++)
                 {
                     int i = ti + (col & 15), k = tk + (col >> 4 & 15);
@@ -1121,11 +1142,11 @@ namespace Stabby.World
                     bool bare = false;
                     var wave = new FeatureEdit.SlabWave();
                     near.Clear();
-                    foreach (var e in buckets[t])
+                    foreach (var e in mine)
                     {
                         if (x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ) continue;
-                        e.SlabColumn(x, z, ref wave, out float l, out _, out float o);
-                        if (l == float.MaxValue) { if (e.SlabIn(x, z)) near.Add(e); continue; }
+                        bool plan = e.SlabColumnIn(x, z, ref wave, out float l, out float o);
+                        if (l == float.MaxValue) { if (plan) near.Add(e); continue; }
                         near.Add(e);
                         lo = Math.Min(lo, l);
                         if (o == float.MinValue) bare = true;
