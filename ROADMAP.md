@@ -418,6 +418,9 @@ One visual identity (Zach): every shader follows the same look budget, with shar
 
 ## Next
 
+- Test memory and cloud runs (Zach 12-16): admit test world builds by free memory, not a fixed set (b/test-memory);
+  then shard the engine-free test suite across GitHub CI runners so lane checks stop loading the laptop.
+
 - Real streaming when gameplay needs a bigger world: residency around players,
   eviction, priority, memory budget. The server then packs chunks on demand
   instead of keeping every packed chunk (about 2 MB at 512, fine for now).
