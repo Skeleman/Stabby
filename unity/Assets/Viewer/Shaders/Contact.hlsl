@@ -84,7 +84,7 @@ float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice)
 {
     float4 ka = ContactAll(xz);
     [branch] if (max(max(ka.x, ka.y), max(ka.z, ka.w)) < 0.004) return albedo;
-    float cave = _StabbyFieldUV.x > 0 ? smoothstep(0.6, 2.4, ContactBed(xz) - h) : 0;
+    float cave = _StabbyFieldUV.x > 0 ? smoothstep(2, 6, ContactBed(xz) - h) : 0;
     float2 kg = float2(lerp(ka.x, lerp(ka.w, ka.z, smoothstep(-0.3, 0.3, ny)), cave), ka.y * (1 - cave));
     [branch] if (max(kg.x, kg.y) < 0.004) return albedo;
     float n = OrgNoise2(xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(xz * 6.3 - 11.2).x;

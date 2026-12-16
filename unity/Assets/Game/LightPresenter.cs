@@ -160,8 +160,8 @@ namespace Stabby.Game
             var data = l.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
             if (data == null) data = l.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
             data.usePipelineSettings = false;
-            l.shadowBias = 0.02f;
-            l.shadowNormalBias = 0.1f;
+            l.shadowBias = 0.08f;
+            l.shadowNormalBias = 0.5f;
         }
 
         Light Take(int i)
