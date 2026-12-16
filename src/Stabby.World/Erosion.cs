@@ -370,7 +370,7 @@ namespace Stabby.World
             var cs = new WorldSketch
             {
                 Size = m, Land = new bool[m * m], Uplift = new float[m * m], Rise = new float[m * m], Coast = new float[m * m],
-                Beach = new float[m * m], Cliff = new float[m * m],
+                Beach = new float[m * m], Cliff = new float[m * m], Landmark = new bool[m * m],
             };
             float half = (f - 1) * 0.5f, area = f * f;
             foreach (var hl in s.Highlands)
@@ -386,6 +386,7 @@ namespace Stabby.World
                         {
                             int i = (cy * f + dy) * n + cx * f + dx;
                             if (s.Land[i]) land++;
+                            if (s.Landmark[i]) cs.Landmark[cy * m + cx] = true;
                             up += s.Uplift[i]; rise += s.Rise[i]; coast += s.Coast[i]; beach += s.Beach[i]; cliff += s.Cliff[i];
                         }
                     int ci = cy * m + cx;
@@ -441,7 +442,7 @@ namespace Stabby.World
             });
 
             var hard = new float[n * n];
-            var blocks = new BlockFailure(c, rock, sea, slope);
+            var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark);
             var plucked = new float[n * n];
             var lift = blocks.Rise(s);
             if (coarse != null) blocks.Enter(coarse.Gone, coarse.Notch, h);
