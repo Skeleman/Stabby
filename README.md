@@ -8,7 +8,7 @@ then erosion, climate, lakes, rivers and biomes are derived from it.
 
 ```
 dotnet build -c Release -v q
-dotnet test -c Release --no-build
+bash tools/scripts/slot.sh dotnet test -c Release --no-build
 dotnet run --project tools/Stabby.Cli -c Release -- <command>
 ```
 

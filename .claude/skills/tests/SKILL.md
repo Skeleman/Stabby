@@ -8,8 +8,8 @@ description: What Stabby's tests cover, how to run them, and how to add new ones
 Run (Release, after a build):
 ```
 dotnet build -c Release -v q
-dotnet test -c Release --no-build
-dotnet test -c Release --no-build --filter SameSeedSameWorld
+bash tools/scripts/slot.sh dotnet test -c Release --no-build
+bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter SameSeedSameWorld
 ```
 
 `tests/Stabby.World.Tests/WorldTests.cs` covers:
@@ -27,8 +27,11 @@ dotnet test -c Release --no-build --filter SameSeedSameWorld
 
 Rules:
 - Read full worlds through `TestWorlds`: `World(seed, size)` and
-  `Get(seed, size)` (world, detail, edits, object field) are generated once
-  per (seed, size) and shared by every test class. Never mutate them; use
+  `Get(seed, size)` (world, detail, edits, object field) are shared by every
+  test class from an LRU under one byte budget shared with in-flight builds
+  (STABBY_TEST_WORLDS in GB, default 80% of the heap cap that check.sh and slot.sh set from STABBY_TEST_HEAP_GB (24), at most 20, else min(free RAM - 8, 20); a build reserves 1 GB plus 1 GB per 1024 cells of side, measured at 3 GB for 2048 under the heap cap); evicted worlds
+  reload from the world cache. Call `WorldBudget.Generate`, never
+  `WorldGenerator.Generate`, so each build reserves its scratch first. Don't keep worlds in test-class statics; ask TestWorlds again. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a
   new `ObjectField` from the shared parts when a test records deltas.
 - Smaller worlds: `Cfg(seed, size)` scales cells (`60 * 512 / size` m) so the

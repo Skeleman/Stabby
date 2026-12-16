@@ -17,6 +17,7 @@
   },
   "mud": { "surface": "#6e6152", "clay": "#9c8c74", "grey": "#8c897f", "roughness": 0.3 },
   "peat": { "wet": "#6e5b43", "dark": "#54432f", "fibre": "#8c7754", "roughness": 0.22 },
+  "walls": { "vein": "#d8d2c2", "ore": "#7a4a2c", "crust": "#d9d0b8", "veinWidthM": 0.2, "seepDark": 0.45, "crackDepth": 0.6 },
   "variants": [
     { "id": "cut", "pattern": "hewn", "normal": 0.6, "relief": 0.35, "roughness": 0.04, "tint": [1.05, 1.04, 1.02] }
   ],
@@ -291,11 +292,6 @@
     { "id": "pheasant-buff",   "name": "Pheasant buff",   "color": "#c9a46a" },
     { "id": "pheasant-bronze", "name": "Pheasant bronze", "color": "#3d2c1e" },
     { "id": "fieldstone-grey",  "name": "Fieldstone grey",  "color": "#8a857c" },
-    { "id": "scree-grey",       "name": "Scree grey",       "color": "#7d7a74" },
-    { "id": "talus-grey",       "name": "Talus grey",       "color": "#7f7b74" },
-    { "id": "cliff-scree-grey", "name": "Cliff scree grey", "color": "#7a7771" },
-    { "id": "weathered-grey",   "name": "Weathered grey",   "color": "#8e897f" },
-    { "id": "boulder-grey",     "name": "Boulder grey",     "color": "#8c877e" },
     { "id": "lichen-grey",      "name": "Lichen grey",      "color": "#837f77" },
     { "id": "pale-stone",       "name": "Pale stone",       "color": "#958f84" },
     { "id": "wet-gravel",       "name": "Wet gravel",       "color": "#6e685e" },
@@ -388,7 +384,6 @@
     { "id": "ember-glow",       "name": "Ember glow",       "color": "#ff5a12" },
     { "id": "ember-core",       "name": "Ember core",       "color": "#ffb04a" },
     { "id": "firelight",        "name": "Firelight",        "color": "#ff9a4c" },
-    { "id": "dripstone",        "name": "Dripstone",        "color": "#bba585" },
     { "id": "cave-crystal",     "name": "Cave crystal",     "color": "#7650c8", "glow": 0.6, "glowPattern": "facet" },
     { "id": "ice",              "name": "Ice",              "color": "#cfe2ec", "translucency": 0.6 },
     { "id": "obsidian",         "name": "Obsidian",         "color": "#17141c" },

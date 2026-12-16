@@ -859,13 +859,13 @@ Shader "Stabby/Object"
                     int3 cell = int3(floor(i.origin * 4.1));
                     float h1 = OrgHash(cell), h2 = OrgHash(cell + int3(7, 3, 5));
                     float3 tilt = normalize(float3(h1 - 0.5, 1.1, h2 - 0.5));
-                    off += i.tone.x > 0.25 ? 0 : (0.15 + 0.7 * h2) * period + dot(wp - i.origin, tilt) - (wp.y - i.origin.y);
+                    bool own = base.a > 0.006, keep = base.a > 0.016, rust = base.a > 0.0205;
+                    off += i.tone.x > 0.25 || !own ? 0 : (0.15 + 0.7 * h2) * period + dot(wp - i.origin, tilt) - (wp.y - i.origin.y);
                     float u0 = (wp.y + off) / period;
                     float3 band = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), 0).rgb, mean = 0;
                     [unroll] for (int k = 1; k < 6; k++) mean += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + k * 0.1667, 0.5), 0).rgb;
                     mean = (mean + band) * 0.1667;
-                    float3 pull = lerp(1, clamp((mean + 0.02) / (band + 0.02), 0.6, 1.6), 0.6);
-                    bool own = base.a > 0.006, keep = base.a > 0.016, rust = base.a > 0.0205;
+                    float3 pull = own ? lerp(1, clamp((mean + 0.02) / (band + 0.02), 0.6, 1.6), 0.6) : 1;
                     float2 dux = float2(ddx(u0), 0), duy = float2(ddy(u0), 0);
                     [branch] if (_StabbyDetailOff > 0)
                         albedo = own ? 1 : SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), dux, duy).rgb;
@@ -925,7 +925,13 @@ Shader "Stabby/Object"
                         }
                         else
                         {
-                            TmOut m = TmRock(wp - orgO, n, normalize(_WorldSpaceCameraPos - wp), fp, off, dux, duy, 1);
+                            TmOut m;
+                            [branch] if (own)
+                            {
+                                m = TmRock(wp - orgO, n, normalize(_WorldSpaceCameraPos - wp), fp, off, dux, duy, 1);
+                                m.albedo = base.rgb * clamp(dot(m.albedo, Luma) / max(dot(mean, Luma), 1e-3), 0.5, 1.6);
+                            }
+                            else m = TmHostRock(wp - orgO, n, fp, off, dux, duy);
                             TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
                             float3 q = wp - orgO;
                             float bf = OrgRungW(0, fp);
@@ -938,7 +944,7 @@ Shader "Stabby/Object"
                             albedo = lerp(m.albedo, lum * lerp(float3(1.1, 1.12, 0.92), float3(1.35, 1.1, 0.62), h1 * h1), 0.35 * crust);
                         }
                     }
-                    albedo *= own && i.tone.x > 0.25 && _StabbyDetailOff <= 0 ? 1 : base.rgb * pull;
+                    albedo *= own && _StabbyDetailOff <= 0 ? 1 : base.rgb * pull;
                     [branch] if (i.tone.x > 0.25) occ = Dressed(albedo, i.tone, wp - orgO, keep ? 0.8 : 0.25);
                 }
                 else

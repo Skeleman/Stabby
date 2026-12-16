@@ -79,6 +79,12 @@ namespace Stabby.World
         public float Roughness = 0.25f;
     }
 
+    public sealed class WallDef
+    {
+        public uint Vein = 0xd8d2c2, Ore = 0x7a4a2c, Crust = 0xd9d0b8;
+        public float VeinWidthM = 0.12f, SeepDark = 0.45f, CrackDepth = 0.6f;
+    }
+
     public sealed class SurfaceVariant
     {
         public static readonly string[] Uses = { "cut" }, Patterns = { "none", "hewn" };
@@ -556,6 +562,7 @@ namespace Stabby.World
         public SinterDef Sinter = new SinterDef();
         public MudDef Mud = new MudDef();
         public PeatDef Peat = new PeatDef();
+        public WallDef Walls = new WallDef();
         public List<SurfaceVariant> Variants = new List<SurfaceVariant>();
         public SurfaceVariant Variant(int use) => Variants.Find(v => v.Id == SurfaceVariant.Uses[use]);
         public List<StratumDef> Strata = new List<StratumDef>();
@@ -706,6 +713,13 @@ namespace Stabby.World
             else Amp(errors, "mud.roughness", lib.Mud.Roughness);
             if (lib.Peat == null) errors.Add("peat: required");
             else Amp(errors, "peat.roughness", lib.Peat.Roughness);
+            if (lib.Walls == null) errors.Add("walls: required");
+            else
+            {
+                if (!(lib.Walls.VeinWidthM >= 0.02f && lib.Walls.VeinWidthM <= 0.5f)) errors.Add($"walls.veinWidthM {lib.Walls.VeinWidthM} outside 0.02..0.5");
+                Amp(errors, "walls.seepDark", lib.Walls.SeepDark);
+                Amp(errors, "walls.crackDepth", lib.Walls.CrackDepth);
+            }
             ValidateVariants(lib.Variants, errors);
             if (lib.Wakes == null) errors.Add("wakes: required");
             else lib.Wakes.Validate(errors);

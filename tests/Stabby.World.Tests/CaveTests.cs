@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Xunit.Abstractions;
 using System.Text.Json;
 using Stabby.Content;
@@ -33,7 +32,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
-    static readonly ConcurrentDictionary<ulong, Lazy<Sample>> Cache = new();
     static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 17, seed => Built((ulong)seed)); return true; });
 
     static readonly Lazy<Sample> Gem = new(() =>
@@ -57,7 +55,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static Sample Make(ulong seed, CaveLibrary caves)
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
+        var w = WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
         var d = new TerrainDetail(w);
         var edits = Features.Place(w, d, out var graphs);
         return new Sample { W = w, Detail = d, Edits = edits, Graphs = graphs };
@@ -80,11 +78,11 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         return Built(seed);
     }
 
-    static Sample Built(ulong seed) => Cache.GetOrAdd(seed, k => new Lazy<Sample>(() =>
+    static Sample Built(ulong seed)
     {
-        var p = TestWorlds.Place(k, 512);
+        var p = TestWorlds.Place(seed, 512);
         return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
-    })).Value;
+    }
 
     static (Sample, CaveGraph) Find(Func<CaveGraph, bool> want)
     {
@@ -491,20 +489,47 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     }
 
     [Fact]
+    public void LargeDripstoneIsCaveRockOnlyWhereRockDissolves()
+    {
+        int hangs = 0, stands = 0;
+        Sample? seen = null;
+        FeatureEdit drip = default;
+        for (ulong seed = 1; seed <= 5; seed++)
+        {
+            var s = At(seed);
+            var bare = Array.FindAll(s.Edits, q => q.Shape != FeatureEdit.Speleothem);
+            foreach (var q in s.Edits)
+            {
+                if (q.Shape != FeatureEdit.Speleothem || q.T != 1f) continue;
+                Assert.True(Underground.Dissolves(bare, 0, bare.Length, q), $"speleothem at {q.Ax:F0},{q.Az:F0} in rock that does not dissolve");
+                Assert.True(Math.Abs(q.By - q.Ay) >= Underground.DripEditM, "dripstone edit shorter than the object switch");
+                if (q.Ay > q.By) hangs++; else stands++;
+                if (seen == null) { seen = s; drip = q; }
+            }
+        }
+        output.WriteLine($"{hangs} stalactite edits, {stands} stalagmite edits");
+        Assert.True(hangs > 0 && stands > 0, $"{hangs} stalactite and {stands} stalagmite edits in seeds 1..5");
+        var moved = (FeatureEdit[])seen!.Edits.Clone();
+        for (int i = 0; i < moved.Length; i++) if (moved[i].CaveCarve) { var c = moved[i]; c.P = c.T = c.D = c.Above = new CaveFabric { Massive = 1f }.Pack(); moved[i] = c; }
+        Assert.Contains(Check(seen, moved, seen.Graphs), m => m.Contains("grows from rock that does not dissolve"));
+    }
+
+    [Fact]
     public void CaveObjectsAreCommonAndPass()
     {
-        int tiles = 0, drips = 0, mites = 0, rubble = 0, columns = 0, flows = 0;
+        int tiles = 0, drips = 0, mites = 0, rubble = 0, columns = 0, flows = 0, carves = 0, soluble = 0;
         var contacts = new List<ObjectColumn>();
         for (ulong seed = 1; seed <= 5; seed++)
         {
             var s = At(seed);
             var field = s.Field;
             foreach (var g in s.Graphs) if (!Mines.IsMine(g) && !DungeonLinks.IsLink(g)) tiles++;
-            foreach (var x in s.Edits) if (x.Shape == FeatureEdit.Speleothem && x.T == 0f) flows++;
+            foreach (var c in s.Edits) if (c.CaveCarve && c.Fabricked) { carves++; if (Underground.Dissolves(c, 0.5f * (c.Ax + c.Bx), 0.5f * (c.Ay + c.By), 0.5f * (c.Az + c.Bz))) soluble++; }
+            foreach (var x in s.Edits) if (x.Shape == FeatureEdit.Speleothem && x.T == 0f) flows++; else if (x.Shape == FeatureEdit.Speleothem && x.T == 1f && x.Ay < x.By) mites++; else if (x.Shape == FeatureEdit.Speleothem && x.T == 0.5f) columns++;
             foreach (var o in CaveObjects(s, field))
             {
                 int kind = s.W.Objects.Objects[o.Def].Placement.Cave;
-                if (kind == ObjectField.CaveStalactite) drips++;
+                if (kind == ObjectField.CaveStalactite && s.W.Objects.Objects[o.Def].Id != "soda-straw") drips++;
                 else if (kind == ObjectField.CaveStalagmite) mites++;
                 else if (kind == ObjectField.CaveColumn) columns++;
                 else if (kind == ObjectField.CaveRubble) rubble++;
@@ -515,8 +540,9 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.True(drips >= 8 * tiles, $"{drips} stalactites over {tiles} cave tiles");
         Assert.True(mites >= drips / 8, $"{mites} stalagmites for {drips} stalactites");
         Assert.True(rubble >= drips, $"{rubble} rubble stones for {drips} stalactites");
-        Assert.True(4 * columns >= 3 * tiles, $"{columns} columns over {tiles} cave tiles");
-        Assert.True(flows >= tiles, $"{flows} flowstones over {tiles} cave tiles");
+        float dissolving = tiles * (float)soluble / Math.Max(1, carves);
+        Assert.True(4 * columns >= 3 * dissolving, $"{columns} columns over {dissolving:F0} cave tiles of rock that dissolves");
+        Assert.True(flows >= dissolving, $"{flows} flowstones over {dissolving:F1} cave tiles of rock that dissolves ({soluble} of {carves} carves)");
     }
 
     [Fact]
