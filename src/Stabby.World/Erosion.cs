@@ -592,7 +592,8 @@ namespace Stabby.World
                 var order = Drainage.Stack(down, n, scratch);
                 blocks.Edges(h);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
-                ledger?.Drop(ErosionLedger.Breach, Breach(c, order, down, sea, open, h, null, null, open, float.MinValue));
+                double breached = Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
+                ledger?.Drop(ErosionLedger.Breach, breached);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 sed.Falls = blocks.Shown(sed);
                 blocks.Standing(h, Overhangs.MinCutM, out sed.UndercutCells, out sed.UndercutM);
