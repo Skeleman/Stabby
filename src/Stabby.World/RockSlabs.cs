@@ -333,7 +333,7 @@ namespace Stabby.World
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
         public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, OffM = 30f, SwingM = 9f, FreeM = 2f;
-        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f, BreakShare = 0.6f, LooseM = 1.5f;
+        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackLeanLo = 0.12f, CrackLeanHi = 0.4f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f, BreakShare = 0.6f, LooseM = 1.5f, PartShare = 0.4f;
         public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
@@ -665,7 +665,7 @@ namespace Stabby.World
         sealed class Stack
         {
             public Block[,] At;
-            public float[,] Skin, Reach, Trim;
+            public float[,] Skin, Reach, Trim, Part;
             public float[] Notch, Limit, Deep, Inset, Act, Fallen, Along, Len, Bed;
             public float[,,] Edge;
             public Chip[,] Chips;
@@ -805,6 +805,7 @@ namespace Stabby.World
                 joints[k] = j;
             }
             Slivers(joints, stack);
+            Partings(stack, ref r);
             var made = new List<FeatureEdit>();
             for (int c = 0; c < cols; c++)
             {
@@ -1240,7 +1241,7 @@ namespace Stabby.World
                 int i = q - s.From[c];
                 var k = s.At[c, q];
                 var chip = s.Chipped(c, q);
-                float peak = level + (q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q]), thick = s.Bed[q] - s.Lo(q);
+                float peak = level + (q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q]), thick = s.Bed[q] - s.Lo(q);
                 float trim = s.Trim[c, q];
                 if (!k.Cut && trim == 0f) e.LeaveSlab(i, peak);
                 else
@@ -1262,6 +1263,19 @@ namespace Stabby.World
             float reach = Math.Max(e.W, e.T), m = Math.Max(Math.Abs(e.D), Math.Abs(e.F));
             e.N = reach * (float)Math.Sqrt(1f + m * m) + Math.Max(near, far);
             return e;
+        }
+
+        static void Partings(Stack s, ref Rng r)
+        {
+            s.Part = new float[s.Cols, s.Beds];
+            for (int c = 0; c < s.Cols; c++)
+                for (int b = s.From[c]; b < s.To[c] - 1; b++)
+                {
+                    Block k = s.At[c, b], up = s.At[c, b + 1];
+                    float u = r.NextFloat();
+                    if (k != up && (k.Cut || up.Cut || s.Trim[c, b] != 0f || s.Trim[c, b + 1] != 0f))
+                        s.Part[c, b] = PartShare * (2f * u - 1f) * Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]);
+                }
         }
 
         static int Top(Stack s, int c)
