@@ -423,6 +423,7 @@ One visual identity (Zach): every shader follows the same look budget, with shar
 1. Test memory budget (b/test-memory): one heavy job at a time, tests refuse to run without the lock, world builds admitted by memory, gate wait excluded from time budgets. merged 12-16 (30311e9e, cold-cache starvation fix a8674f5a): cold check peak 7.8 GB, was 43 GB Reservation right-sized 12-16 (7057933e, b/test-speed): a build reserves 1 GB + 1 GB per 1024 m of side; merge check tests 374 s, total 595 s (was ~2000 s).
 2. Seed-search tests to rule tests, small authored worlds or pinned seeds plus a scan tool (b/test-seeds). running
 3. Generator scratch memory: a 512 build needs ~8 GB, 2048 ~10 GB; find what does not scale with map size. merged 12-16 with item 1 (b/place-alloc): Features.Place copies cut, a 512 build peaks at 1.5 GB, output identical
+3b. Measured test memory (Zach 12-16, b/test-mem-measure): each world build records its measured peak memory; checks report the numbers and flag builds trending upward; the gate reserves from the last measured peak instead of a fixed formula (formula only for builds never measured). queued
 4. Place features once per bake (row above), then shard engine-free tests on GitHub CI. queued
 
 - Test memory and cloud runs (Zach 12-16): memory gate merged 30311e9e; next shard the engine-free test suite across GitHub CI runners so lane checks stop loading the laptop.
