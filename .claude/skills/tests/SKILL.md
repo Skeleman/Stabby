@@ -28,9 +28,10 @@ bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter SameSeedSa
 Rules:
 - Read full worlds through `TestWorlds`: `World(seed, size)` and
   `Get(seed, size)` (world, detail, edits, object field) are shared by every
-  test class from an LRU under one byte budget (STABBY_TEST_WORLDS in GB,
-  default 16, estimated at 1000 bytes a cell); evicted worlds reload from the
-  world cache. Don't keep worlds in test-class statics; ask TestWorlds again. Never mutate them; use
+  test class from an LRU under one byte budget shared with in-flight builds
+  (STABBY_TEST_WORLDS in GB, default min(free RAM - 8, 20)); evicted worlds
+  reload from the world cache. Call `WorldBudget.Generate`, never
+  `WorldGenerator.Generate`, so each build reserves its scratch first. Don't keep worlds in test-class statics; ask TestWorlds again. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a
   new `ObjectField` from the shared parts when a test records deltas.
 - Smaller worlds: `Cfg(seed, size)` scales cells (`60 * 512 / size` m) so the

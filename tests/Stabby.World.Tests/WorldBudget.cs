@@ -16,17 +16,20 @@ static class WorldBudget
         if (double.TryParse(Environment.GetEnvironmentVariable("STABBY_TEST_WORLDS"), System.Globalization.CultureInfo.InvariantCulture, out var gb)) return (long)(gb * (1L << 30));
         GC.Collect(0);
         var i = GC.GetGCMemoryInfo();
-        return Math.Max(4L << 30, i.TotalAvailableMemoryBytes - i.MemoryLoadBytes - (8L << 30));
+        return Math.Clamp(i.TotalAvailableMemoryBytes - i.MemoryLoadBytes - (8L << 30), 4L << 30, 20L << 30);
     }
 
     public static long Result(int size) => (long)size * size * 160 + (32L << 20);
 
-    public static long Scratch(int size) => size <= 256 ? 3L << 30 : size <= 1024 ? 8L << 30 : (long)((10.5 * (1L << 30)) * ((double)size * size / (2048.0 * 2048)));
+    public static long Scratch(int size) => size <= 128 ? 3L << 29 : size <= 256 ? 3L << 30 : size <= 1024 ? 8L << 30 : (long)((10.5 * (1L << 30)) * ((double)size * size / (2048.0 * 2048)));
+
+    public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
+        Build(c.Size, () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
 
     public static T Build<T>(int size, Func<T> make)
     {
         if (Inside.Value) return make();
-        long need = Scratch(size);
+        long need = Scratch(size) + Result(size);
         lock (Gate)
         {
             var waited = System.Diagnostics.Stopwatch.StartNew();

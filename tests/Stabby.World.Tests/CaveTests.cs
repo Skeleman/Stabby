@@ -55,7 +55,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static Sample Make(ulong seed, CaveLibrary caves)
     {
-        var w = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
+        var w = WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
         var d = new TerrainDetail(w);
         var edits = Features.Place(w, d, out var graphs);
         return new Sample { W = w, Detail = d, Edits = edits, Graphs = graphs };

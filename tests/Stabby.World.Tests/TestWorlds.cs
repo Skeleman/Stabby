@@ -58,7 +58,7 @@ static class TestWorlds
     public static GeneratedWorld Cached(string name, Func<GeneratedWorld> make)
     {
         if (WorldCache.Load(name) is [GeneratedWorld hit]) return hit;
-        var w = WorldBudget.Build(DefaultSize, () => OnPool(make));
+        var w = OnPool(make);
         WorldCache.Save(name, [w]);
         return w;
     }
