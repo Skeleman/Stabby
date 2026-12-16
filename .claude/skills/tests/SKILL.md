@@ -29,7 +29,7 @@ Rules:
 - Read full worlds through `TestWorlds`: `World(seed, size)` and
   `Get(seed, size)` (world, detail, edits, object field) are shared by every
   test class from an LRU under one byte budget shared with in-flight builds
-  (STABBY_TEST_WORLDS in GB, default 80% of the heap cap that check.sh and slot.sh set from STABBY_TEST_HEAP_GB (24), at most 20, else min(free RAM - 8, 20); a build reserves 1 GB plus 1 GB per 1024 cells of side, measured at 3 GB for 2048 under the heap cap); evicted worlds
+  (STABBY_TEST_WORLDS in GB, default 80% of the heap cap that check.sh and slot.sh set from STABBY_TEST_HEAP_GB (24), at most 20, else min(free RAM - 8, 20); a build reserves its last measured peak plus a fifth, from BuildMemory's stabby-build-memory.csv in the git common dir, else 1 GB plus 1 GB per 1024 cells of side; peaks are sampled heap growth with the number of overlapping builds, an overlapped peak is only an upper bound and never raises a reservation past the formula, and check.sh lists the top builds and any that grew over 20%); evicted worlds
   reload from the world cache. Call `WorldBudget.Generate`, never
   `WorldGenerator.Generate`, so each build reserves its scratch first. Don't keep worlds in test-class statics; ask TestWorlds again. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a

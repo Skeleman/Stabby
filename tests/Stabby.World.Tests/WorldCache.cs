@@ -110,7 +110,7 @@ static class WorldCache
         catch (Exception) { return null; }
     }
 
-    static string? CommonGitDir()
+    internal static string? CommonGitDir()
     {
         var dot = Path.Combine(Repo, ".git");
         if (Directory.Exists(dot)) return dot;

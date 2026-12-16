@@ -30,13 +30,13 @@ static class WorldBudget
 
     public static long Scratch(int size) => (1L << 30) + (1L << 30) * size / 1024;
 
-    public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
-        Build(c.Size, () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
+    public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null, [System.Runtime.CompilerServices.CallerFilePath] string file = "", [System.Runtime.CompilerServices.CallerMemberName] string member = "") =>
+        Build(c.Size, $"{Path.GetFileNameWithoutExtension(file)}.{member}-{c.Seed}-{c.Size}", () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
 
-    public static T Build<T>(int size, Func<T> make)
+    public static T Build<T>(int size, string key, Func<T> make)
     {
         if (Inside.Value) return make();
-        long need = Scratch(size) + Result(size);
+        long need = BuildMemory.Reserve(key, Scratch(size) + Result(size));
         lock (Gate)
         {
             var clock = Waited.Value;
@@ -52,9 +52,11 @@ static class WorldBudget
             builds++;
         }
         Inside.Value = true;
+        var meter = BuildMemory.Begin(key);
         try { return make(); }
         finally
         {
+            BuildMemory.End(meter);
             Inside.Value = false;
             lock (Gate) { building -= need; builds--; Monitor.PulseAll(Gate); }
         }
