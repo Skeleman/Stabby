@@ -8,8 +8,8 @@ description: What Stabby's tests cover, how to run them, and how to add new ones
 Run (Release, after a build):
 ```
 dotnet build -c Release -v q
-dotnet test -c Release --no-build
-dotnet test -c Release --no-build --filter SameSeedSameWorld
+bash tools/scripts/slot.sh dotnet test -c Release --no-build
+bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter SameSeedSameWorld
 ```
 
 `tests/Stabby.World.Tests/WorldTests.cs` covers:
@@ -27,8 +27,10 @@ dotnet test -c Release --no-build --filter SameSeedSameWorld
 
 Rules:
 - Read full worlds through `TestWorlds`: `World(seed, size)` and
-  `Get(seed, size)` (world, detail, edits, object field) are generated once
-  per (seed, size) and shared by every test class. Never mutate them; use
+  `Get(seed, size)` (world, detail, edits, object field) are shared by every
+  test class; the Heavy set stays in memory, other worlds in a small LRU
+  (STABBY_TEST_WORLDS, in 256-world units, default 16) and reload from the
+  world cache, and worlds `Find` rejects are not kept. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a
   new `ObjectField` from the shared parts when a test records deltas.
 - Smaller worlds: `Cfg(seed, size)` scales cells (`60 * 512 / size` m) so the
