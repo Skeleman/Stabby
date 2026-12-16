@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Stabby.World.Tests;
@@ -7,41 +8,31 @@ static class BuildMemory
     internal sealed class Meter
     {
         public required string Key;
-        public long Low = long.MaxValue, Peak;
+        public long Low = long.MaxValue, Peak, Start = Stopwatch.GetTimestamp();
         public int Overlap;
     }
 
-    internal readonly record struct Mark(long Peak, int Overlap);
+    internal readonly record struct Entry(long Clean, long Probe);
 
-    internal readonly record struct Entry(string Stamp, Mark Clean, Mark Last);
-
+    internal static readonly bool Probing = Environment.GetEnvironmentVariable("STABBY_BUILD_PROBE") == "1";
     static readonly object Lock = new();
     static readonly List<Meter> Active = new();
     static readonly string? Store = WorldCache.CommonGitDir() is { } d ? Path.Combine(d, "stabby-build-memory.csv") : null;
     static readonly string? RunLog = Environment.GetEnvironmentVariable("STABBY_TEST_BUILDLOG");
     static readonly Dictionary<string, Entry> History = Load(Store);
-    static readonly string Stamp = WorldCache.Key.Value[..16];
     static readonly Timer Sampler = new(_ => Sample(), null, 100, 100);
 
     public static long Reserve(string key, long formula)
     {
-        lock (Lock) return History.TryGetValue(key, out var e) && e.Stamp == Stamp ? Need(e, formula) : formula;
+        lock (Lock) return History.TryGetValue(key, out var e) && e.Clean > 0 ? Need(e.Clean) : formula;
     }
 
-    internal static long Need(Entry e, long formula) => Math.Max(Need(e.Clean, formula), Need(e.Last, formula));
+    internal static long Need(long peak) => Math.Max(peak + peak / 5, 256L << 20);
 
-    internal static Entry Update(Entry? old, string stamp, Mark now) =>
-        old is not { } o || o.Stamp != stamp ? new(stamp, now, now) : new(stamp, Better(o.Clean, now) ? now : o.Clean, now);
+    internal static bool Grew(long old, long now) => old > 0 && now > old + old / 5;
 
-    internal static long Need(Mark m, long formula)
-    {
-        long r = Math.Max(m.Peak + m.Peak / 5, 256L << 20);
-        return m.Overlap == 0 ? r : Math.Min(r, formula);
-    }
-
-    internal static bool Grew(Mark old, Mark now) => now.Overlap <= old.Overlap && now.Peak > old.Peak + old.Peak / 5;
-
-    internal static bool Better(Mark old, Mark now) => now.Overlap <= old.Overlap || now.Peak < old.Peak;
+    internal static Entry? Update(Entry? old, long peak, int overlap, bool probe) =>
+        overlap > 0 ? old : new(peak, probe ? peak : old?.Probe ?? 0);
 
     public static Meter Begin(string key)
     {
@@ -62,13 +53,15 @@ static class BuildMemory
         lock (Lock)
         {
             Active.Remove(m);
-            var now = new Mark(m.Peak, m.Overlap);
-            bool had = History.TryGetValue(m.Key, out var e), grew = had && Grew(e.Clean, now);
-            History[m.Key] = Update(had ? e : null, Stamp, now);
+            bool had = History.TryGetValue(m.Key, out var e);
+            if (Update(had ? e : null, m.Peak, m.Overlap, Probing) is not { } now) return;
+            bool changed = !had || now != e;
+            History[m.Key] = now;
             try
             {
-                if (Store != null) File.WriteAllLines(Store, History.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key},{p.Value.Stamp},{p.Value.Clean.Peak},{p.Value.Clean.Overlap},{p.Value.Last.Peak},{p.Value.Last.Overlap}")));
-                if (RunLog != null) File.AppendAllText(RunLog, string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Peak / 1e9:F2} GB, {m.Overlap} overlapping{(grew ? $", GREW from {e.Clean.Peak / 1e9:F2} GB" : "")}\n"));
+                if (changed && Store != null) File.WriteAllLines(Store, History.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key},{p.Value.Clean},{p.Value.Probe}")));
+                if (Probing && RunLog != null)
+                    File.AppendAllText(RunLog, string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Peak / 1e9:F2} GB {Stopwatch.GetElapsedTime(m.Start).TotalSeconds:F0} s{(Grew(e.Probe, m.Peak) ? $", GREW from {e.Probe / 1e9:F2} GB" : "")}\n"));
             }
             catch (IOException) { }
         }
@@ -95,9 +88,8 @@ static class BuildMemory
         {
             if (path == null || !File.Exists(path)) return all;
             foreach (var line in File.ReadAllLines(path))
-                if (line.Split(',') is [var k, var stamp, var cp, var co, var lp, var lo] && long.TryParse(cp, CultureInfo.InvariantCulture, out var clean) && int.TryParse(co, CultureInfo.InvariantCulture, out var cleanOverlap)
-                    && long.TryParse(lp, CultureInfo.InvariantCulture, out var last) && int.TryParse(lo, CultureInfo.InvariantCulture, out var lastOverlap))
-                    all[k] = new Entry(stamp, new(clean, cleanOverlap), new(last, lastOverlap));
+                if (line.Split(',') is [var k, var c, var p] && long.TryParse(c, CultureInfo.InvariantCulture, out var clean) && long.TryParse(p, CultureInfo.InvariantCulture, out var probe))
+                    all[k] = new Entry(clean, probe);
         }
         catch (IOException) { }
         return all;

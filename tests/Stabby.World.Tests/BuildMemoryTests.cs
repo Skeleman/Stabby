@@ -5,33 +5,48 @@ public class BuildMemoryTests
     const long G = 1L << 30;
 
     [Fact]
-    public void SoloPeaksReserveTheirPeakPlusAFifthAndOverlappedOnesNeverExceedTheFormula()
+    public void CleanPeaksReserveTheirPeakPlusAFifth()
     {
-        Assert.Equal(3 * G + 3 * G / 5, BuildMemory.Need(new BuildMemory.Mark(3 * G, 0), 2 * G));
-        Assert.Equal(2 * G, BuildMemory.Need(new BuildMemory.Mark(9 * G, 4), 2 * G));
-        Assert.Equal(256L << 20, BuildMemory.Need(new BuildMemory.Mark(0, 0), 2 * G));
+        Assert.Equal(3 * G + 3 * G / 5, BuildMemory.Need(3 * G));
+        Assert.Equal(256L << 20, BuildMemory.Need(0));
     }
 
     [Fact]
-    public void GrowthIsFlaggedOnlyAgainstHistoryTakenWithNoLessOverlap()
+    public void GrowthIsFlaggedOnlyPastAFifthOverThePreviousProbe()
     {
-        Assert.True(BuildMemory.Grew(new(G, 2), new(2 * G, 1)));
-        Assert.False(BuildMemory.Grew(new(G, 0), new(2 * G, 3)));
-        Assert.False(BuildMemory.Grew(new(G, 0), new(G + G / 10, 0)));
-        Assert.True(BuildMemory.Better(new(G, 3), new(2 * G, 3)));
-        Assert.True(BuildMemory.Better(new(3 * G, 0), new(2 * G, 5)));
-        Assert.False(BuildMemory.Better(new(G, 0), new(2 * G, 5)));
+        Assert.True(BuildMemory.Grew(G, 2 * G));
+        Assert.False(BuildMemory.Grew(G, G + G / 10));
+        Assert.False(BuildMemory.Grew(0, 2 * G));
     }
 
     [Fact]
-    public void NewerOverlappedGrowthStillRaisesTheReservationAndNewCodeDropsOldReadings()
+    public void OverlappedReadingsAreDroppedAndOnlyTheProbeMovesTheTrend()
     {
-        var e = BuildMemory.Update(null, "a", new(G, 0));
-        e = BuildMemory.Update(e, "a", new(3 * G, 4));
-        Assert.Equal(G, e.Clean.Peak);
-        Assert.Equal(3 * G + 3 * G / 5, BuildMemory.Need(e, 8 * G));
-        e = BuildMemory.Update(e, "b", new(G / 2, 3));
-        Assert.Equal(new BuildMemory.Mark(G / 2, 3), e.Clean);
-        Assert.Equal(G / 2 + G / 10, BuildMemory.Need(e, 8 * G));
+        var e = BuildMemory.Update(null, G, 0, true);
+        Assert.Equal(new BuildMemory.Entry(G, G), e);
+        Assert.Equal(e, BuildMemory.Update(e, 5 * G, 3, false));
+        e = BuildMemory.Update(e, G / 2, 0, false);
+        Assert.Equal(new BuildMemory.Entry(G / 2, G), e);
+        Assert.Equal(new BuildMemory.Entry(2 * G, 2 * G), BuildMemory.Update(e, 2 * G, 0, true));
+    }
+
+    [Fact]
+    public void Probe()
+    {
+        if (!BuildMemory.Probing) return;
+        foreach (var size in new[] { 256, 512, 1024, 2048 })
+        {
+            Settle();
+            TestWorlds.Fresh(TestWorlds.DefaultSeed, size);
+            Settle();
+            TestWorlds.PassFor(TestWorlds.DefaultSeed, size);
+        }
+    }
+
+    static void Settle()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 }

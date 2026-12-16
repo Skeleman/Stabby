@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
+# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge] [--probe]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
@@ -21,6 +21,7 @@ args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 [ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
+probe=0; [[ "$args" == *" --probe "* ]] && probe=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; failed=""
@@ -29,7 +30,7 @@ row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
 export STABBY_SLOT=1
-export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log" STABBY_TEST_BUILDLOG="$PWD/out/check/builds.log"
+export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
 export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
 trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
@@ -100,11 +101,10 @@ rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.l
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
-  rm -f out/check/wait.log out/check/builds.log
+  rm -f out/check/wait.log
   STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     grep -E "^\s+Failed " out/check/test.log | head -5
-    [ -f out/check/builds.log ] && { echo "build memory: $(sort -t' ' -k2 -rn out/check/builds.log | awk '!seen[$1]++' | head -5 | awk '{ printf "%s%s %s GB", (NR > 1 ? ", " : ""), $1, $2 }')"; grep GREW out/check/builds.log | sed 's/^/build memory grew: /'; }
     [ -f out/check/wait.log ] && awk '{ n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
     echo "slowest: $(awk '$1 == "Passed" && $NF == "s]" { t = 0; n = $2; sub(/\(.*/, "", n); sub(/.*\./, "", n); for (i = 3; i < NF; i++) { v = $i; gsub(/\[/, "", v); if ($(i+1) == "m") t += v * 60; else if ($(i+1) == "s]") t += v } print t, n }' out/check/test.log | sort -rn | head -3 | awk '{ printf "%s%s %d s", (NR > 1 ? ", " : ""), $2, $1 }')"; } > out/check/tests.sum
   grep -q "No test matches" out/check/test.log && rc=0
@@ -174,6 +174,12 @@ if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
 else say "lint: ok"; fi
 fail=0
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
+if [ $probe = 1 ]; then
+  s=$SECONDS; rm -f out/check/probe.log
+  STABBY_BUILD_PROBE=1 STABBY_TEST_BUILDLOG="$PWD/out/check/probe.log" dotnet test -c Release --no-build --filter "FullyQualifiedName~BuildMemoryTests.Probe" > out/check/probe-test.log 2>&1 && [ -s out/check/probe.log ] || { fail=1; failed="$failed probe"; }
+  say "probe: $((SECONDS - s)) s, build memory: $(sort -t' ' -k2 -rn out/check/probe.log 2> /dev/null | head -5 | awk '{ printf "%s%s %s GB %s s", (NR > 1 ? ", " : ""), $1, $2, $4 }')"
+  grep GREW out/check/probe.log 2> /dev/null | sed 's/^/build memory grew: /'
+fi
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }

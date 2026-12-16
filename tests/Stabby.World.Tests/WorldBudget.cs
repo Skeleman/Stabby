@@ -30,12 +30,13 @@ static class WorldBudget
 
     public static long Scratch(int size) => (1L << 30) + (1L << 30) * size / 1024;
 
-    public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null, [System.Runtime.CompilerServices.CallerFilePath] string file = "", [System.Runtime.CompilerServices.CallerMemberName] string member = "") =>
-        Build(c.Size, $"{Path.GetFileNameWithoutExtension(file)}.{member}-{c.Seed}-{c.Size}", () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
+    public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
+        Build(c.Size, "world", () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
 
-    public static T Build<T>(int size, string key, Func<T> make)
+    public static T Build<T>(int size, string kind, Func<T> make)
     {
         if (Inside.Value) return make();
+        var key = $"{kind}-{size}";
         long need = BuildMemory.Reserve(key, Scratch(size) + Result(size));
         lock (Gate)
         {
