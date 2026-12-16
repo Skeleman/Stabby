@@ -15,6 +15,8 @@ namespace Stabby.World
             var placed = grid.Edits;
             var ids = new List<int>();
             var spots = new (float x, float z)?[WorkKinds.Length];
+            tally[$"work {w.Config.Seed} slab falls"] = w.SlabFalls;
+            tally[$"work {w.Config.Seed} slab fall m3"] = w.SlabFallM3;
             for (int q = 0; q < placed.Length; q++)
             {
                 if (spots[3] == null && placed[q].Shape == FeatureEdit.Cave) spots[3] = (placed[q].Ax, placed[q].Az);

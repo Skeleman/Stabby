@@ -146,6 +146,20 @@ namespace Stabby.World
 
         public float Bluff(int i, int r) => Firm(i) * Fetch(r);
 
+        public void Faces(float[] cliff, float[] face)
+        {
+            Parallel.For(1, n - 1, y =>
+            {
+                for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
+                {
+                    face[i] = cliff[i];
+                    if (sea[i]) continue;
+                    foreach (int j in new[] { i - 1, i + 1, i - n, i + n })
+                        if (sea[j]) face[i] = Math.Max(face[i], Bluff(i, j));
+                }
+            });
+        }
+
         public float[] Rise(WorldSketch s)
         {
             var lift = new float[n * n];

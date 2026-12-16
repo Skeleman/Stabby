@@ -6,7 +6,7 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Shapes = 25;
+        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Fall = 25, Shapes = 26;
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;
@@ -156,6 +156,7 @@ namespace Stabby.World
                 var c = SlabAt(x, z);
                 return c.Ok && SlabReach(ref c, y, out dist);
             }
+            if (Shape == Fall) return FallReach(x, y, z, out dist);
             if (Shape == Pad) return Plot(x, y, z, out dist);
             if (Recessed) return Recess(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
@@ -1091,6 +1092,7 @@ namespace Stabby.World
 
         public bool Under(float x, float z)
         {
+            if (Shape == Fall) return x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
             if (Shape == Pad) return PadGap(x, z, out _) <= T;
             if (Shape == Spring)
             {
@@ -1518,12 +1520,12 @@ namespace Stabby.World
             roads = Array.Empty<RoadSegment>();
             field = null;
             var graphs = new List<CaveGraph>();
-            var terrain = Terrain(w, detail, graphs);
+            var terrain = Terrain(w, detail, graphs, out var raised);
             caves = graphs.ToArray();
             terrain = Sunk(terrain, CaveBrooks.Sinks(w, detail, terrain, caves));
             discoveries = null;
-            if (w.Objects == null || w.Biome == null) return Brooked(w, detail, terrain, caves);
-            terrain = Settled(w, detail, terrain);
+            if (w.Objects == null || w.Biome == null) return Brooked(w, detail, RockSlabs.Support(w, detail, raised, terrain, e => false), caves);
+            terrain = Settled(w, detail, terrain, raised);
             field = new ObjectField(w, detail, terrain, w.Objects);
             field.QuicksandPools();
             var boulders = field.Boulders();
@@ -1556,7 +1558,7 @@ namespace Stabby.World
             return Brooked(w, detail, all, caves);
         }
 
-        static FeatureEdit[] Settled(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] terrain)
+        static FeatureEdit[] Settled(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] terrain, RockSlabs.Raised raised)
         {
             var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
             if (bare.Length == terrain.Length) return terrain;
@@ -1564,7 +1566,8 @@ namespace Stabby.World
             var towns = field.TownPlans();
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            return Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs || !(Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ)));
+            bool Gone(FeatureEdit e) => (Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
+            return RockSlabs.Support(w, detail, raised, terrain, Gone);
         }
 
         static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)
@@ -1611,8 +1614,9 @@ namespace Stabby.World
             return kept.ToArray();
         }
 
-        static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves)
+        static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves, out RockSlabs.Raised raised)
         {
+            raised = null;
             var list = new List<FeatureEdit>();
             if (w.Biome == null || 16f < MinRadiusSteps * LatticeStepM) return list.ToArray();
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
@@ -1674,7 +1678,7 @@ namespace Stabby.World
             Cenotes.Place(w, detail, list);
             SeaStacks.Place(w, detail, list);
             SlotCanyons.Place(w, detail, list);
-            RockSlabs.Place(w, detail, mass, list);
+            raised = RockSlabs.Place(w, detail, mass, list);
             return list.ToArray();
         }
 

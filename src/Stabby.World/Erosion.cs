@@ -459,6 +459,7 @@ namespace Stabby.World
             var open = new float[n * n];
             var ground = deposit ?? sed;
             float area = c.CellMeters * c.CellMeters;
+            var face = new float[n * n];
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
@@ -545,7 +546,8 @@ namespace Stabby.World
                 Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
-                double crept = Diffuse(c, s, diffuse, hard, h, sea, src);
+                blocks.Faces(s.Cliff, face);
+                double crept = Diffuse(c, face, diffuse, hard, h, sea, src);
                 ledger?.Note(ErosionLedger.Diffuse, h, sea, flux);
                 ledger?.Out(ErosionLedger.Diffuse, true, crept);
                 double dropped = Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
@@ -654,7 +656,7 @@ namespace Stabby.World
             }
         }
 
-        static double Diffuse(WorldConfig c, WorldSketch s, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
+        static double Diffuse(WorldConfig c, float[] face, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
         {
             int n = c.Size;
             var lost = new double[n];
@@ -670,7 +672,7 @@ namespace Stabby.World
                     {
                         int i = y * n + x;
                         if (sea[i]) continue;
-                        float wi = rate[i], wall = s.Cliff[i] * src[i], flux = 0;
+                        float wi = rate[i], wall = face[i] * src[i], flux = 0;
                         flux += Flow(sea, src, rate, i, i - 1, wi, wall);
                         flux += Flow(sea, src, rate, i, i + 1, wi, wall);
                         flux += Flow(sea, src, rate, i, i - n, wi, wall);
