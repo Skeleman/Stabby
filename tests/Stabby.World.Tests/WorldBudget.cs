@@ -18,6 +18,9 @@ static class WorldBudget
     static long LimitBytes()
     {
         if (double.TryParse(Environment.GetEnvironmentVariable("STABBY_TEST_WORLDS"), System.Globalization.CultureInfo.InvariantCulture, out var gb)) return (long)(gb * (1L << 30));
+        var hard = Environment.GetEnvironmentVariable("DOTNET_GCHeapHardLimit");
+        if (hard is { Length: > 0 } && long.TryParse(hard.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? hard[2..] : hard, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var cap))
+            return Math.Clamp(cap / 5 * 4, 4L << 30, 20L << 30);
         GC.Collect(0);
         var i = GC.GetGCMemoryInfo();
         return Math.Clamp(i.TotalAvailableMemoryBytes - i.MemoryLoadBytes - (8L << 30), 4L << 30, 20L << 30);
