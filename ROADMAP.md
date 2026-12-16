@@ -420,13 +420,12 @@ One visual identity (Zach): every shader follows the same look budget, with shar
 ## Next
 
 **Priority (Zach 12-16): test speed and memory before more features.** In order:
-1. Test memory budget (b/test-memory): one heavy job at a time, tests refuse to run without the lock, world builds admitted by memory (20 GB cap). running
+1. Test memory budget (b/test-memory): one heavy job at a time, tests refuse to run without the lock, world builds admitted by memory, gate wait excluded from time budgets. merged 12-16 (30311e9e): peak 17.3 GB, was 43 GB
 2. Seed-search tests to rule tests, small authored worlds or pinned seeds plus a scan tool (b/test-seeds). running
-3. Generator scratch memory: a 512 build needs ~8 GB, 2048 ~10 GB; find what does not scale with map size. queued
+3. Generator scratch memory: a 512 build needs ~8 GB, 2048 ~10 GB; find what does not scale with map size. merged 12-16 with item 1 (b/place-alloc): Features.Place copies cut, a 512 build peaks at 1.5 GB, output identical
 4. Place features once per bake (row above), then shard engine-free tests on GitHub CI. queued
 
-- Test memory and cloud runs (Zach 12-16): admit test world builds by free memory, not a fixed set (b/test-memory);
-  then shard the engine-free test suite across GitHub CI runners so lane checks stop loading the laptop.
+- Test memory and cloud runs (Zach 12-16): memory gate merged 30311e9e; next shard the engine-free test suite across GitHub CI runners so lane checks stop loading the laptop.
 
 - Real streaming when gameplay needs a bigger world: residency around players,
   eviction, priority, memory budget. The server then packs chunks on demand
