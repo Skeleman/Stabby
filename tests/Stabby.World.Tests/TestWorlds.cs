@@ -64,7 +64,7 @@ static class TestWorlds
     }
 
     public static GeneratedWorld World(ulong seed, int size = 256) =>
-        WorldBudget.Keep((seed, size), Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => Cached(k.Item1, k.Item2))).Value);
+        WorldBudget.Keep((seed, size), WorldBudget.Await(Worlds.GetOrAdd((seed, size), k => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(k.Item1, k.Item2))))));
 
     internal static void Forget((ulong, int) k)
     {
@@ -85,7 +85,7 @@ static class TestWorlds
     public static Placed Default => Place(DefaultSeed, DefaultSize);
 
     public static Placed Place(ulong seed, int size = 256) =>
-        WorldBudget.Keep((seed, size), Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() => Build(k))).Value);
+        WorldBudget.Keep((seed, size), WorldBudget.Await(Full.GetOrAdd((seed, size), k => new Lazy<Placed>(() => WorldBudget.Own(() => Build(k))))));
 
     static Placed Build((ulong, int) k) => OnPool(() =>
     {
@@ -100,7 +100,7 @@ static class TestWorlds
 
     static Placed Make((ulong, int) k, string name)
     {
-        var w = Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => Cached(j.Item1, j.Item2, false))).Value;
+        var w = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2, false)))));
         var detail = new TerrainDetail(w);
         var edits = Features.Place(w, detail, out var graphs, out var sites, out var roads, out var pass);
         WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);

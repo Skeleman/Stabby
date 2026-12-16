@@ -1,3 +1,5 @@
+[assembly: Stabby.World.Tests.WaitLog]
+
 namespace Stabby.World.Tests;
 
 static class WorldBudget
@@ -6,6 +8,7 @@ static class WorldBudget
     static readonly LinkedList<(ulong, int)> Recent = new();
     static readonly Dictionary<(ulong, int), LinkedListNode<(ulong, int)>> Nodes = new();
     static readonly AsyncLocal<bool> Inside = new();
+    internal static readonly AsyncLocal<WaitClock?> Waited = new();
     static readonly long Limit = LimitBytes();
     static long cached, building, peak;
     static int builds;
@@ -21,7 +24,7 @@ static class WorldBudget
 
     public static long Result(int size) => (long)size * size * 160 + (32L << 20);
 
-    public static long Scratch(int size) => 15L << 29;
+    public static long Scratch(int size) => (2L << 30) + (long)(1.5 * (1L << 30) * size * size / (1024.0 * 1024));
 
     public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
         Build(c.Size, () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
@@ -33,12 +36,15 @@ static class WorldBudget
         lock (Gate)
         {
             var waited = System.Diagnostics.Stopwatch.StartNew();
+            var clock = Waited.Value;
+            clock?.Gate(1);
             while (true)
             {
                 while (cached + building + need > Limit && EvictOne()) { }
                 if (cached + building + need <= Limit || builds == 0 || waited.Elapsed.TotalSeconds > 60) break;
                 Monitor.Wait(Gate, 1000);
             }
+            clock?.Gate(-1);
             building += need;
             builds++;
         }
@@ -49,6 +55,24 @@ static class WorldBudget
             Inside.Value = false;
             lock (Gate) { building -= need; builds--; Monitor.PulseAll(Gate); }
         }
+    }
+
+    public static T Own<T>(Func<T> make)
+    {
+        var clock = Waited.Value;
+        clock?.Building(1);
+        try { return make(); }
+        finally { clock?.Building(-1); }
+    }
+
+    public static T Await<T>(Lazy<T> l)
+    {
+        if (l.IsValueCreated) return l.Value;
+        var clock = Waited.Value;
+        clock?.Enter();
+        var v = l.Value;
+        clock?.Exit();
+        return v;
     }
 
     public static T Keep<T>((ulong, int) k, T v)
@@ -86,5 +110,45 @@ static class WorldBudget
             lock (Gate) line = $"ws {ws / 1e9:F1} GB, GC heap {i.HeapSizeBytes / 1e9:F1} GB, committed {i.TotalCommittedBytes / 1e9:F1} GB, cached {cached / 1e9:F1} GB in {Nodes.Count} worlds, building {builds} reserving {building / 1e9:F1} GB, limit {Limit / 1e9:F1} GB";
             try { File.WriteAllText(path, line + "\n"); } catch (IOException) { }
         }, null, 1000, 1000);
+    }
+}
+
+sealed class WaitLog : Xunit.Sdk.BeforeAfterTestAttribute
+{
+    static readonly string? Path = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG");
+
+    public override void Before(System.Reflection.MethodInfo methodUnderTest) => WorldBudget.Waited.Value = new();
+
+    public override void After(System.Reflection.MethodInfo methodUnderTest)
+    {
+        var s = WorldBudget.Waited.Value?.Seconds ?? 0;
+        if (Path != null && s >= 0.5) lock (typeof(WaitLog)) File.AppendAllText(Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"WAIT {methodUnderTest.DeclaringType!.Name}.{methodUnderTest.Name} {s:F1}\n"));
+    }
+}
+
+sealed class WaitClock
+{
+    int active, building, gate;
+    long start, total;
+
+    public double Seconds => total / (double)System.Diagnostics.Stopwatch.Frequency;
+
+    public void Enter() => Step(() => active++);
+
+    public void Exit() => Step(() => active--);
+
+    public void Building(int d) => Step(() => building += d);
+
+    public void Gate(int d) => Step(() => gate += d);
+
+    void Step(Action change)
+    {
+        lock (this)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if ((active > 0 && building == 0) || gate > 0) total += now - start;
+            change();
+            start = now;
+        }
     }
 }

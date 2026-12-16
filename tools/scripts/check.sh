@@ -29,6 +29,7 @@ row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
 export STABBY_SLOT=1
+export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
 export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
 trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
@@ -99,9 +100,11 @@ rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.l
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
+  rm -f out/check/wait.log
   STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     grep -E "^\s+Failed " out/check/test.log | head -5
+    [ -f out/check/wait.log ] && awk '{ n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
     echo "slowest: $(awk '$1 == "Passed" && $NF == "s]" { t = 0; n = $2; sub(/\(.*/, "", n); sub(/.*\./, "", n); for (i = 3; i < NF; i++) { v = $i; gsub(/\[/, "", v); if ($(i+1) == "m") t += v * 60; else if ($(i+1) == "s]") t += v } print t, n }' out/check/test.log | sort -rn | head -3 | awk '{ printf "%s%s %d s", (NR > 1 ? ", " : ""), $2, $1 }')"; } > out/check/tests.sum
   grep -q "No test matches" out/check/test.log && rc=0
   echo $rc > out/check/tests.rc
@@ -188,7 +191,7 @@ if ! bash tools/scripts/budget.sh out/check; then
       [ "$(cat out/check/sweep$z.rc)" != 0 ] && { fail=1; failed="$failed sweep$z"; }
     done
     rt=$(sed -n -E 's/^RUNAWAY test ([^:]+):.*/FullyQualifiedName~\1/p' out/check/budget.out | paste -sd'|' -)
-    rm -f out/check/test.log
+    rm -f out/check/test.log out/check/wait.log
     if [ -n "$rt" ]; then
       dotnet test -c Release --no-build --filter "$rt" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 \
         || { fail=1; failed="$failed rerun-tests"; grep -E "^\s+Failed " out/check/test.log | head -5; }
