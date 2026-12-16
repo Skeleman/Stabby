@@ -145,9 +145,8 @@ static class TestWorlds
     {
         foreach (var (seed, _) in Seeds(1, 20, DefaultSize).Prepend((DefaultSeed, DefaultSize)))
         {
-            var k = (seed, DefaultSize);
-            var p = Full.TryGetValue(k, out var known) ? known.Value : Build(k, false);
-            if (has(p)) return Keep(k, Full.GetOrAdd(k, new Lazy<Placed>(p)).Value);
+            var p = Place(seed, DefaultSize);
+            if (has(p)) return p;
         }
         throw new Xunit.Sdk.XunitException($"no {DefaultSize} test world in seeds 1..20 has {what}");
     }
