@@ -13,17 +13,25 @@ static class BuildMemory
 
     internal readonly record struct Mark(long Peak, int Overlap);
 
+    internal readonly record struct Entry(string Stamp, Mark Clean, Mark Last);
+
     static readonly object Lock = new();
     static readonly List<Meter> Active = new();
     static readonly string? Store = WorldCache.CommonGitDir() is { } d ? Path.Combine(d, "stabby-build-memory.csv") : null;
     static readonly string? RunLog = Environment.GetEnvironmentVariable("STABBY_TEST_BUILDLOG");
-    static readonly Dictionary<string, Mark> History = Load(Store);
+    static readonly Dictionary<string, Entry> History = Load(Store);
+    static readonly string Stamp = WorldCache.Key.Value[..16];
     static readonly Timer Sampler = new(_ => Sample(), null, 100, 100);
 
     public static long Reserve(string key, long formula)
     {
-        lock (Lock) return History.TryGetValue(key, out var m) ? Need(m, formula) : formula;
+        lock (Lock) return History.TryGetValue(key, out var e) && e.Stamp == Stamp ? Need(e, formula) : formula;
     }
+
+    internal static long Need(Entry e, long formula) => Math.Max(Need(e.Clean, formula), Need(e.Last, formula));
+
+    internal static Entry Update(Entry? old, string stamp, Mark now) =>
+        old is not { } o || o.Stamp != stamp ? new(stamp, now, now) : new(stamp, Better(o.Clean, now) ? now : o.Clean, now);
 
     internal static long Need(Mark m, long formula)
     {
@@ -55,12 +63,12 @@ static class BuildMemory
         {
             Active.Remove(m);
             var now = new Mark(m.Peak, m.Overlap);
-            bool had = History.TryGetValue(m.Key, out var old), grew = had && Grew(old, now);
-            if (!had || Better(old, now)) History[m.Key] = now;
+            bool had = History.TryGetValue(m.Key, out var e), grew = had && Grew(e.Clean, now);
+            History[m.Key] = Update(had ? e : null, Stamp, now);
             try
             {
-                if (Store != null) File.WriteAllLines(Store, History.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key},{p.Value.Peak},{p.Value.Overlap}")));
-                if (RunLog != null) File.AppendAllText(RunLog, string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Peak / 1e9:F2} GB, {m.Overlap} overlapping{(grew ? $", GREW from {old.Peak / 1e9:F2} GB" : "")}\n"));
+                if (Store != null) File.WriteAllLines(Store, History.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key},{p.Value.Stamp},{p.Value.Clean.Peak},{p.Value.Clean.Overlap},{p.Value.Last.Peak},{p.Value.Last.Overlap}")));
+                if (RunLog != null) File.AppendAllText(RunLog, string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Peak / 1e9:F2} GB, {m.Overlap} overlapping{(grew ? $", GREW from {e.Clean.Peak / 1e9:F2} GB" : "")}\n"));
             }
             catch (IOException) { }
         }
@@ -80,15 +88,16 @@ static class BuildMemory
         }
     }
 
-    static Dictionary<string, Mark> Load(string? path)
+    static Dictionary<string, Entry> Load(string? path)
     {
-        var all = new Dictionary<string, Mark>();
+        var all = new Dictionary<string, Entry>();
         try
         {
             if (path == null || !File.Exists(path)) return all;
             foreach (var line in File.ReadAllLines(path))
-                if (line.Split(',') is [var k, var p, var o] && long.TryParse(p, CultureInfo.InvariantCulture, out var peak) && int.TryParse(o, CultureInfo.InvariantCulture, out var overlap))
-                    all[k] = new Mark(peak, overlap);
+                if (line.Split(',') is [var k, var stamp, var cp, var co, var lp, var lo] && long.TryParse(cp, CultureInfo.InvariantCulture, out var clean) && int.TryParse(co, CultureInfo.InvariantCulture, out var cleanOverlap)
+                    && long.TryParse(lp, CultureInfo.InvariantCulture, out var last) && int.TryParse(lo, CultureInfo.InvariantCulture, out var lastOverlap))
+                    all[k] = new Entry(stamp, new(clean, cleanOverlap), new(last, lastOverlap));
         }
         catch (IOException) { }
         return all;
