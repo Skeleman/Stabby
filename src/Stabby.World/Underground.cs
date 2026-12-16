@@ -558,8 +558,8 @@ namespace Stabby.World
 
         public const float DripSoluble = 0.3f, DripEditM = 2f, DripEditPerM = 1f / 6f, DripMiteMostM = 5f, DripHangMostM = 7f, DripRootM = 0.5f, DripTipM = 0.2f, DripNearM = 1f;
         public const float DripCurtainShare = 0.2f, DripMiteShare = 0.55f, DripPairShare = 0.4f, DripJoinShare = 0.35f, DripBrokenShare = 0.2f, DripLean = 0.15f, DripCurtainStepM = 0.7f, DripHallPerM2 = 1f / 12f, DripHallReach = 0.8f, DripMiteLean = 0.4f;
-        public const int DripClusterMost = 3, DripCurtainMost = 7, DripCrackFew = 5, DripCrackMost = 13, DripLowTries = 3;
-        public const float DripHangKeep = 0.4f, DripCrackM = 6f, DripCrackWideM = 0.45f, DripSlim = 0.06f, DripSlimFat = 0.05f, DripSlimLeastM = 0.45f, DripSlimMostM = 1.1f, DripSharpShare = 0.15f, DripSharpP = 0.62f, DripStubP = 0.4f, DripBluntP = 0.2f, DripBluntVary = 0.15f;
+        public const int DripClusterMost = 3, DripCurtainMost = 7, DripCrackFew = 5, DripCrackMost = 13, DripLowTries = 5;
+        public const float DripHangKeep = 0.5f, DripLowRoomM = 2.2f, DripCrackM = 6f, DripCrackWideM = 0.45f, DripSlim = 0.06f, DripSlimFat = 0.05f, DripSlimLeastM = 0.45f, DripSlimMostM = 1.1f, DripSharpShare = 0.15f, DripSharpP = 0.62f, DripStubP = 0.4f, DripBluntP = 0.2f, DripBluntVary = 0.15f;
 
         public static bool Dissolves(FeatureEdit c, float x, float y, float z) => c.Fabricked && c.FabricAt(x, y, z).Soluble >= DripSoluble;
 
@@ -682,14 +682,15 @@ namespace Stabby.World
                     if (kind >= DripCurtainShare && !mites)
                     {
                         float keep = g.NextFloat();
+                        bool fits = Hangs(output, start, end, x, z, floor, ceil);
                         for (int j = 0; j < DripLowTries; j++)
                         {
                             float t2 = g.NextFloat(), u2 = g.Range(-0.9f, 0.9f) * wf, hx2 = g.Range(-1f, 1f), hz2 = g.Range(-1f, 1f);
                             float x2 = c.Ax + ex * t2 + (hall ? hx2 * DripHallReach * c.R : px * u2), z2 = c.Az + ez * t2 + (hall ? hz2 * DripHallReach * c.R : pz * u2), ay2 = c.Ay + (c.By - c.Ay) * t2;
-                            if (!Dissolves(c, x2, ay2, z2) || !Gap(ground, rock, s, x2, z2, ay2, hole, out float f2, out float c2) || c2 - ay2 >= ceil - ay) continue;
-                            x = x2; z = z2; ay = ay2; floor = f2; ceil = c2;
+                            if (!Dissolves(c, x2, ay2, z2) || !Gap(ground, rock, s, x2, z2, ay2, hole, out float f2, out float c2) || (fits && c2 - ay2 >= ceil - ay) || !Hangs(output, start, end, x2, z2, f2, c2)) continue;
+                            x = x2; z = z2; ay = ay2; floor = f2; ceil = c2; fits = true;
                         }
-                        if (keep >= DripHangKeep) continue;
+                        if (!fits || (!hall && keep >= DripHangKeep)) continue;
                         float dl = (float)Math.Sqrt(turn * turn + turn2 * turn2) + 1e-3f, cx = turn / dl, cz = turn2 / dl, half = 0.5f * DripCrackM * (0.5f + 0.5f * fat);
                         int crowd = DripCrackFew + (int)(g.NextU32() % (uint)(DripCrackMost - DripCrackFew + 1));
                         for (int m = 0; m < crowd; m++)
@@ -698,12 +699,12 @@ namespace Stabby.World
                             float mx = x + cx * along - cz * across, mz = z + cz * along + cx * across;
                             if (!Gap(ground, rock, s, mx, mz, ay, hole, out float mf, out float mc)) continue;
                             float most = Math.Min(DripHangMostM, mc - mf - Walk.Height - HeadroomM - DripTipM);
-                            float h = Math.Min(most, DripEditM + (most - DripEditM) * grow * (0.25f + 0.75f * thin) * (1f - 0.5f * Math.Abs(along) / half));
+                            float tilt = 0.5f * DripLean * DripHangMostM, bx = mx + tilt * lx, bz = mz + tilt * lz;
+                            float h = Math.Min(Math.Min(most, PassRoom(output, start, end, bx, bz, mc, 1.12f * Slim(DripHangMostM, thin))), DripEditM + (most - DripEditM) * grow * (0.25f + 0.75f * thin) * (1f - 0.5f * Math.Abs(along) / half));
                             bool stub = broken < DripBrokenShare;
                             if (stub) h = Math.Max(DripEditM, 0.6f * h);
                             if (h < DripEditM) continue;
-                            float tilt = 0.5f * DripLean * h;
-                            Drop(Drip(mx, mz, mc, -h, Slim(h, thin), tilt * lx, tilt * lz, stub ? DripStubP : sharp < DripSharpShare ? DripSharpP : DripBluntP + DripBluntVary * sharp, seed), made, output, ground, rock, s, cm, start, end, mine);
+                            Drop(Drip(mx, mz, mc, -h, Slim(h, thin), 0.5f * DripLean * h * lx, 0.5f * DripLean * h * lz, stub ? DripStubP : sharp < DripSharpShare ? DripSharpP : DripBluntP + DripBluntVary * sharp, seed), made, output, ground, rock, s, cm, start, end, mine);
                         }
                         continue;
                     }
@@ -965,6 +966,20 @@ namespace Stabby.World
                 if (c.Shape == FeatureEdit.Bridge && Plan(c, e.Ax, e.Az) < reach + c.R + BridgeKeepM) return at + " crowds a rock bridge";
             }
             return null;
+        }
+
+        static bool Hangs(List<FeatureEdit> items, int from, int to, float x, float z, float floor, float ceil) =>
+            ceil - floor - Walk.Height - HeadroomM - DripTipM >= DripLowRoomM && PassRoom(items, from, to, x, z, ceil, DripSlimMostM) >= DripLowRoomM;
+
+        static float PassRoom(List<FeatureEdit> items, int from, int to, float x, float z, float root, float reach)
+        {
+            float room = float.MaxValue;
+            for (int q = from; q < to; q++)
+            {
+                var c = items[q];
+                if (c.Shape == FeatureEdit.Cave && Plan(c, x, z) < reach + DripClearM) room = Math.Min(room, root - AxisY(c, x, z) - PassM - reach);
+            }
+            return room;
         }
 
         static float AxisY(FeatureEdit c, float x, float z)

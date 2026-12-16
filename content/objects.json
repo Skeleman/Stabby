@@ -558,7 +558,7 @@
     {
       "id": "stalactite", "name": "Stalactite", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.18, 1, 0.18], "solid": "off" } ],
-      "placement": { "perHectare": 0, "cave": "stalactite", "perHundredM": 60, "sizeMinM": 0.4, "sizeMaxM": 2, "clusterCount": 3, "clusterRadiusM": 1.0, "sink": 0.1 }
+      "placement": { "perHectare": 0, "cave": "stalactite", "perHundredM": 35, "sizeMinM": 0.4, "sizeMaxM": 2, "clusterCount": 6, "clusterRadiusM": 1.4, "sink": 0.1 }
     },
     {
       "id": "soda-straw", "name": "Soda straw", "kind": "static", "surface": "host", "variants": 6,
