@@ -832,7 +832,7 @@ namespace Stabby.Game
             return math.length(ap - ab * (ll > 0 ? math.saturate(math.dot(ap, ab) / ll) : 0));
         }
 
-        const float CaveClay = 0.72f, CaveCrust = 0.6f, CaveWetReachM = 4f, CaveWetFullM = 1.5f, DripReachM = 1.5f, UndergroundM = 2f;
+        const float CaveClay = 0.72f, CaveCrust = 0.6f, MiteCrust = 0.8f, CaveWetReachM = 4f, CaveWetFullM = 1.5f, DripReachM = 1.5f, UndergroundM = 2f;
 
         static float Sinter(NativeEdits edits, NativeEdits crusts, float3 p, float cover)
         {
@@ -847,7 +847,7 @@ namespace Stabby.Game
                     if (e.Shape == FeatureEdit.Spring && e.Kind == FeatureEdit.Carve && e.F > -0.5f)
                         clay = math.max(clay, CaveClay * (1 - math.smoothstep(CaveWetFullM, CaveWetReachM, Reach(e, p) - e.R - e.W + e.T * math.clamp(p.y - e.Ay + e.H, 0, 2 * e.H))));
                     else if (e.Shape == FeatureEdit.Speleothem)
-                        w = math.max(w, CaveCrust * (1 - math.smoothstep(0, DripReachM + e.R, math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.R)));
+                        w = math.max(w, (e.By > e.Ay ? MiteCrust : CaveCrust) * (1 - math.smoothstep(0, DripReachM + e.R, math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.R)));
                 }
                 if (e.Shape != FeatureEdit.Spring || e.Kind != FeatureEdit.Add || e.F < 0.5f || p.x < e.MinX || p.x > e.MaxX || p.z < e.MinZ || p.z > e.MaxZ) continue;
                 float d = math.length(new float2(p.x - e.Ax, p.z - e.Az)) - e.W - e.R;

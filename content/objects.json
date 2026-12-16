@@ -557,8 +557,13 @@
     },
     {
       "id": "stalactite", "name": "Stalactite", "kind": "static", "surface": "host", "variants": 8,
-      "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.3, 1, 0.3], "solid": "off" } ],
+      "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.18, 1, 0.18], "solid": "off" } ],
       "placement": { "perHectare": 0, "cave": "stalactite", "perHundredM": 60, "sizeMinM": 0.4, "sizeMaxM": 2, "clusterCount": 3, "clusterRadiusM": 1.0, "sink": 0.1 }
+    },
+    {
+      "id": "soda-straw", "name": "Soda straw", "kind": "static", "surface": "host", "variants": 6,
+      "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.07, 1, 0.07], "solid": "off" } ],
+      "placement": { "perHectare": 0, "cave": "stalactite", "perHundredM": 16, "sizeMinM": 0.3, "sizeMaxM": 1.2, "clusterCount": 9, "clusterRadiusM": 0.6, "sink": 0.05 }
     },
     {
       "id": "icicle", "name": "Icicle", "kind": "static", "material": "ice", "variants": 8,

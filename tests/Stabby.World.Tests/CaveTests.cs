@@ -531,7 +531,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             foreach (var o in CaveObjects(s, field))
             {
                 int kind = s.W.Objects.Objects[o.Def].Placement.Cave;
-                if (kind == ObjectField.CaveStalactite) drips++;
+                if (kind == ObjectField.CaveStalactite && s.W.Objects.Objects[o.Def].Id != "soda-straw") drips++;
                 else if (kind == ObjectField.CaveStalagmite) mites++;
                 else if (kind == ObjectField.CaveColumn) columns++;
                 else if (kind == ObjectField.CaveRubble) rubble++;
