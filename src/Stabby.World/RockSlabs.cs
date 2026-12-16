@@ -627,7 +627,7 @@ namespace Stabby.World
             return list;
         }
 
-        sealed class Block { public int From, To, Low, High, Last; public bool Cut; public float Back, Strength, Thick, Wide, Yaw, Lean, Firm, Mid, Level;
+        sealed class Block { public int From, To, Low, High, Last; public bool Cut; public float Back, Strength, Thick, Wide, Yaw, Lean, Firm, Mid, Level, Rise;
 
             public Block Piece(Stack s, int from, int to, int low, int high)
             {
@@ -1268,13 +1268,17 @@ namespace Stabby.World
         static void Partings(Stack s, ref Rng r)
         {
             s.Part = new float[s.Cols, s.Beds];
+            var seen = new HashSet<Block>();
             for (int c = 0; c < s.Cols; c++)
                 for (int b = s.From[c]; b < s.To[c] - 1; b++)
                 {
                     Block k = s.At[c, b], up = s.At[c, b + 1];
-                    float u = r.NextFloat();
-                    if (k != up && (k.Cut || up.Cut || s.Trim[c, b] != 0f || s.Trim[c, b + 1] != 0f))
-                        s.Part[c, b] = PartShare * (2f * u - 1f) * Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]);
+                    if (k == up) continue;
+                    bool low = k.Cut || s.Trim[c, b] != 0f;
+                    if (!low && !up.Cut && s.Trim[c, b + 1] == 0f) continue;
+                    var own = low ? k : up;
+                    if (seen.Add(own)) own.Rise = r.Range(-1f, 1f);
+                    s.Part[c, b] = PartShare * own.Rise * Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]);
                 }
         }
 
