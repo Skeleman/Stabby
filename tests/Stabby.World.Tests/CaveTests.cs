@@ -683,7 +683,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.DoesNotContain(s.Edits, x => x.Ice);
     }
 
-    const ulong LavaSeed = 17;
+    const ulong LavaSeed = 20;
     static readonly Lazy<Sample> Lava = new(() => At(LavaSeed));
 
     [Fact]
