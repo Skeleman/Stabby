@@ -1299,7 +1299,7 @@ namespace Stabby.World
                     if (!low && !up.Cut && s.Trim[c, b + 1] == 0f) continue;
                     var own = low ? k : up;
                     if (seen.Add(own)) own.Rise = r.Range(-1f, 1f);
-                    s.Part[c, b] = PartShare * own.Rise * Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]);
+                    s.Part[c, b] = PartShare * own.Rise * Math.Max(0f, Math.Min(s.Bed[b] - s.Lo(b), s.Bed[b + 1] - s.Bed[b]) - 2f * s.Tall / 255f);
                 }
         }
 
