@@ -90,7 +90,7 @@ public class TownTests
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var at = TestWorlds.Find("a mine town", p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
+        var at = TestSeeds.Pin(TestSeeds.MineTown);
         var (w, field) = (at.W, at.Field);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
@@ -226,7 +226,7 @@ public class TownTests
         Assert.True(quarters > 0, "no craft quarter on seed 1");
     }
 
-    static bool Dry(ObjectField field, TownPlan p)
+    internal static bool Dry(ObjectField field, TownPlan p)
     {
         float r = ObjectField.TownRadius(Objects.Towns[p.Town]), gap = float.MaxValue;
         for (int k = 0; k < TownPlan.Rays; k++)
@@ -241,7 +241,7 @@ public class TownTests
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var at = TestWorlds.Find("a harbour town and a dry town", p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => Dry(p.Field, t)));
+        var at = TestSeeds.Pin(TestSeeds.HarbourAndDryTown);
         var field = at.Field;
         int harbours = 0, dry = 0;
         foreach (var p in field.TownPlans())
@@ -261,7 +261,7 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var at = TestWorlds.Find("a stepped lane", p => p.Field.Roads().Any(s => s.Steps != 0));
+        var at = TestSeeds.Pin(TestSeeds.SteppedLane);
         var (w, edits, field) = (at.W, at.Edits, at.Field);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
@@ -304,30 +304,31 @@ public class TownTests
     [Fact]
     public void SlopingTownsLevelTheirFieldsAndGardens()
     {
-        int fields = 0, strips = 0, stepped = 0, crops = 0;
-        ulong seed = 46;
-        for (; seed < 60 && (fields == 0 || strips < 2 || stepped == 0 || crops == 0); seed++)
+        var at = TestSeeds.Pin(TestSeeds.SlopingBeds);
+        var (w, field) = (at.W, at.Field);
+        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
         {
-            var (w, _, _, field) = TestWorlds.Get(seed);
-            foreach (var p in field.TownPlans())
+            if (!field.IsSown(o)) continue;
+            Assert.True(field.OnPlot(o.X, o.Z, out float top), $"crop at {o.X:F0},{o.Z:F0} stands off its plot");
+            Assert.Equal(top - w.Objects.Objects[o.Def].Placement.Sink * o.Size, o.Y, 3);
+        }
+    }
+
+    internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)
+    {
+        int fields = 0, strips = 0, stepped = 0;
+        foreach (var p in field.TownPlans())
+        {
+            var beds = Array.FindAll(p.Plots, q => q.Tilled);
+            foreach (var a in beds)
             {
-                var beds = Array.FindAll(p.Plots, q => q.Tilled);
-                foreach (var a in beds)
-                {
-                    if (field.IsField(p, a)) { fields++; continue; }
-                    strips++;
-                    if (beds.Any(b => b.Ay < a.Ay - 0.4f && b.Ay > a.Ay - 2f * ObjectField.PadCapM && ObjectField.RectGap(a, b) < 2f)) stepped++;
-                }
-            }
-            foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
-            {
-                if (!field.IsSown(o)) continue;
-                crops++;
-                Assert.True(field.OnPlot(o.X, o.Z, out float top), $"crop at {o.X:F0},{o.Z:F0} stands off its plot");
-                Assert.Equal(top - w.Objects.Objects[o.Def].Placement.Sink * o.Size, o.Y, 3);
+                if (field.IsField(p, a)) { fields++; continue; }
+                strips++;
+                if (beds.Any(b => b.Ay < a.Ay - 0.4f && b.Ay > a.Ay - 2f * ObjectField.PadCapM && ObjectField.RectGap(a, b) < 2f)) stepped++;
             }
         }
-        Assert.True(fields > 0 && strips > 1 && stepped > 0 && crops > 0, $"{fields} fields, {strips} strips, {stepped} stepped, {crops} crops in seeds 46..{seed - 1}");
+        int crops = Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).AsParallel().Sum(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross).Count(o => field.IsSown(o)));
+        return (fields, strips, stepped, crops);
     }
 
     [Fact]
