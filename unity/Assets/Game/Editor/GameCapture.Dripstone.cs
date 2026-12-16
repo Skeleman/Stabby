@@ -23,11 +23,11 @@ namespace Stabby.Game.Editor
             {
                 var s = w.GetExistingSystemManaged<ClientMapSystem>();
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
-                var oq = w.EntityManager.CreateEntityQuery(typeof(ObjectColumns));
-                if (s?.Map == null || q.CalculateEntityCount() != 1 || oq.CalculateEntityCount() != 1) continue;
+                var os = w.GetExistingSystemManaged<ObjectColumnsSystem>();
+                if (s?.Map == null || q.CalculateEntityCount() != 1 || os?.Field == null) continue;
                 map = s.Map;
                 ground = q.GetSingleton<Ground>();
-                field = oq.GetSingleton<ObjectColumns>().Field;
+                field = os.Field;
                 break;
             }
             if (map == null || field == null) { GameStatus.Lines["~dripstone"] = GameStatus.Failure = "dripstone: no map"; yield break; }
@@ -75,17 +75,19 @@ namespace Stabby.Game.Editor
                 var at = new Vector3(near.Average(d => 0.5f * (d.Ax + d.Bx)), near.Average(d => 0.5f * (d.Ay + d.By)), near.Average(d => 0.5f * (d.Az + d.Bz)));
                 rooms.Add((near.Count, e, at));
             }
-            foreach (var (n, e, at) in rooms.OrderByDescending(r => r.n).Take(4))
+            var taken = new List<FeatureEdit>();
+            foreach (var (n, e, at) in rooms.OrderByDescending(r => r.n))
             {
+                if (taken.Count == 4) break;
+                if (taken.Any(t => new Vector2(t.Ax - e.Ax, t.Az - e.Az).magnitude < 2f * Mathf.Max(t.R, e.R))) continue;
+                taken.Add(e);
                 float floor = e.Ay - e.R * Features.CaveHollow;
-                var eye = new Vector3(e.Ax, floor + Mathf.Min(0.45f * e.R * Features.CaveHollow, 4f), e.Az);
-                var flat = new Vector3(at.x - eye.x, 0, at.z - eye.z);
-                if (flat.magnitude < 6f)
-                {
-                    var away = flat.sqrMagnitude > 1e-3f ? flat.normalized : new Vector3(e.Bx - e.Ax, 0, e.Bz - e.Az).normalized;
-                    eye = new Vector3(at.x - away.x * 8f, eye.y, at.z - away.z * 8f);
-                }
-                lines.Add(PoseLine("dp-cave-" + lines.Count + "-n" + n, eye, Quaternion.LookRotation(at - eye)));
+                var aim = new Vector3(at.x, floor + 0.5f * (at.y - floor), at.z);
+                var flat = new Vector3(at.x - e.Ax, 0, at.z - e.Az);
+                var away = flat.sqrMagnitude > 1e-3f ? flat.normalized : new Vector3(e.Bx - e.Ax, 0, e.Bz - e.Az).normalized;
+                if (away.sqrMagnitude < 1e-3f) away = Vector3.forward;
+                var eye = new Vector3(aim.x - away.x * 0.8f * e.R, floor + Mathf.Min(0.35f * (at.y - floor), 3f), aim.z - away.z * 0.8f * e.R);
+                lines.Add(PoseLine("dp-cave-" + lines.Count + "-n" + n, eye, Quaternion.LookRotation(aim - eye)));
             }
             var lib = field.Library;
             var want = new Dictionary<int, string>();
