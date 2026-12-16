@@ -987,7 +987,8 @@ namespace Stabby.World
             var memo = w.SlabPieces;
             Parallel.For(0, groups.Count, g =>
             {
-                var wall = groups[g].ConvertAll(i => edits[i]).ToArray();
+                var wall = new FeatureEdit[groups[g].Count];
+                for (int q = 0; q < wall.Length; q++) wall[q] = edits[groups[g][q]];
                 long key = PieceKey(wall);
                 if (memo.TryGetValue(key, out var hit) && Same(hit.Item1, wall)) { found[g] = hit.Item2; return; }
                 found[g] = Fragments(detail, wall, Array.Empty<FeatureEdit>());
@@ -1099,6 +1100,9 @@ namespace Stabby.World
             System.Threading.Interlocked.Add(ref w.SlabFallM3, m3);
         }
 
+        [ThreadStatic] static List<int> fragNear;
+        [ThreadStatic] static float[] fragColumn;
+
         public static List<List<(int X, int Y, int Z)>> Fragments(TerrainDetail detail, FeatureEdit[] wall, FeatureEdit[] falls)
         {
             var found = new List<List<(int X, int Y, int Z)>>();
@@ -1106,16 +1110,24 @@ namespace Stabby.World
             float fx0 = float.MaxValue, fz0 = float.MaxValue, fx1 = float.MinValue, fz1 = float.MinValue;
             foreach (var e in wall) { fx0 = Math.Min(fx0, e.MinX); fz0 = Math.Min(fz0, e.MinZ); fx1 = Math.Max(fx1, e.MaxX); fz1 = Math.Max(fz1, e.MaxZ); }
             int ax = (int)Math.Floor(fx0) - 1, az = (int)Math.Floor(fz0) - 1, sx = (int)Math.Ceiling(fx1) + 2 - ax, nz = (int)Math.Ceiling(fz1) + 2 - az, bx = (sx >> 4) + 1, bz = (nz >> 4) + 1;
-            var buckets = new List<FeatureEdit>[bx * bz];
-            var fallen = new List<FeatureEdit>[bx * bz];
-            void Bin(List<FeatureEdit>[] into, FeatureEdit e)
+            var src = wall;
+            if (falls.Length > 0)
             {
+                src = new FeatureEdit[wall.Length + falls.Length];
+                wall.CopyTo(src, 0);
+                falls.CopyTo(src, wall.Length);
+            }
+            var buckets = new List<int>[bx * bz];
+            var fallen = new List<int>[bx * bz];
+            void Bin(List<int>[] into, int q)
+            {
+                var e = src[q];
                 for (int k = Math.Max(0, ((int)Math.Floor(e.MinZ) - az) >> 4); k <= Math.Min(bz - 1, ((int)Math.Ceiling(e.MaxZ) - az) >> 4); k++)
                     for (int i = Math.Max(0, ((int)Math.Floor(e.MinX) - ax) >> 4); i <= Math.Min(bx - 1, ((int)Math.Ceiling(e.MaxX) - ax) >> 4); i++)
-                        (into[k * bx + i] ??= new List<FeatureEdit>()).Add(e);
+                        (into[k * bx + i] ??= new List<int>()).Add(q);
             }
-            foreach (var e in wall) Bin(buckets, e);
-            foreach (var f in falls) Bin(fallen, f);
+            for (int q = 0; q < wall.Length; q++) Bin(buckets, q);
+            for (int q = wall.Length; q < src.Length; q++) Bin(fallen, q);
             var slot = new int[bx * bz];
             var tiles = new List<int>();
             for (int t = 0; t < slot.Length; t++)
@@ -1128,12 +1140,13 @@ namespace Stabby.World
             var top = new int[cols];
             var at = new int[cols + 1];
             var ground = new float[cols];
-            var lists = new EditArray[cols];
+            var lists = new EditIds[cols];
             Parallel.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
-                var near = new List<FeatureEdit>();
-                var mine = buckets[t].FindAll(e => e.SlabMaybe(ax + ti, az + tk, ax + ti + 15, az + tk + 15));
+                var near = fragNear ??= new List<int>();
+                near.Clear();
+                var mine = buckets[t].FindAll(q => src[q].SlabMaybe(ax + ti, az + tk, ax + ti + 15, az + tk + 15));
                 for (int col = s << 8; col < (s + 1) << 8; col++)
                 {
                     int i = ti + (col & 15), k = tk + (col >> 4 & 15);
@@ -1142,27 +1155,30 @@ namespace Stabby.World
                     float x = ax + i, z = az + k, lo = float.MaxValue, open = float.MinValue;
                     bool bare = false;
                     var wave = new FeatureEdit.SlabWave();
-                    near.Clear();
-                    foreach (var e in mine)
+                    int from = near.Count;
+                    foreach (int q in mine)
                     {
+                        var e = src[q];
                         if (x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ) continue;
                         bool plan = e.SlabColumnIn(x, z, ref wave, out float l, out float o);
-                        if (l == float.MaxValue) { if (plan) near.Add(e); continue; }
-                        near.Add(e);
+                        if (l == float.MaxValue) { if (plan) near.Add(q); continue; }
+                        near.Add(q);
                         lo = Math.Min(lo, l);
                         if (o == float.MinValue) bare = true;
                         else open = Math.Max(open, o + 2f);
                     }
-                    if (lo == float.MaxValue) continue;
+                    if (lo == float.MaxValue) { near.RemoveRange(from, near.Count - from); continue; }
                     float h = ground[col] = detail.Sample(x, z);
                     if (bare) open = Math.Max(open, h);
-                    if (lo >= h) continue;
+                    if (lo >= h) { near.RemoveRange(from, near.Count - from); continue; }
                     if (fallen[t] != null)
-                        foreach (var f in fallen[t]) if (x >= f.MinX && x <= f.MaxX && z >= f.MinZ && z <= f.MaxZ) near.Add(f);
+                        foreach (int q in fallen[t]) if (x >= src[q].MinX && x <= src[q].MaxX && z >= src[q].MinZ && z <= src[q].MaxZ) near.Add(q);
                     low[col] = (int)Math.Floor(lo);
                     top[col] = Math.Max(low[col], (int)Math.Ceiling(Math.Min(h, open)));
-                    lists[col] = new EditArray { Items = near.ToArray() };
+                    lists[col] = new EditIds { Items = src, Start = from, N = near.Count - from };
                 }
+                var ids = near.ToArray();
+                for (int col = s << 8; col < (s + 1) << 8; col++) lists[col].Ids = ids;
             });
             int tall = 0;
             for (int col = 0; col < cols; col++) if (lists[col].Items != null) tall = Math.Max(tall, top[col] - low[col]);
@@ -1171,11 +1187,12 @@ namespace Stabby.World
             Parallel.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
-                var d = new float[tall];
-                var hole = new float[tall];
-                var floor = new float[tall];
-                var soft = new float[tall];
-                var sink = new float[tall];
+                if (fragColumn == null || fragColumn.Length < 5 * tall) fragColumn = new float[5 * tall];
+                var d = fragColumn.AsSpan(0, tall);
+                var hole = fragColumn.AsSpan(tall, tall);
+                var floor = fragColumn.AsSpan(2 * tall, tall);
+                var soft = fragColumn.AsSpan(3 * tall, tall);
+                var sink = fragColumn.AsSpan(4 * tall, tall);
                 var runs = made[s] = new List<int>();
                 for (int col = s << 8; col < (s + 1) << 8; col++)
                 {

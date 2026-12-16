@@ -229,7 +229,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        static ulong CarveKey(FeatureEdit c)
+        internal static ulong CarveKey(FeatureEdit c)
         {
             ulong a = (uint)(int)Math.Floor(c.Ax * 4f), b = (uint)(int)Math.Floor(c.Az * 4f), y = (uint)(int)Math.Floor(c.Ay * 4f);
             return Rng.Mix(a ^ (b << 21) ^ (y << 42) ^ 0xCA7E5EEDUL);
@@ -247,40 +247,23 @@ namespace Stabby.World
             return new EditSlice { Items = buf, N = count };
         }
 
-        static float Reach3(FeatureEdit c, float x, float y, float z)
-        {
-            float ex = c.Bx - c.Ax, ey = c.By - c.Ay, ez = c.Bz - c.Az, ll = ex * ex + ey * ey + ez * ez;
-            float px = x - c.Ax, py = y - c.Ay, pz = z - c.Az;
-            float t = ll > 0 ? Math.Max(0f, Math.Min(1f, (px * ex + py * ey + pz * ez) / ll)) : 0f;
-            float qx = px - t * ex, qy = py - t * ey, qz = pz - t * ez;
-            return (float)Math.Sqrt(qx * qx + qy * qy + qz * qz) - c.HoleR;
-        }
-
         static bool Dripstone(int kind) => kind == CaveStalactite || kind == CaveStalagmite || kind == CaveColumn;
 
-        static bool InObsidian(EditSlice rock, float x, float y, float z)
-        {
-            float best = float.MaxValue;
-            bool glass = false;
-            for (int q = 0; q < rock.N; q++)
-            {
-                var o = rock.Items[q];
-                if (!o.CaveCarve) continue;
-                float r = Reach3(o, x, y, z);
-                if (r < best) { best = r; glass = o.Obsidian; }
-            }
-            return glass;
-        }
+        static bool InObsidian(EditSlice rock, float x, float y, float z) => Underground.NearestCarve(rock.Items, 0, rock.N, x, y, z) is int q && q >= 0 && rock.Items[q].Obsidian;
+
+        static float Middle(int kind, ObjectInstance o) => o.Y + (kind == CaveStalactite ? -0.5f : 0.5f) * o.Size;
+
+        static bool Dissolved(EditSlice rock, float x, float y, float z) => Underground.Dissolves(rock.Items, 0, rock.N, x, y, z);
 
         static bool Owns(EditSlice rock, FeatureEdit c, float x, float y, float z)
         {
-            float own = Reach3(c, x, y, z);
+            float own = Underground.Reach3(c, x, y, z);
             for (int q = 0; q < rock.N; q++)
             {
                 var o = rock.Items[q];
                 if (!o.CaveCarve) continue;
                 if (o.Ax == c.Ax && o.Az == c.Az && o.Ay == c.Ay && o.Bx == c.Bx && o.Bz == c.Bz && o.By == c.By) continue;
-                if (Reach3(o, x, y, z) < own) return false;
+                if (Underground.Reach3(o, x, y, z) < own) return false;
             }
             return true;
         }
@@ -423,6 +406,7 @@ namespace Stabby.World
                             if (Crowded(rock, mx, mz, foot * size, hangs, kind == CaveStalagmite || kind == CaveColumn) != null) continue;
                             Yaw(qa, qb, hangs, ref o);
                         }
+                        if (Dripstone(kind) && !pl.CaveIce && !Dissolved(rock, mx, Middle(kind, o), mz)) continue;
                         if (kind != CaveStalactite && (Walk.Solid(ground, rock, s, mx, o.Y, mz) < 0 || Walk.Solid(ground, rock, s, mx, o.Y + 0.5f * o.Size + 0.3f, mz) >= 0)) continue;
                         if (kind == CaveStalactite && Walk.Solid(ground, rock, s, mx, o.Y - o.Size, mz) >= 0) continue;
                         if (Loose(kind) && Perched(ground, rock, s, mx, floor, mz, foot * o.Size)) continue;
@@ -466,6 +450,7 @@ namespace Stabby.World
                 return why == null ? null : at + " " + why;
             }
             if (Dripstone(kind) && InObsidian(rock, o.X, o.Y + (kind == CaveStalactite ? -0.5f : 0.5f) * o.Size, o.Z)) return at + " is dripstone in an obsidian cave";
+            if (Dripstone(kind) && !def.Placement.CaveIce && !Dissolved(rock, o.X, Middle(kind, o), o.Z)) return at + " is dripstone in rock that does not dissolve";
             if (kind == CaveStalactite)
             {
                 if (Walk.Solid(ground, rock, s, o.X, o.Y + 0.05f * o.Size, o.Z) < 0) return at + " floats free of the ceiling";

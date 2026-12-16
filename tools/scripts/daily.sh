@@ -10,7 +10,7 @@ git fetch -q origin
 if [ -d "$tree" ]; then git -C "$tree" checkout -q --detach origin/main; else git worktree add -q --detach "$tree" origin/main; fi
 sha=$(git -C "$tree" rev-parse --short HEAD)
 mkdir -p "$tree/out"
-(cd "$tree" && STABBY_SLOT_CAP=3600 STABBY_SEEDS="25 5" bash tools/scripts/check.sh "" --full --no-unity) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
+(cd "$tree" && STABBY_JOB_KIND=daily STABBY_SLOT_CAP=3600 STABBY_SEEDS="25 5" bash tools/scripts/check.sh "" --full --no-unity --probe) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
 log="$tree/out/check"
 total=$(sed -n -E 's/^total: ([0-9]+) s$/\1/p' "$tree/out/daily.txt")
 tests=$(head -1 "$log/tests.sum" 2> /dev/null | sed -n -E 's/.*, ([0-9]+) s$/\1/p')
@@ -39,6 +39,11 @@ tail -n +2 "$csv" | tail -7 | awk -F, -v row="$row" '
   git log --oneline --merges --first-parent "$from..$sha" | head -15
 done
 echo "$row" >> "$csv"
+awk -F, -v ram="$(awk '/^MemTotal/ { print $2 / 1048576 }' /proc/meminfo)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" '$10 != "" { p[$9, n[$9]++ % 5] = $10 }
+  END { for (k in n) { m = 0; for (i = 0; i < 5; i++) if (p[k, i] + 0 > m) m = p[k, i] + 0; line = line (line ? ", " : "") k " " m " GB"
+      if (k != "merge" && k != "alone" && m > top) { top = m; tk = k } }
+    printf "headroom: recent peaks %s on %.0f GB RAM\n", line ? line : "none recorded", ram
+    if (2 * top + ram * f > ram) printf "HEADROOM WARN: two %s jobs (2 x %.1f GB) plus %.1f GB headroom exceed %.0f GB RAM; adjust the slot rule or test memory\n", tk, top, ram * f, ram }' "$common/stabby-checks.csv"
 if [ $rc = 0 ]; then echo "$sha" > "$last"; echo "DAILY PASS $sha"
 else
   echo "DAILY FAILED $sha; merges since the last pass ($(cat "$last" 2> /dev/null || echo none)):"

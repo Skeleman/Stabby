@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
+# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge] [--probe]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
 # check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Up to three checks run at once from different trees
-# (STABBY_CHECK_SLOTS); each extra one waits until STABBY_CHECK_MIN_FREE_GB (default 12) of RAM is free, and a third until the
-# newest has run 90 s. A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
+# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two check or slot.sh jobs run at once machine-wide
+# (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
+# plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
 # while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A holder past its cap (30 min, 60 for slot.sh
@@ -21,13 +21,18 @@ args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 [ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
+probe=0; [[ "$args" == *" --probe "* ]] && probe=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# }" >> "$common/stabby-checks.csv"; }
+kind=check; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb)" >> "$common/stabby-checks.csv"; }
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
+export STABBY_SLOT=1
+export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
+export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
 trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)
@@ -97,9 +102,11 @@ rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.l
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
+  rm -f out/check/wait.log
   STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     grep -E "^\s+Failed " out/check/test.log | head -5
+    [ -f out/check/wait.log ] && awk '{ n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
     echo "slowest: $(awk '$1 == "Passed" && $NF == "s]" { t = 0; n = $2; sub(/\(.*/, "", n); sub(/.*\./, "", n); for (i = 3; i < NF; i++) { v = $i; gsub(/\[/, "", v); if ($(i+1) == "m") t += v * 60; else if ($(i+1) == "s]") t += v } print t, n }' out/check/test.log | sort -rn | head -3 | awk '{ printf "%s%s %d s", (NR > 1 ? ", " : ""), $2, $1 }')"; } > out/check/tests.sum
   grep -q "No test matches" out/check/test.log && rc=0
   echo $rc > out/check/tests.rc
@@ -148,6 +155,7 @@ phase_unity() {
   [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
   { echo "unity: $n CS/Burst/shader errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error|Stabby shader error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
+    while [ ! -f out/check/tests.rc ]; do sleep 2; done
     dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" > out/check/parity.log 2>&1 || rc=1
     echo "parity: $(grep -E "Passed!|Failed!" out/check/parity.log | sed -E 's/ - Stabby.*//' | tr -s ' ')" >> out/check/unity.sum
   fi
@@ -167,6 +175,12 @@ if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
 else say "lint: ok"; fi
 fail=0
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
+if [ $probe = 1 ]; then
+  s=$SECONDS; rm -f out/check/probe.log
+  STABBY_BUILD_PROBE=1 STABBY_TEST_BUILDLOG="$PWD/out/check/probe.log" dotnet test -c Release --no-build --filter "FullyQualifiedName~BuildMemoryTests.Probe" > out/check/probe-test.log 2>&1 && [ -s out/check/probe.log ] || { fail=1; failed="$failed probe"; }
+  say "probe: $((SECONDS - s)) s, build memory: $(sort -t' ' -k2 -rn out/check/probe.log 2> /dev/null | head -5 | awk '{ printf "%s%s %s GB %s s", (NR > 1 ? ", " : ""), $1, $2, $4 }')"
+  grep GREW out/check/probe.log 2> /dev/null | sed 's/^/build memory grew: /'
+fi
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
@@ -185,7 +199,7 @@ if ! bash tools/scripts/budget.sh out/check; then
       [ "$(cat out/check/sweep$z.rc)" != 0 ] && { fail=1; failed="$failed sweep$z"; }
     done
     rt=$(sed -n -E 's/^RUNAWAY test ([^:]+):.*/FullyQualifiedName~\1/p' out/check/budget.out | paste -sd'|' -)
-    rm -f out/check/test.log
+    rm -f out/check/test.log out/check/wait.log
     if [ -n "$rt" ]; then
       dotnet test -c Release --no-build --filter "$rt" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 \
         || { fail=1; failed="$failed rerun-tests"; grep -E "^\s+Failed " out/check/test.log | head -5; }

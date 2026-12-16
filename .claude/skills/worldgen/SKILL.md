@@ -28,7 +28,7 @@ lakes, D8 rivers) -> biomes -> authored regions.
    Use `--rain 1200` to isolate terrain and hydrology from climate.
    Look at the sheet: coasts, ranges, rivers reaching the sea, lakes, rain
    shadow, biome bands. Compare against the sheet from before the change.
-7. Run `dotnet test -c Release --no-build`, then the architecture-check skill.
+7. Run `bash tools/scripts/slot.sh dotnet test -c Release --no-build`, then the architecture-check skill.
 
 Report: what changed, sweep numbers (violations, median/max ms) for both
 sizes, the seeds you looked at, and the new GeneratorVersion.

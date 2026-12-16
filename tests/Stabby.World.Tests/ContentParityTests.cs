@@ -61,7 +61,7 @@ public class ContentParityTests
     {
         var biomes = ContentLoader.LoadBiomes(Root);
         var c = new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
-        var s = WorldGenerator.Generate(c, biomes, ContentLoader.LoadMaterials(Root)).Sketch;
+        var s = WorldBudget.Generate(c, biomes, ContentLoader.LoadMaterials(Root)).Sketch;
         var text = SketchFile.Write(s, c);
         Assert.Equal(Legacy.SketchFile.Write(s, c), text);
         var a = new WorldConfig();
