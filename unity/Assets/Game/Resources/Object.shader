@@ -713,11 +713,16 @@ Shader "Stabby/Object"
                 {
                     float3 c0 = mat == 2 ? _StabbyKit[6].rgb : _StabbyKit[4].rgb;
                     float ring = sin((str.x * 3 + mid.x) * 6.283) * 0.5 + 0.5;
-                    a = c0 * (0.8 + 0.18 * ring * fs + 0.12 * fib.x * ff + 0.12 * big.x);
+                    a = lerp(dot(c0, Luma), c0, 0.7);
+                    a *= 0.74 + 0.3 * ring * fs + 0.2 * fib.x * ff + 0.2 * big.x + 0.1 * str.x * fs;
+                    a *= 1 - 0.3 * smoothstep(0.3, 0.9, 0.5 + 0.5 * mid.x) * fm;
                     float wet = smoothstep(0.3, 0.9, big.x + 0.4 * mid.x) * 0.3 + (1 - open) * 0.25;
                     a = lerp(a, _StabbyKit[5].rgb, saturate(wet));
                     a = lerp(a, a * float3(0.95, 1.05, 0.9) + 0.03, 0.4 * saturate(n.y) * fm);
-                    a *= 1 - 0.45 * smoothstep(0.88, 0.97, 1 - abs(str.x)) * fs;
+                    a *= 1 - 0.55 * smoothstep(0.8, 0.97, 1 - abs(str.x)) * fs;
+                    float endw = smoothstep(0.55, 0.9, abs(dot(n, g)));
+                    a *= 1 - 0.4 * endw;
+                    shade = max(shade, 0.35 * endw);
                     grad = 0.054 * str.yzw * fs + 0.06 * fib.yzw * ff + 0.043 * mid.yzw * fm;
                     float lw = mat == 2 ? smoothstep(0.15, 0.3, abs(g.y)) * smoothstep(0.98, 0.9, abs(g.y)) : 0;
                     [branch] if (lw > 0)
