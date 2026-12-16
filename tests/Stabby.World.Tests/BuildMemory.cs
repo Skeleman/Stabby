@@ -20,12 +20,15 @@ static class BuildMemory
     static readonly string? Store = WorldCache.CommonGitDir() is { } d ? Path.Combine(d, "stabby-build-memory.csv") : null;
     static readonly string? RunLog = Environment.GetEnvironmentVariable("STABBY_TEST_BUILDLOG");
     static readonly Dictionary<string, Entry> History = Load(Store);
+    static readonly HashSet<string> Mine = new();
     static readonly Timer Sampler = new(_ => Sample(), null, 100, 100);
 
     public static long Reserve(string key, long formula)
     {
-        lock (Lock) return History.TryGetValue(key, out var e) && e.Clean > 0 ? Need(e.Clean) : formula;
+        lock (Lock) return Pick(History.TryGetValue(key, out var e) ? e : null, formula);
     }
+
+    internal static long Pick(Entry? e, long formula) => e is { } x && Math.Max(x.Clean, x.Probe) > 0 ? Need(Math.Max(x.Clean, x.Probe)) : formula;
 
     internal static long Need(long peak) => Math.Max(peak + peak / 5, 256L << 20);
 
@@ -57,14 +60,24 @@ static class BuildMemory
             if (Update(had ? e : null, m.Peak, m.Overlap, Probing) is not { } now) return;
             bool changed = !had || now != e;
             History[m.Key] = now;
+            if (changed) Mine.Add(m.Key);
             try
             {
-                if (changed && Store != null) File.WriteAllLines(Store, History.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key},{p.Value.Clean},{p.Value.Probe}")));
+                if (changed && Store != null) Save(Store);
                 if (Probing && RunLog != null)
                     File.AppendAllText(RunLog, string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Peak / 1e9:F2} GB {Stopwatch.GetElapsedTime(m.Start).TotalSeconds:F0} s{(Grew(e.Probe, m.Peak) ? $", GREW from {e.Probe / 1e9:F2} GB" : "")}\n"));
             }
-            catch (IOException) { }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    static void Save(string store)
+    {
+        var all = Load(store);
+        foreach (var k in Mine) all[k] = History[k];
+        var tmp = $"{store}.{Environment.ProcessId}.tmp";
+        File.WriteAllLines(tmp, all.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key},{p.Value.Clean},{p.Value.Probe}")));
+        File.Move(tmp, store, true);
     }
 
     static void Sample()

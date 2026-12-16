@@ -44,9 +44,10 @@ awk -F, -v ram="$(awk '/^MemTotal/ { print $2 / 1048576 }' /proc/meminfo)" -v f=
       if (k != "merge" && k != "alone" && m > top) { top = m; tk = k } }
     printf "headroom: recent peaks %s on %.0f GB RAM\n", line ? line : "none recorded", ram
     if (2 * top + ram * f > ram) printf "HEADROOM WARN: two %s jobs (2 x %.1f GB) plus %.1f GB headroom exceed %.0f GB RAM; adjust the slot rule or test memory\n", tk, top, ram * f, ram }' "$common/stabby-checks.csv"
+case "$(gh run list -b main -L 1 --json conclusion -q '.[0].conclusion' 2> /dev/null)" in cancelled) echo "ci: ci-cancelled" ;; failure) echo "ci: world-check" ;; esac
 if [ $rc = 0 ]; then echo "$sha" > "$last"; echo "DAILY PASS $sha"
 else
-  echo "DAILY FAILED $sha; merges since the last pass ($(cat "$last" 2> /dev/null || echo none)):"
+  echo "DAILY FAILED $sha ($(sed -n 's/^class: //p' "$tree/out/daily.txt" | tail -1)); merges since the last pass ($(cat "$last" 2> /dev/null || echo none)):"
   [ -f "$last" ] && git log --oneline --merges "$(cat "$last")..$sha" | head -30
   exit 1
 fi

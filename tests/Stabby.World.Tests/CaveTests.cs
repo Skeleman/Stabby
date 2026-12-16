@@ -36,13 +36,13 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static readonly Lazy<Sample> Gem = new(() => Pin(TestSeeds.CrystalCave));
 
-    static Sample Make(ulong seed, CaveLibrary caves)
+    static Sample Make(ulong seed, CaveLibrary caves) => WorldBudget.Build(512, "placed", () =>
     {
         var w = WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
         var d = new TerrainDetail(w);
         var edits = Features.Place(w, d, out var graphs);
         return new Sample { W = w, Detail = d, Edits = edits, Graphs = graphs };
-    }
+    });
 
     static (Sample, ObjectField, ObjectInstance) FindCrystal()
     {
