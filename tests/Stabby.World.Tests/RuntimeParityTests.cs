@@ -45,7 +45,7 @@ public class RuntimeParityTests(ITestOutputHelper log)
     {
         var c = new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
         var sk = WorldSketch.Generate(c);
-        var w = WorldGenerator.Generate(c, ContentLoader.LoadBiomes(content), ContentLoader.LoadMaterials(content));
+        var w = WorldBudget.Generate(c, ContentLoader.LoadBiomes(content), ContentLoader.LoadMaterials(content));
         return
         [
             "sketch-uplift " + H(sk.Uplift), "sketch-valley " + H(sk.Valley), "sketch-cliff " + H(sk.Cliff), "sketch-coast " + H(sk.Coast),
