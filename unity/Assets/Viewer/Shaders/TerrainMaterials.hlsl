@@ -290,18 +290,6 @@ void TmVary(inout TmOut o, float3 wp, float fp)
     tmRough += w * a.z;
 }
 
-float TmStrataWarp(float2 xz, float h)
-{
-    float dip = 7 * OrgNoise2(xz * (1.0 / 420) + 3.1).x;
-    float thick = 3.5 * OrgNoise2(float2(h * (1.0 / 23), dot(xz, float2(0.8, 0.6)) * (1.0 / 900)) + 11.7).x;
-    float broad = 5 * OrgNoise2(float2(h * (1.0 / 61), dot(xz, float2(0.3, -0.95)) * (1.0 / 1300)) + 47.9).x;
-    float fine = 0.6 * OrgNoise2(float2(h * (1.0 / 9), dot(xz, float2(-0.6, 0.8)) * (1.0 / 500)) + 29.3).x;
-    float fold = 45 * OrgNoise2(xz * (1.0 / 2300) + 8.3).x + 22 * OrgNoise2(xz * (1.0 / 900) + 21.7).x;
-    float pinch = 4.5 * OrgNoise2(float2(h * (1.0 / 15), dot(xz, float2(0.6, -0.8)) * (1.0 / 380)) + 63.1).x;
-    float swell = 0.18 * h * OrgNoise2(xz * (1.0 / 3100) + 37.5).x;
-    return fold + swell + dip + broad + thick + pinch + fine;
-}
-
 float4 TmWallField(float2 cq) { float2 uv = cq * _StabbyCoatUV.x; return SAMPLE_TEXTURE2D_LOD(_StabbyWallDetail, sampler_StabbyWallDetail, uv + OrgNoise2(uv * 170 + 5.1).xz * (1.5 / 512), 0); }
 
 float TmWallSet(float2 p, float y, float dipRange, float spacing, int salt, float density, float width, float3 n, float fp, out float sg, out float tp, out float hv, out float3 pn)
@@ -368,6 +356,18 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, i
         c *= 1 - 0.8 * _StabbyWall[2].w * k;
         grad += 0.5 * _StabbyWall[2].w * k * 6 * tp * (1 - tp) * sg * (pn - n * dot(n, pn));
     }
+}
+
+float TmStrataWarp(float2 xz, float h)
+{
+    float dip = 7 * OrgNoise2(xz * (1.0 / 420) + 3.1).x;
+    float thick = 3.5 * OrgNoise2(float2(h * (1.0 / 23), dot(xz, float2(0.8, 0.6)) * (1.0 / 900)) + 11.7).x;
+    float broad = 5 * OrgNoise2(float2(h * (1.0 / 61), dot(xz, float2(0.3, -0.95)) * (1.0 / 1300)) + 47.9).x;
+    float fine = 0.6 * OrgNoise2(float2(h * (1.0 / 9), dot(xz, float2(-0.6, 0.8)) * (1.0 / 500)) + 29.3).x;
+    float fold = 45 * OrgNoise2(xz * (1.0 / 2300) + 8.3).x + 22 * OrgNoise2(xz * (1.0 / 900) + 21.7).x;
+    float pinch = 4.5 * OrgNoise2(float2(h * (1.0 / 15), dot(xz, float2(0.6, -0.8)) * (1.0 / 380)) + 63.1).x;
+    float swell = 0.18 * h * OrgNoise2(xz * (1.0 / 3100) + 37.5).x;
+    return fold + swell + dip + broad + thick + pinch + fine;
 }
 
 TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, float2 duy, float stone)
