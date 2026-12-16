@@ -148,7 +148,7 @@ namespace Stabby.World
                 {
                     var f = grid.Edits[q];
                     if (f.Link || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || f.Shape == FeatureEdit.Trail || f.Tread || f.PadRoad || ((kind == ObjectField.WolfDen || ObjectField.Pooled(kind)) && f.Shape == FeatureEdit.Boulder)) continue;
-                    if (o.X + r >= f.MinX && o.X - r <= f.MaxX && o.Z + r >= f.MinZ && o.Z - r <= f.MaxZ) { e.Add($"{def.Id} at {o.X:F0},{o.Z:F0} has feature edit {f.Shape} at {f.Ax:F0},{f.Az:F0} inside its footprint"); return; }
+                    if (f.Shape == FeatureEdit.Pad ? f.PadGap(o.X, o.Z, out _) < f.T + r : o.X + r >= f.MinX && o.X - r <= f.MaxX && o.Z + r >= f.MinZ && o.Z - r <= f.MaxZ) { e.Add($"{def.Id} at {o.X:F0},{o.Z:F0} has feature edit {f.Shape} at {f.Ax:F0},{f.Az:F0} inside its footprint"); return; }
                 }
             }
         }
