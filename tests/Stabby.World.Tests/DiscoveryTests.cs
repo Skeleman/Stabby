@@ -284,7 +284,7 @@ public class DiscoveryTests
     public void OverlooksAppearOnOpenRims()
     {
         int look = Objects.Objects.FindIndex(o => o.Id == "overlook");
-        var (_, _, _, field) = World(3);
+        var field = TestSeeds.Pin(TestSeeds.Overlook).Field;
         var all = field.Discoveries();
         var looks = all.Where(o => o.Def == look).ToArray();
         output.WriteLine($"{looks.Length} overlooks " + string.Join(" ", looks.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
