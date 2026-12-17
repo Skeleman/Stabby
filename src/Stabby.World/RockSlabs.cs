@@ -442,6 +442,8 @@ namespace Stabby.World
             foreach (var m in keep) total += m.Made.Count;
             if (total != slabs.Count) throw new InvalidOperationException("slab edits changed between placement and support");
             var live = new List<Built>();
+            var stacks = new Dictionary<Stack, Stack>();
+            var joints = new Dictionary<List<Joint>, List<Joint>>();
             var wall = new int[terrain.Length];
             var drop = new bool[terrain.Length];
             int at = 0;
@@ -458,7 +460,9 @@ namespace Stabby.World
                     owner.Add(m.Owner[q]);
                 }
                 if (made.Count == 0) { for (int q = at - m.Made.Count; q < at; q++) wall[slabs[q]] = -1; continue; }
-                live.Add(new Built { Made = made, Owner = owner, Joints = m.Joints, Stack = m.Stack, Px = m.Px, Pz = m.Pz, Level = m.Level, Whole = made.Count == m.Made.Count, ShutNear = m.ShutNear, ShutFar = m.ShutFar });
+                if (!stacks.TryGetValue(m.Stack, out var own)) stacks[m.Stack] = own = m.Stack.Fresh();
+                if (!joints.TryGetValue(m.Joints, out var path)) joints[m.Joints] = path = new List<Joint>(m.Joints);
+                live.Add(new Built { Made = made, Owner = owner, Joints = path, Stack = own, Px = m.Px, Pz = m.Pz, Level = m.Level, Whole = made.Count == m.Made.Count, ShutNear = m.ShutNear, ShutFar = m.ShutFar });
             }
             var bricks = Settle(w, detail, live, raised.Forms, gone);
             var fresh = new List<FeatureEdit>(bricks);
@@ -791,6 +795,13 @@ namespace Stabby.World
 
         sealed class Stack
         {
+            public Stack Fresh()
+            {
+                var k = (Stack)MemberwiseClone();
+                k.Fallen = (float[])Fallen.Clone();
+                return k;
+            }
+
             public Block[,] At;
             public float[,] Skin, Reach, Trim, Part, Ground;
             public float[] Notch, Limit, Deep, Inset, Act, Fallen, Along, Len, Bed, Turn;

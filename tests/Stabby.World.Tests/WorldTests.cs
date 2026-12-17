@@ -41,7 +41,7 @@ public class WorldTests
         var errors = new List<string>();
         foreach (ulong s in Terrain.Value)
         {
-            var w = TestWorlds.Place(s).W;
+            var w = TestWorlds.World(s);
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             foreach (var m in w.Sketch.Moraines)
@@ -131,7 +131,7 @@ public class WorldTests
     [Fact]
     public void DrySeedsGrowRimLips()
     {
-        var p = TestSeeds.Pin(TestSeeds.RimLip);
+        var p = TestSeeds.Rock(TestSeeds.RimLip);
         Assert.Contains(p.Edits, e => e.Shape == FeatureEdit.Lip);
     }
 
@@ -205,7 +205,7 @@ public class WorldTests
     [Fact]
     public void WorldsHaveRiversLakesAndMountains()
     {
-        var w = TestWorlds.Default.W;
+        var w = TestWorlds.World(TestWorlds.DefaultSeed);
         Assert.True(w.Water.Rivers.Count > 10, $"{w.Water.Rivers.Count} river reaches");
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
     }
@@ -312,7 +312,7 @@ public class WorldTests
         Assert.Equal((int)Math.Round(lib.PeriodM / 0.5f), bands.Length);
         for (int s = 0; s < lib.Strata.Count; s++)
             Assert.Equal((int)Math.Round(lib.Strata[s].ThicknessM / 0.5f), bands.Count(b => b == s));
-        var w = TestWorlds.Default.W;
+        var w = TestWorlds.World(TestWorlds.DefaultSeed);
         var a = lib.Offsets(w);
         Assert.Equal(a, lib.Offsets(w));
         Assert.Contains(a, v => Math.Abs(v) > 1f);

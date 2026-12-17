@@ -43,7 +43,7 @@ public class WorldFileTests
     [Fact]
     public void OverhangsSurviveTheFile()
     {
-        var p = TestSeeds.Pin(TestSeeds.Overhangs);
+        var p = TestSeeds.Rock(TestSeeds.Overhangs);
         GeneratedWorld Back(GeneratedWorld w)
         {
             var r = WorldFile.Read(WorldFile.Write(w), Materials);
@@ -54,10 +54,10 @@ public class WorldFileTests
         static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
         Assert.Equal(p.W.UndercutCells, baked.UndercutCells);
         Assert.Equal(p.W.UndercutM, baked.UndercutM);
-        var want = Overhangs(Features.Place(baked, new TerrainDetail(baked), out _));
+        var want = Overhangs(Features.Rock(baked, new TerrainDetail(baked)).Edits);
         Assert.NotEmpty(want);
         var again = Back(baked);
-        Assert.Equal(want, Overhangs(Features.Place(again, new TerrainDetail(again), out _)));
+        Assert.Equal(want, Overhangs(Features.Rock(again, new TerrainDetail(again)).Edits));
     }
 
     [Fact]

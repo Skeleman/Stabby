@@ -4,7 +4,7 @@ using Stabby.World;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Objects")]
-public class DensityBudgetTests : IClassFixture<DefaultWorldFixture>
+public class DensityBudgetTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
 

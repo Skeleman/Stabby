@@ -52,6 +52,18 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
     }
 
+    static Sample Rock(ulong seed, int size = 512)
+    {
+        var r = TestWorlds.Rock(seed, size);
+        return new Sample { W = r.W, Detail = r.Detail, Edits = r.Edits, Graphs = r.Graphs };
+    }
+
+    static Sample Rock(Want want)
+    {
+        var r = TestSeeds.Rock(want);
+        return Rock(r.Seed, r.Size);
+    }
+
     static Sample Pin(Want want)
     {
         var p = TestSeeds.Pin(want);
@@ -110,7 +122,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void LabyrinthDarkensAwayFromMouths()
     {
-        var (s, g) = Find(TestSeeds.CaveLabyrinth, g => g.Class == "labyrinth");
+        var s = Rock(TestSeeds.CaveLabyrinth);
+        var g = s.Graphs.First(x => x.Class == "labyrinth");
         var reach = CaveLight.Distances(s.Edits, s.Graphs);
         float cm = s.W.Config.CellMeters, far = 0f, r = 0f;
         bool mouth = false;
@@ -153,7 +166,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var widths = new HashSet<float>();
         foreach (ulong seed in Pins.Value)
-            foreach (var g in At(seed).Graphs.Where(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g)))
+            foreach (var g in Rock(seed).Graphs.Where(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g)))
                 foreach (var edge in g.Edges)
                 {
                     var c = Caves.Find(g.Class)!;
