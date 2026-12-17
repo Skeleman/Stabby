@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
-        const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatReachM = 12f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
+        const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatedTilt = 0.2f, TiltLo = 0.02f, TiltHi = 0.16f, RoughM = 0.8f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f;
@@ -361,13 +361,14 @@ namespace Stabby.World
         {
             int a = start[b], e = start[b + 1];
             if (a == e || sea[cells[a]]) return 0;
-            float top = float.MinValue, low = float.MaxValue;
+            float top = float.MinValue, low = float.MaxValue, mx = 0, my = 0;
             int iT = -1, iF = -1, sides = 0;
             float[] rim = Rim ?? (Rim = new float[256]);
             if (rim.Length < 4 * (e - a)) rim = Rim = new float[4 * (e - a)];
             for (int k = a; k < e; k++)
             {
                 int i = cells[k], x = i % n, y = i / n;
+                mx += x; my += y;
                 if (src[i] > top) { top = src[i]; iT = i; }
                 for (int d = -1; d < 8; d++)
                 {
@@ -386,6 +387,7 @@ namespace Stabby.World
             }
             float drop = top - low;
             if (drop < MinDropM) { cut[b] = 0; return 0; }
+            mx /= e - a; my /= e - a;
             int steps = Math.Min(ScanMax, Math.Max(2, (int)(drop / ScanM)));
             float dz = drop / steps, need = 0, cap = top, seat = low, next = low, soft = 0, steep = slope[iT];
             int state = 0;
@@ -426,19 +428,22 @@ namespace Stabby.World
             {
                 ledge = low + drop * (LedgeLo + (LedgeHi - LedgeLo) * pick);
             }
+            bool seated = false;
             for (int k = 0; k * ScanM <= LedgeSnapM; k++)
             {
                 float z = ledge - k * ScanM;
                 if (z <= low) break;
                 if (RockMass.Hold(c, rock.Hardness(iT, z)) < c.StandHold || RockMass.Hold(c, rock.Hardness(iT, z + ScanM)) >= c.StandHold) continue;
                 ledge = z;
+                seated = true;
                 break;
             }
-            float volume = 0;
+            float dx = mx - iF % n + rock.Blocks.Draw(b, step, 3) * 2 - 1, dy = my - iF / n + rock.Blocks.Draw(b, step, 4) * 2 - 1, dl = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f;
+            float tilt = (TiltLo + (TiltHi - TiltLo) * rock.Blocks.Draw(b, step, 5)) * c.CellMeters / dl * (seated ? SeatedTilt : 1), volume = 0;
             for (int k = a; k < e; k++)
             {
                 int i = cells[k];
-                float to = Math.Max(low + Erosion.MinLandHeight, Seat(i, ledge, low, rock.Jointing(i) >= 0));
+                float to = Math.Max(low + Erosion.MinLandHeight, ledge + tilt * ((i % n - mx) * dx + (i / n - my) * dy) + RoughM * (2 * rock.Blocks.Draw(i, step, 6) - 1));
                 if (h[i] <= to) continue;
                 volume += h[i] - to;
                 sed?.Strip(i, h[i] - to);
@@ -448,24 +453,6 @@ namespace Stabby.World
             foot[b] = iF;
             under[b] = Math.Max(0, top - ledge);
             return volume * c.CellMeters * c.CellMeters;
-        }
-
-        float Seat(int i, float z, float low, bool holds)
-        {
-            float below = float.NaN, above = float.NaN, y = Math.Max(low, z - SeatReachM);
-            bool firm = RockMass.Hold(c, rock.Hardness(i, y)) >= c.StandHold;
-            for (; y < z + SeatReachM; y += ScanM)
-            {
-                bool next = RockMass.Hold(c, rock.Hardness(i, y + ScanM)) >= c.StandHold;
-                if (!firm && next)
-                {
-                    if (y < z) below = y;
-                    else { above = y; break; }
-                }
-                firm = next;
-            }
-            if (holds) return float.IsNaN(above) ? float.IsNaN(below) ? z : below : above;
-            return float.IsNaN(below) ? float.IsNaN(above) ? z : above : below;
         }
 
         void Pile(int b, float[] h, float[] q, int step, Sediment sed)
