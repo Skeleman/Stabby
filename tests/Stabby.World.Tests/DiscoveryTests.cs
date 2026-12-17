@@ -681,7 +681,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(6);
+        var field = TestSeeds.Pin(TestSeeds.FumaroleField).Field;
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));

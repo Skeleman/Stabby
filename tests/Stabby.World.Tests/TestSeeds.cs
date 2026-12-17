@@ -18,6 +18,10 @@ static class TestSeeds
     public static readonly Want PetrifiedForest = new("a petrified forest", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "petrified-forest"));
     public static readonly Want SlotCanyon = new("one to three slot canyons", 3, 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 2, 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
+    public static readonly Want RiverAndCoastTown = new("a river town and a coast town", 2, 256, p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.River) && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Coast));
+    public static readonly Want ShrineAndMarket = new("a town shrine and a town market", 5, 256, p => p.Field.TownPlans().SelectMany(t => t.Members).Where(m => p.W.Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet() is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market));
+    public static readonly Want FumaroleField = new("a fumarole field", 26, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "fumarole-field"));
+    public static readonly Want RimLip = new("a rim lip", 2, 256, p => p.Edits.Any(e => e.Shape == FeatureEdit.Lip));
     public static readonly Want Gin = new("an animal gin", 10, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
     public static readonly Want TollHouse = new("a river town toll house", 2, 256, p => p.Field.TollHouses().Length > 0);
     public static readonly Want Lodestone = new("a lodestone", 2, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "lodestone"));
