@@ -17,6 +17,7 @@ static class TestSeeds
     public static readonly Want Lodestone = new("a lodestone", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "lodestone"));
     public static readonly Want LiquidSamples = new("deep sea, a lake and a liquid pool", 1, 256, p => p.W.Sea.Any(x => x) && p.W.Water.Lakes.Count > 0 && p.Field.LiquidPools().Length > 0);
     public static readonly Want RoadTunnel = new("a road tunnel", 1, 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
+    public static readonly Want StairWalls = new("a stair with walls along deep treads", 3, 256, p => StairTests.DeepTreads(p).Count > 0);
     public static readonly Want SteppedLane = new("a stepped lane", 1, 256, p => p.Field.Roads().Any(s => s.Steps != 0));
     public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 4, 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
     public static readonly Want Windmill = new("a windmill", 30, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
