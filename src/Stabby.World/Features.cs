@@ -1168,14 +1168,17 @@ namespace Stabby.World
 
     public struct CellEdits<TEdits> : IEditList where TEdits : struct, IEditList
     {
-        const int Most = 32;
+        const int Most = 64;
         TEdits all;
-        ulong a, b, c, d, e, f, g, h;
+        ulong w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15;
+        int[] more;
         int count;
         bool every;
 
         public int Count => every ? all.Count : count;
-        public FeatureEdit At(int k) => all.At(every ? k : (int)((k < 16 ? k < 8 ? k < 4 ? a : b : k < 12 ? c : d : k < 24 ? k < 20 ? e : f : k < 28 ? g : h) >> (16 * (k & 3)) & 65535));
+        public FeatureEdit At(int k) => all.At(every ? k : k >= Most ? more[k - Most] : (int)(Word(k >> 2) >> (16 * (k & 3)) & 65535));
+
+        ulong Word(int w) => w switch { 0 => w0, 1 => w1, 2 => w2, 3 => w3, 4 => w4, 5 => w5, 6 => w6, 7 => w7, 8 => w8, 9 => w9, 10 => w10, 11 => w11, 12 => w12, 13 => w13, 14 => w14, _ => w15 };
 
         public CellEdits(TEdits edits, float x0, float z0, float x1, float z1) : this()
         {
@@ -1190,7 +1193,18 @@ namespace Stabby.World
         public CellEdits(TEdits edits, in EditRow row, float x0, float x1) : this()
         {
             all = edits;
-            every = row.Full;
+            if (row.Full)
+            {
+                for (int q = 0, n = edits.Count; q < n && !every; q++)
+                {
+                    var e = edits.At(q);
+                    bool keep = row.Far && e.RoundsFar;
+                    if (!keep && (e.MaxZ < row.Z0 || e.MinZ > row.Z1 || e.MaxX < x0 || e.MinX > x1)) continue;
+                    if (e.Shape == FeatureEdit.Slabs && !e.SlabNear(0.5f * (x0 + x1), row.MidZ, 0.5f * (x1 - x0), row.HalfZ)) continue;
+                    Add(q);
+                }
+                return;
+            }
             for (int q = 0; q < row.Count && !every; q++)
             {
                 if (row.MaxX[q] < x0 || row.MinX[q] > x1) continue;
@@ -1205,17 +1219,34 @@ namespace Stabby.World
 
         void Add(int q)
         {
-            if (count == Most || q > 65535) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
+            if (q > 65535) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
+            if (count >= Most)
+            {
+                if (more == null) { more = new int[Most]; Fallbacks.Add(Fallbacks.CellEditsEvery); }
+                else if (count - Most == more.Length) Array.Resize(ref more, 2 * more.Length);
+                more[count++ - Most] = q;
+                return;
+            }
             ulong v = (ulong)q << (16 * (count & 3));
-            if (count < 4) a |= v;
-            else if (count < 8) b |= v;
-            else if (count < 12) c |= v;
-            else if (count < 16) d |= v;
-            else if (count < 20) e |= v;
-            else if (count < 24) f |= v;
-            else if (count < 28) g |= v;
-            else h |= v;
-            count++;
+            switch (count++ >> 2)
+            {
+                case 0: w0 |= v; break;
+                case 1: w1 |= v; break;
+                case 2: w2 |= v; break;
+                case 3: w3 |= v; break;
+                case 4: w4 |= v; break;
+                case 5: w5 |= v; break;
+                case 6: w6 |= v; break;
+                case 7: w7 |= v; break;
+                case 8: w8 |= v; break;
+                case 9: w9 |= v; break;
+                case 10: w10 |= v; break;
+                case 11: w11 |= v; break;
+                case 12: w12 |= v; break;
+                case 13: w13 |= v; break;
+                case 14: w14 |= v; break;
+                default: w15 |= v; break;
+            }
         }
     }
 
@@ -1225,13 +1256,16 @@ namespace Stabby.World
         public Span<int> Pick;
         public Span<float> MinX, MaxX;
         public int Count;
-        public bool Full, Slabs;
-        public float MidZ, HalfZ;
+        public bool Full, Slabs, Far;
+        public float MidZ, HalfZ, Z0, Z1;
 
         public void Fill<TEdits>(TEdits edits, float z0, float z1, bool far) where TEdits : struct, IEditList
         {
             Count = 0;
             Full = Slabs = false;
+            Far = far;
+            Z0 = z0;
+            Z1 = z1;
             MidZ = 0.5f * (z0 + z1);
             HalfZ = 0.5f * (z1 - z0);
             for (int q = 0, n = edits.Count; q < n; q++)
