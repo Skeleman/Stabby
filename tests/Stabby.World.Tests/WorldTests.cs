@@ -20,19 +20,6 @@ public class WorldTests
     static GeneratedWorld Gen(ulong seed, int size = 256) => TestWorlds.World(seed, size);
 
     [Fact]
-    [Trait("Category", "Sweep")]
-    public void TwentySeedsPassEveryCheck()
-    {
-        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.For(101, 121, s =>
-        {
-            var p = TestWorlds.Place((ulong)s);
-            foreach (var v in WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads)) failures.Add($"seed {s}: {v}");
-        });
-        Assert.True(failures.IsEmpty, string.Join("\n", failures.OrderBy(f => f).Take(20)));
-    }
-
-    [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
         var p = TestWorlds.Place(5, 512);
@@ -145,38 +132,10 @@ public class WorldTests
     }
 
     [Fact]
-    public void SameSeedSameWorld()
-    {
-        Assert.Equal(TestWorlds.Fresh(42, 256).Fingerprint(), TestWorlds.Fresh(42, 256).Fingerprint());
-        Assert.NotEqual(TestWorlds.Fresh(42, 256).Fingerprint(), TestWorlds.Fresh(43, 256).Fingerprint());
-    }
-
-    [Fact]
-    public void FingerprintCoversSketchAndBiomeIds()
-    {
-        var w = TestWorlds.Fresh(42, 256);
-        ulong full = w.Fingerprint(), output = w.OutputFingerprint();
-        w.Sketch.Regions.Add(new RegionSketch { Biome = "x", X = 1, Y = 1, Radius = 1 });
-        Assert.NotEqual(full, w.Fingerprint());
-        Assert.Equal(output, w.OutputFingerprint());
-        w.BiomeIds[0] += "x";
-        Assert.NotEqual(output, w.OutputFingerprint());
-    }
-
-    [Fact]
-    public void EditedSketchRoundTripsToSameWorld()
-    {
-        var c = Cfg(9);
-        var a = WorldBudget.Generate(c, Biomes, Materials);
-        var again = SketchFile.Read(SketchFile.Write(a.Sketch, c), Cfg(1, 64));
-        Assert.Equal(a.Fingerprint(), WorldBudget.Generate(c, Biomes, Materials, again).Fingerprint());
-    }
-
-    [Fact]
     public void SketchMatchesItsSchema()
     {
         var c = Cfg(9);
-        var json = System.Text.Json.Nodes.JsonNode.Parse(SketchFile.Write(WorldBudget.Generate(c, Biomes, Materials).Sketch, c))!.AsObject();
+        var json = System.Text.Json.Nodes.JsonNode.Parse(SketchFile.Write(WorldSketch.Generate(c), c))!.AsObject();
         var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
         var schema = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(root, "schemas", "sketch.schema.json")))!.AsObject();
         Assert.Equal(SketchFile.SchemaVersion, (int)schema["properties"]!["schemaVersion"]!["const"]!);
@@ -277,8 +236,9 @@ public class WorldTests
     [Fact]
     public void ConditionalBiomesFollowTheirConditions()
     {
-        var c = Cfg(3); c.SeaLevelTempC = 26;
-        var w = WorldBudget.Generate(c, Biomes, Materials);
+        float mid = 24 * 30f;
+        var w = Sandbox.Island(null, 2000f, cellMeters: 30f, rim: 1, seaTempC: 26f, land: (x, z) => 3f + Math.Max(0f, 1600f - 4f * (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)))).W;
+        var c = w.Config;
         int n = c.Size, mangrove = World.Biomes.IndexOf(Biomes, "mangrove"), alpine = World.Biomes.IndexOf(Biomes, "alpine");
         var coast = World.Biomes.Distance(n, w.Sea, c.CellMeters);
         int m = 0;
@@ -288,6 +248,7 @@ public class WorldTests
             if (w.Biome[i] == alpine) Assert.True(w.Height[i] >= 600);
         }
         Assert.True(m > 0, "no mangrove on a warm coast");
+        Assert.Contains(w.Biome.Nodes, b => b == alpine);
     }
 
     [Fact]

@@ -383,6 +383,12 @@ namespace Stabby.World
             }
         }
 
+        public static bool Walled(GeneratedWorld w, TerrainDetail detail, float[] raw, CaveNode mouth, float level)
+        {
+            Spill(raw, mouth, level, new Floor { Ground = new DetailGround { Detail = detail }, Grid = new EditGrid(Array.Empty<FeatureEdit>(), w.Config.Size * w.Config.CellMeters) }, out bool walled);
+            return walled;
+        }
+
         static float[] Spill(float[] raw, CaveNode mouth, float level, Floor floor, out bool walled)
         {
             walled = false;

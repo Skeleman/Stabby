@@ -47,5 +47,5 @@ If the change alters generated worlds, follow the worldgen skill (version
 bump, sweeps, sheet).
 
 `sketch.json` round-trips: `gen` writes it, `--sketch` reads it back, and
-`EditedSketchRoundTripsToSameWorld` must still pass. Keep new sketch fields
+`TestWorldsTests.CachedWorldsMatchFresh` must still pass. Keep new sketch fields
 optional with defaults so older files still load.

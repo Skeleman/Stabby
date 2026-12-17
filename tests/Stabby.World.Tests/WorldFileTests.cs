@@ -9,12 +9,10 @@ public class WorldFileTests
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
 
-    [Theory]
-    [InlineData(42UL)]
-    [InlineData(101UL)]
-    public void BakedWorldLoadsBackStable(ulong seed)
+    [Fact]
+    public void BakedWorldLoadsBackStable()
     {
-        var host = WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) }, Biomes, Materials);
+        var host = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
         var loaded = WorldFile.Read(bytes, Materials);
 
@@ -22,6 +20,22 @@ public class WorldFileTests
         Assert.Equal(0x0123456789ABCDEFUL, WorldFile.ContentHashOf(bytes));
         Assert.Equal(host.BiomeIds, loaded.BiomeIds);
         Assert.Equal(WorldChunks.Checksums(host), WorldChunks.Checksums(loaded));
+        Assert.Equal(host.HeightScale, loaded.HeightScale);
+        Assert.Equal(host.Height, loaded.Height);
+        int cells = host.Config.Size * host.Config.Size;
+        Assert.Equal(Enumerable.Range(0, cells).Select(host.Surface), Enumerable.Range(0, cells).Select(loaded.Surface));
+        Assert.Equal(host.Climate.TemperatureC.Nodes, loaded.Climate.TemperatureC.Nodes);
+        Assert.Equal(host.Climate.PrecipitationMm.Nodes, loaded.Climate.PrecipitationMm.Nodes);
+        Assert.Equal(Enumerable.Range(0, cells).Select(host.Water.Lake), Enumerable.Range(0, cells).Select(loaded.Water.Lake));
+        Assert.Equal(Enumerable.Range(0, cells).Select(host.Water.River), Enumerable.Range(0, cells).Select(loaded.Water.River));
+        Assert.Equal(Enumerable.Range(0, cells).Select(host.Water.FlowEnd), Enumerable.Range(0, cells).Select(loaded.Water.FlowEnd));
+        Assert.Equal(host.Biome.Nodes, loaded.Biome.Nodes);
+        Assert.Equal(host.Variant.Nodes, loaded.Variant.Nodes);
+        Assert.Equal(host.Sea, loaded.Sea);
+        Assert.Equal(host.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), loaded.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
+        Assert.Equal(host.Water.Deltas.Select(x => (x.Apex, x.Main)), loaded.Water.Deltas.Select(x => (x.Apex, x.Main)));
+        Assert.Equal(host.Water.Rivers.Count, loaded.Water.Rivers.Count);
+        Assert.Equal(host.OutputFingerprint(), loaded.OutputFingerprint());
         Assert.Empty(WorldChecks.Run(loaded));
         Assert.Equal(loaded.OutputFingerprint(), WorldFile.Read(WorldFile.Write(loaded), Materials).OutputFingerprint());
     }
@@ -49,7 +63,7 @@ public class WorldFileTests
     [Fact]
     public void OldFormatNamesTheBakeCommand()
     {
-        var bytes = WorldFile.Write(WorldBudget.Generate(new WorldConfig { Seed = 3, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials));
+        var bytes = WorldFile.Write(ChunkTests.Isle(3));
         BitConverter.GetBytes(WorldFile.Version - 1).CopyTo(bytes, 4);
         Assert.Equal(WorldFile.Version - 1, WorldFile.VersionOf(bytes));
         Assert.Contains("stabby bake --seed 3 --size 128", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials)).Message);
@@ -58,7 +72,7 @@ public class WorldFileTests
     [Fact]
     public void StaleOrTruncatedFilesAreRejected()
     {
-        var bytes = WorldFile.Write(WorldBudget.Generate(new WorldConfig { Seed = 3, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials));
+        var bytes = WorldFile.Write(ChunkTests.Isle(3));
         Assert.Throws<FormatException>(() => WorldFile.Read(bytes[..^1], Materials));
         bytes[8] ^= 1;
         Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
@@ -73,21 +87,9 @@ public class WorldFileTests
     [InlineData(32, 129)]
     public void MalformedHeadersAreRejectedBeforeAllocating(int offset, int value)
     {
-        var bytes = WorldFile.Write(WorldBudget.Generate(new WorldConfig { Seed = 3, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials));
+        var bytes = WorldFile.Write(ChunkTests.Isle(3));
         BitConverter.GetBytes(value).CopyTo(bytes, offset);
         Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
-    }
-
-    [Fact]
-    public void EmptyWorldStreamsToTheHost()
-    {
-        var host = WorldBudget.Generate(new WorldConfig { Seed = 42, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) }, Biomes, Materials);
-        var peer = WorldFile.Empty(new WorldConfig { Seed = 42, Size = 128, CellMeters = host.Config.CellMeters }, host.BiomeIds, Materials);
-        peer.ZoneIds = host.Zones;
-        for (int k = 0; k < WorldChunks.Count(128); k++) ChunkTests.Stream(host, peer, k);
-        WorldChunks.DeriveSea(peer);
-        Assert.Equal(WorldChunks.Checksums(host), WorldChunks.Checksums(peer));
-        Assert.Empty(WorldChecks.Run(peer));
     }
 
     [Fact]

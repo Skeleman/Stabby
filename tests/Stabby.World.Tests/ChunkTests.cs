@@ -6,11 +6,17 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Mesh")]
 public class ChunkTests
 {
-    static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
 
-    static GeneratedWorld Gen(ulong seed) =>
-        WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) }, Biomes, Materials);
+    internal static GeneratedWorld Isle(ulong seed, float tiltM = 0f)
+    {
+        float mid = 64 * Sandbox.CellMeters;
+        return Sandbox.Island(cells: 128, seed: seed, land: (x, z) =>
+        {
+            float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / 120f;
+            return Sandbox.BaseM + tiltM * (x - mid) / mid - 6f * Math.Max(0f, 1f - d * d);
+        }).W;
+    }
 
     static GeneratedWorld Decoded(GeneratedWorld g)
     {
@@ -30,28 +36,21 @@ public class ChunkTests
     static int[] Differing(ulong[] a, ulong[] b) => Enumerable.Range(0, a.Length).Where(k => a[k] != b[k]).ToArray();
 
     [Fact]
-    public void SameSeedSameChecksums()
-    {
-        var sums = new ulong[2][];
-        System.Threading.Tasks.Parallel.For(0, 2, k => sums[k] = WorldChunks.Checksums(Gen(42)));
-        Assert.Equal(sums[0], sums[1]);
-    }
-
-    [Fact]
     public void OneEditedCellMarksOnlyItsChunk()
     {
-        var host = Gen(42);
-        var peer = Gen(42);
-        int n = peer.Config.Size;
-        peer.Height[(2 * WorldChunks.Size + 5) * n + WorldChunks.Size + 7] += 0.5f;
-        Assert.Equal(new[] { 2 * WorldChunks.Across(n) + 1 }, Differing(WorldChunks.Checksums(host), WorldChunks.Checksums(peer)));
+        var w = Isle(1);
+        int n = w.Config.Size;
+        var before = WorldChunks.Checksums(w);
+        w.Height[(WorldChunks.Size + 5) * n + WorldChunks.Size + 7] += 0.5f;
+        Assert.Equal(new[] { WorldChunks.Across(n) + 1 }, Differing(before, WorldChunks.Checksums(w)));
     }
 
     [Fact]
     public void StreamedChunksRebuildTheHostWorld()
     {
-        var host = Decoded(Gen(42));
-        var peer = Decoded(Gen(43));
+        var host = Decoded(Isle(1));
+        Assert.NotEmpty(host.Water.Lakes);
+        var peer = Decoded(Isle(2, 20f));
         peer.Sketch = host.Sketch;
         peer.Erupted = host.Erupted;
         var hostSums = WorldChunks.Checksums(host);
@@ -65,29 +64,13 @@ public class ChunkTests
         Assert.Equal(host.Fingerprint(), peer.Fingerprint());
         Assert.Equal(host.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), peer.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
         Assert.Empty(WorldChecks.Run(peer));
-    }
 
-    [Fact]
-    public void GeneratedWorldEqualsItsRoundTrip()
-    {
-        var g = Gen(42);
-        var d = Decoded(g);
-        Assert.Equal(g.HeightScale, d.HeightScale);
-        Assert.Equal(g.Height, d.Height);
-        int cells = g.Config.Size * g.Config.Size;
-        Assert.Equal(Enumerable.Range(0, cells).Select(g.Surface), Enumerable.Range(0, cells).Select(d.Surface));
-        Assert.Equal(g.Climate.TemperatureC.Nodes, d.Climate.TemperatureC.Nodes);
-        Assert.Equal(g.Climate.PrecipitationMm.Nodes, d.Climate.PrecipitationMm.Nodes);
-        Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.Lake), Enumerable.Range(0, cells).Select(d.Water.Lake));
-        Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.River), Enumerable.Range(0, cells).Select(d.Water.River));
-        Assert.Equal(Enumerable.Range(0, cells).Select(g.Water.FlowEnd), Enumerable.Range(0, cells).Select(d.Water.FlowEnd));
-        Assert.Equal(g.Biome.Nodes, d.Biome.Nodes);
-        Assert.Equal(g.Variant.Nodes, d.Variant.Nodes);
-        Assert.Equal(g.Sea, d.Sea);
-        Assert.Equal(g.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), d.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
-        Assert.Equal(g.Water.Deltas.Select(x => (x.Apex, x.Main)), d.Water.Deltas.Select(x => (x.Apex, x.Main)));
-        Assert.Equal(g.Water.Rivers.Count, d.Water.Rivers.Count);
-        Assert.Equal(g.OutputFingerprint(), d.OutputFingerprint());
+        var empty = WorldFile.Empty(new WorldConfig { Seed = host.Config.Seed, Size = host.Config.Size, CellMeters = host.Config.CellMeters }, host.BiomeIds, Materials);
+        empty.ZoneIds = host.Zones;
+        for (int k = 0; k < WorldChunks.Count(host.Config.Size); k++) Stream(host, empty, k);
+        WorldChunks.DeriveSea(empty);
+        Assert.Equal(hostSums, WorldChunks.Checksums(empty));
+        Assert.Empty(WorldChecks.Run(empty));
     }
 
     [Fact]
