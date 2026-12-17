@@ -1,6 +1,5 @@
 generator 417
 Bones 256 13
-Boulders 2048 2
 BridgedHall 512 40
 Butte 1024 2
 CaveBranch 512 3

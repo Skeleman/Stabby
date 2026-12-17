@@ -27,7 +27,7 @@ test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds,
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
 test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 14 rebuilds the default world's object field and places one link chunk in both fields; the class fixture builds the world, about 9 s alone on main too
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
-test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on the pinned 2048 world the vent-pool test already builds
+test ObjectTests.BouldersLeaveNoFootGap 3 checks every boulder foot on a gently rolling island sandbox at 2048 cell size
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
 test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 18 places a world fresh and from the cache

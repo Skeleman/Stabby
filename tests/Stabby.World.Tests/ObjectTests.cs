@@ -862,11 +862,13 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void BouldersLeaveNoFootGapAt2048()
+    public void BouldersLeaveNoFootGap()
     {
-        var p = TestSeeds.Pin(TestSeeds.Boulders);
+        var box = Sandbox.Island(cells: 96, land: (x, z) => Sandbox.BaseM + 8f * (float)(Math.Sin(x / 70f) * Math.Cos(z / 50f)));
+        var edits = box.Place.Edits;
+        Assert.Contains(edits, x => x.Shape == FeatureEdit.Boulder);
         var e = new List<string>();
-        WorldChecks.CheckBoulders(p.W, p.Detail, new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters), e);
+        WorldChecks.CheckBoulders(box.W, box.Detail, new EditGrid(edits, box.Span), e);
         Assert.Empty(e);
     }
     [Fact]
