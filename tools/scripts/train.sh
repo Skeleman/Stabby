@@ -14,5 +14,5 @@ Claude-Session: https://claude.ai/code/session_01No8Ts9XNFMeBwqC9oEsoTi" || { ec
 done
 mkdir -p out
 if bash tools/scripts/check.sh "" --merge | tee out/merge-check.txt; [ "${PIPESTATUS[0]}" = 0 ]; then
-  git push -q && echo "PUSHED $(git log --oneline -1) ($# branches)" && { grep '^BUDGET' out/merge-check.txt || true; }
-else echo "TRAIN FAILED: main reset to origin/main; split the train to find the branch"; grep -E '^(BUDGET|RUNAWAY)' out/merge-check.txt; undo; exit 1; fi
+  git push -q && echo "PUSHED $(git log --oneline -1) ($# branches)" && { grep '^SLOW' out/merge-check.txt || true; }
+else echo "TRAIN FAILED: main reset to origin/main; split the train to find the branch"; grep -E '^SLOW' out/merge-check.txt; undo; exit 1; fi

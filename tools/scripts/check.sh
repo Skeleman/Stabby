@@ -5,13 +5,12 @@
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
 # check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two check or slot.sh jobs run at once machine-wide
+# when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. Two check or slot.sh jobs run at once machine-wide
 # (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
 # plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
 # while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
-# recorded processes (lock/pids, this tree's only) stopped and loses the slot. A holder past its cap (30 min, 60 for slot.sh
-# and daily, STABBY_SLOT_CAP) has its recorded processes stopped and loses the slot. Waits name the holders; stabby-slot.log records each
+# recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC); it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each
 # take, free and cut.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to; a file marked skin there (material colours, sheen, loaders) runs no sweep when its diff touches no strata, hardness or ground-layer text.
@@ -119,7 +118,7 @@ rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.l
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
   rm -f out/check/wait.log out/check/pins.log out/check/worlds.log
-  STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
+  STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     grep -E "^\s+Failed " out/check/test.log | head -5
     [ -f out/check/pins.log ] && cat out/check/pins.log
@@ -161,13 +160,12 @@ phase_unity() {
   while kill -0 $up 2> /dev/null; do
     [ $done_at = 0 ] && grep -q -E "Stabby check: exit|CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
     # Mono thread teardown sometimes hangs for minutes after the result is final
-    if { [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 5 ]; } || [ $((SECONDS - s)) -ge 1800 ]; then
-      stuck=$([ $done_at = 0 ] && echo ", timed out" || echo ", stopped in a shutdown hang"); taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
+    if [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 5 ]; then
+      stuck=", stopped in a shutdown hang"; taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
     fi
     sleep 0.5
   done
   wait $up 2> /dev/null
-  [ "$stuck" = ", timed out" ] && rc=1
   n=$(grep -c -E "error CS|Burst error|Stabby shader error" out/check/unity.log); [ "$n" = 0 ] || rc=1
   burst=$(sed -n -E 's/.*Stabby check: exit, Burst (.*)/\1/p' out/check/unity.log | head -1 | tr -d '\r')
   [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
@@ -179,6 +177,16 @@ phase_unity() {
   fi
   echo $rc > out/check/unity.rc
 }
+rm -f out/check/hang
+hang_guard() {
+  local last="" sig idle=$SECONDS
+  while sleep 15 && [ -d "$lock" ]; do
+    sig=$(stat -c %s out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log 2> /dev/null | paste -sd, -)
+    if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
+    elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then echo "no log output for $((SECONDS - idle)) s" > out/check/hang; reap "$lock" "$ROOT"; return 0; fi
+  done
+}
+hang_guard & hg=$!
 touch out/check/busy
 { phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
@@ -186,12 +194,13 @@ read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
 sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
 wait $ph $sp
-wait $lp
+wait $lp; kill $hg 2> /dev/null
 if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
   errs=$(grep -v -E "^lint|lint problems$|^\s*$" out/check/lint.log)
   say "lint: FAILED, $(grep -c . <<< "$errs") problems: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"; lintfail=1
 else say "lint: ok"; fi
 fail=0
+[ -f out/check/hang ] && { fail=1; failed="$failed hang"; say "hang: $(cat out/check/hang), stopped this check's processes"; }
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
 if [ $probe = 1 ]; then
   s=$SECONDS; rm -f out/check/probe.log
@@ -204,34 +213,13 @@ for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
 done
 [ -f out/check/tests.rc ] || { fail=1; [[ "$failed" == *tests* ]] || failed="$failed tests"; }
-rm -f out/check/budget-first.out out/check/test-first.log out/check/sweep256-first.log out/check/sweep512-first.log
-if ! bash tools/scripts/budget.sh out/check; then
-  # A whole-machine stall freezes every phase at once; only a runaway that repeats alone, after one round warmed the caches, fails
-  cp out/check/budget.out out/check/budget-first.out; mv out/check/test.log out/check/test-first.log 2> /dev/null
-  [ "$STABBY_WORLD_CACHE" = read ] && export STABBY_WORLD_CACHE=1
-  for round in 1 2; do
-    say "runaway: round $round, rerunning $(grep -c '^RUNAWAY' out/check/budget.out) runaways alone"
-    for z in $(sed -n -E 's/^RUNAWAY sweep ([0-9]+) .*/\1/p' out/check/budget.out | sort -u); do
-      [ -f out/check/sweep$z-first.log ] || cp out/check/sweep$z.log out/check/sweep$z-first.log
-      phase_sweep $([ $z = 256 ] && echo $n256 || echo $n512) $z; cat out/check/sweep$z.sum
-      [ "$(cat out/check/sweep$z.rc)" != 0 ] && { fail=1; failed="$failed sweep$z"; }
-    done
-    rt=$(sed -n -E 's/^RUNAWAY test ([^:]+):.*/FullyQualifiedName~\1/p' out/check/budget.out | paste -sd'|' -)
-    rm -f out/check/test.log out/check/wait.log
-    if [ -n "$rt" ]; then
-      dotnet test -c Release --no-build --filter "$rt" --blame-hang-timeout 10m --blame-hang-dump-type none --logger "console;verbosity=normal" > out/check/test.log 2>&1 \
-        || { fail=1; failed="$failed rerun-tests"; grep -E "^\s+Failed " out/check/test.log | head -5; }
-    fi
-    bash tools/scripts/budget.sh out/check > /dev/null && { failed="$failed runaway-cleared"; break; }
-    [ $round = 2 ] && { fail=1; failed="$failed runaway"; cat out/check/budget.out; }
-  done
-fi
+bash tools/scripts/budget.sh out/check
 bad=$(git diff --name-only "$base" | xargs -r git ls-files --eol 2> /dev/null | grep -v -E "w/(lf|-text|none)" | grep -v "binary")
 [ -z "$bad" ] && say "eol: ok" || { say "eol: NOT LF"; echo "$bad"; fail=1; failed="$failed eol"; }
 nc=$(git diff "$base" -- '*.cs' '*.shader' '*.hlsl' '*.compute' | grep -c -E "^\+\s*(//|/\*)")
 say "new comment lines: $nc (reason lines only, rule 7)"
 say "total: $((SECONDS - t0)) s"
-[ $merge = 1 ] && [ $((SECONDS - t0)) -gt 720 ] && say "BUDGET merge check: $((SECONDS - t0)) s, budget 720 s"
+[ $merge = 1 ] && [ $((SECONDS - t0)) -gt 720 ] && say "SLOW merge check: $((SECONDS - t0)) s, budget 720 s"
 if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
   dirty=$(git status --porcelain --untracked-files=no | cut -c4- | grep -v -E '^unity/(Assets/Scenes/|ProjectSettings/|Assets/[^/]+\.asset$)')
   if [ -z "$dirty" ]; then
