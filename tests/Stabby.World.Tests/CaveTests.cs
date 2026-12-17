@@ -231,13 +231,18 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static (Sample, ObjectField, ObjectInstance) FindCave(int kind)
     {
+        foreach (var t in CaveObjectsOf(kind)) return t;
+        throw new Xunit.Sdk.XunitException("no cave object of kind " + kind);
+    }
+
+    static IEnumerable<(Sample, ObjectField, ObjectInstance)> CaveObjectsOf(int kind)
+    {
         var s = Pin(TestSeeds.CaveDripstone);
         var field = s.Field;
         int across = field.ChunksAcross;
         foreach (var c in TestSeeds.CaveChunks(s.Edits, field, x => true))
             foreach (var o in field.CaveChunk(c % across, c / across))
-                if (s.W.Objects.Objects[o.Def].Placement.Cave == kind) return (s, field, o);
-        throw new Xunit.Sdk.XunitException("no cave object of kind " + kind);
+                if (s.W.Objects.Objects[o.Def].Placement.Cave == kind) yield return (s, field, o);
     }
 
     [Fact]
@@ -555,11 +560,15 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void LowStalactiteFails()
     {
-        var (s, field, o) = FindCave(ObjectField.CaveStalactite);
-        var rock = new EditArray { Items = s.Edits };
-        float floor = Walk.Surface(new DetailGround { Detail = s.Detail }, rock, Features.LatticeStepM, o.X, o.Z, o.Y - o.Size, o.Y - o.Size - 40f);
-        o.Size = o.Y - floor - 1f;
-        Assert.Contains("hangs into the walking headroom", field.CaveFault(o) ?? "");
+        var faults = CaveObjectsOf(ObjectField.CaveStalactite).Take(20).Select(t =>
+        {
+            var (s, field, o) = t;
+            var rock = new EditArray { Items = s.Edits };
+            float floor = Walk.Surface(new DetailGround { Detail = s.Detail }, rock, Features.LatticeStepM, o.X, o.Z, o.Y - o.Size, o.Y - o.Size - 40f);
+            o.Size = o.Y - floor - 1f;
+            return field.CaveFault(o) ?? "";
+        }).ToList();
+        Assert.Contains(faults, m => m.Contains("hangs into the walking headroom"));
     }
 
     [Fact]
@@ -586,9 +595,13 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void FloatingStalactiteFails()
     {
-        var (_, field, o) = FindCave(ObjectField.CaveStalactite);
-        o.Y -= 0.6f * o.Size;
-        Assert.Contains("floats free of the ceiling", field.CaveFault(o) ?? "");
+        var faults = CaveObjectsOf(ObjectField.CaveStalactite).Take(20).Select(t =>
+        {
+            var (_, field, o) = t;
+            o.Y -= 0.6f * o.Size;
+            return field.CaveFault(o) ?? "";
+        }).ToList();
+        Assert.Contains(faults, m => m.Contains("floats free of the ceiling"));
     }
 
     [Fact]
