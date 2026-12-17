@@ -4,6 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Creatures")]
 public class CreatureTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);

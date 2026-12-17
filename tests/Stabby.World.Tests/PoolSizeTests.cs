@@ -2,6 +2,7 @@ using Stabby.Game;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class PoolSizeTests
 {
     [Fact]

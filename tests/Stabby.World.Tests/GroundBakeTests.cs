@@ -2,6 +2,8 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Terrain")]
+[Trait("Area", "Materials")]
 public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
 {
     const int Every = 5;

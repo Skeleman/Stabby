@@ -2,6 +2,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Roads")]
 public class RoadTests
 {
     [Fact]

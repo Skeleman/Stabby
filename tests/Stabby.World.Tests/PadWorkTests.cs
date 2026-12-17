@@ -3,6 +3,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Towns")]
 public class PadWorkTests
 {
     static FeatureEdit Plot(float t = 2f) => new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, Ax = -4, Az = 0, Bx = 4, Bz = 0, W = 3, Ay = 10, By = 10, T = t };

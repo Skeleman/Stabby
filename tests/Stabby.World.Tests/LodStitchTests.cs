@@ -3,6 +3,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Mesh")]
 public class LodStitchTests
 {
     struct StepColumns : IColumnField

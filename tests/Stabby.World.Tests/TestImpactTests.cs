@@ -3,6 +3,7 @@ using Stabby.Content;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class TestImpactTests
 {
     static readonly string Root = Path.GetDirectoryName(ContentLoader.FindContentRoot(AppContext.BaseDirectory))!;
@@ -18,15 +19,29 @@ public class TestImpactTests
         }).ToList();
     }
 
+    static readonly string[] Areas = { "Terrain", "Water", "Caves", "Rock", "Towns", "Roads", "Discoveries", "Objects", "Creatures", "Sky", "Mesh", "Content", "Materials", "Tools" };
+
+    static List<Type> TestClasses() => typeof(TestImpactTests).Assembly.GetTypes()
+        .Where(t => t.GetMethods().Any(m => m.GetCustomAttribute<FactAttribute>() != null)).ToList();
+
+    static List<string> AreasOf(Type t) => t.GetCustomAttributesData().Where(d => d.AttributeType == typeof(TraitAttribute) && (string)d.ConstructorArguments[0].Value! == "Area")
+        .Select(d => (string)d.ConstructorArguments[1].Value!).ToList();
+
     [Fact]
-    public void EveryTestClassIsReachableFromTheMap()
+    public void EveryTestClassHasKnownAreaTags()
+    {
+        var bad = TestClasses().Where(t => AreasOf(t).Count == 0 || AreasOf(t).Any(a => !Areas.Contains(a))).Select(t => t.Name).OrderBy(n => n).ToList();
+        Assert.True(bad.Count == 0, "add [Trait(\"Area\", ...)] with one of " + string.Join(", ", Areas) + " to: " + string.Join(", ", bad));
+    }
+
+    [Fact]
+    public void MapAreasAreKnownAndCoverEveryTaggedArea()
     {
         var terms = Map().SelectMany(e => e.Terms).ToList();
-        var missing = typeof(TestImpactTests).Assembly.GetTypes()
-            .Where(t => t.GetMethods().Any(m => m.GetCustomAttribute<FactAttribute>() != null))
-            .Where(t => !t.GetMethods().Where(m => m.GetCustomAttribute<FactAttribute>() != null).Any(m => terms.Any(x => $"{t.FullName}.{m.Name}".Contains(x, StringComparison.Ordinal))))
-            .Select(t => t.Name).OrderBy(n => n).ToList();
-        Assert.True(missing.Count == 0, "no test-impact line reaches: " + string.Join(", ", missing));
+        var unknown = terms.Where(x => x != "ALL" && !Areas.Contains(x) && !x.EndsWith("Tests", StringComparison.Ordinal)).Distinct().ToList();
+        Assert.True(unknown.Count == 0, "test-impact names unknown areas: " + string.Join(", ", unknown));
+        var unreached = Areas.Where(a => !terms.Contains(a)).ToList();
+        Assert.True(unreached.Count == 0, "no test-impact line reaches areas: " + string.Join(", ", unreached));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Objects")]
 public class WeatheringTests : IClassFixture<DefaultWorldFixture>
 {
     [Fact]

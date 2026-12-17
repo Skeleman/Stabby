@@ -5,6 +5,8 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Content")]
+[Trait("Area", "Materials")]
 public class ContentParityTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);

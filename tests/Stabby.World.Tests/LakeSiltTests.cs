@@ -3,6 +3,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Water")]
 public class LakeSiltTests
 {
     const int N = 24, Mid = 12, Edge = 20;

@@ -2,6 +2,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Objects")]
 public class LightBudgetTests
 {
     struct Slots : LightBudget.ISlots
