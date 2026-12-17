@@ -52,7 +52,7 @@ public class SlabTests
     [Fact]
     public void PlacedSlabsPassTheirCheck()
     {
-        var p = TestWorlds.Place(1, 512);
+        var p = TestSeeds.Pin(TestSeeds.Slabs);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
         Assert.NotEmpty(slabs);
         var errors = new List<string>();
@@ -134,7 +134,7 @@ public class SlabTests
     [Fact]
     public void PlacedSlabsMeshTheSameOnEveryPath()
     {
-        var p = TestWorlds.Place(1, 512);
+        var p = TestSeeds.Pin(TestSeeds.Slabs);
         var at = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).OrderByDescending(e => e.W).First();
         for (int level = 0; level < 3; level++)
         {
@@ -166,7 +166,7 @@ public class SlabTests
     [Fact]
     public void FallenBlocksRestAtTheFoot()
     {
-        var p = TestWorlds.Place(1, 512);
+        var p = TestSeeds.Pin(TestSeeds.Slabs);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
         float span = WorldChunks.Size * p.W.Config.CellMeters;
         var seen = new HashSet<(int, int)>();
@@ -188,7 +188,7 @@ public class SlabTests
     [Fact]
     public void NoRockHangsLooseBetweenTheCuts()
     {
-        var p = TestWorlds.Place(1, 512);
+        var p = TestSeeds.Pin(TestSeeds.Slabs);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
         var falls = p.Edits.Where(e => e.Shape == FeatureEdit.Fall).ToArray();
         foreach (var wall in RockSlabs.Clusters(slabs))

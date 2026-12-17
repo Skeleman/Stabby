@@ -12,7 +12,7 @@ test ObjectTests.ObjectPlacementIsDeterministicAndVaried 33 places one fresh obj
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes cave tunnels on full worlds
 test ObjectTests.ObjectsStayInTheirBiomes 10 checks every placed object against its biome
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
-test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and places TestWorlds.Default once; later feature tests reuse the cached world
+test TestWorldsTests.PinnedWorldHasCavesRiversTownInnDungeonAndMine 30 places the pinned settled world once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFreshGenerationBitForBit 15 generates and places the default world fresh and compares it byte for byte with the cached copy
 test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 5 at 2048 (seed 103 lost its hall with crisper plate relief)
 test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
@@ -58,7 +58,7 @@ test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp 
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between towns in three test worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice and compares them with the cached placement's roads
 test WorldFileTests.OverhangsSurviveTheFile 25 places features on a 512 world twice, fresh and read back, because 256 worlds rarely hold an overhang
-test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
+test ObjectTests.CenotesDropToWalkablePools 10 checks cenotes on the pinned 1024 cenote world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the pinned slot canyon seed
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
 test PeopleTests.PeoplesLoadWithEveryHabitatAndMatchTheSchema 2 loads peoples.json and its schema and validates one bad entry
@@ -130,7 +130,7 @@ test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads th
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 15 places discoveries on seeds 1-4 and streams stone ring chunks
-test ObjectTests.ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the cached seed 2 1024 world
+test ObjectTests.ButtesStandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the pinned 1024 butte world
 test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default object field and hammers its chunks from many threads
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
 test ObjectTests.InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns 35 removes interactive objects across the default world and rechecks each chunk
@@ -138,7 +138,7 @@ test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebui
 test WorldTests.AuthoredEditsAreHonoured 15 generates a world with authored edits and checks they survive
 test WorldTests.DrySeedsGrowRimLips 25 places several dry seeds and checks their rim lips
 test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk
-test WaterQueryTests.SamplesEachLiquidKindOnDefault 6 builds cave brooks, river lines and pools on the cached default world and samples each liquid kind
+test WaterQueryTests.SamplesEachLiquidKind 6 builds cave brooks, river lines and pools on the pinned sea-and-lake world and samples each liquid kind
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
 test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks

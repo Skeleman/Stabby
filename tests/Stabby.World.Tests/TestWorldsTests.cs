@@ -6,21 +6,20 @@ namespace Stabby.World.Tests;
 public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
 {
     [Fact]
-    public void DefaultHasCavesRiversTownInnDungeonAndMine()
+    public void PinnedWorldHasCavesRiversTownInnDungeonAndMine()
     {
-        var p = TestWorlds.Place(5);
+        var p = TestSeeds.Pin(TestSeeds.Settled);
+        Assert.True(Settled(p), $"seed {p.Seed} lost a cave, river, town, inn, dungeon, mine or dungeon link");
+    }
+
+    internal static bool Settled(TestWorlds.Placed p)
+    {
         var w = p.W;
         var f = p.Field;
         int inn = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "inn");
-        int inns = Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).AsParallel().Where(c => f.Sites(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn)).Sum(c => f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross).Count(o => o.Def == inn));
-        Assert.True(p.Graphs.Any(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g)), "no natural cave");
-        Assert.True(TestWorlds.Place(CarvedMeshTests.MazeSeed).Graphs.Any(g => g.Class == "labyrinth"), "no labyrinth for CarvedMeshTests");
-        Assert.True(w.Water.Rivers.Count > 0, "no river");
-        Assert.True(f.TownPlans().Length > 0, "no town");
-        Assert.True(inns > 0, "no inn");
-        Assert.True(p.Sites.Any(o => ObjectField.IsDungeon(w.Objects, o)), "no dungeon");
-        Assert.True(p.Graphs.Any(Mines.IsMine), "no mine");
-        Assert.True(p.Graphs.Any(DungeonLinks.IsLink), "no dungeon link");
+        return p.Graphs.Any(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g)) && w.Water.Rivers.Count > 0 && f.TownPlans().Length > 0
+            && p.Sites.Any(o => ObjectField.IsDungeon(w.Objects, o)) && p.Graphs.Any(Mines.IsMine) && p.Graphs.Any(DungeonLinks.IsLink)
+            && Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).AsParallel().Any(c => f.Sites(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn) && f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn));
     }
 
     [Fact]

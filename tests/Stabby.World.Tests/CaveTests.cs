@@ -71,7 +71,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     static Sample Pin(Want want)
     {
         var p = TestSeeds.Pin(want);
-        return want.Make == null ? At(p.Seed) : new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
+        return want.Make == null && want.Size == 512 ? At(p.Seed) : new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
     }
 
     static (Sample, CaveGraph) Find(Want want, Func<CaveGraph, bool> pick)
@@ -371,7 +371,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 49 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, TestSeeds.HallPool.Seed }.Distinct())
         {
             var s = At(seed);
             var field = s.Field;
@@ -389,7 +389,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
             Assert.Equal(found.Length, field.LiquidPools().Count(p => p.Kind == ObjectField.CavePool));
         }
-        Assert.True(pools >= 2, $"{pools} cave pools over nine worlds");
+        Assert.True(pools >= 2, $"{pools} cave pools over seeds 1-8 and the hall-pool seed");
         Assert.True(halls > 0 && hall > chamber, $"{halls} hall pools, largest hall pool {hall:F1} m, largest chamber pool {chamber:F1} m");
     }
 

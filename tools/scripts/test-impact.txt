@@ -30,3 +30,4 @@ tools/scripts/* -> TestImpactTests|Tools
 tools/perf/density-budgets.txt -> DensityBudgetTests
 tests/Stabby.World.Tests/BuildMemory.cs tests/Stabby.World.Tests/WorldBudget.cs -> BuildMemoryTests
 fallback -> ALL
+tests/Stabby.World.Tests/seed-pins.txt -> TestImpactTests

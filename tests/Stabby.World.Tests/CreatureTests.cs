@@ -221,20 +221,22 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Contains(e, m => m.Contains("young creature " + orphan.Id + " has no adult"));
     }
 
-    static GeneratedWorld PlanWorld => TestWorlds.Place(14).W;
-    static NearArrays PlanCells => TestWorlds.Place(14).Detail.Cells;
+    static readonly Lazy<ulong> PlanSeed = new(() => TestSeeds.Pin(TestSeeds.DrinkPools).Seed);
+    static TestWorlds.Placed PlanPlaced => TestWorlds.Place(PlanSeed.Value);
+    static GeneratedWorld PlanWorld => PlanPlaced.W;
+    static NearArrays PlanCells => PlanPlaced.Detail.Cells;
     static float[] PlanPools => PoolsOnce.Value;
-    static readonly Lazy<float[]> PoolsOnce = new(() => Pools(TestWorlds.Place(14)));
+    static readonly Lazy<float[]> PoolsOnce = new(() => Pools(PlanPlaced));
     static readonly Lazy<NearArrays> BareCells = new(() => new TerrainDetail(PlanWorld).Cells);
     static readonly Lazy<List<CreatureSpawn>> BarePlan = new(() => CreaturePlan.Build(PlanWorld, BareCells.Value, Lib, PlanPools));
 
-    static float[] Pools(TestWorlds.Placed p) =>
+    internal static float[] Pools(TestWorlds.Placed p) =>
         CreaturePlan.Pools(new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects, p.Sites), CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs));
 
     [Fact]
     public void SpringAndMudPoolsGetSparseDrinkSpots()
     {
-        Assert.True(PlanPools.Length > 0, "seed 14 has no spring or mud pool");
+        Assert.True(PlanPools.Length > 0, $"seed {PlanPlaced.Seed} has no spring or mud pool");
         CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools, out var drinks);
         var bare = CreaturePlan.Drinks(PlanWorld, PlanCells, Lib, null);
         int pooled = drinks.Count - bare.Count, pools = PlanPools.Length / CreaturePlan.PoolStride;
@@ -251,7 +253,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SpawnPlanPassesWorldChecks()
     {
-        Assert.Empty(WorldChecks.Creatures(PlanWorld, Lib, TestWorlds.Place(14).Detail, PlanPools));
+        Assert.Empty(WorldChecks.Creatures(PlanWorld, Lib, PlanPlaced.Detail, PlanPools));
         var plan = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
         Assert.NotEmpty(plan);
         var deer = Lib.Body("deer")!;
@@ -260,12 +262,13 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.InRange(CreaturePlan.SpawnReach(deer), 150f, 400f);
     }
 
+    internal static List<CreatureSpawn> Herds(TestWorlds.Placed p) =>
+        CreaturePlan.Build(p.W, p.Detail.Cells, Lib, Pools(p)).GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(g => g.First()).ToList();
+
     [Fact]
     public void HerdsFindWaterGrassAndBeds()
     {
-        var p = TestWorlds.Place(1);
-        var plan = CreaturePlan.Build(p.W, p.Detail.Cells, Lib, Pools(p));
-        var herds = plan.GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(g => g.First()).ToList();
+        var herds = Herds(TestSeeds.Pin(TestSeeds.Herds));
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
         {
             var mine = herds.Where(h => h.Body == body).ToList();

@@ -79,11 +79,12 @@ static class TestWorlds
     static GeneratedWorld Cached(ulong seed, int size, bool save = true)
     {
         var name = $"world-{seed}-{size}";
-        if (WorldCache.Load(name) is [GeneratedWorld hit]) return hit;
-        if (WorldCache.Load($"placed-{seed}-{size}") is [GeneratedWorld placed, ..]) return placed;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (WorldCache.Load(name) is [GeneratedWorld hit]) return Note("load", seed, size, clock, hit);
+        if (WorldCache.Load($"placed-{seed}-{size}") is [GeneratedWorld placed, ..]) return Note("load", seed, size, clock, placed);
         var w = Fresh(seed, size);
         if (save) WorldCache.Save(name, [w]);
-        return w;
+        return Note("generate", seed, size, clock, w);
     }
 
     public static Placed Default => Place(DefaultSeed, DefaultSize);
@@ -94,10 +95,11 @@ static class TestWorlds
     static Placed Build((ulong, int) k) => OnPool(() =>
     {
         var name = $"placed-{k.Item1}-{k.Item2}";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         if (WorldCache.Load(name) is [GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
         {
             Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
-            return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 };
+            return Note("load", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 });
         }
         return WorldBudget.Build(k.Item2, "placed", () => Make(k, name));
     });
@@ -105,10 +107,19 @@ static class TestWorlds
     static Placed Make((ulong, int) k, string name)
     {
         var w = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2, false)))));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var detail = new TerrainDetail(w);
         var edits = Features.Place(w, detail, out var graphs, out var sites, out var roads, out var pass);
         WorldCache.Save(name, [w, detail, edits, graphs, sites, roads]);
-        return new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass };
+        return Note("place", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass });
+    }
+
+    static readonly string? WorldLog = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } p ? Path.Combine(Path.GetDirectoryName(p)!, "worlds.log") : null;
+
+    static T Note<T>(string what, ulong seed, int size, System.Diagnostics.Stopwatch clock, T v)
+    {
+        if (WorldLog != null) lock (WorldLog) File.AppendAllText(WorldLog, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{what} {seed} {size} {clock.Elapsed.TotalSeconds:F1}\n"));
+        return v;
     }
 
     internal static ObjectField PassFor(ulong seed, int size) => WorldBudget.Build(size, "placed", () =>

@@ -119,10 +119,9 @@ public class TownTests
         }
     }
 
-    [Fact]
-    public void HighGroundAndFertileSoilBecomeTownReasons()
+    internal static int[] Reasons(TestWorlds.Placed p)
     {
-        var (w, _, _, field) = TestWorlds.Get(7);
+        var (w, field) = (p.W, p.Field);
         float worldM = w.Config.Size * w.Config.CellMeters;
         var seen = new int[TownPlan.Resources.Length];
         for (float x = 125; x < worldM; x += 250)
@@ -131,6 +130,15 @@ public class TownTests
                 field.SiteQuality(x, z, 0, out int r, out _, out _);
                 seen[r]++;
             }
+        return seen;
+    }
+
+    internal static HashSet<int> CivicRoles(TownPlan p) => p.Members.Where(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet();
+
+    [Fact]
+    public void HighGroundAndFertileSoilBecomeTownReasons()
+    {
+        var seen = Reasons(TestSeeds.Pin(TestSeeds.TownReasons));
         Assert.True(seen[TownPlan.Pass] + seen[TownPlan.Height] > 0, "no pass or high-ground site");
         Assert.True(seen[TownPlan.Farm] > 0, "no farmland site");
         Assert.Equal(Structures.LandmarkKind(1), Structures.LandmarkKindFor(TownPlan.Height, 1));
@@ -169,7 +177,8 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var (_, _, _, field) = TestWorlds.Get(2);
+        var at = TestSeeds.Pin(TestSeeds.ShrineAndMarket);
+        var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
         {
@@ -204,13 +213,14 @@ public class TownTests
                 if (c.role == Structures.Shrine) { shrines++; Assert.True(c.h >= median, $"shrine at {c.h:F1} m below town median {median:F1}"); }
                 else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || (p.CraftArc > 0 && o.role is Structures.Smithy or Structures.Workshop) || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
         }
-        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed 2");
+        Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed {at.Seed}");
     }
 
     [Fact]
     public void CraftQuarterTakesTheSmithyAndAWedgeOfPlots()
     {
-        var (_, _, _, field) = TestWorlds.Get(1);
+        var at = TestSeeds.Pin(TestSeeds.CraftQuarter);
+        var field = at.Field;
         int quarters = 0;
         foreach (var p in field.TownPlans())
         {
@@ -224,7 +234,7 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == craft) Assert.True(p.InCraft(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(quarters > 0, "no craft quarter on seed 1");
+        Assert.True(quarters > 0, $"no craft quarter on seed {at.Seed}");
     }
 
     internal static bool Dry(ObjectField field, TownPlan p)
@@ -336,16 +346,22 @@ public class TownTests
     [Fact]
     public void RoadStepsAreNotLevelPlots()
     {
-        var p = TestWorlds.Place(17);
+        var p = TestSeeds.Pin(TestSeeds.RoadSteps);
+        var steps = Treads(p);
+        foreach (var (x, z) in steps) Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
+        Assert.True(steps.Count > 0, $"seed {p.Seed} should keep road steps");
+    }
+
+    internal static List<(float x, float z)> Treads(TestWorlds.Placed p)
+    {
         var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
-        int steps = 0;
+        var steps = new List<(float x, float z)>();
         foreach (var e in plots.Where(e => e.Tread))
         {
             float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz);
             if (e.PadGap(x, z, out _) > 0f || plots.Any(o => !o.Tread && o.PadGap(x, z, out _) <= 0f)) continue;
-            steps++;
-            Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
+            steps.Add((x, z));
         }
-        Assert.True(steps > 0, "seed 17 should keep road steps");
+        return steps;
     }
 }

@@ -15,23 +15,20 @@ public class WaterQueryTests
     static WaterQuery Query(TestWorlds.Placed s, CaveBrook[]? brooks = null) =>
         new WaterQuery(s.W, s.Detail, NearField.Lines(s.W), brooks, s.Field.LiquidPools());
 
-    [Fact]
-    public void SamplesEachLiquidKindOnDefault()
+    internal static int DeepSea(TestWorlds.Placed s)
     {
-        var s = TestWorlds.Place(5);
         var w = s.W;
-        var q = Query(s, CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs));
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;
-
         int sea = -1;
         for (int c = 0; c < n * n && sea < 0; c++) if (w.Sea[c] && s.Detail.Sample(c % n * cm, c / n * cm) < -2) sea = c;
-        Assert.True(sea >= 0, "no deep sea cell");
-        var a = q.Sample(sea % n * cm, sea / n * cm, 3.7f);
-        Assert.Equal(WaterQuery.Sea, a.Kind);
-        Assert.Equal(WaterQuery.SeaLevel, a.Surface - a.Swell, 4);
-        Assert.True(a.Depth > 0);
+        return sea;
+    }
 
+    internal static int InnerLake(TestWorlds.Placed s)
+    {
+        var w = s.W;
+        int n = w.Config.Size;
         int lake = -1;
         for (int y = 1; y < n - 1 && lake < 0; y++)
             for (int x = 1; x < n - 1 && lake < 0; x++)
@@ -44,6 +41,26 @@ public class WaterQueryTests
                         inner &= w.Water.Lake((y + j) * n + x + i) == id && WaterQuery.LakeHeight(w, x + i, y + j) == WaterQuery.LakeHeight(w, x, y);
                 if (inner) lake = y * n + x;
             }
+        return lake;
+    }
+
+    [Fact]
+    public void SamplesEachLiquidKind()
+    {
+        var s = TestSeeds.Pin(TestSeeds.SeaAndLake);
+        var w = s.W;
+        var q = Query(s, CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs));
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters;
+
+        int sea = DeepSea(s);
+        Assert.True(sea >= 0, "no deep sea cell");
+        var a = q.Sample(sea % n * cm, sea / n * cm, 3.7f);
+        Assert.Equal(WaterQuery.Sea, a.Kind);
+        Assert.Equal(WaterQuery.SeaLevel, a.Surface - a.Swell, 4);
+        Assert.True(a.Depth > 0);
+
+        int lake = InnerLake(s);
         Assert.True(lake >= 0, "no inner lake cell");
         float level = WaterQuery.LakeHeight(w, lake % n, lake / n);
         var b = q.Sample(lake % n * cm, lake / n * cm, 0, level);

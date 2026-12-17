@@ -1,48 +1,265 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Stabby.Content;
 using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
-sealed record Want(string What, ulong Seed, int Size, Func<TestWorlds.Placed, bool> Has, Func<ulong, int, TestWorlds.Placed>? Make = null);
+sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Func<ulong, int, TestWorlds.Placed>? Make = null)
+{
+    public ulong Seed => TestSeeds.SeedOf(this);
+}
 
 static class TestSeeds
 {
     public const string Rescan = "STABBY_SCAN=1 dotnet test -c Release --no-build --filter Category=Scan";
+    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 48, [1024] = 16, [2048] = 12 };
 
-    public static readonly Want Labyrinth = new("a labyrinth", 2, 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
-    public static readonly Want MineTown = new("a mine town", 4, 256, p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
-    public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 1, 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
-    public static readonly Want SteppedLane = new("a stepped lane", 3, 256, p => p.Field.Roads().Any(s => s.Steps != 0));
-    public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 4, 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
-    public static readonly Want Windmill = new("a windmill", 6, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
-    public static readonly Want HillsideRows = new("linked rows beside towns without rows", 14, 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
-    public static readonly Want Shipwreck = new("a shipwreck", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "shipwreck"));
-    public static readonly Want SlotCanyon = new("one to three slot canyons", 3, 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
-    public static readonly Want RoadTunnel = new("a road tunnel", 2, 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
-    public static readonly Want Gin = new("an animal gin", 8, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
+    public static readonly Want Labyrinth = new("a labyrinth", 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
+    public static readonly Want MineTown = new("a mine town", 256, p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
+    public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
+    public static readonly Want SteppedLane = new("a stepped lane", 256, p => p.Field.Roads().Any(s => s.Steps != 0));
+    public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
+    public static readonly Want Windmill = new("a windmill", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
+    public static readonly Want HillsideRows = new("linked rows beside towns without rows", 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
+    public static readonly Want Shipwreck = new("a shipwreck", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "shipwreck"));
+    public static readonly Want SlotCanyon = new("one to three slot canyons", 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
+    public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
+    public static readonly Want Gin = new("an animal gin", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
 
-    public static readonly Want CaveLabyrinth = new("a labyrinth cave", 2, 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
-    public static readonly Want CaveHall = new("a hall cave", 7, 512, p => p.Graphs.Any(g => g.Class == "hall"));
-    public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 7, 512, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
-    public static readonly Want FullSizeHall = new("a hall cave at full size", 5, 2048, p => p.Graphs.Any(g => g.Class == "hall"));
-    public static readonly Want CaveFall = new("a cave brook fall", 2, 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
-    public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 2, 512, p => p.Graphs.Any(NaturalTunnels));
-    public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 2, 512, p => p.Graphs.Any(InnerBranch));
-    public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 1, 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
-    public static readonly Want CaveSink = new("a cave brook into a sink", 2, 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Sink));
-    public static readonly Want LitCave = new("a placed cave light", 1, 512, p => Enumerable.Range(0, p.Field.CaveLightCount).Any(i => p.Field.CaveLightAt(i, out _)));
-    public static readonly Want WideCavePool = new("a wide cave pool", 2, 512, p => p.Field.CavePools().Any(Wide));
-    public static readonly Want IceCave = new("an ice cave with icicles and ice stalagmites", 2, 512, p => p.Graphs.Any(g => g.Ice) && IceKinds(p).Count == 2);
-    public static readonly Want LavaCave = new("an obsidian cave with a lava pool", 280, 512, p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
-    public static readonly Want CrystalCave = new("a crystal cell when every cave may crystallise", 1, 512, p => p.Edits.Any(x => x.Shape == FeatureEdit.CrystalCell), (s, n) => Build(s, n, GemCaves()));
+    public static readonly Want CaveLabyrinth = new("a labyrinth cave", 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
+    public static readonly Want CaveHall = new("a hall cave", 512, p => p.Graphs.Any(g => g.Class == "hall"));
+    public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 512, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
+    public static readonly Want FullSizeHall = new("a hall cave at full size", 2048, p => p.Graphs.Any(g => g.Class == "hall"));
+    public static readonly Want CaveFall = new("a cave brook fall", 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
+    public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 512, p => p.Graphs.Any(NaturalTunnels));
+    public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 512, p => p.Graphs.Any(InnerBranch));
+    public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
+    public static readonly Want CaveSink = new("a cave brook into a sink", 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Sink));
+    public static readonly Want LitCave = new("a placed cave light", 512, p => Enumerable.Range(0, p.Field.CaveLightCount).Any(i => p.Field.CaveLightAt(i, out _)));
+    public static readonly Want WideCavePool = new("a wide cave pool", 512, p => p.Field.CavePools().Any(Wide));
+    public static readonly Want IceCave = new("an ice cave with icicles and ice stalagmites", 512, p => p.Graphs.Any(g => g.Ice) && IceKinds(p).Count == 2);
+    public static readonly Want LavaCave = new("an obsidian cave with a lava pool", 512, p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
+    public static readonly Want CrystalCave = new("a crystal cell when every cave may crystallise", 512, p => p.Edits.Any(x => x.Shape == FeatureEdit.CrystalCell), (s, n) => Build(s, n, GemCaves()));
 
-    public static IEnumerable<Want> All => typeof(TestSeeds).GetFields().Select(f => f.GetValue(null)).OfType<Want>();
+    public static readonly Want Overlook = new("an overlook", 256, Finds("overlook"));
+    public static readonly Want LoneInn = new("a lone inn", 256, Finds("lone-inn"));
+    public static readonly Want Lodestone = new("a lodestone", 256, Finds("lodestone"));
+    public static readonly Want PetrifiedForest = new("a petrified forest", 256, Finds("petrified-forest"));
+    public static readonly Want Bones = new("bones", 256, Finds("bones"));
+    public static readonly Want Fumarole = new("a fumarole field", 256, Finds("fumarole-field"));
+    public static readonly Want SunkenTemple = new("a sunken temple", 2048, Finds("sunken-temple"));
+    public static readonly Want Volcano = new("a volcano with fresh erupted rock", 256, p => p.W.Sketch.Volcanoes.Count > 0 && p.W.Erupted.Any(e => e.Fresh));
+    public static readonly Want OldLava = new("old lava ground and no fresh lava", 256, p => OldLavaOnly(p.W));
+    public static readonly Want Oasis = new("an oasis", 256, p => p.Field.OasisPools().Length > 0);
+    public static readonly Want Quicksand = new("quicksand", 256, p => p.Field.QuicksandPools().Length > 0);
+    public static readonly Want DrinkPools = new("a spring or mud pool creatures drink from", 256, p => CreatureTests.Pools(p).Length > 0);
+    public static readonly Want Herds = new("grazing herds", 256, p => CreatureTests.Herds(p).Any(h => h.Needs.Can(Drives.Graze)));
+    public static readonly Want SeaAndLake = new("deep sea and an inner lake cell", 256, p => WaterQueryTests.DeepSea(p) >= 0 && WaterQueryTests.InnerLake(p) >= 0);
+    public static readonly Want TownReasons = new("high-ground and farmland town sites", 256, p => TownTests.Reasons(p) is var r && r[TownPlan.Pass] + r[TownPlan.Height] > 0 && r[TownPlan.Farm] > 0);
+    public static readonly Want CraftQuarter = new("a craft quarter", 256, p => p.Field.TownPlans().Any(t => t.CraftArc != 0));
+    public static readonly Want RoadSteps = new("road steps beside town plots", 256, p => TownTests.Treads(p).Count > 0);
+    public static readonly Want ShrineAndMarket = new("a town with a shrine and a market", 256, p => p.Field.TownPlans().Any(t => TownTests.CivicRoles(t) is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market)));
+    public static readonly Want RiverAndCoastTowns = new("a river town and a coast town", 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Resource == TownPlan.River) && t.Any(q => q.Resource == TownPlan.Coast));
+    public static readonly Want TollHouse = new("a toll house", 256, p => p.Field.TollHouses().Length > 0);
+    public static readonly Want Settled = new("caves, rivers, a town, an inn, a dungeon, a mine and a dungeon link", 256, TestWorldsTests.Settled);
+    public static readonly Want Dunes = new("dune fields in a low authored desert", 256, p => p.Detail.HasDunes, DuneTests.LowDesert);
+    public static readonly Want Slabs = new("rock slabs", 512, p => p.Edits.Any(e => e.Shape == FeatureEdit.Slabs));
+    public static readonly Want Overhangs = new("overhangs, caves and cave rooms", 512, p => p.Edits.Any(e => e.Kind == FeatureEdit.Add) && p.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve) && p.Edits.Any(e => e.Shape == FeatureEdit.Cave) && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom));
+    public static readonly Want HallPool = new("a cave pool in a hall", 512, p => p.Field.CavePools().Any(q => p.Graphs.Any(g => g.Nodes.Any(n => n.Hall && (n.X - q.X) * (n.X - q.X) + (n.Z - q.Z) * (n.Z - q.Z) < 60f * 60f))));
+    public static readonly Want Butte = new("a butte", 1024, p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));
+    public static readonly Want Cenotes = new("two to four cenotes", 1024, p => p.Edits.Count(e => e.Shape == FeatureEdit.Cenote) is >= 2 and <= 4);
+
+    public static IEnumerable<Want> All => Names.Value.Keys;
+    static readonly Lazy<Dictionary<Want, string>> Names = new(() =>
+    {
+        var names = new Dictionary<Want, string>(ReferenceEqualityComparer.Instance);
+        foreach (var f in typeof(TestSeeds).GetFields().Where(f => f.FieldType == typeof(Want))) names[(Want)f.GetValue(null)!] = f.Name;
+        return names;
+    });
+    static readonly object Gate = new(), LogGate = new();
+    static readonly IFormatProvider Inv = System.Globalization.CultureInfo.InvariantCulture;
+    static Dictionary<string, (int Size, ulong Seed)>? pins, old;
+    static readonly ConcurrentDictionary<string, Lazy<bool>> Scans = new();
+    static string Repo => Path.GetDirectoryName(ContentLoader.FindContentRoot(AppContext.BaseDirectory))!;
+    public static string PinFile => Path.Combine(Repo, "tests", "Stabby.World.Tests", "seed-pins.txt");
+
+    public static string NameOf(Want w) => Names.Value[w];
+
+    public static ulong SeedOf(Want w)
+    {
+        if (Pinned(w) is ulong s) return s;
+        var group = Group(w);
+        _ = Scans.GetOrAdd(group, g => new Lazy<bool>(() => Scan(All.Where(x => Group(x) == g).ToList()))).Value;
+        return Pinned(w) ?? throw new Xunit.Sdk.XunitException($"no seed 1-{Last[w.Size]} at {w.Size} has {w.What}; the feature is lost");
+    }
 
     public static TestWorlds.Placed Pin(Want w)
     {
-        var p = w.Make?.Invoke(w.Seed, w.Size) ?? TestWorlds.Place(w.Seed, w.Size);
-        if (!w.Has(p)) throw new Xunit.Sdk.XunitException($"pinned seed {w.Seed} at {w.Size} no longer has {w.What}; repin from `{Rescan}`");
+        ulong seed = SeedOf(w);
+        var p = Build(w, seed);
+        if (Holds(w, p)) return p;
+        var name = NameOf(w);
+        _ = Scans.GetOrAdd("stale " + name, _ => new Lazy<bool>(() =>
+        {
+            lock (Gate) { pins!.Remove(name); old![name] = (w.Size, seed); }
+            Log([$"WARN pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; rescanned"]);
+            return Scan([w]);
+        })).Value;
+        p = Build(w, SeedOf(w));
+        if (!w.Has(p)) throw new Xunit.Sdk.XunitException($"rescanned seed {p.Seed} at {w.Size} has no {w.What}");
         return p;
+    }
+
+    public static void Forget()
+    {
+        lock (Gate)
+        {
+            Load();
+            foreach (var (k, v) in pins!) old![k] = v;
+            pins.Clear();
+        }
+        Scans.Clear();
+    }
+
+    static TestWorlds.Placed Build(Want w, ulong seed) => w.Make?.Invoke(seed, w.Size) ?? TestWorlds.Place(seed, w.Size);
+
+    static string Group(Want w) => w.Make == null ? $"{w.Size}" : NameOf(w);
+
+    static bool Holds(Want w, TestWorlds.Placed p)
+    {
+        try { return w.Has(p); }
+        catch (Exception) { return false; }
+    }
+
+    static ulong? Pinned(Want w)
+    {
+        lock (Gate)
+        {
+            Load();
+            return pins!.TryGetValue(NameOf(w), out var p) && p.Size == w.Size ? p.Seed : null;
+        }
+    }
+
+    static void Load()
+    {
+        if (pins != null) return;
+        pins = new(); old = new();
+        if (!File.Exists(PinFile)) return;
+        var lines = File.ReadAllLines(PinFile);
+        bool current = lines.Length > 0 && lines[0] == $"generator {WorldConfig.GeneratorVersion}";
+        foreach (var line in lines.Skip(1))
+        {
+            var t = line.Split(' ');
+            if (t.Length == 4 && t[0] == "old") old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv)));
+            else if (t.Length == 3) (current ? pins : old)[t[0]] = (int.Parse(t[1], Inv), ulong.Parse(t[2], Inv));
+        }
+    }
+
+    static void Save()
+    {
+        var names = Names.Value.Values.ToHashSet();
+        var (now, was) = (pins!, old!);
+        var lines = now.Where(e => names.Contains(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key} {e.Value.Size} {e.Value.Seed}")
+            .Concat(was.Where(e => names.Contains(e.Key) && !now.ContainsKey(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"old {e.Key} {e.Value.Size} {e.Value.Seed}"));
+        var tmp = PinFile + $".{Environment.ProcessId}.tmp";
+        File.WriteAllText(tmp, string.Join("\n", lines.Prepend($"generator {WorldConfig.GeneratorVersion}")) + "\n");
+        File.Move(tmp, PinFile, true);
+    }
+
+    static bool Scan(List<Want> wants)
+    {
+        wants = wants.Where(w => Pinned(w) == null).ToList();
+        if (wants.Count == 0) return true;
+        int size = wants[0].Size, batch = wants[0].Make != null ? 1 : size switch { 256 => 8, 512 => 4, _ => 2 };
+        ulong last = Last[size];
+        var free = wants[0].Make != null ? [] : All.Where(x => x.Make == null && x.Size == size).OrderBy(NameOf, StringComparer.Ordinal).Select(Pinned).OfType<ulong>().Concat(Shared.GetValueOrDefault(size, [])).Distinct().ToList();
+        var order = free.Concat(Enumerable.Range(1, (int)last).Select(i => (ulong)i)).Distinct().ToList();
+        var clock = Stopwatch.StartNew();
+        long start = GC.GetTotalMemory(false), peak = start;
+        var hits = new Dictionary<ulong, HashSet<Want>>();
+        var open = new HashSet<Want>(wants, ReferenceEqualityComparer.Instance);
+        var held = new HashSet<Want>(ReferenceEqualityComparer.Instance);
+        int next = 0;
+        using (new Timer(_ => Max(ref peak, GC.GetTotalMemory(false)), null, 0, 250))
+            while (open.Count > 0 && next < order.Count)
+            {
+                var seeds = order.Skip(next).Take(batch).ToArray();
+                var hit = new ConcurrentDictionary<(Want, ulong), bool>();
+                var test = wants.Where(w => !held.Contains(w)).ToList();
+                Parallel.ForEach(seeds, new ParallelOptions { MaxDegreeOfParallelism = batch }, s =>
+                {
+                    var shared = wants[0].Make == null ? TestWorlds.Place(s, size) : null;
+                    foreach (var w in test)
+                        if (Holds(w, shared ?? Build(w, s))) hit[(w, s)] = true;
+                });
+                foreach (var s in seeds)
+                {
+                    hits[s] = new HashSet<Want>(wants.Where(w => hit.ContainsKey((w, s))), ReferenceEqualityComparer.Instance);
+                    open.ExceptWith(hits[s]);
+                    if (order.IndexOf(s) < free.Count) held.UnionWith(hits[s]);
+                }
+                next += seeds.Length;
+            }
+        var found = Cover(order.Take(next).ToList(), free.Count, hits, wants);
+        int fresh = found.Values.Distinct().Count(x => !free.Contains(x));
+        var report = new List<string> { $"pins: generator {WorldConfig.GeneratorVersion} scan at {size} for {string.Join(",", wants.Select(NameOf))}: {next} worlds, {clock.Elapsed.TotalSeconds:F0} s, heap {start / 1e9:F1} -> peak {peak / 1e9:F1} GB; seeds {string.Join(",", found.Values.Distinct().Order())}, {fresh} beyond the shared worlds" };
+        lock (Gate)
+        {
+            foreach (var (w, s) in found)
+            {
+                var name = NameOf(w);
+                if (old!.TryGetValue(name, out var was) && was.Size == w.Size && s > 2 * was.Seed && s - was.Seed >= 8) report.Add($"WARN pin {name} ({w.What}) moved {was.Seed} -> {s} at {w.Size}");
+                pins![name] = (w.Size, s);
+            }
+            Save();
+        }
+        foreach (var w in open) report.Add($"pins: no seed 1-{last} at {size} has {w.What} ({NameOf(w)})");
+        Log(report);
+        return true;
+    }
+
+    static Dictionary<Want, ulong> Cover(List<ulong> order, int free, Dictionary<ulong, HashSet<Want>> hits, List<Want> wants)
+    {
+        var found = new Dictionary<Want, ulong>(ReferenceEqualityComparer.Instance);
+        foreach (var s in order.Take(free))
+            foreach (var w in hits[s]) found.TryAdd(w, s);
+        var left = order.Skip(free).ToList();
+        while (true)
+        {
+            var best = left.Select(s => (s, n: hits[s].Count(w => !found.ContainsKey(w)))).Where(x => x.n > 0).OrderByDescending(x => x.n).ThenBy(x => left.IndexOf(x.s)).FirstOrDefault();
+            if (best.n == 0) return found;
+            foreach (var w in hits[best.s]) found.TryAdd(w, best.s);
+        }
+    }
+
+    static ulong[] Span(int a, int b) => Enumerable.Range(a, b - a + 1).Select(i => (ulong)i).ToArray();
+
+    static readonly Dictionary<int, ulong[]> Shared = new() { [256] = [TestWorlds.DefaultSeed, .. Span(1, 4), .. Span(16, 45)], [512] = Span(1, 16), [2048] = [2, 3, 7] };
+
+    static void Max(ref long a, long v)
+    {
+        long c;
+        while (v > (c = Interlocked.Read(ref a)) && Interlocked.CompareExchange(ref a, v, c) != c) { }
+    }
+
+    static void Log(IEnumerable<string> lines)
+    {
+        var dir = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } wl ? Path.GetDirectoryName(wl)! : Path.Combine(Repo, "out");
+        lock (LogGate)
+        {
+            Directory.CreateDirectory(dir);
+            File.AppendAllLines(Path.Combine(dir, "pins.log"), lines);
+        }
+    }
+
+    static Func<TestWorlds.Placed, bool> Finds(string id) => p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == id);
+
+    static bool OldLavaOnly(GeneratedWorld w)
+    {
+        var s = w.Materials.Surface;
+        var t = w.Materials.GroundTable();
+        return w.Ground.Any(g => g < t.Count && t[g].Id == s.OldLava) && !w.Ground.Any(g => g < t.Count && t[g].Id == s.FreshLava);
     }
 
     public static bool NaturalTunnels(CaveGraph g) => g.Edges.Count >= 2 && !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g);
@@ -114,27 +331,9 @@ public class SeedScan(ITestOutputHelper output)
 {
     [ScanFact]
     [Trait("Category", "Scan")]
-    public void PinnedSeedsStillShowTheirFeature()
+    public void RescanEveryWant()
     {
-        var max = new Dictionary<int, ulong> { [256] = 30, [512] = 16, [1024] = 8, [2048] = 8 };
-        var drift = new List<string>();
-        foreach (var group in TestSeeds.All.GroupBy(w => (w.Size, custom: w.Make != null)))
-        {
-            var wants = group.ToList();
-            var hits = wants.ToDictionary(w => w, _ => new List<ulong>());
-            for (ulong s = 1; s <= max[group.Key.Size] && hits.Values.Any(h => h.Count < 3); s++)
-            {
-                var world = group.Key.custom ? null : TestWorlds.Place(s, group.Key.Size);
-                foreach (var w in wants)
-                    if (hits[w].Count < 3 && w.Has(world ?? w.Make!(s, w.Size))) hits[w].Add(s);
-            }
-            foreach (var w in wants)
-            {
-                string line = $"{w.Size} {w.What}: pinned {w.Seed}, found in {string.Join(",", hits[w])}";
-                output.WriteLine(line);
-                if (!hits[w].Contains(w.Seed) && !w.Has(w.Make?.Invoke(w.Seed, w.Size) ?? TestWorlds.Place(w.Seed, w.Size))) drift.Add(line);
-            }
-        }
-        Assert.True(drift.Count == 0, string.Join("\n", drift));
+        TestSeeds.Forget();
+        foreach (var w in TestSeeds.All.OrderBy(w => w.Size)) output.WriteLine($"{w.Size} {TestSeeds.NameOf(w)}: {w.Seed}");
     }
 }

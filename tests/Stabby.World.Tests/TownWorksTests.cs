@@ -8,7 +8,8 @@ public class TownWorksTests
     [Fact]
     public void RiverTownsGetAMillAndCoastTownsAQuay()
     {
-        var (w, _, _, field) = TestWorlds.Get(1);
+        var pin = TestSeeds.Pin(TestSeeds.RiverAndCoastTowns);
+        var (w, field) = (pin.W, pin.Field);
         var defs = w.Objects.Objects;
         var plans = field.TownPlans();
         Assert.Contains(plans, p => p.Resource == TownPlan.River);
