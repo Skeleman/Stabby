@@ -72,6 +72,12 @@ public class DiscoveryTests
     [Fact]
     public void FeaturePassDiscoveriesStayValidOnTheFinalEdits()
     {
+        MergedChecks.Step("FeaturePassDiscoveriesStayValidOnTheFinalEdits", FeaturePassSitesStayValid);
+        MergedChecks.Step("BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField", BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField);
+    }
+
+    void FeaturePassSitesStayValid()
+    {
         int seen = 0;
         var kinds = new HashSet<int>();
         var faults = new string?[5];
@@ -103,8 +109,7 @@ public class DiscoveryTests
         Assert.True(missing.Count == 0, $"seeds 1..4 place no {string.Join(", ", missing)}");
     }
 
-    [Fact]
-    public void BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField()
+    void BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField()
     {
         int wall = Objects.Objects.FindIndex(o => o.Id == "dry-stone-wall"), walls = 0;
         var p = TestWorlds.Place(1);
@@ -124,7 +129,17 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void StoneRingsAppearAndReachTheirChunks()
+    public void SeedOneToFourWorldsPlaceTheirDiscoveries()
+    {
+        MergedChecks.Step("StoneRingsAppearAndReachTheirChunks", StoneRingsAppearAndReachTheirChunks);
+        MergedChecks.Step("CampsitesAppearByForestsAndRiversAwayFromRings", CampsitesAppearByForestsAndRiversAwayFromRings);
+        MergedChecks.Step("ShrinesAppearBesideRoads", ShrinesAppearBesideRoads);
+        MergedChecks.Step("WolfDensAppearWithTheirRocks", WolfDensAppearWithTheirRocks);
+        MergedChecks.Step("HotSpringsSitInHotspots", HotSpringsSitInHotspots);
+        MergedChecks.Step("GeysersAndMudPotsSitOnSteadyGround", GeysersAndMudPotsSitOnSteadyGround);
+    }
+
+    void StoneRingsAppearAndReachTheirChunks()
     {
         int d = Objects.Objects.FindIndex(o => o.Id == "stone-ring"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
@@ -144,8 +159,7 @@ public class DiscoveryTests
         Assert.True(worlds >= 2, $"stone rings in only {worlds} of 4 worlds ({total} total)");
     }
 
-    [Fact]
-    public void CampsitesAppearByForestsAndRiversAwayFromRings()
+    void CampsitesAppearByForestsAndRiversAwayFromRings()
     {
         int camp = Objects.Objects.FindIndex(o => o.Id == "campsite"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
@@ -192,8 +206,7 @@ public class DiscoveryTests
         Assert.True(worlds >= 3, $"hermitages in only {worlds} of 4 worlds ({total} total)");
     }
 
-    [Fact]
-    public void ShrinesAppearBesideRoads()
+    void ShrinesAppearBesideRoads()
     {
         int shrine = Objects.Objects.FindIndex(o => o.Id == "wayside-shrine"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
@@ -267,8 +280,7 @@ public class DiscoveryTests
         Assert.True(worlds >= 2, $"rings in only {worlds} of 4 worlds ({total} total)");
     }
 
-    [Fact]
-    public void WolfDensAppearWithTheirRocks()
+    void WolfDensAppearWithTheirRocks()
     {
         int den = Objects.Objects.FindIndex(o => o.Id == "wolf-den"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
@@ -334,7 +346,14 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void MonumentsStandLevelOnHighGround()
+    public void DefaultWorldLandmarksStandOnTheirGround()
+    {
+        MergedChecks.Step("MonumentsStandLevelOnHighGround", MonumentsStandLevelOnHighGround);
+        MergedChecks.Step("WatchtowersStandOnHighGround", WatchtowersStandOnHighGround);
+        MergedChecks.Step("SaltTowersStandOnDryBasinFloors", SaltTowersStandOnDryBasinFloors);
+    }
+
+    void MonumentsStandLevelOnHighGround()
     {
         int mon = Objects.Objects.FindIndex(o => o.Id == "monument");
         var (w, _, _, field) = World(TestWorlds.DefaultSeed);
@@ -545,8 +564,7 @@ public class DiscoveryTests
         }
     }
 
-    [Fact]
-    public void WatchtowersStandOnHighGround()
+    void WatchtowersStandOnHighGround()
     {
         int tower = Objects.Objects.FindIndex(o => o.Id == "watchtower");
         var (w, _, _, field) = World(TestWorlds.DefaultSeed);
@@ -680,8 +698,7 @@ public class DiscoveryTests
         }
     }
 
-    [Fact]
-    public void SaltTowersStandOnDryBasinFloors()
+    void SaltTowersStandOnDryBasinFloors()
     {
         int tower = Objects.Objects.FindIndex(o => o.Id == "salt-tower");
         var (_, _, _, field) = World(TestWorlds.DefaultSeed);
@@ -734,8 +751,7 @@ public class DiscoveryTests
         }
     }
 
-    [Fact]
-    public void HotSpringsSitInHotspots()
+    void HotSpringsSitInHotspots()
     {
         int spring = Objects.Objects.FindIndex(o => o.Id == "hot-spring"), total = 0, worlds = 0;
         var pools = new System.Collections.Generic.List<float>();
@@ -758,8 +774,7 @@ public class DiscoveryTests
         Assert.True(worlds >= 2, $"hot springs in only {worlds} of 4 worlds ({total} total)");
     }
 
-    [Fact]
-    public void GeysersAndMudPotsSitOnSteadyGround()
+    void GeysersAndMudPotsSitOnSteadyGround()
     {
         int geyser = Objects.Objects.FindIndex(o => o.Id == "geyser"), mud = Objects.Objects.FindIndex(o => o.Id == "mud-pot"), geysers = 0, muds = 0;
         var pools = new System.Collections.Generic.List<float>();

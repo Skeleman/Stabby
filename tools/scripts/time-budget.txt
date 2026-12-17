@@ -3,7 +3,6 @@ test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 checks the cached
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along all rivers of a world
 test DiscoveryTests.RuinsAppearOnSteadyGround 15 runs discovery placement on full worlds
-test DiscoveryTests.SaltTowersStandOnDryBasinFloors 10 runs discovery placement on the default world
 test ObjectTests.TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse 10 scans every cliff foot of a world for talus
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along cave carves on the pinned cave worlds and runs their checks
 test CaveTests.SeedsGrowEveryClassAndPass 15 grows every cave class over the pinned cave worlds and runs the cave checks
@@ -42,9 +41,7 @@ test InnTests.InnsPlaceLevelInTheTestWorld 25 places and levels every inn site i
 test DiscoveryTests.VolcanoHoldsACraterPoolBelowItsRim 20 places seed 16, the default seed has no volcano
 test DiscoveryTests.EveryLandmarkMeetsTheSharedBoundaryRules 10 runs every placed landmark on the cached default world through the shared road, water, town, site-fit and contact faults; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.FallenTreesLieInTheWoods 5 checks fallen-tree sites on the cached default world
-test DiscoveryTests.MonumentsStandLevelOnHighGround 5 checks monument sites on the cached default world
 test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the pinned shipwreck seed
-test DiscoveryTests.WatchtowersStandOnHighGround 5 checks watchtower sites on the cached default world
 test DiscoveryTests.SunkenTemplesStepDownIntoLakes 25 builds the pinned 2048 world, the scale where lake banks show the temple steps, and checks sites and tread heights
 test DiscoveryTests.AncientTreesStandInOldWoods 10 checks ancient-tree sites on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.FumaroleFieldsSitOnHotspotGround 35 builds seed 3 at 2048 and checks fumarole sites, vents and gaps
@@ -60,8 +57,6 @@ test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the p
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
 test PeopleTests.PeoplesLoadWithEveryHabitatAndMatchTheSchema 2 loads peoples.json and its schema and validates one bad entry
 test PeopleTests.TownsGetOneCapitalOnePrimaryPerPeopleAndMixes 5 reads town ranks and mixes on the cached default world
-test HouseholdTests.EveryTownHomeHoldsOneConsistentHousehold 5 builds households on the cached default world and decodes town chunks in parallel for the fault check
-test HouseholdNameTests.HouseholdsCarryCultureNamesAndOwnedJobs 5 names and jobs on the cached default world and decodes town chunks for the job map
 test DiscoveryTests.FeaturePassDiscoveriesStayValidOnTheFinalEdits 50 routes roads, places boulders and checks each feature-pass discovery on the final field; pays the cached default world build when it runs first in a filtered run
 test WorldTests.PinnedTerrainRaisesMorainesDeltasAndRainShadows 20 checks moraines, deltas and windward and lee rain on three pinned 256 worlds
 test CarvedMeshTests.SkipPathMatchesFullPathInLabyrinthChunks 20 meshes two labyrinth chunks on a 512 world both ways
@@ -118,12 +113,9 @@ test CoatContrastTests.NeighbouringFamiliesContrast 25 checks coat contrast on t
 test CoatContrastTests.FlagsLookalikeNeighbours 15 checks lookalike coats fail on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.BogPoolsSitShallowInWetland 15 checks bog pool sites on full worlds
 test DiscoveryTests.FairyRingsAppearOnLevelGround 15 places discoveries on seeds 1-4 and checks fairy rings
-test DiscoveryTests.GeysersAndMudPotsSitOnSteadyGround 15 places discoveries on seeds 1-4 and checks geysers and mud pots
-test DiscoveryTests.HotSpringsSitInHotspots 15 places discoveries on seeds 1-4 and checks hot springs
 test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads the default world and reruns discovery placement
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on the cached default world; pays the cached default world build when it runs first in a filtered run
-test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 15 places discoveries on seeds 1-4 and streams stone ring chunks
 test ObjectTests.ButtesStandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the pinned 1024 butte world
 test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default object field and hammers its chunks from many threads
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
@@ -136,5 +128,8 @@ test WaterQueryTests.SamplesEachLiquidKind 6 builds cave brooks, river lines and
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
 test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks
-test ShedTests.ShedWorldPlacesTheSameObjects 8 places every other chunk of the default world twice, before and after shedding
 test TownTests.SlopingTownsLevelTheirFieldsAndGardens 57 builds and places seed 46 at 256 for its towns and crops; one world build is about 46 s alone on main
+test DiscoveryTests.DefaultWorldLandmarksStandOnTheirGround 20 checks monument, watchtower and salt tower sites on the cached default world in one test
+test DiscoveryTests.SeedOneToFourWorldsPlaceTheirDiscoveries 75 places discoveries on seeds 1-4 once and checks stone rings, campsites, shrines, wolf dens, hot springs, geysers and mud pots
+test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds households on the cached default world and decodes town chunks once for the consistency and name checks
+test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
