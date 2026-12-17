@@ -51,13 +51,13 @@ static class TestSeeds
         return lib;
     }
 
-    public static TestWorlds.Placed Build(ulong seed, int size, CaveLibrary? caves = null)
+    public static TestWorlds.Placed Build(ulong seed, int size, CaveLibrary? caves = null) => WorldBudget.Build(size, "placed", () =>
     {
         var w = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, TestWorlds.Biomes, TestWorlds.Materials, null, null, TestWorlds.Objects, caves ?? TestWorlds.Caves);
         var detail = new TerrainDetail(w);
         var edits = Features.Place(w, detail, out var graphs, out var sites, out var roads);
         return new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = size };
-    }
+    });
 
     public static List<int> CaveChunks(FeatureEdit[] edits, ObjectField field, Func<FeatureEdit, bool> want)
     {

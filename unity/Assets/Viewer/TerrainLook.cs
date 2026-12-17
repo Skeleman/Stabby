@@ -80,6 +80,15 @@ namespace Stabby.Viewer
 
         static Vector4 Swell(SwellParams p) => new Vector4(p.Height, p.Length, p.ShorePeriod, p.ShoreHeight);
 
+        static Vector4[] KitGrimeSheen(MaterialLibrary lib)
+        {
+            var g = lib.KitGrime();
+            var h = lib.KitSheen();
+            var v = new Vector4[g.Length];
+            for (int i = 0; i < v.Length; i++) v[i] = new Vector4(g[i], h[i], 0, 0);
+            return v;
+        }
+
         public static void ApplyStrata(StrataLook s)
         {
             foreach (string _ in StrataSteps(s)) { }
@@ -543,7 +552,7 @@ namespace Stabby.Viewer
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
                 Stucco = StuccoLook(d),
-                Grime = Array.ConvertAll(lib.KitGrime(), g => new Vector4(g, 0, 0, 0)),
+                Grime = KitGrimeSheen(lib),
             };
             RoadLook(w.Objects?.Roads, look);
             return look;

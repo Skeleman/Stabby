@@ -11,7 +11,7 @@
 # while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A holder past its cap (30 min, 60 for slot.sh
-# and daily, STABBY_SLOT_CAP) loses the slot without being stopped. Waits name the holders; stabby-slot.log records each
+# and daily, STABBY_SLOT_CAP) has its recorded processes stopped and loses the slot. Waits name the holders; stabby-slot.log records each
 # take, free and cut.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
@@ -26,14 +26,14 @@ say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
-kind=check; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb)" >> "$common/stabby-checks.csv"; }
+kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak)" >> "$common/stabby-checks.csv"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
 export STABBY_SLOT=1
 export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
 export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
-trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
+trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)
 changed=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
@@ -222,6 +222,6 @@ if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
     say "cache: full pass recorded for tree $(git rev-parse --short 'HEAD^{tree}')"
   fi
 fi
-[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || say "result: FAILED ($(echo $failed))"
+[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || { say "result: FAILED ($(echo $failed))"; say "class: $(fail_class 1 "$failed" out/check/*.log)"; }
 row $((t0 - t_wait)) $((SECONDS - t0)) $fail
 exit $fail
