@@ -15,7 +15,7 @@ static class TestSeeds
     public static readonly Want SteppedLane = new("a stepped lane", 3, 256, p => p.Field.Roads().Any(s => s.Steps != 0));
     public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 4, 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
     public static readonly Want Windmill = new("a windmill", 6, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
-    public static readonly Want HillsideRows = new("linked rows beside towns without rows", 14, 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
+    public static readonly Want HillsideRows = new("linked rows beside towns without rows", 4, 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
     public static readonly Want Shipwreck = new("a shipwreck", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "shipwreck"));
     public static readonly Want PetrifiedForest = new("a petrified forest", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "petrified-forest"));
     public static readonly Want SlotCanyon = new("one to three slot canyons", 3, 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
