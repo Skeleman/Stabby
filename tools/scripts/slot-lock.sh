@@ -8,13 +8,13 @@ foreach ($l in Get-Content $env:STABBY_ARG) { $id, $name = $l -split " "
   $p = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $id)
   if ((Ours $p $re) -and $p.Name -eq $name) { Stop-Process -Id $id -Force; $name + " " + $id } }'
 ps_record="$ps_ours"'
-$a = $env:STABBY_ARG -split " "; $skip = [int]$a[1]; $cpu = [long]0
-$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,KernelModeTime,UserModeTime; $todo = @([int]$a[0]); $seen = @{}
-foreach ($p in $all) { if ($p.ProcessId -eq $todo[0]) { $cpu += [long](($p.KernelModeTime + $p.UserModeTime) / 10000) } }
+$a = $env:STABBY_ARG -split " "; $skip = [int]$a[1]; $cpu = [long]0; $mem = [long]0; $priv = [long]0
+$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,KernelModeTime,UserModeTime,WorkingSetSize,PrivatePageCount; $todo = @([int]$a[0]); $seen = @{}
+foreach ($p in $all) { if ($p.ProcessId -eq $todo[0]) { $cpu += [long](($p.KernelModeTime + $p.UserModeTime) / 10000); $mem += [long]$p.WorkingSetSize; $priv += [long]$p.PrivatePageCount } }
 while ($todo.Count) { $next = @(); foreach ($p in $all) { if ($todo -contains $p.ParentProcessId -and -not $seen[$p.ProcessId] -and $p.ProcessId -ne $skip) {
-  $seen[$p.ProcessId] = 1; $next += $p.ProcessId; $cpu += [long](($p.KernelModeTime + $p.UserModeTime) / 10000)
+  $seen[$p.ProcessId] = 1; $next += $p.ProcessId; $cpu += [long](($p.KernelModeTime + $p.UserModeTime) / 10000); $mem += [long]$p.WorkingSetSize; $priv += [long]$p.PrivatePageCount
   if (Ours $p $re) { [string]$p.ProcessId + " " + $p.Name } } }; $todo = $next }
-"cpu " + $cpu'
+"cpu " + $cpu; "mem " + $mem; "priv " + $priv'
 slog() { echo "$(date '+%F %T') $*" >> "$common/stabby-slot.log"; }
 reap() {
   [ -s "$1/pids" ] || return 0
@@ -23,18 +23,35 @@ reap() {
   return 0
 }
 record() {
-  local me rec pp op sl="" out c ref=-1 prog; me=$(cat /proc/$owner/winpid); rec=$(cat /proc/$BASHPID/winpid); prog=$(date +%s)
+  local me rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog; me=$(cat /proc/$owner/winpid); rec=$(cat /proc/$BASHPID/winpid); prog=$(date +%s)
   trap 'kill $sl 2> /dev/null; exit 0' TERM
   while [ -d "$lock" ] && read -r pp < /proc/$BASHPID/ppid && [ "$pp" = $owner ] && read -r op _ < "$lock/owner" && [ "$op" = $owner ]; do
-    out=$(procs "$ps_record" "$ROOT" "$me $rec"); c=$(sed -n 's/^cpu //p' <<< "$out")
+    out=$(procs "$ps_record" "$ROOT" "$me $rec"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
+    [ -n "$v" ] && [ "$v" -gt $vk ] && vk=$v && echo $vk > "$lock/cpeak"
+    [ -n "$m" ] && { echo "$m" > "$lock/mem"; [ "$m" -gt $pk ] && pk=$m && echo $pk > "$lock/peak"; }
     if [ -z "$c" ] || [ $ref -lt 0 ] || [ $((c - ref)) -ge 1000 ] || [ $((ref - c)) -ge 1000 ]; then ref=${c:-$ref}; prog=$(date +%s); fi
     echo "$(date +%s) ${c:-0} $prog" > "$lock/beat.new" && mv -f "$lock/beat.new" "$lock/beat" 2> /dev/null
-    grep -v '^cpu ' <<< "$out" | cat - "$lock/pids" 2> /dev/null | grep . | sort -u > "$lock/pids.new" && mv "$lock/pids.new" "$lock/pids" 2> /dev/null
+    grep -v -E '^(cpu|mem|priv) ' <<< "$out" | cat - "$lock/pids" 2> /dev/null | grep . | sort -u > "$lock/pids.new" && mv "$lock/pids.new" "$lock/pids" 2> /dev/null
     sleep 15 & sl=$!; wait $sl
   done
 }
-free_gb() { awk '/^MemFree/ { f = int($2 / 1048576) } END { print f + 0 }' /proc/meminfo; }
-beat_max=${STABBY_SLOT_BEAT:-180}; idle_max=${STABBY_SLOT_IDLE:-600}; warm=${STABBY_SLOT_WARM:-90}
+free_kb() {
+  local c; c=$(powershell -NoProfile -NonInteractive -Command '(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory' 2> /dev/null | tr -d '\r')
+  awk -v c="$c" '/^MemFree/ { f = $2 } END { print (c ~ /^[0-9]+$/ && c + 0 < f) ? c + 0 : f + 0 }' /proc/meminfo
+}
+free_gb() { awk -v k="$(free_kb)" 'BEGIN { print int(k / 1048576) }'; }
+ram_gb() { awk '/^MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo; }
+headroom=$(awk -v r="$(ram_gb)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" 'BEGIN { printf "%.1f", r * f }')
+kind_peak() { [ -n "$1" ] && awk -F, -v k="$1" '$9 == k && $10 != "" { p[n++ % 5] = $10 } END { for (i in p) if (p[i] + 0 > m) m = p[i] + 0; if (n) print m }' "$common/stabby-checks.csv" 2> /dev/null; }
+peak_gb() { local b=""; [ -n "$lock" ] && read -r b 2> /dev/null < "$lock/${1:-peak}"; [ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'; }
+infra_re='Test Run Aborted|OutOfMemoryException|being used by another process|MSB302[17]|paging file is too small'
+fail_class() { local fail=$1 why=" $2 "; shift 2; [ "$fail" = 0 ] && return 0
+  if [[ "$why" == *" lock "* || "$why" == *" killed "* ]] || grep -q -s -E "$infra_re" "$@"; then echo infra; else echo world-check; fi; }
+dead_row() {
+  local k="" b="" br; read -r k 2> /dev/null < "$1/kind"; read -r b 2> /dev/null < "$1/peak"; br=$(git -C "$otree" branch --show-current 2> /dev/null)
+  echo "$(date '+%F %T'),$br,$omode,0,0,$age,1,killed,$k,$([ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'),infra," >> "$common/stabby-checks.csv"
+}
+beat_max=${STABBY_SLOT_BEAT:-180}; idle_max=${STABBY_SLOT_IDLE:-600}
 cap_for() { case "$1" in adhoc|alone) echo 3600 ;; *) echo 1800 ;; esac; }
 drop() {
   local o="" t="$1.drop$BASHPID"; read -r o 2> /dev/null < "$1/owner"; [ "$o" = "$oline" ] || return 0
@@ -43,13 +60,13 @@ drop() {
   mv "$1" "$t" 2> /dev/null && rm -rf "$t" || rm -rf "$1"
 }
 held() {
-  local oline="" opid="" ostart="" otree="" omode="" ocap="" bt="" bc="" bp="" now age=0 stall=""
+  local oline="" opid="" ostart="" otree="" omode="" ocap="" okind="" omem="" kp bt="" bc="" bp="" now age=0 stall=""
   read -r oline 2> /dev/null < "$1/owner"; read -r opid ostart otree omode <<< "$oline"; read -r ocap 2> /dev/null < "$1/cap"
   now=$(date +%s)
   if [ -z "$ostart" ]; then [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { drop "$1" "no owner"; return 1; }
   else
     age=$((now - ostart))
-    if ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; drop "$1" "its job is gone"; return 1; fi
+    if ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; dead_row "$1"; drop "$1" "its job is gone"; return 1; fi
     if [ -n "$ocap" ]; then
       read -r bt bc bp 2> /dev/null < "$1/beat"
       if [ -z "$bp" ]; then [ $age -gt $beat_max ] && stall="no heartbeat"
@@ -57,10 +74,11 @@ held() {
       elif [ $((now - bp)) -gt $idle_max ]; then stall="no CPU progress for $(( (now - bp) / 60 )) min"; fi
       [ -n "$stall" ] && { reap "$1" "$otree"; drop "$1" "$stall"; return 1; }
     fi
-    [ $age -gt "${ocap:-$(cap_for "$omode")}" ] && { drop "$1" "held past its $(( ${ocap:-$(cap_for "$omode")} / 60 )) min cap"; return 1; }
+    [ $age -gt "${ocap:-$(cap_for "$omode")}" ] && { reap "$1" "$otree"; drop "$1" "held past its $(( ${ocap:-$(cap_for "$omode")} / 60 )) min cap"; return 1; }
   fi
   owners+=" ${otree:-another-tree}"; holders+="${holders:+, }${otree##*/} (${omode:-?}, pid ${opid:-?}, $(( age / 60 )) min)"
-  [ $age -lt $young ] && young=$age
+  read -r okind 2> /dev/null < "$1/kind"; read -r omem 2> /dev/null < "$1/mem"; kp=$(kind_peak "$okind")
+  if [ -z "$kp" ]; then nohist=1; else grow=$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" 'BEGIN { d = p - m / 1073741824; printf "%.1f", g + (d > 0 ? d : 0) }'); fi
   case "$omode" in merge) mheld+=" merge check in $otree" ;; alone) mheld+=" alone job in $otree" ;; esac
   return 0
 }
@@ -71,12 +89,12 @@ waiting_merge() {
   [ -n "$wpid" ] && [ "$wpid" != $owner ] && kill -0 "$wpid" 2> /dev/null && [ -n "$(find "$mwait" -mmin -2 2> /dev/null)" ] &&
     echo "$([ "$wmode" = alone ] && echo "alone job" || echo "merge check") waiting in $wtree"
 }
-slots=("$common/stabby-check.lock" "$common/stabby-check.lock2" "$common/stabby-check.lock3"); slots=("${slots[@]:0:${STABBY_CHECK_SLOTS:-3}}")
+slots=("$common/stabby-check.lock" "$common/stabby-check.lock2" "$common/stabby-check.lock3"); slots=("${slots[@]:0:${STABBY_CHECK_SLOTS:-2}}")
 minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
 take_slot() {
-  local n s; t_wait=$SECONDS; told=0; owner=$BASHPID
+  local n s need mine; t_wait=$SECONDS; told=0; owner=$BASHPID; mine=$(kind_peak "$kind")
   while :; do
-    owners=""; holders=""; mheld=""; young=999999; wm=""; [ $merge = 0 ] && wm=$(waiting_merge); n=0
+    owners=""; holders=""; mheld=""; grow=0; nohist=0; wm=""; [ $merge = 0 ] && wm=$(waiting_merge); n=0
     for s in "${slots[@]}"; do [ -d "$s" ] && held "$s" && n=$((n + 1)); done
     for s in "${slots[@]}"; do [ -d "$s" ] || break; done
     if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
@@ -84,8 +102,10 @@ take_slot() {
     elif [ $merge = 1 ] && [ -n "$owners" ]; then why="for the checks in${owners} to finish, to run alone"
     elif [ -n "$wm" ]; then why="for the $wm"
     elif [ $n -ge ${#slots[@]} ]; then why="for the checks in${owners}"
-    elif [ $n -ge 1 ] && [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the checks in${owners}"
-    elif [ $n -ge 2 ] && [ $young -lt $warm ]; then why="for the newest check to run ${warm} s before a third starts"
+    elif [ $n -ge 1 ] && { [ $nohist = 1 ] || [ -z "$mine" ]; } && [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the checks in${owners} (no peak history)"
+    elif [ $n -ge 1 ] && [ $nohist = 0 ] && [ -n "$mine" ] && need=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + b + h }') &&
+      awk -v f="$(free_kb)" -v n="$need" 'BEGIN { exit !(f / 1048576 < n) }'; then
+      why="for $need GB free physical and commit ($kind peak $mine + running jobs' remaining growth $grow + headroom $headroom) beside the checks in${owners}"
     elif mkdir "$s" 2> /dev/null; then lock=$s; break
     else why="for the checks in${owners}"; fi
     [ $merge = 1 ] && [ -z "$(waiting_merge)" ] && echo "$owner $ROOT $mode" > "$mwait"
@@ -97,7 +117,7 @@ take_slot() {
     sleep ${STABBY_SLOT_POLL:-5}
   done
   rm_mwait
-  echo "${STABBY_SLOT_CAP:-$(cap_for "$mode")}" > "$lock/cap"; echo "$owner $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
+  echo "${STABBY_SLOT_CAP:-$(cap_for "$mode")}" > "$lock/cap"; echo "$kind" > "$lock/kind"; echo "$owner $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
   t_take=$SECONDS; slog take "${lock##*/}" "$ROOT" "$mode" $owner "waited $((SECONDS - t_wait)) s"
   [ $told != 0 ] && say "lock: waited $((SECONDS - t_wait)) s"
   return 0
@@ -105,6 +125,6 @@ take_slot() {
 free_slot() {
   kill $recorder 2> /dev/null; [ -n "$lock" ] || return 0
   local p=""; read -r p _ 2> /dev/null < "$lock/owner"
-  [ "$p" = $owner ] && { rm -rf "$lock"; slog free "${lock##*/}" "$ROOT" "$mode" $owner "held $((SECONDS - t_take)) s"; }
+  [ "$p" = $owner ] && { reap "$lock" "$ROOT"; rm -rf "$lock"; slog free "${lock##*/}" "$ROOT" "$mode" $owner "held $((SECONDS - t_take)) s"; }
   return 0
 }

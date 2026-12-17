@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 403;
+        public const int GeneratorVersion = 411;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -61,12 +61,12 @@ namespace Stabby.World
         public float CliffFootDepth = 25f, StrataContrast = 0.9f;
         public float SoftRockSlope = 0.7f, HardRockSlope = 8.3f, HoldSoft = 0.25f, HoldHardness = 0.7f, MassRockSlope = 1.8f, StandHold = 0.5f, BlockHold = 0.35f, DebrisShare = 0.5f, BoulderShare, TalusChannelM3 = 5e5f;
         public int BlockPasses = 3, FaceSamples = 6;
-        public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.75f, ShoulderStrength = 0.8f;
+        public float PeakStrength = 1.8f, PeakRadius = 0.2f, SummitHardness = 0.9f, ShoulderStrength = 0.8f;
         public bool PlateUplift = true;
         public int PlatesMin = 5, PlatesMax = 7, PlateHotspotsMax = 1;
         public float PlateBeltWidth = 0.09f, PlateRiftWidth = 0.05f, PlateBeltStrength = 1f, PlateRiftDepth = 0.7f, PlateBaseUplift = 0.12f, PlateInward = 0.5f;
         public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.08e-3f, PlateStartRelief = 30f;
-        public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.72f, PlutonFadeM = 200f;
+        public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.9f, PlutonFadeM = 200f;
         public float PlateDiffusion = 6f;
         public float SettleSlope = 0.15f, PoolFanSlope = 0.1f, TransportCapacityM2 = 380f, DepositLengthM = 16f, DepositRateM = 1e-5f;
         public float PlateCoastLand = 0.5f, CoastRampCells = 6f, CoastRampPerUpliftM = 2500f;

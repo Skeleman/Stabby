@@ -4,6 +4,10 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Terrain")]
+[Trait("Area", "Water")]
+[Trait("Area", "Rock")]
+[Trait("Area", "Materials")]
 public class WorldTests
 {
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
@@ -169,16 +173,16 @@ public class WorldTests
     public void EditedSketchRoundTripsToSameWorld()
     {
         var c = Cfg(9);
-        var a = WorldGenerator.Generate(c, Biomes, Materials);
+        var a = WorldBudget.Generate(c, Biomes, Materials);
         var again = SketchFile.Read(SketchFile.Write(a.Sketch, c), Cfg(1, 64));
-        Assert.Equal(a.Fingerprint(), WorldGenerator.Generate(c, Biomes, Materials, again).Fingerprint());
+        Assert.Equal(a.Fingerprint(), WorldBudget.Generate(c, Biomes, Materials, again).Fingerprint());
     }
 
     [Fact]
     public void SketchMatchesItsSchema()
     {
         var c = Cfg(9);
-        var json = System.Text.Json.Nodes.JsonNode.Parse(SketchFile.Write(WorldGenerator.Generate(c, Biomes, Materials).Sketch, c))!.AsObject();
+        var json = System.Text.Json.Nodes.JsonNode.Parse(SketchFile.Write(WorldBudget.Generate(c, Biomes, Materials).Sketch, c))!.AsObject();
         var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
         var schema = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(root, "schemas", "sketch.schema.json")))!.AsObject();
         Assert.Equal(SketchFile.SchemaVersion, (int)schema["properties"]!["schemaVersion"]!["const"]!);
@@ -211,7 +215,7 @@ public class WorldTests
         s.Regions.Add(new RegionSketch { Biome = "desert", X = big.X, Y = big.Y, Radius = big.Radius * 0.5f });
         s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = big.X + big.Radius * 0.3f, Y = big.Y });
         s.Build(c);
-        var w = WorldGenerator.Generate(c, Biomes, Materials, s);
+        var w = WorldBudget.Generate(c, Biomes, Materials, s);
         Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         int n = c.Size, centre = (int)big.Y * n + (int)big.X;
         if (!w.Sea[centre] && w.Water.Lake(centre) < 0) Assert.Equal("desert", w.BiomeIds[w.Biome[centre]]);
@@ -222,7 +226,7 @@ public class WorldTests
     {
         var c = Cfg(5);
         c.UniformRainMm = 1200;
-        var w = WorldGenerator.Generate(c, Biomes, Materials);
+        var w = WorldBudget.Generate(c, Biomes, Materials);
         Assert.Null(w.Biome);
         Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         Assert.True(w.Water.Rivers.Count > 0);
@@ -280,7 +284,7 @@ public class WorldTests
     public void ConditionalBiomesFollowTheirConditions()
     {
         var c = Cfg(3); c.SeaLevelTempC = 26;
-        var w = WorldGenerator.Generate(c, Biomes, Materials);
+        var w = WorldBudget.Generate(c, Biomes, Materials);
         int n = c.Size, mangrove = World.Biomes.IndexOf(Biomes, "mangrove"), alpine = World.Biomes.IndexOf(Biomes, "alpine");
         var coast = World.Biomes.Distance(n, w.Sea, c.CellMeters);
         int m = 0;

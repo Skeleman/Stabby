@@ -3,6 +3,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Towns")]
 public class HouseholdNameTests
 {
     readonly ITestOutputHelper output;

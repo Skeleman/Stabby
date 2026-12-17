@@ -3,13 +3,14 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Mesh")]
 public class ChunkTests
 {
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
 
     static GeneratedWorld Gen(ulong seed) =>
-        WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) }, Biomes, Materials);
+        WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) }, Biomes, Materials);
 
     static GeneratedWorld Decoded(GeneratedWorld g)
     {

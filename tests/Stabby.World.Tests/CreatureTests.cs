@@ -4,6 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Creatures")]
 public class CreatureTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
@@ -262,7 +263,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void HerdsFindWaterGrassAndBeds()
     {
-        var p = TestWorlds.Place(6);
+        var p = TestWorlds.Place(1);
         var plan = CreaturePlan.Build(p.W, p.Detail.Cells, Lib, Pools(p));
         var herds = plan.GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(g => g.First()).ToList();
         foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))

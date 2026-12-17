@@ -4,6 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Objects")]
 public class ObjectTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
@@ -66,6 +67,27 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.Contains(errors, e => e == "pit: light needs intensity and radiusM above 0");
         Assert.Contains(errors, e => e.StartsWith("pit: light flicker", StringComparison.Ordinal));
         Assert.Contains(errors, e => e == "pit: lights belong only to structure and cave objects");
+    }
+
+    [Fact]
+    public void RockTakesItsSurfaceFromItsHostOrNamesItsOwn()
+    {
+        foreach (var id in new[] { "stalactite", "stalagmite", "dripstone-column", "cave-rubble", "scree", "fallen-slab" })
+        {
+            var d = Objects.Objects.First(o => o.Id == id);
+            Assert.Equal(ObjectDef.SurfaceHost, d.Surface);
+            Assert.All(d.Parts, p => Assert.False(p.Own || p.KeepHue || p.Rust));
+        }
+        Assert.All(Objects.Objects.First(o => o.Id == "erratic").Parts, p => Assert.True(p.Own));
+        var bad = new ObjectLibrary();
+        bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
+        bad.Objects.Add(new ObjectDef { Id = "loose", Kind = "static", Variants = 1, Parts = { new ObjectPart { Id = "body" } } });
+        bad.Objects.Add(new ObjectDef { Id = "tinted", Kind = "static", Variants = 1, Surface = ObjectDef.SurfaceHost, Parts = { new ObjectPart { Id = "body", HasColor = true, Own = true } } });
+        bad.Objects.Add(new ObjectDef { Id = "log", Kind = "static", Variants = 1, Surface = ObjectDef.SurfaceOwn, Parts = { new ObjectPart { Id = "body", Shape = ObjectPart.Log } } });
+        var errors = ObjectLibrary.Validate(bad);
+        Assert.Contains("loose: part body is rock and needs surface \"host\" or \"own\"", errors);
+        Assert.Contains("tinted: part body takes its surface from its host, so its material has no effect", errors);
+        Assert.Contains("log: surface belongs only to objects with rock parts", errors);
     }
 
     [Fact]
@@ -326,7 +348,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var placed = TestWorlds.Place(17);
+        var placed = TestWorlds.Place(2);
         var (w, b) = (placed.W, placed.Field);
         var a = new ObjectField(w, placed.Detail, placed.Edits, Objects, placed.Sites);
         int n = a.ChunksAcross;
@@ -785,7 +807,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SlotCanyonsWalkFromMouthToHead()
     {
-        var (w, detail, edits, field) = TestWorlds.Get(2);
+        var pin = TestSeeds.Pin(TestSeeds.SlotCanyon);
+        var (w, detail, edits, field) = (pin.W, pin.Detail, pin.Edits, pin.Field);
         var canyons = edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).GroupBy(e => e.S).ToList();
         Assert.InRange(canyons.Count, 1, 3);
         foreach (var g in canyons)

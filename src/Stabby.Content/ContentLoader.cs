@@ -357,6 +357,14 @@ namespace Stabby.Content
                 Fibre = Hex(peat.String("fibre", ""), source, "peat.fibre"), Roughness = peat.Float("roughness", 0),
             };
             peat?.End();
+            var walls = root.Object("walls");
+            lib.Walls = walls == null ? null : new WallDef
+            {
+                Vein = Hex(walls.String("vein", ""), source, "walls.vein"), Ore = Hex(walls.String("ore", ""), source, "walls.ore"),
+                Crust = Hex(walls.String("crust", ""), source, "walls.crust"), VeinWidthM = walls.Float("veinWidthM", 0),
+                SeepDark = walls.Float("seepDark", -1), CrackDepth = walls.Float("crackDepth", -1),
+            };
+            walls?.End();
             foreach (var v in root.Objects("variants"))
             {
                 lib.Variants.Add(new SurfaceVariant
@@ -399,7 +407,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")) });
+                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -959,7 +967,12 @@ namespace Stabby.Content
             var style = styleId == null ? null : styles.Find(s => s.Id == styleId);
             if (styleId != null && o.String("material", null) != null) errors.Add(id + ": give \"material\" or \"style\", not both");
             var def = new ObjectDef { Id = id, Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
-            if (styleId == null)
+            string surface = o.String("surface", "");
+            def.Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, surface));
+            if (def.Surface == 0 && surface.Length > 0) errors.Add(id + ": unknown surface \"" + surface + "\"");
+            bool host = def.Surface == ObjectDef.SurfaceHost;
+            if (host && o.String("material", null) != null) errors.Add(id + ": takes its surface from its host, so \"material\" has no effect");
+            if (styleId == null && !host)
             {
                 def.Color = Material(o, "material", id, materials, errors);
                 def.Glow = Glow(o, "material", materials);
@@ -1004,7 +1017,7 @@ namespace Stabby.Content
                 {
                     Id = pid, Shape = ObjectLibrary.ShapeOf(p.String("shape", "")),
                     Solid = ObjectLibrary.Tri(p.String("solid", "")), Shadows = ObjectLibrary.Tri(p.String("shadows", "")),
-                    HasColor = color, Color = color ? Material(p, "material", id + ".parts." + pid, materials, errors) : def.Color,
+                    HasColor = color, Own = color || def.Surface == ObjectDef.SurfaceOwn, Color = color ? Material(p, "material", id + ".parts." + pid, materials, errors) : def.Color,
                     Glow = color ? Glow(p, "material", materials) : def.Glow, GlowPattern = color ? GlowPattern(p, "material", materials) : def.GlowPattern,
                     Translucency = color ? Translucency(p, "material", materials) : def.Translucency,
                     KeepHue = color ? KeepHue(p, "material", materials) : def.KeepHue,

@@ -66,8 +66,8 @@ namespace Stabby.World
 
     public sealed class RockMass
     {
-        public const float StockRadiusM = 700f, StockHardness = 0.78f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.8f, BasinHardness = 0.05f;
-        public const float LimestoneHardness = 0.854f, SandstoneHardness = 0.783f, BasaltHardness = 0.819f, CycleVary = 0.4f, PartingHardness = 0.18f;
+        public const float StockRadiusM = 700f, StockHardness = 0.92f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.87f, BasinHardness = 0.05f;
+        public const float LimestoneHardness = 0.72f, SandstoneHardness = 0.6f, BasaltHardness = 0.819f, CycleVary = 0.4f, PartingHardness = 0.18f;
         public const float SheetSpacingLoM = 40f, SheetSpacingHiM = 80f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
         public const float SheetPresent = 0.7f, SheetCrossPresent = 0.35f, SheetShareLo = 0.12f, SheetShareHi = 0.75f, SheetHalfMax = 0.6f, SheetSwell = 1.1f, SheetJitter = 0.5f, SheetShift = 0.3f, SheetPinch = 0.45f;
         public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
@@ -77,6 +77,8 @@ namespace Stabby.World
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
         public const float JointContrast = 0.18f;
+        public const float StocksPerAge = 3f, AgeStrength = 0.4f, CoreShare = 0.25f, DikesNearHotspot = 4f, DikeChance = 0.6f, DikeReachM = 9000f, SwarmReach = 1.2f;
+        public const int SwarmMin = 2, SwarmMax = 6, SeaTries = 5;
         public const int MaxBodies = 512;
         const int GrainFields = 4, GrainLevels = 32, SheetSets = 2, SheetTraits = 4;
         const float StrataParted = 0.8f;
@@ -128,8 +130,16 @@ namespace Stabby.World
 
             var rl = Rng.Stream(c.Seed, "rock-sheets");
             foreach (var m in s.Landmasses)
-                for (int k = 0; k < 2; k++)
-                    list.Add(Pile(k == 0 ? RockKind.Sandstone : RockKind.Limestone, m.X + m.Radius * rl.Range(-0.5f, 0.5f), m.Y + m.Radius * rl.Range(-0.5f, 0.5f), m.Radius * rl.Range(0.6f, 0.9f), ref rl));
+            {
+                list.Add(Pile(RockKind.Sandstone, m.X + m.Radius * rl.Range(-0.5f, 0.5f), m.Y + m.Radius * rl.Range(-0.5f, 0.5f), m.Radius * rl.Range(0.6f, 0.9f), ref rl));
+                float sx = m.X, sy = m.Y, low = float.MaxValue;
+                for (int t = 0; t < SeaTries; t++)
+                {
+                    float x = m.X + m.Radius * rl.Range(-0.7f, 0.7f), y = m.Y + m.Radius * rl.Range(-0.7f, 0.7f), at = At(n, h, x, y);
+                    if (at > 0 && at < low) { low = at; sx = x; sy = y; }
+                }
+                list.Add(Pile(RockKind.Limestone, sx, sy, m.Radius * rl.Range(0.6f, 0.9f), ref rl));
+            }
             foreach (var hl in s.Highlands)
                 if (hl.Plateau) list.Add(Pile(RockKind.Sandstone, hl.X, hl.Y, hl.Radius * 1.3f, ref rl));
             foreach (var g in s.Regions)
@@ -151,9 +161,11 @@ namespace Stabby.World
             foreach (var r in s.Ranges)
             {
                 if (r.X.Length == 0) continue;
-                for (int k = ri.Range(0, 3); k > 0; k--)
+                float age = Math.Max(0f, Math.Min(1f, (1f - r.Strength) / AgeStrength));
+                int mid = r.X.Length / 2, core = (int)(CoreShare * r.X.Length);
+                for (int k = (int)(StocksPerAge * age + ri.Range(0f, 1f)); k > 0; k--)
                 {
-                    int p = ri.Range(0, r.X.Length);
+                    int p = Math.Max(0, Math.Min(r.X.Length - 1, mid + ri.Range(-core, core + 1)));
                     list.Add(Stock(r.X[p], r.Y[p], StockRadiusM / cm * ri.Range(0.6f, 1.2f), ref ri));
                 }
             }
@@ -164,12 +176,28 @@ namespace Stabby.World
             foreach (var r in s.Ranges)
             {
                 if (r.X.Length == 0) continue;
-                for (int k = rd.Range(0, 3); k > 0; k--)
+                float near = 0;
+                int p = rd.Range(0, r.X.Length);
+                for (int q = 0; q < r.X.Length; q++)
+                    foreach (var hs in s.Hotspots)
+                    {
+                        float ex = r.X[q] - hs.X, ey = r.Y[q] - hs.Y, v = 1f - (float)Math.Sqrt(ex * ex + ey * ey) * cm / DikeReachM;
+                        if (v > near) { near = v; p = q; }
+                    }
+                int count = (int)(DikesNearHotspot * near + rd.Range(0f, DikeChance));
+                for (int k = 0; k < count; k++)
                 {
-                    int p = rd.Range(0, r.X.Length);
-                    float dx = rd.Range(-1f, 1f), dy = rd.Range(-1f, 1f), len = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f;
-                    float half = 0.5f * DikeLengthM / cm * rd.Range(0.6f, 1.4f) / len, t = rd.Range(-1f, 1f);
-                    list.Add(new RockBody { Kind = RockBody.Dike, Rock = RockKind.Basalt, X = r.X[p] - dx * half, Y = r.Y[p] - dy * half, X2 = r.X[p] + dx * half, Y2 = r.Y[p] + dy * half, R = 0.5f * DikeWidthM / cm * rd.Range(0.7f, 1.3f), Hard = DikeHardness, Ragged = DikeRagged, Dip = DipMax * t * Math.Abs(t), Z0 = rd.Range(DipBaseLoM, DipBaseHiM), Seed = rd.NextU32() });
+                    int at = k == 0 ? p : rd.Range(0, r.X.Length);
+                    list.Add(Dike(r.X[at], r.Y[at], rd.Range(-1f, 1f), rd.Range(-1f, 1f), cm, ref rd));
+                }
+            }
+            foreach (var hs in s.Hotspots)
+            {
+                float reach = SwarmReach * (hs.Kind == HotspotSketch.Ocean ? hs.Radius : PlumeRadiusM / cm);
+                for (int k = rd.Range(SwarmMin, SwarmMax + 1); k > 0; k--)
+                {
+                    float dx = rd.Range(-1f, 1f), dy = rd.Range(-1f, 1f), len = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f, d = reach * rd.Range(0.2f, 1f) / len;
+                    list.Add(Dike(hs.X + dx * d, hs.Y + dy * d, dx, dy, cm, ref rd));
                 }
             }
 
@@ -196,6 +224,12 @@ namespace Stabby.World
 
         static RockBody Stock(float x, float y, float r, ref Rng g) =>
             new RockBody { Kind = RockBody.Intrusion, Rock = RockKind.Granite, X = x, Y = y, X2 = x, Y2 = y, R = r, Z0 = g.Range(DomeTopLoM, DomeTopHiM), Span = g.Range(DomeSpanLoM, DomeSpanHiM), Flare = g.Range(0f, FlarePerKm), Hard = StockHardness, Ragged = StockRagged, Seed = g.NextU32() };
+
+        static RockBody Dike(float x, float y, float dx, float dy, float cm, ref Rng g)
+        {
+            float len = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f, half = 0.5f * DikeLengthM / cm * g.Range(0.6f, 1.4f) / len, t = g.Range(-1f, 1f);
+            return new RockBody { Kind = RockBody.Dike, Rock = RockKind.Basalt, X = x - dx * half, Y = y - dy * half, X2 = x + dx * half, Y2 = y + dy * half, R = 0.5f * DikeWidthM / cm * g.Range(0.7f, 1.3f), Hard = DikeHardness, Ragged = DikeRagged, Dip = DipMax * t * Math.Abs(t), Z0 = g.Range(DipBaseLoM, DipBaseHiM), Seed = g.NextU32() };
+        }
 
         static RockBody Basin(float x, float y, float r, ref Rng g) =>
             new RockBody { Kind = RockBody.Basin, Rock = RockKind.Shale, X = x, Y = y, X2 = x, Y2 = y, R = r, Hard = BasinHardness, Ragged = BasinRagged, Seed = g.NextU32() };
@@ -468,6 +502,7 @@ namespace Stabby.World
             int b = Strongest(i, h);
             if (b >= 0) return bodies[b].Rock;
             float z = lift == null ? h : h - lift[i] * rate * Years;
+            if (lift != null && -z > pluton[i]) return RockKind.Granite;
             float u = (z + off[i] + (lift == null ? 0f : fold[i])) / period;
             u -= (float)Math.Floor(u);
             return bandRock[Math.Min(bandRock.Length - 1, (int)(u * bandRock.Length))];
@@ -562,6 +597,83 @@ namespace Stabby.World
                 if (run < 0 && Hold(c, hard) >= c.StandHold) line = Math.Max(line, Math.Min(top, z + dz));
             }
             return line;
+        }
+    }
+
+    public static class WallDetail
+    {
+        public const int Texels = 512;
+        public const float HaloShare = 0.3f, EdgeVein = 0.4f, VeinFloor = 0.15f, SwarmWaveM = 900f, SwarmLo = -0.25f, SwarmHi = 0.35f;
+        public const float WetLoMm = 400f, WetHiMm = 1600f, RainShare = 0.7f, WaterReachM = 350f, SeepFloor = 0.3f, EdgeCrack = 0.6f, WeakCrack = 0.8f;
+        public const int BlurPasses = 3;
+        static readonly float[] Soluble = { 0f, 1f, 0.25f, 0f, 0.15f };
+        static readonly float[] Crumble = { 0.5f, 0.6f, 0.8f, 0.7f, 1f };
+
+        public static int Side(int size) => size / Math.Max(1, size / Texels);
+
+        public static byte[] Field(GeneratedWorld w, out int m)
+        {
+            var c = w.Config;
+            int n = c.Size, f = Math.Max(1, n / Texels), side = m = n / f;
+            float cm = c.CellMeters, tm = f * cm;
+            var geo = GeoFields.Of(w);
+            var bodies = w.RockBodies ?? new List<RockBody>();
+            var blocks = w.Rock?.Blocks ?? new Blocks(c.Seed, n * cm, cm, bodies);
+            uint swarm = Rng.Stream(c.Seed, "rock-veins").NextU32();
+            var rain = w.Climate?.PrecipitationMm;
+            var id = new int[side * side];
+            Parallel.For(0, side, z => { for (int x = 0; x < side; x++) id[z * side + x] = blocks.At((x + 0.5f) * tm, (z + 0.5f) * tm); });
+            var px = new byte[side * side * 4];
+            Parallel.For(0, side, z =>
+            {
+                for (int x = 0; x < side; x++)
+                {
+                    int k = z * side + x, b = id[k], ci = Math.Min(n - 1, z * f + f / 2) * n + Math.Min(n - 1, x * f + f / 2), kind = geo.Rock[ci];
+                    bool edge = (x > 0 && id[k - 1] != b) || (x < side - 1 && id[k + 1] != b) || (z > 0 && id[k - side] != b) || (z < side - 1 && id[k + side] != b);
+                    float e = edge ? 1f : 0f, weak = Math.Max(0f, -blocks.Hard(b));
+                    float halo = Halo(bodies, (x + 0.5f) * f, (z + 0.5f) * f);
+                    float sw = Grid.Smoothstep(SwarmLo, SwarmHi, Noise.Fbm(swarm, (x + 0.5f) * tm / SwarmWaveM, (z + 0.5f) * tm / SwarmWaveM, 2));
+                    float vein = geo.Ore(ci) * sw * Math.Max(VeinFloor, Math.Max(halo, EdgeVein * e));
+                    float wet = Math.Max(RainShare * Grid.Smoothstep(WetLoMm, WetHiMm, rain != null ? rain[ci] : 600f), 1f - Grid.Smoothstep(0f, WaterReachM, geo.WaterDistanceM(ci)));
+                    float seep = wet * (SeepFloor + (1f - SeepFloor) * Math.Max(e, Math.Min(1f, 2f * weak)));
+                    float crack = Math.Min(1f, EdgeCrack * e + WeakCrack * weak) * Crumble[kind];
+                    int o = 4 * k;
+                    px[o] = Byte(vein); px[o + 1] = Byte(seep); px[o + 2] = Byte(Soluble[kind]); px[o + 3] = Byte(crack);
+                }
+            });
+            for (int pass = 0; pass < BlurPasses; pass++) { Blur(px, side, 1); Blur(px, side, side); }
+            return px;
+        }
+
+        static void Blur(byte[] px, int side, int step)
+        {
+            var src = (byte[])px.Clone();
+            int along = step == 1 ? 1 : side;
+            Parallel.For(0, side, r =>
+            {
+                for (int i = 0; i < side; i++)
+                {
+                    int k = step == 1 ? r * side + i : i * side + r, lo = i > 0 ? k - along : k, hi = i < side - 1 ? k + along : k;
+                    foreach (int ch in Blurred) px[4 * k + ch] = (byte)((src[4 * lo + ch] + 2 * src[4 * k + ch] + src[4 * hi + ch] + 2) / 4);
+                }
+            });
+        }
+
+        static readonly int[] Blurred = { 0, 1, 3 };
+
+        static byte Byte(float v) => (byte)Math.Round(Math.Max(0f, Math.Min(1f, v)) * 255f);
+
+        static float Halo(List<RockBody> bodies, float x, float y)
+        {
+            float best = 0f;
+            foreach (var b in bodies)
+            {
+                if (b.Kind != RockBody.Intrusion && b.Kind != RockBody.Dike) continue;
+                float vx = b.X2 - b.X, vy = b.Y2 - b.Y, ll = vx * vx + vy * vy, t = ll > 0 ? Math.Max(0, Math.Min(1, ((x - b.X) * vx + (y - b.Y) * vy) / ll)) : 0;
+                float ax = x - b.X - vx * t, ay = y - b.Y - vy * t, d = (float)Math.Sqrt(ax * ax + ay * ay) / Math.Max(1e-3f, b.R);
+                best = Math.Max(best, 1f - Grid.Smoothstep(0f, HaloShare, Math.Abs(d - 1f)));
+            }
+            return best;
         }
     }
 }

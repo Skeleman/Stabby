@@ -1565,7 +1565,7 @@ namespace Stabby.World
             var towns = field.TownPlans();
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            bool Gone(FeatureEdit e) => (Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
+            bool Gone(FeatureEdit e) => (Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ) || Array.Exists(p.Plots, q => q.MinX < e.MaxX && q.MaxX > e.MinX && q.MinZ < e.MaxZ && q.MaxZ > e.MinZ) || p.Terraces.Exists(q => q.MinX < e.MaxX && q.MaxX > e.MinX && q.MinZ < e.MaxZ && q.MaxZ > e.MinZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
             return RockSlabs.Support(w, detail, raised, terrain, Gone);
         }
 

@@ -2,6 +2,8 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Objects")]
+[Trait("Area", "Creatures")]
 public class DetailTests
 {
     [Fact]

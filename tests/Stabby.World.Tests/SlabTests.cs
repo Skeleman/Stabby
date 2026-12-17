@@ -1,5 +1,6 @@
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Rock")]
 public class SlabTests
 {
     static FeatureEdit Stack(float ax, float bx, float back)

@@ -3,6 +3,8 @@ using Stabby.Content;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Terrain")]
+[Trait("Area", "Objects")]
 public class BiomeBorderTests
 {
     const int N = 64;

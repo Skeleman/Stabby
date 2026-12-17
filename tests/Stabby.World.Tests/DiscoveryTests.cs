@@ -4,6 +4,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Discoveries")]
 public class DiscoveryTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
@@ -531,7 +532,8 @@ public class DiscoveryTests
     public void ShipwrecksLieOnSeaShores()
     {
         int wreck = Objects.Objects.FindIndex(o => o.Id == "shipwreck");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var pin = TestSeeds.Pin(TestSeeds.Shipwreck);
+        var (w, field) = (pin.W, pin.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == wreck).ToArray();
         output.WriteLine($"{found.Length} shipwrecks " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.ShipwreckFit(c.X, c.Z):F2}")));
@@ -664,7 +666,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(20);
+        var (_, _, _, field) = TestWorlds.Get(46);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -877,7 +879,7 @@ public class DiscoveryTests
     [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
-        var placed = TestWorlds.Place(2);
+        var placed = TestWorlds.Place(3);
         var w = placed.W;
         var field = placed.Field;
         var sands = field.QuicksandPools();
@@ -910,7 +912,7 @@ public class DiscoveryTests
                 }
         }
         output.WriteLine($"{pooled} quicksand patches, {near} objects within 4 m of a margin");
-        Assert.True(pooled > 0, "no quicksand on seed 2");
+        Assert.True(pooled > 0, "no quicksand on seed 3");
     }
 
     [Fact]
