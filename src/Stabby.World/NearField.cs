@@ -206,6 +206,8 @@ namespace Stabby.World
         {
             int m = l.X.Length;
             var raw = new float[m];
+            var shelf = new bool[m];
+            for (int i = 0; i < l.Lip.Length; i++) if (l.Falls[i].LipPts != null) shelf[l.Lip[i]] = true;
             for (int k = 1; k + 1 < m; k++)
             {
                 int lo = Math.Max(0, k - 2), hi = Math.Min(m - 1, k + 2);
@@ -213,7 +215,7 @@ namespace Stabby.World
                 float la = (float)Math.Sqrt(ax * ax + az * az), lb = (float)Math.Sqrt(bx * bx + bz * bz), lc = (float)Math.Sqrt(cx * cx + cz * cz);
                 if (la < 1e-3f || lb < 1e-3f || lc < 1e-3f) continue;
                 float cross = ax * bz - az * bx;
-                raw[k] = Math.Max(-1f, Math.Min(1f, l.W[k] * 2 * cross / (la * lb * lc) / BendFull));
+                raw[k] = Math.Max(-1f, Math.Min(1f, l.W[shelf[k] ? k + 1 : k] * 2 * cross / (la * lb * lc) / BendFull));
             }
             l.K = new float[m];
             for (int k = 0; k < m; k++)
@@ -655,7 +657,7 @@ namespace Stabby.World
                     if (rapid > 0 && !hasBoulder) { boulderNoise = Grid.Smoothstep(-0.2f, 0.8f, Noise.Gradient(c.RiverSeed + 3u, x / BoulderM, z / BoulderM)); hasBoulder = true; }
                     float boulder = rapid > 0 ? rapid * BoulderFrac * depth * boulderNoise : 0;
                     float mouth = MouthDepthM * bed * (1 - Grid.Smoothstep(0.5f * Erosion.MinLandHeight, Erosion.MinLandHeight, s));
-                    p = Math.Max(s - bed * (depth * (1 - BarSkew * inner) * rough + plunge - boulder) + bar * (1 - bed), 0.5f * Math.Min(s, Erosion.MinLandHeight) - mouth);
+                    p = Math.Max(s - bed * (depth * (1 - BarSkew * inner) * rough + plunge - boulder) - mouth + bar * (1 - bed), 0.5f * Math.Min(s, Erosion.MinLandHeight) - mouth);
                     low = Math.Min(low, land + (Math.Max(SurfaceFloorM, 0.5f * Math.Min(s, Erosion.MinLandHeight)) - mouth - land) * (1 - Grid.Smoothstep(0.5f * w, w, d)));
                 }
                 else
