@@ -778,7 +778,8 @@ namespace Stabby.World
                 if (field.Rough(ci, j, ck))
                 {
                     var f = Corners(field, ci, j, ck, s);
-                    Seat(f, gx, gy, gz, ref fx, ref fy, ref fz);
+                    Gradient(ref f, fx, fy, fz, out float ex, out float ey, out float ez);
+                    if (ex * gx + ey * gy + ez * gz > CreaseCos * (float)Math.Sqrt((ex * ex + ey * ey + ez * ez) * (gx * gx + gy * gy + gz * gz))) Seat(f, gx, gy, gz, ref fx, ref fy, ref fz);
                     if (s >= NearField.NodeStep(0)) Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
                 }
             }
@@ -801,6 +802,7 @@ namespace Stabby.World
         const float SeatReach = 0.2f;
         const int SettleTries = 3, SeatTries = 4;
         public const float CellReach = 2f * QefStep;
+        const float CreaseCos = 0.7f;
         const float QefStep = 0.05f, QefDrop = 0.1f, QefSlack = 0.1f;
         const int RootSteps = 4;
 
