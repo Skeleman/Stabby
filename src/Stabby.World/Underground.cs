@@ -82,6 +82,15 @@ namespace Stabby.World
         public float[] Points;
     }
 
+    public sealed class CaveSketch
+    {
+        public string Class;
+        public bool Crystal, Ice, Obsidian;
+        public List<CaveNode> Nodes = new List<CaveNode>();
+        public List<int> Edges = new List<int>();
+        public List<int> Chambers = new List<int>();
+    }
+
     public sealed class CaveGraph
     {
         public string Class;
@@ -131,27 +140,52 @@ namespace Stabby.World
                     {
                         graph = b.G;
                         for (int j = start; j < output.Count && gem; j++) if (output[j].Shape == FeatureEdit.CrystalCell) { graph.Crystal = true; break; }
-                        if (!graph.Crystal && EntranceTempC(w, graph) <= lib.IceMaxTempC && new Rng(ice).NextFloat() < lib.IceChance)
-                        {
-                            graph.Ice = Lined(detail, prior, output, start, graph, true);
-                        }
-                        else if (!graph.Crystal && Volcanic(w, lib, graph) && new Rng(obsidian).NextFloat() < lib.ObsidianChance * GeoFields.LavaTubeShare(kind))
-                        {
-                            graph.Obsidian = Lined(detail, prior, output, start, graph, false);
-                        }
-                        var q = new Rng(pools);
-                        Pools(detail, graph, ref q, output, start);
-                        var k = new Rng(sky);
-                        Skylight(w, detail, lib, graph, ref k, output, start);
-                        var d = new Rng(drip);
-                        var f = new Rng(flow);
-                        Speleothems(w, detail, ref d, ref f, output, start);
+                        bool cold = !graph.Crystal && EntranceTempC(w, graph) <= lib.IceMaxTempC && new Rng(ice).NextFloat() < lib.IceChance;
+                        bool hot = !cold && !graph.Crystal && Volcanic(w, lib, graph) && new Rng(obsidian).NextFloat() < lib.ObsidianChance * GeoFields.LavaTubeShare(kind);
+                        Finish(w, detail, lib, graph, cold, hot, drip, flow, pools, sky, prior, output, start);
                         return;
                     }
                     output.RemoveRange(start, output.Count - start);
                 }
                 cls = cls.Fallback.Length > 0 ? lib.Find(cls.Fallback) : null;
             }
+        }
+
+        static void Finish(GeneratedWorld w, TerrainDetail detail, CaveLibrary lib, CaveGraph graph, bool ice, bool obsidian, ulong drip, ulong flow, ulong pools, ulong sky, List<FeatureEdit> prior, List<FeatureEdit> output, int start)
+        {
+            if (ice) graph.Ice = Lined(detail, prior, output, start, graph, true);
+            else if (obsidian) graph.Obsidian = Lined(detail, prior, output, start, graph, false);
+            var q = new Rng(pools);
+            Pools(detail, graph, ref q, output, start);
+            var k = new Rng(sky);
+            Skylight(w, detail, lib, graph, ref k, output, start);
+            var d = new Rng(drip);
+            var f = new Rng(flow);
+            Speleothems(w, detail, ref d, ref f, output, start);
+        }
+
+        public static void Lay(GeneratedWorld w, TerrainDetail detail, CaveLibrary lib, CaveSketch s, ref Rng r, ref Rng width, ulong rock, ulong drip, ulong flow, ulong pools, ulong sky, List<FeatureEdit> prior, List<FeatureEdit> output, out CaveGraph graph)
+        {
+            graph = null;
+            var cls = lib?.Find(s.Class);
+            if (cls == null || s.Nodes.Count == 0) return;
+            int start = output.Count;
+            float grain = new Rng(rock).NextFloat();
+            Builder b = null;
+            bool ok = false;
+            for (int t = 0; t < Tries && !ok; t++)
+            {
+                b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = start, C = cls, R = r, Width = width, Mouths = new List<int>(), Grain = grain, CellMin = lib.CellMin, CellMax = lib.CellMax, RoomShape = s.Crystal ? FeatureEdit.CrystalCell : FeatureEdit.CaveRoom };
+                b.G = new CaveGraph { Class = cls.Id, Tile = Features.TileAt(s.Nodes[0].X, s.Nodes[0].Z, w.Config.CellMeters) };
+                ok = b.Lay(s) && Sound(detail, Near(prior, output, start), b.G);
+                r = b.R;
+                width = b.Width;
+                if (!ok) output.RemoveRange(start, output.Count - start);
+            }
+            if (!ok) return;
+            graph = b.G;
+            for (int j = start; j < output.Count && s.Crystal; j++) if (output[j].Shape == FeatureEdit.CrystalCell) { graph.Crystal = true; break; }
+            Finish(w, detail, lib, graph, s.Ice && !graph.Crystal, s.Obsidian && !graph.Crystal, drip, flow, pools, sky, prior, output, start);
         }
 
         public static bool Breach(GeneratedWorld w, TerrainDetail detail, CaveClass c, CaveNode start, float seal, float roof, float grain, ref Rng r, ref Rng width, ref Rng drip, ref Rng flow, List<FeatureEdit> output, out CaveGraph graph)
@@ -328,18 +362,50 @@ namespace Stabby.World
                 var porch = G.Nodes[1];
                 float l = rh + PorchM, g = R.Range(0f, 1f) * Grade;
                 var hall = new CaveNode { X = porch.X + porch.Hx * l, Z = porch.Z + porch.Hz * l, Y = porch.Y - l * g, Hx = porch.Hx, Hz = porch.Hz, Hall = true };
-                float hx = hall.Hx, hz = hall.Hz, px = -hz, pz = hx;
                 if (!Covered(hall.X, hall.Y + hole, hall.Z, rh)) return false;
                 if (!Link(1, hall, false)) return false;
                 int mark = Out.Count;
-                if (!Room(hall, hx, hz, 0.9f * rh, rh) || !Room(hall, -hx, -hz, 0.9f * rh, rh) || !Room(hall, px, pz, 0.4f * rh, rh) || !Room(hall, -px, -pz, 0.4f * rh, rh)) return false;
+                if (!Hollow(hall, rh)) return false;
                 int made = 1;
                 for (int tries = (C.Entrances - 1) * Tries; made < C.Entrances && tries > 0 && Mouths.Count > 0; tries--)
                     if (Entrance(true)) made++;
                 if (made < 2) return false;
+                Bridges(hall, rh, hole, mark);
+                return true;
+            }
+
+            bool Hollow(CaveNode hall, float rh)
+            {
+                float hx = hall.Hx, hz = hall.Hz, px = -hz, pz = hx;
+                return Room(hall, hx, hz, 0.9f * rh, rh) && Room(hall, -hx, -hz, 0.9f * rh, rh) && Room(hall, px, pz, 0.4f * rh, rh) && Room(hall, -px, -pz, 0.4f * rh, rh);
+            }
+
+            void Bridges(CaveNode hall, float rh, float hole, int mark)
+            {
                 int bridges = 0;
                 for (int tries = C.Bridges * Tries; bridges < C.Bridges && tries > 0; tries--)
                     if (Bridge(hall, rh, hole, mark)) bridges++;
+            }
+
+            public bool Lay(CaveSketch s)
+            {
+                foreach (var n in s.Nodes) G.Nodes.Add(new CaveNode { X = n.X, Y = n.Y, Z = n.Z, Hx = n.Hx, Hz = n.Hz, Entrance = n.Entrance, Hall = n.Hall });
+                for (int k = 0; k + 1 < s.Edges.Count; k += 2)
+                {
+                    int a = s.Edges[k], b = s.Edges[k + 1];
+                    if (G.Nodes[b].Entrance) { int t = a; a = b; b = t; }
+                    if (!Edge(a, b, G.Nodes[a].Entrance)) return false;
+                }
+                foreach (var hall in G.Nodes)
+                {
+                    if (!hall.Hall) continue;
+                    float rh = R.Range(C.HallMin, C.HallMax), hole = rh * Features.CaveHollow;
+                    if (!Covered(hall.X, hall.Y + hole, hall.Z, rh)) return false;
+                    int mark = Out.Count;
+                    if (!Hollow(hall, rh)) return false;
+                    Bridges(hall, rh, hole, mark);
+                }
+                foreach (int k in s.Chambers) Chamber(G.Nodes[k]);
                 return true;
             }
 
