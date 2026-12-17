@@ -421,9 +421,10 @@ namespace Stabby.World
             Parallel.For(0, made.Length, k => made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell))));
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
+            var caves = list.FindAll(e => e.CaveCarve);
             var keep = new List<Built>();
             foreach (var m in made)
-                if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f))) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
+                if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f)) || caves.Exists(c => s.SlabMeets(c))) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
             var all = new List<FeatureEdit>();
             foreach (var m in keep) all.AddRange(m.Made);
             list.RemoveAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, all, 0));

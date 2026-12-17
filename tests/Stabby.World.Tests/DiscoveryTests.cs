@@ -633,7 +633,8 @@ public class DiscoveryTests
     public void SunkenTemplesStepDownIntoLakes()
     {
         int temple = Objects.Objects.FindIndex(o => o.Id == "sunken-temple");
-        var (w, _, _, field) = TestWorlds.Get(5, 2048);
+        var pin = TestSeeds.Pin(TestSeeds.SunkenTemple);
+        var (w, field) = (pin.W, pin.Field);
         var all = field.Discoveries();
         var temples = all.Where(o => o.Def == temple).ToArray();
         output.WriteLine($"{temples.Length} temples " + string.Join(" ", temples.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -879,7 +880,7 @@ public class DiscoveryTests
     [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
-        var placed = TestWorlds.Place(3);
+        var placed = TestSeeds.Pin(TestSeeds.Quicksand);
         var w = placed.W;
         var field = placed.Field;
         var sands = field.QuicksandPools();

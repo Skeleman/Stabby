@@ -12,7 +12,7 @@ namespace Stabby.World
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f;
-        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, FirmLo = 0.63f, FirmHi = 0.77f, OpenLo = 0.4f, OpenHi = 0.6f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, OpenLo = 0.4f, OpenHi = 0.6f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
         const float FacedGrade = 0.6f, RockShoreM = 3f;
         const int EdgeSplit = 5;
         const float EdgeSpread = 1f, ShoreSpread = 1.5f;
@@ -141,7 +141,7 @@ namespace Stabby.World
 
         void Drown(int i, float[] h) { if (pad != null && pad[i]) return; sea[i] = true; h[i] = PlatformM; }
 
-        float Firm(int i) => Grid.Smoothstep(FirmLo, FirmHi, rock.Hardness(i, WaterlineM));
+        float Firm(int i) => Grid.Smoothstep(c.StandHold, 1f, RockMass.Hold(c, rock.Hardness(i, WaterlineM)));
 
         public float Bluff(int i, int r) => Firm(i) * Fetch(r);
 

@@ -9,7 +9,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<string> BiomeIds = ContentLoader.LoadBiomes(Root).Select(b => b.Id).ToList();
-    static readonly CreatureLibrary Lib = ContentLoader.LoadCreatures(Root, BiomeIds);
+    internal static readonly CreatureLibrary Lib = ContentLoader.LoadCreatures(Root, BiomeIds);
 
     static void Matches(JsonElement schema, JsonElement data)
     {
@@ -419,7 +419,7 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
     {
         var missing = new HashSet<string>(SharedPartSpecies) { "fenwader" };
-        foreach (ulong seed in new ulong[] { 1, 2, 3, TestWorlds.DefaultSeed })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, TestWorlds.DefaultSeed, TestSeeds.Trundler.Seed }.Distinct())
         {
             var w = TestWorlds.World(seed);
             foreach (var s in CreaturePlan.Build(w, new TerrainDetail(w).Cells, Lib, null))
