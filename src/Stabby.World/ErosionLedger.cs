@@ -14,11 +14,11 @@ namespace Stabby.World
             public string Name;
             public int Size, Steps;
             public float CellM;
-            public readonly double[] Cut = new double[Kinds], Fill = new double[Kinds], Load = new double[Kinds], Sea = new double[Kinds], Pit = new double[Kinds];
-            public double LeftM3;
+            public readonly double[] Cut = new double[Kinds], Fill = new double[Kinds], Load = new double[Kinds], Sea = new double[Kinds], Pit = new double[Kinds], Dropped = new double[Kinds];
+            public double LeftM3, LooseM3;
             public float[] CutMap, FillMap, FallMap;
 
-            public double Gap(int k) => k == Uplift ? 0 : Cut[k] - Fill[k] - Load[k] - Sea[k] - Pit[k];
+            public double Gap(int k) => k == Uplift ? 0 : Cut[k] - Fill[k] - Load[k] - Sea[k] - Pit[k] - Dropped[k];
             public double Unaccounted(int k) => k == Waves ? Pit[k] : Gap(k) + Pit[k];
             public double ToSea(int k) => k == Waves ? Gap(k) + Sea[k] : Sea[k];
             public double Deposited => Fill[Transport] + Fill[Falls] + Fill[Diffuse];
@@ -95,7 +95,14 @@ namespace Stabby.World
             lastLoad = load;
         }
 
-        internal void Shift(int from, int to, double m) { at.Cut[from] -= m * area; at.Cut[to] += m * area; }
+        internal void Shift(int from, int to, double m) { at.Cut[from] -= m * area; at.Cut[to] += m * area; at.Load[from] -= m * area; at.Load[to] += m * area; }
+
+        internal void Loose(float[] depth)
+        {
+            at.LooseM3 = Sum(depth) * area;
+        }
+
+        internal void Drop(int kind, double m3) => at.Dropped[kind] += m3;
 
         internal void Out(int kind, bool sea, double m3)
         {
@@ -116,13 +123,13 @@ namespace Stabby.World
             foreach (var s in Stages)
             {
                 yield return $"{s.Name}: {s.Size} cells at {s.CellM:F1} m, {s.Steps} steps, removed {s.Removed / 1e9:F3} km3, uplift {s.Fill[Uplift] / 1e9:F3} km3, deposited {s.Deposited / 1e9:F3} km3, load left at step start {s.LeftM3 / 1e9:F4} km3";
-                yield return $"  {"process",-12} {"cut km3",10} {"fill km3",10} {"to load",10} {"to sea",10} {"unaccounted",12} {"share",7}";
+                yield return $"  {"process",-12} {"cut km3",10} {"fill km3",10} {"to load",10} {"to sea",10} {"deleted",10} {"unaccounted",12} {"share",7}";
                 double removed = Math.Max(1, s.Removed);
                 for (int k = 0; k < Kinds; k++)
                 {
-                    if (s.Cut[k] == 0 && s.Fill[k] == 0 && s.Load[k] == 0 && s.Sea[k] == 0 && s.Pit[k] == 0) continue;
+                    if (s.Cut[k] == 0 && s.Fill[k] == 0 && s.Load[k] == 0 && s.Sea[k] == 0 && s.Pit[k] == 0 && s.Dropped[k] == 0) continue;
                     double u = k == Uplift ? 0 : s.Unaccounted(k);
-                    yield return $"  {Names[k],-12} {s.Cut[k] / 1e9,10:F4} {s.Fill[k] / 1e9,10:F4} {s.Load[k] / 1e9,10:F4} {s.ToSea(k) / 1e9,10:F4} {u / 1e9,12:F4} {100 * u / removed,6:F1}%";
+                    yield return $"  {Names[k],-12} {s.Cut[k] / 1e9,10:F4} {s.Fill[k] / 1e9,10:F4} {s.Load[k] / 1e9,10:F4} {s.ToSea(k) / 1e9,10:F4} {s.Dropped[k] / 1e9,10:F4} {u / 1e9,12:F4} {100 * u / removed,6:F1}%";
                 }
             }
         }

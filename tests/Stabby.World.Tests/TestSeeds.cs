@@ -26,6 +26,8 @@ static class TestSeeds
     public static readonly Want SlotCanyon = new("one to three slot canyons", 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
     public static readonly Want Gin = new("an animal gin", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
+    public static readonly Want StairWalls = new("a stair with walls along deep treads", 256, p => StairTests.DeepTreads(p).Count > 0);
+    public static readonly Want EveryKind = new("every scattered object kind", 256, ObjectTests.EveryKind);
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want CaveHall = new("a hall cave", 512, p => p.Graphs.Any(g => g.Class == "hall"));

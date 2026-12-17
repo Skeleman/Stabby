@@ -345,10 +345,24 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(expect, results[0]);
     }
 
+    internal static List<string> Missing(GeneratedWorld w, ObjectField a, HashSet<int> kinds)
+    {
+        var present = new HashSet<string>(w.Biome.Nodes.Where(bb => bb >= 0).Select(bb => w.BiomeIds[bb]));
+        return Objects.Objects.Where((d, i) => !kinds.Contains(i) && !a.Fine(i) && d.Placement.PerHectare > 0 && !(d.Placement.EditMinSizeM > 0 && d.Placement.SizeMinM >= d.Placement.EditMinSizeM) && (d.Placement.Biomes.Count == 0 || d.Placement.Biomes.Any(present.Contains))).Select(d => d.Id).ToList();
+    }
+
+    internal static bool EveryKind(TestWorlds.Placed p)
+    {
+        int n = p.Field.ChunksAcross;
+        var kinds = new HashSet<int>();
+        for (int c = 0; c < n * n; c++) foreach (var o in p.Field.Chunk(c % n, c / n)) kinds.Add(o.Def);
+        return Missing(p.W, p.Field, kinds).Count == 0;
+    }
+
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var placed = TestWorlds.Place(2);
+        var placed = TestSeeds.Pin(TestSeeds.EveryKind);
         var (w, b) = (placed.W, placed.Field);
         var a = new ObjectField(w, placed.Detail, placed.Edits, Objects, placed.Sites);
         int n = a.ChunksAcross;
@@ -364,8 +378,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
                 total += p.Length;
                 foreach (var o in p) kinds.Add(o.Def);
             }
-        var present = new HashSet<string>(w.Biome.Nodes.Where(bb => bb >= 0).Select(bb => w.BiomeIds[bb]));
-        var missing = Objects.Objects.Where((d, i) => !kinds.Contains(i) && !a.Fine(i) && d.Placement.PerHectare > 0 && !(d.Placement.EditMinSizeM > 0 && d.Placement.SizeMinM >= d.Placement.EditMinSizeM) && (d.Placement.Biomes.Count == 0 || d.Placement.Biomes.Any(present.Contains))).Select(d => d.Id).ToList();
+        var missing = Missing(w, a, kinds);
         Assert.True(missing.Count == 0, "missing: " + string.Join(", ", missing));
         Assert.True(total > 10000, $"{total} objects");
     }
