@@ -9,14 +9,21 @@ public class ShedTests
     static T Copy<T>(T o) => (T)typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(o, null)!;
 
     [Fact]
-    public void ShedWorldPlacesTheSameObjects()
+    public void ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking()
     {
         var p = TestWorlds.Default;
+        var w = Released(p, out var detail);
+        MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
+        MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
+        MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
+    }
+
+    static void ShedWorldPlacesTheSameObjects(TestWorlds.Placed p, GeneratedWorld w, TerrainDetail detail)
+    {
         var lib = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
         Assert.Contains(lib.Objects, d => d.Placement.RainMinMm > 0);
         float rain = p.W.Climate.PrecipitationMm.Nodes.Average();
         foreach (var d in lib.Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
-        var w = Released(p, out var detail);
         var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
         var shed = new ObjectField(w, detail, p.Edits, lib, p.Sites);
         int across = full.ChunksAcross;
@@ -47,11 +54,8 @@ public class ShedTests
         return w;
     }
 
-    [Fact]
-    public void ReleasedWorldReadsTheSameGround()
+    static void ReleasedWorldReadsTheSameGround(TestWorlds.Placed p, GeneratedWorld w, TerrainDetail detail)
     {
-        var p = TestWorlds.Default;
-        var w = Released(p, out var detail);
         var lib = ContentLoader.LoadCreatures(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
         var a = CreaturePlan.Build(p.W, p.Detail.Cells, lib, null);
         var b = CreaturePlan.Build(w, detail, lib, null, out _);
@@ -72,13 +76,8 @@ public class ShedTests
         Assert.Throws<InvalidOperationException>(() => WorldChunks.Checksums(w));
     }
 
-    [Fact]
-    public void PackRefusesAShedWorld()
+    static void PackRefusesAShedWorld(GeneratedWorld w)
     {
-        var p = TestWorlds.Default;
-        var w = Copy(p.W);
-        w.Water = Copy(p.W.Water);
-        w.Shed();
         Assert.Throws<InvalidOperationException>(() => WorldChunks.Pack(w, 0, 0));
         Assert.Throws<InvalidOperationException>(() => WorldChunks.Checksums(w));
     }

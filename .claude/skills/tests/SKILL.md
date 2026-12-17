@@ -40,8 +40,9 @@ Rules:
   `TestSeeds.Pin`; never hard-code a seed. Seeds resolve themselves:
   `seed-pins.txt` holds the first hit per Want for the current
   `GeneratorVersion`. When a Want is unpinned or its pin loses the feature,
-  one shared scan per size builds seeds from 1 through `TestWorlds`, tests
-  every open Want, writes the file and logs time, heap and `WARN` lines for
+  one shared scan per size first rebuilds the previous generator's pinned
+  seeds (a Want keeps its old seed while it holds), then searches seeds from
+  1 only for Wants still open, stopping at their first hits; it writes the file and logs time, heap and `WARN` lines for
   far moves to `pins.log` (check.sh copies it into `tests.sum`). Commit the
   updated `seed-pins.txt`. A test fails only when no seed in range has its
   feature. `STABBY_SCAN=1 dotnet test -c Release --no-build --filter

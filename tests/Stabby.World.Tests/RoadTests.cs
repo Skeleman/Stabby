@@ -84,7 +84,13 @@ public class RoadTests
     }
 
     [Fact]
-    public void BridgesRefuseDryAndOverlongSpans()
+    public void BridgesRefuseBadSpansAndStandApart()
+    {
+        MergedChecks.Step("BridgesRefuseDryAndOverlongSpans", BridgesRefuseDryAndOverlongSpans);
+        MergedChecks.Step("BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing", BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing);
+    }
+
+    void BridgesRefuseDryAndOverlongSpans()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var dry = field.Roads().Where(s => s.Kind == RoadSegment.Dirt).OrderByDescending(s => (s.X1 - s.X0) * (s.X1 - s.X0) + (s.Z1 - s.Z0) * (s.Z1 - s.Z0)).First();
@@ -93,8 +99,7 @@ public class RoadTests
         Assert.Equal("spans too far", field.BridgeFault(dry.X0, dry.Z0, dry.X0 + far, dry.Z0, out _, out _, out _));
     }
 
-    [Fact]
-    public void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
+    void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
     {
         var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
         var segs = field.Roads();
