@@ -1036,8 +1036,8 @@ namespace Stabby.World
         static void Shut(Built m)
         {
             int last = m.Made.Count - 1;
-            if (m.ShutNear && m.Owner[0] == 0) { var e = m.Made[0]; e.SetSlabLimits(0f, e.SlabLimit(true)); m.Made[0] = e; }
-            if (m.ShutFar && m.Owner[last] == m.Stack.Cols - 1) { var e = m.Made[last]; e.SetSlabLimits(e.SlabLimit(false), 0f); m.Made[last] = e; }
+            if (m.ShutNear && m.Owner[0] == 0) { var e = m.Made[0]; e.SetSlabLimits(0f, e.SlabLimit(true), e.SlabStrikeAt(false), e.SlabStrikeAt(true)); m.Made[0] = e; }
+            if (m.ShutFar && m.Owner[last] == m.Stack.Cols - 1) { var e = m.Made[last]; e.SetSlabLimits(e.SlabLimit(false), 0f, e.SlabStrikeAt(false), e.SlabStrikeAt(true)); m.Made[last] = e; }
         }
 
         static List<List<(int X, int Y, int Z)>>[] Pieces(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> edits, List<List<int>> groups)
