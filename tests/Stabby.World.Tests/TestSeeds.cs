@@ -20,6 +20,11 @@ static class TestSeeds
     public static readonly Want SlotCanyon = new("one to three slot canyons", 3, 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 6, 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
     public static readonly Want Gin = new("an animal gin", 10, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
+    public static readonly Want TollHouse = new("a river town toll house", 2, 256, p => p.Field.TollHouses().Length > 0);
+    public static readonly Want Lodestone = new("a lodestone", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "lodestone"));
+    public static readonly Want StairWalls = new("a stair with walls along deep treads", 3, 256, p => StairTests.DeepTreads(p).Count > 0);
+    public static readonly Want Overlook = new("an overlook", 2, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "overlook"));
+    public static readonly Want EveryKind = new("every scattered object kind", 1, 256, ObjectTests.EveryKind);
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 2, 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want CaveHall = new("a hall cave", 10, 512, p => p.Graphs.Any(g => g.Class == "hall"));
@@ -27,10 +32,9 @@ static class TestSeeds
     public static readonly Want FullSizeHall = new("a hall cave at full size", 6, 2048, p => p.Graphs.Any(g => g.Class == "hall"));
     public static readonly Want CaveFall = new("a cave brook fall", 5, 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
     public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 2, 512, p => p.Graphs.Any(NaturalTunnels));
-    public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 2, 512, p => p.Graphs.Any(InnerBranch));
+    public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 1, 512, p => p.Graphs.Any(InnerBranch));
     public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 1, 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
     public static readonly Want Quicksand = new("quicksand", 2, 256, p => p.Field.QuicksandPools().Length > 0);
-    public static readonly Want TollHouse = new("a toll house", 1, 256, p => p.Field.TollHouses().Length > 0);
     public static readonly Want Trundler = new("a trundler", 4, 256, p => CreaturePlan.Build(p.W, p.Detail.Cells, CreatureTests.Lib, null).Any(s => CreatureTests.Lib.Bodies[s.Body].Id == "trundler"));
     public static readonly Want PoolAndBrook = new("a liquid pool and a drawn cave brook", 1, 256, p => p.Field.LiquidPools().Length > 0 && CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(x => WaterQuery.Drawn(x) >= 3));
     public static readonly Want SunkenTemple = new("a sunken temple", 3, 2048, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "sunken-temple"));

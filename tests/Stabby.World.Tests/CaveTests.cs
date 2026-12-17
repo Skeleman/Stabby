@@ -483,7 +483,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
         }
         Assert.True(drips >= 8 * tiles, $"{drips} stalactites over {tiles} cave tiles");
-        Assert.True(mites >= drips / 8, $"{mites} stalagmites for {drips} stalactites");
+        Assert.True(mites >= 4 * tiles, $"{mites} stalagmites over {tiles} cave tiles");
         Assert.True(rubble >= drips, $"{rubble} rubble stones for {drips} stalactites");
         float dissolving = tiles * (float)soluble / Math.Max(1, carves);
         Assert.True(4 * columns >= 3 * dissolving, $"{columns} columns over {dissolving:F0} cave tiles of rock that dissolves");

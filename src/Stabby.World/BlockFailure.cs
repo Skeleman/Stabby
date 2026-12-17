@@ -51,6 +51,7 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++) if (!sea[i]) cells[at[label[i]]++] = i;
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
+            Array.Fill(foot, -1);
             was = new bool[n * n]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
         }
 
@@ -282,19 +283,31 @@ namespace Stabby.World
 
         float Level(float[] h, int i) => sea[i] ? 0 : h[i];
 
-        public double Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, Sediment sed)
+        public double Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, Sediment sed, float[] plucked = null)
         {
             Array.Copy(h, src, h.Length);
-            Parallel.For(0, count, b => fell[b] = Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed));
+            Parallel.For(0, count, b => fell[b] = (Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed)) + Take(b, plucked));
             double lost = 0;
             for (int b = 0; b < count; b++)
                 if (fell[b] > 0)
                 {
-                    Pile(b, h, q, step, sed);
-                    if (!sea[foot[b]]) flux[foot[b]] += fell[b] * (1 - c.DebrisShare);
-                    else lost += fell[b] * (1 - c.DebrisShare);
+                    float piled = Pile(b, h, q, step, sed);
+                    if (!sea[foot[b]]) flux[foot[b]] += Math.Max(0, fell[b] - piled);
+                    else lost += Math.Max(0, fell[b] - piled);
                 }
             return lost;
+        }
+
+        float Take(int b, float[] plucked)
+        {
+            if (plucked == null || foot[b] < 0) return 0;
+            float sum = 0;
+            for (int k = start[b]; k < start[b + 1]; k++)
+            {
+                sum += plucked[cells[k]];
+                plucked[cells[k]] = 0;
+            }
+            return sum;
         }
 
         float Faced(int b, float[] h)
@@ -352,6 +365,7 @@ namespace Stabby.World
                         while (label[r] == b && recv[r] != r) { r = recv[r]; path++; }
                         to = Math.Max(to, Math.Min(h[i], Level(src, r) + path * c.CellMeters * DrainGrade));
                     }
+                    flux[i] += (h[i] - to) * area;
                     h[i] = to;
                 }
             });
@@ -468,16 +482,16 @@ namespace Stabby.World
             return float.IsNaN(below) ? float.IsNaN(above) ? z : above : below;
         }
 
-        void Pile(int b, float[] h, float[] q, int step, Sediment sed)
+        float Pile(int b, float[] h, float[] q, int step, Sediment sed)
         {
             int f = foot[b], fx = f % n, fy = f / n, a = start[b], e = start[b + 1];
             float mx = 0, my = 0, cm = c.CellMeters;
             for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
             float dx = fx - mx / (e - a), dy = fy - my / (e - a), dl = (float)Math.Sqrt(dx * dx + dy * dy);
-            if (dl < 1e-3f) return;
+            if (dl < 1e-3f) return 0;
             dx /= dl; dy /= dl;
             int lumps = Math.Min(MaxLumps, 1 + (int)(fell[b] * c.DebrisShare / LumpVolumeM3));
-            float spread = 0.5f * (float)Math.Sqrt(e - a), volume = fell[b] * c.DebrisShare * (1 - c.BoulderShare) / lumps;
+            float piled = 0, spread = 0.5f * (float)Math.Sqrt(e - a), volume = fell[b] * c.DebrisShare * (1 - c.BoulderShare) / lumps;
             for (int l = 0; l < lumps; l++)
             {
                 float u = PileReach * rock.Blocks.Draw(b, step, 10 + l * 4), v = spread * (2 * rock.Blocks.Draw(b, step, 11 + l * 4) - 1);
@@ -502,6 +516,7 @@ namespace Stabby.World
                         sum += add;
                         if (i == at) peak = add;
                     }
+                piled += sum * cm * cm;
                 if (sed == null || peak < ShowsM) continue;
                 int dir = 0;
                 float best = float.MinValue;
@@ -513,6 +528,7 @@ namespace Stabby.World
                 Falls.Add(new Fall { Cell = at, VolumeM3 = sum * cm * cm, Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.ErosionSteps - 1 - step) });
                 raised.Add(peak);
             }
+            return piled;
         }
 
         public Fall[] Shown(Sediment sed)

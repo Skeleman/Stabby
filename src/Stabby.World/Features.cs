@@ -1142,6 +1142,7 @@ namespace Stabby.World
 
         public static float Cut(float d, float c, float k)
         {
+            if (k == 0f) return Math.Min(d, c);
             float h = Math.Max(0f, Math.Min(1f, 0.5f + 0.5f * (c - d) / k));
             return c + (d - c) * h - k * h * (1 - h);
         }
@@ -1172,10 +1173,15 @@ namespace Stabby.World
         TEdits all;
         ulong a, b, c, d, e, f, g, h;
         int count;
-        bool every;
+        const int Window = 512;
+        bool every, bits;
+        int lo;
+        ulong pre, pre2;
 
         public int Count => every ? all.Count : count;
-        public FeatureEdit At(int k) => all.At(every ? k : (int)((k < 16 ? k < 8 ? k < 4 ? a : b : k < 12 ? c : d : k < 24 ? k < 20 ? e : f : k < 28 ? g : h) >> (16 * (k & 3)) & 65535));
+        public FeatureEdit At(int k) => all.At(every ? k : bits ? Bit(k) : Packed(k));
+
+        int Packed(int k) => (int)((k < 16 ? k < 8 ? k < 4 ? a : b : k < 12 ? c : d : k < 24 ? k < 20 ? e : f : k < 28 ? g : h) >> (16 * (k & 3)) & 65535);
 
         public CellEdits(TEdits edits, float x0, float z0, float x1, float z1) : this()
         {
@@ -1205,7 +1211,14 @@ namespace Stabby.World
 
         void Add(int q)
         {
-            if (count == Most || q > 65535) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
+            if (!bits && (count == Most || q > 65535)) ToBits(q);
+            if (bits)
+            {
+                if (q - lo >= Window) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
+                Set(q - lo);
+                count++;
+                return;
+            }
             ulong v = (ulong)q << (16 * (count & 3));
             if (count < 4) a |= v;
             else if (count < 8) b |= v;
@@ -1216,6 +1229,48 @@ namespace Stabby.World
             else if (count < 28) g |= v;
             else h |= v;
             count++;
+        }
+
+        void ToBits(int q)
+        {
+            var old = this;
+            lo = count > 0 ? Packed(0) : q;
+            a = b = c = d = e = f = g = h = 0;
+            bits = true;
+            for (int k = 0; k < old.count; k++) Set(old.Packed(k) - lo);
+        }
+
+        void Set(int i)
+        {
+            int w = i >> 6;
+            ulong v = 1UL << (i & 63);
+            if (w == 0) a |= v; else if (w == 1) b |= v; else if (w == 2) c |= v; else if (w == 3) d |= v;
+            else if (w == 4) e |= v; else if (w == 5) f |= v; else if (w == 6) g |= v; else h |= v;
+            if (w < 3) { pre += Lanes << (16 * (w + 1)); pre2 += Lanes; }
+            else if (w < 7) pre2 += Lanes << (16 * (w - 3));
+        }
+
+        const ulong Lanes = 0x0001000100010001UL;
+
+        int Before(int w) => (int)((w < 4 ? pre >> (16 * w) : pre2 >> (16 * (w - 4))) & 65535);
+
+        ulong Word(int w) => w < 4 ? w < 2 ? w == 0 ? a : b : w == 2 ? c : d : w < 6 ? w == 4 ? e : f : w == 6 ? g : h;
+
+        int Bit(int k)
+        {
+            int w = 7;
+            while (Before(w) > k) w--;
+            ulong x = Word(w);
+            for (int r = k - Before(w); r > 0; r--) x &= x - 1;
+            x &= ~x + 1;
+            int t = 0;
+            if ((x & 0xFFFFFFFF00000000UL) != 0) t += 32;
+            if ((x & 0xFFFF0000FFFF0000UL) != 0) t += 16;
+            if ((x & 0xFF00FF00FF00FF00UL) != 0) t += 8;
+            if ((x & 0xF0F0F0F0F0F0F0F0UL) != 0) t += 4;
+            if ((x & 0xCCCCCCCCCCCCCCCCUL) != 0) t += 2;
+            if ((x & 0xAAAAAAAAAAAAAAAAUL) != 0) t += 1;
+            return lo + 64 * w + t;
         }
     }
 

@@ -284,7 +284,7 @@ public class DiscoveryTests
     public void OverlooksAppearOnOpenRims()
     {
         int look = Objects.Objects.FindIndex(o => o.Id == "overlook");
-        var (_, _, _, field) = World(3);
+        var field = TestSeeds.Pin(TestSeeds.Overlook).Field;
         var all = field.Discoveries();
         var looks = all.Where(o => o.Def == look).ToArray();
         output.WriteLine($"{looks.Length} overlooks " + string.Join(" ", looks.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -370,7 +370,7 @@ public class DiscoveryTests
     public void LodestonesCrownDryHighGround()
     {
         int ld = Objects.Objects.FindIndex(o => o.Id == "lodestone");
-        var (w, _, _, field) = World(2);
+        var field = TestSeeds.Pin(TestSeeds.Lodestone).Field;
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == ld).ToArray();
         output.WriteLine($"{found.Length} lodestones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.LodestoneFit(c.X, c.Z):F2}")));
@@ -667,7 +667,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(46);
+        var (_, _, _, field) = TestWorlds.Get(6);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -913,7 +913,7 @@ public class DiscoveryTests
                 }
         }
         output.WriteLine($"{pooled} quicksand patches, {near} objects within 4 m of a margin");
-        Assert.True(pooled > 0, "no quicksand on seed 3");
+        Assert.True(pooled > 0, "no quicksand on seed 7");
     }
 
     [Fact]

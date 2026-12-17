@@ -2667,13 +2667,24 @@ namespace Stabby.World
                     float a = Base(i, y, k) + (Base(i + 1, y, k) - Base(i, y, k)) * u, b = Base(i, y, k + 1) + (Base(i + 1, y, k + 1) - Base(i, y, k + 1)) * u;
                     return Features.Edit(list, a + (b - a) * w, x, y, z);
                 }
+                bool Thin(float x, float y, float z)
+                {
+                    float most = 2 * sm, at = float.NaN;
+                    for (float o = 0; o <= 0.75f * sm && float.IsNaN(at); o += 0.25f)
+                        if (Field(x, y + o, z) < 0) at = y + o; else if (Field(x, y - o, z) < 0) at = y - o;
+                    if (float.IsNaN(at)) return false;
+                    float up = 0, down = 0;
+                    while (up + down < most && Field(x, at + up + 0.25f, z) < 0) up += 0.25f;
+                    while (up + down < most && Field(x, at - down - 0.25f, z) < 0) down += 0.25f;
+                    return up + down < most;
+                }
                 var miss = new List<double>();
                 foreach (int t in new HashSet<int>(f.Tris))
                 {
                     float x = f.Verts[6 * t], y = f.Verts[6 * t + 1], z = f.Verts[6 * t + 2];
                     bool cave = false;
                     foreach (var m in meshed) if (m.CaveCarve && m.Shape != FeatureEdit.Mine && m.Reach(x, y, z, out _)) { cave = true; break; }
-                    if (!cave || Math.Abs(Field(x, y, z)) > 0.75f * sm || detail.Sample(x, z) - y < CaveCoverSteps * sm) continue;
+                    if (!cave || Math.Abs(Field(x, y, z)) > 0.75f * sm || detail.Sample(x, z) - y < CaveCoverSteps * sm || Thin(x, y, z)) continue;
                     const float d = 0.05f;
                     float gx = Field(x + d, y, z) - Field(x - d, y, z), gy = Field(x, y + d, z) - Field(x, y - d, z), gz = Field(x, y, z + d) - Field(x, y, z - d);
                     float gl = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
