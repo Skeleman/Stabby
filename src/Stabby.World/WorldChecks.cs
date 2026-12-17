@@ -33,6 +33,7 @@ namespace Stabby.World
         }
 
         public static readonly string[] Groups = { "core", "hydrology", "lakes", "biomes", "sketch", "surface", "meshing", "work", "caves", "sites", "roads", "objects", "creatures", "erosion" };
+        public static readonly string[] Unplaced = { "core", "hydrology", "lakes", "biomes", "sketch", "erosion" };
 
         sealed class GroupClock
         {
