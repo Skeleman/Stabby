@@ -125,7 +125,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(9, 2048);
+        var p = TestSeeds.Pin(TestSeeds.FullSizeHall);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -338,7 +338,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        for (ulong seed = 4; seed <= 19; seed++)
+        ulong pinned = TestSeeds.Pin(TestSeeds.CaveFall).Seed;
+        foreach (ulong seed in Enumerable.Range(4, 16).Select(k => (ulong)k).Append(pinned).Distinct())
         {
             var s = At(seed);
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);

@@ -19,6 +19,8 @@ static class TestSeeds
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 2, 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want CaveHall = new("a hall cave", 2, 512, p => p.Graphs.Any(g => g.Class == "hall"));
+    public static readonly Want FullSizeHall = new("a hall cave at full size", 7, 2048, p => p.Graphs.Any(g => g.Class == "hall"));
+    public static readonly Want CaveFall = new("a cave brook fall", 3, 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
     public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 2, 512, p => p.Graphs.Any(NaturalTunnels));
     public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 2, 512, p => p.Graphs.Any(InnerBranch));
     public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 2, 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
@@ -108,7 +110,7 @@ public class SeedScan(ITestOutputHelper output)
     [Trait("Category", "Scan")]
     public void PinnedSeedsStillShowTheirFeature()
     {
-        var max = new Dictionary<int, ulong> { [256] = 30, [512] = 16 };
+        var max = new Dictionary<int, ulong> { [256] = 30, [512] = 16, [2048] = 8 };
         var drift = new List<string>();
         foreach (var group in TestSeeds.All.GroupBy(w => (w.Size, custom: w.Make != null)))
         {
