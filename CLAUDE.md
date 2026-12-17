@@ -112,8 +112,9 @@
     Feature tests run on `TestWorlds.Default` unless they need another seed
     or size, and say why.
     Expensive invariants belong in sweep check groups, not per-seed tests.
-    Going over budget warns and never blocks a merge; only a runaway (5x
-    budget or 10 min) fails.
+    A check passes or fails by test results only. Going over budget is
+    logged and flagged for a fix card, never reruns a test and never
+    blocks a merge; only a hang (no test progress for 15 min) fails.
 15. Any fixed limit with a slower fallback counts how often the fallback
     runs. Each major system reports its work as counts (items checked per
     result), by kind of content. The daily check warns when a count jumps.
