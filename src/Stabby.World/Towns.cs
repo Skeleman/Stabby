@@ -229,6 +229,7 @@ namespace Stabby.World
                         if (plan == null && slope > 0f) plan = Sited(0f);
                         if (plan == null) continue;
                         plan.Plots = BuildingPlots(plan);
+                        DropUnplotted(plan);
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
