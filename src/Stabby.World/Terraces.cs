@@ -72,12 +72,14 @@ namespace Stabby.World
             return true;
         }
 
+        FeatureEdit[] padBlockers;
+
         bool PlotStands(FeatureEdit plot)
         {
             if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             if (work > 0) plot.F = work | 1 << 8;
-            return Features.Pad(w, detail, plot, PadCapM, Array.FindAll(edits, f => f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault), new List<FeatureEdit>());
+            return Features.Pad(w, detail, plot, PadCapM, padBlockers ??= Array.FindAll(edits, f => f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault), new List<FeatureEdit>());
         }
 
         static float LaneRoom(TownPlan plan, in FeatureEdit plot)
@@ -122,7 +124,7 @@ namespace Stabby.World
                 float lo = float.MaxValue, hi = float.MinValue;
                 for (int v = 0; v < lib.Objects[def].Variants; v++)
                 {
-                    float x = Structures.Layout(lib.Objects[def].Parts[0].Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, v)).DoorX;
+                    float x = Structures.Door(lib.Objects[def].Parts[0].Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, v)).x;
                     if (x < lo) { lo = x; ends.left = v; }
                     if (x > hi) { hi = x; ends.right = v; }
                 }
@@ -135,8 +137,8 @@ namespace Stabby.World
         void DoorSpot(in ObjectInstance o, out float x, out float z)
         {
             var part = lib.Objects[o.Def].Parts[0];
-            var l = Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant));
-            Rotate(o, part.ScaleX * l.DoorX * o.Size, 0, (part.OffsetZ + part.ScaleZ * l.DoorZ) * o.Size, out float dx, out _, out float dz);
+            var door = Structures.Door(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant));
+            Rotate(o, part.ScaleX * door.x * o.Size, 0, (part.OffsetZ + part.ScaleZ * door.z) * o.Size, out float dx, out _, out float dz);
             x = o.X + dx;
             z = o.Z + dz;
         }
@@ -237,6 +239,16 @@ namespace Stabby.World
                 }
             }
             return plots.ToArray();
+        }
+
+        void DropUnplotted(TownPlan plan)
+        {
+            for (int i = plan.Members.Count - 1; i >= 0; i--)
+            {
+                var m = plan.Members[i];
+                if (!Plotted(m.Def) || seats[m.Def] == null || SeatedLevel(m) || Array.Exists(plan.Plots, q => !q.Tread && q.Under(m.X, m.Z) && q.PadGap(m.X, m.Z, out _) <= 0f)) continue;
+                plan.Members.RemoveAt(i);
+            }
         }
 
         static void ShareLevels(List<PlotSeat> held)

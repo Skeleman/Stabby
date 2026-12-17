@@ -54,6 +54,10 @@ namespace Stabby.World
 
         public static float[] Seat(int shape) => Seats.GetOrAdd(shape, sh => Layout(sh, 0).Seat);
 
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, ulong), (float x, float z)> Doors = new System.Collections.Concurrent.ConcurrentDictionary<(int, ulong), (float x, float z)>();
+
+        public static (float x, float z) Door(int shape, ulong key) => Doors.GetOrAdd((shape, key), k => { var l = Layout(k.Item1, k.Item2); return (l.DoorX, l.DoorZ); });
+
         public static float Skirt(in StructurePiece p) => p.Y - p.Base <= GroundY ? SkirtShare * Math.Min(p.Sy, 0.5f * (p.Sx + p.Sz)) : 0;
 
         public static StructureLayout Layout(int shape, ulong key, int trim = 0)

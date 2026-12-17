@@ -79,6 +79,12 @@ namespace Stabby.World
         public float Roughness = 0.25f;
     }
 
+    public sealed class WallDef
+    {
+        public uint Vein = 0xd8d2c2, Ore = 0x7a4a2c, Crust = 0xd9d0b8;
+        public float VeinWidthM = 0.12f, SeepDark = 0.45f, CrackDepth = 0.6f;
+    }
+
     public sealed class SurfaceVariant
     {
         public static readonly string[] Uses = { "cut" }, Patterns = { "none", "hewn" };
@@ -505,7 +511,7 @@ namespace Stabby.World
     {
         public string Id, Name;
         public uint Color;
-        public float Glow, Translucency, Grime, JointM, BedM;
+        public float Glow, Translucency, Grime, JointM, BedM, Sheen = 1;
         public int GlowPattern;
         public bool KeepHue, Rust;
         public GroundProfile Ground;
@@ -556,6 +562,7 @@ namespace Stabby.World
         public SinterDef Sinter = new SinterDef();
         public MudDef Mud = new MudDef();
         public PeatDef Peat = new PeatDef();
+        public WallDef Walls = new WallDef();
         public List<SurfaceVariant> Variants = new List<SurfaceVariant>();
         public SurfaceVariant Variant(int use) => Variants.Find(v => v.Id == SurfaceVariant.Uses[use]);
         public List<StratumDef> Strata = new List<StratumDef>();
@@ -591,6 +598,15 @@ namespace Stabby.World
             var g = new float[KitNames.Length + 1];
             for (int i = 0; i < KitNames.Length; i++)
                 if (Kit.TryGetValue(KitNames[i], out var ids) && ids.Count > 0) g[i + 1] = Find(ids[0])?.Grime ?? 0;
+            return g;
+        }
+
+        public float[] KitSheen()
+        {
+            var g = new float[KitNames.Length + 1];
+            for (int i = 0; i < g.Length; i++) g[i] = 1;
+            for (int i = 0; i < KitNames.Length; i++)
+                if (Kit.TryGetValue(KitNames[i], out var ids) && ids.Count > 0) g[i + 1] = Find(ids[0])?.Sheen ?? 1;
             return g;
         }
 
@@ -697,6 +713,13 @@ namespace Stabby.World
             else Amp(errors, "mud.roughness", lib.Mud.Roughness);
             if (lib.Peat == null) errors.Add("peat: required");
             else Amp(errors, "peat.roughness", lib.Peat.Roughness);
+            if (lib.Walls == null) errors.Add("walls: required");
+            else
+            {
+                if (!(lib.Walls.VeinWidthM >= 0.02f && lib.Walls.VeinWidthM <= 0.5f)) errors.Add($"walls.veinWidthM {lib.Walls.VeinWidthM} outside 0.02..0.5");
+                Amp(errors, "walls.seepDark", lib.Walls.SeepDark);
+                Amp(errors, "walls.crackDepth", lib.Walls.CrackDepth);
+            }
             ValidateVariants(lib.Variants, errors);
             if (lib.Wakes == null) errors.Add("wakes: required");
             else lib.Wakes.Validate(errors);
@@ -716,6 +739,7 @@ namespace Stabby.World
                 if (!(m.Translucency >= 0f && m.Translucency <= 1f) || (m.Glow > 0f && m.Translucency > 0f)) errors.Add($"materials {m.Id}: translucency {m.Translucency} outside 0..1 or set with glow");
                 if (m.KeepHue && (m.Glow > 0f || m.Translucency > 0f)) errors.Add($"materials {m.Id}: keepHue set with glow or translucency");
                 if (m.Rust && (m.Glow > 0f || m.Translucency > 0f)) errors.Add($"materials {m.Id}: rust set with glow or translucency");
+                if (!(m.Sheen >= 0f && m.Sheen <= 1f)) errors.Add($"materials {m.Id}: sheen {m.Sheen} outside 0..1");
                 if (!(m.Grime >= 0f && m.Grime <= 1f)) errors.Add($"materials {m.Id}: grime {m.Grime} outside 0..1");
                 if (m.GlowPattern < 0 || m.GlowPattern >= LibraryMaterial.GlowPatterns.Length) errors.Add($"materials {m.Id}: unknown glowPattern");
                 if (m.Ground is GroundProfile gp)

@@ -45,14 +45,24 @@ public class TownWorksTests
     }
 
     [Fact]
+    public void WorksFollowTheTownResourceAndStyle()
+    {
+        Assert.Equal("water-mill", ObjectField.WorkFor(TownPlan.River, true));
+        Assert.Equal("quay", ObjectField.WorkFor(TownPlan.Coast, true));
+        Assert.Equal("windmill", ObjectField.WorkFor(TownPlan.Farm, false));
+        Assert.Equal("animal-gin", ObjectField.WorkFor(TownPlan.Farm, true));
+        Assert.Equal("animal-gin", ObjectField.WorkFor(TownPlan.Mine, true));
+        foreach (int r in new[] { TownPlan.Mine, TownPlan.Crossroads, TownPlan.Pass, TownPlan.Height }) Assert.Null(ObjectField.WorkFor(r, false));
+        foreach (int r in new[] { TownPlan.Pass, TownPlan.Height }) Assert.Null(ObjectField.WorkFor(r, true));
+    }
+
+    [Fact]
     public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
     {
         int windmills = 0, gins = 0;
-        var mill = TestWorlds.Find("a windmill", p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill))).Seed;
-        var gin = TestWorlds.Find("an animal gin", p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin))).Seed;
-        foreach (var (seed, size) in new (ulong, int)[] { (mill, 256), (gin, 256) }.Distinct())
+        foreach (var pin in new[] { TestSeeds.Pin(TestSeeds.Windmill), TestSeeds.Pin(TestSeeds.Gin) }.Distinct())
         {
-            var (w, detail, _, field) = TestWorlds.Get(seed, size);
+            var (w, detail, field) = (pin.W, pin.Detail, pin.Field);
             var contacts = new List<ObjectColumn>();
             foreach (var p in field.TownPlans())
             {

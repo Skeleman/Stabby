@@ -1679,7 +1679,7 @@ namespace Stabby.World
                 float s = cave || x.Shape == FeatureEdit.Shaft ? NearField.NodeStep(0) : LatticeStepM;
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)
-                    if ((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape)) || (x.Shape == FeatureEdit.Fall && y.Shape == FeatureEdit.Slabs)) && Features.TileOf(y, cm) == tile
+                    if (((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile || x.Shape == FeatureEdit.Fall && y.Shape == FeatureEdit.Slabs)
                         && y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)
                     {
                         group.Add(y);
@@ -1720,7 +1720,7 @@ namespace Stabby.World
         static bool SharesJoint(FeatureEdit x, FeatureEdit y)
         {
             if (x.H != y.H || x.P != y.P || x.Coarse != y.Coarse) return x.F == 0f && y.D == 0f;
-            if (x.F != y.D || x.SlabLimit(true) != y.SlabLimit(false)) return false;
+            if (x.F != y.D || x.SlabLimit(true) != y.SlabLimit(false) || x.SlabStrikeAt(true) != y.SlabStrikeAt(false)) return false;
             float foot = x.S, near = 0.25f * x.H / 255f;
             for (int k = 0; k < x.SlabCount; foot = x.SlabTop(k++))
             {
@@ -1781,7 +1781,7 @@ namespace Stabby.World
                 if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
                     if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && !y.Tread && !y.PadRoad && Features.TileOf(y, cm) == tile
-                        && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add(at + " overlaps a terrain feature"); return; }
+                        && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add($"{at} overlaps a terrain feature (shape {y.Shape} at {y.Ax:F0},{y.Az:F0})"); return; }
             }
         }
 
@@ -2090,6 +2090,7 @@ namespace Stabby.World
                 foreach (var q in items)
                 {
                     if (q.Shape != FeatureEdit.Speleothem) continue;
+                    if (!Underground.Dissolves(bare, 0, bare.Length, q)) { found.Add($"speleothem at {q.Ax:F0},{q.Az:F0} grows from rock that does not dissolve"); return found; }
                     string fault = Underground.DripFault(ground, field, LatticeStepM, q, bare, 0, bare.Length, Underground.PassM);
                     if (fault != null) { found.Add(fault); return found; }
                 }
@@ -2540,6 +2541,7 @@ namespace Stabby.World
             {
                 if (x.Kind != FeatureEdit.Carve || x.Shape != FeatureEdit.Cave || x.Link || x.Obsidian) continue;
                 float mx = 0.5f * (x.Ax + x.Bx), mz = 0.5f * (x.Az + x.Bz), ex = x.Bx - x.Ax, ez = x.Bz - x.Az;
+                if (!Underground.Dissolves(x, mx, 0.5f * (x.Ay + x.By), mz)) continue;
                 int c = Math.Min(across - 1, Math.Max(0, (int)(mz / span))) * across + Math.Min(across - 1, Math.Max(0, (int)(mx / span)));
                 if (picked.Contains(c)) length += (float)Math.Sqrt(ex * ex + ez * ez);
             }

@@ -18,7 +18,7 @@ static class WorldCache
     static readonly object[] Externals = [TestWorlds.Biomes, TestWorlds.Materials, TestWorlds.Objects, TestWorlds.Caves];
     static readonly Lazy<(Dictionary<object, int> Map, List<object> List, byte[] Hash)> ExternalIndex = new(IndexExternals);
     static readonly Lazy<string?> Dir = new(FindDir);
-    static readonly Lazy<string> Key = new(HashInputs);
+    internal static readonly Lazy<string> Key = new(HashInputs);
     static int pruned;
 
     public static object[]? Load(string name)
@@ -110,7 +110,7 @@ static class WorldCache
         catch (Exception) { return null; }
     }
 
-    static string? CommonGitDir()
+    internal static string? CommonGitDir()
     {
         var dot = Path.Combine(Repo, ".git");
         if (Directory.Exists(dot)) return dot;
