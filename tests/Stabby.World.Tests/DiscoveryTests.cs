@@ -935,10 +935,10 @@ public class DiscoveryTests
         loaded.Objects = Objects;
         loaded.Caves = TestWorlds.Caves;
         loaded.SketchInBackground();
-        string Rings(ObjectField f) => string.Join(" ", f.Discoveries().Select(r => $"{r.X},{r.Z},{r.Size}"));
-        var loadedDetail = new TerrainDetail(loaded);
-        string expected = Rings(field);
+        static string Rings(ObjectInstance[] sites) => string.Join(" ", sites.Select(r => $"{r.X},{r.Z},{r.Size}"));
+        Features.Place(loaded, new TerrainDetail(loaded), out _, out var sites);
+        string expected = Rings(field.Discoveries());
         Assert.NotEmpty(expected);
-        Assert.Equal(expected, Rings(new ObjectField(loaded, loadedDetail, Features.Place(loaded, loadedDetail), Objects)));
+        Assert.Equal(expected, Rings(sites));
     }
 }
