@@ -25,5 +25,6 @@ public class SandboxTests
         int rivers = 0;
         for (int i = 0; i < river.W.Sea.Length; i++) if (!river.W.Sea[i] && river.W.Water.River(i)) rivers++;
         Assert.True(rivers > 0, "river preset has no river cells");
+        Assert.Single(Sandbox.Town().Place.Field.Towns);
     }
 }

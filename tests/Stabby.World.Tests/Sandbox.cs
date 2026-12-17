@@ -2,7 +2,7 @@ namespace Stabby.World.Tests;
 
 sealed class Sandbox
 {
-    public const int Cells = 24;
+    public const int Cells = 24, TownCells = 48;
     public const float CellMeters = 11.25f, BaseM = 40f, DryRainMm = 800f;
 
     public readonly GeneratedWorld W;
@@ -47,8 +47,8 @@ sealed class Sandbox
         return new Sandbox(WorldGenerator.Authored(c, h, s, rainMm, TestWorlds.Biomes, TestWorlds.Materials, biome, TestWorlds.Objects, TestWorlds.Caves));
     }
 
-    public static Sandbox Flat(string biome = "temperate-forest", int cells = Cells, ulong seed = 1) =>
-        Ground((_, _) => BaseM, biome, cells: cells, seed: seed);
+    public static Sandbox Flat(string biome = "temperate-forest", int cells = Cells, ulong seed = 1, float cellMeters = CellMeters) =>
+        Ground((_, _) => BaseM, biome, cells: cells, cellMeters: cellMeters, seed: seed);
 
     public static Sandbox Slope(float degrees, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
     {
@@ -70,6 +70,18 @@ sealed class Sandbox
             float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / radiusM;
             return BaseM - depthM * Math.Max(0f, 1f - d * d);
         }, biome, cells: cells, seed: seed);
+    }
+
+    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", int cells = TownCells, ulong seed = 1)
+    {
+        float grade = (float)Math.Tan(degrees * Math.PI / 180), pond = 90f, radius = 80f;
+        var box = Ground((x, z) =>
+        {
+            float d = (float)Math.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius;
+            return BaseM + Math.Max(0f, x - pond - radius) * grade - 4f * Math.Max(0f, 1f - d * d);
+        }, biome, cells: cells, seed: seed);
+        box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = cells * 0.5f, Y = cells * 0.5f });
+        return box;
     }
 
     public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
