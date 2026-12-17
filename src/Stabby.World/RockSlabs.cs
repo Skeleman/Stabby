@@ -424,6 +424,7 @@ namespace Stabby.World
             var keep = new List<Built>();
             foreach (var m in made)
                 if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f))) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
+            Meet(keep);
             var all = new List<FeatureEdit>();
             foreach (var m in keep) all.AddRange(m.Made);
             list.RemoveAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, all, 0));
@@ -456,7 +457,7 @@ namespace Stabby.World
                     owner.Add(m.Owner[q]);
                 }
                 if (made.Count == 0) { for (int q = at - m.Made.Count; q < at; q++) wall[slabs[q]] = -1; continue; }
-                live.Add(new Built { Made = made, Owner = owner, Joints = m.Joints, Stack = m.Stack, Px = m.Px, Pz = m.Pz, Level = m.Level, Whole = made.Count == m.Made.Count });
+                live.Add(new Built { Made = made, Owner = owner, Joints = m.Joints, Stack = m.Stack, Px = m.Px, Pz = m.Pz, Level = m.Level, Whole = made.Count == m.Made.Count, ShutNear = m.ShutNear, ShutFar = m.ShutFar });
             }
             var bricks = Settle(w, detail, live, raised.Forms, gone);
             var fresh = new List<FeatureEdit>(bricks);
@@ -862,7 +863,7 @@ namespace Stabby.World
             public List<Joint> Joints;
             public Stack Stack;
             public float Px, Pz, Level;
-            public bool Whole, Moved;
+            public bool Whole, Moved, ShutNear, ShutFar;
         }
 
         static Built Add(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, Wall face, Rng r)
@@ -1009,9 +1010,35 @@ namespace Stabby.World
                 Heaps(m.Joints, m.Stack);
                 var owner = new List<int>();
                 var again = Emit(m.Joints, m.Stack, m.Px, m.Pz, m.Level, owner);
-                if (!again.Exists(e => gone(e) || forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; m.Moved = true; }
+                if (!again.Exists(e => gone(e) || forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; m.Moved = true; Shut(m); }
             }
             return Bricks(found);
+        }
+
+        static void Meet(List<Built> keep)
+        {
+            var ends = new Dictionary<(float, float), (int Wall, bool Far)>();
+            for (int b = 0; b < keep.Count; b++)
+                for (int end = 0; end < 2; end++)
+                {
+                    var j = keep[b].Joints[end == 0 ? 0 : keep[b].Stack.Cols];
+                    if (ends.TryGetValue((j.X, j.Z), out var o) && o.Wall != b) { Mark(keep[o.Wall], o.Far); Mark(keep[b], end == 1); }
+                    else ends[(j.X, j.Z)] = (b, end == 1);
+                }
+            foreach (var m in keep) Shut(m);
+
+            static void Mark(Built m, bool far)
+            {
+                if (far) m.ShutFar = true;
+                else m.ShutNear = true;
+            }
+        }
+
+        static void Shut(Built m)
+        {
+            int last = m.Made.Count - 1;
+            if (m.ShutNear && m.Owner[0] == 0) { var e = m.Made[0]; e.SetSlabLimits(0f, e.SlabLimit(true), e.SlabStrikeAt(false), e.SlabStrikeAt(true)); m.Made[0] = e; }
+            if (m.ShutFar && m.Owner[last] == m.Stack.Cols - 1) { var e = m.Made[last]; e.SetSlabLimits(e.SlabLimit(false), 0f, e.SlabStrikeAt(false), e.SlabStrikeAt(true)); m.Made[last] = e; }
         }
 
         static List<List<(int X, int Y, int Z)>>[] Pieces(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> edits, List<List<int>> groups)
