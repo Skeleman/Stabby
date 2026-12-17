@@ -241,6 +241,16 @@ namespace Stabby.World
             return plots.ToArray();
         }
 
+        void DropUnplotted(TownPlan plan)
+        {
+            for (int i = plan.Members.Count - 1; i >= 0; i--)
+            {
+                var m = plan.Members[i];
+                if (!Plotted(m.Def) || seats[m.Def] == null || SeatedLevel(m) || Array.Exists(plan.Plots, q => !q.Tread && q.Under(m.X, m.Z) && q.PadGap(m.X, m.Z, out _) <= 0f)) continue;
+                plan.Members.RemoveAt(i);
+            }
+        }
+
         static void ShareLevels(List<PlotSeat> held)
         {
             var pairs = new List<(float gap, int a, int b)>();
