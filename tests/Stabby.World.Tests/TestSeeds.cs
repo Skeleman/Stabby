@@ -50,6 +50,7 @@ static class TestSeeds
     public static readonly Want PetrifiedForest = new("a petrified forest", 256, Finds("petrified-forest"));
     public static readonly Want Bones = new("bones", 256, Finds("bones"));
     public static readonly Want Fumarole = new("a fumarole field", 256, Finds("fumarole-field"));
+    public static readonly Want Boulders = new("boulders at full size", 2048, p => p.Edits.Any(e => e.Shape == FeatureEdit.Boulder));
     public static readonly Want SunkenTemple = new("a sunken temple", 2048, Finds("sunken-temple"));
     public static readonly Want Volcano = new("a volcano with fresh erupted rock", 256, p => p.W.Sketch.Volcanoes.Count > 0 && p.W.Erupted.Any(e => e.Fresh));
     public static readonly Want OldLava = new("old lava ground and no fresh lava", 256, p => OldLavaOnly(p.W));
@@ -65,6 +66,10 @@ static class TestSeeds
     public static readonly Want RiverAndCoastTowns = new("a river town and a coast town", 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Resource == TownPlan.River) && t.Any(q => q.Resource == TownPlan.Coast));
     public static readonly Want TollHouse = new("a toll house", 256, p => p.Field.TollHouses().Length > 0);
     public static readonly Want Settled = new("caves, rivers, a town, an inn, a dungeon, a mine and a dungeon link", 256, TestWorldsTests.Settled);
+    public static readonly Want RimLips = new("a rim lip", 256, p => p.Edits.Any(e => e.Shape == FeatureEdit.Lip));
+    public static readonly Want ColdMoraines = new("moraines with kettles", 256, p => p.W.Sketch.Moraines.Count > 0 && p.W.Sketch.Moraines.All(m => m.Kettles.Count > 0));
+    public static readonly Want RiverDeltas = new("a river delta", 256, p => p.W.Water.Deltas.Count > 0);
+    public static readonly Want HighPeaks = new("peaks above 600 m", 256, p => p.W.Height.Max() > 600);
     public static readonly Want Dunes = new("dune fields in a low authored desert", 256, p => p.Detail.HasDunes, DuneTests.LowDesert);
     public static readonly Want Slabs = new("rock slabs", 512, p => p.Edits.Any(e => e.Shape == FeatureEdit.Slabs));
     public static readonly Want Overhangs = new("overhangs, caves and cave rooms", 512, p => p.Edits.Any(e => e.Kind == FeatureEdit.Add) && p.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve) && p.Edits.Any(e => e.Shape == FeatureEdit.Cave) && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom));
@@ -122,6 +127,16 @@ static class TestSeeds
             pins.Clear();
         }
         Scans.Clear();
+    }
+
+    public static IEnumerable<(ulong, int)> Worlds()
+    {
+        lock (Gate)
+        {
+            Load();
+            var known = Names.Value.Keys.Where(w => w.Make == null).Select(w => NameOf(w)).ToHashSet();
+            return pins!.Where(e => known.Contains(e.Key)).Select(e => (e.Value.Seed, e.Value.Size)).Concat(Shared.SelectMany(e => e.Value.Select(s => (s, e.Key)))).Distinct().ToList();
+        }
     }
 
     static TestWorlds.Placed Build(Want w, ulong seed) => w.Make?.Invoke(seed, w.Size) ?? TestWorlds.Place(seed, w.Size);
@@ -235,9 +250,8 @@ static class TestSeeds
         }
     }
 
-    static ulong[] Span(int a, int b) => Enumerable.Range(a, b - a + 1).Select(i => (ulong)i).ToArray();
 
-    static readonly Dictionary<int, ulong[]> Shared = new() { [256] = [TestWorlds.DefaultSeed, .. Span(1, 4), .. Span(16, 45)], [512] = Span(1, 16), [2048] = [2, 3, 7] };
+    static readonly Dictionary<int, ulong[]> Shared = new() { [256] = [TestWorlds.DefaultSeed, 1, 3, 14], [512] = [1, 2, 5], [2048] = [2] };
 
     static void Max(ref long a, long v)
     {

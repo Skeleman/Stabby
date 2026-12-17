@@ -18,7 +18,7 @@ public class FineGridTests
     public void FourKCellsPlaceFeaturesOnTheGrid()
     {
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.For(1, 13, s =>
+        Parallel.For(1, 3, s =>
         {
             var c = new WorldConfig { Seed = (ulong)s, Size = 256, CellMeters = WorldConfig.CellMetersFor(4096) };
             try

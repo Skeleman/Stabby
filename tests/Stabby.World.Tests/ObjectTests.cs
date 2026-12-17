@@ -862,9 +862,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void BouldersLeaveNoFootGapAt2048()
     {
-        var (w, d, edits, _) = TestWorlds.Get(3, 2048);
+        var p = TestSeeds.Pin(TestSeeds.Boulders);
         var e = new List<string>();
-        WorldChecks.CheckBoulders(w, d, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), e);
+        WorldChecks.CheckBoulders(p.W, p.Detail, new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters), e);
         Assert.Empty(e);
     }
 
