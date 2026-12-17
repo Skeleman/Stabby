@@ -32,9 +32,9 @@ sealed class Sandbox
         return new Placed { Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(W, Detail, edits, TestWorlds.Objects, sites) };
     }
 
-    public static Sandbox Ground(Func<float, float, float> height, string biome, Func<float, float, bool>? sea = null, float rainMm = DryRainMm, int cells = Cells, float cellMeters = CellMeters, ulong seed = 1)
+    public static Sandbox Ground(Func<float, float, float> height, string? biome, Func<float, float, bool>? sea = null, float rainMm = DryRainMm, int cells = Cells, float cellMeters = CellMeters, ulong seed = 1, float seaTempC = 9f)
     {
-        var c = new WorldConfig { Seed = seed, Size = cells, CellMeters = cellMeters };
+        var c = new WorldConfig { Seed = seed, Size = cells, CellMeters = cellMeters, SeaLevelTempC = seaTempC };
         var h = new float[cells * cells];
         var s = new bool[cells * cells];
         for (int z = 0; z < cells; z++)
@@ -82,6 +82,17 @@ sealed class Sandbox
         }, biome, cells: cells, seed: seed);
         box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = cells * 0.5f, Y = cells * 0.5f });
         return box;
+    }
+
+    public static Sandbox Island(string? biome = "temperate-forest", float rainMm = DryRainMm, int cells = TownCells, float cellMeters = CellMeters, int rim = 4, ulong seed = 1, float seaTempC = 9f, Func<float, float, float>? land = null)
+    {
+        float span = cells * cellMeters;
+        float Edge(float x, float z) => Math.Min(Math.Min(x, z), Math.Min(span - x, span - z)) / cellMeters;
+        return Ground((x, z) =>
+        {
+            float e = Edge(x, z), top = land?.Invoke(x, z) ?? BaseM;
+            return e < 1f ? -10f : rim <= 1 ? top : Math.Min(top, -10f + (e - 1f) / (rim - 1) * (top + 10f));
+        }, biome, (x, z) => Edge(x, z) < 1f, rainMm, cells, cellMeters, seed, seaTempC);
     }
 
     public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)

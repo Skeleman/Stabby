@@ -58,7 +58,8 @@ public class MineTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void FloatingTimberIsCaught()
     {
-        var (w, _, edits, _, field) = Make();
+        var box = Sandbox.Hills(300f, 400f, cells: 96, seed: 2);
+        var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var run = edits.First(x => x.Shape == FeatureEdit.Mine && !Mines.Vertical(x) && Math.Abs(x.Bx - x.Ax) + Math.Abs(x.Bz - x.Az) > 6f);
         int def = w.Objects.Objects.FindIndex(o => o.Placement.Cave == ObjectField.CaveMineTimber);
         var o = new ObjectInstance { Def = def, X = 0.5f * (run.Ax + run.Bx), Y = run.Ay + 0.5f, Z = 0.5f * (run.Az + run.Bz), Size = 4f, Qw = 1f };

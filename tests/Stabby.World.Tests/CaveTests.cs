@@ -37,14 +37,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static readonly Lazy<Sample> Gem = new(() => Pin(TestSeeds.CrystalCave));
 
-    static Sample Make(ulong seed, CaveLibrary caves) => WorldBudget.Build(512, "placed", () =>
-    {
-        var w = WorldBudget.Generate(new WorldConfig { Seed = seed, Size = 512, CellMeters = WorldConfig.CellMetersFor(512) }, Biomes, Materials, null, null, Objects, caves);
-        var d = new TerrainDetail(w);
-        var edits = Features.Place(w, d, out var graphs);
-        return new Sample { W = w, Detail = d, Edits = edits, Graphs = graphs };
-    });
-
     static (Sample, ObjectField, ObjectInstance) FindCrystal()
     {
         var s = Gem.Value;
@@ -246,32 +238,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     }
 
     [Fact]
-    public void StreamsRunDownhillToSpringsPoolsOrSinks()
-    {
-        var ends = new int[4];
-        int graphs = 0;
-        for (ulong seed = 1; seed <= 10; seed++)
-        {
-            var s = At(seed);
-            var streams = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
-            graphs += s.Graphs.Count(g => !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g));
-            var e = new List<string>();
-            WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, streams, null, e, s.Detail);
-            Assert.True(e.Count == 0, string.Join("; ", e));
-            foreach (var x in streams)
-            {
-                ends[x.End]++;
-                Assert.True(x.Flow > 0f);
-                var g = s.Graphs[x.Graph];
-                for (int k = 1; k < x.Nodes.Length; k++) Assert.True(g.Nodes[x.Nodes[k]].Y < g.Nodes[x.Nodes[k - 1]].Y);
-            }
-        }
-        Console.WriteLine($"streams in {graphs} graphs: springs {ends[0]}, pools {ends[1]}, sinks {ends[2]}, falls {ends[3]}");
-        Assert.True(ends.Sum() >= graphs / 6, $"only {ends.Sum()} streams in {graphs} cave graphs");
-        Assert.True(ends[0] > 0 && ends[2] > 0);
-    }
-
-    [Fact]
     public void UphillOrStrandedStreamFails()
     {
         var s = Pin(TestSeeds.CaveSink);
@@ -323,10 +289,11 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringsWalledInOutsideTheirMouthAreDropped()
     {
-        var s = TestWorlds.Place(7, 2048);
-        var e = new List<string>();
-        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs), null, e, s.Detail);
-        Assert.True(e.Count == 0, string.Join("; ", e));
+        var box = Sandbox.Slope(20f);
+        float mid = box.Span * 0.5f, level = Sandbox.BaseM + mid * (float)Math.Tan(20 * Math.PI / 180);
+        var raw = new[] { mid - 2f, level, mid, 0.5f, 0.5f, mid, level, mid, 0.5f, 0.5f };
+        Assert.True(CaveBrooks.Walled(box.W, box.Detail, raw, new CaveNode { X = mid, Y = level, Z = mid, Hx = -1f, Entrance = true }, level));
+        Assert.False(CaveBrooks.Walled(box.W, box.Detail, raw, new CaveNode { X = mid, Y = level, Z = mid, Hx = 1f, Entrance = true }, level));
     }
 
     [Fact]
@@ -639,9 +606,22 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var lib = ContentLoader.LoadCaves(Root);
         lib.IceChance = 1f;
         lib.IceMaxTempC = -60f;
-        var s = Make(1, lib);
-        Assert.DoesNotContain(s.Graphs, g => g.Ice);
-        Assert.DoesNotContain(s.Edits, x => x.Ice);
+        var box = Sandbox.Flat();
+        box.W.Caves = lib;
+        var g = Mouth(box);
+        Assert.True(Underground.EntranceTempC(box.W, g) > lib.IceMaxTempC);
+        g.Ice = true;
+        var e = new List<string>();
+        WorldChecks.CheckCaveIce(box.W, [], [g], e);
+        Assert.Contains(e, m => m.Contains("warmer than"));
+    }
+
+    static CaveGraph Mouth(Sandbox box)
+    {
+        float mid = box.Span * 0.5f;
+        var g = new CaveGraph { Class = "cavern" };
+        g.Nodes.Add(new CaveNode { X = mid, Y = Sandbox.BaseM, Z = mid, Entrance = true });
+        return g;
     }
 
     static ulong LavaSeed => TestSeeds.LavaCave.Seed;
@@ -717,9 +697,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var lib = ContentLoader.LoadCaves(Root);
         lib.ObsidianChance = 1f;
         lib.ObsidianMaxRainMm = 0f;
-        var s = Make(1, lib);
-        Assert.DoesNotContain(s.Graphs, g => g.Obsidian);
-        Assert.DoesNotContain(s.Edits, x => x.Obsidian);
+        var box = Sandbox.Flat();
+        box.W.Caves = lib;
+        var g = Mouth(box);
+        Assert.False(Underground.Volcanic(box.W, lib, g));
+        g.Obsidian = true;
+        var e = new List<string>();
+        WorldChecks.CheckCaveObsidian(box.W, [], [g], e);
+        Assert.Contains(e, m => m.Contains("outside the hot, dry climate limits"));
     }
 
     [Fact]

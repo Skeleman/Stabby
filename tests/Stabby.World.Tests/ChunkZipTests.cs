@@ -1,5 +1,4 @@
 using System.IO;
-using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -7,8 +6,7 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Mesh")]
 public class ChunkZipTests
 {
-    static GeneratedWorld World() => WorldBudget.Generate(new WorldConfig { Seed = 7, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) },
-        ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)));
+    static GeneratedWorld World() => ChunkTests.Isle(7);
 
     [Fact]
     public void DeflatedChunksRoundTrip()
