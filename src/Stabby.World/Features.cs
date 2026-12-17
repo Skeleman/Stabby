@@ -1174,9 +1174,12 @@ namespace Stabby.World
         ulong a, b, c, d, e, f, g, h;
         int count;
         bool every;
+        int[] spill;
 
         public int Count => every ? all.Count : count;
-        public FeatureEdit At(int k) => all.At(every ? k : (int)((k < 16 ? k < 8 ? k < 4 ? a : b : k < 12 ? c : d : k < 24 ? k < 20 ? e : f : k < 28 ? g : h) >> (16 * (k & 3)) & 65535));
+        public FeatureEdit At(int k) => all.At(every ? k : spill != null ? spill[k] : Packed(k));
+
+        int Packed(int k) => (int)((k < 16 ? k < 8 ? k < 4 ? a : b : k < 12 ? c : d : k < 24 ? k < 20 ? e : f : k < 28 ? g : h) >> (16 * (k & 3)) & 65535);
 
         public CellEdits(TEdits edits, float x0, float z0, float x1, float z1) : this()
         {
@@ -1206,7 +1209,7 @@ namespace Stabby.World
 
         void Add(int q)
         {
-            if (count == Most || q > 65535) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
+            if (spill != null || count == Most || q > 65535) { Spill(q); return; }
             ulong v = (ulong)q << (16 * (count & 3));
             if (count < 4) a |= v;
             else if (count < 8) b |= v;
@@ -1217,6 +1220,18 @@ namespace Stabby.World
             else if (count < 28) g |= v;
             else h |= v;
             count++;
+        }
+
+        void Spill(int q)
+        {
+            if (spill == null)
+            {
+                spill = new int[2 * Most];
+                for (int k = 0; k < count; k++) spill[k] = Packed(k);
+                Fallbacks.Add(Fallbacks.CellEditsEvery);
+            }
+            else if (count == spill.Length) Array.Resize(ref spill, 2 * count);
+            spill[count++] = q;
         }
     }
 
