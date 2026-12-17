@@ -3,6 +3,7 @@ using Stabby.Lint;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Water")]
 public class WaterSwellTests
 {
     static readonly SwellParams[] Both = { WaterSwell.Sea, WaterSwell.Lake };

@@ -4,6 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Sky")]
 public class SkyTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);

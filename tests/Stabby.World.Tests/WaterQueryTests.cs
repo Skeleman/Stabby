@@ -7,6 +7,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Water")]
 public class WaterQueryTests
 {
     static string Repo => Linter.FindRepo(AppContext.BaseDirectory);

@@ -2,6 +2,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
 {
     [Fact]

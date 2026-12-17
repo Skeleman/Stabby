@@ -3,6 +3,8 @@ using Xunit;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Terrain")]
+[Trait("Area", "Water")]
 public class ErosionClimateTests
 {
     [Fact]

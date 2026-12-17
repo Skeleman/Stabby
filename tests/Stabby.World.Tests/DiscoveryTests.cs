@@ -4,6 +4,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Discoveries")]
 public class DiscoveryTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);

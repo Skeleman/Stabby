@@ -5,6 +5,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Caves")]
 public class CaveTests : IClassFixture<CaveTests.Samples>
 {
     public sealed class Samples

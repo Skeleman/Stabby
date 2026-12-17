@@ -1,5 +1,6 @@
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Materials")]
 public class CoatContrastTests
 {
     [Fact]

@@ -4,7 +4,7 @@
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
 # check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
-# Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
+# Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two check or slot.sh jobs run at once machine-wide
 # (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
 # plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
@@ -14,7 +14,8 @@
 # and daily, STABBY_SLOT_CAP) has its recorded processes stopped and loses the slot. Waits name the holders; stabby-slot.log records each
 # take, free and cut.
 # Exit 1 if anything fails. Logs in out/check/.
-# Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
+# Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to; a file marked skin there (material colours, sheen, loaders) runs no sweep when its diff touches no strata, hardness or ground-layer text.
+# --plan prints the phases and exits; STABBY_PLAN_RANGE=<base>..<tip> plans a past diff, STABBY_PLAN_FILES="a b" a list of files.
 [ -n "$STABBY_SLOT" ] && { echo "check.sh takes its own slot; run it outside slot.sh"; exit 2; }
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
 args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
@@ -22,6 +23,7 @@ merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 [ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
 probe=0; [[ "$args" == *" --probe "* ]] && probe=1
+plan=0; [[ "$args" == *" --plan "* ]] && plan=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; failed=""
@@ -29,14 +31,16 @@ mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
 row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak)" >> "$common/stabby-checks.csv"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
-take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
+[ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; }
 export STABBY_SLOT=1
 export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
 export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
-trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
+[ $plan = 0 ] && trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
-base=$(git merge-base HEAD origin/main)
-changed=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+base=$(git merge-base HEAD origin/main); tip=""
+[ -n "$STABBY_PLAN_RANGE" ] && { base=${STABBY_PLAN_RANGE%%..*}; tip=${STABBY_PLAN_RANGE##*..}; }
+changed=$({ git diff --name-only "$base" $tip; [ -z "$tip" ] && git ls-files --others --exclude-standard; } | sort -u)
+[ -n "$STABBY_PLAN_FILES" ] && changed=$(tr ' ' '\n' <<< "$STABBY_PLAN_FILES")
 has() { grep -q -E "$1" <<< "$changed"; }
 gen=0; game=0; unity=0
 if [ $full = 1 ] || has '^(Directory\.Build\.[a-z]+|[^/]+\.sln[x]?|global\.json|NuGet\.config|\.editorconfig|tools/scripts/(check|env)\.sh$)'; then gen=1; game=1; unity=1
@@ -47,22 +51,32 @@ else
   has '^(unity/(Packages|ProjectSettings)/|(unity|src/Stabby\.(World|Content))/.*\.(cs|asmdef|asmref|rsp|dll|shader|hlsl|cginc|compute)(\.meta)?$|src/Stabby\.(World|Content)/package\.json$)' && unity=1
 fi
 [ $nounity = 1 ] && unity=0
+skin_file() {
+  local pat sel
+  while read -r pat sel; do [ "$sel" = skin ] && [[ "$1" == $pat ]] && break; pat=""; done < tools/scripts/sweep-impact.txt
+  [ -n "$pat" ] && [ -z "$(git ls-files --others --exclude-standard -- "$1")" ] && ! git diff -U0 "$base" $tip -- "$1" | grep -E '^[+-][^+-]' | grep -qiE 'hardness|thick|strat|layer|altitude|slope|abovewater|forest'
+}
 sweep_groups() {
-  local f pat sel hit groups=core
+  local f pat sel hit groups=core live=0
   while read -r f; do
     [[ "$f" =~ ^(src/|content/|tools/Stabby\.Cli/) ]] || continue
     hit=0
+    skin_file "$f" && continue
     while read -r pat sel; do
       [ -n "$pat" ] && [[ "$f" == $pat ]] || continue
+      [ "$sel" = skin ] && continue
       hit=1; [ "$sel" = all ] && { echo all; return; }
       groups="$groups,$sel"
     done < tools/scripts/sweep-impact.txt
     [ $hit = 0 ] && { echo all; return; }
+    live=1
   done <<< "$changed"
+  [ $live = 0 ] && { echo none; return; }
   tr ',' '\n' <<< "$groups" | sort -u | paste -sd, -
 }
 sg=all
 [ $full = 0 ] && ! has '^(Directory\.Build\.[a-z]+|[^/]+\.sln[x]?|global\.json|NuGet\.config|\.editorconfig|tools/scripts/(check|env)\.sh$)' && sg=$(sweep_groups)
+[ "$sg" = none ] && gen=0
 impact() {
   local f g line hit fb="" out="" globs map=tools/scripts/test-impact.txt
   while IFS= read -r line; do [ "${line%% -> *}" = fallback ] && fb="${line#* -> }"; done < $map
@@ -73,24 +87,26 @@ impact() {
       read -ra globs <<< "${line%% -> *}"
       for g in "${globs[@]}"; do [[ $f == $g ]] && { out="$out|${line#* -> }"; hit=1; break; }; done
     done < $map
-    [ $hit = 0 ] && [[ $f =~ ^(src/|content/|tests/|tools/Stabby\.(Cli|Lint)/|Directory\.Build|[^/]+\.slnx?$|global\.json|NuGet\.config|\.editorconfig) ]] && out="$out|$fb"
+    [ $hit = 0 ] && [[ $f =~ ^(src/|content/|tests/|tools/Stabby\.Cli/) ]] && out="$out|ALL"
+    [ $hit = 0 ] && [[ $f =~ ^(tools/Stabby\.Lint/|Directory\.Build|[^/]+\.slnx?$|global\.json|NuGet\.config|\.editorconfig) ]] && out="$out|$fb"
   done <<< "$changed"
   echo "$out"
 }
 explicit=0
 if [ $full = 1 ]; then tf=""
 elif [ -n "$1" ] && [[ "$1" != --* ]]; then tf="$1"; explicit=1
-elif has '^(src/|tests/|content/|Directory\.Build\.[a-z]+|[^/]+\.sln[x]?|global\.json|NuGet\.config|\.editorconfig|tools/scripts/(check|env)\.sh$)'; then tf=""
+elif has '^(Directory\.Build\.[a-z]+|[^/]+\.sln[x]?|global\.json|NuGet\.config|\.editorconfig|tools/scripts/(check|env)\.sh$)'; then tf=""
 else
   terms="Lint$(impact)"
   { [ $game = 1 ] || [ $unity = 1 ]; } && terms="$terms|ChunkZip|RuntimeParity|PoolSize"
-  tf=$(tr '|' '\n' <<< "$terms" | grep -v '^$' | sort -u | sed 's/^/FullyQualifiedName~/' | paste -sd'|' -)
+  [[ "$terms" == *"|ALL"* ]] || tf=$(tr '|' '\n' <<< "$terms" | grep -v '^$' | sort -u | sed -E 's/^(Terrain|Water|Caves|Rock|Towns|Roads|Discoveries|Objects|Creatures|Sky|Mesh|Content|Materials|Tools)$/Area=\1/; t; s/^/FullyQualifiedName~/' | paste -sd'|' -)
 fi
 alltests=0; [ -z "$tf" ] && alltests=1
 parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
+[ $plan = 1 ] && exit 0
 if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then
   errs=$(grep -E "error [A-Z]+[0-9]*:" out/check/build.log | sed -E 's/ \[[^]]*\]$//; s#^[^(]*[\\/]##' | sort -u)
   [ -z "$errs" ] && errs=$(grep -v -E "^\s*$" out/check/build.log | tail -3)
