@@ -297,10 +297,11 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var (_, _, _, field) = TestWorlds.Get(3);
+        var pin = TestSeeds.Pin(TestSeeds.HillsideRows);
+        var field = pin.Field;
         var plans = field.TownPlans();
         var rows = plans.Where(p => p.Rows).ToList();
-        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed 3 stand in rows");
+        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed {pin.Seed} stand in rows");
         float along = 0, up = 0;
         foreach (var p in rows)
         {

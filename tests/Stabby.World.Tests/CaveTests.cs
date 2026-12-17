@@ -91,14 +91,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 49 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, TestSeeds.BridgedHall.Seed })
         {
             var s = At(seed);
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var h = At(49);
+        var h = Pin(TestSeeds.BridgedHall);
         var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
