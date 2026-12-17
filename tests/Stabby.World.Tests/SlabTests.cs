@@ -50,7 +50,15 @@ public class SlabTests
     }
 
     [Fact]
-    public void PlacedSlabsPassTheirCheck()
+    public void PlacedSlabsPassMeshAndRestAtTheFoot()
+    {
+        MergedChecks.Step("PlacedSlabsPassTheirCheck", PlacedSlabsPassTheirCheck);
+        MergedChecks.Step("PlacedSlabsMeshTheSameOnEveryPath", PlacedSlabsMeshTheSameOnEveryPath);
+        MergedChecks.Step("FallenBlocksRestAtTheFoot", FallenBlocksRestAtTheFoot);
+        MergedChecks.Step("NoRockHangsLooseBetweenTheCuts", NoRockHangsLooseBetweenTheCuts);
+    }
+
+    void PlacedSlabsPassTheirCheck()
     {
         var p = TestSeeds.Pin(TestSeeds.Slabs);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
@@ -131,8 +139,7 @@ public class SlabTests
         Assert.True(Count(held, 8, 30) < Count(whole, 8, 30), "a held corner leaves no rock");
     }
 
-    [Fact]
-    public void PlacedSlabsMeshTheSameOnEveryPath()
+    void PlacedSlabsMeshTheSameOnEveryPath()
     {
         var p = TestSeeds.Pin(TestSeeds.Slabs);
         var at = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).OrderByDescending(e => e.W).First();
@@ -163,8 +170,7 @@ public class SlabTests
         }
     }
 
-    [Fact]
-    public void FallenBlocksRestAtTheFoot()
+    void FallenBlocksRestAtTheFoot()
     {
         var p = TestSeeds.Pin(TestSeeds.Slabs);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
@@ -185,8 +191,7 @@ public class SlabTests
         Assert.True(fallen > 0, "no fallen blocks at the foot");
     }
 
-    [Fact]
-    public void NoRockHangsLooseBetweenTheCuts()
+    void NoRockHangsLooseBetweenTheCuts()
     {
         var p = TestSeeds.Pin(TestSeeds.Slabs);
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
