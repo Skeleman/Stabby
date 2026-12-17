@@ -16,7 +16,7 @@ namespace Stabby.World
             public float CellM;
             public readonly double[] Cut = new double[Kinds], Fill = new double[Kinds], Load = new double[Kinds], Sea = new double[Kinds], Pit = new double[Kinds], Dropped = new double[Kinds];
             public double LeftM3, LooseM3;
-            public float[] CutMap, FillMap;
+            public float[] CutMap, FillMap, FallMap;
 
             public double Gap(int k) => k == Uplift ? 0 : Cut[k] - Fill[k] - Load[k] - Sea[k] - Pit[k] - Dropped[k];
             public double Unaccounted(int k) => k == Waves ? Pit[k] : Gap(k) + Pit[k];
@@ -51,7 +51,7 @@ namespace Stabby.World
 
         internal void Open(string name, int size, float cellM, float[] h, bool[] sea)
         {
-            at = new Stage { Name = name, Size = size, CellM = cellM, CutMap = new float[size * size], FillMap = new float[size * size] };
+            at = new Stage { Name = name, Size = size, CellM = cellM, CutMap = new float[size * size], FillMap = new float[size * size], FallMap = new float[size * size] };
             Stages.Add(at);
             n = size;
             area = cellM * cellM;
@@ -78,7 +78,7 @@ namespace Stabby.World
                 for (int i = y * n, end = i + n; i < end; i++)
                 {
                     float a = lastSea[i] ? 0 : last[i], b = sea[i] ? 0 : h[i], d = b - a;
-                    if (d < 0) { cu -= d; if (maps) at.CutMap[i] -= d; }
+                    if (d < 0) { cu -= d; if (maps) at.CutMap[i] -= d; if (kind == Falls) at.FallMap[i] -= d; }
                     else if (d > 0) { fi += d; if (maps) at.FillMap[i] += d; }
                     last[i] = h[i];
                     lastSea[i] = sea[i];
