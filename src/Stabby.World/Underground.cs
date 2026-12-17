@@ -563,10 +563,12 @@ namespace Stabby.World
 
         public static bool Dissolves(FeatureEdit c, float x, float y, float z) => c.Fabricked && c.FabricAt(x, y, z).Soluble >= DripSoluble;
 
+        public static bool Touches(FeatureEdit c, float x, float y, float z) => Reach3(c, x, y, z) + c.HoleR - c.R <= DripNearM;
+
         public static bool Dissolves(IList<FeatureEdit> items, int from, int to, float x, float y, float z)
         {
             for (int q = from; q < to; q++)
-                if (items[q].CaveCarve && Reach3(items[q], x, y, z) + items[q].HoleR - items[q].R <= DripNearM && Dissolves(items[q], x, y, z)) return true;
+                if (items[q].CaveCarve && Touches(items[q], x, y, z) && Dissolves(items[q], x, y, z)) return true;
             return false;
         }
 
