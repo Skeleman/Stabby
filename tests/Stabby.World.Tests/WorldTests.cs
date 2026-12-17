@@ -165,25 +165,19 @@ public class WorldTests
     [Fact]
     public void AuthoredEditsAreHonoured()
     {
-        var c = Cfg(11);
-        var s = WorldSketch.Generate(c);
-        var big = s.Landmasses[0];
-        s.Regions.Clear();
-        s.Regions.Add(new RegionSketch { Biome = "desert", X = big.X, Y = big.Y, Radius = big.Radius * 0.5f });
-        s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = big.X + big.Radius * 0.3f, Y = big.Y });
-        s.Build(c);
-        var w = WorldBudget.Generate(c, Biomes, Materials, s);
-        Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
-        int n = c.Size, centre = (int)big.Y * n + (int)big.X;
-        if (!w.Sea[centre] && w.Water.Lake(centre) < 0) Assert.Equal("desert", w.BiomeIds[w.Biome[centre]]);
+        int mid = Sandbox.TownCells / 2;
+        var box = Sandbox.Island(regions: [new RegionSketch { Biome = "desert", X = mid, Y = mid, Radius = mid * 0.5f }]);
+        box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = mid * 1.3f, Y = mid });
+        Assert.Equal("", string.Join("; ", WorldChecks.Run(box.W)));
+        int centre = mid * box.Size + mid;
+        if (!box.W.Sea[centre] && box.W.Water.Lake(centre) < 0) Assert.Equal("desert", box.W.BiomeIds[box.W.Biome[centre]]);
+        Assert.Single(box.Place.Field.Towns);
     }
 
     [Fact]
     public void TerrainStageSkipsClimateAndBiomes()
     {
-        var c = Cfg(5);
-        c.UniformRainMm = 1200;
-        var w = WorldBudget.Generate(c, Biomes, Materials);
+        var w = Sandbox.River(terrainOnly: true).W;
         Assert.Null(w.Biome);
         Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         Assert.True(w.Water.Rivers.Count > 0);

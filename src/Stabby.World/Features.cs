@@ -1752,6 +1752,16 @@ namespace Stabby.World
                     if (tile.Count == 0 || !Overlaps(tile[0], list, from)) Keep(w, tile, list, craters);
                     from = list.Count;
                 }
+            if (w.Sketch != null)
+                for (int k = 0; k < w.Sketch.Caves.Count; k++)
+                {
+                    ulong t = (ulong)(tiles * tiles + k);
+                    var r = new Rng(Rng.Mix(rc + t));
+                    var width = new Rng(Rng.Mix(rw + t));
+                    tile.Clear();
+                    Underground.Lay(w, detail, w.Caves, w.Sketch.Caves[k], ref r, ref width, Rng.Mix(rk + t), Rng.Mix(rd + t), Rng.Mix(rf + t), Rng.Mix(rp + t), Rng.Mix(rs + t), list, tile, out var graph);
+                    if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
+                }
             Mines.Place(w, detail, mass, list, caves);
             foreach (var crater in craters)
                 if (!Overlaps(crater, list, 0)) list.Add(crater);

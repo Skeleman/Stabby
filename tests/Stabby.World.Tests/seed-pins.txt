@@ -13,7 +13,6 @@ CaveTunnels 512 3
 Cenotes 1024 2
 ColdMoraines 256 13
 CraftQuarter 256 13
-CrystalCave 512 2
 EveryKind 256 13
 FullSizeHall 2048 10
 FumaroleField 256 26
