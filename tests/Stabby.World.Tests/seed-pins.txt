@@ -14,7 +14,6 @@ Cenotes 1024 2
 ColdMoraines 256 13
 CraftQuarter 256 13
 CrystalCave 512 2
-Dunes 256 1
 EveryKind 256 13
 FullSizeHall 2048 10
 FumaroleField 256 26
@@ -40,7 +39,6 @@ Quicksand 256 13
 RimLip 256 2
 RiverAndCoastTown 256 13
 RiverDeltas 256 5
-RoadSteps 256 13
 RoadTunnel 1024 2
 Settled 256 13
 Shipwreck 256 13

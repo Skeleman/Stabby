@@ -22,11 +22,11 @@ public class StairTests(ITestOutputHelper output)
             Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.GradeStep, ObjectMeshes.Key("grade-step", 0, v), 0).Positions);
     }
 
-    [Theory]
-    [InlineData(12UL)]
-    public void SteppedSegmentsGetTreadsThatSitOnTheGround(ulong seed)
+    [Fact]
+    public void SteppedSegmentsGetTreadsThatSitOnTheGround()
     {
-        var (w, detail, _, field) = TestWorlds.Get(seed);
+        var box = Sandbox.Town(15f, seed: 2);
+        var (w, detail, field) = (box.W, box.Detail, box.Place.Field);
         int d = field.StairDef(), runs = 0;
         Assert.True(d >= 0);
         var cache = new Dictionary<(int, int), ObjectInstance[]>();
@@ -48,7 +48,7 @@ public class StairTests(ITestOutputHelper output)
                 Assert.Contains(objs, o => Math.Abs(o.X - tx) < 1e-3f && Math.Abs(o.Z - tz) < 1e-3f && o.Y == run.Tops[i]);
             }
         }
-        output.WriteLine($"seed {seed}: {runs} stepped runs");
+        output.WriteLine($"{runs} stepped runs");
         Assert.True(runs > 0);
     }
 

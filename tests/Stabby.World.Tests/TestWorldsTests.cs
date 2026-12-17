@@ -1,3 +1,4 @@
+using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -23,16 +24,30 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void CachedWorldsMatchFreshGenerationBitForBit()
+    public void CachedWorldsMatchFresh()
     {
-        var w = TestWorlds.Fresh(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var p = TestWorlds.Default;
+        var c = TestWorlds.Config(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var sketch = SketchFile.Read(SketchFile.Write(p.W.Sketch, c), TestWorlds.Config(1, 64));
+        var w = TestWorlds.Fresh(TestWorlds.DefaultSeed, TestWorlds.DefaultSize, sketch);
+        Assert.Equal(p.W.Fingerprint(), w.Fingerprint());
         var d = new TerrainDetail(w);
         var e = Features.Place(w, d, out var g, out var s, out var r, out _);
+        var own = w.Sketch;
+        w.Sketch = p.W.Sketch;
         var bytes = WorldCache.Serialize([w, d, e, g, s, r]);
-        var p = TestWorlds.Default;
+        w.Sketch = own;
         Assert.Equal(bytes, WorldCache.Serialize([p.W, p.Detail, p.Edits, p.Graphs, p.Sites, p.Roads]));
         var loaded = WorldCache.Deserialize(bytes);
         Assert.Equal(bytes, WorldCache.Serialize(loaded));
-        Assert.Equal(w.Fingerprint(), ((GeneratedWorld)loaded[0]).Fingerprint());
+        var back = (GeneratedWorld)loaded[0];
+        Assert.Equal(w.Fingerprint(), back.Fingerprint());
+        Assert.NotEqual(w.Fingerprint(), TestWorlds.Place(4).W.Fingerprint());
+        ulong full = back.Fingerprint(), output = back.OutputFingerprint();
+        back.Sketch.Regions.Add(new RegionSketch { Biome = "x", X = 1, Y = 1, Radius = 1 });
+        Assert.NotEqual(full, back.Fingerprint());
+        Assert.Equal(output, back.OutputFingerprint());
+        back.BiomeIds[0] += "x";
+        Assert.NotEqual(output, back.OutputFingerprint());
     }
 }

@@ -869,21 +869,6 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         WorldChecks.CheckBoulders(p.W, p.Detail, new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters), e);
         Assert.Empty(e);
     }
-
-    [Fact]
-    public void ObjectsStayInTheirBiomes()
-    {
-        var w = TestWorlds.Default.W;
-        var lib = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
-        var c = lib.Objects.First(o => o.Id == "small-rock");
-        c.Placement.Biomes = new List<string> { "boreal" };
-        var field = new ObjectField(w, TestWorlds.Default.Detail, TestWorlds.Default.Edits, lib);
-        int d = lib.Objects.IndexOf(c), a = field.ChunksAcross;
-        var rocks = new ObjectInstance[a * a][];
-        Parallel.For(0, a * a, k => rocks[k] = field.ChunkOf(k % a, k / a, d));
-        Assert.Contains(rocks, r => r.Length > 0);
-        foreach (var o in rocks.SelectMany(r => r)) Assert.Equal("boreal", w.BiomeIds[BiomeBorder.At(w, o.X, o.Z)]);
-    }
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
     {

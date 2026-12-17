@@ -365,22 +365,16 @@ public class TownTests
     [Fact]
     public void RoadStepsAreNotLevelPlots()
     {
-        var p = TestSeeds.Pin(TestSeeds.RoadSteps);
-        var steps = Treads(p);
-        foreach (var (x, z) in steps) Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
-        Assert.True(steps.Count > 0, $"seed {p.Seed} should keep road steps");
-    }
-
-    internal static List<(float x, float z)> Treads(TestWorlds.Placed p)
-    {
+        var p = Sandbox.Town(15f, seed: 2).Place;
         var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
-        var steps = new List<(float x, float z)>();
+        int steps = 0;
         foreach (var e in plots.Where(e => e.Tread))
         {
             float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz);
             if (e.PadGap(x, z, out _) > 0f || plots.Any(o => !o.Tread && o.PadGap(x, z, out _) <= 0f)) continue;
-            steps.Add((x, z));
+            steps++;
+            Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
         }
-        return steps;
+        Assert.True(steps > 0, "the 15 degree town should keep road steps");
     }
 }

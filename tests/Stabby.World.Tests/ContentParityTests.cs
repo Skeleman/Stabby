@@ -61,9 +61,8 @@ public class ContentParityTests
     [InlineData(ulong.MaxValue, 64)]
     public void GeneratedSketchesMatchLegacyWriterAndReader(ulong seed, int size)
     {
-        var biomes = ContentLoader.LoadBiomes(Root);
         var c = new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
-        var s = WorldBudget.Generate(c, biomes, ContentLoader.LoadMaterials(Root)).Sketch;
+        var s = WorldSketch.Generate(c);
         var text = SketchFile.Write(s, c);
         Assert.Equal(Legacy.SketchFile.Write(s, c), text);
         var a = new WorldConfig();

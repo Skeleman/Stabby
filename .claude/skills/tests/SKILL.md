@@ -9,7 +9,7 @@ Run (Release, after a build):
 ```
 dotnet build -c Release -v q
 bash tools/scripts/slot.sh dotnet test -c Release --no-build
-bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter SameSeedSameWorld
+bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter CachedWorldsMatchFresh
 ```
 
 `tests/Stabby.World.Tests/WorldTests.cs` covers:

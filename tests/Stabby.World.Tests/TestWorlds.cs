@@ -49,8 +49,10 @@ static class TestWorlds
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
 
-    public static GeneratedWorld Fresh(ulong seed, int size) => WorldBudget.Build(size, "world", () => OnPool(() =>
-        WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, Biomes, Materials, null, null, Objects, Caves)));
+    public static WorldConfig Config(ulong seed, int size) => new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
+
+    public static GeneratedWorld Fresh(ulong seed, int size, WorldSketch? sketch = null) => WorldBudget.Build(size, "world", () => OnPool(() =>
+        WorldGenerator.Generate(Config(seed, size), Biomes, Materials, sketch, null, Objects, Caves)));
 
     static T OnPool<T>(Func<T> f) => Thread.CurrentThread.IsThreadPoolThread ? f() : Task.Run(f).GetAwaiter().GetResult();
 

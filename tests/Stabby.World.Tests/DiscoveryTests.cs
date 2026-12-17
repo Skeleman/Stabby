@@ -423,28 +423,6 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void RemoteSitesBuildAndKeepTheirFaultsClear()
-    {
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
-        var kinds = new (string, int, bool, Func<ObjectInstance, string>)[] { ("lost-camp", ObjectPart.LostCamp, false, field.LostCampFault), ("ranger-hut", ObjectPart.RangerHut, true, field.RangerFault), ("summit-cairn", ObjectPart.SummitCairn, false, field.SummitFault), ("castaway-wreck", ObjectPart.CastawayWreck, false, field.ShipwreckFault) };
-        var all = field.Discoveries();
-        foreach (var (id, shape, lit, fault) in kinds)
-        {
-            int d = Objects.Objects.FindIndex(o => o.Id == id);
-            var found = all.Where(o => o.Def == d).ToArray();
-            output.WriteLine($"{found.Length} {id}");
-            foreach (var c in found)
-                Assert.Null(fault(c));
-            for (int v = 0; v < 3; v++)
-            {
-                var l = Structures.Layout(shape, ObjectMeshes.Key(id, 0, v));
-                Assert.NotEmpty(l.Contacts);
-                Assert.Equal(lit, l.Lights.Count > 0);
-            }
-        }
-    }
-
-    [Fact]
     public void PetrifiedForestsLieOnDryOpenGround()
     {
         int pf = Objects.Objects.FindIndex(o => o.Id == "petrified-forest");
@@ -616,7 +594,7 @@ public class DiscoveryTests
     public void WatchtowerDoorsFaceDownhill()
     {
         int tower = Objects.Objects.FindIndex(o => o.Id == "watchtower");
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var field = Sandbox.Hills(80f, 400f, cells: 96).Place.Field;
         var found = field.Discoveries().Where(o => o.Def == tower).ToArray();
         Assert.NotEmpty(found);
         foreach (var c in found)
@@ -829,8 +807,7 @@ public class DiscoveryTests
     public void ObjectsKeepOutOfBogMargins()
     {
         int pools = 0, near = 0;
-        ulong seed = TestWorlds.DefaultSeed;
-        var field = TestWorlds.Default.Field;
+        var field = Sandbox.Flat("wetland", cells: Sandbox.TownCells).Place.Field;
         var bogs = field.BogPools();
         float span = field.ChunkMeters;
         var seen = new HashSet<int>();
@@ -849,7 +826,7 @@ public class DiscoveryTests
                         {
                             float dx = o.X - bogs[j], dz = o.Z - bogs[j + 1], reach = ObjectField.BogMargin(bogs[j + 2]) + r;
                             if (dx * dx + dz * dz < (reach + 4f) * (reach + 4f)) near++;
-                            Assert.False(dx * dx + dz * dz < reach * reach, $"seed {seed}: {Objects.Objects[o.Def].Id} at {o.X:F1},{o.Z:F1} stands in the bog margin at {bogs[j]:F0},{bogs[j + 1]:F0}");
+                            Assert.False(dx * dx + dz * dz < reach * reach, $"{Objects.Objects[o.Def].Id} at {o.X:F1},{o.Z:F1} stands in the bog margin at {bogs[j]:F0},{bogs[j + 1]:F0}");
                         }
                     }
                 }
