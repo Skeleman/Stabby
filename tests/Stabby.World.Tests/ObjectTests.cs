@@ -807,7 +807,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SlotCanyonsWalkFromMouthToHead()
     {
-        var (w, detail, edits, field) = TestWorlds.Get(2);
+        var pin = TestSeeds.Pin(TestSeeds.SlotCanyon);
+        var (w, detail, edits, field) = (pin.W, pin.Detail, pin.Edits, pin.Field);
         var canyons = edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).GroupBy(e => e.S).ToList();
         Assert.InRange(canyons.Count, 1, 3);
         foreach (var g in canyons)

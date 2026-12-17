@@ -1675,7 +1675,7 @@ namespace Stabby.World
                 seen[x.Shape] = true;
                 float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
                 int tile = Features.TileOf(x, cm);
-                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.CaveRoom || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
+                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.CaveRoom || x.Shape == FeatureEdit.CrystalCell || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
                 float s = cave || x.Shape == FeatureEdit.Shaft ? NearField.NodeStep(0) : LatticeStepM;
                 var group = new List<FeatureEdit>();
                 foreach (var y in edits)

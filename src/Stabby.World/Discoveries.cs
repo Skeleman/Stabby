@@ -688,6 +688,7 @@ namespace Stabby.World
             for (int k = 0; k < vents.Length; k++) if (density[vents[k]][b] > 0) mask |= 1 << k;
             if (mask == 0) return 0;
             float y = GroundAt(detail, cm, x, z), relief = 0;
+            if (!Ashore(Cell(x), Cell(z), y, false)) return 0;
             for (int k = 0; k < 8; k++)
             {
                 FanDir(k, 0.70710678f, out float ux, out float uz);
