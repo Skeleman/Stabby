@@ -1,0 +1,80 @@
+namespace Stabby.World.Tests;
+
+sealed class Sandbox
+{
+    public const int Cells = 24;
+    public const float CellMeters = 11.25f, BaseM = 40f, DryRainMm = 800f;
+
+    public readonly GeneratedWorld W;
+    TerrainDetail? detail;
+    Placed? placed;
+
+    Sandbox(GeneratedWorld w) => W = w;
+
+    public int Size => W.Config.Size;
+    public float Span => W.Config.Size * W.Config.CellMeters;
+    public TerrainDetail Detail => detail ??= new TerrainDetail(W);
+    public NearArrays Near => Detail.Cells;
+    public Placed Place => placed ??= Run();
+
+    public sealed class Placed
+    {
+        public required FeatureEdit[] Edits;
+        public required CaveGraph[] Graphs;
+        public required ObjectInstance[] Sites;
+        public required RoadSegment[] Roads;
+        public required ObjectField Field;
+    }
+
+    Placed Run()
+    {
+        var edits = Features.Place(W, Detail, out var graphs, out var sites, out var roads, out _);
+        return new Placed { Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(W, Detail, edits, TestWorlds.Objects, sites) };
+    }
+
+    public static Sandbox Ground(Func<float, float, float> height, string biome, Func<float, float, bool>? sea = null, float rainMm = DryRainMm, int cells = Cells, float cellMeters = CellMeters, ulong seed = 1)
+    {
+        var c = new WorldConfig { Seed = seed, Size = cells, CellMeters = cellMeters };
+        var h = new float[cells * cells];
+        var s = new bool[cells * cells];
+        for (int z = 0; z < cells; z++)
+            for (int x = 0; x < cells; x++)
+            {
+                float px = (x + 0.5f) * cellMeters, pz = (z + 0.5f) * cellMeters;
+                h[z * cells + x] = height(px, pz);
+                s[z * cells + x] = sea != null ? sea(px, pz) : x == 0 && z == 0;
+            }
+        return new Sandbox(WorldGenerator.Authored(c, h, s, rainMm, TestWorlds.Biomes, TestWorlds.Materials, biome, TestWorlds.Objects, TestWorlds.Caves));
+    }
+
+    public static Sandbox Flat(string biome = "temperate-forest", int cells = Cells, ulong seed = 1) =>
+        Ground((_, _) => BaseM, biome, cells: cells, seed: seed);
+
+    public static Sandbox Slope(float degrees, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    {
+        float grade = (float)Math.Tan(degrees * Math.PI / 180);
+        return Ground((x, _) => BaseM + x * grade, biome, cells: cells, seed: seed);
+    }
+
+    public static Sandbox Hills(float amplitudeM = 12f, float wavelengthM = 90f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    {
+        float k = (float)(2 * Math.PI) / wavelengthM;
+        return Ground((x, z) => BaseM + amplitudeM * (float)(Math.Sin(x * k) * Math.Cos(z * k * 0.7f)), biome, cells: cells, seed: seed);
+    }
+
+    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    {
+        float mid = cells * CellMeters * 0.5f;
+        return Ground((x, z) =>
+        {
+            float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / radiusM;
+            return BaseM - depthM * Math.Max(0f, 1f - d * d);
+        }, biome, cells: cells, seed: seed);
+    }
+
+    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    {
+        float mid = cells * CellMeters * 0.5f;
+        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, cells, seed: seed);
+    }
+}
