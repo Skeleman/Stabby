@@ -2,7 +2,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
-[Trait("Area", "Hydrology")]
+[Trait("Area", "Water")]
 public class DeltaApexTests
 {
     [Theory]
