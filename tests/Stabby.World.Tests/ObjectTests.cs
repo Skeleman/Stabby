@@ -708,7 +708,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     public void TorsAndHoodoosStandAsSolidAdds()
     {
         int tors = 0, hoodoos = 0;
-        foreach (var e in TestWorlds.Default.Edits)
+        foreach (var e in TestWorlds.RockDefault.Edits)
         {
             if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
@@ -719,7 +719,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
     {
-        var p = TestWorlds.Default;
+        var p = TestWorlds.RockDefault;
         float cm = p.W.Config.CellMeters;
         var e = new List<string>();
         WorldChecks.CheckLandforms(p.W, p.Detail, p.Edits, e);
@@ -741,7 +741,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ButtesStandAsFlatToppedSolidOnDryAridGround()
     {
-        var at = TestSeeds.Pin(TestSeeds.Butte);
+        var at = TestSeeds.Rock(TestSeeds.Butte);
         var (w, edits) = (at.W, at.Edits);
         int n = w.Config.Size, buttes = 0;
         float cm = w.Config.CellMeters;
@@ -766,7 +766,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch()
     {
-        var (w, _, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, edits) = (TestWorlds.RockDefault.W, TestWorlds.RockDefault.Edits);
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
         var ground = (byte[])w.Ground.Clone();
@@ -796,7 +796,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.True(arches > 0, "the default world holds a sea arch");
         var loaded = WorldFile.Read(WorldFile.Write(w), Materials);
         string Stacks(FeatureEdit[] list) => string.Join(" ", list.Where(e => e.Shape == FeatureEdit.SeaStack).Select(e => $"{e.Ax},{e.Az},{e.By}"));
-        Assert.Equal(Stacks(edits), Stacks(Features.Place(loaded, new TerrainDetail(loaded))));
+        Assert.Equal(Stacks(edits), Stacks(Features.Rock(loaded, new TerrainDetail(loaded)).Edits));
     }
 
     [Fact]

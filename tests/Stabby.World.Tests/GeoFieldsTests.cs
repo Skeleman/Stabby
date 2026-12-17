@@ -69,7 +69,7 @@ public class CaveRockTests
         int total = 0;
         for (ulong seed = 1; seed <= 24; seed++)
         {
-            var p = TestWorlds.Place(seed, 512);
+            var p = TestWorlds.Rock(seed, 512);
             var geo = GeoFields.Of(p.W);
             for (int i = 0; i < geo.Rock.Length; i++) if (!p.W.Sea[i]) cells[geo.Rock[i]]++;
             foreach (var g in p.Graphs)

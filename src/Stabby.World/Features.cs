@@ -1530,13 +1530,39 @@ namespace Stabby.World
 
         public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads) => Place(w, detail, out caves, out discoveries, out roads, out _);
 
-        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field) => Place(w, detail, Rock(w, detail), out caves, out discoveries, out roads, out field);
+
+        public sealed class RockStage
+        {
+            public FeatureEdit[] Edits;
+            public CaveGraph[] Caves;
+            public RockSlabs.Raised Raised;
+        }
+
+        public static RockStage Rock(GeneratedWorld w, TerrainDetail detail)
         {
             bool memo = detail.Memoize;
             detail.Memoize = true;
             try
             {
-                var edits = Placed(w, detail, out caves, out discoveries, out roads, out field);
+                var graphs = new List<CaveGraph>();
+                var terrain = Terrain(w, detail, graphs, out var raised);
+                var caves = graphs.ToArray();
+                return new RockStage { Edits = Sunk(terrain, CaveBrooks.Sinks(w, detail, terrain, caves)), Caves = caves, Raised = raised };
+            }
+            finally
+            {
+                detail.Memoize = memo;
+            }
+        }
+
+        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, RockStage rock, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        {
+            bool memo = detail.Memoize;
+            detail.Memoize = true;
+            try
+            {
+                var edits = Placed(w, detail, rock, out caves, out discoveries, out roads, out field);
                 if (field == null) return edits;
                 var pads = field.PadEdits(edits);
                 var benches = field.BenchEdits(edits, pads);
@@ -1595,14 +1621,14 @@ namespace Stabby.World
             return true;
         }
 
-        static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, RockStage rock, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
         {
             roads = Array.Empty<RoadSegment>();
             field = null;
-            var graphs = new List<CaveGraph>();
-            var terrain = Terrain(w, detail, graphs, out var raised);
+            var graphs = new List<CaveGraph>(rock.Caves);
+            var raised = rock.Raised;
             caves = graphs.ToArray();
-            terrain = Sunk(terrain, CaveBrooks.Sinks(w, detail, terrain, caves));
+            var terrain = rock.Edits;
             discoveries = null;
             if (w.Objects == null || w.Biome == null) return Brooked(w, detail, RockSlabs.Support(w, detail, raised, terrain, e => false), caves);
             terrain = Settled(w, detail, terrain, raised);

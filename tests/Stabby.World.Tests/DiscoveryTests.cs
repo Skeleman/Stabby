@@ -472,7 +472,7 @@ public class DiscoveryTests
     [Fact]
     public void EruptedRockAtTheSurfaceWearsItsOwnGround()
     {
-        var w = TestSeeds.Pin(TestSeeds.Volcano).W;
+        var w = TestSeeds.World(TestSeeds.Volcano);
         var s = w.Materials.Surface;
         var table = w.Materials.GroundTable();
         int n = w.Config.Size, fresh = 0, own = 0, ash = 0, ashOwn = 0, shed = 0;
@@ -489,7 +489,7 @@ public class DiscoveryTests
         }
         Assert.True(fresh > 0 && own == fresh, $"{own}/{fresh} {string.Join("; ", odd.Take(8))}");
         Assert.True(ashOwn > 0 && ashOwn + shed == ash, $"{ashOwn}+{shed}/{ash}");
-        var old = TestSeeds.Pin(TestSeeds.OldLava).W;
+        var old = TestSeeds.World(TestSeeds.OldLava);
         Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
         Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
         var back = WorldFile.Read(WorldFile.Write(w), w.Materials);
@@ -503,7 +503,7 @@ public class DiscoveryTests
         var bush = Objects.Objects.First(o => o.Id == "bush");
         (double Tree, double Shrub, double Stand) Share(Want want)
         {
-            var w = TestSeeds.Pin(want).W;
+            var w = TestSeeds.World(want);
             ulong seed = w.Config.Seed;
             int n = w.Config.Size, cells = 0;
             double tree = 0, shrub = 0, stand = 0;

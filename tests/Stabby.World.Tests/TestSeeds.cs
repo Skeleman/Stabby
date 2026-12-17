@@ -111,6 +111,21 @@ static class TestSeeds
         return p;
     }
 
+    public static TestWorlds.Rocked Rock(Want w)
+    {
+        if (w.Make != null) throw new InvalidOperationException($"{NameOf(w)} builds its own world");
+        var r = TestWorlds.Rock(SeedOf(w), w.Size);
+        return Holds(w, r.View()) ? r : TestWorlds.Rock(Pin(w).Seed, w.Size);
+    }
+
+    public static GeneratedWorld World(Want w)
+    {
+        if (w.Make != null) throw new InvalidOperationException($"{NameOf(w)} builds its own world");
+        var g = TestWorlds.World(SeedOf(w), w.Size);
+        var view = new TestWorlds.Placed { W = g, Detail = null!, Edits = [], Graphs = [], Sites = [], Roads = [], Field = null!, Seed = SeedOf(w), Size = w.Size };
+        return Holds(w, view) ? g : TestWorlds.World(Pin(w).Seed, w.Size);
+    }
+
     public static void Forget()
     {
         lock (Gate)

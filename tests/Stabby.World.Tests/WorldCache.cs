@@ -18,19 +18,21 @@ static class WorldCache
     static readonly object[] Externals = [TestWorlds.Biomes, TestWorlds.Materials, TestWorlds.Objects, TestWorlds.Caves];
     static readonly Lazy<(Dictionary<object, int> Map, List<object> List, byte[] Hash)> ExternalIndex = new(IndexExternals);
     static readonly Lazy<string?> Dir = new(FindDir);
-    internal static readonly Lazy<string> Key = new(HashInputs);
+    static readonly Lazy<string>[] Keys = Enum.GetValues<TestWorlds.Stage>().Select(st => new Lazy<string>(() => HashInputs(st))).ToArray();
+    internal static string Key(TestWorlds.Stage stage) => Keys[(int)stage].Value;
     static int pruned;
 
-    public static object[]? Load(string name)
+    public static object[]? Load(string name, TestWorlds.Stage stage)
     {
         if (!Enabled || Dir.Value == null) return null;
-        var path = PathFor(name);
+        var key = Key(stage);
+        var path = PathFor(name, key);
         try
         {
             if (!File.Exists(path)) return null;
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20);
             var r = new BinaryReader(fs);
-            if (r.ReadUInt32() != Magic || r.ReadInt32() != Format || r.ReadString() != Key.Value || r.ReadString() != name) return null;
+            if (r.ReadUInt32() != Magic || r.ReadInt32() != Format || r.ReadString() != key || r.ReadString() != name) return null;
             if (!r.ReadBytes(32).AsSpan().SequenceEqual(ExternalIndex.Value.Hash)) return null;
             var parts = (object[])new Reader(r, ExternalIndex.Value.List).Ref()!;
             if (r.ReadUInt32() != End) return null;
@@ -40,17 +42,18 @@ static class WorldCache
         catch (Exception) { return null; }
     }
 
-    public static bool Has(string name) => Enabled && Dir.Value != null && File.Exists(PathFor(name));
+    public static bool Has(string name, TestWorlds.Stage stage) => Enabled && Dir.Value != null && File.Exists(PathFor(name, Key(stage)));
 
-    public static void Save(string name, object[] parts)
+    public static void Save(string name, object[] parts, TestWorlds.Stage stage)
     {
         if (!Enabled || ReadOnly || Dir.Value == null) return;
-        var path = PathFor(name);
+        var key = Key(stage);
+        var path = PathFor(name, key);
         var tmp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
-                Write(new BinaryWriter(fs), parts, name);
+                Write(new BinaryWriter(fs), parts, name, key);
             File.Move(tmp, path, true);
         }
         catch (Exception) { try { File.Delete(tmp); } catch (Exception) { } }
@@ -60,13 +63,13 @@ static class WorldCache
     public static byte[] Serialize(object[] parts, string name = "")
     {
         using var ms = new MemoryStream();
-        Write(new BinaryWriter(ms), parts, name);
+        Write(new BinaryWriter(ms), parts, name, Key(TestWorlds.Stage.Placed));
         return ms.ToArray();
     }
 
-    static void Write(BinaryWriter w, object[] parts, string name)
+    static void Write(BinaryWriter w, object[] parts, string name, string key)
     {
-        w.Write(Magic); w.Write(Format); w.Write(Key.Value); w.Write(name);
+        w.Write(Magic); w.Write(Format); w.Write(key); w.Write(name);
         w.Write(ExternalIndex.Value.Hash);
         new Writer(w, ExternalIndex.Value.Map).Ref(parts);
         w.Write(End);
@@ -82,7 +85,7 @@ static class WorldCache
         return parts;
     }
 
-    static string PathFor(string name) => Path.Combine(Dir.Value!, $"{Key.Value[..16]}-{name}.bin");
+    static string PathFor(string name, string key) => Path.Combine(Dir.Value!, $"{key[..16]}-{name}.bin");
 
     static (Dictionary<object, int>, List<object>, byte[]) IndexExternals()
     {
@@ -122,23 +125,25 @@ static class WorldCache
         return File.Exists(common) ? Path.GetFullPath(File.ReadAllText(common).Trim(), gitdir) : gitdir;
     }
 
-    static string HashInputs()
+    internal static MethodBase[] Roots(TestWorlds.Stage stage) => stage switch
+    {
+        TestWorlds.Stage.Ground => [typeof(WorldGenerator).GetMethod(nameof(WorldGenerator.Generate))!],
+        TestWorlds.Stage.Rock => [.. Roots(TestWorlds.Stage.Ground), typeof(TerrainDetail).GetConstructor([typeof(GeneratedWorld)])!, typeof(Features).GetMethod(nameof(Features.Rock))!],
+        _ => [.. Roots(TestWorlds.Stage.Rock), typeof(Features).GetMethods().Single(m => m.Name == nameof(Features.Place) && m.GetParameters().Any(p => p.ParameterType == typeof(Features.RockStage)))],
+    };
+
+    static string HashInputs(TestWorlds.Stage stage)
     {
         var repo = Repo;
         var files = new List<string>();
-        foreach (var f in Directory.EnumerateFiles(Path.Combine(repo, "src"), "*", SearchOption.AllDirectories))
-        {
-            var rel = Path.GetRelativePath(repo, f).Replace('\\', '/');
-            if (rel.Contains("/bin/", StringComparison.Ordinal) || rel.Contains("/obj/", StringComparison.Ordinal)) continue;
-            if (rel.EndsWith(".cs", StringComparison.Ordinal) || rel.EndsWith(".csproj", StringComparison.Ordinal) || rel.EndsWith(".json", StringComparison.Ordinal)) files.Add(rel);
-        }
         foreach (var f in Directory.EnumerateFiles(Path.Combine(repo, "content"), "*", SearchOption.AllDirectories))
             files.Add(Path.GetRelativePath(repo, f).Replace('\\', '/'));
-        foreach (var f in new[] { "Directory.Build.props", "Directory.Build.targets", "global.json", "tests/Stabby.World.Tests/TestWorlds.cs", "tests/Stabby.World.Tests/WorldCache.cs" })
+        foreach (var f in new[] { "Directory.Build.props", "Directory.Build.targets", "global.json", "tests/Stabby.World.Tests/TestWorlds.cs", "tests/Stabby.World.Tests/WorldCache.cs", "tests/Stabby.World.Tests/CodeReach.cs" })
             if (File.Exists(Path.Combine(repo, f))) files.Add(f);
         files.Sort(StringComparer.Ordinal);
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         h.AppendData(Encoding.UTF8.GetBytes($"{Format}|{WorldConfig.GeneratorVersion}|{RuntimeInformation.FrameworkDescription}|{RuntimeInformation.ProcessArchitecture}\n"));
+        h.AppendData(CodeReach.Of(Roots(stage)).Hash);
         foreach (var rel in files)
         {
             var bytes = File.ReadAllBytes(Path.Combine(repo, rel));
@@ -205,7 +210,7 @@ static class WorldCache
 
     static void Allow(Type t)
     {
-        if (t.IsValueType || t.IsArray || t == typeof(string) || t == typeof(object)) { if (t.IsArray && t.GetArrayRank() != 1) throw new NotSupportedException(t.FullName); return; }
+        if (t.IsValueType || t.IsArray || t == typeof(string) || t == typeof(object)) { if (t.IsArray && t.GetArrayRank() > 4) throw new NotSupportedException(t.FullName); return; }
         if (typeof(Delegate).IsAssignableFrom(t) || t.IsPointer || t.IsCOMObject) throw new NotSupportedException(t.FullName);
         var ns = t.Namespace ?? "";
         if (ns.StartsWith("System", StringComparison.Ordinal) && ns != "System.Collections.Generic") throw new NotSupportedException(t.FullName);
@@ -244,6 +249,12 @@ static class WorldCache
             {
                 var a = (Array)o;
                 var e = t.GetElementType()!;
+                if (a.Rank > 1)
+                {
+                    for (int d = 0; d < a.Rank; d++) w.Write7BitEncodedInt(a.GetLength(d));
+                    foreach (var x in a) { if (e.IsValueType) Value(x, e); else Ref(x); }
+                    return;
+                }
                 w.Write7BitEncodedInt(a.Length);
                 var s = ShapeOf(t);
                 if (s.Bulk > 0) w.Write(Raw(a, s.Bulk));
@@ -330,6 +341,20 @@ static class WorldCache
             if (t.IsArray)
             {
                 var e = t.GetElementType()!;
+                if (t.GetArrayRank() > 1)
+                {
+                    var n = new int[t.GetArrayRank()];
+                    for (int d = 0; d < n.Length; d++) n[d] = r.Read7BitEncodedInt();
+                    var g = Array.CreateInstance(e, n);
+                    seen.Add(g);
+                    var at = new int[n.Length];
+                    for (int k = 0; k < g.Length; k++)
+                    {
+                        g.SetValue(e.IsValueType ? Value(e) : Ref(), at);
+                        for (int d = n.Length - 1; d >= 0 && ++at[d] == n[d]; d--) at[d] = 0;
+                    }
+                    return g;
+                }
                 var a = Array.CreateInstance(e, r.Read7BitEncodedInt());
                 seen.Add(a);
                 var s = ShapeOf(t);

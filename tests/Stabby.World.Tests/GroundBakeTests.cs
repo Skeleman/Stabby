@@ -113,7 +113,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     public void CorruptChunksOrGroundAreRejected()
     {
         var file = Baked.Value.File;
-        var materials = TestWorlds.Default.W.Materials;
+        var materials = TestWorlds.World(TestWorlds.DefaultSeed).Materials;
         var table = WorldFile.Read(file, materials).Bake;
         var chunk = (byte[])file.Clone();
         chunk[table.At[0] + table.Len[0] / 2] ^= 0x5a;
