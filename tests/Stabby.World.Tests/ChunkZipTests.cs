@@ -9,7 +9,13 @@ public class ChunkZipTests
     static GeneratedWorld World() => ChunkTests.Isle(7);
 
     [Fact]
-    public void DeflatedChunksRoundTrip()
+    public void DeflatedChunksRoundTripAndMalformedPayloadsAreRejected()
+    {
+        MergedChecks.Step("DeflatedChunksRoundTrip", DeflatedChunksRoundTrip);
+        MergedChecks.Step("MalformedPayloadsAreRejected", MalformedPayloadsAreRejected);
+    }
+
+    void DeflatedChunksRoundTrip()
     {
         var w = World();
         int a = WorldChunks.Across(w.Config.Size);
@@ -22,8 +28,7 @@ public class ChunkZipTests
         }
     }
 
-    [Fact]
-    public void MalformedPayloadsAreRejected()
+    void MalformedPayloadsAreRejected()
     {
         var w = World();
         int max = WorldChunks.Bytes(w.Config, 0, 0);

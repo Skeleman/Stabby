@@ -61,35 +61,30 @@ public class WorldFileTests
     }
 
     [Fact]
-    public void OldFormatNamesTheBakeCommand()
+    public void BadFilesAreRejectedWithTheirCause()
     {
-        var bytes = WorldFile.Write(ChunkTests.Isle(3));
-        BitConverter.GetBytes(WorldFile.Version - 1).CopyTo(bytes, 4);
-        Assert.Equal(WorldFile.Version - 1, WorldFile.VersionOf(bytes));
-        Assert.Contains("stabby bake --seed 3 --size 128", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials)).Message);
-    }
-
-    [Fact]
-    public void StaleOrTruncatedFilesAreRejected()
-    {
-        var bytes = WorldFile.Write(ChunkTests.Isle(3));
-        Assert.Throws<FormatException>(() => WorldFile.Read(bytes[..^1], Materials));
-        bytes[8] ^= 1;
-        Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
-    }
-
-    [Theory]
-    [InlineData(32, int.MaxValue)]
-    [InlineData(32, -5)]
-    [InlineData(36, 0)]
-    [InlineData(40, int.MaxValue)]
-    [InlineData(44, int.MaxValue)]
-    [InlineData(32, 129)]
-    public void MalformedHeadersAreRejectedBeforeAllocating(int offset, int value)
-    {
-        var bytes = WorldFile.Write(ChunkTests.Isle(3));
-        BitConverter.GetBytes(value).CopyTo(bytes, offset);
-        Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
+        var good = WorldFile.Write(ChunkTests.Isle(3));
+        MergedChecks.Step("OldFormatNamesTheBakeCommand", () =>
+        {
+            var bytes = (byte[])good.Clone();
+            BitConverter.GetBytes(WorldFile.Version - 1).CopyTo(bytes, 4);
+            Assert.Equal(WorldFile.Version - 1, WorldFile.VersionOf(bytes));
+            Assert.Contains("stabby bake --seed 3 --size 128", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials)).Message);
+        });
+        MergedChecks.Step("StaleOrTruncatedFilesAreRejected", () =>
+        {
+            var bytes = (byte[])good.Clone();
+            Assert.Throws<FormatException>(() => WorldFile.Read(bytes[..^1], Materials));
+            bytes[8] ^= 1;
+            Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
+        });
+        foreach (var (offset, value) in new[] { (32, int.MaxValue), (32, -5), (36, 0), (40, int.MaxValue), (44, int.MaxValue), (32, 129) })
+            MergedChecks.Step($"MalformedHeadersAreRejectedBeforeAllocating at {offset} value {value}", () =>
+            {
+                var bytes = (byte[])good.Clone();
+                BitConverter.GetBytes(value).CopyTo(bytes, offset);
+                Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
+            });
     }
 
     [Fact]
