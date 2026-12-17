@@ -1168,17 +1168,22 @@ namespace Stabby.World
 
     public struct CellEdits<TEdits> : IEditList where TEdits : struct, IEditList
     {
-        const int Most = 64;
+        const int Most = 64, Window = 1024;
+        const ulong Lanes = 0x0001000100010001UL;
         TEdits all;
         ulong w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15;
-        int[] more;
-        int count;
-        bool every;
+        ulong p0, p1, p2, p3;
+        int count, lo;
+        bool every, bits;
 
         public int Count => every ? all.Count : count;
-        public FeatureEdit At(int k) => all.At(every ? k : k >= Most ? more[k - Most] : (int)(Word(k >> 2) >> (16 * (k & 3)) & 65535));
+        public FeatureEdit At(int k) => all.At(every ? k : bits ? Bit(k) : Packed(k));
+
+        int Packed(int k) => (int)(Word(k >> 2) >> (16 * (k & 3)) & 65535);
 
         ulong Word(int w) => w switch { 0 => w0, 1 => w1, 2 => w2, 3 => w3, 4 => w4, 5 => w5, 6 => w6, 7 => w7, 8 => w8, 9 => w9, 10 => w10, 11 => w11, 12 => w12, 13 => w13, 14 => w14, _ => w15 };
+
+        int Before(int w) => (int)((w < 8 ? w < 4 ? p0 : p1 : w < 12 ? p2 : p3) >> (16 * (w & 3)) & 65535);
 
         public CellEdits(TEdits edits, float x0, float z0, float x1, float z1) : this()
         {
@@ -1219,16 +1224,21 @@ namespace Stabby.World
 
         void Add(int q)
         {
-            if (q > 65535) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
-            if (count >= Most)
+            if (!bits && (count == Most || q > 65535)) ToBits(q);
+            if (bits)
             {
-                if (more == null) { more = new int[Most]; Fallbacks.Add(Fallbacks.CellEditsEvery); }
-                else if (count - Most == more.Length) Array.Resize(ref more, 2 * more.Length);
-                more[count++ - Most] = q;
+                if (q - lo >= Window) { every = true; Fallbacks.Add(Fallbacks.CellEditsEvery); return; }
+                Set(q - lo);
+                count++;
                 return;
             }
-            ulong v = (ulong)q << (16 * (count & 3));
-            switch (count++ >> 2)
+            Or(count >> 2, (ulong)q << (16 * (count & 3)));
+            count++;
+        }
+
+        void Or(int w, ulong v)
+        {
+            switch (w)
             {
                 case 0: w0 |= v; break;
                 case 1: w1 |= v; break;
@@ -1247,6 +1257,42 @@ namespace Stabby.World
                 case 14: w14 |= v; break;
                 default: w15 |= v; break;
             }
+        }
+
+        void ToBits(int q)
+        {
+            var old = this;
+            lo = count > 0 ? Packed(0) : q;
+            w0 = w1 = w2 = w3 = w4 = w5 = w6 = w7 = w8 = w9 = w10 = w11 = w12 = w13 = w14 = w15 = 0;
+            bits = true;
+            for (int k = 0; k < old.count; k++) Set(old.Packed(k) - lo);
+        }
+
+        void Set(int i)
+        {
+            int w = i >> 6;
+            Or(w, 1UL << (i & 63));
+            if (w < 3) p0 += Lanes << (16 * (w + 1));
+            if (w < 7) p1 += w < 4 ? Lanes : Lanes << (16 * (w - 3));
+            if (w < 11) p2 += w < 8 ? Lanes : Lanes << (16 * (w - 7));
+            if (w < 15) p3 += w < 12 ? Lanes : Lanes << (16 * (w - 11));
+        }
+
+        int Bit(int k)
+        {
+            int w = 15;
+            while (Before(w) > k) w--;
+            ulong x = Word(w);
+            for (int r = k - Before(w); r > 0; r--) x &= x - 1;
+            x &= ~x + 1;
+            int t = 0;
+            if ((x & 0xFFFFFFFF00000000UL) != 0) t += 32;
+            if ((x & 0xFFFF0000FFFF0000UL) != 0) t += 16;
+            if ((x & 0xFF00FF00FF00FF00UL) != 0) t += 8;
+            if ((x & 0xF0F0F0F0F0F0F0F0UL) != 0) t += 4;
+            if ((x & 0xCCCCCCCCCCCCCCCCUL) != 0) t += 2;
+            if ((x & 0xAAAAAAAAAAAAAAAAUL) != 0) t += 1;
+            return lo + 64 * w + t;
         }
     }
 
