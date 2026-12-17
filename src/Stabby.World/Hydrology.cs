@@ -266,7 +266,11 @@ namespace Stabby.World
             var apexOf = new int[n * n];
             RiverDeltas.Find(cfg, sea, hy, apexOf);
             var isApex = new bool[n * n];
-            foreach (var d in hy.Deltas) isApex[d.Apex] = true;
+            foreach (var d in hy.Deltas)
+            {
+                isApex[d.Apex] = true;
+                foreach (int head in d.Heads) isApex[head] = true;
+            }
             var startOf = new Dictionary<int, int>();
             var heads = new List<int>();
             for (int i = 0; i < n * n; i++)
