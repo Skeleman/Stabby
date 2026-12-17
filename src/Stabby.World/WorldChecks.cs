@@ -1720,7 +1720,7 @@ namespace Stabby.World
         static bool SharesJoint(FeatureEdit x, FeatureEdit y)
         {
             if (x.H != y.H || x.P != y.P || x.Coarse != y.Coarse) return x.F == 0f && y.D == 0f;
-            if (x.F != y.D || x.SlabLimit(true) != y.SlabLimit(false)) return false;
+            if (x.F != y.D || x.SlabLimit(true) != y.SlabLimit(false) || x.SlabStrikeAt(true) != y.SlabStrikeAt(false)) return false;
             float foot = x.S, near = 0.25f * x.H / 255f;
             for (int k = 0; k < x.SlabCount; foot = x.SlabTop(k++))
             {
@@ -1781,7 +1781,7 @@ namespace Stabby.World
                 if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
                     if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && !y.Tread && !y.PadRoad && Features.TileOf(y, cm) == tile
-                        && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add(at + " overlaps a terrain feature"); return; }
+                        && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add($"{at} overlaps a terrain feature (shape {y.Shape} at {y.Ax:F0},{y.Az:F0})"); return; }
             }
         }
 

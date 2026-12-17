@@ -125,7 +125,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallsBuildAtFullSize()
     {
-        var p = TestWorlds.Place(9, 2048);
+        var p = TestSeeds.Pin(TestSeeds.FullSizeHall);
         var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
         var halls = graphs.Where(g => g.Class == "hall").ToList();
         Assert.NotEmpty(halls);
@@ -294,7 +294,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SpringRunningBackIntoItsMouthFails()
     {
-        var s = At(15);
+        var s = At(2);
         var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).First(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b));
         int st = CaveBrook.Stride, last = (x.Rows - 1) * st;
         var back = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
@@ -338,7 +338,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        for (ulong seed = 4; seed <= 19; seed++)
+        ulong pinned = TestSeeds.Pin(TestSeeds.CaveFall).Seed;
+        foreach (ulong seed in Enumerable.Range(4, 16).Select(k => (ulong)k).Append(pinned).Distinct())
         {
             var s = At(seed);
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
