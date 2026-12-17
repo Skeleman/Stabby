@@ -5,6 +5,9 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Mesh")]
+[Trait("Area", "Caves")]
+[Trait("Area", "Rock")]
 public class CarvedMeshTests
 {
     public static ulong MazeSeed => TestSeeds.Pin(TestSeeds.Labyrinth).Seed;

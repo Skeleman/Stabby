@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Caves")]
 public class GeoFieldsTests
 {
     [Fact]
@@ -27,6 +28,7 @@ public class GeoFieldsTests
     }
 }
 
+[Trait("Area", "Caves")]
 public class WallDetailTests
 {
     [Fact]
@@ -53,6 +55,7 @@ public class WallDetailTests
     }
 }
 
+[Trait("Area", "Caves")]
 public class CaveRockTests
 {
     static readonly string? Report = Environment.GetEnvironmentVariable("CAVE_ROCK_REPORT");
@@ -84,6 +87,8 @@ public class CaveRockTests
     }
 }
 
+[Trait("Area", "Objects")]
+[Trait("Area", "Caves")]
 public class PlantSoilTests
 {
     [Fact]

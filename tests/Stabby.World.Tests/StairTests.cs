@@ -4,6 +4,8 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Towns")]
+[Trait("Area", "Roads")]
 public class StairTests(ITestOutputHelper output)
 {
     [Fact]

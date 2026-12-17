@@ -4,6 +4,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Discoveries")]
 public class DiscoveryTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
@@ -531,7 +532,8 @@ public class DiscoveryTests
     public void ShipwrecksLieOnSeaShores()
     {
         int wreck = Objects.Objects.FindIndex(o => o.Id == "shipwreck");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var pin = TestSeeds.Pin(TestSeeds.Shipwreck);
+        var (w, field) = (pin.W, pin.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == wreck).ToArray();
         output.WriteLine($"{found.Length} shipwrecks " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.ShipwreckFit(c.X, c.Z):F2}")));

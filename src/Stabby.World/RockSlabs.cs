@@ -875,6 +875,7 @@ namespace Stabby.World
             {
                 var j = joints[k];
                 float l = (float)Math.Sqrt(j.Hx * j.Hx + j.Hz * j.Hz);
+                if (!(l > 0f)) return null;
                 Foot(detail, j.X, j.Z, j.Hx / l, j.Hz / l, out j.Out, out j.Foot);
                 if (k > 0) j.Along = joints[k - 1].Along + Length(joints, k - 1);
                 j.Wet = Wet(w, j.X, j.Z, j.Hx / l, j.Hz / l, j.Out, ref j.Foot);

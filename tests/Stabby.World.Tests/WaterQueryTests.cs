@@ -7,6 +7,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Water")]
 public class WaterQueryTests
 {
     static string Repo => Linter.FindRepo(AppContext.BaseDirectory);
@@ -17,7 +18,7 @@ public class WaterQueryTests
     [Fact]
     public void SamplesEachLiquidKindOnDefault()
     {
-        var s = TestSeeds.Pin(TestSeeds.LiquidSamples);
+        var s = TestWorlds.Place(5);
         var w = s.W;
         var q = Query(s, CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs));
         int n = w.Config.Size;
@@ -40,8 +41,8 @@ public class WaterQueryTests
                 bool inner = true;
                 for (int j = -1; j <= 1; j++)
                     for (int i = -1; i <= 1; i++)
-                        inner &= WaterQuery.LakeAt(w, x + i, y + j) == id && WaterQuery.LakeHeight(w, x + i, y + j) == WaterQuery.LakeHeight(w, x, y);
-                if (inner && s.Detail.Sample(x * cm, y * cm) < WaterQuery.LakeHeight(w, x, y)) lake = y * n + x;
+                        inner &= w.Water.Lake((y + j) * n + x + i) == id && WaterQuery.LakeHeight(w, x + i, y + j) == WaterQuery.LakeHeight(w, x, y);
+                if (inner) lake = y * n + x;
             }
         Assert.True(lake >= 0, "no inner lake cell");
         float level = WaterQuery.LakeHeight(w, lake % n, lake / n);

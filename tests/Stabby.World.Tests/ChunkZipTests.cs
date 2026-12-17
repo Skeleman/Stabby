@@ -4,6 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Mesh")]
 public class ChunkZipTests
 {
     static GeneratedWorld World() => WorldBudget.Generate(new WorldConfig { Seed = 7, Size = 128, CellMeters = WorldConfig.CellMetersFor(128) },

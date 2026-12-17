@@ -4,6 +4,10 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Terrain")]
+[Trait("Area", "Water")]
+[Trait("Area", "Rock")]
+[Trait("Area", "Materials")]
 public class WorldTests
 {
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));

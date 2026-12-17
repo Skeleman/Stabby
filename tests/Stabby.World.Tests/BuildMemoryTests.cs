@@ -1,5 +1,6 @@
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class BuildMemoryTests
 {
     const long G = 1L << 30;

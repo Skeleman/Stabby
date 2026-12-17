@@ -3,6 +3,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Towns")]
 public class BuildingStylesTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);

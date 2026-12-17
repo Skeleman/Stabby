@@ -2,6 +2,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Roads")]
 public class RoadTests
 {
     [Fact]
@@ -123,13 +124,13 @@ public class RoadTests
     }
 
     [Fact]
-    public void RoadTunnelsAt1024AreWalkableAndMeetTheirRoads()
+    public void RoadTunnelsAreWalkableAndMeetTheirRoads()
     {
         var p = TestSeeds.Pin(TestSeeds.RoadTunnel);
         var roads = p.Roads;
         var errors = new List<string>();
         WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
-        Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), $"seed {TestSeeds.RoadTunnel.Seed} at 1024 should bore a tunnel");
+        Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), $"seed {p.Seed} at 1024 should bore a tunnel");
     }
 }

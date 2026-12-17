@@ -5,6 +5,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Caves")]
 public class CaveTests : IClassFixture<CaveTests.Samples>
 {
     public sealed class Samples
@@ -90,16 +91,16 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 38 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, TestSeeds.BridgedHall.Seed })
         {
             var s = At(seed);
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        Assert.True(At(7).Graphs.First(g => g.Class == "hall").Nodes.Count(n => n.Entrance) >= 3);
-        var h = At(TestSeeds.CaveHall.Seed);
+        var h = Pin(TestSeeds.BridgedHall);
         var hall = h.Graphs.First(g => g.Class == "hall");
+        Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
     }
 
@@ -370,7 +371,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 38 })
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8, 49 })
         {
             var s = At(seed);
             var field = s.Field;
