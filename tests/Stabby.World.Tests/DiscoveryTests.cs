@@ -447,7 +447,8 @@ public class DiscoveryTests
     public void PetrifiedForestsLieOnDryOpenGround()
     {
         int pf = Objects.Objects.FindIndex(o => o.Id == "petrified-forest");
-        var (w, _, _, field) = World(2);
+        var pin = TestSeeds.Pin(TestSeeds.PetrifiedForest);
+        var (w, field) = (pin.W, pin.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == pf).ToArray();
         output.WriteLine($"{found.Length} petrified forests " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.PetrifiedFit(c.X, c.Z):F2}")));
