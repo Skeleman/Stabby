@@ -339,6 +339,7 @@
           "glow": { "type": "number", "minimum": 0, "maximum": 1 },
           "translucency": { "type": "number", "minimum": 0, "maximum": 1 },
           "grime": { "type": "number", "minimum": 0, "maximum": 1 },
+          "sheen": { "type": "number", "minimum": 0, "maximum": 1 },
           "glowPattern": { "enum": ["facet", "cap"] },
           "keepHue": { "type": "boolean" },
           "jointM": { "type": "number", "minimum": 2, "maximum": 60 },
