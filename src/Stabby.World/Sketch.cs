@@ -86,6 +86,7 @@ namespace Stabby.World
         public List<MoraineSketch> Moraines = new List<MoraineSketch>();
         public List<VolcanoSketch> Volcanoes = new List<VolcanoSketch>();
         public List<HotspotSketch> Hotspots = new List<HotspotSketch>();
+        public List<CaveSketch> Caves = new List<CaveSketch>();
 
         public bool[] Land;
         public float[] Uplift, Rise;

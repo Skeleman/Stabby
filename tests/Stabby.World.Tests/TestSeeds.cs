@@ -52,11 +52,9 @@ static class TestSeeds
     public static readonly Want WideCavePool = new("a wide cave pool", 512, p => p.Field.CavePools().Any(Wide));
     public static readonly Want IceCave = new("an ice cave with icicles and ice stalagmites", 512, p => p.Graphs.Any(g => g.Ice) && IceKinds(p).Count == 2);
     public static readonly Want LavaCave = new("an obsidian cave with a lava pool", 512, p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
-    public static readonly Want CrystalCave = new("a crystal cell when every cave may crystallise", 512, p => p.Edits.Any(x => x.Shape == FeatureEdit.CrystalCell), (s, n) => Build(s, n, GemCaves()));
 
     public static readonly Want LoneInn = new("a lone inn", 256, Finds("lone-inn"));
     public static readonly Want Bones = new("bones", 256, Finds("bones"));
-    public static readonly Want Boulders = new("boulders at full size", 2048, p => p.Edits.Any(e => e.Shape == FeatureEdit.Boulder));
     public static readonly Want Volcano = new("a volcano with fresh erupted rock", 256, p => p.W.Sketch.Volcanoes.Count > 0 && p.W.Erupted.Any(e => e.Fresh));
     public static readonly Want OldLava = new("old lava ground and no fresh lava", 256, p => OldLavaOnly(p.W));
     public static readonly Want Oasis = new("an oasis", 256, p => p.Field.OasisPools().Length > 0);
