@@ -5,7 +5,7 @@ using Stabby.World;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Creatures")]
-public class CreatureTests : IClassFixture<DefaultWorldFixture>
+public class CreatureTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<string> BiomeIds = ContentLoader.LoadBiomes(Root).Select(b => b.Id).ToList();
@@ -204,12 +204,30 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Contains(piglet.Segments.Zip(sow.Segments), p => p.First.Radius < p.Second.Radius * 0.1f);
     }
 
+    static readonly Lazy<Sandbox> HillSandbox = new(() => Sandbox.Hills());
+    static readonly Lazy<List<CreatureSpawn>> HillPlan = new(() => CreaturePlan.Build(HillSandbox.Value.W, HillSandbox.Value.Near, Lib, null));
+
+    static (Sandbox Box, List<CreatureSpawn> Plan) Spawning(Func<ulong, Sandbox> make, Func<List<CreatureSpawn>, bool> want, float[]? pools = null)
+    {
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var box = make(seed);
+            var plan = CreaturePlan.Build(box.W, box.Near, Lib, pools);
+            if (want(plan)) return (box, plan);
+        }
+        throw new Xunit.Sdk.XunitException("no sandbox seed up to 32 spawned what the test needs");
+    }
+
+    static int BodyOf(string id) => Lib.Bodies.FindIndex(b => b.Id == id);
+
+    static float[] PoolAt(Sandbox box, float x, float z, float radius) => new[] { x, z, radius, NearField.Sample(box.Near, x, z) };
+
     [Fact]
     public void HerdsCarryYoungLedByAnAdult()
     {
-        var plan = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
+        int deerBody = BodyOf("deer");
+        var plan = Spawning(s => Sandbox.Flat(seed: s), p => p.Any(c => c.Lead >= 0 && c.Body == deerBody)).Plan;
         var young = plan.Where(s => s.Lead >= 0).ToList();
-        Assert.NotEmpty(young);
         Assert.Contains(young, s => Lib.Bodies[s.Body].Id == "deer");
         Assert.DoesNotContain(young, s => Lib.Bodies[s.Body].YoungShare <= 0);
         var e = new List<string>();
@@ -221,29 +239,21 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.Contains(e, m => m.Contains("young creature " + orphan.Id + " has no adult"));
     }
 
-    static GeneratedWorld PlanWorld => TestWorlds.Place(14).W;
-    static NearArrays PlanCells => TestWorlds.Place(14).Detail.Cells;
-    static float[] PlanPools => PoolsOnce.Value;
-    static readonly Lazy<float[]> PoolsOnce = new(() => Pools(TestWorlds.Place(14)));
-    static readonly Lazy<NearArrays> BareCells = new(() => new TerrainDetail(PlanWorld).Cells);
-    static readonly Lazy<List<CreatureSpawn>> BarePlan = new(() => CreaturePlan.Build(PlanWorld, BareCells.Value, Lib, PlanPools));
-
-    static float[] Pools(TestWorlds.Placed p) =>
-        CreaturePlan.Pools(new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects, p.Sites), CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs));
-
     [Fact]
     public void SpringAndMudPoolsGetSparseDrinkSpots()
     {
-        Assert.True(PlanPools.Length > 0, "seed 14 has no spring or mud pool");
-        CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools, out var drinks);
-        var bare = CreaturePlan.Drinks(PlanWorld, PlanCells, Lib, null);
-        int pooled = drinks.Count - bare.Count, pools = PlanPools.Length / CreaturePlan.PoolStride;
-        Assert.InRange(pooled, 1, pools);
+        var box = Sandbox.Flat();
+        float mid = box.Span * 0.5f;
+        var pools = PoolAt(box, mid, mid, 3f).Concat(PoolAt(box, mid - 60, mid + 40, 2f)).ToArray();
+        CreaturePlan.Build(box.W, box.Near, Lib, pools, out var drinks);
+        var bare = CreaturePlan.Drinks(box.W, box.Near, Lib, null);
+        int pooled = drinks.Count - bare.Count, count = pools.Length / CreaturePlan.PoolStride;
+        Assert.Equal(0, bare.Count);
+        Assert.InRange(pooled, 1, count);
         for (int k = 0; k < drinks.Count; k++)
         {
             var s = drinks.Spots[k];
-            if (CreaturePlan.Bank(PlanWorld, s.X, s.Z, s.WaterX, s.WaterZ)) continue;
-            Assert.True(CreaturePlan.AtPool(PlanWorld, PlanCells, PlanPools, s.X, s.Z, s.WaterX, s.WaterZ), "pool drink spot at " + (int)s.X + "," + (int)s.Z + " is not at a pool edge");
+            Assert.True(CreaturePlan.AtPool(box.W, box.Near, pools, s.X, s.Z, s.WaterX, s.WaterZ), "pool drink spot at " + (int)s.X + "," + (int)s.Z + " is not at a pool edge");
             Assert.InRange(s.WaterX * s.WaterX + s.WaterZ * s.WaterZ, 0.99f, 1.01f);
         }
     }
@@ -251,8 +261,11 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SpawnPlanPassesWorldChecks()
     {
-        Assert.Empty(WorldChecks.Creatures(PlanWorld, Lib, TestWorlds.Place(14).Detail, PlanPools));
-        var plan = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
+        var box = HillSandbox.Value;
+        float mid = box.Span * 0.5f;
+        var pools = PoolAt(box, mid, mid, 3f);
+        Assert.Empty(WorldChecks.Creatures(box.W, Lib, box.Detail, pools));
+        var plan = CreaturePlan.Build(box.W, box.Near, Lib, pools);
         Assert.NotEmpty(plan);
         var deer = Lib.Body("deer")!;
         foreach (var s in plan) Assert.Equal(CreatureBody.Assemble(Lib.Bodies[s.Body], Lib, s.BodySeed).WalkSpeed, s.WalkSpeed);
@@ -263,17 +276,14 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void HerdsFindWaterGrassAndBeds()
     {
-        var p = TestWorlds.Place(1);
-        var plan = CreaturePlan.Build(p.W, p.Detail.Cells, Lib, Pools(p));
+        int deerBody = BodyOf("deer");
+        var plan = Spawning(s => Sandbox.Pond(seed: s), p => p.Any(c => c.Body == deerBody)).Plan;
         var herds = plan.GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(g => g.First()).ToList();
-        foreach (var body in Enumerable.Range(0, Lib.Bodies.Count))
-        {
-            var mine = herds.Where(h => h.Body == body).ToList();
-            if (mine.Count < 3) continue;
-            Assert.True(mine.Count(h => h.Needs.Can(Drives.Drink)) * 10 >= mine.Count, Lib.Bodies[body].Id + " rarely finds water");
-            Assert.True(mine.Count(h => h.Needs.Can(Drives.Bed)) * 10 >= mine.Count * 9, Lib.Bodies[body].Id + " rarely finds a bed");
-        }
+        Assert.All(herds, h => Assert.True(h.Needs.Can(Drives.Drink), Lib.Bodies[h.Body].Id + " beside a pond finds no water"));
+        Assert.All(herds, h => Assert.True(h.Needs.Can(Drives.Bed), Lib.Bodies[h.Body].Id + " on flat ground finds no bed"));
         Assert.Contains(herds, h => h.Needs.Can(Drives.Graze));
+        var dry = Spawning(s => Sandbox.Flat(seed: s), p => p.Any(c => c.Body == deerBody)).Plan;
+        Assert.DoesNotContain(dry, h => h.Needs.Can(Drives.Drink));
     }
 
     [Theory]
@@ -320,20 +330,24 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [InlineData("boar")]
     public void EachSpeciesLivesInItsBiomesBelowItsMaxSlope(string id)
     {
-        var cells = BareCells.Value;
-        var plan = BarePlan.Value;
-        int body = Lib.Bodies.FindIndex(b => b.Id == id);
+        int body = BodyOf(id);
+        var (box, plan) = Spawning(s => Sandbox.Hills(seed: s), p => p.Any(c => c.Body == body));
+        var cells = box.Near;
         var def = Lib.Bodies[body];
         var mine = plan.Where(s => s.Body == body).ToList();
-        Assert.NotEmpty(mine);
-        float cm = PlanWorld.Config.CellMeters, grade = Footing.Grade(def.MaxSlope);
+        float cm = box.W.Config.CellMeters, grade = Footing.Grade(def.MaxSlope);
         foreach (var s in mine)
         {
             Assert.False(Footing.SteepAt(cells, s.X, s.Z, grade), id + " " + s.Id + " wakes on a slope");
-            Assert.True(CreaturePlan.Habitable(PlanWorld, cells, def, (int)(s.Route.X0 / cm), (int)(s.Route.Z0 / cm)), id + " " + s.Id + " home");
+            Assert.True(CreaturePlan.Habitable(box.W, cells, def, (int)(s.Route.X0 / cm), (int)(s.Route.Z0 / cm)), id + " " + s.Id + " home");
         }
         var herds = mine.GroupBy(s => CreaturePlan.HerdOf(s.Id)).Select(h => h.Count()).ToList();
         Assert.All(herds, c => Assert.InRange(c, def.HerdMin, def.HerdMax));
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var desert = Sandbox.Flat("cold-desert", seed: seed);
+            Assert.DoesNotContain(CreaturePlan.Build(desert.W, desert.Near, Lib, null), s => s.Body == body);
+        }
         Assert.Empty(CreatureLibrary.Validate(Lib, BiomeIds));
     }
 
@@ -451,43 +465,45 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void HerdsWakeAndGrazeBelowTheirMaxSlope()
     {
-        var cells = BareCells.Value;
+        var box = HillSandbox.Value;
+        var cells = box.Near;
         var strict = ContentLoader.LoadCreatures(Root, BiomeIds);
         var deer = strict.Body("deer")!;
         deer.MaxSlope = 8;
-        var loose = BarePlan.Value;
-        var tight = CreaturePlan.Build(PlanWorld, cells, strict, PlanPools);
-        Assert.NotEmpty(tight);
-        Assert.True(tight.Count < loose.Count, tight.Count + " herd members at 8 degrees, " + loose.Count + " at the content limit");
-        float grade = Footing.Grade(deer.MaxSlope), cm = PlanWorld.Config.CellMeters;
+        var loose = HillPlan.Value;
+        var tight = CreaturePlan.Build(box.W, cells, strict, null);
         int deerIndex = strict.Bodies.IndexOf(deer);
+        Assert.Contains(loose, s => s.Body == deerIndex);
+        Assert.True(tight.Count < loose.Count, tight.Count + " herd members at 8 degrees, " + loose.Count + " at the content limit");
+        float grade = Footing.Grade(deer.MaxSlope), cm = box.W.Config.CellMeters;
         foreach (var s in tight.Where(s => s.Body == deerIndex))
         {
             Assert.False(Footing.SteepAt(cells, s.X, s.Z, grade), "creature " + s.Id + " wakes on a slope");
             for (int i = 0; i < HerdRoute.Points; i++)
-                Assert.True(CreaturePlan.Habitable(PlanWorld, cells, deer, (int)(s.Route.X(i) / cm), (int)(s.Route.Z(i) / cm)), "creature " + s.Id + " route point " + i);
+                Assert.True(CreaturePlan.Habitable(box.W, cells, deer, (int)(s.Route.X(i) / cm), (int)(s.Route.Z(i) / cm)), "creature " + s.Id + " route point " + i);
         }
+        var steep = Sandbox.Slope(20);
+        Assert.DoesNotContain(CreaturePlan.Build(steep.W, steep.Near, strict, null), s => s.Body == deerIndex);
         Assert.Equal(1f, Footing.Grade(45), 4);
     }
 
     [Fact]
     public void SpawnPlanVariesBySeed()
     {
-        var other = TestWorlds.World(4);
-        var a = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
-        var b = CreaturePlan.Build(other, new TerrainDetail(other).Cells, Lib, null);
+        var other = Sandbox.Hills(seed: 2);
+        var a = HillPlan.Value;
+        var b = CreaturePlan.Build(other.W, other.Near, Lib, null);
         Assert.False(a.Count == b.Count && a.Zip(b).All(p => p.First.X == p.Second.X && p.First.BodySeed == p.Second.BodySeed));
     }
 
     [Fact]
     public void HerdsShareOneSeedFromTheirOwnStream()
     {
-        var plan = CreaturePlan.Build(PlanWorld, PlanCells, Lib, PlanPools);
+        var (box, plan) = Spawning(s => Sandbox.Flat(seed: s), p => p.GroupBy(c => CreaturePlan.HerdOf(c.Id)).Count(h => h.Count() > 1) > 1);
         var herds = plan.GroupBy(s => CreaturePlan.HerdOf(s.Id)).ToList();
-        Assert.Contains(herds, h => h.Count() > 1);
         foreach (var h in herds) Assert.Single(h.Select(s => s.HerdSeed).Distinct());
         Assert.Equal(herds.Count, herds.Select(h => h.First().HerdSeed).Distinct().Count());
-        ulong root = CreaturePlan.Root(PlanWorld);
+        ulong root = CreaturePlan.Root(box.W);
         Assert.All(herds, h => Assert.Equal(CreaturePlan.HerdSeed(root, h.Key), h.First().HerdSeed));
     }
 
@@ -560,6 +576,40 @@ public class CreatureTests : IClassFixture<DefaultWorldFixture>
         Assert.True(run > 40);
         Assert.True(maxZ > 5);
         Assert.True(Math.Abs(x) > 20);
+    }
+
+    [Fact]
+    public void DeerFleesAStalkingWolfOnFlatGround()
+    {
+        int deerBody = BodyOf("deer");
+        var (box, plan) = Spawning(s => Sandbox.Flat(seed: s), p => p.Any(c => c.Body == deerBody));
+        var deer = plan.First(s => s.Body == deerBody && s.Lead < 0);
+        var def = Lib.Bodies[deerBody];
+        var wary = CreaturePlan.Wary(def);
+        var ground = CreaturePlan.Ground(box.W);
+        var mind = HerdMind.Start(deer.HerdSeed);
+        float mid = box.Span * 0.5f, x = deer.X, z = deer.Z, ox = x - mid, oz = z - mid, olen = (float)Math.Sqrt(ox * ox + oz * oz);
+        if (olen < 1) { ox = 1; oz = 0; olen = 1; }
+        float start = Math.Min(wary.Flee * 1.2f, wary.Alert * 0.9f), wx = x + ox / olen * start, wz = z + oz / olen * start;
+        float stalk = Lib.Body("wolf")!.WalkSpeed;
+        const float dt = 0.05f;
+        const int ticks = 400;
+        int fled = -1;
+        for (int i = 0; i < ticks; i++)
+        {
+            float dx = x - wx, dz = z - wz, d = (float)Math.Sqrt(dx * dx + dz * dz);
+            wx += dx / d * stalk * dt; wz += dz / d * stalk * dt;
+            mind.Step(wary, d, dx, dz, x, z, ref ground, dt);
+            if (mind.Mode != HerdMode.Flee) continue;
+            if (fled < 0) fled = i;
+            x += (float)Math.Sin(mind.Heading) * def.RunSpeed * dt;
+            z += (float)Math.Cos(mind.Heading) * def.RunSpeed * dt;
+            Assert.False(ground.Blocked(x, z), "deer ran off the sandbox at tick " + i);
+        }
+        Assert.InRange(fled, 0, ticks / 2);
+        float ex = x - wx, ez = z - wz;
+        Assert.True(ex * ex + ez * ez > start * start, "deer ends " + Math.Sqrt(ex * ex + ez * ez) + " m from the wolf, started " + start);
+        Assert.True((x - deer.X) * -ox + (z - deer.Z) * -oz > 0, "deer did not move away from the wolf");
     }
 
     [Fact]
