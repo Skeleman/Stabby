@@ -23,7 +23,7 @@ static class TestSeeds
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 2, 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want CaveHall = new("a hall cave", 10, 512, p => p.Graphs.Any(g => g.Class == "hall"));
-    public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 7, 512, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
+    public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 70, 512, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
     public static readonly Want FullSizeHall = new("a hall cave at full size", 6, 2048, p => p.Graphs.Any(g => g.Class == "hall"));
     public static readonly Want CaveFall = new("a cave brook fall", 5, 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
     public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 2, 512, p => p.Graphs.Any(NaturalTunnels));
@@ -38,7 +38,7 @@ static class TestSeeds
     public static readonly Want LitCave = new("a placed cave light", 2, 512, p => Enumerable.Range(0, p.Field.CaveLightCount).Any(i => p.Field.CaveLightAt(i, out _)));
     public static readonly Want WideCavePool = new("a wide cave pool", 2, 512, p => p.Field.CavePools().Any(Wide));
     public static readonly Want IceCave = new("an ice cave with icicles and ice stalagmites", 2, 512, p => p.Graphs.Any(g => g.Ice) && IceKinds(p).Count == 2);
-    public static readonly Want LavaCave = new("an obsidian cave with a lava pool", 280, 512, p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
+    public static readonly Want LavaCave = new("an obsidian cave with a lava pool", 61, 512, p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
     public static readonly Want CrystalCave = new("a crystal cell when every cave may crystallise", 1, 512, p => p.Edits.Any(x => x.Shape == FeatureEdit.CrystalCell), (s, n) => Build(s, n, GemCaves()));
 
     public static IEnumerable<Want> All => typeof(TestSeeds).GetFields().Select(f => f.GetValue(null)).OfType<Want>();
