@@ -844,7 +844,7 @@ namespace Stabby.World
         bool Hangs(FeatureEdit e)
         {
             float lo = Foot(e, out float hi);
-            return lo < e.MinY + WorldChecks.BoulderFootSkin || hi - lo > WorldChecks.BoulderFootRise * e.R;
+            return lo < e.MinY + WorldChecks.BoulderFootSkin || hi - lo > WorldChecks.BoulderFootRise * e.R || WorldChecks.BoulderFootGap(detail, cm, e) != null;
         }
 
         static bool Within(FeatureEdit e, float x0, float z0, float sx, float sz) => e.MinX >= x0 && e.MaxX < x0 + sx && e.MinZ >= z0 && e.MaxZ < z0 + sz;

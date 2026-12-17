@@ -249,7 +249,7 @@ namespace Stabby.World
 
         static bool Dripstone(int kind) => kind == CaveStalactite || kind == CaveStalagmite || kind == CaveColumn;
 
-        static bool InObsidian(EditSlice rock, float x, float y, float z) => Underground.NearestCarve(rock.Items, 0, rock.N, x, y, z) is int q && q >= 0 && rock.Items[q].Obsidian;
+        static bool InObsidian(EditSlice rock, float x, float y, float z) => Underground.NearestCarve(rock.Items, 0, rock.N, x, y, z) is int q && q >= 0 && rock.Items[q].Obsidian && Underground.Touches(rock.Items[q], x, y, z);
 
         static float Middle(int kind, ObjectInstance o) => o.Y + (kind == CaveStalactite ? -0.5f : 0.5f) * o.Size;
 
