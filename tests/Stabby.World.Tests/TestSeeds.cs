@@ -17,6 +17,7 @@ static class TestSeeds
     public static readonly Want Windmill = new("a windmill", 6, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
     public static readonly Want HillsideRows = new("linked rows beside towns without rows", 14, 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
     public static readonly Want Shipwreck = new("a shipwreck", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "shipwreck"));
+    public static readonly Want PetrifiedForest = new("a petrified forest", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "petrified-forest"));
     public static readonly Want SlotCanyon = new("one to three slot canyons", 3, 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 2, 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
     public static readonly Want Gin = new("an animal gin", 8, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
