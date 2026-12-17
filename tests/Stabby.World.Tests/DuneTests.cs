@@ -3,6 +3,8 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Terrain")]
+[Trait("Area", "Objects")]
 public class DuneTests
 {
     const float Low = 0.25f;

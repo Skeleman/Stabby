@@ -3,6 +3,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Mesh")]
 public class WorldFileTests
 {
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));

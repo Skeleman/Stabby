@@ -7,6 +7,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Caves")]
 public class MineTests : IClassFixture<DefaultWorldFixture>
 {
     readonly ITestOutputHelper output;

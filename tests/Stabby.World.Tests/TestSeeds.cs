@@ -104,6 +104,7 @@ public sealed class ScanFactAttribute : FactAttribute
     }
 }
 
+[Trait("Area", "Tools")]
 public class SeedScan(ITestOutputHelper output)
 {
     [ScanFact]

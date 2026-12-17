@@ -2,6 +2,8 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Towns")]
+[Trait("Area", "Roads")]
 public class TollHouseTests
 {
     [Fact]

@@ -4,6 +4,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class MathTests
 {
     const double Tol = 1e-12;

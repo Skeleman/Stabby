@@ -3,6 +3,8 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Rock")]
+[Trait("Area", "Mesh")]
 public class BoulderNormalTests
 {
     struct FlatColumns : IColumnField

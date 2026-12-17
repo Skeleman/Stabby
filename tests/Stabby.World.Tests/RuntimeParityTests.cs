@@ -6,6 +6,7 @@ using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class RuntimeParityTests(ITestOutputHelper log)
 {
     static readonly string[] Assemblies = ["Stabby.World.dll", "Stabby.Content.dll"];

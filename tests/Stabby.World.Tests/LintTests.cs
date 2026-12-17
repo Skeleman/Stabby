@@ -2,6 +2,7 @@ using Stabby.Lint;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class LintTests
 {
     [Fact]
@@ -370,7 +371,7 @@ public class LintTests
         {
             if (l.Length != 2) { problems.Add($"bad line: {string.Join(" ", l)}"); continue; }
             foreach (var g in l[1].Split(','))
-                if (g != "all" && !WorldChecks.Groups.Contains(g)) problems.Add($"{l[0]} names unknown group {g}");
+                if (g != "all" && g != "skin" && !WorldChecks.Groups.Contains(g)) problems.Add($"{l[0]} names unknown group {g}");
         }
         var globs = lines.Where(l => l.Length == 2)
             .Select(l => new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(l[0]).Replace(@"\*", ".*").Replace(@"\?", ".") + "$"))

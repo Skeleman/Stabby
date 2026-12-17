@@ -2,6 +2,7 @@ using Stabby.World;
 
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Caves")]
 public class ShelterTests
 {
     struct Flat : IGroundHeight
