@@ -12,7 +12,7 @@ static class TestSeeds
     public static readonly Want Labyrinth = new("a labyrinth", 2, 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want MineTown = new("a mine town", 4, 256, p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
     public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 1, 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
-    public static readonly Want SteppedLane = new("a stepped lane", 1, 256, p => p.Field.Roads().Any(s => s.Steps != 0));
+    public static readonly Want SteppedLane = new("a stepped lane", 2, 256, p => p.Field.Roads().Any(s => s.Steps != 0));
     public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 4, 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
     public static readonly Want Windmill = new("a windmill", 8, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
     public static readonly Want HillsideRows = new("linked rows beside towns without rows", 14, 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
