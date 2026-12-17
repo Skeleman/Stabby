@@ -36,9 +36,16 @@ Rules:
   new `ObjectField` from the shared parts when a test records deltas.
 - Never search seeds for a feature. Test a rule by calling its deciding code
   on hand-built input; when a test needs a feature only the pipeline makes,
-  pin one seed as a `Want` in `TestSeeds` and read it with `TestSeeds.Pin`.
-  `STABBY_SCAN=1 dotnet test -c Release --no-build --filter Category=Scan`
-  lists matching seeds when a pin drifts.
+  add a `Want` (feature test, size) to `TestSeeds` and read its world with
+  `TestSeeds.Pin`; never hard-code a seed. Seeds resolve themselves:
+  `seed-pins.txt` holds the first hit per Want for the current
+  `GeneratorVersion`. When a Want is unpinned or its pin loses the feature,
+  one shared scan per size builds seeds from 1 through `TestWorlds`, tests
+  every open Want, writes the file and logs time, heap and `WARN` lines for
+  far moves to `pins.log` (check.sh copies it into `tests.sum`). Commit the
+  updated `seed-pins.txt`. A test fails only when no seed in range has its
+  feature. `STABBY_SCAN=1 dotnet test -c Release --no-build --filter
+  Category=Scan` forgets every pin and rescans.
 - Smaller worlds: `Cfg(seed, size)` scales cells (`60 * 512 / size` m) so the
   world keeps its ~30 km span. Only go larger when a test needs detail.
 - Invariants belong in `WorldChecks`, not in test asserts; tests call

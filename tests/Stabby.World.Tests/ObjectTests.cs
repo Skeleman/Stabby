@@ -739,9 +739,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround()
+    public void ButtesStandAsFlatToppedSolidOnDryAridGround()
     {
-        var (w, _, edits, _) = TestWorlds.Get(2, 1024);
+        var at = TestSeeds.Pin(TestSeeds.Butte);
+        var (w, edits) = (at.W, at.Edits);
         int n = w.Config.Size, buttes = 0;
         float cm = w.Config.CellMeters;
         foreach (var e in edits)
@@ -759,7 +760,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             float rim = Landforms.ButteWall(e.D) + 1f;
             Assert.False(e.Reach(e.Ax + rim, e.Ay + 0.9f * rise, e.Az, out var side) && side < e.R, "butte walls stand steep above the talus");
         }
-        Assert.True(buttes > 0, "seed 2 at 1024 holds a butte; the 256 default has 90 m cells and no flat arid site, and this world is already built for the road tunnel test");
+        Assert.True(buttes > 0, $"seed {at.Seed} at 1024 holds no butte");
     }
 
     [Fact]
@@ -799,9 +800,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void CenotesOnSeed2At1024DropToWalkablePools()
+    public void CenotesDropToWalkablePools()
     {
-        var (w, detail, edits, field) = TestWorlds.Get(2, 1024);
+        var at = TestSeeds.Pin(TestSeeds.Cenotes);
+        var (w, detail, edits, field) = (at.W, at.Detail, at.Edits, at.Field);
         var small = TestWorlds.Default;
         Assert.InRange(small.Edits.Count(e => e.Shape == FeatureEdit.Cenote), 0, 1);
         var cenotes = edits.Where(e => e.Shape == FeatureEdit.Cenote).ToList();
@@ -862,9 +864,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void BouldersLeaveNoFootGapAt2048()
     {
-        var (w, d, edits, _) = TestWorlds.Get(3, 2048);
+        var p = TestSeeds.Pin(TestSeeds.Boulders);
         var e = new List<string>();
-        WorldChecks.CheckBoulders(w, d, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), e);
+        WorldChecks.CheckBoulders(p.W, p.Detail, new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters), e);
         Assert.Empty(e);
     }
     [Fact]

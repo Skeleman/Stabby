@@ -31,3 +31,4 @@ tools/perf/density-budgets.txt -> DensityBudgetTests
 tests/Stabby.World.Tests/BuildMemory.cs tests/Stabby.World.Tests/WorldBudget.cs -> BuildMemoryTests
 tests/Stabby.World.Tests/Sandbox.cs tests/Stabby.World.Tests/SandboxTests.cs -> Tools|Creatures|Objects|Towns|Discoveries
 fallback -> ALL
+tests/Stabby.World.Tests/seed-pins.txt -> TestImpactTests

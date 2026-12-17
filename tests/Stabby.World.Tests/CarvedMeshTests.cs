@@ -200,7 +200,7 @@ public class CarvedMeshTests
     [Fact]
     public void FaceSimplifyLeavesNoBladesOnOverhangs()
     {
-        var p = TestWorlds.Place(5, 512);
+        var p = TestSeeds.Pin(TestSeeds.Overhangs);
         float s = NearField.NodeStep(0), size = NearField.NodeSize(0);
         int tiles = 0;
         foreach (var (tx, tz) in p.Edits.Where(e => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Overhang).Select(e => ((int)(e.Ax / size), (int)(e.Az / size))).Distinct().Take(6))

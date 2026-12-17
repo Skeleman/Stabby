@@ -10,7 +10,6 @@ public class DiscoveryTests
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
-    const ulong VolcanoSeed = 16;
     readonly ITestOutputHelper output;
 
     public DiscoveryTests(ITestOutputHelper output) => this.output = output;
@@ -316,7 +315,8 @@ public class DiscoveryTests
     public void LoneInnsStandOnRoadShouldersFarFromTowns()
     {
         int inn = Objects.Objects.FindIndex(o => o.Id == "lone-inn");
-        var (w, _, _, field) = World(6);
+        var at = TestSeeds.Pin(TestSeeds.LoneInn);
+        var (w, field) = (at.W, at.Field);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var all = field.Discoveries();
         var inns = all.Where(o => o.Def == inn).ToArray();
@@ -383,7 +383,8 @@ public class DiscoveryTests
     public void LodestonesCrownDryHighGround()
     {
         int ld = Objects.Objects.FindIndex(o => o.Id == "lodestone");
-        var field = TestSeeds.Pin(TestSeeds.Lodestone).Field;
+        var at = TestSeeds.Pin(TestSeeds.Lodestone);
+        var (w, field) = (at.W, at.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == ld).ToArray();
         output.WriteLine($"{found.Length} lodestones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.LodestoneFit(c.X, c.Z):F2}")));
@@ -452,7 +453,7 @@ public class DiscoveryTests
     [Fact]
     public void EruptedRockAtTheSurfaceWearsItsOwnGround()
     {
-        var w = TestWorlds.Place(VolcanoSeed).W;
+        var w = TestSeeds.Pin(TestSeeds.Volcano).W;
         var s = w.Materials.Surface;
         var table = w.Materials.GroundTable();
         int n = w.Config.Size, fresh = 0, own = 0, ash = 0, ashOwn = 0, shed = 0;
@@ -469,7 +470,7 @@ public class DiscoveryTests
         }
         Assert.True(fresh > 0 && own == fresh, $"{own}/{fresh} {string.Join("; ", odd.Take(8))}");
         Assert.True(ashOwn > 0 && ashOwn + shed == ash, $"{ashOwn}+{shed}/{ash}");
-        var old = TestWorlds.Place(5).W;
+        var old = TestSeeds.Pin(TestSeeds.OldLava).W;
         Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
         Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
         var back = WorldFile.Read(WorldFile.Write(w), w.Materials);
@@ -481,9 +482,10 @@ public class DiscoveryTests
     {
         var spruce = Objects.Objects.First(o => o.Id == "spruce");
         var bush = Objects.Objects.First(o => o.Id == "bush");
-        (double Tree, double Shrub, double Stand) Share(ulong seed)
+        (double Tree, double Shrub, double Stand) Share(Want want)
         {
-            var w = TestWorlds.Place(seed).W;
+            var w = TestSeeds.Pin(want).W;
+            ulong seed = w.Config.Seed;
             int n = w.Config.Size, cells = 0;
             double tree = 0, shrub = 0, stand = 0;
             for (int i = 0; i < w.Ground.Length; i++)
@@ -499,8 +501,8 @@ public class DiscoveryTests
             return (tree / cells, shrub / cells, stand / cells);
         }
         Assert.Equal(1f, spruce.Placement.RootsIn(1f));
-        var young = Share(VolcanoSeed);
-        var old = Share(5);
+        var young = Share(TestSeeds.Volcano);
+        var old = Share(TestSeeds.OldLava);
         Assert.True(young.Tree < 0.4 && young.Tree <= young.Shrub && young.Stand > 0, $"young flank trees {young.Tree:F2}, shrubs {young.Shrub:F2}, stands {young.Stand:F2}");
         Assert.True(old.Tree > 0.6 && old.Tree > 1.5 * young.Tree, $"old flank trees {old.Tree:F2}, young {young.Tree:F2}");
     }
@@ -508,7 +510,7 @@ public class DiscoveryTests
     [Fact]
     public void VolcanoHoldsACraterPoolBelowItsRim()
     {
-        var p = TestWorlds.Place(VolcanoSeed);
+        var p = TestSeeds.Pin(TestSeeds.Volcano);
         Assert.NotEmpty(p.W.Sketch.Volcanoes);
         Assert.Equal(p.W.Sketch.Volcanoes.Count(v => Volcanoes.HasPool(p.W, v)), p.Field.VolcanoPools().Length);
         Assert.Empty(WorldChecks.VolcanoFaults(p.W, p.Field));
@@ -701,11 +703,12 @@ public class DiscoveryTests
     public void BonesLieOnSteadyDryGround()
     {
         int bones = Objects.Objects.FindIndex(o => o.Id == "bones");
-        var (_, _, _, field) = World(2);
+        var at = TestSeeds.Pin(TestSeeds.Bones);
+        var field = at.Field;
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == bones).ToArray();
-        output.WriteLine($"seed 2: {found.Length} bones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
-        Assert.True(found.Length > 0, "seed 2 placed no bones");
+        output.WriteLine($"seed {at.Seed}: {found.Length} bones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
+        Assert.True(found.Length > 0, $"seed {at.Seed} placed no bones");
         foreach (var c in found)
         {
             Assert.True(field.Fitness(ObjectField.Bones, c.X, c.Z) > float.MinValue);
@@ -835,10 +838,10 @@ public class DiscoveryTests
     [Fact]
     public void OasesHoldWaterAmongPalms()
     {
-        var p = TestWorlds.Place(6);
+        var p = TestSeeds.Pin(TestSeeds.Oasis);
         int oases = p.Field.OasisPools().Length / ObjectField.OasisStride;
         output.WriteLine($"{oases} oases");
-        Assert.True(oases > 0, "no oasis in seed 6");
+        Assert.True(oases > 0, $"no oasis in seed {p.Seed}");
         Assert.Null(WorldChecks.OasisFault(p.W, p.Field));
     }
 
@@ -904,7 +907,7 @@ public class DiscoveryTests
                 }
         }
         output.WriteLine($"{pooled} quicksand patches, {near} objects within 4 m of a margin");
-        Assert.True(pooled > 0, "no quicksand on seed 7");
+        Assert.True(pooled > 0, $"no quicksand on seed {placed.Seed}");
     }
 
     [Fact]

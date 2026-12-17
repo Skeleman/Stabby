@@ -126,10 +126,9 @@ public class TownTests
         }
     }
 
-    [Fact]
-    public void HighGroundAndFertileSoilBecomeTownReasons()
+    internal static int[] Reasons(TestWorlds.Placed p)
     {
-        var (w, _, _, field) = TestWorlds.Get(7);
+        var (w, field) = (p.W, p.Field);
         float worldM = w.Config.Size * w.Config.CellMeters;
         var seen = new int[TownPlan.Resources.Length];
         for (float x = 125; x < worldM; x += 250)
@@ -138,6 +137,15 @@ public class TownTests
                 field.SiteQuality(x, z, 0, out int r, out _, out _);
                 seen[r]++;
             }
+        return seen;
+    }
+
+    internal static HashSet<int> CivicRoles(TownPlan p) => p.Members.Where(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet();
+
+    [Fact]
+    public void HighGroundAndFertileSoilBecomeTownReasons()
+    {
+        var seen = Reasons(TestSeeds.Pin(TestSeeds.TownReasons));
         Assert.True(seen[TownPlan.Pass] + seen[TownPlan.Height] > 0, "no pass or high-ground site");
         Assert.True(seen[TownPlan.Farm] > 0, "no farmland site");
         Assert.Equal(Structures.LandmarkKind(1), Structures.LandmarkKindFor(TownPlan.Height, 1));
@@ -222,7 +230,8 @@ public class TownTests
     [Fact]
     public void CraftQuarterTakesTheSmithyAndAWedgeOfPlots()
     {
-        var (_, _, _, field) = TestWorlds.Get(1);
+        var at = TestSeeds.Pin(TestSeeds.CraftQuarter);
+        var field = at.Field;
         int quarters = 0;
         foreach (var p in field.TownPlans())
         {
@@ -236,7 +245,7 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == craft) Assert.True(p.InCraft(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(quarters > 0, "no craft quarter on seed 1");
+        Assert.True(quarters > 0, $"no craft quarter on seed {at.Seed}");
     }
 
     internal static bool Dry(ObjectField field, TownPlan p)

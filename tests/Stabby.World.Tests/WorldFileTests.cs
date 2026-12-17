@@ -43,7 +43,7 @@ public class WorldFileTests
     [Fact]
     public void OverhangsSurviveTheFile()
     {
-        var p = TestWorlds.Place(5, 512);
+        var p = TestSeeds.Pin(TestSeeds.Overhangs);
         GeneratedWorld Back(GeneratedWorld w)
         {
             var r = WorldFile.Read(WorldFile.Write(w), Materials);

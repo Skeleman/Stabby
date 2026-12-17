@@ -1,20 +1,20 @@
 test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
 test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 checks the cached seed 3 world at game scale and its placed features
-test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 12 checks twelve cached 4K-cell fine-grid worlds
+test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along all rivers of a world
 test DiscoveryTests.RuinsAppearOnSteadyGround 15 runs discovery placement on full worlds
 test DiscoveryTests.SaltTowersStandOnDryBasinFloors 10 runs discovery placement on the default world
 test ObjectTests.TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse 10 scans every cliff foot of a world for talus
-test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along cave carves on four worlds and runs their checks
-test CaveTests.SeedsGrowEveryClassAndPass 15 grows every cave class over several seeds and runs the cave checks
+test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along cave carves on the pinned cave worlds and runs their checks
+test CaveTests.SeedsGrowEveryClassAndPass 15 grows every cave class over the pinned cave worlds and runs the cave checks
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 33 places one fresh object field in parallel and compares it with the shared default field
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes cave tunnels on full worlds
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
-test TestWorldsTests.DefaultHasCavesRiversTownInnDungeonAndMine 30 builds and places TestWorlds.Default once; later feature tests reuse the cached world
+test TestWorldsTests.PinnedWorldHasCavesRiversTownInnDungeonAndMine 30 places the pinned settled world once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world fresh from its round-tripped sketch and compares fingerprint and placed bytes with the cached copy
-test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of seed 5 at 2048 (seed 103 lost its hall with crisper plate relief)
+test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of the pinned 2048 world
 test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
-test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on four worlds
+test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on the pinned cave worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
 test CaveTests.LavaPoolOnAPassageFails 5 reuses the pinned seed-13 world and moves its lava pool onto a passage
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 spills a runout on a slope sandbox uphill and downhill of its mouth
@@ -27,7 +27,7 @@ test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds,
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
 test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 14 rebuilds the default world's object field and places one link chunk in both fields; the class fixture builds the world, about 9 s alone on main too
 test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
-test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on seed 3 at 2048, the world the temple and fumarole tests already build
+test ObjectTests.BouldersLeaveNoFootGapAt2048 35 checks every boulder foot on the pinned 2048 world the vent-pool test already builds
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
 test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 18 places a world fresh and from the cache
@@ -45,7 +45,7 @@ test DiscoveryTests.FallenTreesLieInTheWoods 5 checks fallen-tree sites on the c
 test DiscoveryTests.MonumentsStandLevelOnHighGround 5 checks monument sites on the cached default world
 test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the pinned shipwreck seed
 test DiscoveryTests.WatchtowersStandOnHighGround 5 checks watchtower sites on the cached default world
-test DiscoveryTests.SunkenTemplesStepDownIntoLakes 25 builds seed 5 at 2048, the scale where lake banks show the temple steps, and checks sites and tread heights
+test DiscoveryTests.SunkenTemplesStepDownIntoLakes 25 builds the pinned 2048 world, the scale where lake banks show the temple steps, and checks sites and tread heights
 test DiscoveryTests.AncientTreesStandInOldWoods 10 checks ancient-tree sites on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.FumaroleFieldsSitOnHotspotGround 35 builds seed 3 at 2048 and checks fumarole sites, vents and gaps
 test DiscoveryTests.GreatMushroomsCrownDampForestMounds 8 checks great mushroom sites on the cached default world
@@ -55,7 +55,7 @@ test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp 
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between towns in three test worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice and compares them with the cached placement's roads
 test WorldFileTests.OverhangsSurviveTheFile 25 places features on a 512 world twice, fresh and read back, because 256 worlds rarely hold an overhang
-test ObjectTests.CenotesOnSeed2At1024DropToWalkablePools 10 checks cenotes on the cached seed 2 1024 world and the default world
+test ObjectTests.CenotesDropToWalkablePools 10 checks cenotes on the pinned 1024 cenote world and the default world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyon on the pinned slot canyon seed
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 40 plans and checks towns in three test worlds with a wide flat-ground search
 test PeopleTests.PeoplesLoadWithEveryHabitatAndMatchTheSchema 2 loads peoples.json and its schema and validates one bad entry
@@ -63,11 +63,10 @@ test PeopleTests.TownsGetOneCapitalOnePrimaryPerPeopleAndMixes 5 reads town rank
 test HouseholdTests.EveryTownHomeHoldsOneConsistentHousehold 5 builds households on the cached default world and decodes town chunks in parallel for the fault check
 test HouseholdNameTests.HouseholdsCarryCultureNamesAndOwnedJobs 5 names and jobs on the cached default world and decodes town chunks for the job map
 test DiscoveryTests.FeaturePassDiscoveriesStayValidOnTheFinalEdits 50 routes roads, places boulders and checks each feature-pass discovery on the final field; pays the cached default world build when it runs first in a filtered run
-test WorldTests.MountainsCastRainShadows 20 generates twenty 256 worlds in parallel and compares windward and lee rain
-test WorldTests.SomeLargeRiversSplitIntoDeltas 5 generates twenty 256 worlds in parallel and checks their deltas; deltas form on only some seeds, so Default alone cannot cover them
+test WorldTests.PinnedTerrainRaisesMorainesDeltasAndRainShadows 20 checks moraines, deltas and windward and lee rain on three pinned 256 worlds
 test CarvedMeshTests.SkipPathMatchesFullPathInLabyrinthChunks 20 meshes two labyrinth chunks on a 512 world both ways
 test CarvedMeshTests.RowSlabsMatchOneSequentialPassInLabyrinthChunks 6 meshes a quarter labyrinth node at fine step in one pass and in row slabs
-test CaveTests.CaveFallsDropIntoTheirShaftPools 35 checks cave falls over seeds 1-16
+test CaveTests.CaveFallsDropIntoTheirShaftPools 35 checks cave falls over the pinned cave worlds
 test WorldTests.SplitFallsKeepOrderedLipRunsInsideTheirSheet 6 generates seed 12, which has split falls, and checks its lip runs
 test WorldTests.TerrainStageSkipsClimateAndBiomes 5 runs every check on a terrain-only world
 sweep 256 checks 85000 390000 WorldChecks per seed at 256 while tests and the other sweep share the machine
@@ -109,7 +108,7 @@ test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea st
 test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
 test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, along cave carves and compares them
 test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 3 searches seeds 1-4 for each cave object kind and checks its stamp off the rock
-test CaveTests.ChamberPoolsSitInTheirCarveAndHallsHoldTheLargest 25 grows caves over seeds 1-8 and checks chamber pools and halls
+test CaveTests.ChamberPoolsSitInTheirCarveAndHallsHoldTheLargest 25 grows caves over the pinned cave worlds and checks chamber pools and halls
 test CaveTests.CrystalCavesCarveFacetedCellsLinedWithCrystals 6 builds a crystal cave world and checks its cells and crystals
 test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 3 searches up to eight seeds for ice caves with icicles and stalagmites
 test CaveTests.StalagmiteInAPassageFails 3 finds a stalagmite in cave-only chunks and moves it into a passage
@@ -125,15 +124,15 @@ test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads th
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on the cached default world; pays the cached default world build when it runs first in a filtered run
 test DiscoveryTests.StoneRingsAppearAndReachTheirChunks 15 places discoveries on seeds 1-4 and streams stone ring chunks
-test ObjectTests.ButtesOnSeed2At1024StandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the cached seed 2 1024 world
+test ObjectTests.ButtesStandAsFlatToppedSolidOnDryAridGround 15 checks buttes on the pinned 1024 butte world
 test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default object field and hammers its chunks from many threads
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
 test ObjectTests.InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns 35 removes interactive objects across the default world and rechecks each chunk
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds the default object field and filters every road chunk
 test WorldTests.AuthoredEditsAreHonoured 15 generates a world with authored edits and checks they survive
-test WorldTests.DrySeedsGrowRimLips 25 places several dry seeds and checks their rim lips
+test WorldTests.DrySeedsGrowRimLips 25 places the pinned rim-lip world and the default world and checks their rim lips
 test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk
-test WaterQueryTests.SamplesEachLiquidKindOnDefault 6 builds cave brooks, river lines and pools on the cached default world and samples each liquid kind
+test WaterQueryTests.SamplesEachLiquidKind 6 builds cave brooks, river lines and pools on the pinned sea-and-lake world and samples each liquid kind
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
 test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks

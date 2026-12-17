@@ -22,7 +22,7 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var p = TestWorlds.Place(5, 512);
+        var p = TestSeeds.Pin(TestSeeds.Overhangs);
         Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
         var edits = p.Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
@@ -31,46 +31,50 @@ public class WorldTests
         Assert.Contains(edits, e => e.Shape == FeatureEdit.CaveRoom);
     }
 
+    static readonly Lazy<ulong[]> Terrain = new(() => new[] { TestSeeds.ColdMoraines, TestSeeds.RiverDeltas, TestSeeds.HighPeaks }.Select(x => x.Seed).Distinct().ToArray());
+
     [Fact]
-    public void ColdSeedsRaiseMorainesWithKettlePonds()
+    public void PinnedTerrainRaisesMorainesDeltasAndRainShadows()
     {
-        int moraines = 0, kettles = 0, wet = 0;
-        Parallel.For(1, 21, s =>
+        int moraines = 0, kettles = 0, wet = 0, deltas = 0, channels = 0, nw = 0, nl = 0;
+        double wind = 0, lee = 0;
+        var errors = new List<string>();
+        foreach (ulong s in Terrain.Value)
         {
-            var w = Gen((ulong)s);
+            var w = TestWorlds.Place(s).W;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             foreach (var m in w.Sketch.Moraines)
             {
-                Interlocked.Increment(ref moraines);
+                moraines++;
                 for (int k = 0; k < m.Kettles.Count; k += 4)
                 {
-                    Interlocked.Increment(ref kettles);
-                    if (w.Water.Lake((int)Math.Round(m.Kettles[k + 1] / cm) * n + (int)Math.Round(m.Kettles[k] / cm)) >= 0) Interlocked.Increment(ref wet);
+                    kettles++;
+                    if (w.Water.Lake((int)Math.Round(m.Kettles[k + 1] / cm) * n + (int)Math.Round(m.Kettles[k] / cm)) >= 0) wet++;
                 }
             }
-        });
-        Assert.True(moraines >= 4 && kettles >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water in 20 seeds");
-    }
-
-    [Fact]
-    public void SomeLargeRiversSplitIntoDeltas()
-    {
-        int deltas = 0, channels = 0, first = int.MaxValue;
-        var errors = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.For(1, 21, s =>
-        {
-            var w = Gen((ulong)s);
             var e = new List<string>();
             WorldChecks.CheckDeltas(w, e);
             foreach (var v in e) errors.Add($"seed {s}: {v}");
-            foreach (var d in w.Water.Deltas) { Interlocked.Increment(ref deltas); Interlocked.Add(ref channels, d.Heads.Count + 1); }
-            if (w.Water.Deltas.Count > 0) lock (errors) first = Math.Min(first, s);
-        });
+            foreach (var d in w.Water.Deltas) { deltas++; channels += d.Heads.Count + 1; }
+            for (int y = 1; y < n - 1; y++)
+                for (int x = 1; x < n - 1; x++)
+                {
+                    int i = y * n + x;
+                    if (w.Sea[i] || w.Height[i] < 200) continue;
+                    float rise = w.Height[i + 1] - w.Height[i - 1];
+                    if (rise > 20) { wind += w.Climate.PrecipitationMm[i]; nw++; }
+                    else if (rise < -20) { lee += w.Climate.PrecipitationMm[i]; nl++; }
+                }
+        }
+        string seeds = string.Join(",", Terrain.Value);
+        Assert.True(moraines >= 1 && kettles >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water in seeds {seeds}");
         Assert.Empty(errors);
-        Assert.True(deltas >= 2 && channels >= 2 * deltas, $"{deltas} deltas with {channels} distributaries in 20 seeds");
+        Assert.True(deltas >= 1 && channels >= 2 * deltas, $"{deltas} deltas with {channels} distributaries in seeds {seeds}");
+        Assert.True(nw > 100 && nl > 100, $"too few slope cells: {nw} windward, {nl} leeward");
+        Assert.True(wind / nw > 1.1 * lee / nl, $"windward {wind / nw:F0} mm vs leeward {lee / nl:F0} mm");
 
-        var broken = TestWorlds.Fresh((ulong)first, 256);
+        var broken = TestWorlds.Fresh(TestSeeds.RiverDeltas.Seed, 256);
         var hy = broken.Water;
         string before = string.Join(";", hy.Deltas.ConvertAll(d => d.Apex + ":" + string.Join(",", d.Heads) + "/" + string.Join(",", d.Branches)));
         WorldChunks.Relink(broken);
@@ -200,29 +204,6 @@ public class WorldTests
             Assert.Empty(required.Except(names));
             Assert.Empty(names.Except(allowed));
         }
-    }
-
-    [Fact]
-    public void MountainsCastRainShadows()
-    {
-        double wind = 0, lee = 0; int nw = 0, nl = 0;
-        Parallel.For(1, 21, s => Gen((ulong)s));
-        for (ulong s = 1; s <= 20; s++)
-        {
-            var w = Gen(s);
-            int n = w.Config.Size;
-            for (int y = 1; y < n - 1; y++)
-                for (int x = 1; x < n - 1; x++)
-                {
-                    int i = y * n + x;
-                    if (w.Sea[i] || w.Height[i] < 200) continue;
-                    float rise = w.Height[i + 1] - w.Height[i - 1];
-                    if (rise > 20) { wind += w.Climate.PrecipitationMm[i]; nw++; }
-                    else if (rise < -20) { lee += w.Climate.PrecipitationMm[i]; nl++; }
-                }
-        }
-        Assert.True(nw > 100 && nl > 100, $"too few slope cells: {nw} windward, {nl} leeward");
-        Assert.True(wind / nw > 1.1 * lee / nl, $"windward {wind / nw:F0} mm vs leeward {lee / nl:F0} mm");
     }
 
     [Fact]
