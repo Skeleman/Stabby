@@ -6,6 +6,14 @@ namespace Stabby.World.Tests;
 public class TownTests
 {
     static readonly ObjectLibrary Objects = TestWorlds.Objects;
+    static readonly Lazy<Sandbox[]> Hamlets = new(() => Built(0f)), HillHamlets = new(() => Built(8f));
+
+    static Sandbox[] Built(float degrees)
+    {
+        var boxes = new Sandbox[4];
+        Parallel.For(0, boxes.Length, k => { boxes[k] = Sandbox.Town(degrees, seed: (ulong)k + 1); _ = boxes[k].Place; });
+        return boxes;
+    }
 
     [Fact]
     public void TownsPlaceTheirSitesAndPassTheCheck()
@@ -71,9 +79,8 @@ public class TownTests
     [Fact]
     public void NeighbourHousesDrawDifferentKitsFromOneFamily()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
         int house = Objects.Objects.FindIndex(o => o.Id == "house"), pairs = 0;
-        foreach (var p in field.TownPlans())
+        foreach (var p in Hamlets.Value.SelectMany(b => b.Place.Field.TownPlans()))
         {
             var homes = p.Members.Where(m => m.Def == house).ToList();
             var family = Objects.FamilyOf(Structures.StyleOfHouse(homes[0].Variant));
@@ -148,9 +155,9 @@ public class TownTests
     [Fact]
     public void HouseDoorsFaceTheLane()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
         int house = Objects.Objects.FindIndex(o => o.Id == "house"), seen = 0;
-        foreach (var p in field.TownPlans())
+        var plans = Hamlets.Value.Concat(HillHamlets.Value).SelectMany(b => b.Place.Field.TownPlans()).ToList();
+        foreach (var p in plans)
             foreach (var m in p.Members)
             {
                 if (m.Def != house) continue;
@@ -161,19 +168,23 @@ public class TownTests
                 Assert.True(toward > 0.9f, $"house at {m.X:F0},{m.Z:F0} faces {fx:F2},{fz:F2}, lane point {qx:F0},{qz:F0}");
             }
         Assert.True(seen > 0, "no house placed");
-        Assert.Contains(field.TownPlans(), p => !p.StraightLanes());
+        Assert.Contains(plans, p => !p.StraightLanes());
     }
 
     [Fact]
     public void TownsAreDeterministicAcrossFields()
     {
-        var (w, detail, edits, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var again = new ObjectField(w, detail, edits, Objects).TownPlans();
-        var plans = field.TownPlans();
-        Assert.Equal(plans.Length, again.Length);
-        for (int k = 0; k < plans.Length; k++)
-            Assert.Equal(plans[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)), again[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)));
+        foreach (var box in Hamlets.Value.Concat(HillHamlets.Value))
+        {
+            var again = new ObjectField(box.W, box.Detail, box.Place.Edits, Objects).TownPlans();
+            var plans = box.Place.Field.TownPlans();
+            Assert.NotEmpty(plans);
+            Assert.Equal(plans.Length, again.Length);
+            for (int k = 0; k < plans.Length; k++)
+                Assert.Equal(plans[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)), again[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)));
+        }
     }
+
     [Fact]
     public void DistrictsFollowTheLand()
     {
@@ -272,10 +283,11 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var at = TestSeeds.Pin(TestSeeds.SteppedLane);
-        var (w, edits, field) = (at.W, at.Edits, at.Field);
+        var box = Enumerable.Range(1, 16).Select(s => Sandbox.Town(8f, seed: (ulong)s)).FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0));
+        Assert.True(box != null, "no 8 degree hamlet sandbox of 16 keeps a stepped hillside lane");
+        var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var errors = new List<string>();
-        WorldChecks.CheckTowns(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
+        WorldChecks.CheckTowns(w, new EditGrid(edits, box.Span), field, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
         float worst = 0, len = 0, steep = 0, all = 0;
         foreach (var p in field.TownPlans())
@@ -289,7 +301,7 @@ public class TownTests
             all += ts;
             if (!p.Rows && ts / tl > worst) { worst = ts / tl; len = tl; steep = ts; }
         }
-        Assert.True(all > 0 && field.Roads().Any(s => s.Steps != 0), $"seed {at.Seed} should keep a stepped hillside lane");
+        Assert.True(all > 0, "the stepped hamlet sandbox has no climbing lane");
         Assert.True(worst < 0.2f, $"{steep:F0} of {len:F0} m of lane climbs past the lane grade");
     }
 
@@ -316,14 +328,21 @@ public class TownTests
     [Fact]
     public void SlopingTownsLevelTheirFieldsAndGardens()
     {
-        var at = TestSeeds.Pin(TestSeeds.SlopingBeds);
-        var (w, field) = (at.W, at.Field);
-        foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
+        int sown = 0, fields = 0, strips = 0, stepped = 0;
+        foreach (var box in HillHamlets.Value)
         {
-            if (!field.IsSown(o)) continue;
-            Assert.True(field.OnPlot(o.X, o.Z, out float top), $"crop at {o.X:F0},{o.Z:F0} stands off its plot");
-            Assert.Equal(top - w.Objects.Objects[o.Def].Placement.Sink * o.Size, o.Y, 3);
+            var (w, field) = (box.W, box.Place.Field);
+            var beds = Beds(field);
+            fields += beds.fields; strips += beds.strips; stepped += beds.stepped;
+            foreach (var o in Enumerable.Range(0, field.ChunksAcross * field.ChunksAcross).SelectMany(c => field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross)))
+            {
+                if (!field.IsSown(o)) continue;
+                sown++;
+                Assert.True(field.OnPlot(o.X, o.Z, out float top), $"crop at {o.X:F0},{o.Z:F0} stands off its plot");
+                Assert.Equal(top - w.Objects.Objects[o.Def].Placement.Sink * o.Size, o.Y, 3);
+            }
         }
+        Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
     }
 
     internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)

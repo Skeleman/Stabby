@@ -13,20 +13,26 @@ sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Fun
 static class TestSeeds
 {
     public const string Rescan = "STABBY_SCAN=1 dotnet test -c Release --no-build --filter Category=Scan";
-    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 48, [1024] = 16, [2048] = 12 };
+    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 12 };
 
     public static readonly Want Labyrinth = new("a labyrinth", 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want MineTown = new("a mine town", 256, p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
     public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
-    public static readonly Want SteppedLane = new("a stepped lane", 256, p => p.Field.Roads().Any(s => s.Steps != 0));
-    public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
     public static readonly Want Windmill = new("a windmill", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
     public static readonly Want HillsideRows = new("linked rows beside towns without rows", 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
     public static readonly Want Shipwreck = new("a shipwreck", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "shipwreck"));
+    public static readonly Want PetrifiedForest = new("a petrified forest", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "petrified-forest"));
     public static readonly Want SlotCanyon = new("one to three slot canyons", 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
+    public static readonly Want RiverAndCoastTown = new("a river town and a coast town", 256, p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.River) && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Coast));
+    public static readonly Want ShrineAndMarket = new("a town shrine and a town market", 256, p => p.Field.TownPlans().SelectMany(t => t.Members).Where(m => p.W.Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet() is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market));
+    public static readonly Want FumaroleField = new("a fumarole field", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "fumarole-field"));
+    public static readonly Want RimLip = new("a rim lip", 256, p => p.Edits.Any(e => e.Shape == FeatureEdit.Lip));
     public static readonly Want Gin = new("an animal gin", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
+    public static readonly Want TollHouse = new("a river town toll house", 256, p => p.Field.TollHouses().Length > 0);
+    public static readonly Want Lodestone = new("a lodestone", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "lodestone"));
     public static readonly Want StairWalls = new("a stair with walls along deep treads", 256, p => StairTests.DeepTreads(p).Count > 0);
+    public static readonly Want Overlook = new("an overlook", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "overlook"));
     public static readonly Want EveryKind = new("every scattered object kind", 256, ObjectTests.EveryKind);
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
@@ -37,6 +43,10 @@ static class TestSeeds
     public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 512, p => p.Graphs.Any(NaturalTunnels));
     public static readonly Want CaveBranch = new("a branching cave with an inner tunnel", 512, p => p.Graphs.Any(InnerBranch));
     public static readonly Want CaveDripstone = new("stalactites, stalagmites and columns", 512, p => CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
+    public static readonly Want Quicksand = new("quicksand", 256, p => p.Field.QuicksandPools().Length > 0);
+    public static readonly Want Trundler = new("a trundler", 256, p => CreaturePlan.Build(p.W, p.Detail.Cells, CreatureTests.Lib, null).Any(s => CreatureTests.Lib.Bodies[s.Body].Id == "trundler"));
+    public static readonly Want PoolAndBrook = new("deep sea, an inner lake, a liquid pool and a drawn cave brook", 256, p => WaterQueryTests.DeepSea(p) >= 0 && WaterQueryTests.InnerLake(p) >= 0 && p.Field.LiquidPools().Length > 0 && CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(x => WaterQuery.Drawn(x) >= 3));
+    public static readonly Want SunkenTemple = new("a sunken temple", 2048, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "sunken-temple"));
     public static readonly Want CaveSink = new("a cave brook into a sink", 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Sink));
     public static readonly Want LitCave = new("a placed cave light", 512, p => Enumerable.Range(0, p.Field.CaveLightCount).Any(i => p.Field.CaveLightAt(i, out _)));
     public static readonly Want WideCavePool = new("a wide cave pool", 512, p => p.Field.CavePools().Any(Wide));
@@ -44,29 +54,16 @@ static class TestSeeds
     public static readonly Want LavaCave = new("an obsidian cave with a lava pool", 512, p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
     public static readonly Want CrystalCave = new("a crystal cell when every cave may crystallise", 512, p => p.Edits.Any(x => x.Shape == FeatureEdit.CrystalCell), (s, n) => Build(s, n, GemCaves()));
 
-    public static readonly Want Overlook = new("an overlook", 256, Finds("overlook"));
     public static readonly Want LoneInn = new("a lone inn", 256, Finds("lone-inn"));
-    public static readonly Want Lodestone = new("a lodestone", 256, Finds("lodestone"));
-    public static readonly Want PetrifiedForest = new("a petrified forest", 256, Finds("petrified-forest"));
     public static readonly Want Bones = new("bones", 256, Finds("bones"));
-    public static readonly Want Fumarole = new("a fumarole field", 256, Finds("fumarole-field"));
     public static readonly Want Boulders = new("boulders at full size", 2048, p => p.Edits.Any(e => e.Shape == FeatureEdit.Boulder));
-    public static readonly Want SunkenTemple = new("a sunken temple", 2048, Finds("sunken-temple"));
     public static readonly Want Volcano = new("a volcano with fresh erupted rock", 256, p => p.W.Sketch.Volcanoes.Count > 0 && p.W.Erupted.Any(e => e.Fresh));
     public static readonly Want OldLava = new("old lava ground and no fresh lava", 256, p => OldLavaOnly(p.W));
     public static readonly Want Oasis = new("an oasis", 256, p => p.Field.OasisPools().Length > 0);
-    public static readonly Want Quicksand = new("quicksand", 256, p => p.Field.QuicksandPools().Length > 0);
-    public static readonly Want DrinkPools = new("a spring or mud pool creatures drink from", 256, p => CreatureTests.Pools(p).Length > 0);
-    public static readonly Want Herds = new("grazing herds", 256, p => CreatureTests.Herds(p).Any(h => h.Needs.Can(Drives.Graze)));
-    public static readonly Want SeaAndLake = new("deep sea and an inner lake cell", 256, p => WaterQueryTests.DeepSea(p) >= 0 && WaterQueryTests.InnerLake(p) >= 0);
     public static readonly Want TownReasons = new("high-ground and farmland town sites", 256, p => TownTests.Reasons(p) is var r && r[TownPlan.Pass] + r[TownPlan.Height] > 0 && r[TownPlan.Farm] > 0);
     public static readonly Want CraftQuarter = new("a craft quarter", 256, p => p.Field.TownPlans().Any(t => t.CraftArc != 0));
     public static readonly Want RoadSteps = new("road steps beside town plots", 256, p => TownTests.Treads(p).Count > 0);
-    public static readonly Want ShrineAndMarket = new("a town with a shrine and a market", 256, p => p.Field.TownPlans().Any(t => TownTests.CivicRoles(t) is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market)));
-    public static readonly Want RiverAndCoastTowns = new("a river town and a coast town", 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Resource == TownPlan.River) && t.Any(q => q.Resource == TownPlan.Coast));
-    public static readonly Want TollHouse = new("a toll house", 256, p => p.Field.TollHouses().Length > 0);
     public static readonly Want Settled = new("caves, rivers, a town, an inn, a dungeon, a mine and a dungeon link", 256, TestWorldsTests.Settled);
-    public static readonly Want RimLips = new("a rim lip", 256, p => p.Edits.Any(e => e.Shape == FeatureEdit.Lip));
     public static readonly Want ColdMoraines = new("moraines with kettles", 256, p => p.W.Sketch.Moraines.Count > 0 && p.W.Sketch.Moraines.All(m => m.Kettles.Count > 0));
     public static readonly Want RiverDeltas = new("a river delta", 256, p => p.W.Water.Deltas.Count > 0);
     public static readonly Want HighPeaks = new("peaks above 600 m", 256, p => p.W.Height.Max() > 600);
@@ -251,7 +248,7 @@ static class TestSeeds
     }
 
 
-    static readonly Dictionary<int, ulong[]> Shared = new() { [256] = [TestWorlds.DefaultSeed, 1, 3, 14], [512] = [1, 2, 5], [2048] = [2] };
+    static readonly Dictionary<int, ulong[]> Shared = new() { [256] = [TestWorlds.DefaultSeed, 1, 3, 14], [512] = [1, 3, 5], [2048] = [2] };
 
     static void Max(ref long a, long v)
     {

@@ -8,7 +8,7 @@ public class TownWorksTests
     [Fact]
     public void RiverTownsGetAMillAndCoastTownsAQuay()
     {
-        var pin = TestSeeds.Pin(TestSeeds.RiverAndCoastTowns);
+        var pin = TestSeeds.Pin(TestSeeds.RiverAndCoastTown);
         var (w, field) = (pin.W, pin.Field);
         var defs = w.Objects.Objects;
         var plans = field.TownPlans();

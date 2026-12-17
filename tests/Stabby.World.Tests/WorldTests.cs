@@ -144,12 +144,8 @@ public class WorldTests
     [Fact]
     public void DrySeedsGrowRimLips()
     {
-        int lips = 0;
-        var seeds = new[] { TestSeeds.RimLips.Seed, TestWorlds.DefaultSeed }.Distinct().ToArray();
-        foreach (ulong s in seeds)
-            foreach (var e in TestWorlds.Place(s).Edits)
-                if (e.Shape == FeatureEdit.Lip) lips++;
-        Assert.True(lips >= 1, $"{lips} lips in seeds {string.Join(",", seeds)}");
+        var p = TestSeeds.Pin(TestSeeds.RimLip);
+        Assert.Contains(p.Edits, e => e.Shape == FeatureEdit.Lip);
     }
 
     [Fact]

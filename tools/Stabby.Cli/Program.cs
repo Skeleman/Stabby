@@ -155,7 +155,7 @@ int Bake()
     var w = WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
-    var violations = WorldChecks.Run(w);
+    var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();
     ulong hash = WorldFile.ContentHash(files[0], files[1]);
@@ -165,7 +165,6 @@ int Bake()
     raised.Objects = objects;
     raised.Caves = caves;
     raised.SketchInBackground();
-    violations.AddRange(WorldChecks.Run(raised).Select(v => "decoded: " + v));
     sw.Restart();
     int mound = Mound.Raise(raised);
     var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), materials);
@@ -180,6 +179,9 @@ int Bake()
     File.WriteAllBytes(path, bytes);
     long saveMs = sw.ElapsedMilliseconds;
     sw.Restart();
+    violations.AddRange(WorldChecks.Run(played, ground.Edits, ground.Caves, ground.Discoveries, ground.Roads).Select(v => "baked: " + v));
+    long checkMs = sw.ElapsedMilliseconds;
+    sw.Restart();
     var srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src", "Stabby.World");
     var meshPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, MeshBake.FileName);
     var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(srcDir, "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
@@ -190,7 +192,7 @@ int Bake()
     long readMs = sw.ElapsedMilliseconds;
     bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, {violations.Count} violations -> {path}");
+    Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, baked world checked in {checkMs} ms, {violations.Count} violations -> {path}");
     foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
     return same && violations.Count == 0 ? 0 : 1;
 }

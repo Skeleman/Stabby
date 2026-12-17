@@ -249,7 +249,7 @@ namespace Stabby.World
                     half = Math.Abs(tilt % 16 - 7) * (SlabLean / 7f) * 0.5f * (SlabTop(k) - bottom);
                 }
                 if (open == float.MaxValue && !(c.Q < mid - half + Math.Min(0f, chip) - HoleSpan)) open = k == count - 1 ? float.MinValue : SlabTop(k) + dip + HoleSpan;
-                if (c.Q < mid + half + Math.Max(0f, chip) + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - bottom : SlabOpenUpM)) lo = bottom + dip - HoleSpan;
+                if (c.Q < mid + half + Math.Max(0f, chip) + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - bottom : SlabOpenUpM)) lo = bottom + dip + (k > 0 ? 0f : below) - HoleSpan;
             }
             if (lo == float.MaxValue) { hi = open = float.MinValue; return true; }
             float floor = SlabFloor(c.Q, t);
@@ -421,9 +421,10 @@ namespace Stabby.World
             Parallel.For(0, made.Length, k => made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell))));
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
+            var caves = list.FindAll(e => e.CaveCarve);
             var keep = new List<Built>();
             foreach (var m in made)
-                if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f))) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
+                if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f)) || caves.Exists(c => s.SlabMeets(c))) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
             Meet(keep);
             var all = new List<FeatureEdit>();
             foreach (var m in keep) all.AddRange(m.Made);

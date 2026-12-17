@@ -1041,6 +1041,12 @@ namespace Stabby.World
 
         static void CheckBoulderFoot(TerrainDetail detail, float cm, FeatureEdit b, List<string> e)
         {
+            string gap = BoulderFootGap(detail, cm, b);
+            if (gap != null) e.Add(gap);
+        }
+
+        public static string BoulderFootGap(TerrainDetail detail, float cm, FeatureEdit b)
+        {
             for (int j = 0; j <= BoulderFootColumns; j++)
                 for (int i = 0; i <= BoulderFootColumns; i++)
                 {
@@ -1050,10 +1056,11 @@ namespace Stabby.World
                     for (float y = ground + BoulderFootSkin; y <= b.MaxY; y += BoulderFootStep * b.R)
                     {
                         if (!b.Reach(x, y, z, out _)) { air = true; continue; }
-                        if (air) { e.Add($"boulder at {x:F1},{z:F1} leaves an overhang gap {y - ground:F2} m above its base"); return; }
+                        if (air) return $"boulder at {x:F1},{z:F1} leaves an overhang gap {y - ground:F2} m above its base";
                         break;
                     }
                 }
+            return null;
         }
 
         public static void CheckBoulders(GeneratedWorld w, TerrainDetail detail, EditGrid grid, List<string> e)

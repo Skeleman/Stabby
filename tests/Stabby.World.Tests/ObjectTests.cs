@@ -12,6 +12,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
 
+    static readonly Lazy<Sandbox> Chunked = new(() => Sandbox.Flat(cells: 128, cellMeters: 4f));
+
     static readonly float[] RisingLods = { 10f, 50f };
     static readonly float[] ShortPath = { 0f, 0f, 0f, 1f, 0f, 0f };
 
@@ -254,7 +256,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void PlaceIntoMatchesCachedAndFreshPlacement()
     {
-        var d = TestWorlds.Default;
+        var d = Chunked.Value.Place;
         ObjectField cached = d.Field.Fresh(d.Edits, d.Field.Discoveries()), fresh = d.Field.Fresh(d.Edits, d.Field.Discoveries());
         int n = fresh.ChunksAcross;
         var spots = new[] { (0, 0), (n / 2, n / 2), (n / 3, 2 * n / 3), (n - 1, n - 1), (n / 2, n / 2) };
@@ -312,10 +314,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ConcurrentChunksComputeOnceAndAgree()
     {
-        var serial = TestWorlds.Default.Field;
+        var serial = Chunked.Value.Place.Field;
         int n = serial.ChunksAcross, c = Enumerable.Range(0, n * n).First(i => serial.Chunk(i % n, i / n).Length > 0);
         var expect = serial.Chunk(c % n, c / n);
-        var hammered = serial.Fresh(TestWorlds.Default.Edits, serial.Discoveries());
+        var hammered = serial.Fresh(Chunked.Value.Place.Edits, serial.Discoveries());
         const int threads = 8;
         var results = new ObjectInstance[threads][];
         using var start = new Barrier(threads);
@@ -330,10 +332,10 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ConcurrentSitesComputeOnceAndAgree()
     {
-        var serial = TestWorlds.Default.Field;
+        var serial = Chunked.Value.Place.Field;
         int n = serial.ChunksAcross, c = Enumerable.Range(0, n * n).First(i => serial.Sites(i % n, i / n).Length > 0);
         var expect = serial.Sites(c % n, c / n);
-        var hammered = serial.Fresh(TestWorlds.Default.Edits, serial.Discoveries());
+        var hammered = serial.Fresh(Chunked.Value.Place.Edits, serial.Discoveries());
         const int threads = 8;
         var results = new ObjectInstance[threads][];
         using var start = new Barrier(threads);
@@ -618,7 +620,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns()
     {
-        var host = TestWorlds.Default.Field;
+        var host = Chunked.Value.Place.Field;
         int stoneDef = Objects.Objects.FindIndex(d => d.Id == "loose-stone"), woodDef = Objects.Objects.FindIndex(d => d.Id == "brushwood");
         ObjectInstance stone = default, wood = default, plain = default;
         bool hasStone = false, hasWood = false, hasPlain = false;
@@ -928,8 +930,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ChunkOfMatchesChunkFilteredByDef()
     {
-        var p = TestWorlds.Default;
-        var part = new ObjectField(p.W, p.Detail, p.Edits, Objects) { Spread = p.Field.Spread };
+        var box = Chunked.Value;
+        var p = box.Place;
+        var part = new ObjectField(box.W, box.Detail, p.Edits, Objects) { Spread = p.Field.Spread };
         int a = part.ChunksAcross, defs = Objects.Objects.Count;
         var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.For(0, (a * a + 6) / 7, k =>
