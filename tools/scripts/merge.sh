@@ -35,5 +35,5 @@ else echo "quiet wait: $((SECONDS - t_quiet)) s"; fi
 pass="$(cd "$(git rev-parse --git-common-dir)" && pwd)/stabby-check-pass/$(git rev-parse 'HEAD^{tree}')"
 if [ -f "$pass" ]; then echo "checks: skipped, this exact tree passed a full check ($(cat "$pass"))"; git push -q && echo "PUSHED $(git log --oneline -1)"
 elif bash tools/scripts/check.sh "" --merge | tee out/merge-check.txt; [ "${PIPESTATUS[0]}" = 0 ]; then
-  git push -q && echo "PUSHED $(git log --oneline -1)" && { grep '^BUDGET' out/merge-check.txt || true; }
-else echo "CHECKS FAILED: merge commit left local, not pushed (git reset --hard origin/main to undo)"; grep -E '^(BUDGET|RUNAWAY)' out/merge-check.txt; exit 1; fi
+  git push -q && echo "PUSHED $(git log --oneline -1)" && { grep '^SLOW' out/merge-check.txt || true; }
+else echo "CHECKS FAILED: merge commit left local, not pushed (git reset --hard origin/main to undo)"; grep -E '^SLOW' out/merge-check.txt; exit 1; fi

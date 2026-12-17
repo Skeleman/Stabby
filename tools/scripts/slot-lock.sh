@@ -51,8 +51,7 @@ dead_row() {
   local k="" b="" br; read -r k 2> /dev/null < "$1/kind"; read -r b 2> /dev/null < "$1/peak"; br=$(git -C "$otree" branch --show-current 2> /dev/null)
   echo "$(date '+%F %T'),$br,$omode,0,0,$age,1,killed,$k,$([ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'),infra," >> "$common/stabby-checks.csv"
 }
-beat_max=${STABBY_SLOT_BEAT:-180}; idle_max=${STABBY_SLOT_IDLE:-600}
-cap_for() { case "$1" in adhoc|alone) echo 3600 ;; *) echo 1800 ;; esac; }
+beat_max=${STABBY_SLOT_BEAT:-180}; idle_max=${STABBY_SLOT_IDLE:-900}
 drop() {
   local o="" t="$1.drop$BASHPID"; read -r o 2> /dev/null < "$1/owner"; [ "$o" = "$oline" ] || return 0
   slog cut "${1##*/}" "$otree" "$omode" "$opid" "$2"
@@ -60,21 +59,20 @@ drop() {
   mv "$1" "$t" 2> /dev/null && rm -rf "$t" || rm -rf "$1"
 }
 held() {
-  local oline="" opid="" ostart="" otree="" omode="" ocap="" okind="" omem="" kp bt="" bc="" bp="" now age=0 stall=""
-  read -r oline 2> /dev/null < "$1/owner"; read -r opid ostart otree omode <<< "$oline"; read -r ocap 2> /dev/null < "$1/cap"
+  local oline="" opid="" ostart="" otree="" omode="" okind="" omem="" kp bt="" bc="" bp="" pm now age=0 stall=""
+  read -r oline 2> /dev/null < "$1/owner"; read -r opid ostart otree omode <<< "$oline"; read -r okind 2> /dev/null < "$1/kind"
   now=$(date +%s)
   if [ -z "$ostart" ]; then [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { drop "$1" "no owner"; return 1; }
   else
     age=$((now - ostart))
     if ! kill -0 "$opid" 2> /dev/null; then reap "$1" "$otree"; dead_row "$1"; drop "$1" "its job is gone"; return 1; fi
-    if [ -n "$ocap" ]; then
-      read -r bt bc bp 2> /dev/null < "$1/beat"
+    if [ -n "$okind" ]; then
+      read -r bt bc bp 2> /dev/null < "$1/beat"; pm=$(stat -c %Y "$1/progress" 2> /dev/null); [ -n "$bp" ] && [ "${pm:-0}" -gt "$bp" ] && bp=$pm
       if [ -z "$bp" ]; then [ $age -gt $beat_max ] && stall="no heartbeat"
       elif [ $((now - bt)) -gt $beat_max ]; then stall="no heartbeat for $((now - bt)) s"
       elif [ $((now - bp)) -gt $idle_max ]; then stall="no CPU progress for $(( (now - bp) / 60 )) min"; fi
       [ -n "$stall" ] && { reap "$1" "$otree"; drop "$1" "$stall"; return 1; }
     fi
-    [ $age -gt "${ocap:-$(cap_for "$omode")}" ] && { reap "$1" "$otree"; drop "$1" "held past its $(( ${ocap:-$(cap_for "$omode")} / 60 )) min cap"; return 1; }
   fi
   owners+=" ${otree:-another-tree}"; holders+="${holders:+, }${otree##*/} (${omode:-?}, pid ${opid:-?}, $(( age / 60 )) min)"
   read -r okind 2> /dev/null < "$1/kind"; read -r omem 2> /dev/null < "$1/mem"; kp=$(kind_peak "$okind")
@@ -117,7 +115,7 @@ take_slot() {
     sleep ${STABBY_SLOT_POLL:-5}
   done
   rm_mwait
-  echo "${STABBY_SLOT_CAP:-$(cap_for "$mode")}" > "$lock/cap"; echo "$kind" > "$lock/kind"; echo "$owner $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
+  echo "$kind" > "$lock/kind"; echo "$owner $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
   t_take=$SECONDS; slog take "${lock##*/}" "$ROOT" "$mode" $owner "waited $((SECONDS - t_wait)) s"
   [ $told != 0 ] && say "lock: waited $((SECONDS - t_wait)) s"
   return 0

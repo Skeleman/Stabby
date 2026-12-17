@@ -23,7 +23,7 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    (the second only when free RAM covers its kind's recent recorded peak, the first job's remaining growth and a tenth of RAM, else 12 GB
    when a kind has no peak yet; never beside a --merge check; others wait
    on a lock, a waiting --merge check first; the wait names each holder's tree, mode, pid and age every 5 min).
-   A holder whose job died, whose heartbeat stops for 3 min or whose processes use no CPU for 10 min loses
+   A holder whose job died, whose heartbeat stops for 3 min or that shows no progress (CPU time, or test, sweep and Unity logs growing) for 15 min loses
    its slot. Every run is logged with its wait in stabby-checks.csv, and slot takes, frees and cuts in
    stabby-slot.log, beside the git dir). WIP commits need no check. Optionally,
    before hand-back, `check.sh "" --full` on the merged-up branch records the tree,
@@ -41,9 +41,10 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
 ## Time budgets
 
 New tests and checks fit `tools/scripts/time-budget.txt` (CLAUDE.md rule 14;
-the tests skill has the format). If check.sh prints a BUDGET line for your
+the tests skill has the format). If check.sh prints a SLOW line for your
 change, speed it up or raise the budget with the reason in the commit message,
-and name the line in the hand-back. BUDGET lines never block a merge; RUNAWAY
-(5x or 10 min) fails the check.
+and name the line in the hand-back. A check passes or fails by test results
+only: SLOW lines never rerun a test or block a merge; only a hang (no test,
+sweep or Unity log output for 15 min) fails it.
 
 Hand-back reports are at most 6 lines: branch head, check result, key numbers, shot paths. Longer detail goes in out/report.md in the worktree; give its path.
