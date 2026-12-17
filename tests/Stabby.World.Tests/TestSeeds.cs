@@ -11,7 +11,12 @@ static class TestSeeds
 
     public static readonly Want Labyrinth = new("a labyrinth", 2, 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want MineTown = new("a mine town", 2, 256, p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
-    public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 1, 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
+    public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 2, 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
+    public static readonly Want RowTowns = new("towns in rows beside towns that are not", 4, 256, p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows));
+    public static readonly Want TollHouse = new("a river town toll house", 2, 256, p => p.Field.TollHouses().Length > 0);
+    public static readonly Want Lodestone = new("a lodestone", 1, 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "lodestone"));
+    public static readonly Want LiquidSamples = new("deep sea, a lake and a liquid pool", 1, 256, p => p.W.Sea.Any(x => x) && p.W.Water.Lakes.Count > 0 && p.Field.LiquidPools().Length > 0);
+    public static readonly Want RoadTunnel = new("a road tunnel", 1, 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
     public static readonly Want SteppedLane = new("a stepped lane", 1, 256, p => p.Field.Roads().Any(s => s.Steps != 0));
     public static readonly Want SlopingBeds = new("level fields, stepped strips and crops", 4, 256, p => TownTests.Beds(p.Field) is var b && b.fields > 0 && b.strips > 1 && b.stepped > 0 && b.crops > 0);
     public static readonly Want Windmill = new("a windmill", 30, 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
@@ -110,7 +115,7 @@ public class SeedScan(ITestOutputHelper output)
     [Trait("Category", "Scan")]
     public void PinnedSeedsStillShowTheirFeature()
     {
-        var max = new Dictionary<int, ulong> { [256] = 30, [512] = 16, [2048] = 8 };
+        var max = new Dictionary<int, ulong> { [256] = 30, [512] = 16, [1024] = 8, [2048] = 8 };
         var drift = new List<string>();
         foreach (var group in TestSeeds.All.GroupBy(w => (w.Size, custom: w.Make != null)))
         {

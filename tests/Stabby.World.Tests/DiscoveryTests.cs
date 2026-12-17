@@ -369,7 +369,7 @@ public class DiscoveryTests
     public void LodestonesCrownDryHighGround()
     {
         int ld = Objects.Objects.FindIndex(o => o.Id == "lodestone");
-        var (w, _, _, field) = World(2);
+        var field = TestSeeds.Pin(TestSeeds.Lodestone).Field;
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == ld).ToArray();
         output.WriteLine($"{found.Length} lodestones " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.LodestoneFit(c.X, c.Z):F2}")));
