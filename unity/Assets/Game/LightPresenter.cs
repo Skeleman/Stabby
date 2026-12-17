@@ -155,6 +155,15 @@ namespace Stabby.Game
             used = keep;
         }
 
+        public static void TightShadows(Light l)
+        {
+            var data = l.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+            if (data == null) data = l.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+            data.usePipelineSettings = false;
+            l.shadowBias = 0.08f;
+            l.shadowNormalBias = 0.5f;
+        }
+
         Light Take(int i)
         {
             while (pool.Count <= i)
@@ -162,8 +171,7 @@ namespace Stabby.Game
                 var go = new GameObject("Stabby light " + pool.Count) { hideFlags = HideFlags.DontSave };
                 var l = go.AddComponent<Light>();
                 l.type = LightType.Point;
-                l.shadowBias = 0.05f;
-                l.shadowNormalBias = 0.4f;
+                TightShadows(l);
                 pool.Add(l);
             }
             var light = pool[i];

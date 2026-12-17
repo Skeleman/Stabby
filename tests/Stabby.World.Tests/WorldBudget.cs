@@ -28,15 +28,16 @@ static class WorldBudget
 
     public static long Result(int size) => (long)size * size * 160 + (32L << 20);
 
-    public static long Scratch(int size) => (2L << 30) + (long)(1.5 * (1L << 30) * size * size / (1024.0 * 1024));
+    public static long Scratch(int size) => (1L << 30) + (1L << 30) * size / 1024;
 
     public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
-        Build(c.Size, () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
+        Build(c.Size, "world", () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
 
-    public static T Build<T>(int size, Func<T> make)
+    public static T Build<T>(int size, string kind, Func<T> make)
     {
         if (Inside.Value) return make();
-        long need = Scratch(size) + Result(size);
+        var key = $"{kind}-{size}";
+        long need = BuildMemory.Reserve(key, Scratch(size) + Result(size));
         lock (Gate)
         {
             var clock = Waited.Value;
@@ -52,9 +53,11 @@ static class WorldBudget
             builds++;
         }
         Inside.Value = true;
+        var meter = BuildMemory.Begin(key);
         try { return make(); }
         finally
         {
+            BuildMemory.End(meter);
             Inside.Value = false;
             lock (Gate) { building -= need; builds--; Monitor.PulseAll(Gate); }
         }

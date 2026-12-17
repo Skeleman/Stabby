@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge]
+# Lane check: one call, summary lines only. Usage: check.sh [test-filter] [--no-unity] [--full|--merge] [--probe]
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
 # check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
 # Tests run in full when the diff touches src/, tests/ or content/, else follow tools/scripts/test-impact.txt; Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. One check or slot.sh job runs at a time machine-wide;
-# STABBY_CHECK_SLOTS (up to 3) allows more from different trees, each extra one waiting until STABBY_CHECK_MIN_FREE_GB (default 12)
-# of RAM is free, and a third until the newest has run 90 s. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
+# when sweeps run. Time budgets (budget.sh) warn; only a runaway fails. Two check or slot.sh jobs run at once machine-wide
+# (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
+# plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
 # while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A holder past its cap (30 min, 60 for slot.sh
-# and daily, STABBY_SLOT_CAP) loses the slot without being stopped. Waits name the holders; stabby-slot.log records each
+# and daily, STABBY_SLOT_CAP) has its recorded processes stopped and loses the slot. Waits name the holders; stabby-slot.log records each
 # take, free and cut.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to.
@@ -21,17 +21,19 @@ args=" $* "; full=0; [[ "$args" == *" --full "* ]] && full=1
 merge=0; [[ "$args" == *" --merge "* ]] && merge=1
 [ $merge = 1 ] && export STABBY_WORLD_CACHE=${STABBY_WORLD_CACHE:-read}
 nounity=0; [[ "$args" == *" --no-unity "* ]] && nounity=1
+probe=0; [[ "$args" == *" --probe "* ]] && probe=1
 say() { echo "$*"; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabby-check-pass"
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# }" >> "$common/stabby-checks.csv"; }
+kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak)" >> "$common/stabby-checks.csv"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }
 export STABBY_SLOT=1
 export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
 export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
-trap 'free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
+trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main)
 changed=$({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
@@ -173,6 +175,12 @@ if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
 else say "lint: ok"; fi
 fail=0
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
+if [ $probe = 1 ]; then
+  s=$SECONDS; rm -f out/check/probe.log
+  STABBY_BUILD_PROBE=1 STABBY_TEST_BUILDLOG="$PWD/out/check/probe.log" dotnet test -c Release --no-build --filter "FullyQualifiedName~BuildMemoryTests.Probe" > out/check/probe-test.log 2>&1 && [ -s out/check/probe.log ] || { fail=1; failed="$failed probe"; }
+  say "probe: $((SECONDS - s)) s, build memory: $(sort -t' ' -k2 -rn out/check/probe.log 2> /dev/null | head -5 | awk '{ printf "%s%s %s GB %s s", (NR > 1 ? ", " : ""), $1, $2, $4 }')"
+  grep GREW out/check/probe.log 2> /dev/null | sed 's/^/build memory grew: /'
+fi
 for p in tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
@@ -214,6 +222,6 @@ if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
     say "cache: full pass recorded for tree $(git rev-parse --short 'HEAD^{tree}')"
   fi
 fi
-[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || say "result: FAILED ($(echo $failed))"
+[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || { say "result: FAILED ($(echo $failed))"; say "class: $(fail_class 1 "$failed" out/check/*.log)"; }
 row $((t0 - t_wait)) $((SECONDS - t0)) $fail
 exit $fail

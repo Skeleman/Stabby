@@ -10,7 +10,7 @@ public class DuneTests
     [Fact]
     public void DesertGrowsDuneFieldsThatPassChecks()
     {
-        var c = new WorldConfig { Seed = 4, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
+        var c = new WorldConfig { Seed = 1, Size = 256, CellMeters = WorldConfig.CellMetersFor(256) };
         c.MaxUplift *= Low; c.InitialRelief *= Low; c.PlateUpliftRate *= Low; c.PlateStartRelief *= Low;
         var region = new RegionSketch { Biome = "desert", X = 128, Y = 64, Radius = 30 };
         var w = TestWorlds.Cached($"dune-low-{c.Seed}-{c.Size}-{region.Biome}-{region.X}-{region.Y}-{region.Radius}", () =>

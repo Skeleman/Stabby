@@ -34,14 +34,36 @@ namespace Stabby.World
             if (townGin >= 0) townMember[townGin] = true;
         }
 
+        public static string WorkFor(int resource, bool adobe)
+        {
+            switch (resource)
+            {
+                case TownPlan.River: return "water-mill";
+                case TownPlan.Coast: return "quay";
+                case TownPlan.Pass:
+                case TownPlan.Height: return null;
+                default: return adobe ? "animal-gin" : resource == TownPlan.Farm ? "windmill" : null;
+            }
+        }
+
         void TownWorks(TownPlan plan, List<TownPlan> built)
         {
-            if (plan.Resource == TownPlan.River && townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
-            if (plan.Resource == TownPlan.Coast && townQuay >= 0 && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
-            if (plan.Resource == TownPlan.Coast && TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
-            if (plan.Works.Count > 0 || plan.Resource == TownPlan.River || plan.Resource == TownPlan.Coast || plan.Resource == TownPlan.Pass || plan.Resource == TownPlan.Height) return;
-            if (TownStyle(plan) == Structures.StyleAdobe) { if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin); }
-            else if (plan.Resource == TownPlan.Farm && townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
+            switch (WorkFor(plan.Resource, TownStyle(plan) == Structures.StyleAdobe))
+            {
+                case "water-mill":
+                    if (townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
+                    break;
+                case "quay":
+                    if (townQuay >= 0 && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
+                    if (TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
+                    break;
+                case "animal-gin":
+                    if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin);
+                    break;
+                case "windmill":
+                    if (townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
+                    break;
+            }
         }
 
         bool TownRiseAt(TownPlan plan, int d, float from, float to, float step, float pad, float foot, bool exposed, out ObjectInstance work)

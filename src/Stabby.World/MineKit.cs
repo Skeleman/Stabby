@@ -47,13 +47,14 @@ namespace Stabby.World
             for (float z = -half + 0.5f * MineSleeperM; z < half; z += MineSleeperM)
             {
                 float jog = rng.Range(-0.06f, 0.06f), len = rng.Range(0.95f, 1.1f);
-                Box(l, key, f, rng.Range(-0.04f, 0.04f), -0.08f, z + jog, len, 0.14f, 0.16f, Timber, GX, 0, 1);
+                float tx = rng.Range(-0.04f, 0.04f);
+                Box(l, key, f, tx, -0.08f, z + jog, len, 0.14f, 0.16f, Timber, GX, 0, 1);
+                Touch(l, f, tx, 0, z + jog, 0.5f * len);
                 for (int side = -1; side <= 1; side += 2) Box(l, key, f, side * (MineGaugeX + 0.06f), 0.06f, z + jog, 0.04f, 0.03f, 0.04f, Iron, GX, 0, 0);
             }
             for (int side = -1; side <= 1; side += 2)
                 Box(l, key, f, side * MineGaugeX, 0.06f, 0, 0.06f, MineRailTopM - 0.06f, MineSizeM, Iron, GZ);
             Box(l, key, f, 0, -0.08f, 0, 1f, 0.14f, MineSizeM, Timber, GZ, 2, 2);
-            Touch(l, f, 0, 0, 0, 0.5f);
         }
 
         static void MineCart(StructureLayout l, ulong key, in Frame f, ref Rng rng)
