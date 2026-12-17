@@ -153,6 +153,15 @@ static class TestSeeds
         }
     }
 
+    static ulong? Was(Want w)
+    {
+        lock (Gate)
+        {
+            Load();
+            return old!.TryGetValue(NameOf(w), out var p) && p.Size == w.Size ? p.Seed : null;
+        }
+    }
+
     static void Load()
     {
         if (pins != null) return;
@@ -185,7 +194,9 @@ static class TestSeeds
         if (wants.Count == 0) return true;
         int size = wants[0].Size, batch = wants[0].Make != null ? 1 : size switch { 256 => 8, 512 => 4, _ => 2 };
         ulong last = Last[size];
-        var free = wants[0].Make != null ? [] : All.Where(x => x.Make == null && x.Size == size).OrderBy(NameOf, StringComparer.Ordinal).Select(Pinned).OfType<ulong>().Concat(Shared.GetValueOrDefault(size, [])).Distinct().ToList();
+        var group = wants[0].Make != null ? wants : All.Where(x => x.Make == null && x.Size == size).OrderBy(NameOf, StringComparer.Ordinal).ToList();
+        var kept = group.Select(Pinned).Concat(group.Select(Was)).OfType<ulong>().Distinct().ToList();
+        var free = kept.Concat(wants[0].Make != null ? [] : Shared.GetValueOrDefault(size, [])).Distinct().ToList();
         var order = free.Concat(Enumerable.Range(1, (int)last).Select(i => (ulong)i)).Distinct().ToList();
         var clock = Stopwatch.StartNew();
         long start = GC.GetTotalMemory(false), peak = start;
@@ -194,15 +205,14 @@ static class TestSeeds
         var held = new HashSet<Want>(ReferenceEqualityComparer.Instance);
         int next = 0;
         using (new Timer(_ => Max(ref peak, GC.GetTotalMemory(false)), null, 0, 250))
-            while (open.Count > 0 && next < order.Count)
+            while ((open.Count > 0 || next < kept.Count) && next < order.Count)
             {
-                var seeds = order.Skip(next).Take(batch).ToArray();
+                var seeds = order.Skip(next).Take(next < kept.Count ? Math.Min(batch, kept.Count - next) : batch).ToArray();
                 var hit = new ConcurrentDictionary<(Want, ulong), bool>();
-                var test = wants.Where(w => !held.Contains(w)).ToList();
                 Parallel.ForEach(seeds, new ParallelOptions { MaxDegreeOfParallelism = batch }, s =>
                 {
                     var shared = wants[0].Make == null ? TestWorlds.Place(s, size) : null;
-                    foreach (var w in test)
+                    foreach (var w in wants.Where(w => !held.Contains(w) || Was(w) == s))
                         if (Holds(w, shared ?? Build(w, s))) hit[(w, s)] = true;
                 });
                 foreach (var s in seeds)
@@ -214,6 +224,8 @@ static class TestSeeds
                 next += seeds.Length;
             }
         var found = Cover(order.Take(next).ToList(), free.Count, hits, wants);
+        foreach (var w in wants)
+            if (Was(w) is ulong o && hits.TryGetValue(o, out var h) && h.Contains(w)) found[w] = o;
         int fresh = found.Values.Distinct().Count(x => !free.Contains(x));
         var report = new List<string> { $"pins: generator {WorldConfig.GeneratorVersion} scan at {size} for {string.Join(",", wants.Select(NameOf))}: {next} worlds, {clock.Elapsed.TotalSeconds:F0} s, heap {start / 1e9:F1} -> peak {peak / 1e9:F1} GB; seeds {string.Join(",", found.Values.Distinct().Order())}, {fresh} beyond the shared worlds" };
         lock (Gate)
