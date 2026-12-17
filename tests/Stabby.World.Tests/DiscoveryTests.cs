@@ -17,6 +17,19 @@ public class DiscoveryTests
 
     static readonly Lazy<bool> Warm = new(() => { Parallel.For(1, 5, s => TestWorlds.Place((ulong)s).Field.Discoveries()); return true; });
 
+    static readonly Lazy<Sandbox[]> Woods = new(() =>
+    {
+        var boxes = new Sandbox[4];
+        Parallel.For(0, 4, i => { boxes[i] = Sandbox.Flat(cells: 128, seed: (ulong)i + 1); boxes[i].Place.Field.Discoveries(); });
+        return boxes;
+    });
+
+    static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) Wood(ulong seed)
+    {
+        var b = Woods.Value[(int)seed - 1];
+        return (b.W, b.Detail, b.Place.Edits, b.Place.Field);
+    }
+
     static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) World(ulong seed)
     {
         if (seed <= 4) _ = Warm.Value;
@@ -162,7 +175,7 @@ public class DiscoveryTests
         int hermit = Objects.Objects.FindIndex(o => o.Id == "hermitage"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var (w, detail, _, field) = World(seed);
+            var (w, detail, _, field) = Wood(seed);
             var all = field.Discoveries();
             var huts = all.Where(o => o.Def == hermit).ToArray();
             output.WriteLine($"seed {seed}: {huts.Length} hermitages " + string.Join(" ", huts.Select(c => $"{c.X:F0},{c.Z:F0}:{field.Woods(c.X, c.Z):F2}")));
@@ -213,7 +226,7 @@ public class DiscoveryTests
         int ruin = Objects.Objects.FindIndex(o => o.Id == "ruin"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var (w, detail, _, field) = World(seed);
+            var (w, detail, _, field) = Wood(seed);
             var all = field.Discoveries();
             var ruins = all.Where(o => o.Def == ruin).ToArray();
             output.WriteLine($"seed {seed}: {ruins.Length} ruins " + string.Join(" ", ruins.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -237,7 +250,7 @@ public class DiscoveryTests
         int ring = Objects.Objects.FindIndex(o => o.Id == "fairy-ring"), total = 0, worlds = 0;
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var (w, detail, _, field) = World(seed);
+            var (w, detail, _, field) = Wood(seed);
             var all = field.Discoveries();
             var rings = all.Where(o => o.Def == ring).ToArray();
             output.WriteLine($"seed {seed}: {rings.Length} rings " + string.Join(" ", rings.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -434,7 +447,8 @@ public class DiscoveryTests
     public void PetrifiedForestsLieOnDryOpenGround()
     {
         int pf = Objects.Objects.FindIndex(o => o.Id == "petrified-forest");
-        var (w, _, _, field) = World(2);
+        var pin = TestSeeds.Pin(TestSeeds.PetrifiedForest);
+        var (w, field) = (pin.W, pin.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == pf).ToArray();
         output.WriteLine($"{found.Length} petrified forests " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.PetrifiedFit(c.X, c.Z):F2}")));
@@ -577,7 +591,7 @@ public class DiscoveryTests
     public void AncientTreesStandInOldWoods()
     {
         int tree = Objects.Objects.FindIndex(o => o.Id == "ancient-tree");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var (w, _, _, field) = Wood(1);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == tree).ToArray();
         output.WriteLine($"{found.Length} ancient trees " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:woods {field.Woods(c.X, c.Z):F2}")));
@@ -633,7 +647,8 @@ public class DiscoveryTests
     public void SunkenTemplesStepDownIntoLakes()
     {
         int temple = Objects.Objects.FindIndex(o => o.Id == "sunken-temple");
-        var (w, _, _, field) = TestWorlds.Get(3, 2048);
+        var pin = TestSeeds.Pin(TestSeeds.SunkenTemple);
+        var (w, field) = (pin.W, pin.Field);
         var all = field.Discoveries();
         var temples = all.Where(o => o.Def == temple).ToArray();
         output.WriteLine($"{temples.Length} temples " + string.Join(" ", temples.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -666,7 +681,7 @@ public class DiscoveryTests
     public void FumaroleFieldsSitOnHotspotGround()
     {
         int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var (_, _, _, field) = TestWorlds.Get(6);
+        var field = TestSeeds.Pin(TestSeeds.FumaroleField).Field;
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == fum).ToArray();
         output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
@@ -727,7 +742,7 @@ public class DiscoveryTests
     public void FallenTreesLieInTheWoods()
     {
         int tree = Objects.Objects.FindIndex(o => o.Id == "fallen-tree");
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Wood(1);
         var trees = field.Discoveries().Where(o => o.Def == tree).ToArray();
         output.WriteLine($"{trees.Length} fallen trees " + string.Join(" ", trees.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
         Assert.NotEmpty(trees);
@@ -879,7 +894,7 @@ public class DiscoveryTests
     [Fact]
     public void QuicksandPatchesSitOnWetSand()
     {
-        var placed = TestWorlds.Place(7);
+        var placed = TestSeeds.Pin(TestSeeds.Quicksand);
         var w = placed.W;
         var field = placed.Field;
         var sands = field.QuicksandPools();

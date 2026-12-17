@@ -194,6 +194,28 @@ namespace Stabby.World
             stage?.Invoke("erosion");
             var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             stage?.Invoke("climate");
+            return Settle(c, sketch, sea, h, climate, rocks, rock, sed, biomes, materials, objects, caves, ledger, stage, terrainOnly, -1);
+        }
+
+        public static GeneratedWorld Authored(WorldConfig c, float[] height, bool[] sea, float rainMm, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, string biome = null, ObjectLibrary objects = null, CaveLibrary caves = null)
+        {
+            int cells = c.Size * c.Size;
+            var land = new bool[cells];
+            for (int i = 0; i < cells; i++) land[i] = !sea[i];
+            var sketch = new WorldSketch { Size = c.Size, Land = land, Landmark = new bool[cells], Uplift = new float[cells], Rise = new float[cells], Valley = new float[cells], Coast = new float[cells], ValleyRun = new float[cells], Cliff = new float[cells], Beach = new float[cells], Plateau = new float[cells] };
+            var h = (float[])height.Clone();
+            var rocks = new List<RockBody>();
+            var rock = new RockMass(c, 1, rocks, materials);
+            rock.Eruptions = new Eruptions(c, 1, sketch.Volcanoes, rock, sea);
+            var sed = new Sediment(cells) { Top = (float[])h.Clone() };
+            int id = -1;
+            for (int b = 0; b < biomes.Count && biome != null; b++) if (biomes[b].Id == biome) id = b;
+            if (biome != null && id < 0) throw new ArgumentException("unknown biome " + biome);
+            return Settle(c, sketch, sea, h, ClimateField.Uniform(c, h, rainMm), rocks, rock, sed, biomes, materials, objects, caves, null, null, false, id);
+        }
+
+        static GeneratedWorld Settle(WorldConfig c, WorldSketch sketch, bool[] sea, float[] h, ClimateField climate, List<RockBody> rocks, RockMass rock, Sediment sed, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, ErosionLedger ledger, Action<string> stage, bool terrainOnly, int biome)
+        {
             Erosion.DeepenNearShore(c, sea, h);
             var craters = Volcanoes.Measure(c, sketch, h, rock.Eruptions);
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, craters, rock);
@@ -205,7 +227,7 @@ namespace Stabby.World
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
-            var fineBiome = Biomes.Classify(c, biomes, climate, h, sea, water, wet);
+            var fineBiome = biome >= 0 ? Enumerable.Repeat(biome, h.Length).ToArray() : Biomes.Classify(c, biomes, climate, h, sea, water, wet);
             w.BiomeIds = new string[biomes.Count];
             for (int b = 0; b < biomes.Count; b++) w.BiomeIds[b] = biomes[b].Id;
             Biomes.ApplyRegions(c, biomes, sketch, wet, fineBiome);

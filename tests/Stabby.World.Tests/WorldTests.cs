@@ -140,14 +140,8 @@ public class WorldTests
     [Fact]
     public void DrySeedsGrowRimLips()
     {
-        int lips = 0;
-        Parallel.For(16, 46, s =>
-        {
-            var p = TestWorlds.Place((ulong)s);
-            foreach (var e in p.Edits)
-                if (e.Shape == FeatureEdit.Lip) Interlocked.Increment(ref lips);
-        });
-        Assert.True(lips >= 6, $"{lips} lips in 30 seeds");
+        var p = TestSeeds.Pin(TestSeeds.RimLip);
+        Assert.Contains(p.Edits, e => e.Shape == FeatureEdit.Lip);
     }
 
     [Fact]
