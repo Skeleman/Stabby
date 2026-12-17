@@ -38,7 +38,7 @@ export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main); tip=""
 [ -n "$STABBY_PLAN_RANGE" ] && { base=${STABBY_PLAN_RANGE%%..*}; tip=${STABBY_PLAN_RANGE##*..}; }
-changed=$({ git diff --name-only "$base" $tip; [ -z "$tip" ] && git ls-files --others --exclude-standard; } | sort -u)
+changed=$({ git diff --name-only "$base" $tip; [ -z "$tip" ] && git ls-files --others --exclude-standard -- . ':(exclude).claude/worktrees' ':(exclude)Library'; } | sort -u)
 [ -n "$STABBY_PLAN_FILES" ] && changed=$(tr ' ' '\n' <<< "$STABBY_PLAN_FILES")
 has() { grep -q -E "$1" <<< "$changed"; }
 gen=0; game=0; unity=0
@@ -106,13 +106,14 @@ if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then p
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
 [ $plan = 1 ] && exit 0
+tb=$SECONDS
 if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then
   errs=$(grep -E "error [A-Z]+[0-9]*:" out/check/build.log | sed -E 's/ \[[^]]*\]$//; s#^[^(]*[\\/]##' | sort -u)
   [ -z "$errs" ] && errs=$(grep -v -E "^\s*$" out/check/build.log | tail -3)
   say "build: FAILED, $(grep -c . <<< "$errs") errors, $((SECONDS - t0)) s: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"
   failed=build; row $((t0 - t_wait)) $((SECONDS - t0)) 1; exit 1
 fi
-say "build: ok, $((SECONDS - t0)) s"
+say "build: ok, $((SECONDS - tb)) s"
 rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.log
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
