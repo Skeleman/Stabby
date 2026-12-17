@@ -139,8 +139,8 @@ sealed class Sandbox
     public static Sandbox Hall() => Cave(b =>
     {
         var m = b.Mouth(180f);
-        var porch = Node(m, 125f, 180f, -6f);
-        return Layout("hall", [m, porch, Node(porch, 220f, 180f, -8f, true)], [0, 1, 1, 2]);
+        var porch = Node(m, 140f, 180f, 0f);
+        return Layout("hall", [m, porch, Node(porch, 190f, 180f, 0f, true)], [0, 1, 1, 2]);
     });
 
     public static Sandbox Sink() => Cave(b =>

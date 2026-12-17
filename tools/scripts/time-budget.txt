@@ -13,10 +13,10 @@ test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth su
 test TestWorldsTests.PinnedWorldHasCavesRiversTownInnDungeonAndMine 30 places the pinned settled world once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world fresh from its round-tripped sketch and compares fingerprint and placed bytes with the cached copy
 test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of the pinned 2048 world
-test CaveTests.HallWallNormalsFollowTheField 20 meshes cave halls and compares wall normals with the field
+test CaveTests.HallWallNormalsFollowTheField 20 meshes the hall cave sandbox and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on the pinned cave worlds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 builds the pinned seed-13 512 world and checks its lava pools, glow and dripstone
-test CaveTests.LavaPoolOnAPassageFails 5 reuses the pinned seed-13 world and moves its lava pool onto a passage
+test CaveTests.LavaPoolOnAPassageFails 2 moves the obsidian cave sandbox lava pool onto a passage
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 spills a runout on a slope sandbox uphill and downhill of its mouth
 test MineTests.MinesAreWalkableGridAlignedAndTimbered 30 carves mines on full worlds, walks each from its entrance and places its timber
 test GeoFieldsTests.GeoFieldsAreDeterministicAndHoldEveryRockKind 3 builds the geology fields twice on the cached default world and checks every rock kind appears
@@ -68,7 +68,7 @@ test CarvedMeshTests.SkipPathMatchesFullPathInLabyrinthChunks 20 meshes two laby
 test CarvedMeshTests.RowSlabsMatchOneSequentialPassInLabyrinthChunks 6 meshes a quarter labyrinth node at fine step in one pass and in row slabs
 test CaveTests.CaveFallsDropIntoTheirShaftPools 35 checks cave falls over the pinned cave worlds
 test WorldTests.SplitFallsKeepOrderedLipRunsInsideTheirSheet 6 generates seed 12, which has split falls, and checks its lip runs
-test WorldTests.TerrainStageSkipsClimateAndBiomes 5 runs every check on a terrain-only world
+test WorldTests.TerrainStageSkipsClimateAndBiomes 2 runs every check on a terrain-only island sandbox
 sweep 256 checks 85000 390000 WorldChecks per seed at 256 while tests and the other sweep share the machine
 sweep 512 checks 265000 360000 WorldChecks per seed at 512 while tests and the other sweep share the machine
 sweep 256 features 27000 38000 shared feature, edit grid and object field setup per seed
@@ -106,12 +106,12 @@ test StructureTests.GroundPartsExtendABuriedSkirt 5 builds the tier-0 mesh of ev
 test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 grows dunes on a desert island sandbox and runs every check
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea stack clusters and the sea arch on the cached default world
 test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
-test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, along cave carves and compares them
-test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 3 searches seeds 1-4 for each cave object kind and checks its stamp off the rock
+test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, in the branched cave sandbox and compares them
+test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 2 takes each dripstone kind from the sink cave sandbox and checks its stamp off the rock
 test CaveTests.ChamberPoolsSitInTheirCarveAndHallsHoldTheLargest 25 grows caves over the pinned cave worlds and checks chamber pools and halls
-test CaveTests.CrystalCavesCarveFacetedCellsLinedWithCrystals 6 builds a crystal cave world and checks its cells and crystals
+test CaveTests.CrystalCavesCarveFacetedCellsLinedWithCrystals 2 builds a crystal cave sandbox and checks its cells and crystals
 test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 3 searches up to eight seeds for ice caves with icicles and stalagmites
-test CaveTests.StalagmiteInAPassageFails 3 finds a stalagmite in cave-only chunks and moves it into a passage
+test CaveTests.StalagmiteInAPassageFails 2 moves a branched cave sandbox stalagmite into a dissolving passage
 test CaveTests.WarmWorldsGrowNoIceCaves 15 checks a warm sandbox cave mouth is not icy and that a forced ice cave is caught
 test CaveTests.WetWorldsGrowNoObsidianCaves 15 checks a wet sandbox cave mouth is not volcanic and that a forced obsidian cave is caught
 test CoatContrastTests.NeighbouringFamiliesContrast 25 checks coat contrast on the cached default world; pays the cached default world build when it runs first in a filtered run
@@ -129,7 +129,7 @@ test ObjectTests.ConcurrentChunksComputeOnceAndAgree 25 rebuilds the default obj
 test ObjectTests.ConcurrentSitesComputeOnceAndAgree 25 rebuilds the default object field and hammers its sites from many threads
 test ObjectTests.InteractiveRemovalIsValidatedRecordedPerChunkAndClearsColumns 35 removes interactive objects across the default world and rechecks each chunk
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds the default object field and filters every road chunk
-test WorldTests.AuthoredEditsAreHonoured 15 generates a world with authored edits and checks they survive
+test WorldTests.AuthoredEditsAreHonoured 5 builds an island sandbox with an authored region and town and checks they survive
 test WorldTests.DrySeedsGrowRimLips 25 places the pinned rim-lip world and the default world and checks their rim lips
 test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk
 test WaterQueryTests.SamplesEachLiquidKind 6 builds cave brooks, river lines and pools on the pinned sea-and-lake world and samples each liquid kind

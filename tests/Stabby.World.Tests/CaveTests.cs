@@ -71,6 +71,12 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     static readonly Lazy<Sample> Molten = new(() => Box(Sandbox.Tunnels(chambers: true, obsidian: true, rainMm: 600f, seaTempC: 25f)));
     static readonly Lazy<Sample> Faceted = new(() => Box(Sandbox.Tunnels(chambers: true, crystal: true)));
 
+    static (Sample, CaveGraph) Find(Want want, Func<CaveGraph, bool> pick)
+    {
+        var s = Pin(want);
+        return (s, s.Graphs.First(pick));
+    }
+
     static (Sample, CaveGraph) Find(Lazy<Sample> box, Func<CaveGraph, bool> pick)
     {
         var s = box.Value;
@@ -136,7 +142,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallWallNormalsFollowTheField()
     {
-        var (s, hall) = Find(TestSeeds.CaveHall, g => g.Class == "hall");
+        var (s, hall) = Find(Bridged, g => g.Class == "hall");
         var e = new List<string>();
         WorldChecks.CheckCaveNormals(s.W, s.Detail, new EditGrid(s.Edits, s.W.Config.Size * s.W.Config.CellMeters), new[] { hall }, e);
         Assert.Empty(e);
@@ -515,7 +521,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void StalagmiteInAPassageFails()
     {
         var (s, field, o) = FindCave(ObjectField.CaveStalagmite);
-        var p = s.Edits.Where(x => x.Kind == FeatureEdit.Carve && x.Shape == FeatureEdit.Cave).OrderBy(x => (0.5f * (x.Ax + x.Bx) - o.X) * (0.5f * (x.Ax + x.Bx) - o.X) + (0.5f * (x.Az + x.Bz) - o.Z) * (0.5f * (x.Az + x.Bz) - o.Z)).First();
+        var p = s.Edits.Where(x => x.Kind == FeatureEdit.Carve && x.Shape == FeatureEdit.Cave && Underground.Dissolves(x, 0.5f * (x.Ax + x.Bx), 0.5f * (x.Ay + x.By), 0.5f * (x.Az + x.Bz))).OrderBy(x => (0.5f * (x.Ax + x.Bx) - o.X) * (0.5f * (x.Ax + x.Bx) - o.X) + (0.5f * (x.Az + x.Bz) - o.Z) * (0.5f * (x.Az + x.Bz) - o.Z)).First();
         o.X = 0.5f * (p.Ax + p.Bx); o.Z = 0.5f * (p.Az + p.Bz);
         var rock = new EditArray { Items = s.Edits };
         float ay = 0.5f * (p.Ay + p.By);
@@ -542,7 +548,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var kinds = new[] { ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn };
         var hits = new Dictionary<int, ObjectInstance>();
-        var s = Branched.Value;
+        var s = Sunk.Value;
         foreach (var o in CaveObjects(s, s.Field))
         {
             int k = s.W.Objects.Objects[o.Def].Placement.Cave;

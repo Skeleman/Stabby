@@ -177,7 +177,9 @@ public class WorldTests
     [Fact]
     public void TerrainStageSkipsClimateAndBiomes()
     {
-        var w = Sandbox.River(terrainOnly: true).W;
+        float span = Sandbox.Cells * Sandbox.CellMeters, mid = span * 0.5f;
+        static float Edge(float x, float z, float span) => Math.Min(Math.Min(x, z), Math.Min(span - x, span - z));
+        var w = Sandbox.Ground((x, z) => Edge(x, z, span) < Sandbox.CellMeters ? -10f : Sandbox.BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, null, (x, z) => Edge(x, z, span) < Sandbox.CellMeters, 1e5f, terrainOnly: true).W;
         Assert.Null(w.Biome);
         Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         Assert.True(w.Water.Rivers.Count > 0);
