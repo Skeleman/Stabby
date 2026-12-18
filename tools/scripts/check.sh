@@ -4,7 +4,7 @@
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
 # check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
-# Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Sweep tests skip
+# Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Daily tests run only with --full (daily.sh); Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. Two check or slot.sh jobs run at once machine-wide
 # (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
 # plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check waits until no slot is held and runs alone (a check beside it costs it 85 to 140-160 s);
@@ -104,6 +104,7 @@ alltests=0; [ -z "$tf" ] && alltests=1
 parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
+[ $full = 0 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Daily"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
 [ $plan = 1 ] && exit 0
 tb=$SECONDS

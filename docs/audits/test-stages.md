@@ -9,8 +9,15 @@ Stages follow the pipeline in `Features.Place`:
 | placed | `TestWorlds.Default/Place/Get`, `TestSeeds.Pin` | + towns, slab support, object field, boulders, springs, pools, dens, vaults, discoveries, roads, tunnels, dungeon links, cave brooks, pads, trails | `placed-s-n` |
 
 Each entry's key hashes the IL reachable from its stage's roots (`CodeReach`), so a towns change keeps the cached
-ground and rock entries. Objects are built per chunk from the placed field and are not a stage. A rock stage
-built and then placed equals a one-shot build byte for byte (`CachedWorldsMatchFresh`).
+ground and rock entries. Objects are built per chunk from the placed field and are not a stage. A placed
+entry holds only Place's outputs (edits, graphs, sites, roads); it is read on top of the rock entry's world,
+detail and rock stage, whose objects it references by their walk order, and a hash of that walk rejects it when
+the rock entry differs, so one process loading both stages holds the world once. Place leaves world, detail
+and rock stage byte-identical (`PlacedWorldsMatchFresh`).
+
+`CachedWorldsMatchFresh` (merges, ~5 s alone) rebuilds the default world and its rock stage fresh and compares
+them with the cache, and round-trips the cached placed outputs onto the fresh rock stage. `PlacedWorldsMatchFresh`
+(Category=Daily, `check.sh --full` only, ~15 s alone) also places the fresh world and compares the outputs.
 
 ## Moved
 

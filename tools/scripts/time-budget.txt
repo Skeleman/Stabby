@@ -10,7 +10,8 @@ test ObjectTests.ObjectPlacementIsDeterministicAndVaried 33 places one fresh obj
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes cave tunnels on full worlds
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.PinnedWorldHasCavesRiversTownInnDungeonAndMine 30 places the pinned settled world once; later feature tests reuse the cached world
-test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world fresh from its round-tripped sketch and compares fingerprint and placed bytes with the cached copy
+test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world and rock stage fresh from its round-tripped sketch and compares them and the placed outputs' round trip with the cache
+test TestWorldsTests.PlacedWorldsMatchFresh 45 also places the fresh default world and compares its outputs with the cache; Category=Daily, runs only in daily.sh (--full)
 test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of the pinned 2048 world
 test CaveTests.HallWallNormalsFollowTheField 20 meshes the hall cave sandbox and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks cave lights on the pinned cave worlds

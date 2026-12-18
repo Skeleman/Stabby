@@ -22,7 +22,7 @@ static class WorldCache
     internal static string Key(TestWorlds.Stage stage) => Keys[(int)stage].Value;
     static int pruned;
 
-    public static object[]? Load(string name, TestWorlds.Stage stage)
+    public static object[]? Load(string name, TestWorlds.Stage stage, object[]? shared = null)
     {
         if (!Enabled || Dir.Value == null) return null;
         var key = Key(stage);
@@ -33,8 +33,9 @@ static class WorldCache
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20);
             var r = new BinaryReader(fs);
             if (r.ReadUInt32() != Magic || r.ReadInt32() != Format || r.ReadString() != key || r.ReadString() != name) return null;
-            if (!r.ReadBytes(32).AsSpan().SequenceEqual(ExternalIndex.Value.Hash)) return null;
-            var parts = (object[])new Reader(r, ExternalIndex.Value.List).Ref()!;
+            var ext = shared == null ? ExternalIndex.Value : Extend(shared);
+            if (!r.ReadBytes(32).AsSpan().SequenceEqual(ext.Hash)) return null;
+            var parts = (object[])new Reader(r, ext.List).Ref()!;
             if (r.ReadUInt32() != End) return null;
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return parts;
@@ -44,7 +45,7 @@ static class WorldCache
 
     public static bool Has(string name, TestWorlds.Stage stage) => Enabled && Dir.Value != null && File.Exists(PathFor(name, Key(stage)));
 
-    public static void Save(string name, object[] parts, TestWorlds.Stage stage)
+    public static void Save(string name, object[] parts, TestWorlds.Stage stage, object[]? shared = null)
     {
         if (!Enabled || ReadOnly || Dir.Value == null) return;
         var key = Key(stage);
@@ -53,34 +54,34 @@ static class WorldCache
         try
         {
             using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
-                Write(new BinaryWriter(fs), parts, name, key);
+                Write(new BinaryWriter(fs), parts, name, key, shared == null ? ExternalIndex.Value : Extend(shared));
             File.Move(tmp, path, true);
         }
         catch (Exception) { try { File.Delete(tmp); } catch (Exception) { } }
         if (Interlocked.Exchange(ref pruned, 1) == 0) Task.Run(Prune);
     }
 
-    public static byte[] Serialize(object[] parts, string name = "")
+    public static byte[] Serialize(object[] parts, object[]? shared = null)
     {
         using var ms = new MemoryStream();
-        Write(new BinaryWriter(ms), parts, name, Key(TestWorlds.Stage.Placed));
+        Write(new BinaryWriter(ms), parts, "", Key(TestWorlds.Stage.Placed), shared == null ? ExternalIndex.Value : Extend(shared));
         return ms.ToArray();
     }
 
-    static void Write(BinaryWriter w, object[] parts, string name, string key)
+    static void Write(BinaryWriter w, object[] parts, string name, string key, (Dictionary<object, int> Map, List<object> List, byte[] Hash) ext)
     {
         w.Write(Magic); w.Write(Format); w.Write(key); w.Write(name);
-        w.Write(ExternalIndex.Value.Hash);
-        new Writer(w, ExternalIndex.Value.Map).Ref(parts);
+        w.Write(ext.Hash);
+        new Writer(w, ext.Map).Ref(parts);
         w.Write(End);
         w.Flush();
     }
 
-    public static object[] Deserialize(byte[] bytes)
+    public static object[] Deserialize(byte[] bytes, object[]? shared = null)
     {
         var r = new BinaryReader(new MemoryStream(bytes));
         r.ReadUInt32(); r.ReadInt32(); r.ReadString(); r.ReadString(); r.ReadBytes(32);
-        var parts = (object[])new Reader(r, ExternalIndex.Value.List).Ref()!;
+        var parts = (object[])new Reader(r, (shared == null ? ExternalIndex.Value : Extend(shared)).List).Ref()!;
         if (r.ReadUInt32() != End) throw new InvalidDataException("truncated world cache");
         return parts;
     }
@@ -96,6 +97,36 @@ static class WorldCache
         var list = new List<object>(new object[map.Count]);
         foreach (var (o, i) in map) list[i] = o;
         return (map, list, SHA256.HashData(ms.ToArray()));
+    }
+
+    static (Dictionary<object, int> Map, List<object> List, byte[] Hash) Extend(object[] shared)
+    {
+        var (baseMap, _, baseHash) = ExternalIndex.Value;
+        var map = new Dictionary<object, int>(baseMap, ReferenceEqualityComparer.Instance);
+        using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        h.AppendData(baseHash);
+        var w = new BinaryWriter(new HashStream(h));
+        new Writer(w, map, extend: true).Ref(shared);
+        w.Flush();
+        var list = new List<object>(new object[map.Count]);
+        foreach (var (o, i) in map) list[i] = o;
+        return (map, list, h.GetHashAndReset());
+    }
+
+    sealed class HashStream(IncrementalHash h) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => h.AppendData(buffer, offset, count);
+        public override void Write(ReadOnlySpan<byte> buffer) => h.AppendData(buffer);
+        public override void WriteByte(byte value) => h.AppendData([value]);
     }
 
     static string Repo => Path.GetDirectoryName(ContentLoaderRoot())!;
@@ -218,7 +249,7 @@ static class WorldCache
 
     static Span<byte> Raw(Array a, int size) => MemoryMarshal.CreateSpan(ref MemoryMarshal.GetArrayDataReference(a), checked(a.Length * size));
 
-    sealed class Writer(BinaryWriter w, Dictionary<object, int> externals, bool indexing = false)
+    sealed class Writer(BinaryWriter w, Dictionary<object, int> externals, bool indexing = false, bool extend = false)
     {
         readonly Dictionary<object, int> seen = new(ReferenceEqualityComparer.Instance);
         readonly Dictionary<Type, int> types = new();
@@ -236,7 +267,7 @@ static class WorldCache
             if (!t.IsValueType)
             {
                 seen[o] = seen.Count;
-                if (indexing) externals[o] = externals.Count;
+                if (indexing || extend) externals[o] = externals.Count;
             }
             Body(o, t);
         }

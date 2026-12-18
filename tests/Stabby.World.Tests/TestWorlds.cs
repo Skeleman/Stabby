@@ -46,6 +46,7 @@ static class TestWorlds
         public required int Size;
         public FeatureEdit[] Edits => Stage.Edits;
         public CaveGraph[] Graphs => Stage.Caves;
+        internal object[] Parts => [W, Detail, Stage];
         internal Placed View() => new Placed { W = W, Detail = Detail, Edits = Edits, Graphs = Graphs, Sites = [], Roads = [], Field = null!, Seed = Seed, Size = Size };
     }
 
@@ -95,7 +96,6 @@ static class TestWorlds
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (WorldCache.Load(name, Stage.Ground) is [GeneratedWorld hit]) return Note("load", seed, size, clock, hit);
         if (WorldCache.Load($"rock-{seed}-{size}", Stage.Rock) is [GeneratedWorld rock, ..]) return Note("load", seed, size, clock, rock);
-        if (WorldCache.Load($"placed-{seed}-{size}", Stage.Placed) is [GeneratedWorld placed, ..]) return Note("load", seed, size, clock, placed);
         var w = Fresh(seed, size);
         WorldCache.Save(name, [w], Stage.Ground);
         return Note("generate", seed, size, clock, w);
@@ -105,6 +105,8 @@ static class TestWorlds
 
     public static Rocked Rock(ulong seed, int size = 256) =>
         WorldBudget.Keep((seed, size), WorldBudget.Await(Rocks.GetOrAdd((seed, size), k => new Lazy<Rocked>(() => WorldBudget.Own(() => BuildRock(k))))));
+
+    static Rocked RockFor((ulong, int) k) => WorldBudget.Await(Rocks.GetOrAdd(k, j => new Lazy<Rocked>(() => WorldBudget.Own(() => BuildRock(j)))));
 
     static Rocked BuildRock((ulong, int) k) => OnPool(() =>
     {
@@ -134,22 +136,23 @@ static class TestWorlds
     static Placed Build((ulong, int) k) => OnPool(() =>
     {
         var name = $"placed-{k.Item1}-{k.Item2}";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (WorldCache.Load(name, Stage.Placed) is [GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
+        if (WorldCache.Has(name, Stage.Placed))
         {
-            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
-            return Note("load", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 });
+            var r = RockFor(k);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (WorldCache.Load(name, Stage.Placed, r.Parts) is [FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
+                return Note("load", k.Item1, k.Item2, clock, new Placed { W = r.W, Detail = r.Detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(r.W, r.Detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 });
         }
         return WorldBudget.Build(k.Item2, "placed", () => Make(k, name));
     });
 
     static Placed Make((ulong, int) k, string name)
     {
-        var r = WorldBudget.Await(Rocks.GetOrAdd(k, j => new Lazy<Rocked>(() => WorldBudget.Own(() => BuildRock(j)))));
+        var r = RockFor(k);
         var (w, detail) = (r.W, r.Detail);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var edits = Features.Place(w, detail, r.Stage, out var graphs, out var sites, out var roads, out var pass);
-        WorldCache.Save(name, [w, detail, edits, graphs, sites, roads], Stage.Placed);
+        WorldCache.Save(name, [edits, graphs, sites, roads], Stage.Placed, r.Parts);
         return Note("place", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass });
     }
 

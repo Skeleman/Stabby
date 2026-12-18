@@ -27,27 +27,10 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     public void CachedWorldsMatchFresh()
     {
         var p = TestWorlds.Default;
-        var c = TestWorlds.Config(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
-        var sketch = SketchFile.Read(SketchFile.Write(p.W.Sketch, c), TestWorlds.Config(1, 64));
-        var w = TestWorlds.Fresh(TestWorlds.DefaultSeed, TestWorlds.DefaultSize, sketch);
-        Assert.Equal(p.W.Fingerprint(), w.Fingerprint());
-        var staged = WorldCache.Deserialize(WorldCache.Serialize([w]));
-        var sw = (GeneratedWorld)staged[0];
-        var sd = new TerrainDetail(sw);
-        var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)]));
-        var (rw, rd) = ((GeneratedWorld)rock[0], (TerrainDetail)rock[1]);
-        var before = WorldCache.Serialize([rock[2]]);
-        var re = Features.Place(rw, rd, (Features.RockStage)rock[2], out var rg, out var rs, out var rr, out _);
-        Assert.Equal(before, WorldCache.Serialize([rock[2]]));
-        var d = new TerrainDetail(w);
-        var e = Features.Place(w, d, out var g, out var s, out var r, out _);
-        var own = w.Sketch;
-        w.Sketch = p.W.Sketch;
-        var bytes = WorldCache.Serialize([w, d, e, g, s, r]);
-        w.Sketch = own;
-        Assert.Equal(bytes, WorldCache.Serialize([p.W, p.Detail, p.Edits, p.Graphs, p.Sites, p.Roads]));
-        rw.Sketch = p.W.Sketch;
-        Assert.Equal(bytes, WorldCache.Serialize([rw, rd, re, rg, rs, rr]));
+        var (cached, w, rock) = FreshRock(p);
+        var outputs = WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached);
+        Assert.Equal(outputs, WorldCache.Serialize(WorldCache.Deserialize(outputs, rock), rock));
+        var bytes = WorldCache.Serialize(rock);
         var loaded = WorldCache.Deserialize(bytes);
         Assert.Equal(bytes, WorldCache.Serialize(loaded));
         var back = (GeneratedWorld)loaded[0];
@@ -59,6 +42,34 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(output, back.OutputFingerprint());
         back.BiomeIds[0] += "x";
         Assert.NotEqual(output, back.OutputFingerprint());
+    }
+
+    [Fact]
+    [Trait("Category", "Daily")]
+    public void PlacedWorldsMatchFresh()
+    {
+        var p = TestWorlds.Default;
+        var (cached, _, rock) = FreshRock(p);
+        var before = WorldCache.Serialize(rock);
+        var (rw, rd) = ((GeneratedWorld)rock[0], (TerrainDetail)rock[1]);
+        var edits = Features.Place(rw, rd, (Features.RockStage)rock[2], out var graphs, out var sites, out var roads, out _);
+        Assert.Equal(before, WorldCache.Serialize(rock));
+        Assert.Equal(WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached), WorldCache.Serialize([edits, graphs, sites, roads], rock));
+    }
+
+    static (object[] Cached, GeneratedWorld Fresh, object[] Rock) FreshRock(TestWorlds.Placed p)
+    {
+        var cached = TestWorlds.Rock(p.Seed, p.Size).Parts;
+        Assert.Same(p.W, cached[0]);
+        var sketch = SketchFile.Read(SketchFile.Write(p.W.Sketch, TestWorlds.Config(p.Seed, p.Size)), TestWorlds.Config(1, 64));
+        var w = TestWorlds.Fresh(p.Seed, p.Size, sketch);
+        Assert.Equal(p.W.Fingerprint(), w.Fingerprint());
+        var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w]))[0];
+        var sd = new TerrainDetail(sw);
+        var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)]));
+        ((GeneratedWorld)rock[0]).Sketch = p.W.Sketch;
+        Assert.Equal(WorldCache.Serialize(cached), WorldCache.Serialize(rock));
+        return (cached, w, rock);
     }
     [Fact]
     public void StageKeysLeaveLaterStagesOut()
