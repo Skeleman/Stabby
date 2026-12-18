@@ -16,7 +16,7 @@ namespace Stabby.World
 
             public virtual RoadSegment[] Roads() => f.roads;
 
-            public virtual ObjectInstance[] Finds() => f.FieldFinds();
+            public virtual ObjectInstance[] Finds() => f.Vents();
 
             public virtual ObjectInstance[] Tolls() => f.tolls;
 

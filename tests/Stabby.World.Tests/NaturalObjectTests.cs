@@ -31,7 +31,7 @@ public class NaturalObjectTests
         float cm = w.Config.CellMeters;
         var falls = w.Falls.Where(f => f.BoulderM3 > 0).ToArray();
         Assert.NotEmpty(falls);
-        var rocks = n.Edits.Where(e => e.Shape == FeatureEdit.Boulder && e.Kind == FeatureEdit.Add && !e.DenRock).ToArray();
+        var rocks = n.Edits.Where(e => e.Shape == FeatureEdit.Boulder && e.Kind == FeatureEdit.Add).ToArray();
         var fallen = rocks.Where(e => e.Bed != 0).ToArray();
         Assert.NotEmpty(fallen);
         float most = ObjectField.FallClearM;

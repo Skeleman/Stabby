@@ -221,7 +221,7 @@ YoungShareTheBodyWithAgeProportions, HerdsCarryYoungLedByAnAdult, SpringAndMudPo
 | Discovery.ShrinesAppearBesideRoads | placed 1-4 | 68s (12s alone) | 5 s | as above |
 | Discovery.HotSpringsSitInHotspots | placed 1-4 | 40s | 5 s | as above |
 | Discovery.GeysersAndMudPotsSitOnSteadyGround | placed 1-4 | 28s | 5 s | as above |
-| Discovery.WolfDensAppearWithTheirRocks | placed 1-4 | 3s | - | as above |
+| Discovery.WolfDensLeanOnBoulders | placed 1-4 | 3s | - | as above |
 | Discovery.MonumentsStandLevelOnHighGround | Default 13 | 11s | - | faults are the sweep (13 is swept); merge presence into one seed-13 test |
 | Discovery.WatchtowersStandOnHighGround | Default 13 | 11s | - | as above |
 | Discovery.SaltTowersStandOnDryBasinFloors | Default 13 | 11s | - | as above |

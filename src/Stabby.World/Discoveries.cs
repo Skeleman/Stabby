@@ -12,9 +12,9 @@ namespace Stabby.World
         public const float VentSiteStepM = 30f;
         public const float VentFieldM = 120f, VentFieldRadiusM = 60f, VentGapM = 40f, SpringRiverM = 40f, SpringReliefM = 8f, VentReliefM = 6f, VentSteady = 0.15f;
         public const float DiscoveryInset = 0.2f, TownClearM = 400f, DiscoveryProbeM = 40f, HilltopRiseM = 1f, ClearingReliefM = 1.5f;
-        public const float DiscoveryGapM = 250f, CampReliefM = 3f, BurntWoodsMin = 0.08f, BurntWoodsMax = 0.55f, BurntRiverM = 60f, BurntSeekM = 40f, CampRiverM = 40f, ForestPerHectare = 30f, HermitWoods = 0.6f, RuinReliefM = 4f, FairyReliefM = 2f, FairyWoods = 0.35f, DenReliefM = 4f, DenProbeM = 6f, DenSeekM = 50f, DenRiverM = 40f, DenWoods = 0.25f;
+        public const float DiscoveryGapM = 250f, CampReliefM = 3f, BurntWoodsMin = 0.08f, BurntWoodsMax = 0.55f, BurntRiverM = 60f, BurntSeekM = 40f, CampRiverM = 40f, ForestPerHectare = 30f, HermitWoods = 0.6f, RuinReliefM = 4f, FairyReliefM = 2f, FairyWoods = 0.35f, DenReliefM = 4f, DenProbeM = 6f, DenRiverM = 40f, DenWoods = 0.25f;
         public const float ShrineRoadMinM = 9f, ShrineRoadM = 30f, ShrineRoadAimM = 13f, ShrineProbeM = 12f, ShrineReliefM = 6f, ShrineSeatUp = 0.16f, ShrineSeatDown = 0.08f;
-        public const int BurntSeekSteps = 4, DenSeekRings = 3, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
+        public const int BurntSeekSteps = 4, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
         public const float ClimbStartM = 16f, ClimbEndM = 2f;
         readonly object discoveryLock = new object(), ventLock = new object();
         ObjectInstance[] discoveries, vents, finds;
@@ -253,10 +253,7 @@ namespace Stabby.World
             float x0 = gx * step + inset, z0 = gz * step + inset, x1 = (gx + 1) * step - inset, z1 = (gz + 1) * step - inset;
             if (pl.Discovery == Hilltop || pl.Discovery == Watchtower || pl.Discovery == SummitCairn) Climb(ref px, ref pz, x0, z0, x1, z1);
             if (pl.Discovery == Watchtower) WatchFace(px, pz, ref qa, ref qb);
-            if (pl.Discovery == WolfDen)
-            {
-                if (!SeekDen(ref px, ref pz, x0, z0, x1, z1) || !ToFace(ref px, ref pz, DenRear(d, r.Variant, r.Size), x0, z0, x1, z1, out qa, out qb)) return;
-            }
+            if (pl.Discovery == WolfDen && !SeekBoulder(d, r.Size, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
             if (pl.Discovery == SaltTower && !SeekSalt(ref px, ref pz, x0, z0, x1, z1)) return;
             if (pl.Discovery == FumaroleField && !SeekFumarole(ref px, ref pz, x0, z0, x1, z1)) return;
             if ((pl.Discovery == Shipwreck || pl.Discovery == CastawayWreck) && !SeekShore(pl.Discovery, ref px, ref pz, x0, z0, x1, z1, out qa, out qb)) return;
@@ -504,7 +501,7 @@ namespace Stabby.World
             for (; k < tries; k++)
             {
                 o.Variant = (variant + k) % lib.Objects[d].Variants;
-                if ((k == 0 || Open(d, o.Variant, size, px, pz)) && (spring || NaturalFind(kind) || (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)))) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
+                if ((k == 0 || Open(d, o.Variant, size, px, pz)) && (spring || NaturalFind(kind) || (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)))) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || DenFault(o) == null) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
             }
             return k < tries;
         }
@@ -1062,21 +1059,6 @@ namespace Stabby.World
                 }
         }
 
-        bool SeekDen(ref float x, ref float z, float x0, float z0, float x1, float z1)
-        {
-            float best = Fitness(WolfDen, x, z), bx = x, bz = z;
-            for (int ring = 1; ring <= DenSeekRings; ring++)
-                for (int k = 0; k < 8; k++)
-                {
-                    FanDir(k, 0.70710678f, out float ux, out float uz);
-                    float px = Math.Min(x1, Math.Max(x0, x + ux * ring * DenSeekM)), pz = Math.Min(z1, Math.Max(z0, z + uz * ring * DenSeekM));
-                    float fit = Fitness(WolfDen, px, pz);
-                    if (fit > best) { best = fit; bx = px; bz = pz; }
-                }
-            x = bx; z = bz;
-            return best > float.MinValue;
-        }
-
         public const float DungeonReliefM = 8f, DungeonReliefAimM = 4f, DungeonRiverM = 40f;
 
         public float Fitness(int kind, float x, float z)
@@ -1153,10 +1135,7 @@ namespace Stabby.World
             if (kind == Dungeon) return relief >= 1f && relief <= DungeonReliefM && RiverGap(x, z) >= DungeonRiverM ? -0.2f * rise - 0.1f * Math.Abs(relief - DungeonReliefAimM) : float.MinValue;
             if (kind == Ruin) return relief <= RuinReliefM ? rise - 0.2f * relief : float.MinValue;
             if (kind == FairyRing) return relief <= FairyReliefM ? -0.2f * relief - Math.Abs(Woods(x, z) - FairyWoods) : float.MinValue;
-            if (kind == WolfDen)
-            {
-                return RiverGap(x, z) >= DenRiverM && BesideRock(x, z) ? 0.1f * rise - 0.1f * relief + denWoods : float.MinValue;
-            }
+            if (kind == WolfDen) return RiverGap(x, z) >= DenRiverM ? 0.1f * rise - 0.1f * relief + denWoods : float.MinValue;
             if (kind == Hilltop || kind == SummitCairn) return rise >= HilltopRiseM ? rise : float.MinValue;
             return relief <= ClearingReliefM ? -relief : float.MinValue;
         }

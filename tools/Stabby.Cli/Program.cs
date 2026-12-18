@@ -209,6 +209,8 @@ void Poi(GeneratedWorld w, string path, int scale)
     Console.WriteLine($"discoveries: {found.Length} in {sw.ElapsedMilliseconds} ms");
     foreach (var g in found.GroupBy(o => o.Def).OrderBy(g => g.Key))
         Console.WriteLine($"  {w.Objects.Objects[g.Key].Id} {g.Count()} #{Render.PoiColor(w.Objects.Objects[g.Key].Placement.Discovery):X6}");
+    var dens = found.Where(o => w.Objects.Objects[o.Def].Placement.Discovery == ObjectField.WolfDen).ToArray();
+    Console.WriteLine($"  wolf dens on fall boulders: {dens.Count(o => field.DenBoulder(o, out var rock) && rock.Bed != 0)} of {dens.Length}");
     Save(path, Render.PoiMap(w, field, found, scale));
 }
 

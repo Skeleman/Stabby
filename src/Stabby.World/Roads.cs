@@ -674,7 +674,7 @@ namespace Stabby.World
         void TrailBlockers(List<ObjectInstance> found)
         {
             trailEdits = new List<FeatureEdit>();
-            foreach (var group in new[] { SpringEdits(), DenEdits(), DungeonEdits() })
+            foreach (var group in new[] { SpringEdits(), DungeonEdits() })
                 foreach (var f in group)
                     if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && !f.Link) trailEdits.Add(f);
             trailSites = new List<ObjectInstance>(found);

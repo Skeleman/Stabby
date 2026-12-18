@@ -82,17 +82,18 @@ public class DiscoveryTests
         var kinds = new HashSet<int>();
         var faults = new string?[5];
         var sited = new ObjectInstance[5][];
+        int den = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "wolf-den");
         Parallel.For(1, 5, s =>
         {
             var place = TestWorlds.Place((ulong)s);
             var scratch = new List<ObjectColumn>();
-            var boulders = place.Edits.Where(e => e.Shape == FeatureEdit.Boulder && !e.DenRock).ToArray();
+            var boulders = place.Edits.Where(e => e.Shape == FeatureEdit.Boulder).ToArray();
             sited[s] = place.Sites;
             foreach (var o in place.Sites)
             {
                 string id = TestWorlds.Objects.Objects[o.Def].Id;
                 float r = place.Field.Footprint(o.Def) * o.Size;
-                if (boulders.Any(e => e.MaxX >= o.X - r && e.MinX <= o.X + r && e.MaxZ >= o.Z - r && e.MinZ <= o.Z + r)) { faults[s] = $"seed {s}: {id} at {o.X:0},{o.Z:0} sits under a boulder"; return; }
+                if (boulders.Any(e => !(o.Def == den && place.Field.LeansOn(o, e)) && e.MaxX >= o.X - r && e.MinX <= o.X + r && e.MaxZ >= o.Z - r && e.MinZ <= o.Z + r)) { faults[s] = $"seed {s}: {id} at {o.X:0},{o.Z:0} sits under a boulder"; return; }
                 var fault = WorldChecks.LandmarkFault(place.W, place.Field, o, scratch);
                 if (fault != null) { faults[s] = $"seed {s}: {id} at {o.X:0},{o.Z:0} {fault} on the final edits"; return; }
             }
@@ -134,7 +135,7 @@ public class DiscoveryTests
         MergedChecks.Step("StoneRingsAppearAndReachTheirChunks", StoneRingsAppearAndReachTheirChunks);
         MergedChecks.Step("CampsitesAppearByForestsAndRiversAwayFromRings", CampsitesAppearByForestsAndRiversAwayFromRings);
         MergedChecks.Step("ShrinesAppearBesideRoads", ShrinesAppearBesideRoads);
-        MergedChecks.Step("WolfDensAppearWithTheirRocks", WolfDensAppearWithTheirRocks);
+        MergedChecks.Step("WolfDensLeanOnBoulders", WolfDensLeanOnBoulders);
         MergedChecks.Step("HotSpringsSitInHotspots", HotSpringsSitInHotspots);
         MergedChecks.Step("GeysersAndMudPotsSitOnSteadyGround", GeysersAndMudPotsSitOnSteadyGround);
     }
@@ -280,27 +281,26 @@ public class DiscoveryTests
         Assert.True(worlds >= 2, $"rings in only {worlds} of 4 worlds ({total} total)");
     }
 
-    void WolfDensAppearWithTheirRocks()
+    void WolfDensLeanOnBoulders()
     {
-        int den = Objects.Objects.FindIndex(o => o.Id == "wolf-den"), total = 0, worlds = 0;
+        int den = Objects.Objects.FindIndex(o => o.Id == "wolf-den"), total = 0, worlds = 0, falls = 0;
         for (ulong seed = 1; seed <= 4; seed++)
         {
             var (w, detail, edits, field) = World(seed);
             var dens = field.Discoveries().Where(o => o.Def == den).ToArray();
             output.WriteLine($"seed {seed}: {dens.Length} dens " + string.Join(" ", dens.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
-            var rocks = new List<FeatureEdit>();
             foreach (var c in dens)
             {
                 Assert.True(field.Fitness(ObjectField.WolfDen, c.X, c.Z) > float.MinValue);
                 Assert.Null(field.DenFault(c));
-                rocks.Clear();
-                field.DenEditsOf(c, rocks);
-                Assert.InRange(rocks.Count, 4, 5);
-                foreach (var r in rocks) Assert.Contains(edits, f => f.Shape == FeatureEdit.Boulder && f.Ax == r.Ax && f.Az == r.Az && f.R == r.R);
+                var rock = edits.Where(f => f.Kind == FeatureEdit.Add && f.R >= ObjectField.DenBoulderRM && field.LeansOn(c, f)).ToArray();
+                Assert.NotEmpty(rock);
+                if (rock.Any(f => f.Bed != 0)) falls++;
             }
             total += dens.Length;
             if (dens.Length > 0) worlds++;
         }
+        output.WriteLine($"{falls} of {total} dens lean on fall boulders");
         Assert.True(worlds >= 2, $"dens in only {worlds} of 4 worlds ({total} total)");
     }
 

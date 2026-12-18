@@ -1070,7 +1070,6 @@ namespace Stabby.World
 
         public const float FertileWarp = 0.45f;
 
-        public bool DenRock => Shape == Boulder && Fine;
 
         public bool Footprinted => (Shape == Boulder && !Fine) || Shape == Spring || Shape == Slabs;
 
@@ -1601,7 +1600,7 @@ namespace Stabby.World
                 var terrain = rock.Edits;
                 var nature = Nature(w, detail, ref terrain, rock.Raised);
                 nature.QuicksandPools();
-                var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits(), nature.DenEdits());
+                var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
                 return nature.Stage(natural, rock.Caves, terrain.Length);
             }
             finally
