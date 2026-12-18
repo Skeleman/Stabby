@@ -140,6 +140,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     }
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void HallsBuildAtFullSize()
     {
         var p = TestSeeds.Pin(TestSeeds.FullSizeHall);

@@ -15,6 +15,7 @@
 # Stale seed pins (seed-pins.txt for another GeneratorVersion, or an unpinned Want) are refreshed by pins.sh before the tests, timed on its own pins: line.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to; a file marked skin there (material colours, sheen, loaders) runs no sweep when its diff touches no strata, hardness or ground-layer text.
+# A scoped lane check skips Tier=T3 tests unless the diff maps to generator code (gen=1); --plan prints the tiers run and skipped.
 # --plan prints the phases and exits; STABBY_PLAN_RANGE=<base>..<tip> plans a past diff, STABBY_PLAN_FILES="a b" a list of files.
 [ -n "$STABBY_SLOT" ] && { echo "check.sh takes its own slot; run it outside slot.sh"; exit 2; }
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
@@ -29,7 +30,7 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabb
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak)" >> "$common/stabby-checks.csv"; rowed=1; }
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)" >> "$common/stabby-checks.csv"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
 [ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; }
 export STABBY_SLOT=1
@@ -106,6 +107,8 @@ parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 [ $full = 0 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Daily"
+tiers="run T0-T4"; [ $mode = scoped ] && [ $gen = 0 ] && [ $explicit = 0 ] && { tf="${tf:+($tf)&}Tier!=T3"; tiers="run T0-T2 and T4, skip T3 (diff maps to no generator code)"; }
+say "tiers: $tiers"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
 [ $plan = 1 ] && exit 0
 tb=$SECONDS
@@ -120,9 +123,10 @@ rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
-  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log
+  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log
   STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
+    [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
     [ -f out/check/pins.log ] && cat out/check/pins.log
     [ -f out/check/worlds.log ] && awk '{ k = $2 "@" $3; s[k] = 1; if ($1 != "load") t[k] += $4 } END { for (k in s) print t[k] + 0, k }' out/check/worlds.log | sort -rn | awk '{ n++; a += $1; if (NR <= 5) top = top sprintf("%s%s %d s", NR > 1 ? ", " : "", $2, $1) } END { printf "worlds: %d distinct seed@size, %d s generating and placing; largest %s\n", n, a, top }'
