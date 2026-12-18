@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 29, Sections = 6, Stored = 3;
+        public const int Format = 30, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -35,9 +35,9 @@ namespace Stabby.World
         public NpcSite[] NpcSites;
         public FieldCaches Field;
 
-        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1) => Run(w, key, caches, out detail, out _, every);
+        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out _, every, spawnX, spawnZ);
 
-        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1)
+        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
         {
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
@@ -50,7 +50,7 @@ namespace Stabby.World
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
                 NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
             };
-            if (caches && w.Objects != null && w.Biome != null) bake.Field = live.Fresh(edits, discoveries).Caches(every);
+            if (caches && w.Objects != null && w.Biome != null) bake.Field = live.Fresh(edits, discoveries).Caches(every, spawnX, spawnZ);
             return bake;
         }
 
@@ -74,7 +74,7 @@ namespace Stabby.World
                     case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Beach); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); o.Raw(Detail.Wall); break;
                     case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
-                    case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); break;
+                    case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); o.Raw(Field?.PlacedFine); break;
                     default: Rest(o); break;
                 }
                 parts[s] = o.ToArray();
@@ -121,7 +121,7 @@ namespace Stabby.World
             var bake = new GroundBake { Key = key, Detail = new DetailArrays() };
             var d = bake.Detail;
             byte[] placedPack = null;
-            int[] placedAt = null, placedRaw = null;
+            int[] placedAt = null, placedRaw = null, placedFine = null;
             ulong[] placedSum = null;
             try
             {
@@ -142,7 +142,7 @@ namespace Stabby.World
                         case 0: d.Amp = i.Raw<float>(); break;
                         case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<ushort>(); d.Wall = i.Raw<byte>(); break;
                         case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
-                        case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); break;
+                        case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
                         default: bake.Rest(i); break;
                     }
                     i.End();
@@ -155,9 +155,9 @@ namespace Stabby.World
             }
             times?.Mark("inflate and parse");
             if ((placedAt == null) != (placedPack == null) || (placedAt == null) != (placedRaw == null) || (placedAt == null) != (placedSum == null)
-                || placedAt != null && (bake.Field == null || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
+                || (placedAt == null) != (placedFine == null) || placedAt != null && (bake.Field == null || !Increasing(placedFine) || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
                 throw new FormatException("ground bake placed objects do not fit their chunk table");
-            if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; }
+            if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; bake.Field.PlacedFine = placedFine; }
             if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Hard == null || d.Bare == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null)
                 throw new FormatException("ground bake is missing a section");
             return bake;
@@ -293,6 +293,12 @@ namespace Stabby.World
                 edits[k].TopLo = i.Long(); edits[k].TopHi = i.Long(); edits[k].BackLo = i.Long(); edits[k].BackHi = i.Long(); edits[k].TiltLo = i.Long(); edits[k].TiltHi = i.Long(); edits[k].JointNear = i.Long(); edits[k].JointFar = i.Long(); edits[k].RiseNear = i.Long(); edits[k].RiseFar = i.Long(); edits[k].ChipLo = i.Long(); edits[k].ChipHi = i.Long(); edits[k].Worn = i.Long(); edits[k].Step = i.Float();
             }
             return edits;
+        }
+
+        static bool Increasing(int[] v)
+        {
+            for (int k = 1; k < v.Length; k++) if (v[k] <= v[k - 1]) return false;
+            return v.Length == 0 || v[0] >= 0;
         }
 
         static bool Ascending(int[] start, int total)
