@@ -15,7 +15,7 @@ static class WorldBudget
     static readonly Dictionary<string, int> Holders = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Release> Alive = new();
     static long cached, building, held, peak, top;
-    static int builds, blocked;
+    static int builds, blocked, stageBuilds;
     static long collected, logged, heap;
     [ThreadStatic] static bool parked;
     static Timer? log;
@@ -114,6 +114,7 @@ static class WorldBudget
             finally { clock?.Gate(-1); }
             building += need;
             builds++;
+            if (!key.StartsWith("load-", StringComparison.Ordinal)) BuildLog.Max(++stageBuilds);
             Holders[key] = Holders.GetValueOrDefault(key) + 1;
             Top();
         }
@@ -130,6 +131,7 @@ static class WorldBudget
             {
                 building -= need;
                 builds--;
+                if (!key.StartsWith("load-", StringComparison.Ordinal)) stageBuilds--;
                 if (--Holders[key] == 0) Holders.Remove(key);
                 Monitor.PulseAll(Gate);
             }
@@ -190,6 +192,7 @@ static class WorldBudget
         Nodes.Remove(last.Value);
         cached -= Result(last.Value.Item2);
         TestWorlds.Forget(last.Value);
+        BuildLog.Evicted(last.Value);
         Monitor.PulseAll(Gate);
         return true;
     }
@@ -250,5 +253,50 @@ sealed class WaitClock
             change();
             start = now;
         }
+    }
+}
+
+static class BuildLog
+{
+    static readonly string? Path = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } p ? System.IO.Path.Combine(System.IO.Path.GetDirectoryName(p)!, "builds.log") : null;
+    static readonly string[] Stages = ["world", "rock", "natural", "placed"];
+    static readonly HashSet<string> Seen = new();
+    static readonly HashSet<string> Gone = new();
+    static int max;
+
+    public static void Hit(string stage) => Write($"hit {stage}");
+
+    public static void Evicted((ulong, int) k)
+    {
+        lock (Seen) foreach (var s in Stages) { var n = $"{s}-{k.Item1}-{k.Item2}"; if (Seen.Contains(n)) Gone.Add(n); }
+    }
+
+    public static void Loaded(string stage, string name)
+    {
+        lock (Seen) Seen.Add(name);
+        Hit(stage);
+    }
+
+    public static string? Built(string stage, string name, bool onDisk)
+    {
+        string? why;
+        lock (Seen)
+        {
+            why = Gone.Remove(name) ? "evicted" : onDisk ? "load-failed" : Seen.Contains(name) ? "new key" : null;
+            Seen.Add(name);
+        }
+        Write(why == null ? $"build {stage}" : $"build {stage}\nrebuild {stage} {name} {why}");
+        return why;
+    }
+
+    public static void Max(int n)
+    {
+        lock (Seen) { if (n <= max) return; max = n; }
+        Write($"max {n}");
+    }
+
+    static void Write(string line)
+    {
+        if (Path != null) lock (typeof(BuildLog)) File.AppendAllText(Path, line + "\n");
     }
 }

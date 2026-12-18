@@ -29,7 +29,7 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabb
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak)" >> "$common/stabby-checks.csv"; rowed=1; }
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)" >> "$common/stabby-checks.csv"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
 [ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; }
 export STABBY_SLOT=1
@@ -120,9 +120,10 @@ rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
-  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log
+  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log
   STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
+    [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
     [ -f out/check/pins.log ] && cat out/check/pins.log
     [ -f out/check/worlds.log ] && awk '{ k = $2 "@" $3; s[k] = 1; if ($1 != "load") t[k] += $4 } END { for (k in s) print t[k] + 0, k }' out/check/worlds.log | sort -rn | awk '{ n++; a += $1; if (NR <= 5) top = top sprintf("%s%s %d s", NR > 1 ? ", " : "", $2, $1) } END { printf "worlds: %d distinct seed@size, %d s generating and placing; largest %s\n", n, a, top }'
