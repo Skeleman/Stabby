@@ -73,6 +73,8 @@ namespace Stabby.Game.Editor
             var start = new Vector2(home.x, home.z);
             using (var sq = server.EntityManager.CreateEntityQuery(typeof(SpawnPoint)))
                 if (sq.CalculateEntityCount() == 1) start = sq.GetSingleton<SpawnPoint>().XZ;
+            int fromAt = System.Array.IndexOf(args, "-stabbyWalkFrom");
+            if (fromAt >= 0 && fromAt + 2 < args.Length && float.TryParse(args[fromAt + 1], out float fx) && float.TryParse(args[fromAt + 2], out float fz)) start = new Vector2(fx, fz);
             Vector2 d = WalkLine(ground, start, NormalWalkM + FastWalkM, out float land, out float relief);
             int to = System.Array.IndexOf(args, "-stabbyWalkTo");
             if (to >= 0 && to + 2 < args.Length && float.TryParse(args[to + 1], out float tx) && float.TryParse(args[to + 2], out float tz))

@@ -1168,6 +1168,11 @@ namespace Stabby.World
         FeatureEdit At(int k);
     }
 
+    public interface IEditCells<TE> where TE : struct, IEditList
+    {
+        TE Cell(float x, float z);
+    }
+
     public struct NoEdits : IEditList
     {
         public int Count => 0;
