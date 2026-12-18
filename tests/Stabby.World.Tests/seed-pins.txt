@@ -15,7 +15,7 @@ CraftQuarter 256 13
 EveryKind 256 13
 FullSizeHall 2048 10
 FumaroleField 256 26
-Gin 256 6
+Gin 256 14
 HallPool 512 40
 HarbourAndDryTown 256 1
 HighPeaks 256 3
@@ -37,15 +37,15 @@ Quicksand 256 13
 RimLip 256 2
 RiverAndCoastTown 256 13
 RiverDeltas 256 5
-RoadTunnel 1024 2
+RoadTunnel 1024 3
 Settled 256 13
 Shipwreck 256 13
 ShrineAndMarket 256 13
 Slabs 512 1
 SlotCanyon 256 1
 StairWalls 256 13
-SunkenTemple 2048 1
-TollHouse 256 25
+SunkenTemple 2048 3
+TollHouse 256 11
 TownReasons 256 13
 Trundler 256 5
 Volcano 256 6

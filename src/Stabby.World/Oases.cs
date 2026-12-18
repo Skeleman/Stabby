@@ -227,6 +227,7 @@ namespace Stabby.World
                             if (close) continue;
                             palms.Add(px); palms.Add(pz);
                         }
+                        if (RoadBarred(d, false) && OnRoad(px, pz, footprint[d] * (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow))) continue;
                         if (px >= x0 && pz >= z0 && px < x0 + sx && pz < z0 + sz)
                         {
                             float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;

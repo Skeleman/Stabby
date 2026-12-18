@@ -770,8 +770,7 @@ namespace Stabby.World
             var sizes = new SortedDictionary<int, List<int>>();
             foreach (var p in plans)
             {
-                int c = 0;
-                foreach (var m in p.Members) if (!field.IsTownWall(m.Def)) c++;
+                int c = field.Housed(p);
                 if (!sizes.TryGetValue(p.Tier, out var list)) sizes[p.Tier] = list = new List<int>();
                 list.Add(c);
             }

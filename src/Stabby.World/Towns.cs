@@ -176,7 +176,7 @@ namespace Stabby.World
         public const float TownFertileMin = 0.55f, TownHoldMin = 0.5f;
         static readonly int[] TownTurns = { 0, 4, 2, 6 };
         public const int TownWallTier = 3, TownClipSteps = 32;
-        public const float FootClearM = 2f, FootSampleM = 1f;
+        public const float FootClearM = 2f, FootSampleM = 1f, WellPullM = 2f;
         public const float TownOutlineStepM = 2f, TownOutlineRelief = 0.5f, TownOutlineGrade = 0.5f;
         public const float TownHugM = 2f, TownHugTierM = 1f, TownHugStepM = 2f, TownHugReachM = 10f, TownHugCos = 1.0196f, TownHugTan = 0.41421356f;
         public const int TownHugPasses = 2, TownHugFits = 16;
@@ -229,8 +229,6 @@ namespace Stabby.World
                         var plan = Sited(slope);
                         if (plan == null && slope > 0f) plan = Sited(0f);
                         if (plan == null) continue;
-                        plan.Plots = BuildingPlots(plan);
-                        DropUnplotted(plan);
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
@@ -370,10 +368,12 @@ namespace Stabby.World
             return Math.Max(TownMinMembers, need);
         }
 
-        int Housed(TownPlan p)
+        public int Housed(TownPlan p)
         {
             int n = 0;
             foreach (var m in p.Members) if (!IsTownWall(m.Def)) n++;
+            int mark = LandmarkDef(lib.Towns[p.Town]);
+            foreach (var o in p.Works) if (o.Def == mark) n++;
             return n;
         }
 
@@ -510,10 +510,9 @@ namespace Stabby.World
                 for (int k = 0; k < at.Count; k++)
                 {
                     float score = TownScore(t, at[k].x, at[k].z, radius, placed, slope);
-                    if (score < float.MaxValue) spots.Add((score, k));
+                    if (score < float.MaxValue) spots.Add((k >= offsets.Count ? score - WellPullM : score, k));
                 }
-                int wellFirst = offsets.Count;
-                spots.Sort((a, b) => (a.k >= wellFirst) != (b.k >= wellFirst) ? (a.k >= wellFirst ? -1 : 1) : a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
+                spots.Sort((a, b) => a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
                 TownPlan best = null;
                 int tried = 0;
                 for (int j = 0; j < spots.Count && best == null && tried < TownSpots; j++)
@@ -529,18 +528,25 @@ namespace Stabby.World
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, hub, rng, lanes, 0);
                     if (plan == null) continue;
-                    if (Fits(plan)) best = plan;
+                    if (Fits(plan) && Fits(Settle(plan))) best = plan;
                 }
                 if (best == null) continue;
                 float px = best.X, pz = best.Z;
-                best = Rowed(best, draw => LayTown(ti, t, landmark, layout, px, pz, radius, hub, rng, lanes, draw), Fits);
+                best = Rowed(best, draw => { var rows = LayTown(ti, t, landmark, layout, px, pz, radius, hub, rng, lanes, draw); return rows != null && Fits(rows) ? Settle(rows) : rows; }, Fits);
                 used[ti]++;
-                StyleTown(best);
-                Quarters(best);
-                SiteRoles(best);
                 return best;
             }
             return null;
+        }
+
+        TownPlan Settle(TownPlan p)
+        {
+            StyleTown(p);
+            Quarters(p);
+            SiteRoles(p);
+            p.Plots = BuildingPlots(p);
+            DropUnplotted(p);
+            return p;
         }
 
         void Orient(float bx, float bz, float reach, ref float ux, ref float uz)
