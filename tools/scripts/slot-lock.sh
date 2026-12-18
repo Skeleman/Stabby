@@ -107,7 +107,7 @@ take_slot() {
     for s in "${slots[@]}"; do [ -d "$s" ] || break; done
     if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
     elif [ -n "$mheld" ]; then why="for the$mheld, which runs alone"
-    elif [ $merge = 1 ] && [ -n "$owners" ]; then why="for the checks in${owners} to finish, to run alone"
+    elif [ "$mode" = alone ] && [ -n "$owners" ]; then why="for the checks in${owners} to finish, to run alone"
     elif [ -n "$wm" ]; then why="for the $wm"
     elif [ $n -ge ${#slots[@]} ]; then why="for the checks in${owners}"
     elif [ $n -ge 1 ] && { [ $nohist = 1 ] || [ -z "$mine" ]; } && [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the checks in${owners} (no peak history)"
