@@ -68,14 +68,16 @@ static class TestWorlds
 
     public static WorldConfig Config(ulong seed, int size) => new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
 
-    public static GeneratedWorld Fresh(ulong seed, int size, WorldSketch? sketch = null) => WorldBudget.Build(size, "world", () => OnPool(() =>
-        WorldGenerator.Generate(Config(seed, size), Biomes, Materials, sketch, null, Objects, Caves)));
+    public static GeneratedWorld Fresh(ulong seed, int size, WorldSketch? sketch = null) => WorldBudget.Fresh(size, "world", () => Grow(seed, size, sketch));
+
+    static GeneratedWorld Grow(ulong seed, int size, WorldSketch? sketch = null) => OnPool(() =>
+        WorldGenerator.Generate(Config(seed, size), Biomes, Materials, sketch, WorldBudget.Step, Objects, Caves));
 
     static T OnPool<T>(Func<T> f) => Thread.CurrentThread.IsThreadPoolThread ? f() : Task.Run(f).GetAwaiter().GetResult();
 
-    public static GeneratedWorld Cached(string name, Func<GeneratedWorld> make)
+    public static GeneratedWorld Cached(string name, int size, Func<GeneratedWorld> make)
     {
-        if (WorldCache.Load(name, Stage.Ground) is [GeneratedWorld hit]) return hit;
+        if (WorldBudget.Load(size, "ground", () => WorldCache.Load(name, Stage.Ground)) is [GeneratedWorld hit]) return WorldBudget.Count(hit, WorldBudget.Result(size));
         var w = OnPool(make);
         WorldCache.Save(name, [w], Stage.Ground);
         return w;
@@ -95,9 +97,9 @@ static class TestWorlds
     {
         var name = $"world-{seed}-{size}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (WorldCache.Load(name, Stage.Ground) is [GeneratedWorld hit]) return Note("load", seed, size, clock, hit);
-        if (WorldCache.Load($"rock-{seed}-{size}", Stage.Rock) is [GeneratedWorld rock, ..]) return Note("load", seed, size, clock, rock);
-        var w = Fresh(seed, size);
+        if (WorldBudget.Load(size, "ground", () => WorldCache.Load(name, Stage.Ground)) is [GeneratedWorld hit]) return Note("load", seed, size, clock, hit);
+        if (WorldBudget.Load(size, "rock", () => WorldCache.Load($"rock-{seed}-{size}", Stage.Rock)) is [GeneratedWorld rock, ..]) return Note("load", seed, size, clock, rock);
+        var w = WorldBudget.Build(size, "world", () => Grow(seed, size));
         WorldCache.Save(name, [w], Stage.Ground);
         return Note("generate", seed, size, clock, w);
     }
@@ -113,17 +115,19 @@ static class TestWorlds
     {
         var name = $"rock-{k.Item1}-{k.Item2}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        if (WorldCache.Load(name, Stage.Rock) is [GeneratedWorld w, TerrainDetail detail, Features.RockStage stage])
+        if (WorldBudget.Load(k.Item2, "rock", () => WorldCache.Load(name, Stage.Rock)) is [GeneratedWorld w, TerrainDetail detail, Features.RockStage stage])
         {
             Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
             return Note("load-rock", k.Item1, k.Item2, clock, new Rocked { W = w, Detail = detail, Stage = stage, Seed = k.Item1, Size = k.Item2 });
         }
+        var g = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2)))));
         return WorldBudget.Build(k.Item2, "rock", () =>
         {
-            var g = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2)))));
             var at = System.Diagnostics.Stopwatch.StartNew();
             var d = new TerrainDetail(g);
+            WorldBudget.Step("detail");
             var st = Features.Rock(g, d);
+            WorldBudget.Step("rock");
             WorldCache.Save(name, [g, d, st], Stage.Rock);
             return Note("rock", k.Item1, k.Item2, at, new Rocked { W = g, Detail = d, Stage = st, Seed = k.Item1, Size = k.Item2 });
         });
@@ -137,22 +141,22 @@ static class TestWorlds
     static Placed Build((ulong, int) k) => OnPool(() =>
     {
         var name = $"placed-{k.Item1}-{k.Item2}";
+        var r = RockFor(k);
         if (WorldCache.Has(name, Stage.Placed))
         {
-            var r = RockFor(k);
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            if (WorldCache.Load(name, Stage.Placed, r.Parts) is [FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
+            if (WorldBudget.Load(k.Item2, "placed", () => WorldCache.Load(name, Stage.Placed, r.Parts)) is [FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
                 return Note("load", k.Item1, k.Item2, clock, new Placed { W = r.W, Detail = r.Detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(r.W, r.Detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         }
-        return WorldBudget.Build(k.Item2, "placed", () => Make(k, name));
+        return WorldBudget.Build(k.Item2, "placed", () => Make(k, name, r));
     });
 
-    static Placed Make((ulong, int) k, string name)
+    static Placed Make((ulong, int) k, string name, Rocked r)
     {
-        var r = RockFor(k);
         var (w, detail) = (r.W, r.Detail);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var edits = Features.Place(w, detail, r.Stage, out var graphs, out var sites, out var roads, out var pass);
+        WorldBudget.Step("place");
         WorldCache.Save(name, [edits, graphs, sites, roads], Stage.Placed, r.Parts);
         return Note("place", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass, Rock = r.Parts });
     }

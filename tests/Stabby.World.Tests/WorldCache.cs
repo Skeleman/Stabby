@@ -23,13 +23,16 @@ static class WorldCache
     internal static string Key(TestWorlds.Stage stage) => Keys[(int)stage].Value;
     static int pruned;
 
+    internal static string? FailLoad;
+
     public static object[]? Load(string name, TestWorlds.Stage stage, object[]? shared = null)
     {
-        if (!Enabled || Dir.Value == null) return null;
-        var key = Key(stage);
-        var path = PathFor(name, key);
+        var key = Enabled && Dir.Value != null ? Key(stage) : null;
         try
         {
+            if (name == FailLoad) _ = new byte[int.MaxValue];
+            if (key == null) return null;
+            var path = PathFor(name, key);
             if (!File.Exists(path)) return null;
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20);
             var r = new BinaryReader(fs);
@@ -41,7 +44,7 @@ static class WorldCache
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return parts;
         }
-        catch (Exception) { return null; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
     public static bool Has(string name, TestWorlds.Stage stage) => Enabled && Dir.Value != null && File.Exists(PathFor(name, Key(stage)));

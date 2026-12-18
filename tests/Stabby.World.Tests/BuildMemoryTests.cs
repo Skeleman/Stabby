@@ -40,6 +40,50 @@ public class BuildMemoryTests
     }
 
     [Fact]
+    public void OutOfMemoryInALoadFailsInsteadOfRebuilding()
+    {
+        var name = $"oom-{Guid.NewGuid():N}";
+        bool built = false;
+        WorldCache.FailLoad = name;
+        try { Assert.Throws<OutOfMemoryException>(() => TestWorlds.Cached(name, 64, () => { built = true; return null!; })); }
+        finally { WorldCache.FailLoad = null; }
+        Assert.False(built);
+    }
+
+    [Fact]
+    public void CancelledBuildFreesItsReservationOnlyAfterItsWorkEnds()
+    {
+        var key = $"cancel-{Guid.NewGuid():N}";
+        using var cancel = new CancellationTokenSource();
+        using var seen = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        Exception? thrown = null;
+        var work = new Thread(() =>
+        {
+            try
+            {
+                WorldBudget.Hold(key, 1L << 20, () =>
+                {
+                    cancel.Cancel();
+                    while (!WorldBudget.Token.IsCancellationRequested) Thread.Yield();
+                    seen.Set();
+                    finish.Wait();
+                    WorldBudget.Step("next");
+                    return 0;
+                }, cancel.Token);
+            }
+            catch (OperationCanceledException e) { thrown = e; }
+        });
+        work.Start();
+        Assert.True(seen.Wait(TimeSpan.FromSeconds(60)));
+        Assert.Equal(1, WorldBudget.Holding(key));
+        finish.Set();
+        work.Join();
+        Assert.Equal(0, WorldBudget.Holding(key));
+        Assert.NotNull(thrown);
+    }
+
+    [Fact]
     public void Probe()
     {
         if (!BuildMemory.Probing) return;

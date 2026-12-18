@@ -50,12 +50,13 @@ static class BuildMemory
         return m;
     }
 
-    public static void End(Meter m)
+    public static void End(Meter m, bool record = true)
     {
         Sample();
         lock (Lock)
         {
             Active.Remove(m);
+            if (!record) return;
             bool had = History.TryGetValue(m.Key, out var e);
             if (Update(had ? e : null, m.Peak, m.Overlap, Probing) is not { } now) return;
             bool changed = !had || now != e;
