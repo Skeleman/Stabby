@@ -963,14 +963,26 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
-            if (built && NearVent(o)) return false;
+            if ((built || town) && NearVent(o, town)) return false;
             return SeatOn(ref o, padded);
         }
 
-        bool NearVent(ObjectInstance o)
+        bool NearVent(ObjectInstance o, bool anyVariant = false)
         {
+            if (siteBox[o.Def] == null) return false;
+            int from = anyVariant ? 0 : o.Variant, to = anyVariant ? lib.Objects[o.Def].Variants : o.Variant + 1;
             foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
-                if (IsVent(v) && Math.Min(SiteGap(o, v.X, v.Z), SiteGap(v, o.X, o.Z)) < SiteRadius(v)) return true;
+            {
+                if (!IsVent(v)) continue;
+                float r = SiteRadius(v), reach = r + siteReach, dx = v.X - o.X, dz = v.Z - o.Z;
+                if (dx * dx + dz * dz >= reach * reach) continue;
+                for (int k = from; k < to; k++)
+                {
+                    var t = o;
+                    t.Variant = k;
+                    if (Math.Min(SiteGap(t, v.X, v.Z), SiteGap(v, t.X, t.Z)) < r) return true;
+                }
+            }
             return false;
         }
 
@@ -1069,7 +1081,7 @@ namespace Stabby.World
                     if (shared) continue;
                     var f = solid[~item];
                     if (f.Link) continue;
-                    if (town && (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Spring)) continue;
+                    if (town && f.DenRock) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;

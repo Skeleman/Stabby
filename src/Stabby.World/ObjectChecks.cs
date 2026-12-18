@@ -729,11 +729,11 @@ namespace Stabby.World
                 foreach (var f in grid.Edits)
                 {
                     if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail) continue;
-                    if (f.Shape == FeatureEdit.Boulder ? p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, false) && field.InTownGround(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), f.R, true) : p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, true)) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
+                    if (f.Footprinted ? p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, false) && ObjectField.FootOnTown(p, f) : p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, true)) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
                 }
                 foreach (var s in field.Discoveries())
                 {
-                    if (field.OnTownGround(p, s.X, s.Z, field.SiteRadius(s), true)) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
+                    if (!field.IsVent(s) && field.OnTownGround(p, s.X, s.Z, field.SiteRadius(s), true)) { e.Add($"{at} overlaps discovery {defs[s.Def].Id}"); return; }
                 }
                 int x0 = Math.Max(0, (int)((p.X - p.Radius) / span)), x1 = Math.Min(across - 1, (int)((p.X + p.Radius) / span));
                 int z0 = Math.Max(0, (int)((p.Z - p.Radius) / span)), z1 = Math.Min(across - 1, (int)((p.Z + p.Radius) / span));

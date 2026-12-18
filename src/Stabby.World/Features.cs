@@ -1072,6 +1072,18 @@ namespace Stabby.World
 
         public bool DenRock => Shape == Boulder && Fine;
 
+        public bool Footprinted => (Shape == Boulder && !Fine) || Shape == Spring || Shape == Slabs;
+
+        public float FootReach => Math.Max(Math.Max(MaxX - Ax, Ax - MinX), Math.Max(MaxZ - Az, Az - MinZ)) + (Crusts ? CrustExtent : 0f);
+
+        public float FootGap(float x, float z)
+        {
+            float ext = Crusts ? CrustExtent : 0f;
+            float cx = Math.Max(Math.Min(MinX, Ax - ext), Math.Min(x, Math.Max(MaxX, Ax + ext)));
+            float cz = Math.Max(Math.Min(MinZ, Az - ext), Math.Min(z, Math.Max(MaxZ, Az + ext)));
+            return (float)Math.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z));
+        }
+
         public bool Oasis => Shape == Spring && Kind == Carve && F <= -ObjectField.OasisTag;
 
         public float OasisR => -F - ObjectField.OasisTag;

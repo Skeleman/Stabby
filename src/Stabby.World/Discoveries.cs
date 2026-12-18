@@ -865,7 +865,7 @@ namespace Stabby.World
             foreach (var f in shape)
             {
                 float hx = 0.5f * (f.MaxX - f.MinX), hz = 0.5f * (f.MaxZ - f.MinZ);
-                if (InTownGround(f.MinX + hx, f.MinZ + hz, (float)Math.Sqrt(hx * hx + hz * hz), true)) return "vent reaches town ground";
+                if (InTownGround(f.MinX + hx, f.MinZ + hz, (float)Math.Sqrt(hx * hx + hz * hz), false)) return "vent reaches town ground";
             }
             for (int k = 0; k < pools.Count; k += SpringStride)
             {

@@ -274,6 +274,7 @@ namespace Stabby.World
             plot.T = Math.Min(plot.T, LaneRoom(plan, plot));
             if (!PlotStands(plot)) return false;
             int per = Math.Max(1, lib.Objects[d].Variants / Structures.Styles), style = TownStyle(plan);
+            var pieces = new List<ObjectInstance>();
             void Piece(float u, float v, bool across)
             {
                 float x = cx + dx * u + nx * v, z = cz + dz * u + nz * v;
@@ -281,12 +282,14 @@ namespace Stabby.World
                 Facing(across ? -nz : -dz, across ? nx : dx, out float qa, out float qb);
                 Yaw(qa, qb, false, ref o);
                 o.Variant = style + Structures.Styles * (int)(Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4)) % (ulong)per);
-                plan.Members.Add(o);
+                pieces.Add(o);
             }
             for (int k = -1; k <= 1; k++) Piece(k * len, hn, false);
             for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
             for (int k = -1; k <= 1; k += 2)
                 for (int j = 0; j < rows; j++) Piece(k * hu, (j + 0.5f) * len - hn, true);
+            if (pieces.Exists(o => NearVent(o))) return false;
+            plan.Members.AddRange(pieces);
             plan.Terraces.Add(plot);
             plan.Fields.Add(plot);
             return true;

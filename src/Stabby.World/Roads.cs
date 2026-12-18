@@ -408,7 +408,7 @@ namespace Stabby.World
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return;
             AddRun(sx, sz, fx[0], fz[0], list);
             EmitRuns(runs, joins, list, true);
-            if (town && (CutsCanyon(lx[end], lz[end], tx, tz) || CutsCanyon(tx, tz, ex, ez))) return;
+            if (town && (GateCut(lx[end], lz[end], tx, tz) || GateCut(tx, tz, ex, ez))) return;
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list);
             Commit(bored);
@@ -576,7 +576,7 @@ namespace Stabby.World
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
-            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || CutsCanyon(lx[end], lz[end], tx, tz) || CutsCanyon(tx, tz, ex, ez))) return false;
+            if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || GateCut(lx[end], lz[end], tx, tz) || GateCut(tx, tz, ex, ez))) return false;
             for (int r = 1; r < runs.Count; r++)
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
@@ -585,6 +585,18 @@ namespace Stabby.World
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
             Commit(bored);
             return true;
+        }
+
+        bool GateCut(float x0, float z0, float x1, float z1)
+        {
+            if (CutsCanyon(x0, z0, x1, z1)) return true;
+            foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+            {
+                if (!IsVent(v)) continue;
+                float g = SiteRadius(v) + RoadHalfM + RoadClearM;
+                if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return true;
+            }
+            return false;
         }
 
         bool CutsCanyon(float x0, float z0, float x1, float z1)
@@ -902,7 +914,7 @@ namespace Stabby.World
                 var runs = Runs(path, jumps, out var joins);
                 var (fx, fz) = runs[0];
                 var (lx, lz) = runs[runs.Count - 1];
-                if (CutsCanyon(fx[0], fz[0], aox, aoz) || CutsCanyon(aox, aoz, ax, az) || CutsCanyon(lx[lx.Count - 1], lz[lz.Count - 1], box, boz) || CutsCanyon(box, boz, bx, bz)) continue;
+                if (GateCut(fx[0], fz[0], aox, aoz) || GateCut(aox, aoz, ax, az) || GateCut(lx[lx.Count - 1], lz[lz.Count - 1], box, boz) || GateCut(box, boz, bx, bz)) continue;
                 Gateway(fx[0], fz[0], aox, aoz, ax, az, RoadHalfM, list);
                 EmitRuns(runs, joins, list, false);
                 Gateway(lx[lx.Count - 1], lz[lz.Count - 1], box, boz, bx, bz, RoadHalfM, list);
