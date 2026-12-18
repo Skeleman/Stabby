@@ -6,12 +6,12 @@ namespace Stabby.World
 {
     public static class Fallbacks
     {
-        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, FallbackKinds = 4;
-        public const int MeshPoints = 4, EditChecks = 5, Kinds = 6;
+        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, FallbackKinds = 5;
+        public const int MeshPoints = 5, EditChecks = 6, Kinds = 7;
         static readonly long[] runs = new long[Kinds];
         static readonly AsyncLocal<long[]> scope = new AsyncLocal<long[]>();
 
-        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "mesh-points", "edit-checks" };
+        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "mesh-points", "edit-checks" };
 
         [Conditional("STABBY_COUNTERS")]
         public static void Add(int kind) => Add(kind, 1);

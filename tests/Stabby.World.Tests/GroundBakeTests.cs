@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -18,7 +19,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var w = TestWorlds.World(TestWorlds.DefaultSeed);
         GroundBake g = null!;
         TerrainDetail detail = null!;
-        Parallel.Invoke(() => g = GroundBake.Run(w, 77, true, out detail, Every), () => _ = TestWorlds.Default);
+        Parallel.Invoke(() => g = GroundBake.Run(w, 77, true, out detail, Every, SpawnX(w), SpawnX(w)), () => _ = TestWorlds.Default);
         return (g, detail, WorldFile.Write(w, 9, 5, g));
     });
 
@@ -64,6 +65,17 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Parallel.For(0, want.Length, i => want[i] = fresh.Chunk(i * Every % a, i * Every / a));
         for (int k = 0; k < a * a; k += Every) Near(want[k / Every], adopted.Chunk(k % a, k / a), fresh.ChunkMeters);
         Assert.Equal(0, adopted.ChunkComputes);
+        Assert.NotEmpty(g.Field.PlacedFine);
+        Assert.Equal(a * a + g.Field.PlacedFine.Length, g.Field.PlacedRaw.Length);
+        var wantFine = new List<ObjectInstance>();
+        var gotFine = new List<ObjectInstance>();
+        for (int k = 0; k < a * a; k += Every * 7)
+        {
+            float x = (k % a + 0.5f) * fresh.ChunkMeters, z = (k / a + 0.5f) * fresh.ChunkMeters;
+            fresh.PlaceInto(k % a, k / a, wantFine, 0, x, z, 1e6f);
+            adopted.PlaceInto(k % a, k / a, gotFine, 0, x, z, 1e6f);
+            Near(wantFine.ToArray(), gotFine.ToArray(), fresh.ChunkMeters);
+        }
         Assert.Equal(fresh.Roads(), adopted.Roads());
         Assert.Equal(fresh.BogPools(), adopted.BogPools());
         Assert.Equal(fresh.TownPlans().Length, adopted.TownPlans().Length);
@@ -91,6 +103,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(fresh.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a));
         Assert.Equal(1, adopted.ChunkComputes);
     }
+
+    static float SpawnX(GeneratedWorld w) => 0.5f * WorldChunks.Size * w.Config.CellMeters;
 
     static void Near(ObjectInstance[] want, ObjectInstance[] got, float span)
     {

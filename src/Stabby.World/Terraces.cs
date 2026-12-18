@@ -205,7 +205,7 @@ namespace Stabby.World
                 var o = plan.Members[i];
                 if (!Plotted(o.Def) || !SeatPlot(o, out var plot, plan: plan)) continue;
                 SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
-                PlotRange(plan, plot, o, out float least, out float most);
+                RealDoorRange(plan, plot, o, out float least, out float most);
                 Rotate(o, 0, 0, 1, out float fx, out _, out float fz);
                 var s = PadSide.Of(plot, 0);
                 int sited = plan.Terraces.FindIndex(e => e.PadGap(o.X, o.Z, out _) <= 0f);
@@ -247,10 +247,16 @@ namespace Stabby.World
 
         bool DoorsReach(TownPlan plan, in FeatureEdit plot, in ObjectInstance o)
         {
-            float least = float.MinValue, most = float.MaxValue;
+            RealDoorRange(plan, plot, o, out float least, out float most);
+            return plot.Ay >= least && plot.Ay <= most;
+        }
+
+        void RealDoorRange(TownPlan plan, in FeatureEdit plot, in ObjectInstance o, out float least, out float most)
+        {
+            least = float.MinValue;
+            most = float.MaxValue;
             DoorEdge(plot, o, out float x, out float z);
             DoorRange(plan, plot, o, x, z, ref least, ref most);
-            return plot.Ay >= least && plot.Ay <= most;
         }
 
         void DropUnplotted(TownPlan plan)
@@ -342,11 +348,7 @@ namespace Stabby.World
         {
             var o = plan.Members[held[i].Member];
             if (LaneRoom(plan, plot) < PlotEdgeM) return false;
-            if (side == held[i].Front)
-            {
-                PlotRange(plan, plot, o, out float least, out float most);
-                if (plot.Ay < least || plot.Ay > most) return false;
-            }
+            if (!DoorsReach(plan, plot, o)) return false;
             var s = PadSide.Of(plot, side);
             for (int k = 0; k <= 4; k++)
             {
