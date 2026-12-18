@@ -1064,7 +1064,6 @@ namespace Stabby.World
                     if (shared) continue;
                     var f = solid[~item];
                     if (f.Link) continue;
-                    if (town && f.DenRock) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;

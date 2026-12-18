@@ -1734,7 +1734,7 @@ namespace Stabby.World
             if (water > t.WaterM) return float.MaxValue;
             foreach (var f in edits)
             {
-                if (f.Shape == FeatureEdit.Vault || f.Link || f.DenRock) continue;
+                if (f.Shape == FeatureEdit.Vault || f.Link) continue;
                 if (f.FootGap(x, z) < (f.Footprinted ? TownCoreM(t) + FootClearM : radius)) return float.MaxValue;
             }
             if (VentGap(x, z) < TownCoreM(t) + FootClearM) return float.MaxValue;

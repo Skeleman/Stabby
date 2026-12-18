@@ -338,7 +338,7 @@ namespace Stabby.World
                 if (!Features.Inside(b, cm)) return "dungeon vault leaves its tile interior";
                 if (b.MinX < cx0 || b.MaxX >= Math.Min(cx0 + span, worldM) || b.MinZ < cz0 || b.MaxZ >= Math.Min(cz0 + span, worldM)) return "dungeon vault leaves its object chunk";
                 foreach (var f in edits)
-                    if (!f.DenRock && f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && b.MaxX >= f.MinX && b.MinX <= f.MaxX && b.MaxZ >= f.MinZ && b.MinZ <= f.MaxZ) return "dungeon vault overlaps a terrain feature";
+                    if (f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && b.MaxX >= f.MinX && b.MinX <= f.MaxX && b.MaxZ >= f.MinZ && b.MinZ <= f.MaxZ) return "dungeon vault overlaps a terrain feature";
                 float ex = b.Bx - b.Ax, ez = b.Bz - b.Az, el = (float)Math.Sqrt(ex * ex + ez * ez);
                 float nx = el > 0 ? -ez / el * b.W : 0, nz = el > 0 ? ex / el * b.W : b.W;
                 for (int s = 0; s < 9; s++)
