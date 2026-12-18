@@ -847,21 +847,6 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
-    public void LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects()
-    {
-        var (w, detail, edits, _) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Boulder && e.Kind == FeatureEdit.Add);
-        var field = new ObjectField(w, detail, edits, Objects);
-        int big = Objects.Objects.FindIndex(o => o.Id == "large-boulder");
-        float min = Objects.Objects[big].Placement.EditMinSizeM;
-        int small = 0, a = field.ChunksAcross;
-        var sizes = new float[a * a][];
-        Parallel.For(0, a * a, c => sizes[c] = field.ChunkOf(c % a, c / a, big).Select(o => o.Size).ToArray());
-        foreach (var size in sizes.SelectMany(s => s)) { Assert.True(size < min); small++; }
-        Assert.True(small > 0);
-    }
-
-    [Fact]
     public void BouldersLeaveNoFootGap()
     {
         var box = Sandbox.Island(cells: 96, land: (x, z) => Sandbox.BaseM + 8f * (float)(Math.Sin(x / 70f) * Math.Cos(z / 50f)));

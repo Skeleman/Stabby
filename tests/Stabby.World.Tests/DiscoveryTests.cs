@@ -803,7 +803,8 @@ public class DiscoveryTests
             if (o.Placement.Liquid != null) Assert.True(materials.Liquid(o.Placement.Liquid) >= 0, o.Id + " names an unknown liquid");
         for (ulong seed = 1; seed <= 6; seed++)
         {
-            var (w, detail, _, field) = World(seed);
+            var nat = TestWorlds.Natural(seed);
+            var (w, field) = (nat.W, nat.Field);
             var bogs = field.BogPools();
             int wet = Array.IndexOf(w.BiomeIds, "wetland"), n = w.Config.Size;
             for (int k = 0; k < bogs.Length; k += ObjectField.BogStride)
