@@ -161,7 +161,7 @@ namespace Stabby.World
         public FeatureEdit[] DenEdits()
         {
             var list = new List<FeatureEdit>();
-            foreach (var o in Discoveries())
+            foreach (var o in builder.Finds())
                 if (lib.Objects[o.Def].Placement.Discovery == WolfDen) DenEditsOf(o, list);
             return list.ToArray();
         }

@@ -384,6 +384,8 @@ namespace Stabby.World
             foreach (var g in bores) bored.Add(g.Tile);
             foreach (var f in grid.Edits)
                 if (f.Link && !bored.Contains(Features.TileOf(f, w.Config.CellMeters)) && field.OnRoad(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), 0.5f * (float)Math.Sqrt((f.MaxX - f.MinX) * (f.MaxX - f.MinX) + (f.MaxZ - f.MinZ) * (f.MaxZ - f.MinZ)))) { e.Add($"dungeon link edit at {f.Ax:F0},{f.Az:F0} meets a road"); return; }
+            foreach (var f in grid.Edits)
+                if (f.DenRock && field.OnRoad(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), 0.5f * Math.Max(f.MaxX - f.MinX, f.MaxZ - f.MinZ))) { e.Add($"den rock at {f.Ax:F0},{f.Az:F0} sits on a road"); return; }
             var decoded = new DecodedChunks(field, true);
             decoded.Warm(new List<int>(chunks));
             foreach (int c in chunks)
