@@ -298,12 +298,12 @@ static class BuildLog
         Hit(stage);
     }
 
-    public static string? Built(string stage, string name, bool onDisk)
+    public static string? Built(string stage, string name, string? loadFailure)
     {
         string? why;
         lock (Seen)
         {
-            why = Gone.Remove(name) ? "evicted" : onDisk ? "load-failed" : Seen.Contains(name) ? "new key" : null;
+            why = Gone.Remove(name) ? "evicted" : loadFailure != null ? $"load-failed {loadFailure}" : Seen.Contains(name) ? "new key" : null;
             Seen.Add(name);
         }
         if (Array.IndexOf(Logged, stage) >= 0) Write(why == null ? $"build {stage}" : $"build {stage}\nrebuild {stage} {name} {why}");

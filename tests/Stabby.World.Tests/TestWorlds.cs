@@ -100,7 +100,7 @@ static class TestWorlds
     public static GeneratedWorld Cached(string name, int size, Func<GeneratedWorld> make)
     {
         if (WorldBudget.Load(size, "ground", () => WorldCache.Load(name, CacheStage.Ground)) is [GeneratedWorld hit]) { BuildLog.Loaded("ground", name); return WorldBudget.Count(hit, WorldBudget.Result(size)); }
-        BuildLog.Built("ground", name, WorldCache.Has(name, CacheStage.Ground));
+        BuildLog.Built("ground", name, WorldCache.Failure(name));
         var w = OnPool(make);
         WorldCache.Save(name, [w], CacheStage.Ground);
         return w;
@@ -135,7 +135,7 @@ static class TestWorlds
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (WorldBudget.Load(size, "ground", () => WorldCache.Load(name, CacheStage.Ground)) is [GeneratedWorld hit]) { BuildLog.Loaded("ground", name); return Note("load", seed, size, clock, hit); }
         if (WorldBudget.Load(size, "rock", () => WorldCache.Load($"rock-{seed}-{size}", CacheStage.Rock)) is [GeneratedWorld rock, ..]) { BuildLog.Loaded("ground", name); return Note("load", seed, size, clock, rock); }
-        BuildLog.Built("ground", name, WorldCache.Has(name, CacheStage.Ground));
+        BuildLog.Built("ground", name, WorldCache.Failure(name));
         var w = WorldBudget.Build(size, "world", () => Grow(seed, size));
         WorldCache.Save(name, [w], CacheStage.Ground);
         return Note("generate", seed, size, clock, w);
@@ -159,7 +159,7 @@ static class TestWorlds
             return Note("load-rock", k.Item1, k.Item2, clock, new Rocked { W = w, Detail = detail, Stage = stage, Seed = k.Item1, Size = k.Item2 });
         }
         var g = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2)))));
-        BuildLog.Built("rock", name, WorldCache.Has(name, CacheStage.Rock));
+        BuildLog.Built("rock", name, WorldCache.Failure(name));
         return WorldBudget.Build(k.Item2, "rock", () =>
         {
             var at = System.Diagnostics.Stopwatch.StartNew();
@@ -189,7 +189,7 @@ static class TestWorlds
             BuildLog.Loaded("natural", name);
             return Note("load-natural", k.Item1, k.Item2, clock, new Natured { W = r.W, Detail = r.Detail, Stage = loaded, Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         }
-        BuildLog.Built("natural", name, WorldCache.Has(name, CacheStage.Natural));
+        BuildLog.Built("natural", name, WorldCache.Failure(name));
         return WorldBudget.Build(k.Item2, "natural", () =>
         {
             var at = System.Diagnostics.Stopwatch.StartNew();
@@ -219,7 +219,7 @@ static class TestWorlds
             }
         }
         var n = NaturalFor(k);
-        BuildLog.Built("placed", name, WorldCache.Has(name, CacheStage.Placed));
+        BuildLog.Built("placed", name, WorldCache.Failure(name));
         return WorldBudget.Build(k.Item2, "placed", () => Make(k, name, r, n));
     });
 

@@ -30,23 +30,38 @@ static class WorldCache
     public static object[]? Load(string name, CacheStage stage, object[]? shared = null)
     {
         var key = Enabled && Dir.Value != null ? Key(stage) : null;
+        Failures.TryRemove(name, out _);
         try
         {
             if (name == FailLoad) _ = new byte[int.MaxValue];
             if (key == null) return null;
             var path = PathFor(name, key);
-            if (!File.Exists(path)) return null;
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20);
-            var r = new BinaryReader(fs);
-            if (r.ReadUInt32() != Magic || r.ReadInt32() != Format || r.ReadString() != key || r.ReadString() != name) return null;
-            var ext = For(stage, shared);
-            if (!r.ReadBytes(32).AsSpan().SequenceEqual(ext.Hash)) return null;
-            var parts = (object[])new Reader(r, ext.Lists).Ref()!;
-            if (r.ReadUInt32() != End) return null;
-            if (!ReadOnly) try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            return parts;
+            FileStream fs;
+            try { fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20); }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
+            using (fs)
+            {
+                var r = new BinaryReader(fs);
+                if (r.ReadUInt32() != Magic || r.ReadInt32() != Format || r.ReadString() != key || r.ReadString() != name) return Fail(name, "header");
+                var ext = For(stage, shared);
+                if (!r.ReadBytes(32).AsSpan().SequenceEqual(ext.Hash)) return Fail(name, "externals");
+                var parts = (object[])new Reader(r, ext.Lists).Ref()!;
+                if (r.ReadUInt32() != End) return Fail(name, "end");
+                if (!ReadOnly) try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return parts;
+            }
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return Fail(name, e.GetType().Name); }
+    }
+
+    public static string? Failure(string name) => Failures.TryRemove(name, out var why) ? why : null;
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Failures = new();
+
+    static object[]? Fail(string name, string why)
+    {
+        Failures[name] = why;
+        return null;
     }
 
     public static bool Has(string name, CacheStage stage) => Enabled && Dir.Value != null && File.Exists(PathFor(name, Key(stage)));
@@ -96,7 +111,7 @@ static class WorldCache
         return parts;
     }
 
-    static string PathFor(string name, string key) => Path.Combine(Dir.Value!, $"{key[..16]}-{name}.bin");
+    internal static string PathFor(string name, string key) => Path.Combine(Dir.Value!, $"{key[..16]}-{name}.bin");
 
     internal static int Declared(CacheStage stage) => StageKeys.Own.Take((int)stage + 1).Sum(s => s.Externals.Length);
 
