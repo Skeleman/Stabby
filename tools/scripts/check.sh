@@ -123,11 +123,12 @@ rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
-  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log
-  STABBY_TEST_PREFETCH=$alltests dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
+  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
+  STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
+    [ $full = 1 ] && [ -f out/check/needs.txt ] && ! cmp -s out/check/needs.txt tests/Stabby.World.Tests/needs.txt && echo "needs: manifest stale, $(diff out/check/needs.txt tests/Stabby.World.Tests/needs.txt | grep -c '^<') tests differ; cp out/check/needs.txt tests/Stabby.World.Tests/needs.txt"
     [ -f out/check/pins.log ] && cat out/check/pins.log
     [ -f out/check/worlds.log ] && awk '{ k = $2 "@" $3; s[k] = 1; if ($1 != "load") t[k] += $4 } END { for (k in s) print t[k] + 0, k }' out/check/worlds.log | sort -rn | awk '{ n++; a += $1; if (NR <= 5) top = top sprintf("%s%s %d s", NR > 1 ? ", " : "", $2, $1) } END { printf "worlds: %d distinct seed@size, %d s generating and placing; largest %s\n", n, a, top }'
     [ -f out/check/wait.log ] && awk '{ n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
