@@ -39,14 +39,17 @@ Rules:
   add a `Want` (feature test, size) to `TestSeeds` and read its world with
   `TestSeeds.Pin`; never hard-code a seed. Seeds resolve themselves:
   `seed-pins.txt` holds the first hit per Want for the current
-  `GeneratorVersion`. When a Want is unpinned or its pin loses the feature,
-  one shared scan per size first rebuilds the previous generator's pinned
-  seeds (a Want keeps its old seed while it holds), then searches seeds from
-  1 only for Wants still open, stopping at their first hits; it writes the file and logs time, heap and `WARN` lines for
-  far moves to `pins.log` (check.sh copies it into `tests.sum`). Commit the
-  updated `seed-pins.txt`. A test fails only when no seed in range has its
-  feature. `STABBY_SCAN=1 dotnet test -c Release --no-build --filter
-  Category=Scan` forgets every pin and rescans.
+  `GeneratorVersion`. Tests never scan: a stale or missing pin fails with a
+  message naming `tools/scripts/pins.sh`. `pins.sh` (slot-held) refreshes
+  the file: one shared scan per size first rebuilds the previous generator's
+  pinned seeds (a Want keeps its old seed while it holds), then searches
+  seeds from 1 only for Wants still open, stopping at their first hits; it
+  logs time, heap and `WARN` lines for far moves to `pins.log`. `check.sh`
+  runs `pins.sh --if-stale` before the tests when the header names another
+  generator or a Want is unpinned at its size, and prints its `pins:` line.
+  Commit the updated `seed-pins.txt`. `pins.sh <Want>` rechecks a pin that
+  lost its feature under the same generator; `pins.sh --all` forgets every
+  pin and rescans.
 - Smaller worlds: `Cfg(seed, size)` scales cells (`60 * 512 / size` m) so the
   world keeps its ~30 km span. Only go larger when a test needs detail.
 - Invariants belong in `WorldChecks`, not in test asserts; tests call
