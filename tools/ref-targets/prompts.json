@@ -1,0 +1,52 @@
+[
+ {
+  "id": "sandstone-face",
+  "material": "weathered sandstone",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of weathered layered sandstone cliff face in warm buff, ochre and rust bands 3 to 8 cm thick, with low-angle cross-bedding lines, dark iron-oxide staining in drifts and blotches, fine sand grain of about 0.3 mm that rubs off the surface, and shallow joints a few millimetres wide running at right angles to the bedding, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "limestone-face",
+  "material": "limestone",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of pale grey bedded limestone in cool light grey and cream with faint beige tints, bed lines 5 to 15 cm apart, scattered solution pits 5 to 30 mm across, dark grey vertical water streaks 2 to 10 cm wide, and small round lichen spots in pale yellow-green and charcoal about 1 to 3 cm wide, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "granite-face",
+  "material": "granite",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of coarse pink-grey granite with salmon-pink feldspar, glassy grey quartz and black biotite crystals 2 to 8 mm across, a few sparse hairline joints, and a thin grey weathering rind that dulls the surface in uneven patches 5 to 20 cm wide, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "basalt-face",
+  "material": "basalt",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dark grey-black fine-grained basalt with round gas vesicles 1 to 6 mm wide scattered unevenly, orange-rust weathering stains along edges and in hollows, and thin polygonal cooling cracks 1 to 2 mm wide spaced 10 to 30 cm apart, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "shale-face",
+  "material": "shale",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of thin dark grey and blue-grey fissile shale in beds 2 to 5 mm thick, with flaking and curling edges, small fallen flakes 1 to 3 cm across, faint rusty brown tints along the bedding, and a slightly silty matte surface, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "river-gravel",
+  "material": "river gravel",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of wet rounded river gravel and cobbles 1 to 8 cm across in grey, tan and rust-brown with occasional white quartz pebbles, lying tightly packed with darker wet surfaces and sandy tan gaps between the stones, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "forest-floor",
+  "material": "temperate forest floor",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of temperate forest floor of overlapping brown and tan leaf litter 3 to 8 cm long, scattered thin twigs 3 to 20 cm long, dark almost black humus showing in gaps, and a few green moss patches 5 to 15 cm wide, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "meadow-soil",
+  "material": "grazed meadow turf",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of short grazed meadow turf of fine green grass blades 1 to 3 cm tall in dense tufts 3 to 10 cm wide, with dull brown soil showing between the tufts in irregular bare patches and a few tiny pale clover leaves, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "dry-steppe",
+  "material": "dry steppe ground",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry pale steppe ground of cracked silty soil in beige and light khaki, polygonal cracks 1 to 5 mm wide forming plates 3 to 10 cm across, scattered tufts of straw-coloured dry grass 3 to 8 cm wide, and small stones 1 to 4 cm in grey and tan, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "tundra-ground",
+  "material": "tundra ground",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of tundra ground of low olive and brown mosses, pale grey-green and orange lichens in crusty patches 2 to 8 cm wide, dwarf shrubs with tiny reddish leaves 5 to 15 cm tall, and small angular frost-shattered stones 1 to 6 cm across in grey and rust, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ }
+]
