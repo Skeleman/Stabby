@@ -15,13 +15,13 @@ namespace Stabby.World
         public LandmarkSketch[] Towns;
         public float[] HotX, HotZ, HotR;
         public byte[] PlacedPack;
-        public int[] PlacedAt, PlacedRaw;
+        public int[] PlacedAt, PlacedRaw, PlacedFine;
         public ulong[] PlacedSum;
     }
 
     public sealed partial class ObjectField
     {
-        public FieldCaches Caches(int every = 1)
+        public FieldCaches Caches(int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
         {
             var roads = Roads();
             var hot = Hotspots;
@@ -38,13 +38,18 @@ namespace Stabby.World
                 HotZ = hot.Z.ToArray(),
                 HotR = hot.R.ToArray(),
             };
-            int count = across * across;
+            int chunkCount = across * across, tiles = fineSubs * fineSubs;
+            var fine = SpawnFineTiles(every, spawnX, spawnZ);
+            int count = chunkCount + fine.Length;
             var packs = new byte[count][];
             var raw = new int[count];
             var sums = new ulong[count];
             Parallel.For(0, count, k =>
             {
-                packs[k] = k % every == 0 ? PlacedPack.Pack(Chunk(k % across, k / across), k, out raw[k], out sums[k]) : Array.Empty<byte>();
+                int c = k < chunkCount ? k : fine[k - chunkCount] / tiles;
+                if (c % every != 0) { packs[k] = Array.Empty<byte>(); return; }
+                var objs = k < chunkCount ? Chunk(c % across, c / across) : FineTile(c % across, c / across, fine[k - chunkCount] % tiles);
+                packs[k] = PlacedPack.Pack(objs, c, out raw[k], out sums[k]);
             });
             var at = new int[count + 1];
             for (int k = 0; k < count; k++) at[k + 1] = at[k] + packs[k].Length;
@@ -54,6 +59,7 @@ namespace Stabby.World
             c.PlacedAt = at;
             c.PlacedRaw = raw;
             c.PlacedSum = sums;
+            c.PlacedFine = fine;
             return c;
         }
 
@@ -83,11 +89,12 @@ namespace Stabby.World
                 IndexRoads(c.Roads);
                 roads = c.Roads;
             }
-            if (c.PlacedPack != null && c.PlacedAt != null && c.PlacedRaw != null && c.PlacedSum != null && c.PlacedAt.Length == chunks.Length + 1 && c.PlacedRaw.Length == chunks.Length && c.PlacedSum.Length == chunks.Length)
+            if (c.PlacedPack != null && c.PlacedAt != null && c.PlacedRaw != null && c.PlacedSum != null && c.PlacedFine != null && c.PlacedAt.Length == chunks.Length + c.PlacedFine.Length + 1 && c.PlacedRaw.Length == chunks.Length + c.PlacedFine.Length && c.PlacedSum.Length == c.PlacedRaw.Length)
             {
                 packRaw = c.PlacedRaw;
                 packSum = c.PlacedSum;
                 packAt = c.PlacedAt;
+                packFine = c.PlacedFine;
                 Volatile.Write(ref pack, c.PlacedPack);
             }
             return this;

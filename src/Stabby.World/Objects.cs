@@ -183,7 +183,7 @@ namespace Stabby.World
         readonly List<float> pax = new List<float>(), paz = new List<float>(), pbx = new List<float>(), pbz = new List<float>(), phw = new List<float>(), psurf = new List<float>();
         readonly PackedObjects[] chunks;
         byte[] pack;
-        int[] packAt, packRaw;
+        int[] packAt, packRaw, packFine;
         ulong[] packSum;
         readonly object[] chunkGates;
         int chunkComputes;
@@ -500,14 +500,40 @@ namespace Stabby.World
             int c = cz * across + cx, at = c * fineSubs * fineSubs + sub;
             var s = Volatile.Read(ref fineTiles[at]);
             if (s != null) return s;
-            var list = new List<ObjectInstance>();
-            PlaceInto(cx, cz, false, list, null, part: FinePart, sub: sub);
-            s = new PackedObjects(c, list.ToArray());
+            var packed = Volatile.Read(ref pack);
+            int k = packed != null ? Array.BinarySearch(packFine, at) : -1;
+            if (k >= 0) k += chunks.Length;
+            var baked = k >= 0 && packAt[k + 1] > packAt[k] ? PlacedPack.TryUnpack(packed, packAt[k], packAt[k + 1] - packAt[k], packRaw[k], packSum[k], c) : null;
+            s = new PackedObjects(c, baked ?? FineTile(cx, cz, sub));
             var had = Interlocked.CompareExchange(ref fineTiles[at], s, null);
             if (had != null) return had;
             Interlocked.Increment(ref fineHeld[c]);
             return s;
         }
+
+        ObjectInstance[] FineTile(int cx, int cz, int sub)
+        {
+            var list = new List<ObjectInstance>();
+            PlaceInto(cx, cz, false, list, null, part: FinePart, sub: sub);
+            return list.ToArray();
+        }
+
+        int[] SpawnFineTiles(int every, float spawnX, float spawnZ)
+        {
+            var near = new List<int>();
+            if (fineReach <= 0 || float.IsNaN(spawnX) || float.IsNaN(spawnZ)) return near.ToArray();
+            float span = WorldChunks.Size * cm, sub = span / fineSubs, keep = SpawnFineReach * fineReach;
+            for (int t = 0; t < fineTiles.Length; t++)
+            {
+                int c = t / (fineSubs * fineSubs), s = t % (fineSubs * fineSubs);
+                if (c % every != 0) continue;
+                float x0 = c % across * span + s % fineSubs * sub, z0 = c / across * span + s / fineSubs * sub;
+                if (BoxDistance(x0, z0, sub, spawnX, spawnZ) <= keep) near.Add(t);
+            }
+            return near.ToArray();
+        }
+
+        const float SpawnFineReach = 2f;
 
         public int Trim(float eyeX, float eyeZ, float chunkKeep, float fineKeep)
         {
