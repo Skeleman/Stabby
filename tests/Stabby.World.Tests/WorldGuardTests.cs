@@ -1,5 +1,6 @@
 namespace Stabby.World.Tests;
 
+[Trait("Area", "Tools")]
 public class WorldGuardTests
 {
     [Fact]
@@ -12,7 +13,7 @@ public class WorldGuardTests
     [Fact]
     public void PlantedWriteIsCaught()
     {
-        var w = TestWorlds.Fresh(TestWorlds.DefaultSeed, 128);
+        var w = TestWorlds.Fresh(TestWorlds.DefaultSeed, 64);
         var before = WorldGuard.Hash(w);
         Assert.Null(WorldGuard.Compare("planted", w, before));
         w.Height[w.Height.Length / 2] += 1f;
