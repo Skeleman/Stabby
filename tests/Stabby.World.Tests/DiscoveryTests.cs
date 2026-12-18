@@ -296,6 +296,7 @@ public class DiscoveryTests
                 rocks.Clear();
                 field.DenEditsOf(c, rocks);
                 Assert.InRange(rocks.Count, 4, 5);
+                foreach (var r in rocks) Assert.False(field.OnRoad(0.5f * (r.MinX + r.MaxX), 0.5f * (r.MinZ + r.MaxZ), 0.5f * Math.Max(r.MaxX - r.MinX, r.MaxZ - r.MinZ)), $"seed {seed}: den rock at {r.Ax:F0},{r.Az:F0} sits on a road");
                 foreach (var r in rocks) Assert.Contains(edits, f => f.Shape == FeatureEdit.Boulder && f.Ax == r.Ax && f.Az == r.Az && f.R == r.R);
             }
             total += dens.Length;

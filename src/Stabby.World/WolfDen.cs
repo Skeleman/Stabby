@@ -326,6 +326,7 @@ namespace Stabby.World
                         if (lake >= 0 && ((dx == 0 && dz == 0) || ground < w.Water.Lakes[lake].Level)) return "den rock stands in water";
                     }
                 if (RiverGap(x, z) <= r + 1) return "den rock lies on a river bed";
+                if (OnRoad(x, z, r)) return "den rock lies on a road";
                 foreach (var f in edits)
                     if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && b.MaxX >= f.MinX && b.MinX <= f.MaxX && b.MaxZ >= f.MinZ && b.MinZ <= f.MaxZ) return "den rock overlaps a terrain feature";
             }
