@@ -1119,7 +1119,7 @@ namespace Stabby.Game
             }
         }
 
-        float FineSlack => 0.4f * field.FineReach;
+        float FineSlack => ObjectField.FineSlackShare * field.FineReach;
 
         float Need(float dist, float q) => math.max(0f, dist - span) / (q * UnloadReach);
 

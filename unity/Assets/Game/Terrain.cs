@@ -1939,7 +1939,7 @@ namespace Stabby.Game
 
         BatchMaterialID Tier(int key) => tree.Level(key) >= farLevel ? farMaterial : material;
 
-        int BuildBudget => WorkBudget.InFlight(startupDone, 1f, 0.45f);
+        int BuildBudget => WorkBudget.InFlight(startupDone || GameStatus.TerrainBuilt && GameStatus.TerrainNearBehind == 0, 1f, 0.45f);
         int BuildThreads => math.max(1, (WorkBudget.Workers - 1) / BuildBudget);
         bool startupDone;
         float began;
