@@ -91,7 +91,7 @@ namespace Stabby.World
             if (GreatMushroomFit(o.X, o.Z) == float.MinValue) return "is not on a low mound in damp forest";
             SeatRange(detail, cm, Seats(lib.Objects[o.Def]), o, out float lo, out float hi);
             if (hi - lo > GreatSeatM) return "stands on uneven ground";
-            foreach (var t in TownPlans())
+            foreach (var t in builder.Plans())
             {
                 float dx = t.X - o.X, dz = t.Z - o.Z;
                 if (Math.Sqrt(dx * dx + dz * dz) - t.Radius < TownClearM) return "stands within 400 m of a town";

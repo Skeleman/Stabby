@@ -296,7 +296,7 @@ namespace Stabby.World
 
         public bool NearToll(float x, float z, float r)
         {
-            var all = TollHouses();
+            var all = builder.Tolls();
             if (all.Length == 0) return false;
             if (r <= TollNearM && !tollCells.Contains((long)Math.Floor(z / TollCellM) << 32 | ((long)Math.Floor(x / TollCellM) & 0xffffffffL))) return false;
             foreach (var o in all)
