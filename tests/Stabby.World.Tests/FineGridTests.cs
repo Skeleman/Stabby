@@ -15,6 +15,7 @@ public class FineGridTests
     static readonly CaveLibrary Caves = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void FourKCellsPlaceFeaturesOnTheGrid()
     {
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();

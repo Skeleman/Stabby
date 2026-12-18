@@ -129,6 +129,7 @@ public class RoadTests
     }
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void RoadTunnelsAreWalkableAndMeetTheirRoads()
     {
         var p = TestSeeds.Pin(TestSeeds.RoadTunnel);
