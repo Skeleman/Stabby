@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const int BogStride = 6;
         public const float BogCellM = 180f, BogChance = 0.55f, BogSpreadM = 16f, BogMinR = 3f, BogMaxR = 7f, BogMinDepthM = 0.35f, BogMaxDepthM = 0.6f;
-        public const float BogRiverM = 6f, BogSiteM = 12f, BogRoadM = 6f, BogTownM = 200f, BogGapM = 2f, BogSteadyM = 0.8f, BogDipM = 0.12f, BogTopM = 0.3f;
+        public const float BogRiverM = 6f, BogSiteM = 12f, BogGapM = 2f, BogSteadyM = 0.8f, BogDipM = 0.12f, BogTopM = 0.3f;
         public const float BogRound = 0.3f, BogBank = 1.5f, BogLobe = 0.15f, BogLumpM = 0.12f, BogLipM = 0.5f, BogHeadM = 1.2f, BogPeatM = 0.8f, BogPeatFadeM = 0.6f;
         readonly object bogLock = new object();
         float[] bogPools;
@@ -49,9 +49,8 @@ namespace Stabby.World
         {
             var keep = new List<float>();
             var pools = new List<float>();
-            foreach (var o in Discoveries())
+            foreach (var o in Vents())
             {
-                if (!IsVent(o)) { keep.Add(o.X); keep.Add(o.Z); keep.Add(SiteRadius(o)); continue; }
                 SpringPoolsAt(o, pools);
                 for (int k = 0; k < pools.Count; k += SpringStride) { keep.Add(pools[k]); keep.Add(pools[k + 1]); keep.Add(pools[k + 3]); }
             }
@@ -92,22 +91,23 @@ namespace Stabby.World
                 float dx = list[k] - x, dz = list[k + 1] - z, gap = BogReach(list[k + 2], list[k + 3], list[k + 5] + BogHeadM) + rout + BogGapM;
                 if (dx * dx + dz * dz < gap * gap) return false;
             }
-            foreach (var t in TownPlans())
-            {
-                float dx = t.X - x, dz = t.Z - z;
-                if (dx * dx + dz * dz < BogTownM * BogTownM) return false;
-            }
-            foreach (var p in TownPlans())
-                foreach (var o in p.Works)
-                {
-                    float dx = o.X - x, dz = o.Z - z, gap = footprint[o.Def] * o.Size + rout + BogRoadM;
-                    if (dx * dx + dz * dz < gap * gap) return false;
-                }
-            if (RoadSide(x, z, out _, out _) < rout + BogRoadM || UnderMesa(x, z, rout)) return false;
+            if (UnderMesa(x, z, rout)) return false;
             var basin = Pool(kind, 0, x, z, rout, level, level - depth - BogHeadM, top + BogHeadM, new[] { SoftEdit(x, z, r, level, level - depth, top + BogHeadM, kind == BogPool ? -r : 0f) });
             if (basin.Leaks || basin.WetCount == 0 || !(basin.Level - basin.Floor >= PoolMinDepthM)) return false;
             list.Add(x); list.Add(z); list.Add(r); list.Add(level); list.Add(level - depth); list.Add(top);
             return true;
+        }
+
+        public bool InSoftPool(float x, float z, float pad) => InOasis(x, z, pad) || InBogs(BogPools(), x, z, pad) || InBogs(QuicksandPools(), x, z, pad);
+
+        static bool InBogs(float[] b, float x, float z, float pad)
+        {
+            for (int k = 0; k < b.Length; k += BogStride)
+            {
+                float dx = x - b[k], dz = z - b[k + 1], reach = BogMargin(BogReach(b[k + 2], b[k + 3], b[k + 5] + BogHeadM)) + pad;
+                if (dx * dx + dz * dz < reach * reach) return true;
+            }
+            return false;
         }
 
         bool NearBog(FeatureEdit e)

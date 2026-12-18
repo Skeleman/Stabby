@@ -86,7 +86,7 @@ public class DiscoveryTests
         {
             var place = TestWorlds.Place((ulong)s);
             var scratch = new List<ObjectColumn>();
-            var boulders = place.Field.Boulders();
+            var boulders = place.Edits.Where(e => e.Shape == FeatureEdit.Boulder && !e.DenRock).ToArray();
             sited[s] = place.Sites;
             foreach (var o in place.Sites)
             {

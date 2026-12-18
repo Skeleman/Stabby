@@ -176,6 +176,7 @@ namespace Stabby.World
         public const float TownFertileMin = 0.55f, TownHoldMin = 0.5f;
         static readonly int[] TownTurns = { 0, 4, 2, 6 };
         public const int TownWallTier = 3, TownClipSteps = 32;
+        public const float FootClearM = 2f, FootSampleM = 1f, WellPullM = 2f;
         public const float TownOutlineStepM = 2f, TownOutlineRelief = 0.5f, TownOutlineGrade = 0.5f;
         public const float TownHugM = 2f, TownHugTierM = 1f, TownHugStepM = 2f, TownHugReachM = 10f, TownHugCos = 1.0196f, TownHugTan = 0.41421356f;
         public const int TownHugPasses = 2, TownHugFits = 16;
@@ -228,8 +229,6 @@ namespace Stabby.World
                         var plan = Sited(slope);
                         if (plan == null && slope > 0f) plan = Sited(0f);
                         if (plan == null) continue;
-                        plan.Plots = BuildingPlots(plan);
-                        DropUnplotted(plan);
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         TownDistricts(plan);
@@ -369,10 +368,12 @@ namespace Stabby.World
             return Math.Max(TownMinMembers, need);
         }
 
-        int Housed(TownPlan p)
+        public int Housed(TownPlan p)
         {
             int n = 0;
             foreach (var m in p.Members) if (!IsTownWall(m.Def)) n++;
+            int mark = LandmarkDef(lib.Towns[p.Town]);
+            foreach (var o in p.Works) if (o.Def == mark) n++;
             return n;
         }
 
@@ -434,6 +435,7 @@ namespace Stabby.World
             if (mine) q += TownMineQ;
             for (int p = 0; p < pax.Count; p++)
                 if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; river = true; break; }
+            if (!river && WellGap(x, z) < TownRiverM) q++;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0, fertile = NeedTerm(NeedFertile, x, z);
             bool coast = false;
             for (int k = 0; k < TownRing; k++)
@@ -492,11 +494,23 @@ namespace Stabby.World
                     return Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most;
                 }
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
-                var spots = new List<(float score, int k)>();
-                for (int k = 0; k < offsets.Count; k++)
+                var at = new List<(float x, float z)>();
+                foreach (var o in offsets) at.Add((lx + o.x * t.SeekM, lz + o.z * t.SeekM));
+                foreach (var (sx, sz, sr) in Wells())
                 {
-                    float score = TownScore(t, lx + offsets[k].x * t.SeekM, lz + offsets[k].z * t.SeekM, radius, placed, slope);
-                    if (score < float.MaxValue) spots.Add((score, k));
+                    float dx = lx - sx, dz = lz - sz, reach = sr + TownCoreM(t) + 2 * FootClearM;
+                    if (dx * dx + dz * dz > t.SeekM * t.SeekM || reach >= radius) continue;
+                    for (int k = 0; k < TownRing; k++)
+                    {
+                        FanDir(k, 0.70710678f, out float ux, out float uz);
+                        at.Add((sx + ux * reach, sz + uz * reach));
+                    }
+                }
+                var spots = new List<(float score, int k)>();
+                for (int k = 0; k < at.Count; k++)
+                {
+                    float score = TownScore(t, at[k].x, at[k].z, radius, placed, slope);
+                    if (score < float.MaxValue) spots.Add((k >= offsets.Count ? score - WellPullM : score, k));
                 }
                 spots.Sort((a, b) => a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
                 TownPlan best = null;
@@ -504,27 +518,35 @@ namespace Stabby.World
                 for (int j = 0; j < spots.Count && best == null && tried < TownSpots; j++)
                 {
                     int k = spots[j].k;
-                    float x = lx + offsets[k].x * t.SeekM, z = lz + offsets[k].z * t.SeekM;
+                    float x = at[k].x, z = at[k].z;
                     if (t.Quality > 0)
                     {
-                        if (!quality.TryGetValue(k, out int q)) quality[k] = q = SiteQuality(x, z) + hub;
+                        int q = k < offsets.Count && quality.TryGetValue(k, out int seen) ? seen : SiteQuality(x, z) + hub;
+                        if (k < offsets.Count) quality[k] = q;
                         if (q < t.Quality) continue;
                     }
                     tried++;
                     var plan = LayTown(ti, t, landmark, layout, x, z, radius, hub, rng, lanes, 0);
                     if (plan == null) continue;
-                    if (Fits(plan)) best = plan;
+                    if (Fits(plan) && Fits(Settle(plan))) best = plan;
                 }
                 if (best == null) continue;
                 float px = best.X, pz = best.Z;
-                best = Rowed(best, draw => LayTown(ti, t, landmark, layout, px, pz, radius, hub, rng, lanes, draw), Fits);
+                best = Rowed(best, draw => { var rows = LayTown(ti, t, landmark, layout, px, pz, radius, hub, rng, lanes, draw); return rows != null && Fits(rows) ? Settle(rows) : rows; }, Fits);
                 used[ti]++;
-                StyleTown(best);
-                Quarters(best);
-                SiteRoles(best);
                 return best;
             }
             return null;
+        }
+
+        TownPlan Settle(TownPlan p)
+        {
+            StyleTown(p);
+            Quarters(p);
+            SiteRoles(p);
+            p.Plots = BuildingPlots(p);
+            DropUnplotted(p);
+            return p;
         }
 
         void Orient(float bx, float bz, float reach, ref float ux, ref float uz)
@@ -855,7 +877,8 @@ namespace Stabby.World
             if (plan.Natural(0) || plan.Natural(TownPlan.Rays / 2)) return false;
             for (int k = 0; k < TownPlan.Rays; k++) if (plan.Natural(k) && edge[k] < inner) return false;
             float lane = 0.5f * plan.LaneWidthM;
-            plan.Lanes = ClipLanes(plan.Lanes, plan.X, plan.Z, (x, z) => plan.InsideGap(x, z) >= lane);
+            var feet = Feet(plan.X, plan.Z, plan.Radius);
+            plan.Lanes = ClipLanes(plan.Lanes, plan.X, plan.Z, (x, z) => plan.InsideGap(x, z) >= lane && FeetGap(feet, x, z) >= lane + FootClearM && VentGap(x, z) >= lane + FootClearM);
             for (int s = -1; s <= 1; s += 2)
                 if (plan.LaneGap(plan.X + s * plan.Ux * plan.LaneM, plan.Z + s * plan.Uz * plan.LaneM, out _, out _) > 0.005f) return false;
             return true;
@@ -864,6 +887,8 @@ namespace Stabby.World
         public List<(float x, float z, float r)> TownItems(TownPlan plan, float ringSlackM)
         {
             var items = new List<(float x, float z, float r)> { (plan.X, plan.Z, plan.PlazaM) };
+            foreach (var (sx, sz, sr) in Wells())
+                if ((sx - plan.X) * (sx - plan.X) + (sz - plan.Z) * (sz - plan.Z) < plan.Radius * plan.Radius) items.Add((sx, sz, sr + FootClearM));
             foreach (var m in plan.Members)
                 if (ringSlackM < 0 || !IsTownWall(m.Def) || Math.Abs(plan.InsideGap(m.X, m.Z)) > ringSlackM) items.Add((m.X, m.Z, footprint[m.Def] * m.Size));
             float side = 0.5f * plan.LaneWidthM + lib.Towns[plan.Town].SetbackM;
@@ -1709,13 +1734,44 @@ namespace Stabby.World
             if (water > t.WaterM) return float.MaxValue;
             foreach (var f in edits)
             {
-                if (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Slabs || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || f.Link) continue;
-                float ext = f.Crusts ? f.CrustExtent : 0f;
-                float cx = Math.Max(Math.Min(f.MinX, f.Ax - ext), Math.Min(x, Math.Max(f.MaxX, f.Ax + ext)));
-                float cz = Math.Max(Math.Min(f.MinZ, f.Az - ext), Math.Min(z, Math.Max(f.MaxZ, f.Az + ext)));
-                if ((cx - x) * (cx - x) + (cz - z) * (cz - z) < radius * radius) return float.MaxValue;
+                if (f.Shape == FeatureEdit.Vault || f.Link || f.DenRock) continue;
+                if (f.FootGap(x, z) < (f.Footprinted ? TownCoreM(t) + FootClearM : radius)) return float.MaxValue;
             }
+            if (VentGap(x, z) < TownCoreM(t) + FootClearM) return float.MaxValue;
             return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
+        }
+
+        static float TownCoreM(TownDef t) => Math.Max(t.PlazaM, t.SquareM) + t.LaneWidthM;
+
+        List<FeatureEdit> Feet(float x, float z, float reach)
+        {
+            var feet = new List<FeatureEdit>();
+            foreach (var f in edits)
+                if (f.Footprinted && !f.Link && f.FootGap(x, z) < reach) feet.Add(f);
+            return feet;
+        }
+
+        static float FeetGap(List<FeatureEdit> feet, float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var f in feet) best = Math.Min(best, f.FootGap(x, z));
+            return best;
+        }
+
+        public static bool FootOnTown(TownPlan p, in FeatureEdit f)
+        {
+            foreach (var plot in p.Plots)
+                if (plot.MinX < f.MaxX && plot.MaxX > f.MinX && plot.MinZ < f.MaxZ && plot.MaxZ > f.MinZ) return true;
+            if (f.FootGap(p.X, p.Z) < Math.Max(p.PlazaM, p.SquareM)) return true;
+            float lane = 0.5f * p.LaneWidthM;
+            for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
+            {
+                float dx = p.Lanes[k + 2] - p.Lanes[k], dz = p.Lanes[k + 3] - p.Lanes[k + 1];
+                int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dz * dz) / FootSampleM));
+                for (int q = 0; q <= steps; q++)
+                    if (f.FootGap(p.Lanes[k] + dx * q / steps, p.Lanes[k + 1] + dz * q / steps) < lane) return true;
+            }
+            return false;
         }
 
         public float TownWater(float x, float z, float reach)
@@ -1727,7 +1783,42 @@ namespace Stabby.World
                 if (x < ax - reach || x > bx + reach || z < az - reach || z > bz + reach) continue;
                 best = Math.Min(best, Math.Max(0, Distance(p, x, z) - phw[p]));
             }
+            return Math.Min(best, WellGap(x, z));
+        }
+
+        float WellGap(float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var (sx, sz, sr) in Wells())
+                best = Math.Min(best, Math.Max(0, (float)Math.Sqrt((sx - x) * (sx - x) + (sz - z) * (sz - z)) - sr));
             return best;
+        }
+
+        (float x, float z, float r)[] wells;
+
+        float VentGap(float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+                if (IsVent(v)) best = Math.Min(best, (float)Math.Sqrt((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z)) - SiteRadius(v));
+            return best;
+        }
+
+        (float x, float z, float r)[] Wells()
+        {
+            if (wells != null) return wells;
+            var list = new List<(float x, float z, float r)>();
+            foreach (var o in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+            {
+                if (!IsSpring(o)) continue;
+                float r = SiteRadius(o);
+                foreach (var f in edits)
+                    if (f.Shape == FeatureEdit.Spring && f.FootGap(o.X, o.Z) <= 0f) r = Math.Max(r, f.FootReach + (float)Math.Sqrt((f.Ax - o.X) * (f.Ax - o.X) + (f.Az - o.Z) * (f.Az - o.Z)));
+                list.Add((o.X, o.Z, r));
+            }
+            var b = oasisPools ?? (discoveries != null ? OasisPools() : Array.Empty<float>());
+            for (int k = 0; k < b.Length; k += OasisStride) list.Add((b[k], b[k + 1], b[k + 2]));
+            return wells = list.ToArray();
         }
 
         public float HarbourGap(float x, float z, float reach) => WaterCells(x, z, reach, true);
