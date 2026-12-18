@@ -113,9 +113,12 @@ static class TestWorlds
         Naturals.TryRemove(k, out _);
         Rocks.TryRemove(k, out _);
         Worlds.TryRemove(k, out _);
+        WorldGuard.Release($"world-{k.Item1}-{k.Item2}");
     }
 
-    static GeneratedWorld Cached(ulong seed, int size)
+    static GeneratedWorld Cached(ulong seed, int size) => WorldGuard.Record($"world-{seed}-{size}", Load(seed, size));
+
+    static GeneratedWorld Load(ulong seed, int size)
     {
         var name = $"world-{seed}-{size}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -141,7 +144,7 @@ static class TestWorlds
         if (WorldBudget.Load(k.Item2, "rock", () => WorldCache.Load(name, CacheStage.Rock)) is [GeneratedWorld w, TerrainDetail detail, Features.RockStage stage])
         {
             BuildLog.Loaded("rock", name);
-            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
+            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(WorldGuard.Record($"world-{k.Item1}-{k.Item2}", w)));
             return Note("load-rock", k.Item1, k.Item2, clock, new Rocked { W = w, Detail = detail, Stage = stage, Seed = k.Item1, Size = k.Item2 });
         }
         var g = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2)))));
