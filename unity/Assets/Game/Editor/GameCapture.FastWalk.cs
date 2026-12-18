@@ -61,8 +61,9 @@ namespace Stabby.Game.Editor
                 if (gq.CalculateEntityCount() == 1) { ground = gq.GetSingleton<Ground>(); hasGround = true; break; }
             }
             if (server == null || view == null || !hasGround) { GameStatus.Lines["~walk"] = "walk: no worlds or ground"; yield break; }
-            GameStatus.HoldCamera = true;
             var args = System.Environment.GetCommandLineArgs();
+            bool follow = System.Array.IndexOf(args, "-stabbyWalkView") >= 0;
+            GameStatus.HoldCamera = !follow;
             int fovAt = System.Array.IndexOf(args, "-stabbyWalkFov");
             cam.fieldOfView = fovAt >= 0 && fovAt + 1 < args.Length && float.TryParse(args[fovAt + 1], out float fov) ? fov : 60f;
             int resAt = System.Array.IndexOf(args, "-stabbyWalkRes");
@@ -140,7 +141,7 @@ namespace Stabby.Game.Editor
                         var fwd = new Vector3(d.x, 0, d.y);
                         var eye = foot - fwd * 6f + Vector3.up * 3f;
                         eye.y = Mathf.Max(eye.y, GroundHeight(eye.x, eye.z) + 1.5f);
-                        cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(foot + fwd * 20f + Vector3.up * 1.2f - eye));
+                        if (!follow) cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(foot + fwd * 20f + Vector3.up * 1.2f - eye));
                         yield return null;
                     }
                     if (profile) UnityEngine.Profiling.Profiler.enabled = false;
