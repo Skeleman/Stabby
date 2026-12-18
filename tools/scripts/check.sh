@@ -180,15 +180,8 @@ phase_unity() {
   echo $rc > out/check/unity.rc
 }
 rm -f out/check/hang
-hang_guard() {
-  local last="" sig idle=$SECONDS
-  while sleep 15 && [ -d "$lock" ]; do
-    sig=$(stat -c %s out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log 2> /dev/null | paste -sd, -)
-    if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
-    elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then echo "no log output for $((SECONDS - idle)) s" > out/check/hang; reap "$lock" "$ROOT"; return 0; fi
-  done
-}
-hang_guard & hg=$!
+hang_guard out/check/hang out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log &
+hg=$!
 touch out/check/busy
 { phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
