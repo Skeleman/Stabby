@@ -75,11 +75,17 @@ namespace Stabby.World
 
         public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures) => Run(w, groups, ms, creatures, null);
 
-        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally) => Run(w, groups, ms, creatures, tally, null, null, null, null);
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally) => Run(w, groups, ms, creatures, tally, null, null, null, null, null, null);
 
-        public static List<string> Run(GeneratedWorld w, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, null, null, null, edits, caves, sites, roads);
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally, TerrainDetail detail, Features.RockStage rock) => Run(w, groups, ms, creatures, tally, null, null, null, null, detail, rock);
 
-        static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
+        public static List<string> Run(GeneratedWorld w, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, null, null, null, edits, caves, sites, roads, null, null);
+
+        public static bool Places(ICollection<string> groups, bool creatures) => Places(g => groups == null || groups.Contains(g), creatures);
+
+        static bool Places(Func<string, bool> has, bool creatures) => has("surface") || has("meshing") || has("work") || has("caves") || has("sites") || has("roads") || has("objects") || (creatures && has("creatures"));
+
+        static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, TerrainDetail given, Features.RockStage rock)
         {
             var e = new List<string>();
             var clock = new GroupClock(groups, ms);
@@ -89,7 +95,8 @@ namespace Stabby.World
             if (rivers || clock.Has("meshing") || clock.Has("work") || clock.Has("caves") || clock.Has("sites") || clock.Has("roads") || clock.Has("objects") || (creatures != null && clock.Has("creatures")))
             {
                 clock.Time("features");
-                detail = new TerrainDetail(w) { Memoize = true };
+                detail = given ?? new TerrainDetail(w);
+                detail.Memoize = true;
                 if (rivers) lines = NearField.Lines(w);
             }
             if (clock.Start("core")) CheckCore(w, e);
@@ -99,7 +106,7 @@ namespace Stabby.World
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
             if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
-            CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads);
+            CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock);
             clock.Stop();
             return e;
         }
@@ -1613,12 +1620,12 @@ namespace Stabby.World
             if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
         }
 
-        static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads)
+        static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock)
         {
-            bool surface = clock.Has("surface") || clock.Has("meshing") || clock.Has("work"), caved = clock.Has("caves"), sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects"), fed = creatures != null && clock.Has("creatures");
-            if (!surface && !caved && !sited && !roaded && !objects && !fed) return;
+            bool sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects");
+            if (!Places(clock.Has, creatures != null)) return;
             clock.Time("features");
-            if (edits == null) edits = Features.Place(w, detail, out caves, out sites, out roads);
+            if (edits == null) edits = rock == null ? Features.Place(w, detail, out caves, out sites, out roads) : Features.Place(w, detail, rock, out caves, out sites, out roads, out _);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
@@ -1655,7 +1662,7 @@ namespace Stabby.World
                     f => CheckCaveObsidian(w, edits, caves, f),
                     f => CheckCaveNormals(w, detail, grid, caves, f));
             }
-            if (fed && clock.Start("creatures"))
+            if (creatures != null && clock.Start("creatures"))
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 if (pooled != null) pooled.Spread = true;

@@ -5,7 +5,9 @@ using System.Security.Cryptography;
 using System.Globalization;
 using System.Text;
 
-namespace Stabby.World.Tests;
+using Stabby.World;
+
+namespace Stabby.Cache;
 
 static class CodeReach
 {

@@ -33,6 +33,7 @@ content/biomes.json all
 content/materials.json all
 content/schemas/* all
 tools/Stabby.Cli/* all
+tools/Stabby.Cache/* all
 src/Stabby.World/Detail.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/Features.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/CaveRock.cs surface,meshing,work,caves,sites,objects,roads

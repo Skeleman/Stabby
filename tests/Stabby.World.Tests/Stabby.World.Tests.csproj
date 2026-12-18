@@ -21,12 +21,14 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Stabby.Cache" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Stabby.World\Stabby.World.csproj" />
     <ProjectReference Include="..\..\src\Stabby.Content\Stabby.Content.csproj" />
     <ProjectReference Include="..\..\tools\Stabby.Lint\Stabby.Lint.csproj" />
+    <ProjectReference Include="..\..\tools\Stabby.Cache\Stabby.Cache.csproj" />
   </ItemGroup>
 
 </Project>

@@ -5,7 +5,9 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Stabby.World.Tests;
+using Stabby.World;
+
+namespace Stabby.Cache;
 
 static class WorldCache
 {
@@ -15,17 +17,17 @@ static class WorldCache
     const long CapBytes = 8L << 30;
     static readonly TimeSpan MaxAge = TimeSpan.FromDays(3);
     static readonly bool Enabled = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE") != "0";
-    static readonly bool ReadOnly = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE") == "read";
+    internal static bool ReadOnly = Environment.GetEnvironmentVariable("STABBY_WORLD_CACHE") == "read";
     static readonly object[] Externals = StageKeys.Own.SelectMany(s => s.Externals).ToArray();
     static readonly Lazy<(Dictionary<object, int> Map, List<object>[] Lists, byte[][] Roots)> ExternalIndex = new(IndexExternals);
     static readonly Lazy<string?> Dir = new(FindDir);
-    static readonly Lazy<string>[] Keys = Enum.GetValues<TestWorlds.Stage>().Select(st => new Lazy<string>(() => HashInputs(st))).ToArray();
-    internal static string Key(TestWorlds.Stage stage) => Keys[(int)stage].Value;
+    static readonly Lazy<string>[] Keys = Enum.GetValues<CacheStage>().Select(st => new Lazy<string>(() => HashInputs(st))).ToArray();
+    internal static string Key(CacheStage stage) => Keys[(int)stage].Value;
     static int pruned;
 
     internal static string? FailLoad;
 
-    public static object[]? Load(string name, TestWorlds.Stage stage, object[]? shared = null)
+    public static object[]? Load(string name, CacheStage stage, object[]? shared = null)
     {
         var key = Enabled && Dir.Value != null ? Key(stage) : null;
         try
@@ -41,15 +43,15 @@ static class WorldCache
             if (!r.ReadBytes(32).AsSpan().SequenceEqual(ext.Hash)) return null;
             var parts = (object[])new Reader(r, ext.Lists).Ref()!;
             if (r.ReadUInt32() != End) return null;
-            try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!ReadOnly) try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return parts;
         }
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
-    public static bool Has(string name, TestWorlds.Stage stage) => Enabled && Dir.Value != null && File.Exists(PathFor(name, Key(stage)));
+    public static bool Has(string name, CacheStage stage) => Enabled && Dir.Value != null && File.Exists(PathFor(name, Key(stage)));
 
-    public static void Save(string name, object[] parts, TestWorlds.Stage stage, object[]? shared = null)
+    public static void Save(string name, object[] parts, CacheStage stage, object[]? shared = null)
     {
         if (!Enabled || ReadOnly || Dir.Value == null) return;
         var key = Key(stage);
@@ -69,7 +71,7 @@ static class WorldCache
         if (Interlocked.Exchange(ref pruned, 1) == 0) Task.Run(Prune);
     }
 
-    public static byte[] Serialize(object[] parts, object[]? shared = null, TestWorlds.Stage stage = TestWorlds.Stage.Placed)
+    public static byte[] Serialize(object[] parts, object[]? shared = null, CacheStage stage = CacheStage.Placed)
     {
         using var ms = new MemoryStream();
         Write(new BinaryWriter(ms), parts, "", Key(stage), For(stage, shared), Declared(stage));
@@ -96,13 +98,13 @@ static class WorldCache
 
     static string PathFor(string name, string key) => Path.Combine(Dir.Value!, $"{key[..16]}-{name}.bin");
 
-    internal static int Declared(TestWorlds.Stage stage) => StageKeys.Own.Take((int)stage + 1).Sum(s => s.Externals.Length);
+    internal static int Declared(CacheStage stage) => StageKeys.Own.Take((int)stage + 1).Sum(s => s.Externals.Length);
 
     internal static IEnumerable<Type> ContentTypes(int root) => ExternalIndex.Value.Map.Where(e => (e.Value & Extension) == root).Select(e => e.Key.GetType()).Distinct();
 
     static byte[] ContentHash(int declared) => SHA256.HashData(ExternalIndex.Value.Roots.Take(declared).SelectMany(b => b).ToArray());
 
-    static (Dictionary<object, int> Map, List<object>[] Lists, byte[] Hash) For(TestWorlds.Stage stage, object[]? shared) =>
+    static (Dictionary<object, int> Map, List<object>[] Lists, byte[] Hash) For(CacheStage stage, object[]? shared) =>
         shared == null ? (ExternalIndex.Value.Map, ExternalIndex.Value.Lists, ContentHash(Declared(stage))) : Extend(shared);
 
     static List<object>[] Lists(Dictionary<object, int> map)
@@ -193,14 +195,14 @@ static class WorldCache
         return File.Exists(common) ? Path.GetFullPath(File.ReadAllText(common).Trim(), gitdir) : gitdir;
     }
 
-    internal static MethodBase[] Roots(TestWorlds.Stage stage) => stage switch
+    internal static MethodBase[] Roots(CacheStage stage) => stage switch
     {
-        TestWorlds.Stage.Ground => [typeof(WorldGenerator).GetMethod(nameof(WorldGenerator.Generate))!],
-        TestWorlds.Stage.Rock => [.. Roots(TestWorlds.Stage.Ground), typeof(TerrainDetail).GetConstructor([typeof(GeneratedWorld)])!, typeof(Features).GetMethod(nameof(Features.Rock))!],
-        _ => [.. Roots(TestWorlds.Stage.Rock), typeof(Features).GetMethods().Single(m => m.Name == nameof(Features.Place) && m.GetParameters().Any(p => p.ParameterType == typeof(Features.RockStage)))],
+        CacheStage.Ground => [typeof(WorldGenerator).GetMethod(nameof(WorldGenerator.Generate))!],
+        CacheStage.Rock => [.. Roots(CacheStage.Ground), typeof(TerrainDetail).GetConstructor([typeof(GeneratedWorld)])!, typeof(Features).GetMethod(nameof(Features.Rock))!],
+        _ => [.. Roots(CacheStage.Rock), typeof(Features).GetMethods().Single(m => m.Name == nameof(Features.Place) && m.GetParameters().Any(p => p.ParameterType == typeof(Features.RockStage)))],
     };
 
-    static string HashInputs(TestWorlds.Stage stage)
+    static string HashInputs(CacheStage stage)
     {
         var repo = Repo;
         var own = StageKeys.Own[(int)stage];
@@ -212,12 +214,12 @@ static class WorldCache
                 foreach (var f in Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories)) files.Add(Path.GetRelativePath(repo, f).Replace('\\', '/'));
             else files.Add(c);
         }
-        foreach (var f in new[] { "Directory.Build.props", "Directory.Build.targets", "global.json", "tests/Stabby.World.Tests/TestWorlds.cs", "tests/Stabby.World.Tests/WorldCache.cs", "tests/Stabby.World.Tests/CodeReach.cs" })
+        foreach (var f in new[] { "Directory.Build.props", "Directory.Build.targets", "global.json", "tests/Stabby.World.Tests/TestWorlds.cs", "tools/Stabby.Cache/WorldCache.cs", "tools/Stabby.Cache/CodeReach.cs", "tools/Stabby.Cache/StageKeys.cs" })
             if (File.Exists(Path.Combine(repo, f))) files.Add(f);
         files.Sort(StringComparer.Ordinal);
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         h.AppendData(Encoding.UTF8.GetBytes($"{Format}|{stage}|{own.Version}|{RuntimeInformation.FrameworkDescription}|{RuntimeInformation.ProcessArchitecture}\n"));
-        if (stage > TestWorlds.Stage.Ground) h.AppendData(Encoding.UTF8.GetBytes(Key(stage - 1)));
+        if (stage > CacheStage.Ground) h.AppendData(Encoding.UTF8.GetBytes(Key(stage - 1)));
         h.AppendData(ContentHash(Declared(stage)));
         h.AppendData(CodeReach.Of(Roots(stage), Enumerable.Range(0, Declared(stage)).SelectMany(ContentTypes)).Hash);
         foreach (var rel in files)
