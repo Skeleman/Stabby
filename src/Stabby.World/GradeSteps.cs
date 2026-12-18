@@ -101,12 +101,15 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        readonly System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]> treadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>();
+        readonly System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]> treadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>(), plainTreadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>();
 
-        public bool OnTread(float x, float z, float r)
+        public bool OnTread(float x, float z, float r) => AnyTread(x, z, r, true);
+
+        bool AnyTread(float x, float z, float r, bool benched)
         {
             if (GradeStepDef() < 0) return false;
             var segs = builder.Roads();
+            var cache = benched ? treadsOf : plainTreadsOf;
             float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM + TreadSearchM;
             int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
             int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));
@@ -118,14 +121,14 @@ namespace Stabby.World
                     {
                         int si = roadItems[k];
                         if (!Steppable(segs[si])) continue;
-                        var treads = treadsOf.GetOrAdd(si, q =>
+                        var treads = cache.GetOrAdd(si, q =>
                         {
                             var list = new List<FeatureEdit>();
-                            GradeSteps(segs, q, null, list, null);
+                            GradeSteps(segs, q, null, list, null, benched);
                             return list.ToArray();
                         });
                         foreach (var t in treads)
-                            if (x + r >= t.MinX && x - r <= t.MaxX && z + r >= t.MinZ && z - r <= t.MaxZ) return true;
+                            if (benched ? x + r >= t.MinX && x - r <= t.MaxX && z + r >= t.MinZ && z - r <= t.MaxZ : t.Under(x, z)) return true;
                     }
                 }
             return false;
