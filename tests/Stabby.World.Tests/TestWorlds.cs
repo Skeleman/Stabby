@@ -18,7 +18,6 @@ static class TestWorlds
 
     public const ulong DefaultSeed = 13;
     public const int DefaultSize = 256;
-    static (ulong, int)[] Heavy => [(7, 2048), (2, 1024), (1, 1024), .. TestSeeds.Worlds()];
 
     [System.Runtime.CompilerServices.ModuleInitializer]
     internal static void Start()
@@ -29,12 +28,21 @@ static class TestWorlds
             Environment.Exit(2);
         }
         WorldBudget.Log(Environment.GetEnvironmentVariable("STABBY_TEST_MEMLOG"));
+        Needs.Load();
         if (Environment.GetEnvironmentVariable("STABBY_TEST_PREFETCH") != "1") return;
         ThreadPool.GetMinThreads(out var workers, out var io);
         ThreadPool.SetMinThreads(Math.Max(workers, 4 * Environment.ProcessorCount), io);
-        var queue = new ConcurrentQueue<(ulong, int)>(Heavy);
+        var queue = new ConcurrentQueue<(string Stage, ulong Seed, int Size)>(Needs.Cold());
         for (int i = 0; i < 8; i++)
-            new Thread(() => { while (queue.TryDequeue(out var k)) try { if (!WorldCache.Has($"placed-{k.Item1}-{k.Item2}", CacheStage.Placed)) Place(k.Item1, k.Item2); } catch (Exception) { } }) { IsBackground = true }.Start();
+            new Thread(() => { while (queue.TryDequeue(out var k)) try { Prefetch(k.Stage, k.Seed, k.Size); } catch (Exception) { } }) { IsBackground = true }.Start();
+    }
+
+    static void Prefetch(string stage, ulong seed, int size)
+    {
+        if (stage == "placed") Place(seed, size);
+        else if (stage == "natural") Natural(seed, size);
+        else if (stage == "rock") Rock(seed, size);
+        else World(seed, size);
     }
 
     public sealed class Rocked
@@ -101,6 +109,7 @@ static class TestWorlds
     static (ulong, int) Probe<T>(ConcurrentDictionary<(ulong, int), Lazy<T>> d, (ulong, int) k, string stage)
     {
         if (d.TryGetValue(k, out var l) && l.IsValueCreated) BuildLog.Hit(stage);
+        Needs.Use(stage, k);
         return k;
     }
 
@@ -109,12 +118,14 @@ static class TestWorlds
 
     internal static void Forget((ulong, int) k)
     {
-        Full.TryRemove(k, out _);
-        Naturals.TryRemove(k, out _);
-        Rocks.TryRemove(k, out _);
-        Worlds.TryRemove(k, out _);
-        WorldGuard.Release($"world-{k.Item1}-{k.Item2}");
+        Drop(Full, k);
+        Drop(Naturals, k);
+        Drop(Rocks, k);
+        if (Drop(Worlds, k)) WorldGuard.Release($"world-{k.Item1}-{k.Item2}");
     }
+
+    static bool Drop<T>(ConcurrentDictionary<(ulong, int), Lazy<T>> d, (ulong, int) k) =>
+        d.TryGetValue(k, out var l) && l.IsValueCreated && d.TryRemove(KeyValuePair.Create(k, l));
 
     static GeneratedWorld Cached(ulong seed, int size) => WorldGuard.Record($"world-{seed}-{size}", Load(seed, size));
 

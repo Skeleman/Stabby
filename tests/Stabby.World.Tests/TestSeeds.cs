@@ -139,16 +139,6 @@ static class TestSeeds
         Scans.Clear();
     }
 
-    public static IEnumerable<(ulong, int)> Worlds()
-    {
-        lock (Gate)
-        {
-            Load();
-            var known = Names.Value.Keys.Where(w => w.Make == null).Select(w => NameOf(w)).ToHashSet();
-            return pins!.Where(e => known.Contains(e.Key)).Select(e => (e.Value.Seed, e.Value.Size)).Concat(Shared.SelectMany(e => e.Value.Select(s => (s, e.Key)))).Distinct().ToList();
-        }
-    }
-
     static TestWorlds.Placed Build(Want w, ulong seed) => w.Make?.Invoke(seed, w.Size) ?? TestWorlds.Place(seed, w.Size);
 
     static string Group(Want w) => w.Make == null ? $"{w.Size}" : NameOf(w);
