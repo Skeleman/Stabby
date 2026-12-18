@@ -62,6 +62,7 @@ static class TestWorlds
         public required ulong Seed;
         public required int Size;
         internal ObjectField? pass;
+        internal object[]? Rock;
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
 
@@ -141,7 +142,7 @@ static class TestWorlds
             var r = RockFor(k);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             if (WorldCache.Load(name, Stage.Placed, r.Parts) is [FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
-                return Note("load", k.Item1, k.Item2, clock, new Placed { W = r.W, Detail = r.Detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(r.W, r.Detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2 });
+                return Note("load", k.Item1, k.Item2, clock, new Placed { W = r.W, Detail = r.Detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(r.W, r.Detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         }
         return WorldBudget.Build(k.Item2, "placed", () => Make(k, name));
     });
@@ -153,7 +154,7 @@ static class TestWorlds
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var edits = Features.Place(w, detail, r.Stage, out var graphs, out var sites, out var roads, out var pass);
         WorldCache.Save(name, [edits, graphs, sites, roads], Stage.Placed, r.Parts);
-        return Note("place", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass });
+        return Note("place", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass, Rock = r.Parts });
     }
 
     static readonly string? WorldLog = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } p ? Path.Combine(Path.GetDirectoryName(p)!, "worlds.log") : null;

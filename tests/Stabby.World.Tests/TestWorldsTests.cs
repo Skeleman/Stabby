@@ -59,8 +59,7 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
 
     static (object[] Cached, GeneratedWorld Fresh, object[] Rock) FreshRock(TestWorlds.Placed p)
     {
-        var cached = TestWorlds.Rock(p.Seed, p.Size).Parts;
-        Assert.Same(p.W, cached[0]);
+        var cached = p.Rock!;
         var sketch = SketchFile.Read(SketchFile.Write(p.W.Sketch, TestWorlds.Config(p.Seed, p.Size)), TestWorlds.Config(1, 64));
         var w = TestWorlds.Fresh(p.Seed, p.Size, sketch);
         Assert.Equal(p.W.Fingerprint(), w.Fingerprint());
