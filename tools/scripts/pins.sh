@@ -28,7 +28,7 @@ rm -f "$dir/pins.log" "$dir/pins.progress" "$dir/pins-run.log"
 s=$SECONDS
 if [ $build = 1 ] && ! dotnet build -c Release -v q > "$dir/pins-run.log" 2>&1; then echo "pins: FAILED, build failed ($dir/pins-run.log)"; exit 1; fi
 flag=STABBY_PINS; filter=Category=Pins; [ $all = 1 ] && { flag=STABBY_SCAN; filter=Category=Scan; }
-env $flag=1 STABBY_PINS_CHECK="${names[*]}" STABBY_TEST_WAITLOG="$log" STABBY_JOB_KIND=${STABBY_JOB_KIND:-pins} bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter "$filter" >> "$dir/pins-run.log" 2>&1; rc=$?
+env $flag=1 STABBY_PINS_CHECK="${names[*]}" STABBY_TEST_WAITLOG="$log" STABBY_JOB_KIND=${STABBY_JOB_KIND:-pins} bash tools/scripts/slot.sh bash -c 'tail -n0 -F "$1" 2> /dev/null & t=$!; shift; "$@"; r=$?; kill $t; exit $r' _ "$dir/pins.progress" dotnet test -c Release --no-build --filter "$filter" >> "$dir/pins-run.log" 2>&1; rc=$?
 worlds=$(sed -n -E 's/.*scan at [0-9]+ for [^:]*: ([0-9]+) worlds.*/\1/p' "$dir/pins.log" 2> /dev/null | awk '{ n += $1 } END { print n + 0 }')
 if [ $rc = 0 ]; then echo "pins: $why, ${worlds:-0} worlds scanned, $((SECONDS - s)) s"
 else echo "pins: FAILED, $why, $((SECONDS - s)) s: $(grep -E "^\s+Failed |error" "$dir/pins-run.log" | head -1 | tr -s ' ')"; fi

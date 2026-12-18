@@ -11,6 +11,12 @@ row() { rowed=1; echo "$(date '+%F %T'),$(git branch --show-current),$mode,0,$1,
 take_slot || { row $((SECONDS - t_wait)) 0 1 lock infra; exit 1; }
 trap '[ -z "$rowed" ] && row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1 killed infra; free_slot' EXIT; trap 'exit 130' INT TERM
 t0=$SECONDS; name=$(basename "$1" | tr -d ',')
-STABBY_SLOT=1 DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5} "$@"; rc=$?
-row $((t0 - t_wait)) $((SECONDS - t0)) $([ $rc = 0 ] && echo 0 || echo 1) "$([ $rc = 0 ] || echo "$name")" "$([ $rc = 0 ] || { [ $rc -ge 128 ] && echo infra || echo world-check; })"
+log="$lock/out.log"; : > "$log"; rm -f "$log.hang"
+STABBY_SLOT=1 DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5} "$@" <&0 > >(tee -a "$log") 2> >(tee -a "$log" >&2) & HANG_CHILD=$!
+hang_guard "$log.hang" "$log" & hg=$!
+wait $HANG_CHILD; rc=$?; kill $hg 2> /dev/null; sleep 0.3
+why=""; [ -f "$log.hang" ] && { why=hang; say "slot: hang, $(cat "$log.hang"), stopped the job"; rc=${rc/#0/1}; }
+[ $rc -ge 128 ] && [ -z "$why" ] && why=killed
+cls=$([ $rc = 0 ] || fail_class 1 "$why" "$log")
+row $((t0 - t_wait)) $((SECONDS - t0)) $([ $rc = 0 ] && echo 0 || echo 1) "$([ $rc = 0 ] || echo "${why:+$why }$name")" "$cls"
 exit $rc
