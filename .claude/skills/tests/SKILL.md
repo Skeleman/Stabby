@@ -34,6 +34,12 @@ Rules:
   `WorldGenerator.Generate`, so each build reserves its scratch first. Don't keep worlds in test-class statics; ask TestWorlds again. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a
   new `ObjectField` from the shared parts when a test records deltas.
+- `needs.txt` lists the worlds each test reads (from a full run). The LRU never
+  evicts a listed world while a test that needs it is still to run, unless
+  nothing else can make room (`needed worlds evicted` in the builds line).
+  `check.sh "" --full` prints `needs: manifest stale` when tests read other
+  worlds; copy the file it names. `STABBY_TEST_PREFETCH=1` builds the listed
+  cold worlds up front; it is off by default.
 - Never search seeds for a feature. Test a rule by calling its deciding code
   on hand-built input; when a test needs a feature only the pipeline makes,
   add a `Want` (feature test, size) to `TestSeeds` and read its world with
