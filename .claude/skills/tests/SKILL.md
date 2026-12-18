@@ -5,6 +5,8 @@ description: What Stabby's tests cover, how to run them, and how to add new ones
 
 # Tests
 
+Running checks, caches, the needs manifest and WorldGuard: see docs/testing.md.
+
 Run (Release, after a build):
 ```
 dotnet build -c Release -v q
