@@ -69,7 +69,7 @@ namespace Stabby.World
             if (hi - lo > Structures.SeatM) return "stands on uneven ground";
             float span = WorldChunks.Size * cm;
             int reach = (int)Math.Ceiling(LoneInnBuildingM / span), cx = (int)(o.X / span), cz = (int)(o.Z / span);
-            TownPlans();
+            builder.Plans();
             for (int z = Math.Max(0, cz - reach); z <= Math.Min(across - 1, cz + reach); z++)
                 for (int x = Math.Max(0, cx - reach); x <= Math.Min(across - 1, cx + reach); x++)
                 {

@@ -192,8 +192,11 @@ namespace Stabby.World
 
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectInstance[] discoveries) : this(w, detail, edits, lib) => this.discoveries = discoveries;
 
-        public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib)
+        public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib) : this(w, detail, edits, lib, false) => builder = new Settler(this);
+
+        ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, bool natural)
         {
+            this.natural = natural;
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
@@ -625,38 +628,18 @@ namespace Stabby.World
                 if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitOasis(d, chunk, x0, z0, sx, sz, list, ref ordinal);
                 return;
             }
-            if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTown(d, chunk, list, ref ordinal);
-            if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) EmitCrops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
+            if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Town(d, chunk, list, ref ordinal);
+            if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) builder.Crops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if ((d == CutScreeDef() || d == SlabBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
-            if (d == BridgeDef())
+            if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef())
             {
-                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitBridges(d, chunk, list, ref ordinal);
-                return;
-            }
-            if (d == TollDef() || d == BarrierDef())
-            {
-                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitTolls(d, chunk, list, ref ordinal);
-                return;
-            }
-            if (d == PadWorkDef())
-            {
-                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitPadWorks(d, chunk, list, ref ordinal);
-                return;
-            }
-            if (d == StairDef())
-            {
-                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitStairs(d, chunk, list, ref ordinal);
-                return;
-            }
-            if (d == GradeStepDef())
-            {
-                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitGradeSteps(d, chunk, list, ref ordinal);
+                if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Works(d, chunk, list, ref ordinal);
                 return;
             }
             if (stageDef < 0 && RoadSite(d))
             {
-                if (boulders == null && (!solidOnly || AnySolid(d))) EmitRoadSites(d, chunk, list, ref ordinal);
+                if (boulders == null && (!solidOnly || AnySolid(d))) builder.RoadSites(d, chunk, list, ref ordinal);
                 return;
             }
             if (pl.PerHectare <= 0 || (solidOnly && !AnySolid(d)) || (boulders != null && pl.EditMinSizeM <= 0)) return;

@@ -106,7 +106,7 @@ namespace Stabby.World
         public bool OnTread(float x, float z, float r)
         {
             if (GradeStepDef() < 0) return false;
-            var segs = Roads();
+            var segs = builder.Roads();
             float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM + TreadSearchM;
             int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
             int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));

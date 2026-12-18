@@ -118,7 +118,7 @@ namespace Stabby.World
                     if (PieceOffGround(p, o, foot, px, pz, def.Placement.SiteFit)) return "has a log floating or buried";
                 }
             }
-            foreach (var t in TownPlans())
+            foreach (var t in builder.Plans())
             {
                 float dx = t.X - o.X, dz = t.Z - o.Z;
                 if (Math.Sqrt(dx * dx + dz * dz) - t.Radius < TownClearM) return "stands within 400 m of a town";

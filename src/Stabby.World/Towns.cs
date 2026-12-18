@@ -1841,7 +1841,7 @@ namespace Stabby.World
 
         public bool InTownGround(float x, float z, float r, bool whole, bool canopy = false)
         {
-            foreach (var p in TownPlans())
+            foreach (var p in builder.Plans())
                 if (OnTownGround(p, x, z, r, whole, canopy)) return true;
             return false;
         }

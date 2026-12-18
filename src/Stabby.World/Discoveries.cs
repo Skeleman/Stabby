@@ -45,6 +45,7 @@ namespace Stabby.World
 
         public ObjectInstance[] Discoveries()
         {
+            if (natural) return FieldFinds();
             var found = discoveries;
             if (found != null) return found;
             if (roads == null) Roads();
@@ -52,11 +53,7 @@ namespace Stabby.World
             lock (discoveryLock)
             {
                 if (discoveries != null) return discoveries;
-                builtSites = new ObjectInstance[across * across][];
-                var list = new List<ObjectInstance>();
-                if (vents != null) list.AddRange(vents);
-                else PlaceFields(list);
-                if (natural) { builtSites = null; return discoveries = list.ToArray(); }
+                var list = FieldList();
                 _ = Towns;
                 Woods(0, 0);
                 var defs = new List<int>();
@@ -72,6 +69,28 @@ namespace Stabby.World
             }
         }
 
+        ObjectInstance[] FieldFinds()
+        {
+            var found = discoveries;
+            if (found != null) return found;
+            lock (discoveryLock)
+            {
+                if (discoveries != null) return discoveries;
+                var list = FieldList();
+                builtSites = null;
+                return discoveries = list.ToArray();
+            }
+        }
+
+        List<ObjectInstance> FieldList()
+        {
+            builtSites = new ObjectInstance[across * across][];
+            var list = new List<ObjectInstance>();
+            if (vents != null) list.AddRange(vents);
+            else PlaceFields(list);
+            return list;
+        }
+
         public ObjectField Fresh()
         {
             var placed = new FeatureEdit[solid.Length + plots.Length + benches.Length];
@@ -83,7 +102,8 @@ namespace Stabby.World
 
         public static ObjectField Natural(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectField bare = null)
         {
-            var f = new ObjectField(w, detail, edits, lib) { natural = true };
+            var f = new ObjectField(w, detail, edits, lib, true);
+            f.builder = new Builder(f);
             f.towns = new List<LandmarkSketch>(); f.townPlans = Array.Empty<TownPlan>(); f.townChunks = new Dictionary<int, List<ObjectInstance>>(); f.tolls = Array.Empty<ObjectInstance>();
             f.roads = Array.Empty<RoadSegment>(); f.IndexRoads(f.roads); f.IndexSites(new List<ObjectInstance>(), Array.Empty<int>());
             if (bare != null) { f.sketch = bare.sketch; f.hotspots = bare.hotspots; }
@@ -897,12 +917,16 @@ namespace Stabby.World
             };
         }
 
-        public FeatureEdit[] SpringEdits()
+        public FeatureEdit[] SpringEdits() => SpringEdits(Discoveries());
+
+        public FeatureEdit[] VentSpringEdits() => SpringEdits(Vents());
+
+        FeatureEdit[] SpringEdits(ObjectInstance[] found)
         {
             var list = new List<FeatureEdit>();
             var carves = new List<FeatureEdit>();
             var pools = new List<float>();
-            foreach (var o in Discoveries())
+            foreach (var o in found)
                 if (IsVent(o)) VentEdits(o, pools, list, carves);
             list.AddRange(carves);
             return list.ToArray();
@@ -1102,7 +1126,7 @@ namespace Stabby.World
         void EmitDiscoveries(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list)
         {
             int ordinal = 0;
-            foreach (var o in Discoveries())
+            foreach (var o in builder.Finds())
             {
                 if (o.Def != d || o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz) continue;
                 var s = o;

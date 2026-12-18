@@ -1647,7 +1647,7 @@ namespace Stabby.World
             if (w.Objects == null || w.Biome == null) return Brooked(w, detail, RockSlabs.Support(w, detail, raised, terrain, e => false), caves);
             var nature = Natural(w, detail, ref terrain, raised);
             nature.QuicksandPools();
-            var natural = Concat(terrain, nature.Boulders(), nature.SpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
+            var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
             field = nature.ManMade(natural);
             var dens = field.DenEdits();
             var vaults = field.DungeonEdits();
