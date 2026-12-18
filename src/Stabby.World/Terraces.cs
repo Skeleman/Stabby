@@ -158,20 +158,22 @@ namespace Stabby.World
         {
             least = float.MinValue;
             most = float.MaxValue;
-            foreach (var (x, z) in DoorPlaces(plot, o))
+            foreach (var (x, z) in DoorPlaces(plot, o)) DoorRange(plan, plot, o, x, z, ref least, ref most);
+        }
+
+        void DoorRange(TownPlan plan, in FeatureEdit plot, in ObjectInstance o, float x, float z, ref float least, ref float most)
+        {
+            float g = GroundAt(detail, cm, x, z), top = g;
+            least = Math.Max(least, g - DoorSunkM);
+            if (plan != null)
             {
-                float g = GroundAt(detail, cm, x, z), top = g;
-                least = Math.Max(least, g - DoorSunkM);
-                if (plan != null)
-                {
-                    float room = Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) - Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM);
-                    room = Math.Min(Math.Min(room, plan.SquareGap(x, z)) - FeatureEdit.PadSteepM - StairGoingM, ApproachRoom(plan, plot, o, x, z));
-                    var s = PadSide.Of(plot, NearestSide(plot, x, z));
-                    for (int i = 1; i < DoorSteps && i * StairGoingM <= room; i++)
-                        top = Math.Max(top, GroundAt(detail, cm, x + s.Ox * i * StairGoingM, z + s.Oz * i * StairGoingM) + i * StairRiseM);
-                }
-                most = Math.Min(most, Math.Min(top, g + DoorFallM));
+                float room = Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) - Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM);
+                room = Math.Min(Math.Min(room, plan.SquareGap(x, z)) - FeatureEdit.PadSteepM - StairGoingM, ApproachRoom(plan, plot, o, x, z));
+                var s = PadSide.Of(plot, NearestSide(plot, x, z));
+                for (int i = 1; i < DoorSteps && i * StairGoingM <= room; i++)
+                    top = Math.Max(top, GroundAt(detail, cm, x + s.Ox * i * StairGoingM, z + s.Oz * i * StairGoingM) + i * StairRiseM);
             }
+            most = Math.Min(most, Math.Min(top, g + DoorFallM));
         }
 
         float ApproachRoom(TownPlan plan, in FeatureEdit plot, in ObjectInstance o, float x, float z)
@@ -229,7 +231,7 @@ namespace Stabby.World
                 {
                     var plot = held[i].Plot;
                     FitEdge(plan, held, i, ref plot);
-                    if (level[i].Alone ? level[i].Terraced && plot.T >= PadWallM : plot.Ay >= held[i].Least && plot.Ay <= held[i].Most && PlotStands(plot)) plots.Add(plot);
+                    if (level[i].Alone ? level[i].Terraced && plot.T >= PadWallM : plot.Ay >= held[i].Least && plot.Ay <= held[i].Most && PlotStands(plot) && DoorsReach(plan, plot, plan.Members[held[i].Member])) plots.Add(plot);
                     else if (!level[i].Alone)
                     {
                         level[i].Plot = level[i].Sited;
@@ -241,6 +243,14 @@ namespace Stabby.World
                 }
             }
             return plots.ToArray();
+        }
+
+        bool DoorsReach(TownPlan plan, in FeatureEdit plot, in ObjectInstance o)
+        {
+            float least = float.MinValue, most = float.MaxValue;
+            DoorEdge(plot, o, out float x, out float z);
+            DoorRange(plan, plot, o, x, z, ref least, ref most);
+            return plot.Ay >= least && plot.Ay <= most;
         }
 
         void DropUnplotted(TownPlan plan)

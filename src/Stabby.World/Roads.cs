@@ -43,7 +43,9 @@ namespace Stabby.World
         List<FeatureEdit> trailEdits;
         List<ObjectInstance> trailSites;
         float[] trailGaps;
-        Dictionary<int, List<int>> trailCells;
+        Dictionary<int, List<int>> trailCells, ventCells;
+        ObjectInstance[] ventSites;
+        readonly object ventCellLock = new object();
 
         public static bool IsTunnel(CaveGraph g) => g.Class == TunnelClass;
 
@@ -599,6 +601,33 @@ namespace Stabby.World
             return false;
         }
 
+        Dictionary<int, List<int>> VentCells()
+        {
+            var found = ventCells;
+            if (found != null) return found;
+            lock (ventCellLock)
+            {
+                if (ventCells != null) return ventCells;
+                var all = Array.FindAll(vents ?? discoveries ?? Array.Empty<ObjectInstance>(), IsVent);
+                var cells = new Dictionary<int, List<int>>();
+                for (int k = 0; k < all.Length; k++)
+                {
+                    var o = all[k];
+                    float g = SiteRadius(o) + RoadHalfM + RoadClearM + cm;
+                    int a = Math.Max(0, (int)Math.Floor((o.X - g) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((o.X + g) / cm));
+                    int c0 = Math.Max(0, (int)Math.Floor((o.Z - g) / cm)), c1 = Math.Min(n - 1, (int)Math.Ceiling((o.Z + g) / cm));
+                    for (int gz = c0; gz <= c1; gz++)
+                        for (int gx = a; gx <= b; gx++)
+                        {
+                            if (!cells.TryGetValue(gz * n + gx, out var l)) cells[gz * n + gx] = l = new List<int>();
+                            l.Add(k);
+                        }
+                }
+                ventSites = all;
+                return ventCells = cells;
+            }
+        }
+
         bool CutsCanyon(float x0, float z0, float x1, float z1)
         {
             float g = RoadHalfM + RoadClearM;
@@ -874,6 +903,20 @@ namespace Stabby.World
                         float g = SiteDisc(o);
                         if (PointSegment2(o.X, o.Z, x0, z0, x1, z1) < g * g) return "crosses a building";
                     }
+                }
+            }
+            var vc = VentCells();
+            last = -1;
+            for (int t = 0; t <= 2 && vc.Count > 0; t++)
+            {
+                int i = Cell(z0 + (z1 - z0) * 0.5f * t) * n + Cell(x0 + (x1 - x0) * 0.5f * t);
+                if (i == last || !vc.TryGetValue(i, out var near)) continue;
+                last = i;
+                foreach (int k in near)
+                {
+                    var v = ventSites[k];
+                    float g = SiteRadius(v) + RoadHalfM + RoadClearM;
+                    if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return "crosses a vent";
                 }
             }
             if (trailCells == null) return null;

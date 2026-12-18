@@ -439,10 +439,11 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         }
         output.WriteLine($"{hangs} stalactite edits, {stands} stalagmite edits");
         Assert.True(hangs > 0 && stands > 0, $"{hangs} stalactite and {stands} stalagmite edits in the pinned seeds");
-        var moved = (FeatureEdit[])seen!.Edits.Clone();
+        float cm = seen!.W.Config.CellMeters;
+        int tile = Features.TileOf(drip, cm);
+        var moved = Array.FindAll(seen.Edits, x => x.Shape != FeatureEdit.Shaft && Features.TileOf(x, cm) == tile);
         for (int i = 0; i < moved.Length; i++) if (moved[i].CaveCarve) { var c = moved[i]; c.P = c.T = c.D = c.Above = new CaveFabric { Massive = 1f }.Pack(); moved[i] = c; }
-        moved = Array.FindAll(moved, x => x.Shape != FeatureEdit.Shaft);
-        Assert.Contains(Check(seen, moved, seen.Graphs), m => m.Contains("grows from rock that does not dissolve"));
+        Assert.Contains(Check(seen, moved, Array.FindAll(seen.Graphs, g => g.Tile == tile)), m => m.Contains("grows from rock that does not dissolve"));
     }
 
     [Fact]

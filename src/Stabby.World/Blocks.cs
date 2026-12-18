@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public const byte Strata = 5;
         public int Cell;
-        public float VolumeM3;
+        public float VolumeM3, BoulderM3, SourceY;
         public byte Rock, Direction;
         public ushort Age;
     }
