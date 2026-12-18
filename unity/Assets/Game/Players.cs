@@ -160,6 +160,7 @@ namespace Stabby.Game
         }
     }
 
+    [BurstCompile]
     public static class PlayerControls
     {
         public const float MouseDegPerCount = 0.12f, StickDegPerSecond = 170f, MinPitch = -80f, MaxPitch = 80f;
@@ -181,9 +182,13 @@ namespace Stabby.Game
 
         public static float BoomClear(Ground ground, ObjectColumns cols, float3 pivot, float3 back)
         {
-            var g = ground;
-            return CameraBoom.Clear(g, (x, z) => g.EditsNear(x, z, BoomMargin), cols, g.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
+            BoomClearBurst(in ground, in cols, in pivot, in back, out float boom);
+            return boom;
         }
+
+        [BurstCompile]
+        public static void BoomClearBurst(in Ground ground, in ObjectColumns cols, in float3 pivot, in float3 back, out float boom)
+            => boom = CameraBoom.Clear<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
 
         public static float EaseBoom(float want, float dt)
         {

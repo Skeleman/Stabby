@@ -27,8 +27,14 @@ public class CameraBoomTests(ITestOutputHelper output)
         Items = new[] { new FeatureEdit { Kind = FeatureEdit.Add, Ax = 40, Ay = 16, Az = 40, Bx = 60, By = 16, Bz = 40, R = 3 } }
     };
 
+    struct OneList : IEditCells<EditArray>
+    {
+        public EditArray E;
+        public EditArray Cell(float x, float z) => E;
+    }
+
     static float Clear<TO>(TO o, EditArray e, float x, float y, float z, float bx, float by, float bz) where TO : struct, IColumnTable
-        => CameraBoom.Clear(new Flat(), (_, _) => e, o, Features.LatticeStepM, x, y, z, bx, by, bz, 14f, 1.5f, 0.6f, 48);
+        => CameraBoom.Clear<Flat, OneList, EditArray, TO>(new Flat(), new OneList { E = e }, o, Features.LatticeStepM, x, y, z, bx, by, bz, 14f, 1.5f, 0.6f, 48);
 
     [Fact]
     public void OpenGroundGivesFullBoom()
@@ -111,7 +117,7 @@ public class CameraBoomTests(ITestOutputHelper output)
                     refCalls += g.Calls[0];
                     g.Calls[0] = 0;
                     clock.Start();
-                    float got = CameraBoom.Clear(g, (qx, qz) => grid.Cell(qx, qz), default(NoColumns), Features.LatticeStepM, x, y, z, bx, by, bz, boom, min, margin, samples);
+                    float got = CameraBoom.Clear<Counted, EditGrid, EditIds, NoColumns>(g, grid, default, Features.LatticeStepM, x, y, z, bx, by, bz, boom, min, margin, samples);
                     clock.Stop();
                     Assert.InRange(g.Calls[0], 1, samples + 9);
                     calls += g.Calls[0];

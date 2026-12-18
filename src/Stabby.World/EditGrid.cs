@@ -13,7 +13,7 @@ namespace Stabby.World
         public FeatureEdit At(int k) => Items[Ids[Start + k]];
     }
 
-    public sealed class EditGrid
+    public sealed class EditGrid : IEditCells<EditIds>
     {
         public const float CellM = 64f, PadM = 4f;
 

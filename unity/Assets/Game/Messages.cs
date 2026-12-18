@@ -71,7 +71,7 @@ namespace Stabby.Game
         public BlobArray<RoadSegment> Roads;
     }
 
-    public struct Ground : IComponentData, IGroundHeight
+    public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
     {
         public BlobAssetReference<GroundData> Blob;
 
@@ -88,6 +88,8 @@ namespace Stabby.Game
             int c = EditGrid.CellOf(z, g.EditAcross) * g.EditAcross + EditGrid.CellOf(x, g.EditAcross);
             return new GroundEdits { Blob = Blob, Cell = true, Start = g.EditStart[c], N = g.EditStart[c + 1] - g.EditStart[c] };
         }
+
+        public GroundEdits Cell(float x, float z) => EditsNear(x, z, 0);
 
         public NearCells Cells => new NearCells { Blob = Blob };
 
