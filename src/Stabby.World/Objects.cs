@@ -543,6 +543,7 @@ namespace Stabby.World
         {
             var list = new List<FeatureEdit>();
             var scratch = new List<ObjectInstance>();
+            FallBoulders(list);
             for (int cz = 0; cz < across; cz++)
                 for (int cx = 0; cx < across; cx++)
                     PlaceInto(cx, cz, false, scratch, list);
@@ -678,6 +679,7 @@ namespace Stabby.World
                     if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
                     if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
                     if (boulders != null && OnTread(px, pz, footprint[d] * size * BoulderReach)) continue;
+                    if (boulders != null && NearFall(px, pz)) continue;
                     if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
                     o.Id = ObjectIds.Make(chunk, d, ordinal++);
                     if (boulders == null) list.Add(o);
@@ -776,7 +778,7 @@ namespace Stabby.World
             list.Add(s);
         }
 
-        void AddBoulder(ObjectInstance o, float reach, float qa, float qb, float x0, float z0, float sx, float sz, List<FeatureEdit> boulders)
+        bool AddBoulder(ObjectInstance o, float reach, float qa, float qb, float x0, float z0, float sx, float sz, List<FeatureEdit> boulders)
         {
             float ql = (float)Math.Sqrt(qa * qa + qb * qb);
             float yw = ql > 1e-4f ? qa / ql : 1f, yy = ql > 1e-4f ? qb / ql : 0f;
@@ -785,9 +787,10 @@ namespace Stabby.World
             float r2 = BoulderSideR * reach, sx2 = o.X - uz * side * BoulderSide * reach, sz2 = o.Z + ux * side * BoulderSide * reach;
             var a = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r, N = BoulderRelief * r, Ax = o.X - ux * h, Ay = y, Az = o.Z - uz * h, Bx = o.X + ux * h, By = y, Bz = o.Z + uz * h };
             var b = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r2, N = BoulderRelief * r2, Ax = sx2, Ay = o.Y + BoulderLift * r2, Az = sz2, Bx = sx2, By = o.Y + BoulderLift * r2, Bz = sz2 };
-            if (!Within(a, x0, z0, sx, sz) || !Within(b, x0, z0, sx, sz) || Wet(a) || Wet(b) || Hangs(a) || Hangs(b) || NearBog(a) || NearBog(b) || NearQuicksand(a) || NearQuicksand(b) || NearOasis(a) || NearOasis(b) || InSiteFoot(a, x0, z0) || InSiteFoot(b, x0, z0) || InTownGround(o.X, o.Z, reach, true)) return;
+            if (!Within(a, x0, z0, sx, sz) || !Within(b, x0, z0, sx, sz) || Wet(a) || Wet(b) || Hangs(a) || Hangs(b) || NearBog(a) || NearBog(b) || NearQuicksand(a) || NearQuicksand(b) || NearOasis(a) || NearOasis(b) || InSiteFoot(a, x0, z0) || InSiteFoot(b, x0, z0) || InTownGround(o.X, o.Z, reach, true)) return false;
             boulders.Add(a);
             boulders.Add(b);
+            return true;
         }
 
         void Settle(ref FeatureEdit e) => e.H = Math.Max(0f, e.MinY - Foot(e, out _));

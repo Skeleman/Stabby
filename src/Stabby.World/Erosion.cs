@@ -532,6 +532,7 @@ namespace Stabby.World
                 {
                     double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null, pass == 0 ? plucked : null);
                     ledger?.Out(ErosionLedger.Falls, true, lost);
+                    ledger?.Drop(ErosionLedger.Falls, blocks.HeldM3);
                 }
                 Parallel.For(0, n * n, i =>
                 {

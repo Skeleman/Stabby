@@ -11,7 +11,7 @@ namespace Stabby.World
         const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatReachM = 12f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
-        const float ShowsM = 0.5f, BuriedM = 4f;
+        const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
         const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, OpenLo = 0.4f, OpenHi = 0.6f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
         const float FacedGrade = 0.6f, RockShoreM = 3f;
         const int EdgeSplit = 5;
@@ -28,6 +28,7 @@ namespace Stabby.World
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
         public readonly List<Fall> Falls = new List<Fall>();
+        public double HeldM3;
         readonly List<float> raised = new List<float>();
 
         public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad)
@@ -288,6 +289,7 @@ namespace Stabby.World
             Array.Copy(h, src, h.Length);
             Parallel.For(0, count, b => fell[b] = (Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed)) + Take(b, plucked));
             double lost = 0;
+            HeldM3 = 0;
             for (int b = 0; b < count; b++)
                 if (fell[b] > 0)
                 {
@@ -492,6 +494,8 @@ namespace Stabby.World
             dx /= dl; dy /= dl;
             int lumps = Math.Min(MaxLumps, 1 + (int)(fell[b] * c.DebrisShare / LumpVolumeM3));
             float piled = 0, spread = 0.5f * (float)Math.Sqrt(e - a), volume = fell[b] * c.DebrisShare * (1 - c.BoulderShare) / lumps;
+            float held = Math.Min(HeldMostM3, fell[b] * c.DebrisShare * c.BoulderShare / lumps);
+            if (held < HeldLeastM3) held = 0;
             for (int l = 0; l < lumps; l++)
             {
                 float u = PileReach * rock.Blocks.Draw(b, step, 10 + l * 4), v = spread * (2 * rock.Blocks.Draw(b, step, 11 + l * 4) - 1);
@@ -525,7 +529,9 @@ namespace Stabby.World
                     float m = (Grid.DX[d] * dx + Grid.DY[d] * dy) / Grid.Dist[d];
                     if (m > best) { best = m; dir = d; }
                 }
-                Falls.Add(new Fall { Cell = at, VolumeM3 = sum * cm * cm, Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.ErosionSteps - 1 - step) });
+                Falls.Add(new Fall { Cell = at, VolumeM3 = sum * cm * cm, BoulderM3 = held, SourceY = h[cells[a]], Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.ErosionSteps - 1 - step) });
+                piled += held;
+                HeldM3 += held;
                 raised.Add(peak);
             }
             return piled;
