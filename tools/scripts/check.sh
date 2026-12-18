@@ -12,6 +12,7 @@
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC); it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each
 # take, free and cut.
+# Stale seed pins (seed-pins.txt for another GeneratorVersion, or an unpinned Want) are refreshed by pins.sh before the tests, timed on its own pins: line.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to; a file marked skin there (material colours, sheen, loaders) runs no sweep when its diff touches no strata, hardness or ground-layer text.
 # --plan prints the phases and exits; STABBY_PLAN_RANGE=<base>..<tip> plans a past diff, STABBY_PLAN_FILES="a b" a list of files.
@@ -115,7 +116,7 @@ if ! dotnet build -c Release -v q > out/check/build.log 2>&1; then
   failed=build; row $((t0 - t_wait)) $((SECONDS - t0)) 1; exit 1
 fi
 say "build: ok, $((SECONDS - tb)) s"
-rm -f out/check/*.sum out/check/*.rc out/check/sweep256.log out/check/sweep512.log
+rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.log out/check/sweep512.log
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
@@ -137,6 +138,7 @@ phase_sweep() {
   echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
   grep -h "WARN work" out/check/sweep$2.log | head -8 >> out/check/sweep$2.sum
 }
+phase_pins() { bash tools/scripts/pins.sh --if-stale --no-build > out/check/pins.sum; echo $? > out/check/pins.rc; }
 ps_main='if (Get-CimInstance Win32_Process -Filter "Name=''Unity.exe''" | Where-Object { $_.CommandLine -and $_.CommandLine.Replace("/", "\").ToLower().Contains($env:STABBY_ROOT.ToLower() + "\unity") }) { "open" }'
 seed_library() {
   local src="${common%/.git}/unity/Library" s=$SECONDS
@@ -183,14 +185,14 @@ rm -f out/check/hang
 hang_guard() {
   local last="" sig idle=$SECONDS
   while sleep 15 && [ -d "$lock" ]; do
-    sig=$(stat -c %s out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log 2> /dev/null | paste -sd, -)
+    sig=$(stat -c %s out/check/pins.progress out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log 2> /dev/null | paste -sd, -)
     if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
     elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then echo "no log output for $((SECONDS - idle)) s" > out/check/hang; reap "$lock" "$ROOT"; return 0; fi
   done
 }
 hang_guard & hg=$!
 touch out/check/busy
-{ phase_tests & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
+{ { phase_pins; phase_tests; } & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
 read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
@@ -210,7 +212,7 @@ if [ $probe = 1 ]; then
   say "probe: $((SECONDS - s)) s, build memory: $(sort -t' ' -k2 -rn out/check/probe.log 2> /dev/null | head -5 | awk '{ printf "%s%s %s GB %s s", (NR > 1 ? ", " : ""), $1, $2, $4 }')"
   grep GREW out/check/probe.log 2> /dev/null | sed 's/^/build memory grew: /'
 fi
-for p in tests sweep256 sweep512 unity; do
+for p in pins tests sweep256 sweep512 unity; do
   [ -f out/check/$p.sum ] && cat out/check/$p.sum
   [ -f out/check/$p.rc ] && [ "$(cat out/check/$p.rc)" != 0 ] && { fail=1; failed="$failed $p"; }
 done

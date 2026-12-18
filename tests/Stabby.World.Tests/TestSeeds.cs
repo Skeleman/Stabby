@@ -12,7 +12,7 @@ sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Fun
 
 static class TestSeeds
 {
-    public const string Rescan = "STABBY_SCAN=1 dotnet test -c Release --no-build --filter Category=Scan";
+    public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
     public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 12 };
 
     public static readonly Want Labyrinth = new("a labyrinth", 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
@@ -89,6 +89,7 @@ static class TestSeeds
     public static ulong SeedOf(Want w)
     {
         if (Pinned(w) is ulong s) return s;
+        if (!Scanning) throw new Xunit.Sdk.XunitException($"pin {NameOf(w)} ({w.What} at {w.Size}) is stale for generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh (check.sh runs it when seed-pins.txt is stale)");
         var group = Group(w);
         _ = Scans.GetOrAdd(group, g => new Lazy<bool>(() => Scan(All.Where(x => Group(x) == g).ToList()))).Value;
         return Pinned(w) ?? throw new Xunit.Sdk.XunitException($"no seed 1-{Last[w.Size]} at {w.Size} has {w.What}; the feature is lost");
@@ -100,6 +101,7 @@ static class TestSeeds
         var p = Build(w, seed);
         if (Holds(w, p)) return p;
         var name = NameOf(w);
+        if (!Scanning) throw new Xunit.Sdk.XunitException($"pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh {name}");
         _ = Scans.GetOrAdd("stale " + name, _ => new Lazy<bool>(() =>
         {
             lock (Gate) { pins!.Remove(name); old![name] = (w.Size, seed); }
@@ -235,6 +237,7 @@ static class TestSeeds
                     if (order.IndexOf(s) < free.Count) held.UnionWith(hits[s]);
                 }
                 next += seeds.Length;
+                Log([$"pins: scan at {size}: {next} worlds, {clock.Elapsed.TotalSeconds:F0} s, {open.Count} open"], "pins.progress");
             }
         var found = Cover(order.Take(next).ToList(), free.Count, hits, wants);
         foreach (var w in wants)
@@ -279,13 +282,13 @@ static class TestSeeds
         while (v > (c = Interlocked.Read(ref a)) && Interlocked.CompareExchange(ref a, v, c) != c) { }
     }
 
-    static void Log(IEnumerable<string> lines)
+    static void Log(IEnumerable<string> lines, string file = "pins.log")
     {
         var dir = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } wl ? Path.GetDirectoryName(wl)! : Path.Combine(Repo, "out");
         lock (LogGate)
         {
             Directory.CreateDirectory(dir);
-            File.AppendAllLines(Path.Combine(dir, "pins.log"), lines);
+            File.AppendAllLines(Path.Combine(dir, file), lines);
         }
     }
 
@@ -356,20 +359,29 @@ static class TestSeeds
 
 public sealed class ScanFactAttribute : FactAttribute
 {
-    public ScanFactAttribute()
+    public ScanFactAttribute(string flag)
     {
-        if (Environment.GetEnvironmentVariable("STABBY_SCAN") != "1") Skip = $"rescans pinned seeds; run `{TestSeeds.Rescan}`";
+        if (Environment.GetEnvironmentVariable(flag) != "1") Skip = $"scans seeds; run `tools/scripts/pins.sh{(flag == "STABBY_SCAN" ? " --all" : "")}`";
     }
 }
 
 [Trait("Area", "Tools")]
 public class SeedScan(ITestOutputHelper output)
 {
-    [ScanFact]
+    [ScanFact("STABBY_SCAN")]
     [Trait("Category", "Scan")]
     public void RescanEveryWant()
     {
         TestSeeds.Forget();
         foreach (var w in TestSeeds.All.OrderBy(w => w.Size)) output.WriteLine($"{w.Size} {TestSeeds.NameOf(w)}: {w.Seed}");
+    }
+
+    [ScanFact("STABBY_PINS")]
+    [Trait("Category", "Pins")]
+    public void RefreshStalePins()
+    {
+        foreach (var w in TestSeeds.All.OrderBy(w => w.Size)) output.WriteLine($"{w.Size} {TestSeeds.NameOf(w)}: {w.Seed}");
+        var check = (Environment.GetEnvironmentVariable("STABBY_PINS_CHECK") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        foreach (var w in TestSeeds.All.Where(w => check.Contains(TestSeeds.NameOf(w)))) output.WriteLine($"{TestSeeds.NameOf(w)} holds at seed {TestSeeds.Pin(w).Seed}");
     }
 }
