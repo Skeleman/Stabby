@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using Stabby.World;
+using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Mesh")]
-public class CameraBoomTests
+public class CameraBoomTests(ITestOutputHelper output)
 {
     struct Flat : IGroundHeight
     {
@@ -45,5 +47,82 @@ public class CameraBoomTests
         float b = Clear(default(NoColumns), Edits, 50, 12, 28, 0, 0.3f, 1);
         Assert.InRange(b, 1.5f, 11f);
         Assert.True(b < 14f);
+    }
+
+    struct Counted : IGroundHeight
+    {
+        public DetailGround G;
+        public int[] Calls;
+        public float HeightAt(float x, float z) { Calls[0]++; return G.HeightAt(x, z); }
+    }
+
+    static float PerSampleSlope<TG>(TG g, EditGrid grid, float px, float py, float pz, float bx, float by, float bz, float boom, float min, float margin, int samples) where TG : struct, IGroundHeight
+    {
+        float Clearance(float x, float y, float z)
+        {
+            var e = grid.Cell(x, z);
+            for (int q = 0; q < e.Count; q++)
+            {
+                var f = e.At(q);
+                if (x >= f.MinX && x <= f.MaxX && z >= f.MinZ && z <= f.MaxZ) return -Walk.Solid(g, e, Features.LatticeStepM, x, y, z) - margin;
+            }
+            return y - g.HeightAt(x, z) - margin;
+        }
+        float prevT = 0, prevC = Clearance(px, py, pz);
+        if (prevC <= 0) return min;
+        for (int k = 1; k <= samples; k++)
+        {
+            float t = boom * k / samples, c = Clearance(px + bx * t, py + by * t, pz + bz * t);
+            if (c <= 0) return Math.Max(min, prevT + (t - prevT) * prevC / (prevC - c));
+            prevT = t;
+            prevC = c;
+        }
+        return boom;
+    }
+
+    [Fact]
+    public void EditedGroundReadsHeightOncePerSample()
+    {
+        const float boom = 5.5f, min = 1.2f, margin = 0.5f, pitch = 20f * MathF.PI / 180f;
+        const int samples = 48;
+        var p = TestWorlds.Default;
+        var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
+        var g = new Counted { G = new DetailGround { Detail = p.Detail }, Calls = new int[1] };
+        foreach (int shape in new[] { FeatureEdit.Fall, FeatureEdit.Slabs, FeatureEdit.Pad })
+        {
+            var spots = p.Edits.Where(e => e.Shape == shape).ToArray();
+            Assert.NotEmpty(spots);
+            int calls = 0, refCalls = 0, n = 0;
+            float worst = 0;
+            var moved = new List<float>();
+            var clock = new Stopwatch();
+            var refClock = new Stopwatch();
+            for (int i = 0; i < spots.Length; i += Math.Max(1, spots.Length / 24))
+            {
+                var e = spots[i];
+                float x = 0.5f * (e.MinX + e.MaxX), z = 0.5f * (e.MinZ + e.MaxZ), y = g.G.HeightAt(x, z) + 2f;
+                for (int a = 0; a < 8; a++)
+                {
+                    float yaw = a * MathF.PI / 4, bx = -MathF.Cos(pitch) * MathF.Sin(yaw), by = MathF.Sin(pitch), bz = -MathF.Cos(pitch) * MathF.Cos(yaw);
+                    g.Calls[0] = 0;
+                    refClock.Start();
+                    float want = PerSampleSlope(g, grid, x, y, z, bx, by, bz, boom, min, margin, samples);
+                    refClock.Stop();
+                    refCalls += g.Calls[0];
+                    g.Calls[0] = 0;
+                    clock.Start();
+                    float got = CameraBoom.Clear(g, (qx, qz) => grid.Cell(qx, qz), default(NoColumns), Features.LatticeStepM, x, y, z, bx, by, bz, boom, min, margin, samples);
+                    clock.Stop();
+                    Assert.InRange(g.Calls[0], 1, samples + 9);
+                    calls += g.Calls[0];
+                    worst = Math.Max(worst, Math.Abs(got - want));
+                    moved.Add(Math.Abs(got - want));
+                    n++;
+                }
+            }
+            output.WriteLine($"shape {shape}: {n} booms, height reads {refCalls / (float)n:F1} -> {calls / (float)n:F1}, ms {refClock.Elapsed.TotalMilliseconds / n:F3} -> {clock.Elapsed.TotalMilliseconds / n:F3}, worst boom change {worst:F4} m, p95 {moved.Order().ElementAt(moved.Count * 95 / 100):F4} m");
+            Assert.True(worst < 2.5f * boom / samples, $"shape {shape} boom moved {worst} m");
+            Assert.True(moved.Order().ElementAt(moved.Count * 95 / 100) < 0.01f, $"shape {shape} p95 boom change too large");
+        }
     }
 }
