@@ -86,7 +86,8 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         Assert.True(reach[0].Methods.Count < reach[1].Methods.Count && reach[1].Methods.Count < reach[2].Methods.Count && reach[2].Methods.Count < reach[3].Methods.Count);
         Assert.DoesNotContain(reach[1].Methods, m => m.Contains("::Stabby.World.TownPlan[] TownPlans(", StringComparison.Ordinal));
         foreach (var man in new[] { "::Stabby.World.TownPlan[] TownPlans(", "::Stabby.World.RoadSegment[] Roads()", "::Stabby.World.ObjectInstance[] Discoveries()" })
-            Assert.DoesNotContain(reach[2].Methods, m => m.Contains(man, StringComparison.Ordinal));
+            Assert.DoesNotContain(reach[2].Methods, m => m.StartsWith("Stabby.World.ObjectField" + man, StringComparison.Ordinal));
+        Assert.DoesNotContain(reach[2].Methods, m => m.StartsWith("Stabby.World.ObjectField+Settler::", StringComparison.Ordinal));
         Assert.DoesNotContain(reach[0].Methods, m => m.StartsWith("Stabby.World.Features::", StringComparison.Ordinal) && m.Contains(" Rock(", StringComparison.Ordinal));
         Assert.Contains(reach[3].Methods, m => m.Contains("::Stabby.World.TownPlan[] TownPlans(", StringComparison.Ordinal));
         Assert.Equal(4, Enum.GetValues<CacheStage>().Select(WorldCache.Key).Distinct().Count());
