@@ -9,7 +9,8 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const int BudgetW = 3840, BudgetH = 2160, BudgetPairs = 3;
+        const int BudgetPairs = 3;
+        static readonly int BudgetH = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LINES"), out int lines) && lines >= 360 ? lines : 2160, BudgetW = BudgetH * 16 / 9;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
@@ -54,6 +55,7 @@ namespace Stabby.Game.Editor
                     if (f.Length != 9) continue;
                     var n = new float[8];
                     for (int i = 0; i < 8; i++) n[i] = float.Parse(f[i + 1], inv);
+                    if (float.IsNaN(n[2])) n[2] = GroundHeight(n[1], n[3]) + BudgetEyeM;
                     poses[f[0]] = n;
                 }
                 views = new List<string>(poses.Keys).ToArray();
@@ -80,6 +82,10 @@ namespace Stabby.Game.Editor
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
                 Shot(cam, dir, $"budget-{name}-1080", 1920, 1080);
+                var passes = new string[1];
+                for (var w = GpuPasses(cam, passes); w.MoveNext();) yield return w.Current;
+                Vector4 farTier = Shader.GetGlobalVector("_StabbyFarTier"), surface = Shader.GetGlobalVector("_StabbySurface");
+                lines.Add($"budget {name} gpu passes: {passes[0]}; far tier {farTier}, surface {surface}");
                 var p = cam.transform.position;
                 var baseMs = new List<double>();
                 var parts = new List<string>();
@@ -151,6 +157,49 @@ namespace Stabby.Game.Editor
         static CameraClearFlags? budgetClear;
         static bool? budgetPost, budgetHdr;
         static (CameraOverrideOption, CameraOverrideOption)? budgetCopies;
+
+        const float BudgetEyeM = 3f;
+
+        static System.Collections.IEnumerator GpuPasses(Camera cam, string[] into)
+        {
+            if (!SystemInfo.supportsGpuRecorder) { into[0] = "no gpu recorder"; yield break; }
+            bool prof = UnityEngine.Profiling.Profiler.enabled;
+            UnityEngine.Profiling.Profiler.enabled = true;
+            var rt = new RenderTexture(BudgetW, BudgetH, 24);
+            cam.targetTexture = rt;
+            cam.Render();
+            cam.targetTexture = null;
+            yield return null;
+            var handles = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
+            Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(handles);
+            var recs = new List<(string name, ProfilerRecorder rec)>();
+            foreach (var hd in handles)
+            {
+                var d = Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(hd);
+                if ((d.Flags & Unity.Profiling.LowLevel.MarkerFlags.SampleGPU) == 0) continue;
+                recs.Add((d.Name, ProfilerRecorder.StartNew(d.Category, d.Name, 64, ProfilerRecorderOptions.GpuRecorder | ProfilerRecorderOptions.SumAllSamplesInFrame)));
+            }
+            const int frames = 40;
+            for (int k = 0; k < frames + 8; k++)
+            {
+                if (k < frames) { cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; }
+                yield return null;
+            }
+            var ms = new List<(string name, double ms, int n)>();
+            foreach (var (name, rec) in recs)
+            {
+                var v = new List<double>();
+                for (int i = 0; i < rec.Count; i++) { long x = rec.GetSample(i).Value; if (x > 0) v.Add(x / 1e6); }
+                rec.Dispose();
+                if (v.Count == 0) continue;
+                v.Sort();
+                ms.Add((name, v[v.Count / 2], v.Count));
+            }
+            UnityEngine.Profiling.Profiler.enabled = prof;
+            Object.DestroyImmediate(rt);
+            ms.Sort((a, b) => b.ms.CompareTo(a.ms));
+            into[0] = $"{recs.Count} gpu markers, " + string.Join(", ", ms.FindAll(m => m.ms >= 0.05).ConvertAll(m => $"{m.name} {m.ms:F2} ({m.n})"));
+        }
 
         static Light BudgetSun() => RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
 
