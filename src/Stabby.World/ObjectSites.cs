@@ -160,24 +160,26 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
-        ObjectInstance[][] discoveryBins;
+        ObjectInstance[][] discoveryBins, findBins;
 
-        bool OnDiscovery(ObjectInstance o)
+        bool OnDiscovery(ObjectInstance o, bool shared)
         {
             if (siteBox[o.Def] == null) return false;
             float span = WorldChunks.Size * cm;
-            var bins = Volatile.Read(ref discoveryBins);
+            if (shared && finds == null) return false;
+            var bins = Volatile.Read(ref shared ? ref findBins : ref discoveryBins);
             if (bins == null)
             {
                 var lists = new List<ObjectInstance>[across * across];
-                foreach (var s in builder.Finds())
+                foreach (var s in shared ? finds : builder.Finds())
                 {
                     int c = Math.Min(across - 1, (int)(s.Z / span)) * across + Math.Min(across - 1, (int)(s.X / span));
                     (lists[c] = lists[c] ?? new List<ObjectInstance>()).Add(s);
                 }
                 bins = new ObjectInstance[across * across][];
                 for (int c = 0; c < bins.Length; c++) bins[c] = lists[c]?.ToArray();
-                Volatile.Write(ref discoveryBins, bins);
+                if (shared) Volatile.Write(ref findBins, bins);
+                else Volatile.Write(ref discoveryBins, bins);
             }
             int reach = (int)Math.Ceiling(2 * siteReach / span), cx = (int)(o.X / span), cz = (int)(o.Z / span);
             for (int z = Math.Max(0, cz - reach); z <= Math.Min(across - 1, cz + reach); z++)
