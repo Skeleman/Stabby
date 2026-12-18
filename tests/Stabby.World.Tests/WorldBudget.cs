@@ -102,7 +102,12 @@ static class WorldBudget
                 {
                     cts.Token.ThrowIfCancellationRequested();
                     while (cached + building + Held + need > Limit && EvictOne()) { }
-                    if (cached + building + Held + need <= Limit || builds <= blocked) break;
+                    if (cached + building + Held + need <= Limit) break;
+                    if (builds <= blocked)
+                    {
+                        if (EvictOne(needed: true)) continue;
+                        break;
+                    }
                     if (Held > 0 && Environment.TickCount64 - collected > 5000)
                     {
                         collected = Environment.TickCount64;
@@ -180,15 +185,22 @@ static class WorldBudget
             if (Nodes.Remove(k, out var n)) Recent.Remove(n); else cached += Result(k.Item2);
             Nodes[k] = Recent.AddFirst(k);
             Top();
-            while (cached + building + Held > Limit && Recent.Last != Recent.First && EvictOne()) { }
+            while (cached + building + Held > Limit && EvictOne(Nodes[k])) { }
         }
         return v;
     }
 
-    static bool EvictOne()
+    static bool EvictOne(LinkedListNode<(ulong, int)>? spare = null, bool needed = false)
     {
-        if (Recent.Last is not { } last) return false;
-        Recent.RemoveLast();
+        var last = Recent.Last;
+        while (last != null && (last == spare || Needs.Pinned(last.Value))) last = last.Previous;
+        if (last == null)
+        {
+            if (!needed || Recent.Last is not { } lru) return false;
+            last = lru;
+            BuildLog.EvictedNeeded(last.Value);
+        }
+        Recent.Remove(last);
         Nodes.Remove(last.Value);
         cached -= Result(last.Value.Item2);
         TestWorlds.Forget(last.Value);
@@ -220,10 +232,15 @@ sealed class WaitLog : Xunit.Sdk.BeforeAfterTestAttribute
 {
     static readonly string? Path = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG");
 
-    public override void Before(System.Reflection.MethodInfo methodUnderTest) => WorldBudget.Waited.Value = new();
+    public override void Before(System.Reflection.MethodInfo methodUnderTest)
+    {
+        WorldBudget.Waited.Value = new();
+        Needs.Begin(methodUnderTest);
+    }
 
     public override void After(System.Reflection.MethodInfo methodUnderTest)
     {
+        Needs.End(methodUnderTest);
         var s = WorldBudget.Waited.Value?.Seconds ?? 0;
         if (Path != null && s >= 0.5) lock (typeof(WaitLog)) File.AppendAllText(Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"WAIT {methodUnderTest.DeclaringType!.Name}.{methodUnderTest.Name} {s:F1}\n"));
     }
@@ -272,6 +289,8 @@ static class BuildLog
     {
         lock (Seen) foreach (var s in Stages) { var n = $"{s}-{k.Item1}-{k.Item2}"; if (Seen.Contains(n)) Gone.Add(n); }
     }
+
+    public static void EvictedNeeded((ulong, int) k) => Write($"evict-needed {k.Item1}@{k.Item2}");
 
     public static void Loaded(string stage, string name)
     {
