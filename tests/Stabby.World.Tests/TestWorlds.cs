@@ -57,6 +57,7 @@ static class TestWorlds
         public required Features.NaturalStage Stage;
         public required ulong Seed;
         public required int Size;
+        internal object[]? Rock;
         ObjectField? view;
         public FeatureEdit[] Edits => Stage.Edits;
         public CaveGraph[] Graphs => Stage.Caves;
@@ -112,9 +113,12 @@ static class TestWorlds
         Naturals.TryRemove(k, out _);
         Rocks.TryRemove(k, out _);
         Worlds.TryRemove(k, out _);
+        WorldGuard.Release($"world-{k.Item1}-{k.Item2}");
     }
 
-    static GeneratedWorld Cached(ulong seed, int size)
+    static GeneratedWorld Cached(ulong seed, int size) => WorldGuard.Record($"world-{seed}-{size}", Load(seed, size));
+
+    static GeneratedWorld Load(ulong seed, int size)
     {
         var name = $"world-{seed}-{size}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -140,7 +144,7 @@ static class TestWorlds
         if (WorldBudget.Load(k.Item2, "rock", () => WorldCache.Load(name, CacheStage.Rock)) is [GeneratedWorld w, TerrainDetail detail, Features.RockStage stage])
         {
             BuildLog.Loaded("rock", name);
-            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
+            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(WorldGuard.Record($"world-{k.Item1}-{k.Item2}", w)));
             return Note("load-rock", k.Item1, k.Item2, clock, new Rocked { W = w, Detail = detail, Stage = stage, Seed = k.Item1, Size = k.Item2 });
         }
         var g = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2)))));
@@ -172,7 +176,7 @@ static class TestWorlds
         if (WorldCache.Has(name, CacheStage.Natural) && WorldBudget.Load(k.Item2, "natural", () => WorldCache.Load(name, CacheStage.Natural, r.Parts)) is [Features.NaturalStage loaded])
         {
             BuildLog.Loaded("natural", name);
-            return Note("load-natural", k.Item1, k.Item2, clock, new Natured { W = r.W, Detail = r.Detail, Stage = loaded, Seed = k.Item1, Size = k.Item2 });
+            return Note("load-natural", k.Item1, k.Item2, clock, new Natured { W = r.W, Detail = r.Detail, Stage = loaded, Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         }
         BuildLog.Built("natural", name, WorldCache.Has(name, CacheStage.Natural));
         return WorldBudget.Build(k.Item2, "natural", () =>
@@ -181,7 +185,7 @@ static class TestWorlds
             var st = Features.Natural(r.W, r.Detail, r.Stage);
             WorldBudget.Step("natural");
             WorldCache.Save(name, [st], CacheStage.Natural, r.Parts);
-            return Note("natural", k.Item1, k.Item2, at, new Natured { W = r.W, Detail = r.Detail, Stage = st, Seed = k.Item1, Size = k.Item2 });
+            return Note("natural", k.Item1, k.Item2, at, new Natured { W = r.W, Detail = r.Detail, Stage = st, Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         });
     });
 

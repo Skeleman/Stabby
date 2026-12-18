@@ -30,7 +30,8 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var (cached, w, rock) = FreshRock(p);
         var outputs = WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached);
         Assert.Equal(outputs, WorldCache.Serialize(WorldCache.Deserialize(outputs, rock), rock));
-        var natural = WorldCache.Serialize([TestWorlds.Natural(p.Seed, p.Size).Stage], cached, CacheStage.Natural);
+        var n = TestWorlds.Natural(p.Seed, p.Size);
+        var natural = WorldCache.Serialize([n.Stage], n.Rock, CacheStage.Natural);
         var fresh = Features.Natural((GeneratedWorld)rock[0], (TerrainDetail)rock[1], (Features.RockStage)rock[2]);
         Assert.Equal(natural, WorldCache.Serialize([fresh], rock, CacheStage.Natural));
         Assert.Equal(natural, WorldCache.Serialize(WorldCache.Deserialize(natural, rock), rock, CacheStage.Natural));

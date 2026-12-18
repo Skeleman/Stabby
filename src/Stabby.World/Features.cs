@@ -1575,6 +1575,7 @@ namespace Stabby.World
             public FeatureEdit[] Edits;
             public CaveGraph[] Caves;
             public int Terrain;
+            public ObjectInstance[] Finds;
             public ObjectInstance[] Vents;
             public float[] Bogs, Oases, Quicksand;
             public Geothermal Hotspots;
@@ -1595,7 +1596,7 @@ namespace Stabby.World
                 var terrain = rock.Edits;
                 var nature = Nature(w, detail, ref terrain, rock.Raised);
                 nature.QuicksandPools();
-                var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
+                var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits(), nature.DenEdits());
                 return nature.Stage(natural, rock.Caves, terrain.Length);
             }
             finally
@@ -1681,15 +1682,14 @@ namespace Stabby.World
             discoveries = null;
             if (stage.Vents == null) return Brooked(w, detail, natural, caves);
             field = ObjectField.ManMade(w, detail, stage);
-            var dens = field.DenEdits();
             var vaults = field.DungeonEdits();
             discoveries = field.Discoveries();
             roads = field.Roads();
             var tunnels = field.TunnelEdits(out var bores);
             graphs.AddRange(bores);
             caves = graphs.ToArray();
-            if (natural.Length == stage.Terrain && dens.Length + vaults.Length + tunnels.Length == 0) return Brooked(w, detail, natural, caves);
-            var all = DungeonLinks.Place(w, detail, field, discoveries, Concat(natural, dens, vaults, tunnels), graphs);
+            if (natural.Length == stage.Terrain && vaults.Length + tunnels.Length == 0) return Brooked(w, detail, natural, caves);
+            var all = DungeonLinks.Place(w, detail, field, discoveries, Concat(natural, vaults, tunnels), graphs);
             caves = graphs.ToArray();
             return Brooked(w, detail, all, caves);
         }

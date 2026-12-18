@@ -17,7 +17,7 @@ namespace Stabby.World
         public const int BurntSeekSteps = 4, DenSeekRings = 3, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
         public const float ClimbStartM = 16f, ClimbEndM = 2f;
         readonly object discoveryLock = new object(), ventLock = new object();
-        ObjectInstance[] discoveries, vents;
+        ObjectInstance[] discoveries, vents, finds;
         ObjectInstance[][] builtSites;
         bool natural;
         float[] treeCover;
@@ -61,7 +61,7 @@ namespace Stabby.World
                     for (int d = 0; d < lib.Objects.Count; d++)
                     {
                         int kind = lib.Objects[d].Placement.Discovery;
-                        if (kind > 0 && !Pooled(kind) && (kind == LoneInn) == (pass == 0)) defs.Add(d);
+                        if (kind > 0 && !Pooled(kind) && !NaturalFind(kind) && (kind == LoneInn) == (pass == 0)) defs.Add(d);
                     }
                 PlaceDiscoveries(defs, list);
                 builtSites = null;
@@ -86,9 +86,30 @@ namespace Stabby.World
         {
             builtSites = new ObjectInstance[across * across][];
             var list = new List<ObjectInstance>();
+            if (finds != null) { list.AddRange(finds); return list; }
             if (vents != null) list.AddRange(vents);
             else PlaceFields(list);
+            PlaceNaturalFinds(list);
             return list;
+        }
+
+        public static bool NaturalFind(int kind) => kind == WolfDen;
+
+        void PlaceNaturalFinds(List<ObjectInstance> list)
+        {
+            var defs = new List<int>();
+            for (int d = 0; d < lib.Objects.Count; d++)
+                if (NaturalFind(lib.Objects[d].Placement.Discovery)) defs.Add(d);
+            if (defs.Count == 0) return;
+            Woods(0, 0);
+            var all = DrawDiscoveries(defs, out _, out var steps, out _, out var kindOf);
+            int next = 0;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                int from = next;
+                while (next < all.Count && kindOf[next] == i) next++;
+                PlaceByReason(defs[i], steps[i], all, from, next, list);
+            }
         }
 
         public ObjectField Fresh()
@@ -113,13 +134,14 @@ namespace Stabby.World
         public Features.NaturalStage Stage(FeatureEdit[] placed, CaveGraph[] caves, int terrain)
         {
             var vents = Vents();
-            return new Features.NaturalStage { Edits = placed, Caves = caves, Terrain = terrain, Vents = vents, Bogs = BogPools(), Oases = OasisPools(), Quicksand = QuicksandPools(), Sketch = sketch, Hotspots = hotspots };
+            return new Features.NaturalStage { Edits = placed, Caves = caves, Terrain = terrain, Vents = vents, Finds = FieldFinds(), Bogs = BogPools(), Oases = OasisPools(), Quicksand = QuicksandPools(), Sketch = sketch, Hotspots = hotspots };
         }
 
         public static ObjectField ManMade(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage s)
         {
             var f = new ObjectField(w, detail, s.Edits, w.Objects);
             f.vents = s.Vents;
+            f.finds = s.Finds;
             f.bogPools = s.Bogs;
             f.oasisPools = s.Oases;
             f.quicksandPools = s.Quicksand;
@@ -149,19 +171,33 @@ namespace Stabby.World
 
         void PlaceDiscoveries(List<int> defs, List<ObjectInstance> list)
         {
+            var all = DrawDiscoveries(defs, out var roots, out var steps, out var cells, out var kindOf);
+            int next = 0;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                int d = defs[i];
+                if (cells[i] == 0) { PlaceBesideRoads(d, roots[i], list); continue; }
+                int from = next;
+                while (next < all.Count && kindOf[next] == i) next++;
+                PlaceByReason(d, steps[i], all, from, next, list);
+            }
+        }
+
+        List<DiscoveryTry[]> DrawDiscoveries(List<int> defs, out ulong[] roots, out float[] steps, out int[] cells, out List<int> kindOf)
+        {
             int k = defs.Count;
             NeedFields();
-            var roots = new ulong[k];
-            var steps = new float[k];
-            var cells = new int[k];
+            var rs = new ulong[k];
+            var ss = new float[k];
+            var cs = new int[k];
             var start = new int[k + 1];
             for (int i = 0; i < k; i++)
             {
                 var pl = lib.Objects[defs[i]].Placement;
-                roots[i] = Rng.Stream(w.Config.Seed, Landmarks.All[pl.Discovery].Stream).NextU64();
-                steps[i] = DiscoveryStep(worldM, pl.SpacingM);
-                cells[i] = pl.Discovery == Shrine || pl.Discovery == LoneInn ? 0 : (int)Math.Round(worldM / steps[i]);
-                start[i + 1] = start[i] + cells[i] * cells[i];
+                rs[i] = Rng.Stream(w.Config.Seed, Landmarks.All[pl.Discovery].Stream).NextU64();
+                ss[i] = DiscoveryStep(worldM, pl.SpacingM);
+                cs[i] = pl.Discovery == Shrine || pl.Discovery == LoneInn ? 0 : (int)Math.Round(worldM / ss[i]);
+                start[i + 1] = start[i] + cs[i] * cs[i];
             }
             var owner = new int[start[k]];
             for (int i = 0; i < k; i++)
@@ -170,31 +206,24 @@ namespace Stabby.World
             Parallel.For(0, start[k], c =>
             {
                 int i = owner[c];
-                drawn[c] = CellDraws(defs[i], roots[i], c - start[i], cells[i], steps[i], DiscoveryInset * steps[i]);
+                drawn[c] = CellDraws(defs[i], rs[i], c - start[i], cs[i], ss[i], DiscoveryInset * ss[i]);
             });
             var all = new List<DiscoveryTry[]>();
-            var kindOf = new List<int>();
+            var kinds = new List<int>();
             for (int c = 0; c < drawn.Length; c++)
-                if (drawn[c] != null) { all.Add(drawn[c]); kindOf.Add(owner[c]); }
+                if (drawn[c] != null) { all.Add(drawn[c]); kinds.Add(owner[c]); }
             Parallel.For(0, all.Count, c =>
             {
-                int i = kindOf[c];
+                int i = kinds[c];
                 for (int t = 0; t < DiscoveryTries; t++)
                 {
                     ref var r = ref all[c][t];
-                    EvalTry(defs[i], cells[i], steps[i], DiscoveryInset * steps[i], ref r);
+                    EvalTry(defs[i], cs[i], ss[i], DiscoveryInset * ss[i], ref r);
                     if (r.Pass) r.Need = NeedScore(defs[i], r.X, r.Z);
                 }
             });
-            int next = 0;
-            for (int i = 0; i < k; i++)
-            {
-                int d = defs[i];
-                if (cells[i] == 0) { PlaceBesideRoads(d, roots[i], list); continue; }
-                int from = next;
-                while (next < all.Count && kindOf[next] == i) next++;
-                PlaceByReason(d, steps[i], all, from, next, list);
-            }
+            roots = rs; steps = ss; cells = cs; kindOf = kinds;
+            return all;
         }
 
         DiscoveryTry[] CellDraws(int d, ulong root, int c, int cells, float step, float inset)
@@ -475,7 +504,7 @@ namespace Stabby.World
             for (; k < tries; k++)
             {
                 o.Variant = (variant + k) % lib.Objects[d].Variants;
-                if ((k == 0 || Open(d, o.Variant, size, px, pz)) && (spring || (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)))) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
+                if ((k == 0 || Open(d, o.Variant, size, px, pz)) && (spring || NaturalFind(kind) || (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)))) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
             }
             return k < tries;
         }

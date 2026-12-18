@@ -20,7 +20,7 @@ namespace Stabby.World
         void NeedFields()
         {
             if (toRoad != null) return;
-            if (roads == null) Roads();
+            builder.Roads();
             townMines ??= MineMouths();
             int cells = n * n;
             var water = new bool[cells];
