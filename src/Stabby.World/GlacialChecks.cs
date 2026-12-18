@@ -60,7 +60,7 @@ namespace Stabby.World
                 float x = 0.5f * (b.MinX + b.MaxX), z = 0.5f * (b.MinZ + b.MaxZ);
                 string at = $"erratic at {x:F0},{z:F0}";
                 if (field.OnRoad(x, z, b.R)) { e.Add(at + " sits on a road"); return; }
-                if (field.InTownGround(x, z, b.R, true)) { e.Add(at + " sits in a town"); return; }
+                if (field.InTownGround(x, z, b.R, false)) { e.Add(at + " sits in a town"); return; }
                 int before = e.Count;
                 CheckBoulderFoot(detail, cm, b, e);
                 if (e.Count > before) return;
