@@ -94,6 +94,6 @@ static class Needs
     {
         var lines = Seen.OrderBy(e => e.Key, StringComparer.Ordinal)
             .Select(e => e.Key + (Runs.GetValueOrDefault(e.Key) is > 1 and var n ? $"*{n}" : "") + " " + string.Join(' ', e.Value.OrderBy(k => k.Key).Select(k => $"{Stages[k.Value]}:{k.Key.Item1}@{k.Key.Item2}")));
-        try { System.IO.File.WriteAllLines(path, lines); } catch (IOException) { }
+        try { System.IO.File.WriteAllText(path, string.Concat(lines.Select(l => l + "\n"))); } catch (IOException) { }
     }
 }
