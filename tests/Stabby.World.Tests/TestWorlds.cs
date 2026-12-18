@@ -121,15 +121,15 @@ static class TestWorlds
         Drop(Full, k);
         Drop(Naturals, k);
         Drop(Rocks, k);
-        Drop(Worlds, k);
+        if (Drop(Worlds, k)) WorldGuard.Release($"world-{k.Item1}-{k.Item2}");
     }
 
-    static void Drop<T>(ConcurrentDictionary<(ulong, int), Lazy<T>> d, (ulong, int) k)
-    {
-        if (d.TryGetValue(k, out var l) && l.IsValueCreated) d.TryRemove(KeyValuePair.Create(k, l));
-    }
+    static bool Drop<T>(ConcurrentDictionary<(ulong, int), Lazy<T>> d, (ulong, int) k) =>
+        d.TryGetValue(k, out var l) && l.IsValueCreated && d.TryRemove(KeyValuePair.Create(k, l));
 
-    static GeneratedWorld Cached(ulong seed, int size)
+    static GeneratedWorld Cached(ulong seed, int size) => WorldGuard.Record($"world-{seed}-{size}", Load(seed, size));
+
+    static GeneratedWorld Load(ulong seed, int size)
     {
         var name = $"world-{seed}-{size}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -155,7 +155,7 @@ static class TestWorlds
         if (WorldBudget.Load(k.Item2, "rock", () => WorldCache.Load(name, CacheStage.Rock)) is [GeneratedWorld w, TerrainDetail detail, Features.RockStage stage])
         {
             BuildLog.Loaded("rock", name);
-            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(w));
+            Worlds.TryAdd(k, new Lazy<GeneratedWorld>(WorldGuard.Record($"world-{k.Item1}-{k.Item2}", w)));
             return Note("load-rock", k.Item1, k.Item2, clock, new Rocked { W = w, Detail = detail, Stage = stage, Seed = k.Item1, Size = k.Item2 });
         }
         var g = WorldBudget.Await(Worlds.GetOrAdd(k, j => new Lazy<GeneratedWorld>(() => WorldBudget.Own(() => Cached(j.Item1, j.Item2)))));
