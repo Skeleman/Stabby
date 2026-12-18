@@ -302,7 +302,6 @@ int Sweep()
     bool cacheable = checks && !decoded && Opt("rain", "0") == "0" && Opt("plates", "1") != "0" && Opt("cache", "1") != "0";
     bool ledgered = checks && (groups == null || groups.Contains("erosion")), places = WorldChecks.Places(groups, creatures != null);
     int rockHits = 0, groundHits = 0;
-    WorldCache.ReadOnly = true;
     var lowWhile = Opt("low-while", "");
     if (lowWhile != "" && File.Exists(lowWhile))
     {
@@ -312,6 +311,13 @@ int Sweep()
             while (File.Exists(lowWhile)) await Task.Delay(2000);
             Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal;
         });
+    }
+    static void Store(GeneratedWorld w, string name, CacheStage stage, params object[] rest)
+    {
+        var ledger = w.Ledger;
+        w.Ledger = null;
+        try { WorldCache.Save(name, [w, .. rest], stage); }
+        finally { w.Ledger = ledger; }
     }
     Task.Run(() => Parallel.For(0, count, par, k =>
     {
@@ -337,8 +343,15 @@ int Sweep()
         if (w == null || ledgered)
         {
             var g = WorldGenerator.Generate(c, biomes, materials, null, Note, objects, caves, ledgered ? new ErosionLedger() : null);
-            if (w == null) w = g;
+            if (w == null) { w = g; if (cacheable) Store(w, $"world-{c.Seed}-{size}", CacheStage.Ground); }
             else w.Ledger = g.Ledger;
+        }
+        if (cacheable && places && rock == null)
+        {
+            detail = new TerrainDetail(w);
+            rock = Features.Rock(w, detail);
+            Store(w, $"rock-{c.Seed}-{size}", CacheStage.Rock, detail, rock);
+            Note("rock");
         }
         long genMs = sw.ElapsedMilliseconds;
         times.Add((genMs, c.Seed, string.Join(" ", mine.Select(m => $"{m.Item1} {m.Item2:F0}"))));
