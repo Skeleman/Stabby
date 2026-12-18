@@ -26,7 +26,7 @@ test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pool
 test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 builds two worlds, checks their dungeon link caves and cave darkness
 test DungeonLinkTests.SurfacedOrStrayLinksAreCaught 25 builds one world and checks raised and moved link caves fail
 test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 14 rebuilds the default world's object field and places one link chunk in both fields; the class fixture builds the world, about 9 s alone on main too
-test ObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
+test NaturalObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGap 3 checks every boulder foot on a gently rolling island sandbox at 2048 cell size
 test DiscoveryTests.VentPoolsHoldWaterOnSeed2At2048 42 loads the cached seed 2 placement at 2048 and runs the sites check group, where a vent pool once failed
 test StructureTests.PlacedStructuresSitLevelOnTheirSeats 30 places and levels every structure in the test world
@@ -112,7 +112,7 @@ test CaveTests.WarmWorldsGrowNoIceCaves 15 checks a warm sandbox cave mouth is n
 test CaveTests.WetWorldsGrowNoObsidianCaves 15 checks a wet sandbox cave mouth is not volcanic and that a forced obsidian cave is caught
 test CoatContrastTests.NeighbouringFamiliesContrast 25 checks coat contrast on the cached default world; pays the cached default world build when it runs first in a filtered run
 test CoatContrastTests.FlagsLookalikeNeighbours 15 checks lookalike coats fail on the cached default world; pays the cached default world build when it runs first in a filtered run
-test DiscoveryTests.BogPoolsSitShallowInWetland 15 checks bog pool sites on full worlds
+test DiscoveryTests.BogPoolsSitShallowInWetland 15 checks bog pool sites on six natural-stage worlds
 test DiscoveryTests.FairyRingsAppearOnLevelGround 15 places discoveries on seeds 1-4 and checks fairy rings
 test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads the default world and reruns discovery placement
 test DiscoveryTests.LoneInnsStandOnRoadShouldersFarFromTowns 15 places discoveries on seed 1 and checks lone inns

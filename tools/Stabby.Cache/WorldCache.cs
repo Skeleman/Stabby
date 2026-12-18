@@ -199,7 +199,8 @@ static class WorldCache
     {
         CacheStage.Ground => [typeof(WorldGenerator).GetMethod(nameof(WorldGenerator.Generate))!],
         CacheStage.Rock => [.. Roots(CacheStage.Ground), typeof(TerrainDetail).GetConstructor([typeof(GeneratedWorld)])!, typeof(Features).GetMethod(nameof(Features.Rock))!],
-        _ => [.. Roots(CacheStage.Rock), typeof(Features).GetMethods().Single(m => m.Name == nameof(Features.Place) && m.GetParameters().Any(p => p.ParameterType == typeof(Features.RockStage)))],
+        CacheStage.Natural => [.. Roots(CacheStage.Rock), typeof(Features).GetMethod(nameof(Features.Natural))!],
+        _ => [.. Roots(CacheStage.Natural), typeof(Features).GetMethods().Single(m => m.Name == nameof(Features.Place) && m.GetParameters().Any(p => p.ParameterType == typeof(Features.NaturalStage)))],
     };
 
     static string HashInputs(CacheStage stage)

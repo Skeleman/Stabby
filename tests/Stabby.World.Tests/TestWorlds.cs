@@ -13,6 +13,7 @@ static class TestWorlds
     public static readonly CaveLibrary Caves = CacheContent.Caves;
     static readonly ConcurrentDictionary<(ulong, int), Lazy<GeneratedWorld>> Worlds = new();
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Rocked>> Rocks = new();
+    static readonly ConcurrentDictionary<(ulong, int), Lazy<Natured>> Naturals = new();
     static readonly ConcurrentDictionary<(ulong, int), Lazy<Placed>> Full = new();
 
     public const ulong DefaultSeed = 13;
@@ -47,6 +48,19 @@ static class TestWorlds
         public CaveGraph[] Graphs => Stage.Caves;
         internal object[] Parts => [W, Detail, Stage];
         internal Placed View() => new Placed { W = W, Detail = Detail, Edits = Edits, Graphs = Graphs, Sites = [], Roads = [], Field = null!, Seed = Seed, Size = Size };
+    }
+
+    public sealed class Natured
+    {
+        public required GeneratedWorld W;
+        public required TerrainDetail Detail;
+        public required Features.NaturalStage Stage;
+        public required ulong Seed;
+        public required int Size;
+        ObjectField? view;
+        public FeatureEdit[] Edits => Stage.Edits;
+        public CaveGraph[] Graphs => Stage.Caves;
+        public ObjectField Field => LazyInitializer.EnsureInitialized(ref view, () => ObjectField.ManMade(W, Detail, Stage));
     }
 
     public sealed class Placed
@@ -88,6 +102,7 @@ static class TestWorlds
     internal static void Forget((ulong, int) k)
     {
         Full.TryRemove(k, out _);
+        Naturals.TryRemove(k, out _);
         Rocks.TryRemove(k, out _);
         Worlds.TryRemove(k, out _);
     }
@@ -132,6 +147,30 @@ static class TestWorlds
         });
     });
 
+    public static Natured NaturalDefault => Natural(DefaultSeed, DefaultSize);
+
+    public static Natured Natural(ulong seed, int size = 256) =>
+        WorldBudget.Keep((seed, size), NaturalFor((seed, size)));
+
+    static Natured NaturalFor((ulong, int) k) => WorldBudget.Await(Naturals.GetOrAdd(k, j => new Lazy<Natured>(() => WorldBudget.Own(() => BuildNatural(j)))));
+
+    static Natured BuildNatural((ulong, int) k) => OnPool(() =>
+    {
+        var name = $"natural-{k.Item1}-{k.Item2}";
+        var r = RockFor(k);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (WorldCache.Has(name, CacheStage.Natural) && WorldBudget.Load(k.Item2, "natural", () => WorldCache.Load(name, CacheStage.Natural, r.Parts)) is [Features.NaturalStage loaded])
+            return Note("load-natural", k.Item1, k.Item2, clock, new Natured { W = r.W, Detail = r.Detail, Stage = loaded, Seed = k.Item1, Size = k.Item2 });
+        return WorldBudget.Build(k.Item2, "natural", () =>
+        {
+            var at = System.Diagnostics.Stopwatch.StartNew();
+            var st = Features.Natural(r.W, r.Detail, r.Stage);
+            WorldBudget.Step("natural");
+            WorldCache.Save(name, [st], CacheStage.Natural, r.Parts);
+            return Note("natural", k.Item1, k.Item2, at, new Natured { W = r.W, Detail = r.Detail, Stage = st, Seed = k.Item1, Size = k.Item2 });
+        });
+    });
+
     public static Placed Default => Place(DefaultSeed, DefaultSize);
 
     public static Placed Place(ulong seed, int size = 256) =>
@@ -147,14 +186,15 @@ static class TestWorlds
             if (WorldBudget.Load(k.Item2, "placed", () => WorldCache.Load(name, CacheStage.Placed, r.Parts)) is [FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites, RoadSegment[] roads])
                 return Note("load", k.Item1, k.Item2, clock, new Placed { W = r.W, Detail = r.Detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(r.W, r.Detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         }
-        return WorldBudget.Build(k.Item2, "placed", () => Make(k, name, r));
+        var n = NaturalFor(k);
+        return WorldBudget.Build(k.Item2, "placed", () => Make(k, name, r, n));
     });
 
-    static Placed Make((ulong, int) k, string name, Rocked r)
+    static Placed Make((ulong, int) k, string name, Rocked r, Natured n)
     {
         var (w, detail) = (r.W, r.Detail);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var edits = Features.Place(w, detail, r.Stage, out var graphs, out var sites, out var roads, out var pass);
+        var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
         WorldBudget.Step("place");
         WorldCache.Save(name, [edits, graphs, sites, roads], CacheStage.Placed, r.Parts);
         return Note("place", k.Item1, k.Item2, clock, new Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, Objects, sites), Seed = k.Item1, Size = k.Item2, pass = pass, Rock = r.Parts });

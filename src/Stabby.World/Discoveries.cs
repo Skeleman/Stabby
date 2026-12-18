@@ -90,14 +90,20 @@ namespace Stabby.World
             return f;
         }
 
-        public ObjectField ManMade(FeatureEdit[] placed)
+        public Features.NaturalStage Stage(FeatureEdit[] placed, CaveGraph[] caves, int terrain)
         {
-            var f = new ObjectField(w, detail, placed, lib);
-            f.vents = Discoveries();
-            f.bogPools = BogPools();
-            f.oasisPools = OasisPools();
-            f.quicksandPools = QuicksandPools();
-            f.sketch = sketch; f.hotspots = hotspots;
+            var vents = Vents();
+            return new Features.NaturalStage { Edits = placed, Caves = caves, Terrain = terrain, Vents = vents, Bogs = BogPools(), Oases = OasisPools(), Quicksand = QuicksandPools(), Sketch = sketch, Hotspots = hotspots };
+        }
+
+        public static ObjectField ManMade(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage s)
+        {
+            var f = new ObjectField(w, detail, s.Edits, w.Objects);
+            f.vents = s.Vents;
+            f.bogPools = s.Bogs;
+            f.oasisPools = s.Oases;
+            f.quicksandPools = s.Quicksand;
+            f.sketch = s.Sketch; f.hotspots = s.Hotspots;
             return f;
         }
 
@@ -897,12 +903,16 @@ namespace Stabby.World
             };
         }
 
-        public FeatureEdit[] SpringEdits()
+        public FeatureEdit[] SpringEdits() => SpringEdits(Discoveries());
+
+        public FeatureEdit[] VentSpringEdits() => SpringEdits(Vents());
+
+        FeatureEdit[] SpringEdits(ObjectInstance[] found)
         {
             var list = new List<FeatureEdit>();
             var carves = new List<FeatureEdit>();
             var pools = new List<float>();
-            foreach (var o in Discoveries())
+            foreach (var o in found)
                 if (IsVent(o)) VentEdits(o, pools, list, carves);
             list.AddRange(carves);
             return list.ToArray();

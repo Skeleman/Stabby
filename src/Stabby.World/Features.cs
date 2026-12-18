@@ -1570,13 +1570,49 @@ namespace Stabby.World
             }
         }
 
-        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, RockStage rock, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        public sealed class NaturalStage
+        {
+            public FeatureEdit[] Edits;
+            public CaveGraph[] Caves;
+            public int Terrain;
+            public ObjectInstance[] Vents;
+            public float[] Bogs, Oases, Quicksand;
+            public Geothermal Hotspots;
+            public WorldSketch Sketch;
+        }
+
+        public static NaturalStage Natural(GeneratedWorld w, TerrainDetail detail, RockStage rock)
         {
             bool memo = detail.Memoize;
             detail.Memoize = true;
             try
             {
-                var edits = Placed(w, detail, rock, out caves, out discoveries, out roads, out field);
+                if (w.Objects == null || w.Biome == null)
+                {
+                    var bare = RockSlabs.Support(w, detail, rock.Raised, rock.Edits, e => false);
+                    return new NaturalStage { Edits = bare, Caves = rock.Caves, Terrain = bare.Length };
+                }
+                var terrain = rock.Edits;
+                var nature = Nature(w, detail, ref terrain, rock.Raised);
+                nature.QuicksandPools();
+                var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
+                return nature.Stage(natural, rock.Caves, terrain.Length);
+            }
+            finally
+            {
+                detail.Memoize = memo;
+            }
+        }
+
+        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, RockStage rock, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field) => Place(w, detail, Natural(w, detail, rock), out caves, out discoveries, out roads, out field);
+
+        public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, NaturalStage natural, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        {
+            bool memo = detail.Memoize;
+            detail.Memoize = true;
+            try
+            {
+                var edits = Placed(w, detail, natural, out caves, out discoveries, out roads, out field);
                 if (field == null) return edits;
                 var pads = field.PadEdits(edits);
                 var benches = field.BenchEdits(edits, pads);
@@ -1635,20 +1671,16 @@ namespace Stabby.World
             return true;
         }
 
-        static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, RockStage rock, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
+        static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, NaturalStage stage, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
         {
             roads = Array.Empty<RoadSegment>();
             field = null;
-            var graphs = new List<CaveGraph>(rock.Caves);
-            var raised = rock.Raised;
+            var graphs = new List<CaveGraph>(stage.Caves);
             caves = graphs.ToArray();
-            var terrain = rock.Edits;
+            var natural = stage.Edits;
             discoveries = null;
-            if (w.Objects == null || w.Biome == null) return Brooked(w, detail, RockSlabs.Support(w, detail, raised, terrain, e => false), caves);
-            var nature = Natural(w, detail, ref terrain, raised);
-            nature.QuicksandPools();
-            var natural = Concat(terrain, nature.Boulders(), nature.SpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
-            field = nature.ManMade(natural);
+            if (stage.Vents == null) return Brooked(w, detail, natural, caves);
+            field = ObjectField.ManMade(w, detail, stage);
             var dens = field.DenEdits();
             var vaults = field.DungeonEdits();
             discoveries = field.Discoveries();
@@ -1656,13 +1688,13 @@ namespace Stabby.World
             var tunnels = field.TunnelEdits(out var bores);
             graphs.AddRange(bores);
             caves = graphs.ToArray();
-            if (natural.Length == terrain.Length && dens.Length + vaults.Length + tunnels.Length == 0) return Brooked(w, detail, terrain, caves);
+            if (natural.Length == stage.Terrain && dens.Length + vaults.Length + tunnels.Length == 0) return Brooked(w, detail, natural, caves);
             var all = DungeonLinks.Place(w, detail, field, discoveries, Concat(natural, dens, vaults, tunnels), graphs);
             caves = graphs.ToArray();
             return Brooked(w, detail, all, caves);
         }
 
-        static ObjectField Natural(GeneratedWorld w, TerrainDetail detail, ref FeatureEdit[] terrain, RockSlabs.Raised raised)
+        static ObjectField Nature(GeneratedWorld w, TerrainDetail detail, ref FeatureEdit[] terrain, RockSlabs.Raised raised)
         {
             var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
             var field = ObjectField.Natural(w, detail, bare, w.Objects);

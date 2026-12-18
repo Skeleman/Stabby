@@ -3,7 +3,7 @@ using Stabby.World;
 
 namespace Stabby.Cache;
 
-enum CacheStage { Ground, Rock, Placed }
+enum CacheStage { Ground, Rock, Natural, Placed }
 
 static class CacheContent
 {
@@ -24,6 +24,7 @@ static class StageKeys
     [
         (1, ["content/biomes.json", "content/materials.json", "content/objects.json", "content/peoples.json", "content/scenarios"], [CacheContent.Biomes, CacheContent.Materials, CacheContent.Objects]),
         (1, ["content/caves.json"], [CacheContent.Caves]),
+        (1, [], []),
         (1, [], []),
     ];
 }
