@@ -371,6 +371,7 @@ public class SeedScan(ITestOutputHelper output)
 {
     [ScanFact("STABBY_SCAN")]
     [Trait("Category", "Scan")]
+    [Trait("Tier", "T3")]
     public void RescanEveryWant()
     {
         TestSeeds.Forget();

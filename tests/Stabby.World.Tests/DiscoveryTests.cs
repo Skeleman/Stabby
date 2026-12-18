@@ -642,6 +642,7 @@ public class DiscoveryTests
     }
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void SunkenTemplesStepDownIntoLakes()
     {
         int temple = Objects.Objects.FindIndex(o => o.Id == "sunken-temple");
@@ -881,6 +882,7 @@ public class DiscoveryTests
     }
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void VentPoolsHoldWaterOnSeed2At2048()
     {
         var p = TestWorlds.Place(2, 2048);

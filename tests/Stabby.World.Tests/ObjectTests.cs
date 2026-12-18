@@ -739,6 +739,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void ButtesStandAsFlatToppedSolidOnDryAridGround()
     {
         var at = TestSeeds.Rock(TestSeeds.Butte);
@@ -800,6 +801,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    [Trait("Tier", "T3")]
     public void CenotesDropToWalkablePools()
     {
         var at = TestSeeds.Pin(TestSeeds.Cenotes);

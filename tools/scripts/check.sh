@@ -15,6 +15,7 @@
 # Stale seed pins (seed-pins.txt for another GeneratorVersion, or an unpinned Want) are refreshed by pins.sh before the tests, timed on its own pins: line.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to; a file marked skin there (material colours, sheen, loaders) runs no sweep when its diff touches no strata, hardness or ground-layer text.
+# A scoped lane check skips Tier=T3 tests unless the diff maps to generator code (gen=1); --plan prints the tiers run and skipped.
 # --plan prints the phases and exits; STABBY_PLAN_RANGE=<base>..<tip> plans a past diff, STABBY_PLAN_FILES="a b" a list of files.
 [ -n "$STABBY_SLOT" ] && { echo "check.sh takes its own slot; run it outside slot.sh"; exit 2; }
 . "$(dirname "$0")/env.sh"; cd "$ROOT"; mkdir -p out/check
@@ -106,6 +107,8 @@ parity=0
 if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then parity=1; tf="${tf:+($tf)&}FullyQualifiedName!~RuntimeParity"; fi
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 [ $full = 0 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Daily"
+tiers="run T0-T4"; [ $mode = scoped ] && [ $gen = 0 ] && [ $explicit = 0 ] && { tf="${tf:+($tf)&}Tier!=T3"; tiers="run T0-T2 and T4, skip T3 (diff maps to no generator code)"; }
+say "tiers: $tiers"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
 [ $plan = 1 ] && exit 0
 tb=$SECONDS
