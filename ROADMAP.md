@@ -226,6 +226,7 @@ Complete has two parts (12-04). Harness: the 1x/1.5x/2x bench, budgets and the r
 | Profiler poses (12-08): forest, mixed and nearcliff are under the terrain and canyon is inside rock; refresh the poses file against the current map | done 1b00ac5f |
 | Sprint camera (profiler 12-08): holding Shift+W from spawn, the chase camera pitches straight down within 12-20 s and stays frozen, 3 of 3 runs | fix 1b00ac5f unconfirmed (NaN guards; not reproduced, verify on second PC) |
 | Streaming hitches (profiler 12-08): CPU frames of 170-690 ms a few seconds after warping to towns and biomes, while terrain or a town streams in | open |
+| Cost audit RES-22 (profiler 12-15, e870beef): camera boom clearance 0.22 ms/frame on plain ground but 10-12 ms by rivers and cliffs (edit-driven, main thread); startup strata step 2.6 -> 14.6 s (RockTones rebuilds GeoFields at load), world ready 20 -> 28 s; terrain lattice/rows/range jobs 8-12x dearer per chunk on cliffs; river TerrainLayoutJob 2x | running: b/boom-clear, b/strata-load; cliff and river job costs later |
 | Depth priming Forced (b/depth-priming f7a1c5ff): 2x faster only because terrain, trees and buildings vanish; their depth prepass doesn't match forward under depth-equal; not mergeable as is | held |
 
 ## Now: ECS and unmanaged data
