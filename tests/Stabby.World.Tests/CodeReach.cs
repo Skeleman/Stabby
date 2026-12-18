@@ -13,10 +13,11 @@ static class CodeReach
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
     static readonly Dictionary<short, OperandType> Ops = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => o.Value, o => o.OperandType);
 
-    public static (byte[] Hash, IReadOnlyCollection<string> Methods, int Types) Of(IEnumerable<MethodBase> roots)
+    public static (byte[] Hash, IReadOnlyCollection<string> Methods, int Types, IReadOnlyCollection<FieldInfo> Reads) Of(IEnumerable<MethodBase> roots, IEnumerable<Type>? types = null)
     {
         var walk = new Walk();
         foreach (var r in roots) walk.Method(r);
+        foreach (var t in types ?? []) walk.Type(t);
         while (walk.Queue.TryDequeue(out var m)) walk.Body(m);
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var t in walk.Types.OrderBy(t => t.ToString(), StringComparer.Ordinal)) h.AppendData(Encoding.UTF8.GetBytes(Shape(t)));
@@ -25,7 +26,7 @@ static class CodeReach
             h.AppendData(Encoding.UTF8.GetBytes(name));
             h.AppendData(bytes);
         }
-        return (h.GetHashAndReset(), walk.Bodies.Keys, walk.Types.Count);
+        return (h.GetHashAndReset(), walk.Bodies.Keys, walk.Types.Count, walk.Reads);
     }
 
     static bool Ours(Module m) => m.Assembly.GetName().Name is { } n && n.StartsWith("Stabby.", StringComparison.Ordinal) && !n.EndsWith(".Tests", StringComparison.Ordinal);
@@ -39,7 +40,6 @@ static class CodeReach
         foreach (var f in t.GetFields(All).OrderBy(f => f.MetadataToken))
         {
             s.Append(Inv, $" {f.Attributes} {f.FieldType} {f.Name}");
-            if (f.IsLiteral) s.Append(Inv, $" = {f.GetRawConstantValue()}");
             if (f.Attributes.HasFlag(FieldAttributes.HasFieldRVA)) s.Append(Inv, $" = {Convert.ToHexString(Rva(f))}");
             foreach (var a in f.CustomAttributes) s.Append(Inv, $" [{a}]");
             s.Append('\n');
@@ -67,6 +67,7 @@ static class CodeReach
         public readonly Queue<MethodBase> Queue = new();
         public readonly HashSet<Type> Types = new();
         public readonly Dictionary<string, byte[]> Bodies = new();
+        public readonly HashSet<FieldInfo> Reads = new();
         readonly HashSet<MethodBase> seen = new();
 
         public void Method(MethodBase m)
@@ -146,7 +147,11 @@ static class CodeReach
                         var member = m.Module.ResolveMember(token, tArgs, mArgs)!;
                         w.Write(member is Type ty ? ty.ToString() : Name(member));
                         if (member is MethodBase mb) Method(mb);
-                        else if (member is FieldInfo f) { Type(f.DeclaringType); Type(f.FieldType); }
+                        else if (member is FieldInfo f)
+                        {
+                            Type(f.DeclaringType); Type(f.FieldType);
+                            if (op is 0x7B or 0x7C && Ours(f.Module)) Reads.Add(f);
+                        }
                         else if (member is Type tt) Type(tt);
                         break;
                     case OperandType.InlineSig:
