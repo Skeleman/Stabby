@@ -57,6 +57,7 @@ static class TestWorlds
         public required Features.NaturalStage Stage;
         public required ulong Seed;
         public required int Size;
+        internal object[]? Rock;
         ObjectField? view;
         public FeatureEdit[] Edits => Stage.Edits;
         public CaveGraph[] Graphs => Stage.Caves;
@@ -160,14 +161,14 @@ static class TestWorlds
         var r = RockFor(k);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         if (WorldCache.Has(name, CacheStage.Natural) && WorldBudget.Load(k.Item2, "natural", () => WorldCache.Load(name, CacheStage.Natural, r.Parts)) is [Features.NaturalStage loaded])
-            return Note("load-natural", k.Item1, k.Item2, clock, new Natured { W = r.W, Detail = r.Detail, Stage = loaded, Seed = k.Item1, Size = k.Item2 });
+            return Note("load-natural", k.Item1, k.Item2, clock, new Natured { W = r.W, Detail = r.Detail, Stage = loaded, Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         return WorldBudget.Build(k.Item2, "natural", () =>
         {
             var at = System.Diagnostics.Stopwatch.StartNew();
             var st = Features.Natural(r.W, r.Detail, r.Stage);
             WorldBudget.Step("natural");
             WorldCache.Save(name, [st], CacheStage.Natural, r.Parts);
-            return Note("natural", k.Item1, k.Item2, at, new Natured { W = r.W, Detail = r.Detail, Stage = st, Seed = k.Item1, Size = k.Item2 });
+            return Note("natural", k.Item1, k.Item2, at, new Natured { W = r.W, Detail = r.Detail, Stage = st, Seed = k.Item1, Size = k.Item2, Rock = r.Parts });
         });
     });
 
