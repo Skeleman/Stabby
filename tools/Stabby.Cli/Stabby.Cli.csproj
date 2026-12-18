@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Stabby.World\Stabby.World.csproj" />
     <ProjectReference Include="..\..\src\Stabby.Content\Stabby.Content.csproj" />
+    <ProjectReference Include="..\Stabby.Cache\Stabby.Cache.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

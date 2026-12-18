@@ -1,15 +1,16 @@
 using System.Globalization;
 using System.Diagnostics;
 using System.Text.Json;
+using Stabby.Cache;
 using Stabby.Cli;
 using Stabby.Content;
 using Stabby.World;
 
 var opts = ParseArgs(args.Skip(1).ToArray());
-var biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
-var materials = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
-var objects = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), biomes.Select(b => b.Id).ToList());
-var caves = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+var biomes = CacheContent.Biomes;
+var materials = CacheContent.Materials;
+var objects = CacheContent.Objects;
+var caves = CacheContent.Caves;
 var creatures = ContentLoader.LoadCreatures(ContentLoader.FindContentRoot(AppContext.BaseDirectory), biomes.Select(b => b.Id).ToList());
 var json = new JsonSerializerOptions { WriteIndented = true, IncludeFields = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -23,7 +24,7 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -298,6 +299,10 @@ int Sweep()
     var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong)>();
     var tallies = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
     var unlinked = new System.Collections.Concurrent.ConcurrentBag<ulong>();
+    bool cacheable = checks && !decoded && Opt("rain", "0") == "0" && Opt("plates", "1") != "0" && Opt("cache", "1") != "0";
+    bool ledgered = checks && (groups == null || groups.Contains("erosion")), places = WorldChecks.Places(groups, creatures != null);
+    int rockHits = 0, groundHits = 0;
+    WorldCache.ReadOnly = true;
     var lowWhile = Opt("low-while", "");
     if (lowWhile != "" && File.Exists(lowWhile))
     {
@@ -323,7 +328,18 @@ int Sweep()
         }
         var mine = new List<(string, double)>();
         void Note(string name) { double before = last; Mark(name); mine.Add((name, last - before)); }
-        var w = WorldGenerator.Generate(c, biomes, materials, null, Note, objects, caves, checks && (groups == null || groups.Contains("erosion")) ? new ErosionLedger() : null);
+        GeneratedWorld? w = null;
+        TerrainDetail? detail = null;
+        Features.RockStage? rock = null;
+        if (cacheable && places && WorldCache.Load($"rock-{c.Seed}-{size}", CacheStage.Rock) is [GeneratedWorld rw, TerrainDetail rd, Features.RockStage rs]) { (w, detail, rock) = (rw, rd, rs); Interlocked.Increment(ref rockHits); }
+        else if (cacheable && !ledgered && WorldCache.Load($"world-{c.Seed}-{size}", CacheStage.Ground) is [GeneratedWorld gw]) { w = gw; Interlocked.Increment(ref groundHits); }
+        if (w != null) Note("load");
+        if (w == null || ledgered)
+        {
+            var g = WorldGenerator.Generate(c, biomes, materials, null, Note, objects, caves, ledgered ? new ErosionLedger() : null);
+            if (w == null) w = g;
+            else w.Ledger = g.Ledger;
+        }
         long genMs = sw.ElapsedMilliseconds;
         times.Add((genMs, c.Seed, string.Join(" ", mine.Select(m => $"{m.Item1} {m.Item2:F0}"))));
         if (decoded)
@@ -338,7 +354,7 @@ int Sweep()
         if (!checks) return;
         var spent = new Dictionary<string, double>();
         var counts = new Dictionary<string, int>();
-        var found = WorldChecks.Run(w, groups, spent, creatures, counts);
+        var found = WorldChecks.Run(w, groups, spent, creatures, counts, detail, rock);
         foreach (var kv in counts) tallies.AddOrUpdate(kv.Key, kv.Value, (_, v) => v + kv.Value);
         if (counts.TryGetValue("mines", out int mn) && mn > counts["mines linked"] + counts["mines cut off"]) unlinked.Add(c.Seed);
         foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value, c.Seed));
@@ -350,7 +366,7 @@ int Sweep()
     var t = times.OrderBy(x => x.Item1).ToArray();
     var ct = checkTimes.OrderBy(x => x).ToArray();
     string checkPart = ct.Length > 0 ? $", checks median {ct[ct.Length / 2]} ms, max {ct[^1]} ms" : "";
-    Console.WriteLine($"{count} seeds at {size}x{size}: median {t[t.Length / 2].Item1} ms, max {t[^1].Item1} ms (seed {t[^1].Item2}: {t[^1].Item3}){checkPart}, {failures.Count} violations");
+    Console.WriteLine($"{count} seeds at {size}x{size}: median {t[t.Length / 2].Item1} ms, max {t[^1].Item1} ms (seed {t[^1].Item2}: {t[^1].Item3}){checkPart}, {failures.Count} violations{(cacheable ? $", world cache: {rockHits} rock and {groundHits} ground loads" : "")}");
     foreach (var g in stages.GroupBy(s => s.Item1).OrderBy(g => Array.IndexOf(order, g.Key)))
     {
         var ms = g.Select(s => s.Item2).OrderBy(x => x).ToArray();

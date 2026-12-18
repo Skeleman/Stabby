@@ -30,9 +30,9 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var (cached, w, rock) = FreshRock(p);
         var outputs = WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached);
         Assert.Equal(outputs, WorldCache.Serialize(WorldCache.Deserialize(outputs, rock), rock));
-        var bytes = WorldCache.Serialize(rock, stage: TestWorlds.Stage.Rock);
+        var bytes = WorldCache.Serialize(rock, stage: CacheStage.Rock);
         var loaded = WorldCache.Deserialize(bytes);
-        Assert.Equal(bytes, WorldCache.Serialize(loaded, stage: TestWorlds.Stage.Rock));
+        Assert.Equal(bytes, WorldCache.Serialize(loaded, stage: CacheStage.Rock));
         var back = (GeneratedWorld)loaded[0];
         Assert.Equal(w.Fingerprint(), back.Fingerprint());
         Assert.NotEqual(w.Fingerprint(), TestWorlds.World(4).Fingerprint());
@@ -50,10 +50,10 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     {
         var p = TestWorlds.Default;
         var (cached, _, rock) = FreshRock(p);
-        var before = WorldCache.Serialize(rock, stage: TestWorlds.Stage.Rock);
+        var before = WorldCache.Serialize(rock, stage: CacheStage.Rock);
         var (rw, rd) = ((GeneratedWorld)rock[0], (TerrainDetail)rock[1]);
         var edits = Features.Place(rw, rd, (Features.RockStage)rock[2], out var graphs, out var sites, out var roads, out _);
-        Assert.Equal(before, WorldCache.Serialize(rock, stage: TestWorlds.Stage.Rock));
+        Assert.Equal(before, WorldCache.Serialize(rock, stage: CacheStage.Rock));
         Assert.Equal(WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached), WorldCache.Serialize([edits, graphs, sites, roads], rock));
     }
 
@@ -63,24 +63,24 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var sketch = SketchFile.Read(SketchFile.Write(p.W.Sketch, TestWorlds.Config(p.Seed, p.Size)), TestWorlds.Config(1, 64));
         var w = TestWorlds.Fresh(p.Seed, p.Size, sketch);
         Assert.Equal(p.W.Fingerprint(), w.Fingerprint());
-        var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w], stage: TestWorlds.Stage.Ground))[0];
+        var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w], stage: CacheStage.Ground))[0];
         var sd = new TerrainDetail(sw);
-        var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: TestWorlds.Stage.Rock));
+        var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock));
         ((GeneratedWorld)rock[0]).Sketch = p.W.Sketch;
-        Assert.Equal(WorldCache.Serialize(cached, stage: TestWorlds.Stage.Rock), WorldCache.Serialize(rock, stage: TestWorlds.Stage.Rock));
+        Assert.Equal(WorldCache.Serialize(cached, stage: CacheStage.Rock), WorldCache.Serialize(rock, stage: CacheStage.Rock));
         return (cached, w, rock);
     }
     [Fact]
     public void StageKeysLeaveLaterStagesOut()
     {
-        var reach = Enum.GetValues<TestWorlds.Stage>().Select(s => CodeReach.Of(WorldCache.Roots(s))).ToArray();
+        var reach = Enum.GetValues<CacheStage>().Select(s => CodeReach.Of(WorldCache.Roots(s))).ToArray();
         var log = Environment.GetEnvironmentVariable("STABBY_REACH_LOG");
-        if (log is { Length: > 0 }) File.WriteAllLines(log, reach.SelectMany((r, i) => r.Methods.Select(m => $"{(TestWorlds.Stage)i} {m}")));
+        if (log is { Length: > 0 }) File.WriteAllLines(log, reach.SelectMany((r, i) => r.Methods.Select(m => $"{(CacheStage)i} {m}")));
         Assert.True(reach[0].Methods.Count < reach[1].Methods.Count && reach[1].Methods.Count < reach[2].Methods.Count);
         Assert.DoesNotContain(reach[1].Methods, m => m.Contains("::Stabby.World.TownPlan[] TownPlans(", StringComparison.Ordinal));
         Assert.DoesNotContain(reach[0].Methods, m => m.StartsWith("Stabby.World.Features::", StringComparison.Ordinal) && m.Contains(" Rock(", StringComparison.Ordinal));
         Assert.Contains(reach[2].Methods, m => m.Contains("::Stabby.World.TownPlan[] TownPlans(", StringComparison.Ordinal));
-        Assert.Equal(3, Enum.GetValues<TestWorlds.Stage>().Select(WorldCache.Key).Distinct().Count());
+        Assert.Equal(3, Enum.GetValues<CacheStage>().Select(WorldCache.Key).Distinct().Count());
     }
 
     [Fact]
@@ -90,8 +90,8 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var claimed = StageKeys.Own.SelectMany(s => s.Content).Concat(StageKeys.Unread).ToArray();
         foreach (var f in Directory.EnumerateFiles(Path.Combine(repo, "content"), "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(repo, f).Replace('\\', '/')))
             Assert.True(claimed.Any(c => f == c || f.StartsWith(c + "/", StringComparison.Ordinal)), $"{f} is in no stage of StageKeys and not listed as unread");
-        int all = WorldCache.Declared(TestWorlds.Stage.Placed);
-        foreach (var stage in Enum.GetValues<TestWorlds.Stage>())
+        int all = WorldCache.Declared(CacheStage.Placed);
+        foreach (var stage in Enum.GetValues<CacheStage>())
         {
             int declared = WorldCache.Declared(stage);
             var mine = Enumerable.Range(0, declared).SelectMany(WorldCache.ContentTypes).ToHashSet();

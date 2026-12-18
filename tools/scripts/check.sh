@@ -44,9 +44,9 @@ changed=$({ git diff --name-only "$base" $tip; [ -z "$tip" ] && git ls-files --o
 has() { grep -q -E "$1" <<< "$changed"; }
 gen=0; game=0; unity=0
 if [ $full = 1 ] || has '^(Directory\.Build\.[a-z]+|[^/]+\.sln[x]?|global\.json|NuGet\.config|\.editorconfig|tools/scripts/(check|env)\.sh$)'; then gen=1; game=1; unity=1
-elif [ $merge = 1 ]; then game=1; unity=1; has '^(src/|content/|tools/Stabby\.Cli/)' && gen=1
+elif [ $merge = 1 ]; then game=1; unity=1; has '^(src/|content/|tools/Stabby\.(Cli|Cache)/)' && gen=1
 else
-  has '^(src/|content/|tools/Stabby\.Cli/)' && gen=1
+  has '^(src/|content/|tools/Stabby\.(Cli|Cache)/)' && gen=1
   has '^(unity/|tools/Stabby\.Lint/|lint-allow\.txt)' && game=1
   has '^(unity/(Packages|ProjectSettings)/|(unity|src/Stabby\.(World|Content))/.*\.(cs|asmdef|asmref|rsp|dll|shader|hlsl|cginc|compute)(\.meta)?$|src/Stabby\.(World|Content)/package\.json$)' && unity=1
 fi
@@ -59,7 +59,7 @@ skin_file() {
 sweep_groups() {
   local f pat sel hit groups=core live=0
   while read -r f; do
-    [[ "$f" =~ ^(src/|content/|tools/Stabby\.Cli/) ]] || continue
+    [[ "$f" =~ ^(src/|content/|tools/Stabby\.(Cli|Cache)/) ]] || continue
     hit=0
     skin_file "$f" && continue
     while read -r pat sel; do
@@ -87,7 +87,7 @@ impact() {
       read -ra globs <<< "${line%% -> *}"
       for g in "${globs[@]}"; do [[ $f == $g ]] && { out="$out|${line#* -> }"; hit=1; break; }; done
     done < $map
-    [ $hit = 0 ] && [[ $f =~ ^(src/|content/|tests/|tools/Stabby\.Cli/) ]] && out="$out|ALL"
+    [ $hit = 0 ] && [[ $f =~ ^(src/|content/|tests/|tools/Stabby\.(Cli|Cache)/) ]] && out="$out|ALL"
     [ $hit = 0 ] && [[ $f =~ ^(tools/Stabby\.Lint/|Directory\.Build|[^/]+\.slnx?$|global\.json|NuGet\.config|\.editorconfig) ]] && out="$out|$fb"
   done <<< "$changed"
   echo "$out"
