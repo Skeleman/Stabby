@@ -10,10 +10,31 @@ static class WorldBudget
     static readonly AsyncLocal<bool> Inside = new();
     internal static readonly AsyncLocal<WaitClock?> Waited = new();
     static readonly long Limit = LimitBytes();
-    static long cached, building, peak;
+    static readonly TimeSpan? Deadline = double.TryParse(Environment.GetEnvironmentVariable("STABBY_TEST_BUILD_TIMEOUT") ?? "600", System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? TimeSpan.FromSeconds(s) : null;
+    static readonly AsyncLocal<CancellationToken> Cancel = new();
+    static readonly Dictionary<string, int> Holders = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Release> Alive = new();
+    static long cached, building, held, peak, top;
     static int builds, blocked;
+    static long collected, logged, heap;
     [ThreadStatic] static bool parked;
     static Timer? log;
+
+    sealed class Release(long n)
+    {
+        ~Release() => Interlocked.Add(ref held, -n);
+    }
+
+    public static CancellationToken Token => Cancel.Value;
+
+    public static void Step(string _) => Cancel.Value.ThrowIfCancellationRequested();
+
+    internal static long Held => Interlocked.Read(ref held);
+
+    internal static int Holding(string key)
+    {
+        lock (Gate) return Holders.GetValueOrDefault(key);
+    }
 
     static long LimitBytes()
     {
@@ -31,37 +52,91 @@ static class WorldBudget
     public static long Scratch(int size) => (1L << 30) + (1L << 30) * size / 1024;
 
     public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
-        Build(c.Size, "world", () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage!, objects!, caves!, ledger!));
+        Fresh(c.Size, "world", () => WorldGenerator.Generate(c, biomes, materials, sketch!, stage ?? Step, objects!, caves!, ledger!));
 
-    public static T Build<T>(int size, string kind, Func<T> make)
+    public static T Fresh<T>(int size, string kind, Func<T> make, CancellationToken cancel = default) where T : class
+    {
+        bool outer = Inside.Value;
+        var v = Build(size, kind, make, cancel);
+        return outer ? v : Count(v, Result(size));
+    }
+
+    public static T Count<T>(T v, long n) where T : class
+    {
+        Interlocked.Add(ref held, n);
+        Alive.AddOrUpdate(v, new Release(n));
+        lock (Gate) Top();
+        return v;
+    }
+
+    public static T Build<T>(int size, string kind, Func<T> make, CancellationToken cancel = default)
     {
         if (Inside.Value) return make();
         var key = $"{kind}-{size}";
-        long need = BuildMemory.Reserve(key, Scratch(size) + Result(size));
+        return Hold(key, BuildMemory.Reserve(key, Scratch(size) + Result(size)), () =>
+        {
+            var meter = BuildMemory.Begin(key);
+            bool done = false;
+            try
+            {
+                var v = make();
+                done = true;
+                return v;
+            }
+            finally { BuildMemory.End(meter, done); }
+        }, cancel);
+    }
+
+    public static T Load<T>(int size, string kind, Func<T> load) => Inside.Value ? load() : Hold($"load-{kind}-{size}", Result(size), load);
+
+    internal static T Hold<T>(string key, long need, Func<T> make, CancellationToken cancel = default)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         lock (Gate)
         {
             var clock = Waited.Value;
             clock?.Gate(1);
-            while (true)
+            try
             {
-                while (cached + building + need > Limit && EvictOne()) { }
-                if (cached + building + need <= Limit || builds <= blocked) break;
-                Monitor.Wait(Gate, 1000);
+                while (true)
+                {
+                    cts.Token.ThrowIfCancellationRequested();
+                    while (cached + building + Held + need > Limit && EvictOne()) { }
+                    if (cached + building + Held + need <= Limit || builds <= blocked) break;
+                    if (Held > 0 && Environment.TickCount64 - collected > 5000)
+                    {
+                        collected = Environment.TickCount64;
+                        GC.Collect();
+                    }
+                    Monitor.Wait(Gate, 1000);
+                }
             }
-            clock?.Gate(-1);
+            finally { clock?.Gate(-1); }
             building += need;
             builds++;
+            Holders[key] = Holders.GetValueOrDefault(key) + 1;
+            Top();
         }
+        if (Deadline is { } d) cts.CancelAfter(d);
+        var token = Cancel.Value;
         Inside.Value = true;
-        var meter = BuildMemory.Begin(key);
+        Cancel.Value = cts.Token;
         try { return make(); }
         finally
         {
-            BuildMemory.End(meter);
             Inside.Value = false;
-            lock (Gate) { building -= need; builds--; Monitor.PulseAll(Gate); }
+            Cancel.Value = token;
+            lock (Gate)
+            {
+                building -= need;
+                builds--;
+                if (--Holders[key] == 0) Holders.Remove(key);
+                Monitor.PulseAll(Gate);
+            }
         }
     }
+
+    static void Top() => top = Math.Max(top, cached + building + Held);
 
     public static T Own<T>(Func<T> make)
     {
@@ -102,7 +177,8 @@ static class WorldBudget
         {
             if (Nodes.Remove(k, out var n)) Recent.Remove(n); else cached += Result(k.Item2);
             Nodes[k] = Recent.AddFirst(k);
-            while (cached + building > Limit && Recent.Last != Recent.First && EvictOne()) { }
+            Top();
+            while (cached + building + Held > Limit && Recent.Last != Recent.First && EvictOne()) { }
         }
         return v;
     }
@@ -123,12 +199,15 @@ static class WorldBudget
         if (string.IsNullOrEmpty(path)) return;
         log = new Timer(_ =>
         {
-            long ws = Environment.WorkingSet;
-            if (ws <= peak) return;
-            peak = ws;
+            long ws = Environment.WorkingSet, t, h = GC.GetGCMemoryInfo().HeapSizeBytes;
+            lock (Gate) t = top;
+            if (ws <= peak && t <= logged && h <= heap) return;
+            peak = Math.Max(peak, ws);
+            heap = Math.Max(heap, h);
+            logged = t;
             var i = GC.GetGCMemoryInfo();
             string line;
-            lock (Gate) line = $"ws {ws / 1e9:F1} GB, GC heap {i.HeapSizeBytes / 1e9:F1} GB, committed {i.TotalCommittedBytes / 1e9:F1} GB, cached {cached / 1e9:F1} GB in {Nodes.Count} worlds, building {builds} reserving {building / 1e9:F1} GB, limit {Limit / 1e9:F1} GB";
+            lock (Gate) line = $"ws {peak / 1e9:F1} GB, GC heap peak {heap / 1e9:F1} GB, committed {i.TotalCommittedBytes / 1e9:F1} GB, cached {cached / 1e9:F1} GB in {Nodes.Count} worlds, fresh {Held / 1e9:F1} GB, building {builds} reserving {building / 1e9:F1} GB, accounted peak {top / 1e9:F2} GB, limit {Limit / 1e9:F1} GB, limit plus result {(Limit + Result(2048)) / 1e9:F2} GB";
             try { File.WriteAllText(path, line + "\n"); } catch (IOException) { }
         }, null, 1000, 1000);
     }
