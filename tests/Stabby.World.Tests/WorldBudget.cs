@@ -264,7 +264,9 @@ static class BuildLog
     static readonly HashSet<string> Gone = new();
     static int max;
 
-    public static void Hit(string stage) => Write($"hit {stage}");
+    static readonly string[] Logged = ["ground", "rock", "natural", "placed"];
+
+    public static void Hit(string stage) { if (Array.IndexOf(Logged, stage) >= 0) Write($"hit {stage}"); }
 
     public static void Evicted((ulong, int) k)
     {
@@ -285,7 +287,7 @@ static class BuildLog
             why = Gone.Remove(name) ? "evicted" : onDisk ? "load-failed" : Seen.Contains(name) ? "new key" : null;
             Seen.Add(name);
         }
-        Write(why == null ? $"build {stage}" : $"build {stage}\nrebuild {stage} {name} {why}");
+        if (Array.IndexOf(Logged, stage) >= 0) Write(why == null ? $"build {stage}" : $"build {stage}\nrebuild {stage} {name} {why}");
         return why;
     }
 
