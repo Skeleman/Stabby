@@ -522,7 +522,9 @@ namespace Stabby.World
         {
             var near = new List<int>();
             if (fineReach <= 0 || float.IsNaN(spawnX) || float.IsNaN(spawnZ)) return near.ToArray();
-            float span = WorldChunks.Size * cm, sub = span / fineSubs, keep = SpawnFineReach * fineReach;
+            float top = 1f;
+            foreach (var l in lib.Quality.Levels) top = Math.Max(top, l.Scale);
+            float span = WorldChunks.Size * cm, sub = span / fineSubs, keep = (top + FineSlackShare) * fineReach + sub;
             for (int t = 0; t < fineTiles.Length; t++)
             {
                 int c = t / (fineSubs * fineSubs), s = t % (fineSubs * fineSubs);
@@ -533,7 +535,7 @@ namespace Stabby.World
             return near.ToArray();
         }
 
-        const float SpawnFineReach = 2f;
+        public const float FineSlackShare = 0.4f;
 
         public int Trim(float eyeX, float eyeZ, float chunkKeep, float fineKeep)
         {
