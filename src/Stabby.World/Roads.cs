@@ -690,7 +690,7 @@ namespace Stabby.World
 
         public float RoadSide(float x, float z, out float rx, out float rz)
         {
-            var segs = Roads();
+            var segs = builder.Roads();
             float best = RoadSideReachM * RoadSideReachM;
             rx = x; rz = z;
             bool any = false;
@@ -715,7 +715,7 @@ namespace Stabby.World
 
         public bool OnRoad(float x, float z, float r)
         {
-            var segs = Roads();
+            var segs = builder.Roads();
             float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM;
             int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
             int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));

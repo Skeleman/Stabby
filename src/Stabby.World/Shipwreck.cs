@@ -288,7 +288,7 @@ namespace Stabby.World
             if (ShipwreckFit(lib.Objects[o.Def].Placement.Discovery, o.X, o.Z) == float.MinValue) return "is not on a sea shore above the tide line";
             SeatRange(detail, cm, Seats(lib.Objects[o.Def]), o, out float lo, out float hi);
             if (hi - lo > Structures.SeatM) return "lies on uneven ground";
-            foreach (var t in TownPlans())
+            foreach (var t in builder.Plans())
             {
                 float dx = t.X - o.X, dz = t.Z - o.Z;
                 if (Math.Sqrt(dx * dx + dz * dz) - t.Radius < TownClearM) return "lies within 400 m of a town";

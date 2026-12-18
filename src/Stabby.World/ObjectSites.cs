@@ -170,7 +170,7 @@ namespace Stabby.World
             if (bins == null)
             {
                 var lists = new List<ObjectInstance>[across * across];
-                foreach (var s in Discoveries())
+                foreach (var s in builder.Finds())
                 {
                     int c = Math.Min(across - 1, (int)(s.Z / span)) * across + Math.Min(across - 1, (int)(s.X / span));
                     (lists[c] = lists[c] ?? new List<ObjectInstance>()).Add(s);
@@ -224,7 +224,7 @@ namespace Stabby.World
                 float span = WorldChunks.Size * cm;
                 var bins = new List<float>[across * across];
                 var vaults = new List<FeatureEdit>();
-                foreach (var o in Discoveries())
+                foreach (var o in builder.Finds())
                 {
                     int kind = lib.Objects[o.Def].Placement.Discovery;
                     if (kind == WolfDen || Pooled(kind)) continue;

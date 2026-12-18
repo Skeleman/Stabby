@@ -316,7 +316,7 @@ namespace Stabby.World
 
         public bool EdgeCrossed(in FeatureEdit e, float x, float z, float clear)
         {
-            var segs = Roads();
+            var segs = builder.Roads();
             int own = e.PadRoad ? (int)e.P - 1 : -1;
             int gx = (int)Math.Floor(x / cm), gz = (int)Math.Floor(z / cm);
             if (gx < 0 || gz < 0 || gx >= n || gz >= n) return true;
@@ -347,7 +347,7 @@ namespace Stabby.World
         void EdgeWorks()
         {
             if (edgeWalls != null) return;
-            Roads();
+            builder.Roads();
             lock (padWorkLock)
             {
                 if (edgeWalls != null) return;
@@ -584,13 +584,13 @@ namespace Stabby.World
                     return;
                 }
             }
-            foreach (var p in TownPlans())
+            foreach (var p in builder.Plans())
                 foreach (var o in p.Members)
                     if (OnPad(o.Def)) Add(o);
             if (stairs)
-                foreach (var p in TownPlans())
+                foreach (var p in builder.Plans())
                     foreach (var (_, x, z) in GardenStairs(p)) Spot(x, z, x, z);
-            foreach (var o in TollHouses()) Add(o);
+            foreach (var o in builder.Tolls()) Add(o);
             return found;
         }
 
@@ -662,7 +662,7 @@ namespace Stabby.World
 
         bool Occupied(in FeatureEdit own, float x, float z)
         {
-            foreach (var p in TownPlans())
+            foreach (var p in builder.Plans())
             {
                 float dx = x - p.X, dz = z - p.Z, r = p.Radius + 30f;
                 if (dx * dx + dz * dz > r * r) continue;
@@ -678,7 +678,7 @@ namespace Stabby.World
 
         void EdgeCut(in FeatureEdit e, int q, in PadSide s, int wall, int rubble, ref Rng rng, List<ObjectInstance> scree, List<EdgeWall> spoil)
         {
-            float probe = s.Reach + e.PadFaceRun, keep = e.PadRoad ? Roads()[(int)e.P - 1].HalfWidth : s.Reach - PadApronM;
+            float probe = s.Reach + e.PadFaceRun, keep = e.PadRoad ? builder.Roads()[(int)e.P - 1].HalfWidth : s.Reach - PadApronM;
             for (float t = s.Lo + rng.Range(0.1f, 0.8f); t < s.Hi; t += rng.Range(0.5f, 1.7f))
             {
                 float cut = EdgeGround(s.X(probe, t), s.Z(probe, t)) - s.Top(e, s.X(probe, t), s.Z(probe, t)), pick = rng.NextFloat(), grow = rng.NextFloat(), spin = rng.Range(0f, 6.2831855f);
