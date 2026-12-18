@@ -16,9 +16,10 @@ namespace Stabby.World
         public const float ShrineRoadMinM = 9f, ShrineRoadM = 30f, ShrineRoadAimM = 13f, ShrineProbeM = 12f, ShrineReliefM = 6f, ShrineSeatUp = 0.16f, ShrineSeatDown = 0.08f;
         public const int BurntSeekSteps = 4, DenSeekRings = 3, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
         public const float ClimbStartM = 16f, ClimbEndM = 2f;
-        readonly object discoveryLock = new object();
-        ObjectInstance[] discoveries;
+        readonly object discoveryLock = new object(), ventLock = new object();
+        ObjectInstance[] discoveries, vents;
         ObjectInstance[][] builtSites;
+        bool natural;
         float[] treeCover;
         List<LandmarkSketch> towns;
         WorldSketch sketch;
@@ -27,6 +28,20 @@ namespace Stabby.World
         public List<LandmarkSketch> Towns => towns ?? (towns = (w.Sketch ?? (sketch ?? (sketch = WorldSketch.Generate(w.Config)))).Landmarks);
 
         public static float DiscoveryStep(float worldM, float spacingM) => worldM / Math.Max(1, (int)Math.Floor(worldM / spacingM));
+
+        ObjectInstance[] Vents()
+        {
+            if (vents != null) return vents;
+            lock (ventLock)
+            {
+                if (vents != null) return vents;
+                var found = discoveries;
+                if (found != null) return vents = Array.FindAll(found, IsVent);
+                var list = new List<ObjectInstance>();
+                PlaceFields(list);
+                return vents = list.ToArray();
+            }
+        }
 
         public ObjectInstance[] Discoveries()
         {
@@ -39,7 +54,9 @@ namespace Stabby.World
                 if (discoveries != null) return discoveries;
                 builtSites = new ObjectInstance[across * across][];
                 var list = new List<ObjectInstance>();
-                PlaceFields(list);
+                if (vents != null) list.AddRange(vents);
+                else PlaceFields(list);
+                if (natural) { builtSites = null; return discoveries = list.ToArray(); }
                 _ = Towns;
                 Woods(0, 0);
                 var defs = new List<int>();
@@ -62,6 +79,26 @@ namespace Stabby.World
             plots.CopyTo(placed, solid.Length);
             benches.CopyTo(placed, solid.Length + plots.Length);
             return Fresh(placed, Discoveries());
+        }
+
+        public static ObjectField Natural(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectField bare = null)
+        {
+            var f = new ObjectField(w, detail, edits, lib) { natural = true };
+            f.towns = new List<LandmarkSketch>(); f.townPlans = Array.Empty<TownPlan>(); f.townChunks = new Dictionary<int, List<ObjectInstance>>(); f.tolls = Array.Empty<ObjectInstance>();
+            f.roads = Array.Empty<RoadSegment>(); f.IndexRoads(f.roads); f.IndexSites(new List<ObjectInstance>(), Array.Empty<int>());
+            if (bare != null) { f.sketch = bare.sketch; f.hotspots = bare.hotspots; }
+            return f;
+        }
+
+        public ObjectField ManMade(FeatureEdit[] placed)
+        {
+            var f = new ObjectField(w, detail, placed, lib);
+            f.vents = Discoveries();
+            f.bogPools = BogPools();
+            f.oasisPools = OasisPools();
+            f.quicksandPools = QuicksandPools();
+            f.sketch = sketch; f.hotspots = hotspots;
+            return f;
         }
 
         public ObjectField Fresh(FeatureEdit[] placed, ObjectInstance[] found)
@@ -412,7 +449,7 @@ namespace Stabby.World
             for (; k < tries; k++)
             {
                 o.Variant = (variant + k) % lib.Objects[d].Variants;
-                if ((k == 0 || Open(d, o.Variant, size, px, pz)) && ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
+                if ((k == 0 || Open(d, o.Variant, size, px, pz)) && (spring || (ClearOfBuilt(o) && !OnRoad(o.X, o.Z, SiteRadius(o)))) && (!shrine || SeatGrounded(o)) && (!spring || VentFault(o) == null) && (kind != WolfDen || (DenFault(o) == null && DenBackFault(o) == null && DenCoverFault(o) == null)) && (kind != Dungeon || DungeonFault(o) == null) && (kind != Overlook || OverlookFault(o) == null) && (kind != Bones || BonesFault(o) == null) && (kind != SaltTower || SaltFault(o) == null) && (kind != FallenTree || TreeFault(o) == null) && (kind != LoneInn || LoneInnFault(o) == null) && (kind != Monument || MonumentFault(o) == null) && (kind != Shipwreck || ShipwreckFault(o) == null) && (kind != CastawayWreck || ShipwreckFault(o) == null) && (kind != LostCamp || LostCampFault(o) == null) && (kind != RangerHut || RangerFault(o) == null) && (kind != SummitCairn || SummitFault(o) == null) && (kind != Watchtower || WatchFault(o) == null) && (kind != SunkenTemple || TempleFault(o) == null) && (kind != AncientTree || AncientFault(o) == null) && (kind != FumaroleField || FumaroleFault(o) == null) && (kind != GreatMushroom || GreatMushroomFault(o) == null) && (kind != Lodestone || LodestoneFault(o) == null) && (kind != PetrifiedForest || PetrifiedFault(o) == null)) break;
             }
             return k < tries;
         }
@@ -455,6 +492,8 @@ namespace Stabby.World
                 int i = Math.Min(n - 1, (int)(pz / cm)) * n + Math.Min(n - 1, (int)(px / cm));
                 if (w.Sea[i] || ((!shore || k == 4) && w.Water.Lake(i) >= 0)) return false;
             }
+            if (Pooled(lib.Objects[d].Placement.Discovery)) return true;
+            if (InSoftPool(x, z, r)) return false;
             foreach (var l in Towns)
             {
                 float dx = l.X * cm - x, dz = l.Y * cm - z;

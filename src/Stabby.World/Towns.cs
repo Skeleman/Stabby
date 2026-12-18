@@ -434,6 +434,7 @@ namespace Stabby.World
             if (mine) q += TownMineQ;
             for (int p = 0; p < pax.Count; p++)
                 if (Distance(p, x, z) - phw[p] < TownRiverM) { q++; river = true; break; }
+            if (!river && WellGap(x, z) < TownRiverM) q++;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0, fertile = NeedTerm(NeedFertile, x, z);
             bool coast = false;
             for (int k = 0; k < TownRing; k++)
@@ -1709,7 +1710,7 @@ namespace Stabby.World
             if (water > t.WaterM) return float.MaxValue;
             foreach (var f in edits)
             {
-                if (f.Shape == FeatureEdit.Boulder || f.Shape == FeatureEdit.Slabs || f.Shape == FeatureEdit.Spring || f.Shape == FeatureEdit.Vault || f.Link) continue;
+                if (f.Shape == FeatureEdit.Vault || f.Link || f.DenRock) continue;
                 float ext = f.Crusts ? f.CrustExtent : 0f;
                 float cx = Math.Max(Math.Min(f.MinX, f.Ax - ext), Math.Min(x, Math.Max(f.MaxX, f.Ax + ext)));
                 float cz = Math.Max(Math.Min(f.MinZ, f.Az - ext), Math.Min(z, Math.Max(f.MaxZ, f.Az + ext)));
@@ -1727,6 +1728,17 @@ namespace Stabby.World
                 if (x < ax - reach || x > bx + reach || z < az - reach || z > bz + reach) continue;
                 best = Math.Min(best, Math.Max(0, Distance(p, x, z) - phw[p]));
             }
+            return Math.Min(best, WellGap(x, z));
+        }
+
+        float WellGap(float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var o in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+                if (IsSpring(o)) best = Math.Min(best, (float)Math.Sqrt((o.X - x) * (o.X - x) + (o.Z - z) * (o.Z - z)));
+            var b = oasisPools ?? (discoveries != null ? OasisPools() : Array.Empty<float>());
+            for (int k = 0; k < b.Length; k += OasisStride)
+                best = Math.Min(best, Math.Max(0, (float)Math.Sqrt((b[k] - x) * (b[k] - x) + (b[k + 1] - z) * (b[k + 1] - z)) - b[k + 2]));
             return best;
         }
 

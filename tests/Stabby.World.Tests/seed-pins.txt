@@ -1,4 +1,4 @@
-generator 417
+generator 418
 Bones 256 13
 BridgedHall 512 40
 Butte 1024 2
@@ -29,7 +29,7 @@ LoneInn 256 13
 MineTown 256 13
 Oasis 256 13
 OldLava 256 1
-Overhangs 512 1
+Overhangs 512 40
 Overlook 256 13
 PetrifiedForest 256 13
 PoolAndBrook 256 1

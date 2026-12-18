@@ -168,7 +168,8 @@ namespace Stabby.World
                 int i = Math.Min(n - 1, (int)(pz / cm)) * n + Math.Min(n - 1, (int)(px / cm));
                 if (w.Sea[i] || (w.Water.Lake(i) >= 0 && (k == 4 || !row.LakeRim))) return "stands in water";
             }
-            foreach (var l in field.Towns)
+            if (!ObjectField.Pooled(kind) && field.InSoftPool(s.X, s.Z, r)) return "lies in a bog, quicksand or oasis pool";
+            foreach (var l in ObjectField.Pooled(kind) ? new List<LandmarkSketch>() : field.Towns)
             {
                 float dx = l.X * cm - s.X, dz = l.Y * cm - s.Z;
                 if (dx * dx + dz * dz < ObjectField.TownClearM * ObjectField.TownClearM) return $"lies within {ObjectField.TownClearM:F0} m of a {l.Kind}";

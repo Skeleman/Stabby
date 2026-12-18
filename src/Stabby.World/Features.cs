@@ -1070,6 +1070,8 @@ namespace Stabby.World
 
         public const float FertileWarp = 0.45f;
 
+        public bool DenRock => Shape == Boulder && Fine;
+
         public bool Oasis => Shape == Spring && Kind == Carve && F <= -ObjectField.OasisTag;
 
         public float OasisR => -F - ObjectField.OasisTag;
@@ -1631,17 +1633,10 @@ namespace Stabby.World
             var terrain = rock.Edits;
             discoveries = null;
             if (w.Objects == null || w.Biome == null) return Brooked(w, detail, RockSlabs.Support(w, detail, raised, terrain, e => false), caves);
-            terrain = Settled(w, detail, terrain, raised);
-            field = new ObjectField(w, detail, terrain, w.Objects);
-            field.QuicksandPools();
-            var boulders = field.Boulders();
-            var springs = field.SpringEdits();
-            var bog = field.BogEdits();
-            var sand = field.QuicksandEdits();
-            var bogs = new FeatureEdit[bog.Length + sand.Length];
-            bog.CopyTo(bogs, 0);
-            sand.CopyTo(bogs, bog.Length);
-            var oases = field.OasisEdits();
+            var nature = Natural(w, detail, ref terrain, raised);
+            nature.QuicksandPools();
+            var natural = Concat(terrain, nature.Boulders(), nature.SpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
+            field = nature.ManMade(natural);
             var dens = field.DenEdits();
             var vaults = field.DungeonEdits();
             discoveries = field.Discoveries();
@@ -1649,31 +1644,31 @@ namespace Stabby.World
             var tunnels = field.TunnelEdits(out var bores);
             graphs.AddRange(bores);
             caves = graphs.ToArray();
-            if (boulders.Length + springs.Length + bogs.Length + oases.Length + dens.Length + vaults.Length + tunnels.Length == 0) return Brooked(w, detail, terrain, caves);
-            var all = new FeatureEdit[terrain.Length + boulders.Length + springs.Length + bogs.Length + oases.Length + dens.Length + vaults.Length + tunnels.Length];
-            terrain.CopyTo(all, 0);
-            boulders.CopyTo(all, terrain.Length);
-            springs.CopyTo(all, terrain.Length + boulders.Length);
-            bogs.CopyTo(all, terrain.Length + boulders.Length + springs.Length);
-            oases.CopyTo(all, terrain.Length + boulders.Length + springs.Length + bogs.Length);
-            dens.CopyTo(all, terrain.Length + boulders.Length + springs.Length + bogs.Length + oases.Length);
-            vaults.CopyTo(all, terrain.Length + boulders.Length + springs.Length + bogs.Length + oases.Length + dens.Length);
-            tunnels.CopyTo(all, terrain.Length + boulders.Length + springs.Length + bogs.Length + oases.Length + dens.Length + vaults.Length);
-            all = DungeonLinks.Place(w, detail, field, discoveries, all, graphs);
+            if (natural.Length == terrain.Length && dens.Length + vaults.Length + tunnels.Length == 0) return Brooked(w, detail, terrain, caves);
+            var all = DungeonLinks.Place(w, detail, field, discoveries, Concat(natural, dens, vaults, tunnels), graphs);
             caves = graphs.ToArray();
             return Brooked(w, detail, all, caves);
         }
 
-        static FeatureEdit[] Settled(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] terrain, RockSlabs.Raised raised)
+        static ObjectField Natural(GeneratedWorld w, TerrainDetail detail, ref FeatureEdit[] terrain, RockSlabs.Raised raised)
         {
             var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
-            if (bare.Length == terrain.Length) return terrain;
-            var field = new ObjectField(w, detail, bare, w.Objects);
-            var towns = field.TownPlans();
+            var field = ObjectField.Natural(w, detail, bare, w.Objects);
+            if (bare.Length == terrain.Length) return field;
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            bool Gone(FeatureEdit e) => (Array.Exists(towns, p => p.HoldsBox(e.MinX, e.MinZ, e.MaxX, e.MaxZ) || Array.Exists(p.Plots, q => q.MinX < e.MaxX && q.MaxX > e.MinX && q.MinZ < e.MaxZ && q.MaxZ > e.MinZ) || p.Terraces.Exists(q => q.MinX < e.MaxX && q.MaxX > e.MinX && q.MinZ < e.MaxZ && q.MaxZ > e.MinZ)) || vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
-            return RockSlabs.Support(w, detail, raised, terrain, Gone);
+            terrain = RockSlabs.Support(w, detail, raised, terrain, e => vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
+            return ObjectField.Natural(w, detail, terrain, w.Objects, field);
+        }
+
+        static FeatureEdit[] Concat(params FeatureEdit[][] parts)
+        {
+            int count = 0;
+            foreach (var p in parts) count += p.Length;
+            var all = new FeatureEdit[count];
+            count = 0;
+            foreach (var p in parts) { p.CopyTo(all, count); count += p.Length; }
+            return all;
         }
 
         static FeatureEdit[] Rested(TerrainDetail detail, FeatureEdit[] all, int from, float cm)

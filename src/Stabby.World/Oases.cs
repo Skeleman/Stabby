@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const int OasisStride = 6, OasisTries = 12;
         public const float OasisCellM = 640f, OasisChance = 0.6f, OasisMinR = 5f, OasisMaxR = 10f, OasisMinDepthM = 0.7f, OasisMaxDepthM = 1.3f;
-        public const float OasisRiverM = 80f, OasisSiteM = 30f, OasisRoadM = 12f, OasisTownM = 250f, OasisGapM = 40f, OasisSteadyM = 1.2f, OasisDipM = 0.15f, OasisTopM = 0.3f;
+        public const float OasisRiverM = 80f, OasisSiteM = 30f, OasisGapM = 40f, OasisSteadyM = 1.2f, OasisDipM = 0.15f, OasisTopM = 0.3f;
         public const float OasisRound = 0.4f, OasisBank = 2f, OasisLobe = 0.18f, OasisLumpM = 0.1f, OasisLipM = 1f, OasisHeadM = 1.2f, OasisBasinM = 36f, OasisSinkM = 0.25f;
         public const float OasisRingM = 12f, OasisTag = 1000f;
         readonly object oasisLock = new object();
@@ -36,9 +36,8 @@ namespace Stabby.World
             if (hot < 0 && cold < 0 && steppe < 0) return list.ToArray();
             var keep = new List<float>();
             var pools = new List<float>();
-            foreach (var o in Discoveries())
+            foreach (var o in Vents())
             {
-                if (!IsVent(o)) { keep.Add(o.X); keep.Add(o.Z); keep.Add(SiteRadius(o)); continue; }
                 SpringPoolsAt(o, pools);
                 for (int k = 0; k < pools.Count; k += SpringStride) { keep.Add(pools[k]); keep.Add(pools[k + 1]); keep.Add(pools[k + 3]); }
             }
@@ -118,17 +117,7 @@ namespace Stabby.World
                 float dx = list[k] - x, dz = list[k + 1] - z, gap = OasisMargin(OasisReach(list[k + 2], list[k + 3], list[k + 5] + OasisHeadM)) + clear + OasisGapM;
                 if (dx * dx + dz * dz < gap * gap) return false;
             }
-            foreach (var t in Towns)
-            {
-                float dx = t.X * cm - x, dz = t.Y * cm - z;
-                if (dx * dx + dz * dz < OasisTownM * OasisTownM) return false;
-            }
-            foreach (var t in TownPlans())
-            {
-                float dx = t.X - x, dz = t.Z - z, gap = t.Radius + clear;
-                if (dx * dx + dz * dz < gap * gap) return false;
-            }
-            if (RoadSide(x, z, out _, out _) < clear + OasisRoadM || UnderMesa(x, z, clear)) return false;
+            if (UnderMesa(x, z, clear)) return false;
             var basin = Pool(OasisPool, 0, x, z, rout, level, level - depth - OasisHeadM, top + OasisHeadM, new[] { OasisEdit(x, z, r, level, level - depth, top + OasisHeadM) });
             if (basin.Leaks || basin.WetCount == 0 || !(basin.Level - basin.Floor >= OasisMinDepthM * 0.5f)) return false;
             list.Add(x); list.Add(z); list.Add(r); list.Add(level); list.Add(level - depth); list.Add(top);

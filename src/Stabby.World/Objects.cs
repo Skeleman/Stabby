@@ -963,7 +963,15 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
+            if (built && NearVent(o)) return false;
             return SeatOn(ref o, padded);
+        }
+
+        bool NearVent(ObjectInstance o)
+        {
+            foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+                if (IsVent(v) && Math.Min(SiteGap(o, v.X, v.Z), SiteGap(v, o.X, o.Z)) < SiteRadius(v)) return true;
+            return false;
         }
 
         bool SeatOn(ref ObjectInstance o, bool padded = false)
