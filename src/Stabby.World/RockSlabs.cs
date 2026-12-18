@@ -1819,8 +1819,15 @@ namespace Stabby.World
                     e.W = Math.Max(e.W, back + FeatureEdit.SlabYaw * Math.Abs(k.Yaw) * half + lean + FeatureEdit.SlabRoundM + (chip.Left ? 0f : FeatureEdit.SlabChipM * chip.Depth));
                     e.SetSlabChip(i, chip.Corner, chip.Left, chip.Leg, chip.Depth);
                 }
-                float lo = q > s.From[c] ? s.Bed[q - 1] + s.Part[c, q - 1] : s.Lo(q), hi = q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q];
-                int nearJ = s.Nibble(c, q, lo, hi, 0), farJ = s.Nibble(c + 1, q, lo, hi, 0), nearTop = s.Nibble(c, q, lo, hi, 1), farTop = s.Nibble(c + 1, q, lo, hi, 1);
+                Span(s, c, q, top, out float lo, out float hi);
+                float plo = lo, phi = hi;
+                if (c > 0 && q >= s.From[c - 1] && q < Top(s, c - 1))
+                {
+                    Span(s, c - 1, q, Top(s, c - 1), out float alo, out float ahi);
+                    float same = 0.75f * s.Tall / 255f;
+                    if (Math.Abs(alo - lo) < same && Math.Abs(ahi - hi) < same) { plo = alo; phi = ahi; }
+                }
+                int nearJ = s.Nibble(c, q, plo, phi, 0), farJ = s.Nibble(c + 1, q, lo, hi, 0), nearTop = s.Nibble(c, q, plo, phi, 1), farTop = s.Nibble(c + 1, q, lo, hi, 1);
                 if (q == top - 1 && c > 0 && Top(s, c - 1) > top && Below(s, c - 1, q, hi)) nearJ = nearTop = Spanned(s, c, q, Top(s, c - 1), -1);
                 if (q == top - 1 && c + 1 < s.Cols && Top(s, c + 1) > top && Below(s, c + 1, q, hi)) farJ = farTop = Spanned(s, c + 1, q, Top(s, c + 1), 1);
                 e.SetSlabJoint(i, nearJ, nearTop, farJ, farTop);
@@ -1854,6 +1861,12 @@ namespace Stabby.World
             int top = s.To[c];
             while (top - 1 > s.From[c] && !s.At[c, top - 1].Cut && s.Trim[c, top - 1] == 0f && s.Skin[c, top - 1] >= OpenM - 1f) top--;
             return top;
+        }
+
+        static void Span(Stack s, int c, int q, int top, out float lo, out float hi)
+        {
+            lo = q > s.From[c] ? s.Bed[q - 1] + s.Part[c, q - 1] : s.Lo(q);
+            hi = q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q];
         }
 
         static bool Below(Stack s, int n, int q, float hi) => q < s.From[n] || s.Bed[q] + s.Part[n, q] < hi - 0.75f * s.Tall / 255f;

@@ -922,6 +922,9 @@ namespace Stabby.World
                 float hx = 0.5f * (f.MaxX - f.MinX), hz = 0.5f * (f.MaxZ - f.MinZ);
                 if (InTownGround(f.MinX + hx, f.MinZ + hz, (float)Math.Sqrt(hx * hx + hz * hz), false)) return "vent reaches town ground";
             }
+            foreach (var f in shape)
+                foreach (var g in edits)
+                    if (Landforms.Of(g.Shape) && f.MinX < g.MaxX && f.MaxX > g.MinX && f.MinY < g.MaxY && f.MaxY > g.MinY && f.MinZ < g.MaxZ && f.MaxZ > g.MinZ) return "vent overlaps a landform";
             for (int k = 0; k < pools.Count; k += SpringStride)
             {
                 var basin = Pool(kind, liquid, pools[k], pools[k + 1], pools[k + 3], pools[k + 4], pools[k + 7], pools[k + 8], shape);

@@ -607,7 +607,11 @@ namespace Stabby.World
         public static void CarveLakes(WorldConfig c, WorldSketch s, bool[] sea, float[] h)
         {
             int n = c.Size;
-            if (s.Lakes.Count > 0) DrainPads(n, s.Landmark, sea, h);
+            if (s.Lakes.Count == 0) return;
+            DrainPads(n, s.Landmark, sea, h);
+            var land = new bool[sea.Length];
+            for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
+            var coast = WorldSketch.CoastDistance(n, land);
             foreach (var lake in s.Lakes)
             {
                 int x0 = Math.Max(1, (int)(lake.X - 3 * lake.Radius)), x1 = Math.Min(n - 2, (int)(lake.X + 3 * lake.Radius));
@@ -623,13 +627,12 @@ namespace Stabby.World
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
                     {
-                        float g = lake.Gap(x, y, 1);
                         int i = y * n + x;
+                        float g = Math.Max(lake.Gap(x, y, 1), ShoreCells - coast[i]);
                         if (g >= 0 || sea[i]) continue;
                         h[i] = Math.Min(h[i], level - 1f - LakeBasinDepth * Math.Min(1f, -3f * g / lake.Radius));
                     }
             }
-            if (s.Lakes.Count == 0) return;
             var graded = Drainage.Fill(h, sea, n, 1e-3f);
             for (int i = 0; i < n * n; i++)
                 if (!sea[i] && graded[i] > h[i] && graded[i] - h[i] < FlatGrade) h[i] = graded[i];
