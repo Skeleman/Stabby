@@ -197,7 +197,6 @@ namespace Stabby.World
             int across = field.ChunksAcross, checkedSites = 0;
             float span = field.ChunkMeters;
             var columns = new List<ObjectColumn>();
-            var dens = new List<FeatureEdit>();
             var decoded = new DecodedChunks(field);
             for (int c = 0; c < across * across && checkedSites < SiteCheckLimit; c++)
                 foreach (var s in field.Sites(c % across, c / across))
@@ -205,10 +204,9 @@ namespace Stabby.World
                     if (checkedSites++ >= SiteCheckLimit) break;
                     string at = $"{w.Objects.Objects[s.Def].Id} at {s.X:F0},{s.Z:F0}";
                     float reach = 2 * s.Size;
-                    dens.Clear();
-                    if (w.Objects.Objects[s.Def].Placement.Discovery == ObjectField.WolfDen) field.DenEditsOf(s, dens);
+                    bool den = w.Objects.Objects[s.Def].Placement.Discovery == ObjectField.WolfDen;
                     foreach (var f in grid.Edits)
-                        if (f.Shape == FeatureEdit.Boulder && !dens.Exists(d => d.Ax == f.Ax && d.Az == f.Az && d.R == f.R) && field.SiteGap(s, 0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ)) < f.R) { e.Add($"boulder edit sits inside {at}"); return; }
+                        if (f.Shape == FeatureEdit.Boulder && !(den && field.LeansOn(s, f)) && field.SiteGap(s, 0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ)) < f.R) { e.Add($"boulder edit sits inside {at}"); return; }
                     int x0 = Math.Max(0, (int)((s.X - reach) / span)), x1 = Math.Min(across - 1, (int)((s.X + reach) / span));
                     int z0 = Math.Max(0, (int)((s.Z - reach) / span)), z1 = Math.Min(across - 1, (int)((s.Z + reach) / span));
                     for (int cz = z0; cz <= z1; cz++)
@@ -384,8 +382,6 @@ namespace Stabby.World
             foreach (var g in bores) bored.Add(g.Tile);
             foreach (var f in grid.Edits)
                 if (f.Link && !bored.Contains(Features.TileOf(f, w.Config.CellMeters)) && field.OnRoad(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), 0.5f * (float)Math.Sqrt((f.MaxX - f.MinX) * (f.MaxX - f.MinX) + (f.MaxZ - f.MinZ) * (f.MaxZ - f.MinZ)))) { e.Add($"dungeon link edit at {f.Ax:F0},{f.Az:F0} meets a road"); return; }
-            foreach (var f in grid.Edits)
-                if (f.DenRock && field.OnRoad(0.5f * (f.MinX + f.MaxX), 0.5f * (f.MinZ + f.MaxZ), 0.5f * Math.Max(f.MaxX - f.MinX, f.MaxZ - f.MinZ))) { e.Add($"den rock at {f.Ax:F0},{f.Az:F0} sits on a road"); return; }
             var decoded = new DecodedChunks(field, true);
             decoded.Warm(new List<int>(chunks));
             foreach (int c in chunks)

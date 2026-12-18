@@ -6,59 +6,13 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const float WolfU = 1 / 12f;
-        public const int DenStride = 8;
-
-        public static void DenRocks(ulong key, List<float> local, out float mx, out float gap)
-        {
-            local.Clear();
-            var rng = Rng.Stream(key, "wolf-den-rocks");
-            mx = rng.Range(-0.4f, 0.4f);
-            gap = rng.Range(1.4f, 1.8f);
-            float big = rng.Range(1.2f, 1.4f), small = big * rng.Range(0.5f, 0.65f);
-            bool bigLeft = rng.NextFloat() < 0.5f;
-            float rl = bigLeft ? big : small, rr = bigLeft ? small : big, hl = 0, hr = 0;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float r = side < 0 ? rl : rr, x = mx + side * (0.5f * gap + r), zf = -0.8f - r, len = rng.Range(0.2f, 0.6f), skew = side * rng.Range(0.1f, 0.4f), lift = ((side < 0) == bigLeft ? 0.1f : 0f) * r, rise = rng.Range(0.2f, 0.5f);
-                Add(local, x, zf, x + skew, zf - len, r, lift, lift + rise, rng.NextFloat());
-                if (side < 0) hl = lift + 0.85f * r + 0.5f * rise; else hr = lift + 0.85f * r + 0.5f * rise;
-            }
-            float rs = rng.Range(0.6f, 0.72f), zs = -1.1f, deep = rng.Range(0.6f, 1.1f), sit = 0.6f * rs;
-            bool frontLeft = rng.NextFloat() < 0.5f;
-            float sxl = mx - 0.5f * gap - 0.9f * rl, sxr = mx + 0.5f * gap + 0.9f * rr;
-            Add(local, sxl, frontLeft ? zs : zs - deep, sxr, frontLeft ? zs - deep : zs, rs, hl + sit, hr + sit, rng.NextFloat());
-            float rb = rng.Range(1.3f, 1.42f), bx = mx + rng.Range(-0.6f, 0.6f), bh = rng.Range(0.6f, 1.1f), bz = -2.7f - 0.9f * rb, up = rng.Range(0.4f, 0.8f);
-            bool upLeft = rng.NextFloat() < 0.5f;
-            Add(local, bx - bh, bz + rng.Range(-0.3f, 0.3f), bx + bh, bz + rng.Range(-0.3f, 0.3f), rb, 0.35f * rb + (upLeft ? up : 0), 0.35f * rb + (upLeft ? 0 : up), rng.NextFloat());
-            if (rng.NextFloat() < 0.7f)
-            {
-                int side = rng.NextFloat() < 0.5f ? -1 : 1, d = rng.Range(0, 16);
-                float r2 = rng.Range(0.7f, 1.0f), rj = side < 0 ? rl : rr, x = mx + side * (0.5f * gap + 2 * rj + rng.Range(0.6f, 1.0f) + r2), z = rng.Range(-2.4f, -1.2f), h = rng.Range(0.3f, 0.5f);
-                Add(local, x - h * Cos16(d), z - h * Sin16(d), x + h * Cos16(d), z + h * Sin16(d), r2, 0.1f * r2, 0.1f * r2 + rng.Range(0.1f, 0.3f), rng.NextFloat());
-            }
-        }
-
-        static void Add(List<float> local, float ax, float az, float bx, float bz, float r, float la, float lb, float s)
-        {
-            local.Add(ax); local.Add(az); local.Add(bx); local.Add(bz); local.Add(r); local.Add(la); local.Add(lb); local.Add(s);
-        }
 
         static void WolfDen(StructureLayout l, ulong key, in Frame root)
         {
             var rng = Rng.Stream(key, "wolf-den");
             var f = root;
-            var rocks = new List<float>();
-            DenRocks(key, rocks, out float mx, out float gap);
-            float far = 0;
-            for (int k = 0; k < rocks.Count; k += DenStride)
-            {
-                float ax = rocks[k], az = rocks[k + 1], bx = rocks[k + 2], bz = rocks[k + 3], r = rocks[k + 4];
-                float bottom = Math.Max(0f, Math.Min(rocks[k + 5], rocks[k + 6]) - r), top = Math.Max(rocks[k + 5], rocks[k + 6]) + r;
-                Col(l, f, ax, az, r, bottom, top);
-                Col(l, f, 0.5f * (ax + bx), 0.5f * (az + bz), r, bottom, top);
-                Col(l, f, bx, bz, r, bottom, top);
-                if (k >= 4 * DenStride) far = ax < mx ? -1 : 1;
-            }
+            var mouth = Rng.Stream(key, "wolf-den-rocks");
+            float mx = mouth.Range(-0.4f, 0.4f), gap = mouth.Range(1.4f, 1.8f);
 
             Touch(l, f, mx, 0, -1.3f, 0.8f);
             Touch(l, f, mx, 0, -2.1f, 0.7f);
@@ -119,7 +73,7 @@ namespace Stabby.World
             if (rng.NextFloat() < 0.6f)
             {
                 int d = rng.Range(0, 16), logs = l.Pieces.Count;
-                float side = far != 0 ? -far : rng.NextFloat() < 0.5f ? -1 : 1, x = side * rng.Range(2.6f, 3.6f), z = rng.Range(1.4f, 2.8f), len = rng.Range(2.4f, 3.4f), dl = rng.Range(0.3f, 0.42f);
+                float side = rng.NextFloat() < 0.5f ? -1 : 1, x = side * rng.Range(2.6f, 3.6f), z = rng.Range(1.4f, 2.8f), len = rng.Range(2.4f, 3.4f), dl = rng.Range(0.3f, 0.42f);
                 Log(l, rng.NextU64(), f, x, -0.25f * dl, z, len, dl, Cos16(d), Sin16(d), Timber, 0, 2);
                 Drape(l, logs);
                 Mossy(l, logs);
@@ -135,201 +89,149 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public void DenEditsOf(ObjectInstance o, List<FeatureEdit> list)
+        public const float DenBoulderRM = 1.5f, DenHollowU = 2.8f, DenLeanM = 0.6f;
+        public const int DenBoulderTries = 6;
+
+        FeatureEdit[][] rockBins;
+
+        FeatureEdit[][] Rocks()
         {
-            var local = new List<float>();
-            Structures.DenRocks(ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant), local, out _, out _);
-            float u = Structures.WolfU * o.Size;
-            for (int k = 0; k < local.Count; k += Structures.DenStride)
+            var bins = System.Threading.Volatile.Read(ref rockBins);
+            if (bins != null) return bins;
+            var made = BinRocks(edits);
+            return System.Threading.Interlocked.CompareExchange(ref rockBins, made, null) ?? made;
+        }
+
+        FeatureEdit[][] BinRocks(FeatureEdit[] all)
+        {
+            float span = WorldChunks.Size * cm;
+            var lists = new List<FeatureEdit>[across * across];
+            foreach (var e in all ?? Array.Empty<FeatureEdit>())
             {
-                Rotate(o, local[k] * u, 0, local[k + 1] * u, out float ax, out _, out float az);
-                Rotate(o, local[k + 2] * u, 0, local[k + 3] * u, out float bx, out _, out float bz);
-                ax += o.X; az += o.Z; bx += o.X; bz += o.Z;
-                float r = local[k + 4] * u;
-                var rock = new FeatureEdit
-                {
-                    Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r,
-                    Ax = ax, Ay = GroundAt(detail, cm, ax, az) + local[k + 5] * u, Az = az,
-                    Bx = bx, By = GroundAt(detail, cm, bx, bz) + local[k + 6] * u, Bz = bz,
-                    S = local[k + 7],
-                }.Finer();
-                Settle(ref rock);
-                list.Add(rock);
+                if (e.Shape != FeatureEdit.Boulder || e.Kind != FeatureEdit.Add) continue;
+                int c = RockChunk(0.5f * (e.Ax + e.Bx), span) + across * RockChunk(0.5f * (e.Az + e.Bz), span);
+                (lists[c] = lists[c] ?? new List<FeatureEdit>()).Add(e);
             }
+            var bins = new FeatureEdit[lists.Length][];
+            for (int c = 0; c < bins.Length; c++) bins[c] = lists[c]?.ToArray();
+            return bins;
         }
 
-        public FeatureEdit[] DenEdits()
+        int RockChunk(float v, float span) => Math.Max(0, Math.Min(across - 1, (int)(v / span)));
+
+        float RockGap(FeatureEdit e, float x, float z)
         {
-            var list = new List<FeatureEdit>();
-            foreach (var o in builder.Finds())
-                if (lib.Objects[o.Def].Placement.Discovery == WolfDen) DenEditsOf(o, list);
-            return list.ToArray();
+            float dx = e.Bx - e.Ax, dz = e.Bz - e.Az, l2 = dx * dx + dz * dz;
+            float t = l2 > 1e-8f ? Math.Max(0f, Math.Min(1f, ((x - e.Ax) * dx + (z - e.Az) * dz) / l2)) : 0f;
+            float px = e.Ax + dx * t - x, pz = e.Az + dz * t - z;
+            float h = 0.5f * (e.Ay + e.By) - GroundAt(detail, cm, 0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz));
+            float foot = h < e.R ? (float)Math.Sqrt(e.R * e.R - Math.Max(0f, h) * Math.Max(0f, h)) : 0f;
+            return (float)Math.Sqrt(px * px + pz * pz) - foot;
         }
 
-        public const float DenRockM = 90f, DenFaceDropM = 40f, DenRockRiseM = 6f;
-
-        float[] rockHeight;
-        byte[] rockFace;
-
-        public bool BesideRock(float x, float z)
+        static void BackTurn(float bx, float bz, out float qa, out float qb)
         {
-            float reach = Math.Max(DenRockM, 2 * cm), ground = GroundAt(detail, cm, x, z);
-            var heights = System.Threading.Volatile.Read(ref rockHeight) ?? RockGrid();
-            var faces = rockFace;
-            int r = (int)Math.Ceiling(reach / cm), cx = (int)Math.Round(x / cm), cz = (int)Math.Round(z / cm);
-            for (int gz = Math.Max(0, cz - r); gz <= Math.Min(n - 1, cz + r); gz++)
-                for (int gx = Math.Max(0, cx - r); gx <= Math.Min(n - 1, cx + r); gx++)
-                {
-                    float ox = gx * cm - x, oz = gz * cm - z;
-                    if (ox * ox + oz * oz > reach * reach) continue;
-                    int i = gz * n + gx;
-                    float h = heights[i];
-                    if (float.IsNaN(h)) heights[i] = h = detail.HeightAt(gx, gz);
-                    if (h < ground + DenRockRiseM) continue;
-                    if (faces[i] == 0) faces[i] = RockFace(gx, gz, h) ? (byte)1 : (byte)2;
-                    if (faces[i] == 1) return true;
-                }
-            return false;
-        }
-
-        float[] RockGrid()
-        {
-            lock (rockLock)
-            {
-                if (rockHeight != null) return rockHeight;
-                var heights = new float[n * n];
-                for (int i = 0; i < heights.Length; i++) heights[i] = float.NaN;
-                rockFace = new byte[n * n];
-                System.Threading.Volatile.Write(ref rockHeight, heights);
-                return heights;
-            }
-        }
-
-        readonly object rockLock = new object();
-
-        bool RockFace(int gx, int gz, float h)
-        {
-            float run = Math.Max(cm, Features.ReferenceCellM), drop = Math.Min(DenFaceDropM, DenFaceDropM / Features.ReferenceCellM * cm);
-            for (int k = 0; k < 8; k++)
-            {
-                float d = run / Grid.Dist[k], fx = gx * cm + Grid.DX[k] * d, fz = gz * cm + Grid.DY[k] * d;
-                if (fx < 0 || fz < 0 || fx > worldM || fz > worldM) continue;
-                if (h - detail.Sample(fx, fz) >= drop) return true;
-            }
-            return false;
-        }
-
-        public const float DenBackGapM = 4f, DenFaceRunM = 16f, DenFaceRiseM = 6f, DenFaceStepM = 0.5f;
-
-        public const float DenScanStepM = 2f;
-        public const int DenRunSteps = (int)(DenFaceRunM / DenScanStepM), DenClimbSteps = 2;
-
-        public float DenRear(ObjectInstance o) => DenRear(o.Def, o.Variant, o.Size);
-
-        public float DenRear(int d, int variant, float size)
-        {
-            var local = new List<float>();
-            Structures.DenRocks(ObjectMeshes.Key(lib.Objects[d].Id, 0, variant), local, out _, out _);
-            float rear = 0;
-            for (int k = 0; k < local.Count; k += Structures.DenStride) rear = Math.Max(rear, local[k + 4] - Math.Min(local[k + 1], local[k + 3]));
-            return rear * Structures.WolfU * size;
-        }
-
-        bool ToFace(ref float x, ref float z, float rear, float x0, float z0, float x1, float z1, out float qa, out float qb)
-        {
-            qa = 1; qb = 0;
-            int steps = (int)(DenRockM / DenScanStepM);
-            var g = new float[steps + DenRunSteps + 1];
-            float rise = DenFaceRiseM, foot = float.MaxValue, bx = 0, bz = 0;
-            for (int k = 0; k < 16; k++)
-            {
-                float ux = Structures.Cos16(k), uz = Structures.Sin16(k);
-                for (int i = 0; i < g.Length && (i - DenRunSteps) * DenScanStepM < foot; i++)
-                {
-                    float px = x + ux * i * DenScanStepM, pz = z + uz * i * DenScanStepM;
-                    if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) break;
-                    g[i] = GroundAt(detail, cm, px, pz);
-                    if (i >= DenRunSteps && g[i] - g[i - DenRunSteps] >= rise)
-                    {
-                        int j = i - DenRunSteps;
-                        while (j < i && g[Math.Min(j + DenClimbSteps, i)] - g[j] < DenCoverRiseM) j++;
-                        if (j * DenScanStepM < foot) { foot = j * DenScanStepM; bx = ux; bz = uz; }
-                        break;
-                    }
-                }
-            }
-            if (foot == float.MaxValue) return false;
-            float move = Math.Max(0, foot - DenScanStepM) - rear, nx = x + bx * move, nz = z + bz * move;
-            if (nx < x0 || nz < z0 || nx > x1 || nz > z1) return false;
-            x = nx; z = nz;
             qa = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - bz)));
             qb = (bx > 0 ? -1 : 1) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + bz)));
+        }
+
+        bool SeekBoulder(int d, float size, ref float x, ref float z, float x0, float z0, float x1, float z1, out float qa, out float qb)
+        {
+            qa = 1; qb = 0;
+            var bins = Rocks();
+            float span = WorldChunks.Size * cm, rear = DenHollowU * Structures.WolfU * size;
+            var near = new List<(float D, FeatureEdit E)>();
+            for (int cz = RockChunk(z0, span); cz <= RockChunk(z1, span); cz++)
+                for (int cx = RockChunk(x0, span); cx <= RockChunk(x1, span); cx++)
+                {
+                    var bin = bins[cz * across + cx];
+                    if (bin == null) continue;
+                    foreach (var e in bin)
+                    {
+                        float ex = 0.5f * (e.Ax + e.Bx), ez = 0.5f * (e.Az + e.Bz);
+                        if (e.R < DenBoulderRM || ex < x0 || ez < z0 || ex > x1 || ez > z1) continue;
+                        near.Add(((ex - x) * (ex - x) + (ez - z) * (ez - z), e));
+                    }
+                }
+            near.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.E.Ax != b.E.Ax ? a.E.Ax.CompareTo(b.E.Ax) : a.E.Az.CompareTo(b.E.Az));
+            float best = float.MinValue, bx = 0, bz = 0, ux0 = 0, uz0 = 0;
+            for (int i = 0; i < Math.Min(near.Count, DenBoulderTries) && best == float.MinValue; i++)
+            {
+                var e = near[i].E;
+                float ex = 0.5f * (e.Ax + e.Bx), ez = 0.5f * (e.Az + e.Bz);
+                for (int k = 0; k < 8; k++)
+                {
+                    FanDir(k, 0.70710678f, out float ux, out float uz);
+                    float s = e.R;
+                    for (int it = 0; it < 3; it++) s -= RockGap(e, ex + ux * s, ez + uz * s);
+                    float ox = ex + ux * (s + rear), oz = ez + uz * (s + rear);
+                    if (ox < x0 || oz < z0 || ox > x1 || oz > z1 || DenRockFault(d, size, ox, oz, -ux, -uz) != null) continue;
+                    float fit = Fitness(WolfDen, ox, oz);
+                    if (fit > best) { best = fit; bx = ox; bz = oz; ux0 = ux; uz0 = uz; }
+                }
+            }
+            if (best == float.MinValue) return false;
+            x = bx; z = bz;
+            BackTurn(-ux0, -uz0, out qa, out qb);
             return true;
         }
 
-        public bool FaceBehind(float x, float z, float bx, float bz)
-        {
-            float rise = DenFaceRiseM;
-            for (float s = 0; s <= DenBackGapM; s += DenFaceStepM)
-            {
-                float fx = x + bx * s, fz = z + bz * s;
-                if (GroundAt(detail, cm, fx + bx * DenFaceRunM, fz + bz * DenFaceRunM) - GroundAt(detail, cm, fx, fz) >= rise) return true;
-            }
-            return false;
-        }
-
-        void DenBack(ObjectInstance o, out float x, out float z, out float bx, out float bz)
+        static void DenRearPoint(ObjectInstance o, out float x, out float z, out float bx, out float bz)
         {
             Rotate(o, 0, 0, -1, out bx, out _, out bz);
-            float bl = (float)Math.Sqrt(bx * bx + bz * bz), rear = DenRear(o);
+            float bl = (float)Math.Sqrt(bx * bx + bz * bz), rear = DenHollowU * Structures.WolfU * o.Size;
             bx /= bl; bz /= bl;
             x = o.X + bx * rear; z = o.Z + bz * rear;
         }
 
-        public string DenBackFault(ObjectInstance o)
+        public bool LeansOn(ObjectInstance o, FeatureEdit e)
         {
-            DenBack(o, out float x, out float z, out float bx, out float bz);
-            return FaceBehind(x, z, bx, bz) ? null : "has no steep rock face at its back";
+            DenRearPoint(o, out float x, out float z, out _, out _);
+            return e.Shape == FeatureEdit.Boulder && RockGap(e, x, z) <= DenLeanM;
         }
 
-        public const float DenCoverRunM = 8f, DenCoverRiseM = 1f;
-
-        public string DenCoverFault(ObjectInstance o)
+        public bool DenBoulder(ObjectInstance o, out FeatureEdit rock)
         {
-            DenBack(o, out float x, out float z, out float bx, out float bz);
-            float g0 = GroundAt(detail, cm, x, z);
-            for (float s = DenFaceStepM; s <= DenCoverRunM; s += DenFaceStepM)
-                if (GroundAt(detail, cm, x + bx * s, z + bz * s) - g0 >= DenCoverRiseM) return null;
-            return "stands out on open ground, its face too far behind";
+            rock = default;
+            DenRearPoint(o, out float px, out float pz, out _, out _);
+            float span = WorldChunks.Size * cm;
+            var bins = Rocks();
+            int cx = RockChunk(px, span), cz = RockChunk(pz, span);
+            for (int z = Math.Max(0, cz - 1); z <= Math.Min(across - 1, cz + 1); z++)
+                for (int x = Math.Max(0, cx - 1); x <= Math.Min(across - 1, cx + 1); x++)
+                    foreach (var e in bins[z * across + x] ?? Array.Empty<FeatureEdit>())
+                        if (e.R >= DenBoulderRM && e.R > rock.R && RockGap(e, px, pz) <= DenLeanM) rock = e;
+            return rock.R > 0;
+        }
+
+        string DenRockFault(int d, float size, float ox, float oz, float bx, float bz)
+        {
+            float rear = DenHollowU * Structures.WolfU * size, px = ox + bx * rear, pz = oz + bz * rear, r = footprint[d] * size;
+            float span = WorldChunks.Size * cm;
+            var bins = Rocks();
+            int reach = (int)Math.Ceiling((r + rear) / span) + 1, cx = RockChunk(ox, span), cz = RockChunk(oz, span);
+            bool leans = false;
+            for (int z = Math.Max(0, cz - reach); z <= Math.Min(across - 1, cz + reach); z++)
+                for (int x = Math.Max(0, cx - reach); x <= Math.Min(across - 1, cx + reach); x++)
+                {
+                    var bin = bins[z * across + x];
+                    if (bin == null) continue;
+                    foreach (var e in bin)
+                    {
+                        if (e.MaxX < ox - r - rear || e.MinX > ox + r + rear || e.MaxZ < oz - r - rear || e.MinZ > oz + r + rear) continue;
+                        float g = RockGap(e, px, pz);
+                        if (g < -DenLeanM) return "digs into a boulder";
+                        if (g <= DenLeanM) { leans |= e.R >= DenBoulderRM; continue; }
+                        if (e.MaxX >= ox - r && e.MinX <= ox + r && e.MaxZ >= oz - r && e.MinZ <= oz + r) return "has a boulder inside it";
+                    }
+                }
+            return leans ? null : "has no boulder at its back";
         }
 
         public string DenFault(ObjectInstance o)
         {
-            var rocks = new List<FeatureEdit>();
-            DenEditsOf(o, rocks);
-            float span = WorldChunks.Size * cm;
-            foreach (var b in rocks)
-            {
-                float x = 0.5f * (b.MinX + b.MaxX), z = 0.5f * (b.MinZ + b.MaxZ), r = 0.5f * Math.Max(b.MaxX - b.MinX, b.MaxZ - b.MinZ);
-                if (b.MinX < 0 || b.MinZ < 0) return "den rock leaves its object chunk";
-                float cx0 = (float)Math.Floor(x / span) * span, cz0 = (float)Math.Floor(z / span) * span;
-                if (b.MinX < cx0 || b.MaxX >= Math.Min(cx0 + span, worldM) || b.MinZ < cz0 || b.MaxZ >= Math.Min(cz0 + span, worldM)) return "den rock leaves its object chunk";
-                int gx = Math.Min(n - 1, (int)(x / cm + 0.5f)), gz = Math.Min(n - 1, (int)(z / cm + 0.5f));
-                if (w.Sea[gz * n + gx]) return "den rock stands in water";
-                float ground = GroundAt(detail, cm, x, z);
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int ax = gx + dx, az = gz + dz;
-                        if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                        int lake = w.Water.Lake(az * n + ax);
-                        if (lake >= 0 && ((dx == 0 && dz == 0) || ground < w.Water.Lakes[lake].Level)) return "den rock stands in water";
-                    }
-                if (RiverGap(x, z) <= r + 1) return "den rock lies on a river bed";
-                foreach (var f in edits)
-                    if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && b.MaxX >= f.MinX && b.MinX <= f.MaxX && b.MaxZ >= f.MinZ && b.MinZ <= f.MaxZ) return "den rock overlaps a terrain feature";
-            }
-            return null;
+            DenRearPoint(o, out _, out _, out float bx, out float bz);
+            return DenRockFault(o.Def, o.Size, o.X, o.Z, bx, bz);
         }
     }
 }

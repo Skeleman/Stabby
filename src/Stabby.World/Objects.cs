@@ -573,7 +573,9 @@ namespace Stabby.World
             for (int cz = 0; cz < across; cz++)
                 for (int cx = 0; cx < across; cx++)
                     PlaceInto(cx, cz, false, scratch, list);
-            return list.ToArray();
+            var made = list.ToArray();
+            System.Threading.Volatile.Write(ref rockBins, BinRocks(made));
+            return made;
         }
 
         void PlaceInto(int cx, int cz, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly = false, bool builtOnly = false, int stageDef = -1, bool nearRoads = false, int part = CoarsePart, int sub = -1, bool spread = false, int onlyDef = -1)

@@ -46,7 +46,7 @@ namespace Stabby.Game.Editor
                 foreach (var o in field.Discoveries())
                 {
                     if (field.Library.Objects[o.Def].Parts[0].Shape != ObjectPart.WolfDen) continue;
-                    float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude;
+                    float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude + (field.DenBoulder(o, out var rock) && rock.Bed != 0 ? 0f : 1e6f);
                     if (score < best) { best = score; pick = o; }
                 }
                 if (best == float.MaxValue) return false;
@@ -60,7 +60,7 @@ namespace Stabby.Game.Editor
                 var ground = w.EntityManager.CreateEntityQuery(typeof(Ground)).GetSingleton<Ground>();
                 eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 1.6f);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
-                GameStatus.Lines["~aim den-cliff"] = $"wolf den variant {pick.Variant} size {pick.Size:F1} m at {pick.X:F0},{pick.Y:F0},{pick.Z:F0}, back fault {field.DenBackFault(pick) ?? "none"}, eye {eye.x:F1},{eye.y:F1},{eye.z:F1}";
+                GameStatus.Lines["~aim den-cliff"] = $"wolf den variant {pick.Variant} size {pick.Size:F1} m at {pick.X:F0},{pick.Y:F0},{pick.Z:F0}, den fault {field.DenFault(pick) ?? "none"}, fall boulder {(field.DenBoulder(pick, out var held) && held.Bed != 0 ? "yes" : "no")}, eye {eye.x:F1},{eye.y:F1},{eye.z:F1}";
                 return true;
             }
             return false;
