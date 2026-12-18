@@ -23,16 +23,26 @@ reap() {
   return 0
 }
 record() {
-  local me rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog; me=$(cat /proc/$owner/winpid); rec=$(cat /proc/$BASHPID/winpid); prog=$(date +%s)
+  local me rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog thrash=$(( ${STABBY_TEST_HEAP_GB:-24} * 966367641 )); me=$(cat /proc/$owner/winpid); rec=$(cat /proc/$BASHPID/winpid); prog=$(date +%s)
   trap 'kill $sl 2> /dev/null; exit 0' TERM
   while [ -d "$lock" ] && read -r pp < /proc/$BASHPID/ppid && [ "$pp" = $owner ] && read -r op _ < "$lock/owner" && [ "$op" = $owner ]; do
     out=$(procs "$ps_record" "$ROOT" "$me $rec"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
     [ -n "$v" ] && [ "$v" -gt $vk ] && vk=$v && echo $vk > "$lock/cpeak"
     [ -n "$m" ] && { echo "$m" > "$lock/mem"; [ "$m" -gt $pk ] && pk=$m && echo $pk > "$lock/peak"; }
+    [ -n "$v" ] && [ "$v" -ge $thrash ] && c=$ref
     if [ -z "$c" ] || [ $ref -lt 0 ] || [ $((c - ref)) -ge 1000 ] || [ $((ref - c)) -ge 1000 ]; then ref=${c:-$ref}; prog=$(date +%s); fi
     echo "$(date +%s) ${c:-0} $prog" > "$lock/beat.new" && mv -f "$lock/beat.new" "$lock/beat" 2> /dev/null
     grep -v -E '^(cpu|mem|priv) ' <<< "$out" | cat - "$lock/pids" 2> /dev/null | grep . | sort -u > "$lock/pids.new" && mv "$lock/pids.new" "$lock/pids" 2> /dev/null
     sleep 15 & sl=$!; wait $sl
+  done
+}
+hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; none for STABBY_HANG_SEC fails as hang, stopping HANG_CHILD and recorded processes
+  local hf=$1 last="" sig idle=$SECONDS; shift
+  while sleep ${STABBY_HANG_POLL:-15} && [ -d "$lock" ]; do
+    sig=$(stat -c %s "$@" 2> /dev/null | paste -sd, -)
+    if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
+    elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then
+      echo "no log output for $((SECONDS - idle)) s" > "$hf"; [ -n "$HANG_CHILD" ] && kill "$HANG_CHILD" 2> /dev/null; reap "$lock" "$ROOT"; return 0; fi
   done
 }
 free_kb() {
@@ -44,9 +54,9 @@ ram_gb() { awk '/^MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo; }
 headroom=$(awk -v r="$(ram_gb)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" 'BEGIN { printf "%.1f", r * f }')
 kind_peak() { [ -n "$1" ] && awk -F, -v k="$1" '$9 == k && $10 != "" { p[n++ % 5] = $10 } END { for (i in p) if (p[i] + 0 > m) m = p[i] + 0; if (n) print m }' "$common/stabby-checks.csv" 2> /dev/null; }
 peak_gb() { local b=""; [ -n "$lock" ] && read -r b 2> /dev/null < "$lock/${1:-peak}"; [ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'; }
-infra_re='Test Run Aborted|OutOfMemoryException|being used by another process|MSB302[17]|paging file is too small'
+infra_re='Test Run Aborted|OutOfMemoryException|being used by another process|MSB302[17]|paging file is too small|: error (CS|NETSDK|MSB)[0-9]+'
 fail_class() { local fail=$1 why=" $2 "; shift 2; [ "$fail" = 0 ] && return 0
-  if [[ "$why" == *" lock "* || "$why" == *" killed "* ]] || grep -q -s -E "$infra_re" "$@"; then echo infra; else echo world-check; fi; }
+  if [[ "$why" == *" lock "* || "$why" == *" killed "* || "$why" == *" hang "* ]] || grep -q -s -E "$infra_re" "$@"; then echo infra; else echo world-check; fi; }
 dead_row() {
   local k="" b="" br; read -r k 2> /dev/null < "$1/kind"; read -r b 2> /dev/null < "$1/peak"; br=$(git -C "$otree" branch --show-current 2> /dev/null)
   echo "$(date '+%F %T'),$br,$omode,0,0,$age,1,killed,$k,$([ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'),infra," >> "$common/stabby-checks.csv"
