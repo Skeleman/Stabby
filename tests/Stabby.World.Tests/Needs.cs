@@ -13,7 +13,7 @@ static class Needs
     static readonly Dictionary<string, ((ulong, int)[] Keys, int Runs)> ByTest = new();
     static readonly Dictionary<(ulong, int), int> Left = new();
     static readonly Dictionary<(ulong, int), int> Deepest = new();
-    static readonly string? Observed = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } p ? Path.Combine(Path.GetDirectoryName(p)!, "needs.txt") : null;
+    static readonly string? Observed = Environment.GetEnvironmentVariable("STABBY_TEST_NEEDS") is { Length: > 0 } p ? p : null;
 
     public static string File => Path.Combine(Path.GetDirectoryName(ContentLoader.FindContentRoot(AppContext.BaseDirectory))!, "tests", "Stabby.World.Tests", "needs.txt");
 

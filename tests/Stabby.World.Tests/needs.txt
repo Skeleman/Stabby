@@ -1,5 +1,6 @@
 BiomeBorderTests.ColourAndPlacementAgree ground:13@256
 BiomeBorderTests.VariantsVaryAndSurviveTheWorldFile ground:13@256
+CameraBoomTests.EditedGroundReadsHeightOncePerSample placed:13@256
 CarvedMeshTests.CaveRockHasNoJumpBetweenItsBeds rock:25@256
 CarvedMeshTests.EditsPickedPerCellMatchTheWholeList*3 placed:25@256
 CarvedMeshTests.FaceSimplifyKeepsOutlineAndClosure rock:25@256
@@ -105,6 +106,7 @@ WaterQueryTests.SamplesEachLiquidKind placed:1@256
 WeatheringTests.WeatherCodesDecodeAndSeaIsSalt placed:13@256
 WorldFileTests.BakedWorldLoadsBackStable ground:13@256
 WorldFileTests.OverhangsSurviveTheFile rock:40@512
+WorldGuardTests.SharedWorldsAreUnchanged ground:13@256
 WorldTests.DrySeedsGrowRimLips rock:2@256
 WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks placed:40@512
 WorldTests.PinnedTerrainRaisesMorainesDeltasAndRainShadows ground:3@256 ground:5@256 ground:13@256
