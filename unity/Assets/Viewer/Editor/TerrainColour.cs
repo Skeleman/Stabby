@@ -66,6 +66,8 @@ namespace Stabby.Viewer.Editor
             new Mode { Id = 23, Name = "Micro", Group = "Normals", Source = "TmMicro" },
             new Mode { Id = 24, Name = "Earth bank", Group = "Normals", Source = "TmEarth" },
             new Mode { Id = 25, Name = "Final normal", Group = "Normals", Source = "TmEvaluate output" },
+            new Mode { Id = 60, Name = "Roughness", Group = "Normals", Source = "tmRough after TmEvaluate" },
+            new Mode { Id = 61, Name = "Ambient occlusion", Group = "Normals", Source = "VertexLit ao before lighting" },
             new Mode { Id = 30, Name = "Rock mix", Group = "Masks", Source = "TmRock" },
             new Mode { Id = 31, Name = "Scree", Group = "Masks", Source = "TmEarth" },
             new Mode { Id = 32, Name = "Lichen", Group = "Masks", Source = "TmLichen" },
