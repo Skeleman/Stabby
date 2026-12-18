@@ -54,7 +54,6 @@ static class WorldCache
         catch (Exception e) when (e is not OutOfMemoryException) { return Fail(name, e.GetType().Name); }
     }
 
-    // Why the last Load of a name opened a file but could not use it; a missing file is a miss, not a failure.
     public static string? Failure(string name) => Failures.TryRemove(name, out var why) ? why : null;
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Failures = new();
