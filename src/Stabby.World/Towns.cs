@@ -300,18 +300,14 @@ namespace Stabby.World
             return pads.ToArray();
         }
 
-        FeatureEdit[] plainTreads;
-
         bool OnTreads(in FeatureEdit plot)
         {
-            var treads = plainTreads ??= Treads(false);
             float ex = plot.Bx - plot.Ax, ez = plot.Bz - plot.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
             float cx = 0.5f * (plot.Ax + plot.Bx), cz = 0.5f * (plot.Az + plot.Bz);
             for (int j = 0; j < 25; j++)
             {
                 float a = (j % 5 - 2) * 0.25f * len, b = (j / 5 - 2) * 0.5f * plot.W, x = cx + ux * a - uz * b, z = cz + uz * a + ux * b;
-                foreach (var t in treads)
-                    if (t.Under(x, z)) return true;
+                if (AnyTread(x, z, 0f, false)) return true;
             }
             return false;
         }
