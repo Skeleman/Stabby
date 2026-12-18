@@ -177,6 +177,7 @@ src/Stabby.World/BlockFailure.cs all
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
+src/Stabby.World/NoiseTextures.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin

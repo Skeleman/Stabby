@@ -26,7 +26,6 @@ ShadowViewSystem sets the managed URP asset's shadow range and cascades
 DayNightSystem loads managed sky content in a task and steps the UnityEngine Light, Camera, fog and shader globals
 DayNightSystem.linear converts sky colours on the main thread in Apply, because SetGlobalColor passes gamma values through raw
 WorldView.linear converts the Viewer ambient colours on the main thread in Begin, because SetGlobalColor passes gamma values through raw
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmRockRelief joint and bed noise runs in strata-aligned coordinates stretched along bedding
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmStrataWarp bed noise is stretched along strata and keyed by bed index
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassGreen colour patches scale with the coat width w, a macro pattern
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmTone biome tone mottle is a macro pattern at the coat patch wavelength, like TmGrassGreen
@@ -110,5 +109,9 @@ VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's si
 WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 TerrainViewSystem.Lods counts unbuilt leaves within one finest node of the eye for the world-ready gate; that is ground the player stands on, not a screen-size LOD choice
 TerrainViewSystem.swellPool holds meshes and GPU buffers, no job or task; SwellTeardown disposes it from OnDestroy
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallField lookup warp is a macro offset of about one wall-field texel so texel steps never show
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallSet joint planes are a structural lattice of warped 120 m cells, like the stone joint cells; plane wobble runs in plane-local coordinates
+unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtUV floor picks the noise tile cell for the 3D slice offset; the texture lattice is smooth across it, so no line shows
+unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 floor picks the z slice pair, blended with a quintic like OrgNoise3, so no line shows
+shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise2 texture-read twin of OrgNoise2 for the rock detail, which is ALU-bound; one shared home for all texture noise
+shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 texture-read twin of OrgNoise3 for the rock detail, which is ALU-bound; one shared home for all texture noise
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallDetail frac band is warped by NtLN3, the texture twin of OrgLN3
