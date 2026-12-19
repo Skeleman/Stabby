@@ -12,7 +12,7 @@ namespace Stabby.World
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
-        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f;
         const float FacedGrade = 0.6f, RockShoreM = 3f;
         const int EdgeSplit = 5;
         const float EdgeSpread = 1f, ShoreSpread = 1.5f;
@@ -25,6 +25,8 @@ namespace Stabby.World
         readonly int[] label, start, cells, foot, up;
         readonly float[] cut, fell, under;
         readonly bool[] was;
+        readonly float[] shore;
+        volatile bool moved = true;
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
         public readonly List<Fall> Falls = new List<Fall>();
@@ -53,7 +55,7 @@ namespace Stabby.World
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
             Array.Fill(foot, -1);
-            was = new bool[n * n]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
+            was = new bool[n * n]; shore = new float[n * n]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
         }
 
         public void Enter(bool[] gone, float[] notch, float[] h)
@@ -137,11 +139,12 @@ namespace Stabby.World
                 for (int d = 0; d < 8; d++) if (sea[i + Grid.DY[d] * n + Grid.DX[d]] != sea[i + Grid.DY[(d + 1) & 7] * n + Grid.DX[(d + 1) & 7]]) turns++;
                 if (turns != 2) continue;
                 sea[i] = false;
+                moved = true;
                 h[i] = raise[i];
             }
         }
 
-        void Drown(int i, float[] h) { if (pad != null && pad[i]) return; sea[i] = true; h[i] = PlatformM; }
+        void Drown(int i, float[] h) { if (pad != null && pad[i]) return; sea[i] = true; h[i] = PlatformM; moved = true; }
 
         float Firm(int i) => Grid.Smoothstep(c.StandHold, 1f, RockMass.Hold(c, rock.Hardness(i, WaterlineM)));
 
@@ -181,6 +184,13 @@ namespace Stabby.World
         public void Waves(float[] h, Sediment sed, int step)
         {
             Array.Copy(sea, was, sea.Length);
+            if (moved)
+            {
+                var land = new bool[n * n];
+                for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
+                Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length);
+                moved = false;
+            }
             Parallel.For(0, count, b => Wave(b, h, sed, step));
         }
 
@@ -208,7 +218,7 @@ namespace Stabby.World
             if (Heap[b])
             {
                 bool all = c.CellMeters > Blocks.CoarsestCellM;
-                float clear = HeapClearM * Math.Max(WearFloor, fetch), most = 0;
+                float clear = HeapClearM * Math.Max(WearFloor, fetch), most = 0, sand = 0;
                 bool stays = fetch < SandFetch;
                 for (int k = a; k < e; k++)
                 {
@@ -217,6 +227,7 @@ namespace Stabby.World
                     float off = clear * (0.7f + 0.6f * rock.Blocks.Draw(i, step, 21));
                     sed?.Strip(i, off);
                     h[i] -= off;
+                    sand += off;
                     most = Math.Max(most, h[i]);
                 }
                 for (int k = a; k < e; k++)
@@ -225,18 +236,28 @@ namespace Stabby.World
                     if (sea[i]) continue;
                     if (!stays && (all ? most < MinDropM : h[i] < 1f)) { Drown(i, h); continue; }
                     float dx0 = i % n - iF % n, dy0 = i / n - iF / n;
-                    h[i] = Math.Max(Erosion.MinLandHeight + c.BeachGrade * c.CellMeters * ((float)Math.Sqrt(dx0 * dx0 + dy0 * dy0) - 1), h[i]);
+                    sand = Settle(i, Profile((float)Math.Sqrt(dx0 * dx0 + dy0 * dy0)), h, sed, sand);
                 }
                 if (all && !stays && most < MinDropM) Gone[b] = true;
                 return;
             }
+            float reach = Math.Max(1f, ReachM / c.CellMeters), wear = BankWearM * Math.Max(WearFloor, fetch), worn = 0;
             for (int k = a; k < e; k++)
             {
                 int i = cells[k], x = i % n, y = i / n;
-                if (sea[i] || h[i] > 2 * BeachM + (SoftBankM - 2 * BeachM) * (1 - Firm(i)) || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
-                bool wash = false;
-                for (int d = 0; d < 8 && !wash; d++) wash = was[i + Grid.DY[d] * n + Grid.DX[d]];
-                if (wash) h[i] = Math.Max(Erosion.MinLandHeight, h[i] - BankWearM * RockMass.Erodible(rock.Hardness(i, h[i])));
+                float d = shore[i];
+                if (sea[i] || d > reach || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+                float to = Profile(d);
+                if (h[i] <= to || h[i] > to + 2 * BeachM + (SoftBankM - 2 * BeachM) * (1 - Firm(i))) continue;
+                float off = Math.Min(h[i] - to, wear * (HardWear + (1 - HardWear) * RockMass.Erodible(rock.Hardness(i, h[i]))) * (1 - Grid.Smoothstep(0, reach, d - 1)));
+                sed?.Strip(i, off);
+                h[i] -= off;
+                worn += off;
+            }
+            for (int k = a; k < e && worn > 0; k++)
+            {
+                int i = cells[k], x = i % n, y = i / n;
+                if (!sea[i] && shore[i] <= reach && x >= 1 && y >= 1 && x < n - 1 && y < n - 1) worn = Settle(i, Profile(shore[i]), h, sed, worn);
             }
             if (top < MinDropM) return;
             fetch *= Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]);
@@ -257,6 +278,17 @@ namespace Stabby.World
             }
             Heap[b] = true;
             cut[b] = 0;
+        }
+
+        float Profile(float d) => Erosion.MinLandHeight + c.BeachGrade * c.CellMeters * (d - 1);
+
+        static float Settle(int i, float to, float[] h, Sediment sed, float sand)
+        {
+            float fill = Math.Min(to - h[i], sand);
+            if (fill <= 0) return sand;
+            h[i] += fill;
+            sed?.Add(i, fill, Sediment.SandGrade);
+            return sand - fill;
         }
 
         [ThreadStatic] static float[] Rim;

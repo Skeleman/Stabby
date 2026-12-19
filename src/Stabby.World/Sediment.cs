@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed class Sediment
     {
-        public const float TalusHardGrade = 0.06f, TalusSoftGrade = 0.24f, ColluviumGrade = 0.42f, GravelGrade = 0.6f, SiltGrade = 0.94f;
+        public const float TalusHardGrade = 0.06f, TalusSoftGrade = 0.24f, ColluviumGrade = 0.42f, GravelGrade = 0.6f, SandGrade = 0.8f, SiltGrade = 0.94f;
         public const float MinRestM = 0.4f, RaisedM = 2f, CarvedM = 12f;
         public const int SmoothCells = 2;
         public readonly float[] Depth, Grain, Scratch;
