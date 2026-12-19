@@ -16,6 +16,7 @@ static class TestSeeds
     public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 12 };
 
     public static readonly Want Labyrinth = new("a labyrinth", 256, p => p.Graphs.Any(g => g.Class == "labyrinth"));
+    public static readonly Want CaveRocks = new("natural caves in more than three rocks", 256, p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3);
     public static readonly Want MineTown = new("a mine town", 256, p => p.Field.MineMouths().Count > 0 && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine));
     public static readonly Want HarbourAndDryTown = new("a harbour town and a dry town", 256, p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => TownTests.Dry(p.Field, t)));
     public static readonly Want Windmill = new("a windmill", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownWindmill)));
