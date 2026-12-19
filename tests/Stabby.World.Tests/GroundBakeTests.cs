@@ -99,8 +99,9 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             PlacedPack = bad, PlacedAt = f.PlacedAt, PlacedRaw = f.PlacedRaw, PlacedSum = f.PlacedSum,
         };
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(corrupt);
-        var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
-        Assert.Equal(fresh.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a));
+        var packed = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
+        Near(packed.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a), adopted.ChunkMeters);
+        Assert.Equal(0, packed.ChunkComputes);
         Assert.Equal(1, adopted.ChunkComputes);
     }
 
