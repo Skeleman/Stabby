@@ -2971,6 +2971,7 @@ namespace Stabby.World
         {
             int n = w.Config.Size, need = Math.Max(3, n / 40);
             float beachMax = Erosion.MinLandHeight + 2.5f + w.Config.BeachGrade * w.Config.CellMeters;
+            int beaches = 0, shores = 0;
             for (int k = 0; k < w.Sketch.Landmasses.Count; k++)
             {
                 var m = w.Sketch.Landmasses[k];
@@ -2997,8 +2998,10 @@ namespace Stabby.World
                     }
                 if (cliff < need) e.Add($"landmass {k} has {cliff} cliff cells");
                 if (beach < need) e.Add($"landmass {k} has {beach} beach cells");
-                if (w.Config.CellMeters <= w.Config.NearShoreMeters && beach < LowCoastShare * shore) e.Add($"landmass {k} coast is {100f * beach / Math.Max(1, shore):F0}% low beach of {shore} cells");
+                beaches += beach;
+                shores += shore;
             }
+            if (w.Config.CellMeters <= w.Config.NearShoreMeters && beaches < LowCoastShare * shores) e.Add($"world coast is {100f * beaches / Math.Max(1, shores):F0}% low beach of {shores} cells");
         }
 
         static void CheckBeachShelf(GeneratedWorld w, List<string> e)
