@@ -1,56 +1,56 @@
-generator 438
+generator 439
 Bones 256 13
-BridgedHall 512 5
-Butte 1024 2
-CastawayWreck 256 26
+BridgedHall 512 13
+CastawayWreck 256 22
 CaveBranch 512 11
-CaveDripstone 512 12
-CaveFall 512 7
-CaveHall 512 5
+CaveDripstone 512 5
+CaveFall 512 12
+CaveHall 512 7
 CaveLabyrinth 512 3
 CaveRocks 256 13
 CaveSink 512 3
 CaveTunnels 512 3
-Cenotes 1024 2
 ColdMoraines 256 13
-CraftQuarter 256 26
+CraftQuarter 256 63
 EveryKind 256 6
-FullSizeHall 2048 1
 FumaroleField 256 6
 Gin 256 63
-HallPool 512 5
+HallPool 512 7
 HarbourAndDryTown 256 25
 HighPeaks 256 3
-HillsideRows 256 6
-IceCave 512 34
-Labyrinth 256 6
-LavaCave 512 57
+HillsideRows 256 25
+IceCave 512 3
+Labyrinth 256 63
 LitCave 512 11
 Lodestone 256 13
 LoneInn 256 26
-MineTown 256 13
-Oasis 256 26
+MineTown 256 26
+Oasis 256 6
 OldLava 256 1
 Overhangs 512 40
 Overlook 256 14
 PetrifiedForest 256 26
 PoolAndBrook 256 26
-Quicksand 256 6
-RimLip 256 4
+Quicksand 256 14
+RimLip 256 3
 RiverAndCoastTown 256 13
 RiverDeltas 256 26
-RoadTunnel 1024 2
 SaltTower 256 13
 Settled 256 14
 Shipwreck 256 13
-ShrineAndMarket 256 13
+ShrineAndMarket 256 25
 Slabs 512 1
-SlotCanyon 256 26
-StairWalls 256 6
-SunkenTemple 2048 3
+SlotCanyon 256 6
+StairWalls 256 26
 TollHouse 256 26
 TownReasons 256 13
 Trundler 256 6
 Volcano 256 6
 WideCavePool 512 3
-Windmill 256 26
+Windmill 256 6
+old Butte 1024 2
+old Cenotes 1024 2
+old FullSizeHall 2048 1
+old LavaCave 512 57
+old RoadTunnel 1024 2
+old SunkenTemple 2048 3
