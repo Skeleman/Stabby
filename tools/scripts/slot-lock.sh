@@ -42,7 +42,7 @@ hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; non
     sig=$(stat -c %s "$@" 2> /dev/null | paste -sd, -)
     if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
     elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then
-      echo "no log output for $((SECONDS - idle)) s" > "$hf"; [ -n "$HANG_CHILD" ] && kill "$HANG_CHILD" 2> /dev/null; reap "$lock" "$ROOT"; return 0; fi
+      { echo "no log output for $((SECONDS - idle)) s; $(snapshot "$lock")"; for f; do [ -s "$f" ] && echo "${f##*/}: $(tail -1 "$f" | tr -d '\r' | cut -c1-200)"; done; } > "$hf"; [ -n "$HANG_CHILD" ] && kill "$HANG_CHILD" 2> /dev/null; reap "$lock" "$ROOT"; return 0; fi
   done
 }
 free_kb() {
@@ -57,14 +57,23 @@ peak_gb() { local b=""; [ -n "$lock" ] && read -r b 2> /dev/null < "$lock/${1:-p
 infra_re='Test Run Aborted|OutOfMemoryException|being used by another process|MSB302[17]|paging file is too small|: error (CS|NETSDK|MSB)[0-9]+'
 fail_class() { local fail=$1 why=" $2 "; shift 2; [ "$fail" = 0 ] && return 0
   if [[ "$why" == *" lock "* || "$why" == *" killed "* || "$why" == *" hang "* ]] || grep -q -s -E "$infra_re" "$@"; then echo infra; else echo world-check; fi; }
+snapshot() {
+  local f v out=""; for f in mem peak cpeak; do v=""; read -r v 2> /dev/null < "$1/$f"; out+="$f $(awk -v b="$v" 'BEGIN { if (b == "") printf "?"; else printf "%.1f", b / 1073741824 }') GB, "; done
+  echo "${out}free $(free_gb) GB, procs $(cut -d' ' -f2 "$1/pids" 2> /dev/null | sort | uniq -c | awk '{ printf "%s%s x%s", s, $2, $1; s = " " }')"
+}
+cut_cause() { [ -n "$otree" ] && [ -d "$otree/out/check" ] && echo "$(date +%T) slot ${1##*/} cut by ${ROOT##*/}: $2; $(snapshot "$1")" >> "$otree/out/check/cut"; return 0; }
 dead_row() {
-  local k="" b="" br; read -r k 2> /dev/null < "$1/kind"; read -r b 2> /dev/null < "$1/peak"; br=$(git -C "$otree" branch --show-current 2> /dev/null)
-  echo "$(date '+%F %T'),$br,$omode,0,0,$age,1,killed,$k,$([ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'),infra," >> "$common/stabby-checks.csv"
+  local k="" b="" br r; read -r k 2> /dev/null < "$1/kind"; read -r b 2> /dev/null < "$1/peak"; br=$(git -C "$otree" branch --show-current 2> /dev/null)
+  r="$(date '+%F %T'),$br,$omode,0,0,$age,1,killed,$k,$([ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'),infra,"
+  echo "$r" >> "$common/stabby-checks.csv"
+  cut_cause "$1" "its job is gone"
+  case "$k" in check*|merge*) [ -d "$otree/out/check" ] && bash "$ROOT/tools/scripts/check-archive.sh" "$otree/out/check" "$r" killed 1;; esac
 }
 beat_max=${STABBY_SLOT_BEAT:-180}; idle_max=${STABBY_SLOT_IDLE:-900}
 drop() {
   local o="" t="$1.drop$BASHPID"; read -r o 2> /dev/null < "$1/owner"; [ "$o" = "$oline" ] || return 0
   slog cut "${1##*/}" "$otree" "$omode" "$opid" "$2"
+  [ "$2" = "its job is gone" ] || cut_cause "$1" "$2"
   [ -n "$opid" ] && say "lock: freed ${1##*/} held by ${otree##*/} ($omode, pid $opid, $(( age / 60 )) min): $2"
   mv "$1" "$t" 2> /dev/null && rm -rf "$t" || rm -rf "$1"
 }

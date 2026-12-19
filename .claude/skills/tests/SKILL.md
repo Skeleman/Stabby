@@ -52,19 +52,24 @@ Rules:
   `seed-pins.txt` holds the first hit per Want for the current
   `GeneratorVersion`. Tests never scan: a stale or missing pin fails with a
   message naming `tools/scripts/pins.sh`. `pins.sh` (slot-held) refreshes
-  the file: one shared scan per size first rebuilds the previous generator's
+  the file: the size groups scan side by side (WorldBudget gates memory); one
+  shared scan per size first rebuilds the previous generator's
   pinned seeds (a Want keeps its old seed while it holds), then searches
   seeds from 1 only for Wants still open, stopping at their first hits; it
   logs time, heap and `WARN` lines for far moves to `pins.log`, plus a
   `FRAGILE` warning (never a failure) for a pin in the last quarter of
   `Last[size]` or the only hit of a fully scanned range. `check.sh`
   runs `pins.sh --if-stale` before the tests when the header names another
-  generator or a Want is unpinned at its size, and prints its `pins:` line.
+  generator or a Want is unpinned at its size, and prints its `pins:` line; the 512
+  sweep waits for it so the two never compete for memory.
   Each moved or unfound pin gets a `MOVE` line in pins.log with old and new seed,
   generators and a reason; a move is evidence to review, not an acceptance.
   Pin() and SeedOf() throw `PreconditionUnmet` ("PRECONDITION UNMET: ..."), still a
   failure; a failed check prints `failures:` by class (fixture, behaviour, invariant,
   infra, unclassified) from `fail-classes.sh`, which reads out/check/tests.trx.
+  Every check row is archived with its class lines, step summaries, tests.trx and any
+  hang or slot-cut cause (memory and process snapshot) under
+  `.git/stabby-check-runs` (newest 200, 14 days) by `check-archive.sh`.
   Commit the updated `seed-pins.txt`. `pins.sh <Want>` rechecks a pin that
   lost its feature under the same generator; `pins.sh --all` forgets every
   pin and rescans.
