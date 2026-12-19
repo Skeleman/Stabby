@@ -38,7 +38,7 @@
     }
   },
   "properties": {
-    "schemaVersion": { "const": 6 },
+    "schemaVersion": { "const": 7 },
     "offsetAmplitudeM": { "type": "number", "minimum": 0 },
     "offsetWavelengthM": { "type": "number", "exclusiveMinimum": 0 },
     "tiltPerKm": { "type": "number", "minimum": 0 },
