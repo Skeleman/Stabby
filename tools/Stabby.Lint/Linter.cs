@@ -12,7 +12,7 @@ public static class Linter
     static readonly string[] Skip = { "/bin/", "/obj/", "/artifacts/" };
     const string GameDir = "unity/Assets/Game/";
     const string UnityDir = "unity/Assets/";
-    public const string KitShader = "unity/Assets/Game/Resources/Object.shader";
+    public const string KitShader = "unity/Assets/Viewer/Shaders/ObjectPass.hlsl";
     const string KitFunction = "float3 Built(";
     static readonly Regex Colour = new(@"float3\(\s*[0-9.]+f?\s*,\s*[0-9.]+f?\s*,\s*[0-9.]+f?\s*\)");
     static readonly Regex DotWeights = new(@"dot\([^()]*,\s*$");

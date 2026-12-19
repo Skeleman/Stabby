@@ -1,6 +1,8 @@
 #ifndef STABBY_TERRAIN_STITCH
 #define STABBY_TERRAIN_STITCH
 
+#include "Assets/Viewer/Shaders/Common.hlsl"
+
 CBUFFER_START(UnityPerMaterial)
 float4 _StitchMask;
 CBUFFER_END
@@ -25,7 +27,7 @@ float StitchT(float3 positionOS, float4 stitch)
     float4 sm = _StitchMask;
     uint bits = (uint)stitch.w, mask = (uint)sm.x;
     float t = 0;
-    if (sm.z > 0) t = saturate((distance(TransformObjectToWorld(positionOS), _WorldSpaceCameraPos) - sm.y) / (sm.z - sm.y));
+    if (sm.z > 0) t = saturate((distance(TransformObjectToWorld(positionOS), _StabbyEye.xyz) - sm.y) / (sm.z - sm.y));
     if ((bits & (mask >> 8)) != 0) t = 0;
     if ((bits & mask & 255u) != 0) t = 1;
     return t;

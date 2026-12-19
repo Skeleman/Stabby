@@ -430,7 +430,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     TmOut o;
     o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * (gw * grain.yzw + 0.5 * fw2 * fine.yzw + 0.3 * fw3 * micro.yzw);
     [branch] if (tmVariant.x > 0) o.grad -= tmVariant.x * (1 - _StabbyVariantA[(int)tmVariant.y].y) * o.grad;
-    tmRough = LookRough() + _StabbyLook.w * (0.55 - hard + 0.4 * gw * grain.x);
+    tmRough = _StabbyRockC.z + _StabbyLook.w * (0.55 - hard + 0.4 * gw * grain.x);
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;
     float3 lw = Luma;
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
@@ -1210,10 +1210,10 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     TM_DBG(36, moss)
     float4 cush = 0;
     [branch] if (moss > 0) cush = OrgRung3(wp, 2, 71.3, fp) + 0.5 * OrgRung3(wp, 3, 73.9, fp);
-    float3 mossC = lerp(float3(0.05, 0.075, 0.024), float3(0.115, 0.14, 0.042), saturate(0.5 + fm * patch.y + 0.35 * cush.x));
+    float3 mossC = lerp(float3(0.055, 0.065, 0.014), float3(0.13, 0.13, 0.05), saturate(0.5 + fm * patch.y + 0.35 * cush.x));
     float lum = dot(o.albedo, Luma);
     o.albedo = lerp(o.albedo, m * mossC, 0.8 * moss);
-    o.albedo = lerp(o.albedo, lerp(lum, o.albedo, 0.5) * float3(1.06, 1.06, 0.9) * 1.2, 0.35 * lichen);
+    o.albedo = lerp(o.albedo, lerp(lum, o.albedo, 0.35) * float3(1.02, 1.04, 0.82) * 1.35, 0.5 * lichen);
     o.albedo *= 1 - 0.22 * stain;
     o.albedo = lerp(o.albedo, m * ToLinear(_StabbySand.rgb), 0.3 * dust);
     o.albedo = lerp(o.albedo, m * float3(0.75, 0.79, 0.84), frost);
