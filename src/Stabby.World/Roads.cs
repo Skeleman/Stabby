@@ -630,7 +630,7 @@ namespace Stabby.World
                 if (first <= 0) return i;
                 a.X1 = a.X0 + first * (a.X1 - a.X0);
                 a.Z1 = a.Z0 + first * (a.Z1 - a.Z0);
-                if (RoadFault(a.X0, a.Z0, a.X1, a.Z1, out bool ford) != null) return i;
+                if (RoadFault(a.X0, a.Z0, a.X1, a.Z1, out bool ford) != null) return i0;
                 if (a.Kind == RoadSegment.Dirt || a.Kind == RoadSegment.Ford) a.Kind = ford ? RoadSegment.Ford : RoadSegment.Dirt;
                 list[i] = a;
                 return i + 1;
