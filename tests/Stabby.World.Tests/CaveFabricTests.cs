@@ -104,7 +104,7 @@ public class CaveFabricTests
     [Fact]
     public void PlacedCavesTakeTheirRock()
     {
-        var edits = TestWorlds.Rock(CarvedMeshTests.MazeSeed).Edits.Where(e => e.Natural).ToArray();
+        var edits = TestSeeds.Pin(TestSeeds.CaveRocks).Edits.Where(e => e.Natural).ToArray();
         Assert.All(edits, e => Assert.NotEqual(0f, e.Bed));
         Assert.True(edits.Select(e => e.P).Distinct().Count() > 3);
     }
