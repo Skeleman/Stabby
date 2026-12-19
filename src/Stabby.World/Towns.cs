@@ -166,8 +166,8 @@ namespace Stabby.World
     {
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f, TownNodeM = 0.7f;
-        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f, TownFrameM = 1f, TownFrameTan = 0.1f, TownFrameLegM = 12f;
-        public const int TownLandmarkRadii = 4, TownLandmarkInnerRadii = 2, TownSightSteps = 8;
+        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f, TownLandmarkRiseW = 2f, TownFrameM = 1f, TownFrameTan = 0.1f, TownFrameLegM = 12f;
+        public const int TownLandmarkRadii = 7, TownLandmarkInnerRadii = 3, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
         public const float TownMineM = 2000f, TownWindM = 0.15f;
@@ -1516,7 +1516,7 @@ namespace Stabby.World
                     float f = (float)q / TownSightSteps, line = eye + (top - eye) * f;
                     blocked = Math.Max(blocked, GroundAt(detail, cm, bx + (x - bx) * f, bz + (z - bz) * f) - line);
                 }
-                score[i] = gy - y0 + 0.5f * Prominence(x, z, gy) - 2 * blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner) + (plan.Frames(x, z, footprint[d] * lib.Objects[d].Placement.SizeMinM) ? TownFrameM : 0);
+                score[i] = TownLandmarkRiseW * (gy - y0) + 0.5f * Prominence(x, z, gy) - blocked - TownLandmarkCentreM * (rad - inner) / Math.Max(1f, outer - inner) + (plan.Frames(x, z, footprint[d] * lib.Objects[d].Placement.SizeMinM) ? TownFrameM : 0);
             }
             var order = new int[score.Length];
             for (int i = 0; i < order.Length; i++) order[i] = i;
