@@ -1812,7 +1812,10 @@ namespace Stabby.Game
             boundsLookup = GetComponentLookup<RenderBounds>();
             stitchLookup = GetComponentLookup<TerrainStitch>();
             if (World.Name != GameSettings.ViewClient) Enabled = false;
+            else RenderPipelineManager.beginCameraRendering += Eye;
         }
+
+        static void Eye(ScriptableRenderContext ctx, Camera cam) => Shader.SetGlobalVector(EyeId, cam.transform.position);
 
         protected override void OnUpdate()
         {
@@ -1881,7 +1884,7 @@ namespace Stabby.Game
         string LodParts() => $"requests {lodRequests:F1}, draw {lodDraw:F1}, nodes {lodNodes:F1}, apply {lodApply:F1} [evict {lodEvicts} {lodEvictMs:F1} ms, {lodDeferred} deferred, shadow {lodShadows}]";
 
         static readonly int MistPxId = Shader.PropertyToID("_StabbyMistPx"), ColumnPxId = Shader.PropertyToID("_StabbyColumnPx"), ClockId = Shader.PropertyToID("_StabbyClock");
-        static readonly int ShadowPxId = Shader.PropertyToID("_StabbyShadowPx"), ShadowEyeId = Shader.PropertyToID("_StabbyShadowEye");
+        static readonly int ShadowPxId = Shader.PropertyToID("_StabbyShadowPx"), ShadowEyeId = Shader.PropertyToID("_StabbyShadowEye"), EyeId = Shader.PropertyToID("_StabbyEye");
         static readonly int CurtainPxId = Shader.PropertyToID("_StabbyCurtainPx"), SwellPxId = Shader.PropertyToID("_StabbySwellPx");
         static readonly int FarTierId = Shader.PropertyToID("_StabbyFarTier"), SurfaceId = Shader.PropertyToID("_StabbySurface"), DetailId = Shader.PropertyToID("_StabbyDetail");
         const double ClockWrap = 86400;
@@ -3050,6 +3053,7 @@ namespace Stabby.Game
 
         protected override void OnDestroy()
         {
+            RenderPipelineManager.beginCameraRendering -= Eye;
             if (GameStatus.Live.Remove("terrain")) GameStatus.Lines["terrain"] = Status();
             if (lodScheduled) JobPoll.Teardown(lodHandle);
             if (nodesScheduled) JobPoll.Teardown(nodesHandle);

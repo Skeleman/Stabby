@@ -101,7 +101,7 @@ Shader "Stabby/Foliage"
             float3 c = i.wind.xyz;
             float s = i.wind.w;
             float n = _ImpGrid.z;
-            float3 d = TransformWorldToObject(_WorldSpaceCameraPos) - c;
+            float3 d = TransformWorldToObject(_StabbyEye.xyz) - c;
             d = dot(d, d) > 1e-6 ? normalize(d) : float3(0, 1, 0);
             float3 dv = d;
             d.y = max(d.y, 0);
