@@ -3,7 +3,7 @@
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
-# check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
+# check (STABBY_SEEDS="25 5" overrides; STABBY_ROTATE="10 2" swaps that many for date-rotated seeds from sweep-seeds.sh; daily.sh uses both).
 # Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Daily tests run only with --full (daily.sh); Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. Two check or slot.sh jobs run at once machine-wide
 # (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
@@ -30,7 +30,7 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabb
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$(fail_class $3 "$failed" out/check/*.log),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)" >> "$common/stabby-checks.csv"; rowed=1; }
+row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)" >> "$common/stabby-checks.csv"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
 [ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; }
 export STABBY_SLOT=1
@@ -123,8 +123,8 @@ rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
-  rm -f out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
-  STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" > out/check/test.log 2>&1 || rc=1
+  rm -f out/check/tests.trx out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
+  STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" --results-directory out/check > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
@@ -137,10 +137,12 @@ phase_tests() {
   echo $rc > out/check/tests.rc
 }
 phase_sweep() {
-  local s=$SECONDS rc=0 line from=$((dseed - $1 + 1)); [ $from -lt 1 ] && from=1
-  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --from $from --count $1 --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
+  local s=$SECONDS rc=0 line seeds rot; seeds=$(bash tools/scripts/sweep-seeds.sh $1 ${3:-0} $dseed)
+  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --seeds $seeds --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
-  echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
+  rot=$(tr , '\n' <<< "$seeds" | tail -n "${3:-0}" | paste -sd, -)
+  echo "sweep $2: $line, $((SECONDS - s)) s${rot:+, rotating seeds $rot}" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
+  grep -h -E "^  seed [0-9]+ size [0-9]+:" out/check/sweep$2.log | head -5 >> out/check/sweep$2.sum
   grep -h "WARN work" out/check/sweep$2.log | head -8 >> out/check/sweep$2.sum
 }
 phase_pins() { bash tools/scripts/pins.sh --if-stale --no-build > out/check/pins.sum; echo $? > out/check/pins.rc; }
@@ -193,8 +195,9 @@ touch out/check/busy
 { { phase_pins; phase_tests; } & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
 read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
+read -r r256 r512 <<< "${STABBY_ROTATE:-0 0}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
-sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
+sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 $r256 & sp=$!; phase_sweep $n512 512 $r512 & sp="$sp $!"; }
 wait $ph $sp
 wait $lp; kill $hg 2> /dev/null
 if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
@@ -230,6 +233,6 @@ if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
     say "cache: full pass recorded for tree $(git rev-parse --short 'HEAD^{tree}')"
   fi
 fi
-[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || { say "result: FAILED ($(echo $failed))"; say "class: $(fail_class 1 "$failed" out/check/*.log)"; }
+[ $fail = 0 ] && say "result: ok${failed:+ ($(echo $failed))}" || { say "result: FAILED ($(echo $failed))"; bash tools/scripts/fail-classes.sh out/check "$failed"; }
 row $((t0 - t_wait)) $((SECONDS - t0)) $fail
 exit $fail

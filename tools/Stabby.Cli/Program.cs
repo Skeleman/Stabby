@@ -24,7 +24,7 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -284,6 +284,8 @@ int Sweep()
     string[] order = { "sketch", "erosion", "climate", "hydrology", "biomes", "checks" };
     ulong from = ulong.Parse(Opt("from", "1"), CultureInfo.InvariantCulture);
     int count = int.Parse(Opt("count", "100"), CultureInfo.InvariantCulture), size = int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture);
+    var seedList = Opt("seeds", "") is { Length: > 0 } sl ? sl.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => ulong.Parse(x, CultureInfo.InvariantCulture)).ToArray() : Enumerable.Range(0, count).Select(k => from + (ulong)k).ToArray();
+    count = seedList.Length;
     var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
     var times = new System.Collections.Concurrent.ConcurrentBag<(long, ulong, string)>();
     var stages = new System.Collections.Concurrent.ConcurrentBag<(string, double, long)>();
@@ -324,7 +326,7 @@ int Sweep()
     }
     Task.Run(() => Parallel.For(0, count, par, k =>
     {
-        var c = Config(from + (ulong)k, size);
+        var c = Config(seedList[k], size);
         var sw = Stopwatch.StartNew();
         double last = 0;
         long bytes = GC.GetAllocatedBytesForCurrentThread();
@@ -374,7 +376,7 @@ int Sweep()
         foreach (var kv in counts) tallies.AddOrUpdate(kv.Key, kv.Value, (_, v) => v + kv.Value);
         if (counts.TryGetValue("mines", out int mn) && mn > counts["mines linked"] + counts["mines cut off"]) unlinked.Add(c.Seed);
         foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value, c.Seed));
-        foreach (var v in found) failures.Add($"seed {c.Seed}: {v}");
+        foreach (var v in found) failures.Add($"seed {c.Seed} size {size}: {v}");
         perSeed[c.Seed] = found;
         Mark("checks");
         checkTimes.Add(sw.ElapsedMilliseconds - genMs);

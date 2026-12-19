@@ -10,6 +10,8 @@ sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Fun
     public ulong Seed => TestSeeds.SeedOf(this);
 }
 
+public sealed class PreconditionUnmet(string message) : Xunit.Sdk.XunitException("PRECONDITION UNMET: " + message);
+
 static class TestSeeds
 {
     public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
@@ -84,6 +86,8 @@ static class TestSeeds
     static readonly object Gate = new(), LogGate = new();
     static readonly IFormatProvider Inv = System.Globalization.CultureInfo.InvariantCulture;
     static Dictionary<string, (int Size, ulong Seed)>? pins, old;
+    static readonly HashSet<string> Same = new(), Older = new();
+    static string fileGen = "none";
     static readonly ConcurrentDictionary<string, Lazy<bool>> Scans = new();
     static string Repo => Path.GetDirectoryName(ContentLoader.FindContentRoot(AppContext.BaseDirectory))!;
     public static string PinFile => Path.Combine(Repo, "tests", "Stabby.World.Tests", "seed-pins.txt");
@@ -93,10 +97,10 @@ static class TestSeeds
     public static ulong SeedOf(Want w)
     {
         if (Pinned(w) is ulong s) return s;
-        if (!Scanning) throw new Xunit.Sdk.XunitException($"pin {NameOf(w)} ({w.What} at {w.Size}) is stale for generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh (check.sh runs it when seed-pins.txt is stale)");
+        if (!Scanning) throw new PreconditionUnmet($"pin {NameOf(w)} ({w.What} at {w.Size}) is stale for generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh (check.sh runs it when seed-pins.txt is stale)");
         var group = Group(w);
         _ = Scans.GetOrAdd(group, g => new Lazy<bool>(() => Scan(All.Where(x => Group(x) == g).ToList()))).Value;
-        return Pinned(w) ?? throw new Xunit.Sdk.XunitException($"no seed 1-{Last[w.Size]} at {w.Size} has {w.What}; the feature is lost");
+        return Pinned(w) ?? throw new PreconditionUnmet($"no seed 1-{Last[w.Size]} at {w.Size} has {w.What}; the feature is lost");
     }
 
     public static TestWorlds.Placed Pin(Want w)
@@ -105,15 +109,15 @@ static class TestSeeds
         var p = Build(w, seed);
         if (Holds(w, p)) return p;
         var name = NameOf(w);
-        if (!Scanning) throw new Xunit.Sdk.XunitException($"pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh {name}");
+        if (!Scanning) throw new PreconditionUnmet($"pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh {name}");
         _ = Scans.GetOrAdd("stale " + name, _ => new Lazy<bool>(() =>
         {
-            lock (Gate) { pins!.Remove(name); old![name] = (w.Size, seed); }
+            lock (Gate) { pins!.Remove(name); old![name] = (w.Size, seed); Same.Add(name); }
             Log([$"WARN pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; rescanned"]);
             return Scan([w]);
         })).Value;
         p = Build(w, SeedOf(w));
-        if (!w.Has(p)) throw new Xunit.Sdk.XunitException($"rescanned seed {p.Seed} at {w.Size} has no {w.What}");
+        if (!w.Has(p)) throw new PreconditionUnmet($"rescanned seed {p.Seed} at {w.Size} has no {w.What}");
         return p;
     }
 
@@ -137,7 +141,7 @@ static class TestSeeds
         lock (Gate)
         {
             Load();
-            foreach (var (k, v) in pins!) old![k] = v;
+            foreach (var (k, v) in pins!) { old![k] = v; Same.Add(k); }
             pins.Clear();
         }
         Scans.Clear();
@@ -177,11 +181,12 @@ static class TestSeeds
         pins = new(); old = new();
         if (!File.Exists(PinFile)) return;
         var lines = File.ReadAllLines(PinFile);
+        if (lines.Length > 0 && lines[0].StartsWith("generator ", StringComparison.Ordinal)) fileGen = lines[0][10..];
         bool current = lines.Length > 0 && lines[0] == $"generator {WorldConfig.GeneratorVersion}";
         foreach (var line in lines.Skip(1))
         {
             var t = line.Split(' ');
-            if (t.Length == 4 && t[0] == "old") old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv)));
+            if (t.Length == 4 && t[0] == "old") { old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv))); Older.Add(t[1]); }
             else if (t.Length == 3) (current ? pins : old)[t[0]] = (int.Parse(t[1], Inv), ulong.Parse(t[2], Inv));
         }
     }
@@ -249,9 +254,43 @@ static class TestSeeds
             }
             Save();
         }
+        report.AddRange(Moves(wants, found, size, last));
+        report.AddRange(Fragile(found, hits, held, order.Take(next).ToHashSet(), size, last));
         foreach (var w in open) report.Add($"pins: no seed 1-{last} at {size} has {w.What} ({NameOf(w)})");
         Log(report);
         return true;
+    }
+
+    static List<string> Moves(List<Want> wants, Dictionary<Want, ulong> found, int size, ulong last)
+    {
+        var lines = new List<string>();
+        int kept = 0;
+        lock (Gate)
+            foreach (var w in wants.OrderBy(NameOf, StringComparer.Ordinal))
+            {
+                var name = NameOf(w);
+                ulong? was = Was(w);
+                bool has = found.TryGetValue(w, out var now);
+                if (was == now && has) { kept++; continue; }
+                bool same = Same.Contains(name);
+                var gens = same || was == null ? $"generator {WorldConfig.GeneratorVersion}" : $"generator {(Older.Contains(name) ? "before " : "")}{fileGen} -> {WorldConfig.GeneratorVersion}";
+                var why = was == null ? (old!.TryGetValue(name, out var o) && o.Size != w.Size ? $"size changed from {o.Size}" : "new Want")
+                    : !has ? (same ? "feature lost under the same generator (the Want, a test helper or content changed)" : "feature lost (old seed fails Has, no seed in range has it)")
+                    : same ? "Want or its inputs changed (old seed fails Has under the same generator)" : "generator change (old seed fails Has, another seed has it)";
+                lines.Add($"MOVE pin {name} ({w.What}) at {size}: {(was is ulong a ? a.ToString(Inv) : "none")} -> {(has ? now.ToString(Inv) : $"none in 1-{last}")}, {gens}: {why}");
+            }
+        if (kept > 0) lines.Insert(0, $"pins: {kept} rechecked pins at {size} hold their old seed under generator {WorldConfig.GeneratorVersion}");
+        return lines;
+    }
+
+    internal static IEnumerable<string> Fragile(Dictionary<Want, ulong> found, Dictionary<ulong, HashSet<Want>> hits, HashSet<Want> held, HashSet<ulong> scanned, int size, ulong last)
+    {
+        bool whole = Enumerable.Range(1, (int)last).All(i => scanned.Contains((ulong)i));
+        foreach (var (w, s) in found.OrderBy(e => NameOf(e.Key), StringComparer.Ordinal))
+        {
+            if (s > last - last / 4) yield return $"FRAGILE pin {NameOf(w)}: seed {s} is in the last quarter of 1-{last} at {size}";
+            else if (whole && !held.Contains(w) && hits.Count(h => h.Key <= last && h.Value.Contains(w)) == 1) yield return $"FRAGILE pin {NameOf(w)}: seed {s} is the only one of 1-{last} at {size} with {w.What}";
+        }
     }
 
     static Dictionary<Want, ulong> Cover(List<ulong> order, int free, Dictionary<ulong, HashSet<Want>> hits, List<Want> wants)
