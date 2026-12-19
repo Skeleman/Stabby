@@ -356,7 +356,10 @@
               "crossbed": { "type": "number", "minimum": 0, "maximum": 1 },
               "cracks": { "type": "number", "minimum": 0, "maximum": 1 },
               "streaks": { "type": "number", "minimum": 0, "maximum": 1 },
-              "stain": { "type": "number", "minimum": 0, "maximum": 1 }
+              "stain": { "type": "number", "minimum": 0, "maximum": 1 },
+              "tone": { "type": "number", "minimum": 0, "maximum": 1 },
+              "lichen": { "type": "number", "minimum": 0, "maximum": 1 },
+              "polygons": { "type": "number", "minimum": 0, "maximum": 1 }
             }
           },
           "rust": { "type": "boolean" },

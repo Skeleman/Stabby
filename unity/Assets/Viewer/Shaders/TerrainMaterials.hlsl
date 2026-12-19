@@ -20,15 +20,10 @@ TEXTURE2D(_StabbyRockTone);
 SAMPLER(sampler_StabbyRockTone);
 TEXTURE2D(_StabbyRockDetailTex);
 SAMPLER(sampler_StabbyRockDetailTex);
-TEXTURE2D(_StabbyPatSpeckle);
-TEXTURE2D(_StabbyPatPits);
-TEXTURE2D(_StabbyPatLaminae);
-TEXTURE2D(_StabbyPatBands);
-TEXTURE2D(_StabbyPatCracks);
-TEXTURE2D(_StabbyPatStreaks);
+TEXTURE2D_ARRAY(_StabbyRockComp);
 TEXTURE2D(_StabbyRockPat);
 SAMPLER(sampler_StabbyRockPat);
-float4 _StabbyRockPatT0, _StabbyRockPatT1, _StabbyRockPatS0, _StabbyRockPatS1, _StabbyMassPat[4], _StabbyMassKey;
+float4 _StabbyRockPatT0, _StabbyRockPatT1, _StabbyRockPatS0, _StabbyMassKey, _StabbyRockMat[8], _StabbyRockMatB[8], _StabbyRockMatC[8], _StabbyRockLichen;
 float _StabbySurfaceBaked;
 TEXTURE2D(_StabbyWallDetail);
 SAMPLER(sampler_StabbyWallDetail);
@@ -488,69 +483,47 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 drift2 = NtLN3(q, 0.31, 41.3, fh);
     c *= 1 + fh * (0.1 * drift2.x + 0.05 * drift.x * float3(1, 0.15, -0.85) + 0.025 * drift2.x * float3(-0.3, 0.6, -0.3));
     float pn = TmNearK() * _StabbySurfaceBaked * OrgFade(OrgF(1), fp) * (TmP(16) || TmP(1048576) ? 0 : 1);
-    float patL = 0, patS = 0;
+    float patL = 0, patS = 0, rlic = 0;
+    float lvm = q.y + off + wb.x;
+    int mi = (int)(SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2((lvm + 0.08 * drift2.x) / period, 0.5), 0).r * 255 + 0.5) - 1;
+    float mb = saturate((_StabbyMassKey.x - dot(rkc, lw)) * _StabbyMassKey.y);
+    [branch] if (rkw > 0.25 + 0.2 * drift2.x) mi = (int)(mb > 0.5 + 0.3 * drift.x ? _StabbyMassKey.w : _StabbyMassKey.z) - 1;
+    pn *= mi >= 0 ? 1 : 0;
+    float4 mc = mi >= 0 ? _StabbyRockMatC[max(mi, 0)] : 0;
+    [branch] if (mc.w > 0) c = lerp(c, mc.rgb * (dot(c, lw) / max(dot(sc, lw), 1e-3)), mc.w);
     [branch] if (pn > 0)
     {
-        float lvm = q.y + off + wb.x;
-        float4 rp0 = SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2(lvm / period, 0.25), 0);
-        float4 rp1 = SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2(lvm / period, 0.75), 0);
-        float mb = saturate((_StabbyMassKey.x - dot(rkc, lw)) * _StabbyMassKey.y);
-        rp0 = lerp(rp0, lerp(_StabbyMassPat[0], _StabbyMassPat[2], mb), rkw);
-        rp1 = lerp(rp1, lerp(_StabbyMassPat[1], _StabbyMassPat[3], mb), rkw);
+        mi = max(mi, 0);
         float mv = saturate(0.5 + 0.9 * drift.x + 0.5 * drift2.x);
         float sv = pn * lerp(0.6, 1.2, mv);
-        rp0 *= sv * float4(OrgRungW(2, fp).xxx, 1);
-        rp1 *= sv;
+        float4 mp = _StabbyRockMat[mi], mq = _StabbyRockMatB[mi];
         float vw = smoothstep(0.3, 0.7, nl);
-        patL = saturate(8 * vw * max(rp0.z, rp1.x));
-        patS = saturate(8 * vw * rp1.z);
-        float2 pw = q.xz + orgO.xz, rs2;
+        patL = saturate(8 * vw * sv * mq.x);
+        patS = saturate(8 * vw * sv * mq.y);
+        rlic = sv * mq.z;
+        float2 pw = q.xz + orgO.xz;
         float hu = rs == 1 ? pw.y : pw.x;
         float3 rha = rs == 1 ? float3(0, 0, 1) : float3(1, 0, 0), pg = 0;
-        [branch] if (rp0.x > 0.01)
+        float plod = log2(max(fp * _StabbyRockPatT0.y, 1));
+        float4 pt = 0;
+        [branch] if (sv > 0 && vw < 0.99)
         {
-            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatSpeckle, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT0.y, _StabbyRockPatS0.y, fp, rs2);
-            float k = saturate(rp0.x) * lerp(0.75, 1, mv);
-            c *= lerp(1, (0.15 + 1.7 * t.b) * lerp(1, float3(1.45, 0.85, 0.72), t.a), k);
-            pg += k * TmTurn(float3(rs2.x, 0, rs2.y), rs);
+            float4 pa = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyRockComp, sampler_StabbyRockDetailTex, fu, 2 * mi, plod);
+            float2 sa = (pa.rg * 2 - 1) * _StabbyRockPatT0.z;
+            pt = (1 - vw) * pa;
+            pg = (1 - vw) * TmTurn(float3(sa.x, 0, sa.y), rs);
         }
-        [branch] if (rp0.y > 0.01)
+        [branch] if (sv > 0 && vw > 0.01)
         {
-            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatPits, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT0.z, _StabbyRockPatS0.z, fp, rs2);
-            float k = smoothstep(t.a, t.a + 0.06, rp0.y);
-            c *= 1 - 0.4 * k * t.b;
-            pg += k * TmTurn(float3(rs2.x, 0, rs2.y), rs);
+            float4 pa = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyRockComp, sampler_StabbyRockDetailTex, float2(hu, wp.y + off + wb.x), 2 * mi + 1, plod);
+            float2 sa = (pa.rg * 2 - 1) * _StabbyRockPatT0.z;
+            pt += vw * pa;
+            pg += vw * (sa.x * rha + float3(0, sa.y, 0));
         }
-        [branch] if (rp0.z * vw > 0.01)
-        {
-            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatLaminae, sampler_StabbyRockDetailTex), float2(hu, lvm + rp0.w * (0.06 * drift2.x + 0.015 * grain.x)), _StabbyRockPatT0.w, _StabbyRockPatS0.w, fp, rs2);
-            float k = saturate(rp0.z) * vw;
-            c *= 1 + k * (0.18 * (t.b - 0.5) - 0.35 * t.a);
-            pg += k * (rs2.x * rha + float3(0, rs2.y, 0));
-        }
-        [branch] if (rp1.x * vw > 0.01)
-        {
-            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatBands, sampler_StabbyRockDetailTex), float2(hu, lvm), _StabbyRockPatT1.x, _StabbyRockPatS1.x, fp, rs2);
-            float k = saturate(rp1.x) * vw;
-            c *= (1 + k * (0.45 * (t.b - 0.5) - 0.3 * t.a)) * lerp(1, float3(1.12, 0.94, 0.8), k * saturate(rp1.w) * t.b);
-            pg += k * (rs2.x * rha + float3(0, rs2.y, 0));
-        }
-        [branch] if (rp1.y > 0.01)
-        {
-            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatCracks, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT1.y, _StabbyRockPatS1.y, fp, rs2);
-            float k = smoothstep(t.a - 0.1, t.a + 0.05, 1.5 * rp1.y);
-            c *= 1 - 0.65 * k * t.b;
-            pg += k * TmTurn(float3(rs2.x, 0, rs2.y), rs);
-        }
-        [branch] if (rp1.z * vw > 0.01)
-        {
-            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatStreaks, sampler_StabbyRockDetailTex), float2(hu, pq.y), _StabbyRockPatT1.z, _StabbyRockPatS1.z, fp, rs2);
-            float k = saturate(rp1.z) * vw;
-            c *= (1 - 0.3 * k * t.b) * (1 + 0.1 * k * t.a);
-        }
+        c *= lerp(1, 2 * pt.b * lerp(1, mp.rgb, saturate(pt.a)), sv);
         float blot = smoothstep(0.05, 0.3, 0.6 * grain.x + 0.4 * fine.x + 0.4 * drift2.x);
-        c *= lerp(1, float3(1.2, 0.82, 0.55), saturate(rp1.w) * blot);
-        o.grad += 0.5 * pg;
+        c *= lerp(1, float3(1.1, 0.78, 0.5), 0.6 * saturate(sv * mp.w) * blot);
+        o.grad += 0.5 * sv * pg;
     }
     float flam = OrgFade(_StabbyRockB.x * 4, fp) * (layered * cg + 0.35 * stone) * (1 - patL);
     float sa = dot(q.xz + orgO.xz, float2(0.8, 0.6));
@@ -596,8 +569,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         float fe = step(0.45, OrgHash(int2((int)bed, 37)));
         c *= (1 - 0.06 * fsn * layered * saturate(sn)) * (1 - 0.5 * seep * lerp(float3(1, 1.03, 1.08), float3(0.3, 0.6, 0.92), fe));
     }
-    float lic = layered * OrgFade(1.1, fp) * smoothstep(-0.2, 0.55, n.y) * smoothstep(0.05, 0.35, drift2.x + 0.35 * gw * grain.x + 0.25 * mn.x);
-    c = lerp(c, lerp(dot(c, lw), c, 0.5) * float3(0.96, 1.02, 0.86) * (1.12 + 0.12 * mn.x), 0.3 * lic);
+    float lic = max(layered * smoothstep(-0.2, 0.55, n.y) * smoothstep(0.05, 0.35, drift2.x + 0.35 * gw * grain.x + 0.25 * mn.x), saturate(rlic) * smoothstep(-0.5, 0.3, n.y) * smoothstep(0.2, 0.32, 0.45 * fine.x + 0.35 * gw * grain.x + 0.3 * mn.x)) * OrgFade(1.1, fp);
+    c = lerp(c, lerp(lerp(dot(c, lw), c, 0.5) * float3(0.96, 1.02, 0.86) * (1.12 + 0.12 * mn.x), _StabbyRockLichen.rgb * (1 + 0.15 * mn.x + 0.2 * gw * grain.x), saturate(rlic)), lerp(0.3, _StabbyRockLichen.w, saturate(rlic)) * lic);
     [branch] if (stone > 0)
     {
         float fwt = OrgFade(0.9, fp), fcr = OrgRungW(0, fp);

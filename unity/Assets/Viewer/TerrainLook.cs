@@ -22,7 +22,7 @@ namespace Stabby.Viewer
         public int N, RockToneN, WallN;
         public float CellM;
         public Vector4 Surface, Detail, Wobble, RockA, RockB, RockC, Look, CoatRough, MassKey;
-        public Vector4[] Pattern, MassPattern;
+        public Vector4[] Pattern;
         public Vector4[] CoatA, CoatB;
         public Vector4[] Liquids;
         public Vector4 Tints;
@@ -116,8 +116,8 @@ namespace Stabby.Viewer
             }
             strataTexture.SetPixels32(px);
             strataTexture.Apply(true);
-            if (patternTexture == null) patternTexture = new Texture2D(s.Bands.Length, 2, TextureFormat.RGBA32, false, true) { name = "RockPattern", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            else patternTexture.Reinitialize(s.Bands.Length, 2);
+            if (patternTexture == null) patternTexture = new Texture2D(s.Bands.Length, 1, TextureFormat.RGBA32, false, true) { name = "RockPattern", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+            else patternTexture.Reinitialize(s.Bands.Length, 1);
             var pp = new Color32[s.Pattern.Length];
             for (int k = 0; k < pp.Length; k++)
             {
@@ -165,7 +165,6 @@ namespace Stabby.Viewer
             yield return "strata noise";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
             Shader.SetGlobalTexture("_StabbyRockPat", patternTexture);
-            Shader.SetGlobalVectorArray("_StabbyMassPat", s.MassPattern);
             Shader.SetGlobalVector("_StabbyMassKey", s.MassKey);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
@@ -507,7 +506,7 @@ namespace Stabby.Viewer
             return new[] { new Vector4(v.x, v.y, v.z, d.VeinWidthM), new Vector4(o.x, o.y, o.z, d.SeepDark), new Vector4(c.x, c.y, c.z, d.CrackDepth) };
         }
 
-        static Vector4 PatternRow(LibraryMaterial m, int row) => m.Pattern == null ? Vector4.zero : new Vector4(m.Pattern[4 * row], m.Pattern[4 * row + 1], m.Pattern[4 * row + 2], m.Pattern[4 * row + 3]);
+        static Vector4 PatternSlot(int[] slots, RockKind kind) => new Vector4((slots[(int)kind] + 1) / 255f, 0, 0, 0);
 
         static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, ushort[] blocks, out int m)
         {
@@ -536,16 +535,15 @@ namespace Stabby.Viewer
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];
             var hard = new float[ids.Length];
-            var pattern = new Vector4[ids.Length * 2];
+            var pattern = new Vector4[ids.Length];
+            var slots = RockPatterns.Slots(lib);
             for (int k = 0; k < ids.Length; k++)
             {
                 var st = lib.Strata[ids[k]];
                 bands[k] = Unpack(st.Color);
                 hard[k] = st.Hardness;
                 if (st.Rock == null) continue;
-                var rm = lib.RockMaterial(MaterialLibrary.RockOf(st));
-                pattern[k] = PatternRow(rm, 0);
-                pattern[ids.Length + k] = PatternRow(rm, 1);
+                pattern[k] = PatternSlot(slots, MaterialLibrary.RockOf(st));
             }
             var granite = lib.RockMaterial(RockKind.Granite);
             var basalt = lib.RockMaterial(RockKind.Basalt);
@@ -582,7 +580,7 @@ namespace Stabby.Viewer
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Pattern = pattern, MassPattern = new[] { PatternRow(granite, 0), PatternRow(granite, 1), PatternRow(basalt, 0), PatternRow(basalt, 1) }, MassKey = new Vector4(lg, 1f / math.max(lg - lb, 1e-3f), 0, 0),
+                Pattern = pattern, MassKey = new Vector4(lg, 1f / math.max(lg - lb, 1e-3f), slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1),
                 Forest = forest, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),

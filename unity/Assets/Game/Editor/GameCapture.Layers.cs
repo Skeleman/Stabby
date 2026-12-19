@@ -13,7 +13,7 @@ namespace Stabby.Game.Editor
         const float LayersHour = 15f, LayersEyeM = 6f;
         static readonly float LayersPatchM = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_LAYERS_M"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lm) && lm > 0 ? lm : 1f;
         static readonly int LayersPx = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_LAYERS_PX"), out var lp) && lp >= 64 ? lp : 2048;
-        static readonly (string name, int mode, bool srgb)[] LayerModes = { ("albedo", 59, true), ("normal", 25, false), ("roughness", 60, false), ("ao", 61, false) };
+        static readonly (string name, int mode, bool srgb)[] LayerModes = { ("albedo", System.Environment.GetEnvironmentVariable("STABBY_LAYERS_UNGRADED") == "1" ? 57 : 59, true), ("normal", 25, false), ("roughness", 60, false), ("ao", 61, false) };
         static readonly string[] LayerOrder = { "albedo", "normal", "height", "roughness", "ao" };
         static readonly string LayersSet = System.Environment.GetEnvironmentVariable("STABBY_LAYERS_SET");
 

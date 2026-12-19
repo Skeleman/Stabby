@@ -28,4 +28,23 @@ public class RockPatternsTests
             Assert.Equal(RockPatterns.Pixel(p, 13, 41, n), RockPatterns.Pixel(p, 13, 41, n));
         }
     }
+
+    [Fact]
+    public void CompositeIsNeutralWithoutPatternsAndMipsAverage()
+    {
+        int n = RockPatterns.Size;
+        var src = new uint[(RockPatterns.Globals.Length - 1) * n * n];
+        for (int p = 1; p < RockPatterns.Globals.Length; p++)
+            for (int y = 0; y < n; y += 37)
+                for (int x = 0; x < n; x += 41) src[(p - 1) * n * n + y * n + x] = RockPatterns.Pixel(p, x, y, n);
+        uint flat = RockPatterns.Composite(src, new float[LibraryMaterial.PatternNames.Length], true, 5, 9, RockPatterns.CompositeSize);
+        Assert.Equal(128u | 128u << 8 | 128u << 16, flat);
+        var w = new float[] { 1, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };
+        Assert.Equal(RockPatterns.Composite(src, w, true, 0, 0, RockPatterns.CompositeSize), RockPatterns.Composite(src, w, true, 0, 0, RockPatterns.CompositeSize));
+        var chain = new uint[RockPatterns.ChainLength(2)];
+        chain[0] = 0x04040404; chain[1] = 0x08080808; chain[2] = 0; chain[3] = 0x04040404;
+        RockPatterns.Downsample(chain, 2, chain.AsSpan(4));
+        Assert.Equal(0x04040404u, chain[4]);
+        Assert.Equal(5, RockPatterns.ChainLength(2));
+    }
 }

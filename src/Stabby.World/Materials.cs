@@ -518,7 +518,7 @@ namespace Stabby.World
         public GroundProfile Ground;
         public float[] Pattern;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
-        public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain" };
+        public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain", "tone", "lichen", "polygons" };
     }
 
     public sealed class GroundProfile
