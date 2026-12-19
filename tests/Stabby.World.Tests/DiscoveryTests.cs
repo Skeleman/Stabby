@@ -80,16 +80,28 @@ public class DiscoveryTests
     {
         int seen = 0;
         var kinds = new HashSet<int>();
-        var faults = new string?[5];
-        var sited = new ObjectInstance[5][];
-        var wreck = TestSeeds.Pin(TestSeeds.CastawayWreck);
-        Parallel.For(0, 5, s =>
+        var seeds = new List<ulong> { 1, 2, 3, 4 };
+        ulong wreck = TestSeeds.SeedOf(TestSeeds.CastawayWreck);
+        if (!seeds.Contains(wreck)) seeds.Add(wreck);
+        var faults = new string?[seeds.Count];
+        var sited = new ObjectInstance[seeds.Count][];
+        int den = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "wolf-den");
+        Parallel.For(0, seeds.Count, s =>
         {
-            var place = s == 0 ? wreck : TestWorlds.Place((ulong)s);
+            var place = TestWorlds.Place(seeds[s]);
+            var scratch = new List<ObjectColumn>();
+            var boulders = place.Edits.Where(e => e.Shape == FeatureEdit.Boulder).ToArray();
             sited[s] = place.Sites;
-            faults[s] = SiteFault(place, s == 0 ? "castaway pin" : $"seed {s}");
+            foreach (var o in place.Sites)
+            {
+                string id = TestWorlds.Objects.Objects[o.Def].Id;
+                float r = place.Field.Footprint(o.Def) * o.Size;
+                if (boulders.Any(e => !(o.Def == den && place.Field.LeansOn(o, e)) && e.MaxX >= o.X - r && e.MinX <= o.X + r && e.MaxZ >= o.Z - r && e.MinZ <= o.Z + r)) { faults[s] = $"seed {seeds[s]}: {id} at {o.X:0},{o.Z:0} sits under a boulder"; return; }
+                var fault = WorldChecks.LandmarkFault(place.W, place.Field, o, scratch);
+                if (fault != null) { faults[s] = $"seed {seeds[s]}: {id} at {o.X:0},{o.Z:0} {fault} on the final edits"; return; }
+            }
         });
-        for (int seed = 0; seed <= 4; seed++)
+        for (int seed = 0; seed < seeds.Count; seed++)
         {
             Assert.NotNull(sited[seed]);
             Assert.True(faults[seed] == null, faults[seed]);
@@ -98,23 +110,7 @@ public class DiscoveryTests
         }
         Assert.True(seen > 0);
         var missing = Enumerable.Range(0, Objects.Objects.Count).Where(d => Objects.Objects[d].Placement.Discovery > 0 && Objects.Objects[d].Id != "sunken-temple" && Objects.Objects[d].Id != "fumarole-field" && !kinds.Contains(d)).Select(d => Objects.Objects[d].Id).ToList();
-        Assert.True(missing.Count == 0, $"seeds 1..4 and the castaway pin place no {string.Join(", ", missing)}");
-    }
-
-    static string? SiteFault(TestWorlds.Placed place, string label)
-    {
-        int den = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "wolf-den");
-        var scratch = new List<ObjectColumn>();
-        var boulders = place.Edits.Where(e => e.Shape == FeatureEdit.Boulder).ToArray();
-        foreach (var o in place.Sites)
-        {
-            string id = TestWorlds.Objects.Objects[o.Def].Id;
-            float r = place.Field.Footprint(o.Def) * o.Size;
-            if (boulders.Any(e => !(o.Def == den && place.Field.LeansOn(o, e)) && e.MaxX >= o.X - r && e.MinX <= o.X + r && e.MaxZ >= o.Z - r && e.MinZ <= o.Z + r)) return $"{label}: {id} at {o.X:0},{o.Z:0} sits under a boulder";
-            var fault = WorldChecks.LandmarkFault(place.W, place.Field, o, scratch);
-            if (fault != null) return $"{label}: {id} at {o.X:0},{o.Z:0} {fault} on the final edits";
-        }
-        return null;
+        Assert.True(missing.Count == 0, $"seeds {string.Join(",", seeds)} place no {string.Join(", ", missing)}");
     }
 
     void BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField()

@@ -14,9 +14,8 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 
 ## (b) Stands in for a missing process: replace when the process exists
 - Erosion.cs:33-42 InitialHeight cliff staircase (CliffRise, CliffStepMeters, +3 m noise) from the sketch Cliff mask. Process: bedded strata + block failure + wave retreat.
-- Erosion.cs:43-44 InitialHeight beach cap (MinLandHeight + BeachGrade). Process: wave planation and beach deposition.
+- Removed 12-19 (GV 430): InitialHeight beach cap, per-step beachCap clamp and the heap floor at beach grade. Shore planation in BlockFailure.Wave cuts land within ReachM of the sea toward the beach profile by fetch and hardness, and the cut and cleared-heap volume fills shore cells below the profile as sand (docs/design/coast-process.md).
 - Erosion.cs:45-49 valley corridor floor clamp (ValleyRun x CorridorGradient). Process: fluvial and glacial incision along weak rock.
-- Erosion.cs:415-424 beachCap clamp every erosion step. Process: beach deposition and wave reworking.
 - Erosion.cs:465 sea receiver base level = max(s.Cliff, Bluff) x h, so streams hang at sketch cliffs. Process: wave cliff retreat faster than stream incision.
 - Erosion.cs:593-619 Diffuse wall = s.Cliff x src, so the sketch cliff mask blocks diffusion to the sea. Process: wave undercut and removal of talus.
 - Erosion.cs:89-98 seabed profile (shelf, slope, CliffFootDepth, 25 % noise). Process: marine erosion and shelf sedimentation (the seabed is not eroded).
@@ -27,7 +26,6 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - Sketch.cs:836-841 corridor, lake and cliff cuts into the uplift field (CorridorDepth, LakeDepth, CliffDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
 - Sketch.cs:842-843 coast taper of uplift, cut to a 2-cell ramp 12-18 (the uplift-scaled ramp up to 2.5 km is gone). Process: tectonic margin plus wave erosion (borderline (d)).
 - Sketch.cs:226-255 BuildShores/BuildPlateaus Cliff/Beach/Plateau masks. They drive the cliff, beach and valley terms above. Process: rock hardness and strata placement.
-- BlockFailure.cs:233 failed-block heap floored at beach grade. Process: beach deposition.
 - Glacial.cs:57 + 262-274 Stamp: moraine ridge added after erosion. Process: ice flow and till deposition.
 - Glacial.cs:68-97 Breach: notches cut through moraines. Process: meltwater incision.
 - Glacial.cs:313-341 Dig: kettles, including a bench flattened to the rim at 327-328 and a bowl at 338. Process: melt of buried ice blocks.
