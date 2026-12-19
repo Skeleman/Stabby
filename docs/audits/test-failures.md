@@ -108,3 +108,53 @@ Measured from `pins.log` files of the generator 439 lanes. No pins.sh dry-run mo
 3. **Cheaper generator-bump recheck.** Recheck the kept seeds of all sizes in one budgeted batch rather than size after size. Skip the recheck when the stages a Want reads have the same cache key as before. Both reuse WorldBudget and WorldCache; neither needs a new subsystem.
 4. **Run pins outside the sweeps' memory window.** Order or gate the pins step so a bump-time recheck doesn't overlap the 512 sweep.
 5. Revisit the class counts after about two weeks of archived runs, before changing any test.
+
+## Phase 2 (2026-12-19)
+
+Commit 211ed275 on b/test-phase2, the four items proposed above.
+
+### Run archive and kill causes
+
+- `tools/scripts/check-archive.sh` runs from check.sh's row() for every row, including lock, killed and hang rows. It writes `<git-common>/stabby-check-runs/<time>-<branch>-<pid>/` with: run.txt (csv row, tree, HEAD, failed steps), classes.txt (fail-classes.sh lines, failed runs only), summary.txt (pins, tests, sweep and unity summaries), cause.txt (hang or cut file) and tests.trx.gz. It only copies files newer than out/check/start, so a step that never ran leaves no stale evidence. Retention: the newest 200 runs, none older than 14 days. Nothing is committed.
+- The "runaway" marker is gone from code (ab1a9226 replaced it with the hang guard). The kill paths that now record a cause are:
+  - hang_guard writes `no log output for N s; mem/peak/cpeak/free GB, procs testhost.exe xN ...`, then the last line of each watched log.
+  - drop() (slot cut by another check: no heartbeat, no CPU progress) appends `HH:MM:SS slot <slot> cut by <tree>: <reason>; <snapshot>` to the victim's out/check/cut.
+  - dead_row() (owner process gone) writes the same cut line and archives the victim's out/check.
+  - A check stopped by INT/TERM writes `stopped by a signal` to its own cut file.
+- fail-classes.sh shows these as the detail. `infra killed: <cut line>` and `infra hang: <hang line>` replace "check step killed". An aborted test host gets `; slot cut: <cut line>` appended.
+
+### Declared Wants
+
+Seven presence checks on fixed or default seeds are now Wants, so a lost feature fails as PRECONDITION UNMET (fixture), not behaviour. No assertion was removed or loosened. The loop tests still run their old seeds and add the pinned one.
+
+| Want | Need | Test | Pin (reason) |
+|---|---|---|---|
+| Monument | a monument | MonumentsStandLevelOnHighGround (was Default 13) | 13 (new Want) |
+| GreatMushroom | a great mushroom | GreatMushroomsCrownDampForestMounds (was 13) | 13 (new Want) |
+| BurntCamp | a burnt camp | BurntCampsSitDryOpenWoodsAwayFromRivers (was 13) | 13 (new Want) |
+| Watchtower | a watchtower | WatchtowersStandOnHighGround (was 13) | 13 (new Want) |
+| DryStoneWall | a built dry-stone wall | BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField (was Place(1)) | 13 (new Want) |
+| GeyserAndMudPot | a geyser and a mud pot in one world | GeysersAndMudPotsSitOnSteadyGround (seeds 1-4, + pin) | 26 (new Want; no seed of 1-4 has both) |
+| BogPool | a bog pool | BogPoolsSitShallowInWetland (seeds 1-6 natural, + pin) | 13 (new Want) |
+
+Fumarole on seed 46 was already declared (FumaroleField, pinned 6) before this phase. Not converted: CreatureTests SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed (ten species over seeds 1, 2, 3, 13 and the Trundler pin). One Want per species would build a CreaturePlan per Want per scanned world; it needs a single "every shared species" Want instead, and that is a design choice for a follow-up.
+
+### Generator-bump recheck
+
+RefreshStalePins now starts every size group's scan at once (`TestSeeds.ScanGroupsTogether`). WorldBudget's reservations still gate memory, and the 256/512/1024/2048 scans overlap instead of queueing. The cache is reused as before: `TestWorlds.Place` loads unchanged stages from the staged WorldCache. A bump that leaves early stages' keys unchanged therefore only rebuilds the later stages, so no separate skip was needed. Every measurement forced a full recheck by setting seed-pins.txt's header to `generator 1`, on the same build with 62 Wants, with other lanes' checks running.
+
+| Run | Slot run time | Per size (s) | Peak | Pins |
+|---|---|---|---|---|
+| Before: sequential, cache off | 435 s (+50 s slot wait) | 256: 88, 512: 186, 1024: 62, 2048: 96 | heap 9.4 GB (largest group) | all held |
+| After: parallel, cache off | 246 s | all four overlap, last ends at 243 | heap 11.5 GB; processes 11.1 GB WS / 11.6 GB private | all held, same file |
+| After: parallel, warm cache (unchanged stages) | 56 s (+165 s slot wait) | 256: 52, 512: 52, 1024: 27, 2048: 34 | 6.6 GB processes | all held, same file |
+
+A cold full recheck is 43% faster for about 2 GB more peak memory. When stages are unchanged it drops to about a minute. The before run had no process sampler, so its peak is the GC heap figure from pins.log. Pre-existing: pins rows in stabby-checks.csv report a peak of 0.1 GB on every lane, so that column can't be used for pins.
+
+### Pins vs the 512 sweep
+
+phase_sweep for 512 now waits for out/check/pins.rc (or the pins/tests job ending). When pins are current, pins.sh returns at once, so the wait is about 2 s. When pins are stale, the 512 sweep (about 230 s) starts after the recheck and still ends before the tests that follow pins, so the check is not longer overall.
+
+### Check
+
+check.sh on 211ed275: ok, 205 s (after a 295 s slot wait). Scoped mode: 631 tests, 629 passed and 2 skipped; 256 and 512 sweeps had 0 violations; eol ok. The run archived itself as `stabby-check-runs/20261219-155506-b-test-phase2-39868` (run.txt, summary.txt, tests.trx.gz). There was no failure, so no classes.txt or cause.txt. Many tests ran over budget while other lanes' checks shared the machine. BogPoolsSitShallowInWetland took 105 s against a 15 s budget, mostly waiting on cold builds of seeds 1-6 that the test already used before this change. Only the extra full Place of seed 13 is new, and that world is shared with the default-seed tests.
