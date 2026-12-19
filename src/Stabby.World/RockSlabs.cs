@@ -862,10 +862,11 @@ namespace Stabby.World
 
             public float Lo(int b) => b > 0 ? Bed[b - 1] : Bottom;
             public float Level(int b) => 0.5f * (Lo(b) + Bed[b]);
-            public float Cut(int c, int b, float u) => At[c, b].Back + At[c, b].Yaw * FeatureEdit.SlabYaw * (u - At[c, b].Mid) + At[c, b].Lean * FeatureEdit.SlabLean * (Level(b) - At[c, b].Level);
+            public float Cut(int c, int b, float u) => Skin[c, b] + At[c, b].Back + At[c, b].Yaw * FeatureEdit.SlabYaw * (u - At[c, b].Mid) + At[c, b].Lean * FeatureEdit.SlabLean * (Level(b) - At[c, b].Level);
             public float Back(int c, int b) => At[c, b].Cut ? Math.Max(Skin[c, b], Cut(c, b, Along[c] + 0.5f * Len[c])) : Skin[c, b];
             public float Half(int c) => 0.5f * Len[c] + Math.Max(Limit[c], Limit[c + 1]);
-            public float Face(int c, int b) => Math.Max(0f, Math.Min(FeatureEdit.SlabDeepM, Math.Min(Deep[c] - FeatureEdit.SlabYaw * Math.Abs(At[c, b].Yaw) * Half(c), Trim[c, b] == 0f ? Cut(c, b, Along[c] + 0.5f * Len[c]) : Back(c, b)) + Trim[c, b]));
+            public bool Carves(int c, int b) => (At[c, b].Cut || Trim[c, b] != 0f) && Face(c, b) > Math.Max(Reach[c, b], -FeatureEdit.SlabFrontM);
+            public float Face(int c, int b) => Math.Max(-FeatureEdit.SlabFrontM, Math.Min(FeatureEdit.SlabDeepM, Math.Min(Deep[c] - FeatureEdit.SlabYaw * Math.Abs(At[c, b].Yaw) * Half(c), Trim[c, b] == 0f ? Cut(c, b, Along[c] + 0.5f * Len[c]) : Back(c, b)) + Trim[c, b]));
         }
 
         sealed class Built
@@ -1164,7 +1165,7 @@ namespace Stabby.World
             for (int c = 0; c < s.Cols; c++)
             {
                 bool any = false;
-                for (int b = s.From[c]; b < s.To[c]; b++) any |= (s.At[c, b].Cut || s.Trim[c, b] != 0f) && s.Face(c, b) > s.Reach[c, b];
+                for (int b = s.From[c]; b < s.To[c]; b++) any |= s.Carves(c, b);
                 if (!any) continue;
                 made.Add(Column(joints, c, s, px0, pz0, level));
                 owner.Add(c);
@@ -1703,7 +1704,7 @@ namespace Stabby.World
                     var k = s.At[c, bed];
                     float off = Math.Max(0f, Math.Abs(s.Along[k.From] + 0.5f * k.Wide - mid) - 0.5f * k.Wide) / half;
                     if (off >= 1f || !seen.Add(k)) continue;
-                    k.Set(s, Math.Max(s.Inset[c], s.Back(c, bed)) + depth * (1f - off * off) * Math.Min(1f, 1.2f - k.Firm), round);
+                    k.Set(s, Math.Max(s.Inset[c], s.Back(c, bed) - s.Skin[c, bed]) + depth * (1f - off * off) * Math.Min(1f, 1.2f - k.Firm), round);
                     k.Yaw = 0f;
                     for (int q = k.From; q < k.To; q++) Drop(s, q, k);
                 }
@@ -1739,8 +1740,8 @@ namespace Stabby.World
                         float up = Math.Max(0f, k.Level - s.Lo(low)), open = WedgeTip + (1f - WedgeTip) * Math.Min(1f, up / WedgeRiseM), wide = half * open, off = k.Mid - mid - plunge * up;
                         if (Math.Abs(off) >= wide || k.Low < low || s.Skin[q, b] >= OpenM - 1f || !seen.Add(k)) continue;
                         float own = 0f;
-                        for (int i = k.From; i < k.To; i++) own = Math.Max(own, Math.Max(s.Inset[i], s.Back(i, k.Low)));
-                        k.Back = Math.Min(own, Math.Max(s.Inset[c], s.Skin[c, b])) + depth * open * (1f - Math.Abs(off) / wide);
+                        for (int i = k.From; i < k.To; i++) own = Math.Max(own, Math.Max(s.Inset[i], s.Back(i, k.Low) - s.Skin[i, k.Low]));
+                        k.Back = Math.Min(own, s.Inset[c]) + depth * open * (1f - Math.Abs(off) / wide);
                         k.Yaw = Math.Max(-1f, Math.Min(1f, -Math.Sign(off) * depth / (half * FeatureEdit.SlabYaw)));
                         k.Lean = 0.15f;
                         k.Cut = true;
@@ -1814,7 +1815,7 @@ namespace Stabby.World
                 var chip = s.Chipped(c, q);
                 float peak = level + (q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q]), thick = s.Bed[q] - s.Lo(q);
                 float trim = s.Trim[c, q];
-                if (!k.Cut && trim == 0f) e.LeaveSlab(i, peak);
+                if (!s.Carves(c, q)) e.LeaveSlab(i, peak);
                 else
                 {
                     float lean = FeatureEdit.SlabLean * 0.5f * thick * Math.Abs(k.Lean), back = s.Face(c, q);
