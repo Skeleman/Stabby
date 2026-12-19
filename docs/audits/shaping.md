@@ -8,7 +8,7 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - Relief.cs:121-147: Terrace quantisation (TerraceM 5 m) of final heights. Natural source: bedded strata with differential erosion plus block failure.
 - Relief.cs:121-147: Rolling swell (SwellM up to 85 m) added at sample time. Natural source: rock-mass uplift before erosion, not a sample-time term.
 - NearField.cs:934 (Fine): rock Fbm noise on final heights over rock. Natural source: weathering of jointed rock.
-- BlockFailure.cs:148-167 Rise: extra uplift toward s.Rise near open sea on firm rock that is not beach. It forces sea cliffs that the wave notch and block failure already make.
+- Removed 12-18 (GV 427): BlockFailure Rise, extra uplift toward s.Rise near open sea on firm rock that is not beach. Sea cliffs now come from wave notch and block failure retreating into uplifted land (WaveCut 3x).
 - Hydrology.cs:780-800 CarveBeds RiverGorgeRise/RiverGorgeSteep: hardness-based bank rise after erosion. It builds gorge walls up instead of letting incision cut them down.
 - NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision. Moved to (b) 12-15: WallLift/WallSlope only lower ground; the sample-time bank lift (SmoothMax(h, s+Rise)) stands in for a sub-cell channel, because at 256/512 the bank lies inside the river cell. Replace with the river channel process.
 
@@ -25,7 +25,7 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - Erosion.cs:244 + 318-335 OpenMouths lowers bank cells to the sea. Process: river-mouth incision and wave breaching.
 - Erosion.cs:539-563 CarveLakes: sketch lakes carved after erosion (level - 1 to 25 m, LakeBasinDepth). Process: glacial scour, tectonic basin or landslide damming.
 - Sketch.cs:836-841 corridor, lake and cliff cuts into the uplift field (CorridorDepth, LakeDepth, CliffDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
-- Sketch.cs:842-844 coast taper of uplift. Process: tectonic margin plus wave erosion (borderline (d)).
+- Sketch.cs:842-843 coast taper of uplift, cut to a 2-cell ramp 12-18 (the uplift-scaled ramp up to 2.5 km is gone). Process: tectonic margin plus wave erosion (borderline (d)).
 - Sketch.cs:226-255 BuildShores/BuildPlateaus Cliff/Beach/Plateau masks. They drive the cliff, beach and valley terms above. Process: rock hardness and strata placement.
 - BlockFailure.cs:233 failed-block heap floored at beach grade. Process: beach deposition.
 - Glacial.cs:57 + 262-274 Stamp: moraine ridge added after erosion. Process: ice flow and till deposition.
