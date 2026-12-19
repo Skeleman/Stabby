@@ -301,7 +301,8 @@
             "bedDepthM": { "$ref": "#/$defs/depth" },
             "jointSpacingM": { "$ref": "#/$defs/length" },
             "jointDepthM": { "$ref": "#/$defs/depth" },
-            "parallax": { "type": "number", "minimum": 0, "maximum": 2 }
+            "parallax": { "type": "number", "minimum": 0, "maximum": 2 },
+            "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 }
           }
         },
         "coats": {

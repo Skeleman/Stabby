@@ -77,6 +77,15 @@ def http_json(url, data=None):
         return json.loads(r.read())
 
 
+def free_models(host):
+    try:
+        req = urllib.request.Request("http://%s/free" % host, data=json.dumps({"unload_models": True, "free_memory": True}).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            r.read()
+    except (urllib.error.URLError, OSError) as e:
+        raise SystemExit("ComfyUI /free failed at %s (%s)" % (host, e))
+
+
 def generate(host, wf, saves, out_dir, entry_id):
     base = "http://%s" % host
     try:
@@ -124,6 +133,7 @@ def main():
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--min-free-gb", type=float, default=30.0)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--free", action="store_true", help="POST /free to unload ComfyUI models before and after each item")
     a = ap.parse_args()
 
     with open(a.workflow, encoding="utf-8") as f:
@@ -151,12 +161,16 @@ def main():
         if not a.force and all(os.path.exists(p) for p in files):
             print("%s: skipped, all maps exist" % e["id"])
             continue
+        if a.free:
+            free_models(a.host)
         free = free_ram_gb()
         print("%s: free RAM %.1f GB" % (e["id"], free))
         if free < a.min_free_gb:
             raise SystemExit("refusing to start: %.1f GB free, need %.1f (--min-free-gb)" % (free, a.min_free_gb))
         t = time.time()
         generate(a.host, wf, saves, a.out, e["id"])
+        if a.free:
+            free_models(a.host)
         print("%s: done in %.0f s" % (e["id"], time.time() - t))
 
 

@@ -7,17 +7,17 @@
  {
   "id": "limestone-face",
   "material": "limestone",
-  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of pale grey bedded limestone in cool light grey and cream with faint beige tints, bed lines 5 to 15 cm apart, scattered solution pits 5 to 30 mm across, dark grey vertical water streaks 2 to 10 cm wide, and small round lichen spots in pale yellow-green and charcoal about 1 to 3 cm wide, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a natural weathered limestone cliff face, rough unpolished matte surface, pale cream, warm grey and light ochre stone with irregular darker grey weathering streaks and patchy rain staining, small solution pits and pockets of uneven size eroded into the surface, faint uneven wavy bedding lines, fine sugary grain, a few embedded fossil shell fragments, wandering hairline fractures and one or two wider irregular joints, scattered patches of grey and black crustose lichen, fine grit settled in the hollows, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
  },
  {
   "id": "granite-face",
   "material": "granite",
-  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of coarse pink-grey granite with salmon-pink feldspar, glassy grey quartz and black biotite crystals 2 to 8 mm across, a few sparse hairline joints, and a thin grey weathering rind that dulls the surface in uneven patches 5 to 20 cm wide, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a natural weathered granite outcrop face, rough unpolished matte surface, coarse crystals of pink feldspar, grey quartz and black biotite dulled and muted under a grey-buff weathering patina, grains standing slightly proud with small pits where crystals have crumbled out, scattered patches of pale grey and yellow-green crustose lichen, a few dark irregular hairline fractures, fine grit and dust settled in the hollows, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
  },
  {
   "id": "basalt-face",
   "material": "basalt",
-  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dark grey-black fine-grained basalt with round gas vesicles 1 to 6 mm wide scattered unevenly, orange-rust weathering stains along edges and in hollows, and thin polygonal cooling cracks 1 to 2 mm wide spaced 10 to 30 cm apart, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a natural weathered basalt outcrop face, rough unpolished matte surface, dark charcoal and blue-grey fine-grained stone with a dull grey-brown weathering patina, sparse pinprick-sized gas vesicles clustered unevenly in a few areas, dark thin hairline cooling cracks forming large irregular polygons, slightly crumbly edges along the cracks, scattered patches of pale grey crustose lichen, fine grit settled in the hollows, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
  },
  {
   "id": "shale-face",
@@ -42,11 +42,26 @@
  {
   "id": "dry-steppe",
   "material": "dry steppe ground",
-  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry pale steppe ground of cracked silty soil in beige and light khaki, polygonal cracks 1 to 5 mm wide forming plates 3 to 10 cm across, scattered tufts of straw-coloured dry grass 3 to 8 cm wide, and small stones 1 to 4 cm in grey and tan, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry pale steppe ground of cracked silty soil in beige and light khaki, polygonal cracks 1 to 5 mm wide forming plates 3 to 10 cm across, scattered tufts of dry bunchgrass in faded gold, grey-green and pale olive, clearly distinct from the soil, 3 to 8 cm wide, and small stones 1 to 4 cm in grey and tan, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
  },
  {
   "id": "tundra-ground",
   "material": "tundra ground",
   "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of tundra ground of low olive and brown mosses, pale grey-green and orange lichens in crusty patches 2 to 8 cm wide, dwarf shrubs with tiny reddish leaves 5 to 15 cm tall, and small angular frost-shattered stones 1 to 6 cm across in grey and rust, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "tundra-grass",
+  "material": "tundra",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of low tundra grassland, short dense sedges and tussock grasses in muted olive, sage green and faded straw, an even spread with soft clumps and a little dark peaty soil showing between them, no lichen, no stones, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "tundra-soil",
+  "material": "tundra",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of bare tundra ground of dark grey-brown frost-churned silty soil and fine gravel, gently uneven frost-heave hummocks, a few small angular grey stones, sparse thin grass blades, no lichen, no moss, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+ },
+ {
+  "id": "lichen-moss",
+  "material": "overlay",
+  "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a mat of crustose and leafy lichens in pale grey-green with a few orange patches, mixed with low cushion moss in olive and dark green, covering the whole surface edge to edge, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
  }
 ]
