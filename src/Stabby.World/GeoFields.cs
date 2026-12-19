@@ -14,10 +14,7 @@ namespace Stabby.World
         static readonly float[] Nutrient = { 0.35f, 0.75f, 0.25f, 1f, 0.7f };
         static readonly float[] OreShare = { 1f, 0.45f, 0.1f, 0.7f, 0.25f };
         public const float MaxSoilM = 2f;
-        const float CoreUplift = 0.42f, BeltUplift = 0.18f, FloodCells = 6f;
-        const float WarpShare = 0.06f, WarpFreq = 5f, FaciesFreq = 3f, BeltNoise = 0.06f, BeltFreq = 8f, EdgeNoise = 0.8f;
-        const float LimeBelow = -0.12f, SandAbove = 0.15f, CoastLimeCells = 6f, ValleyShale = 0.6f, PlateauSand = 0.3f;
-        const float MesaReach = 4f, VolcanoReach = 2.5f, HotspotReach = 1.3f, PlumeReachM = 1200f;
+        const float FloodCells = 6f;
 
         readonly int n;
         readonly float cm;
@@ -58,11 +55,7 @@ namespace Stabby.World
             n = c.Size; cm = c.CellMeters; world = w;
             int cells = n * n;
             Rock = new byte[cells]; SoilM = new float[cells]; Fertility = new float[cells];
-            var s = w.Sketch;
-            var r = Rng.Stream(c.Seed, "geology");
-            uint warp = r.NextU32(), facies = r.NextU32(), belt = r.NextU32();
-            float top = 0f;
-            if (s?.Uplift != null) foreach (float u in s.Uplift) top = Math.Max(top, u);
+            var mass = RockMass.Of(w);
             var hy = w.Water;
             var dry = new bool[cells];
             for (int i = 0; i < cells; i++)
@@ -76,7 +69,7 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    var k = KindAt(w, s, top, warp, facies, belt, x, y, i);
+                    var k = mass.RockAt(i, w.HeightOf(i));
                     Rock[i] = (byte)k;
                     if (!dry[i]) continue;
                     float t = Tangent(x, y);
@@ -94,34 +87,6 @@ namespace Stabby.World
                 }
             });
         }
-
-        RockKind KindAt(GeneratedWorld w, WorldSketch s, float top, uint warp, uint facies, uint belt, int x, int y, int i)
-        {
-            float fx = x / (float)n, fy = y / (float)n, xm = (x + 0.5f) * cm, zm = (y + 0.5f) * cm;
-            float wx = fx + WarpShare * Noise.Fbm(warp, fx * WarpFreq, fy * WarpFreq, 3);
-            float wy = fy + WarpShare * Noise.Fbm(warp + 7u, fx * WarpFreq, fy * WarpFreq, 3);
-            if (s != null)
-            {
-                float edge = 1f + EdgeNoise * Noise.Fbm(warp + 13u, wx * BeltFreq, wy * BeltFreq, 3);
-                foreach (var v in s.Volcanoes)
-                    if (Near(v.X - xm, v.Z - zm, edge * VolcanoReach * v.Ro)) return RockKind.Basalt;
-                foreach (var h in s.Hotspots)
-                    if (Near((h.X - x) * cm, (h.Y - y) * cm, edge * (h.Radius > 0f ? HotspotReach * h.Radius * cm : PlumeReachM))) return RockKind.Basalt;
-                foreach (var m in s.Mesas)
-                    if (Near(m.X - xm, m.Z - zm, edge * MesaReach * m.Half)) return RockKind.Sandstone;
-                if (s.Plateau != null && s.Plateau[i] > PlateauSand) return RockKind.Sandstone;
-            }
-            float up = top > 0f ? s.Uplift[i] / top : 0f;
-            up += BeltNoise * Noise.Fbm(belt, wx * BeltFreq, wy * BeltFreq, 2);
-            if (up > CoreUplift) return RockKind.Granite;
-            float f = Noise.Fbm(facies, wx * FaciesFreq, wy * FaciesFreq, 3);
-            if (up > BeltUplift) return f < 0f ? RockKind.Limestone : RockKind.Shale;
-            if (s?.Valley != null && s.Valley[i] > ValleyShale) return RockKind.Shale;
-            if (s?.Coast != null) f -= 0.15f * (1f - Grid.Smoothstep(0f, CoastLimeCells, s.Coast[i]));
-            return f < LimeBelow ? RockKind.Limestone : f > SandAbove ? RockKind.Sandstone : RockKind.Shale;
-        }
-
-        static bool Near(float dx, float dy, float reach) => dx * dx + dy * dy <= reach * reach;
 
         float Tangent(int x, int y)
         {
