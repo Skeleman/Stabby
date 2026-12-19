@@ -135,16 +135,19 @@ namespace Stabby.World
                         float lift = Math.Max(0f, q[om + 1] - (wa + (wb - wa) * t));
                         inner = Math.Min(inner, q[om + 3] - (float)Math.Sqrt(dx * dx + dz * dz) - BankRun * lift);
                     }
+                    for (int m = 0; m < stop; m++)
+                        if ((m < a || m > b) && q[m * st + 1] > pool) inner = Math.Min(inner, Bank(q, m, rows, oa, sx, sz, sl, wa, wb));
                     float half = Math.Max(EdgeInM, inner - EdgeInM);
                     float rise = Math.Max(s.Tops[a] - wa, s.Tops[b] - wb);
                     float ex = Math.Min(Math.Abs(q[oa] - s.BasinX), Math.Abs(q[ob] - s.BasinX)), ez = Math.Min(Math.Abs(q[oa + 2] - s.BasinZ), Math.Abs(q[ob + 2] - s.BasinZ));
                     float near = s.BasinReach + ObjectField.PoolPadM + half + BankRun * Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM) + ChannelRound;
                     float dry = ex < near && ez < near ? pool : float.MinValue;
                     float sink = Math.Max(0f, Math.Min(Math.Min(BedM, half), Math.Min(wa, wb) - dry));
-                    rise = Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM + MeshPadM - sink);
-                    float grow = ChannelRound * (1f - Features.CaveHollow);
-                    var e = ObjectField.Disc(FeatureEdit.Carve, q[oa], q[oa + 2], wa + rise, wa - sink - grow, half + BankRun * rise, ChannelRound, -BankRun, 0f, ChannelLumpM, seed, 0f, 0f);
-                    e.W += Math.Max(0f, FeatureEdit.MinMeshSteps * FineStepM + MeshPadM - e.Thick);
+                    float thin = FeatureEdit.MinMeshSteps * FineStepM + MeshPadM;
+                    var e = Cut(q[oa], q[oa + 2], wa, half, ref rise, sink, seed);
+                    float lack = Math.Min(sink, Math.Max(0f, thin - e.Thick));
+                    if (lack > 0f) e = Cut(q[oa], q[oa + 2], wa, half, ref rise, sink - lack, seed);
+                    e.W += Math.Max(0f, thin - e.Thick);
                     e.Bx = q[ob];
                     e.Bz = q[ob + 2];
                     e.By = e.Ay + wb - wa;
@@ -152,6 +155,28 @@ namespace Stabby.World
                 }
             }
             return list.ToArray();
+        }
+
+        static FeatureEdit Cut(float x, float z, float wa, float half, ref float rise, float sink, float seed)
+        {
+            rise = Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM + MeshPadM - sink);
+            float grow = ChannelRound * (1f - Features.CaveHollow);
+            return ObjectField.Disc(FeatureEdit.Carve, x, z, wa + rise, wa - sink - grow, half + BankRun * rise, ChannelRound, -BankRun, 0f, ChannelLumpM, seed, 0f, 0f);
+        }
+
+        static float Bank(float[] q, int m, int rows, int oa, float sx, float sz, float sl, float wa, float wb)
+        {
+            int st = CaveBrook.Stride, om = m * st, ma = Math.Max(m - 1, 0) * st, mb = Math.Min(m + 1, rows - 1) * st;
+            float nx = q[mb] - q[ma], nz = q[mb + 2] - q[ma + 2], nl = (float)Math.Sqrt(nx * nx + nz * nz), best = float.MaxValue;
+            if (nl <= 0f) return best;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float r = q[om + 3] + BankOutM, bx = q[om] - side * nz / nl * r - q[oa], bz = q[om + 2] + side * nx / nl * r - q[oa + 2];
+                float t = Math.Clamp((bx * sx + bz * sz) / sl, 0f, 1f), dx = bx - sx * t, dz = bz - sz * t;
+                float lift = Math.Max(0f, q[om + 1] - (wa + (wb - wa) * t));
+                best = Math.Min(best, (float)Math.Sqrt(dx * dx + dz * dz) - BankOutM - BankRun * lift);
+            }
+            return best;
         }
 
         public static int CellOf(GeneratedWorld w, float x, float z)
