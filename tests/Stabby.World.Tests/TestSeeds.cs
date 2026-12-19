@@ -222,6 +222,7 @@ static class TestSeeds
                     var shared = wants[0].Make == null ? TestWorlds.Place(s, size) : null;
                     foreach (var w in wants.Where(w => !held.Contains(w) || Was(w) == s))
                         if (Holds(w, shared ?? Build(w, s))) hit[(w, s)] = true;
+                    if (shared != null && !free.Contains(s)) WorldBudget.Drop((s, size));
                 });
                 foreach (var s in seeds)
                 {

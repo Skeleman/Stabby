@@ -190,6 +190,18 @@ static class WorldBudget
         return v;
     }
 
+    internal static void Drop((ulong, int) k)
+    {
+        lock (Gate)
+        {
+            if (Needs.Pinned(k) || !Nodes.Remove(k, out var n)) return;
+            Recent.Remove(n);
+            cached -= Result(k.Item2);
+            TestWorlds.Forget(k);
+            Monitor.PulseAll(Gate);
+        }
+    }
+
     static bool EvictOne(LinkedListNode<(ulong, int)>? spare = null, bool needed = false)
     {
         var last = Recent.Last;
