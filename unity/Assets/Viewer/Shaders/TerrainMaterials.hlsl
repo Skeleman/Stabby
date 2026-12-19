@@ -18,6 +18,18 @@ TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
 TEXTURE2D(_StabbyRockTone);
 SAMPLER(sampler_StabbyRockTone);
+TEXTURE2D(_StabbyRockDetailTex);
+SAMPLER(sampler_StabbyRockDetailTex);
+TEXTURE2D(_StabbyPatSpeckle);
+TEXTURE2D(_StabbyPatPits);
+TEXTURE2D(_StabbyPatLaminae);
+TEXTURE2D(_StabbyPatBands);
+TEXTURE2D(_StabbyPatCracks);
+TEXTURE2D(_StabbyPatStreaks);
+TEXTURE2D(_StabbyRockPat);
+SAMPLER(sampler_StabbyRockPat);
+float4 _StabbyRockPatT0, _StabbyRockPatT1, _StabbyRockPatS0, _StabbyRockPatS1, _StabbyMassPat[4], _StabbyMassKey;
+float _StabbySurfaceBaked;
 TEXTURE2D(_StabbyWallDetail);
 SAMPLER(sampler_StabbyWallDetail);
 float4 _StabbyWall[3];
@@ -106,6 +118,21 @@ float TmChip(float c, float w, float r, out float dp)
     float iw = 1 / (1.5 * w), u = max(c + r, 0) * iw, t = saturate(u), s = saturate((u - 0.85) * 1.25);
     dp = (6 * t * (1 - t) + 0.12 * 40 * s * (1 - s) * (1 - 2 * s)) * iw;
     return t * t * (3 - 2 * t) - 1 + 0.12 * 16 * s * s * (1 - s) * (1 - s);
+}
+
+int TmSide(float3 n, float jitter)
+{
+    if (n.y > 0.6 + 0.12 * jitter) return 0;
+    return abs(n.x) + 0.12 * jitter > abs(n.z) ? 1 : 2;
+}
+
+float3 TmTurn(float3 v, int side) { return side == 0 ? v : side == 1 ? v.yxz : v.xzy; }
+
+float4 TmPatRead(TEXTURE2D_PARAM(t, s), float2 p, float tile, float range, float fp, out float2 slope)
+{
+    float4 r = SAMPLE_TEXTURE2D_LOD(t, s, p / tile, log2(max(fp * _StabbyRockPatT1.w / tile, 1)));
+    slope = (r.rg * 2 - 1) * range;
+    return r;
 }
 
 float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float fp, float layered, float beds, float wall, float2 jw, out float3 grad, out float bed, out float bedF)
@@ -402,17 +429,9 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float wall = layered * cf * smoothstep(0.64, 0.5, n.y) * (1 - _StabbyWallStrataOff);
     bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
     float pk = TmNearK() * _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
-    int iters = pk > 0 ? (TmP(32768) ? 2 : 3) : 0;
     float nv = max(dot(v, n), 0.55);
-    float hr;
-    [loop] for (int k = 0; k <= 3; k++)
-    {
-        hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
-        if (k >= iters) break;
-        float3 qn = wp + v * (0.7 * hr * pk / nv);
-        if (all(qn == q)) break;
-        q = qn;
-    }
+    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
+    [branch] if (pk > 0) q = wp + v * (0.7 * hr * pk / nv);
     TM_DBGN(21, n, g)
     float3 wg = 0;
     float4 wt = 0;
@@ -422,13 +441,23 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float vg = smoothstep(0.4226, 0.2588, n.y);
     float4 bump = NtFbm3(q, ra.w, ra.z, 3, fp);
     float gw = TmNearK() * OrgRungW(0, fp) * (TmP(16) ? 0 : 1), fw2 = TmNearK() * OrgRungW(1, fp) * (TmP(16) ? 0 : 1);
-    float4 grain = NtRLN3(q, 0, 5.1, gw);
-    float4 fine = NtRLN3(q, 1, 11.7, fw2);
     float fw3 = TmNearK() * OrgRungW(2, fp) * (TmP(16) ? 0 : 1);
-    float4 micro = NtRLN3(q, 2, 53.3, fw3);
-    float dsp = fw3 * smoothstep(0.35, 0.65, -micro.x);
+    float3 pq = q + orgO;
+    int rs = TmSide(n, 2 * bump.x * ra.w);
+    float2 fu = TmTurn(pq, rs).xz;
+    float4 grain = 0, fine = 0;
+    float3 dg = 0;
+    [branch] if (gw > 0)
+    {
+        float2 ds;
+        float4 dt = TmPatRead(TEXTURE2D_ARGS(_StabbyRockDetailTex, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT0.x, _StabbyRockPatS0.x, fp, ds);
+        grain.x = (dt.b - 0.5) * 1.25;
+        fine.x = fw2 > 0 ? (dt.a - 0.5) * 1.25 : 0;
+        dg = gw * TmTurn(float3(ds.x, 0, ds.y), rs);
+    }
+    float dsp = fw3 * smoothstep(0.35, 0.65, -fine.x);
     TmOut o;
-    o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * (gw * grain.yzw + 0.5 * fw2 * fine.yzw + 0.3 * fw3 * micro.yzw);
+    o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * dg;
     [branch] if (tmVariant.x > 0) o.grad -= tmVariant.x * (1 - _StabbyVariantA[(int)tmVariant.y].y) * o.grad;
     tmRough = _StabbyRockC.z + _StabbyLook.w * (0.55 - hard + 0.4 * gw * grain.x);
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;
@@ -458,7 +487,72 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 drift = NtLN3(q, 0.12, 37.9, fh);
     float4 drift2 = NtLN3(q, 0.31, 41.3, fh);
     c *= 1 + fh * (0.1 * drift2.x + 0.05 * drift.x * float3(1, 0.15, -0.85) + 0.025 * drift2.x * float3(-0.3, 0.6, -0.3));
-    float flam = OrgFade(_StabbyRockB.x * 4, fp) * (layered * cg + 0.35 * stone);
+    float pn = TmNearK() * _StabbySurfaceBaked * OrgFade(OrgF(1), fp) * (TmP(16) || TmP(1048576) ? 0 : 1);
+    float patL = 0, patS = 0;
+    [branch] if (pn > 0)
+    {
+        float lvm = q.y + off + wb.x;
+        float4 rp0 = SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2(lvm / period, 0.25), 0);
+        float4 rp1 = SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2(lvm / period, 0.75), 0);
+        float mb = saturate((_StabbyMassKey.x - dot(rkc, lw)) * _StabbyMassKey.y);
+        rp0 = lerp(rp0, lerp(_StabbyMassPat[0], _StabbyMassPat[2], mb), rkw);
+        rp1 = lerp(rp1, lerp(_StabbyMassPat[1], _StabbyMassPat[3], mb), rkw);
+        float mv = saturate(0.5 + 0.9 * drift.x + 0.5 * drift2.x);
+        float sv = pn * lerp(0.6, 1.2, mv);
+        rp0 *= sv * float4(OrgRungW(2, fp).xxx, 1);
+        rp1 *= sv;
+        float vw = smoothstep(0.3, 0.7, nl);
+        patL = saturate(8 * vw * max(rp0.z, rp1.x));
+        patS = saturate(8 * vw * rp1.z);
+        float2 pw = q.xz + orgO.xz, rs2;
+        float hu = rs == 1 ? pw.y : pw.x;
+        float3 rha = rs == 1 ? float3(0, 0, 1) : float3(1, 0, 0), pg = 0;
+        [branch] if (rp0.x > 0.01)
+        {
+            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatSpeckle, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT0.y, _StabbyRockPatS0.y, fp, rs2);
+            float k = saturate(rp0.x) * lerp(0.75, 1, mv);
+            c *= lerp(1, (0.15 + 1.7 * t.b) * lerp(1, float3(1.45, 0.85, 0.72), t.a), k);
+            pg += k * TmTurn(float3(rs2.x, 0, rs2.y), rs);
+        }
+        [branch] if (rp0.y > 0.01)
+        {
+            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatPits, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT0.z, _StabbyRockPatS0.z, fp, rs2);
+            float k = smoothstep(t.a, t.a + 0.06, rp0.y);
+            c *= 1 - 0.4 * k * t.b;
+            pg += k * TmTurn(float3(rs2.x, 0, rs2.y), rs);
+        }
+        [branch] if (rp0.z * vw > 0.01)
+        {
+            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatLaminae, sampler_StabbyRockDetailTex), float2(hu, lvm + rp0.w * (0.06 * drift2.x + 0.015 * grain.x)), _StabbyRockPatT0.w, _StabbyRockPatS0.w, fp, rs2);
+            float k = saturate(rp0.z) * vw;
+            c *= 1 + k * (0.18 * (t.b - 0.5) - 0.35 * t.a);
+            pg += k * (rs2.x * rha + float3(0, rs2.y, 0));
+        }
+        [branch] if (rp1.x * vw > 0.01)
+        {
+            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatBands, sampler_StabbyRockDetailTex), float2(hu, lvm), _StabbyRockPatT1.x, _StabbyRockPatS1.x, fp, rs2);
+            float k = saturate(rp1.x) * vw;
+            c *= (1 + k * (0.45 * (t.b - 0.5) - 0.3 * t.a)) * lerp(1, float3(1.12, 0.94, 0.8), k * saturate(rp1.w) * t.b);
+            pg += k * (rs2.x * rha + float3(0, rs2.y, 0));
+        }
+        [branch] if (rp1.y > 0.01)
+        {
+            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatCracks, sampler_StabbyRockDetailTex), fu, _StabbyRockPatT1.y, _StabbyRockPatS1.y, fp, rs2);
+            float k = smoothstep(t.a - 0.1, t.a + 0.05, 1.5 * rp1.y);
+            c *= 1 - 0.65 * k * t.b;
+            pg += k * TmTurn(float3(rs2.x, 0, rs2.y), rs);
+        }
+        [branch] if (rp1.z * vw > 0.01)
+        {
+            float4 t = TmPatRead(TEXTURE2D_ARGS(_StabbyPatStreaks, sampler_StabbyRockDetailTex), float2(hu, pq.y), _StabbyRockPatT1.z, _StabbyRockPatS1.z, fp, rs2);
+            float k = saturate(rp1.z) * vw;
+            c *= (1 - 0.3 * k * t.b) * (1 + 0.1 * k * t.a);
+        }
+        float blot = smoothstep(0.05, 0.3, 0.6 * grain.x + 0.4 * fine.x + 0.4 * drift2.x);
+        c *= lerp(1, float3(1.2, 0.82, 0.55), saturate(rp1.w) * blot);
+        o.grad += 0.5 * pg;
+    }
+    float flam = OrgFade(_StabbyRockB.x * 4, fp) * (layered * cg + 0.35 * stone) * (1 - patL);
     float sa = dot(q.xz + orgO.xz, float2(0.8, 0.6));
     [branch] if (flam > 0)
     {
@@ -492,14 +586,15 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float fs = steep * vg * OrgFade(1.3, fp);
     [branch] if (fs > 0)
     {
-        float sn = NtLN3((q + float3(0.9 * drift2.x, 0, 0.9 * drift.x)) * float3(1, 0.22, 1), 1.3, 23.7, fs).x;
+        float fsn = fs * (1 - patS);
+        float sn = NtLN3((q + float3(0.9 * drift2.x, 0, 0.9 * drift.x)) * float3(1, 0.22, 1), 1.3, 23.7, fsn).x;
         float3 sv = NtNoise2(float2(sa * 0.29, bed * 3.7) + 61.3);
         float fb = saturate(bedF + 0.05 * sv.x), wv = 0.06 + 0.1 * saturate(0.5 + 0.7 * sv.y) + fp * _StabbyRockB.x;
         float3 sr = NtNoise2(float2(sa * lerp(0.4, 1.6, OrgHash(int2((int)bed, 29))), bed * 5.3) + 67.1);
         float scl = smoothstep(0, 0.4, NtNoise2(float2(sa * 0.045, q.y * 0.03) + 73.9).x);
         float seep = fs * (0.3 + 0.7 * bk) * smoothstep(0.2, 0.9, fb) * smoothstep(1, 1 - wv, fb) * smoothstep(0.25, 0.6, sr.x + 0.25 * gw * grain.x) * scl;
         float fe = step(0.45, OrgHash(int2((int)bed, 37)));
-        c *= (1 - 0.06 * fs * layered * saturate(sn)) * (1 - 0.5 * seep * lerp(float3(1, 1.03, 1.08), float3(0.3, 0.6, 0.92), fe));
+        c *= (1 - 0.06 * fsn * layered * saturate(sn)) * (1 - 0.5 * seep * lerp(float3(1, 1.03, 1.08), float3(0.3, 0.6, 0.92), fe));
     }
     float lic = layered * OrgFade(1.1, fp) * smoothstep(-0.2, 0.55, n.y) * smoothstep(0.05, 0.35, drift2.x + 0.35 * gw * grain.x + 0.25 * mn.x);
     c = lerp(c, lerp(dot(c, lw), c, 0.5) * float3(0.96, 1.02, 0.86) * (1.12 + 0.12 * mn.x), 0.3 * lic);
@@ -671,14 +766,6 @@ float4 TmGroundPatch(float2 pa, float fp)
 
 static int tmSide;
 static float3 tmFace;
-
-int TmSide(float3 n, float jitter)
-{
-    if (n.y > 0.6 + 0.12 * jitter) return 0;
-    return abs(n.x) + 0.12 * jitter > abs(n.z) ? 1 : 2;
-}
-
-float3 TmTurn(float3 v, int side) { return side == 0 ? v : side == 1 ? v.yxz : v.xzy; }
 
 float3 TmGrassGreen(float3 base)
 {

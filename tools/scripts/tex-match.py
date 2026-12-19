@@ -2,6 +2,8 @@ import argparse
 import os
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
+from scipy.cluster.vq import kmeans2
 
 PAIRS = [
     ("sandstone-face", "rock-sandstone"),
@@ -162,6 +164,98 @@ def lit(prefix, px):
     return Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8))
 
 
+def tangent(prefix, px):
+    n = load(prefix + "-normal.png", px) * 2 - 1
+    fr = frame(prefix)
+    if fr is not None:
+        n = n @ fr.T
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    return n
+
+
+def bandpass(g, px, metres):
+    ppc = px / (100.0 * metres)
+    b = [ndi.gaussian_filter(g, s * ppc, mode="wrap") for s in (0.25, 1, 4, 16)]
+    return [b[i] - b[i + 1] for i in range(3)]
+
+
+def coherence(gx, gy):
+    jxx, jyy, jxy = (gx * gx).sum(), (gy * gy).sum(), (gx * gy).sum()
+    return float(np.sqrt((jxx - jyy) ** 2 + 4 * jxy * jxy) / max(jxx + jyy, 1e-12))
+
+
+def valleys(c, d):
+    return np.dstack([np.minimum(np.roll(c, (dy, dx), (0, 1)), np.roll(c, (-dy, -dx), (0, 1))) - c
+                      for dy, dx in ((0, d), (d, 0), (d, d), (d, -d))])
+
+
+def pattern(prefix, px, metres):
+    alb = load(prefix + "-albedo.png", px)
+    lum = alb @ LUM
+    c = lum / max(lum.mean(), 1e-6)
+    ab = bandpass(c, px, metres)
+    n = tangent(prefix, px)
+    bx, by = bandpass(n[..., 0], px, metres), bandpass(n[..., 1], px, metres)
+    nb = [np.hypot(x, y) for x, y in zip(bx, by)]
+    ne = [float(np.sqrt((v * v).mean())) for v in nb]
+    m = {"a_fine": float(ab[0].std()), "a_mid": float(ab[1].std()), "a_coarse": float(ab[2].std()),
+         "n_fine": ne[0], "n_mid": ne[1], "n_coarse": ne[2]}
+    tot = max(sum(ne), 1e-9)
+    m["n_share"] = (ne[0] / tot, ne[1] / tot, ne[2] / tot)
+    mid = ab[1] + ab[2]
+    m["aniso_a"] = coherence(ndi.sobel(mid, 1, mode="wrap"), ndi.sobel(mid, 0, mode="wrap"))
+    m["aniso_n"] = coherence(bx[1] + bx[2], by[1] + by[2])
+    cs = ndi.gaussian_filter(c, 0.7, mode="wrap")
+    d = max(1, int(round(0.6 * px / (100.0 * metres))))
+    v = valleys(cs, d)
+    hit = v > 0.07
+    cnt = hit.sum(2)
+    m["lines"] = float(((cnt >= 1) & (cnt <= 2) & (v.max(2) > 0.1)).mean())
+    pits = 0
+    for r in (d, 4 * d):
+        mask = (valleys(cs, r) > 0.06).all(2)
+        lab, k = ndi.label(mask)
+        if k:
+            pits += int((np.bincount(lab.ravel())[1:] >= 3).sum())
+    m["pits"] = pits / (100.0 * metres * metres)
+    rgb = alb / max(lum.mean(), 1e-6)
+    o1, o2 = rgb[..., 0] - rgb[..., 1], 0.5 * (rgb[..., 0] + rgb[..., 1]) - rgb[..., 2]
+    m["chroma"] = float(np.hypot(o1.std(), o2.std()))
+    sub = rgb[:: max(1, px // 128), :: max(1, px // 128)].reshape(-1, 3)
+    cen, lab = kmeans2(sub, 4, seed=7, minit="++")
+    w = np.bincount(lab, minlength=4) / len(lab)
+    m["clusters"] = float((w * np.linalg.norm(cen - sub.mean(0), axis=1)).sum())
+    return m
+
+
+PKEYS = ["a_fine", "a_mid", "a_coarse", "aniso_a", "aniso_n", "lines", "pits", "chroma", "clusters"]
+
+
+def pdist(r, o):
+    t = [abs(np.log(max(o[k], 1e-3) / max(r[k], 1e-3))) for k in PKEYS]
+    t += [abs(np.log(max(a, 1e-3) / max(b, 1e-3))) for a, b in zip(o["n_share"], r["n_share"])]
+    return float(np.mean(t))
+
+
+def ptable(ref_dir, our_dir, px, metres):
+    head = "| ref | " + " | ".join(PKEYS) + " | n fine/mid/coarse share | pattern dist |"
+    rows = ["## Pattern", "", "Each cell: ref / ours.", "", head, "|" + "---|" * (len(PKEYS) + 3)]
+    out = {}
+    for rid, oid in PAIRS:
+        got = pick(our_dir, oid)
+        if got is None:
+            continue
+        r, o = pattern(os.path.join(ref_dir, rid), px, metres), pattern(os.path.join(our_dir, got), px, metres)
+        out[rid] = pdist(r, o)
+        sh = lambda s: "/".join(f"{x:.2f}" for x in s)
+        rows.append(f"| {rid} | " + " | ".join(f"{r[k]:.3g} / {o[k]:.3g}" for k in PKEYS) + f" | {sh(r['n_share'])} / {sh(o['n_share'])} | {out[rid]:.2f} |")
+    rows += ["", "a_*: luminance contrast band-pass rms at 0.25-1, 1-4, 4-16 cm. n share: normal band-pass energy split over the same bands (relief depth left out). "
+             "aniso: orientation coherence of albedo (1-16 cm) and normals (0 isotropic, 1 one direction). lines: share of thin dark valley pixels (cracks, joints, laminae). "
+             "pits: dark blobs per dm2 at 0.6 and 2.4 cm. chroma: opponent colour spread. clusters: weighted k-means(4) centre spread. "
+             "pattern dist: mean |ln(ours/ref)| over all of them (0 = same).", ""]
+    return "\n".join(rows), out
+
+
 def sheet(ref_dir, before_dir, after_dir, out_dir, cell=336):
     os.makedirs(out_dir, exist_ok=True)
     for rid, oid in PAIRS:
@@ -180,7 +274,7 @@ def sheet(ref_dir, before_dir, after_dir, out_dir, cell=336):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Compare exported terrain layers with reference textures per material: colour mean and spread, feature size, roughness, height correlations; write a markdown table and optional reference/before/after sheets.")
+    ap = argparse.ArgumentParser(description="Compare exported terrain layers with reference textures per material: colour mean and spread, feature size, roughness, height correlations, and pattern character (band contrast, anisotropy, dark lines, pits, colour clusters); write a markdown table and optional reference/before/after sheets.")
     ap.add_argument("ours", help="layer export dir (out/layers)")
     ap.add_argument("--refs", default="out/ref-targets")
     ap.add_argument("--px", type=int, default=512)
@@ -191,6 +285,8 @@ def main():
     ap.add_argument("--sheets", default="out/tex-match/sheets")
     a = ap.parse_args()
     md, sc = table(a.refs, a.ours, a.px, a.metres, a.title)
+    pm, _ = ptable(a.refs, a.ours, a.px, a.metres)
+    md += "\n" + pm
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w", newline="\n") as f:
         f.write(md)

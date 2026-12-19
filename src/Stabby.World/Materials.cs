@@ -516,7 +516,9 @@ namespace Stabby.World
         public int GlowPattern;
         public bool KeepHue, Rust;
         public GroundProfile Ground;
+        public float[] Pattern;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
+        public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain" };
     }
 
     public sealed class GroundProfile
@@ -799,6 +801,9 @@ namespace Stabby.World
                 Len(errors, $"materials {id}: jointM", lib.Find(id).JointM);
                 Len(errors, $"materials {id}: bedM", lib.Find(id).BedM);
             }
+            foreach (var m in lib.Materials)
+                if (m.Pattern != null && (Array.IndexOf(RockKindIds, m.Id) < 0 || m.Pattern.Length != LibraryMaterial.PatternNames.Length || Array.Exists(m.Pattern, v => !(v >= 0 && v <= 1))))
+                    errors.Add($"materials {m.Id}: pattern needs a rock kind and values in 0..1");
             foreach (var s in lib.Strata)
                 if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)

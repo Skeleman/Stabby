@@ -20,13 +20,13 @@ namespace Stabby.Game
         }
 
         static readonly List<Entry> entries = new();
-        static readonly System.Action[] Clients = { };
+        static readonly System.Action[] Clients = { RockBake.Register };
         static readonly System.Diagnostics.Stopwatch clock = new();
         static bool started, reported;
         static double uploadMs;
         static long bytes;
 
-        public static bool Enabled => System.Environment.GetEnvironmentVariable("STABBY_SURFACE_BAKE") == "1";
+        public static bool Enabled => System.Environment.GetEnvironmentVariable("STABBY_SURFACE_BAKE") != "0";
 
         public static void Register(string global, int size, Fill fill) => entries.Add(new Entry { Global = global, Size = size, Fill = fill });
 
@@ -62,6 +62,7 @@ namespace Stabby.Game
             }
             if (pending) return;
             reported = true;
+            Shader.SetGlobalFloat("_StabbySurfaceBaked", 1);
             GameStatus.Lines["surface bake"] = $"surface bake {entries.Count} textures ready {clock.Elapsed.TotalMilliseconds:F1} ms after start (main-thread upload {uploadMs:F1} ms), {bytes / (1024.0 * 1024.0):F2} MB";
         }
 
@@ -74,6 +75,7 @@ namespace Stabby.Game
                 if (e.Texture != null) Object.Destroy(e.Texture);
             }
             entries.Clear();
+            Shader.SetGlobalFloat("_StabbySurfaceBaked", 0);
             started = reported = false;
             uploadMs = 0;
             bytes = 0;
