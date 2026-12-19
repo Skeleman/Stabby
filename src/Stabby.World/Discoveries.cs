@@ -86,6 +86,12 @@ namespace Stabby.World
         {
             builtSites = new ObjectInstance[across * across][];
             var list = new List<ObjectInstance>();
+            if (finds == null && !natural)
+            {
+                var wild = Natural(w, detail, edits, lib, this);
+                wild.vents = vents;
+                finds = wild.FieldFinds();
+            }
             if (finds != null) { list.AddRange(finds); return list; }
             if (vents != null) list.AddRange(vents);
             else PlaceFields(list);
