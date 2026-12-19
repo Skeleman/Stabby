@@ -158,6 +158,8 @@ half4 frag(Varyings i) : SV_Target
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, color, off, mix, stone);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)round(LOAD_TEXTURE2D(_StabbyBiome, (int2)floor(TmBiomeUV(i.xz + OrgOrigin(_WorldSpaceCameraPos), _StabbyFieldUV) / (2 * _StabbyFieldUV.w))).r) & 31].rgb);
+    [branch] if (tmMode == 60) tmDbg = tmRough;
+    [branch] if (tmMode == 61) tmDbg = ao;
     [branch] if (tmMode > 0 && tmMode != 13) return half4(tmDbg, 1);
 #endif
     n = m.grad;

@@ -109,17 +109,24 @@ float3 OrgRL2(float2 l, float f, float2 c, int k)
     return float3(v.x, mul(v.yz, r));
 }
 
-float4 OrgRL3(float3 l, float f, float3 c, int k)
+float3 OrgRotPos3(float3 l, float q, float3 c, int k, out int3 i, out float3x3 r)
 {
-    if (k == 0) return OrgL3(l, f, c);
-    float q = OrgQ(f);
     int2 s = OrgShift(q);
     int3x3 m = OrgRot3[(k - 1) & 3];
     int d = OrgRotD3[(k - 1) & 3];
     int3 n = mul(m, int3(s.x, 0, s.y));
-    int3 i = int3(OrgDiv(n.x, d), OrgDiv(n.y, d), OrgDiv(n.z, d));
-    float3x3 r = (float3x3)m / d;
-    float4 v = OrgNoise3(mul(r, l * q) + (float3)(n - i * d) / d + c, i);
+    i = int3(OrgDiv(n.x, d), OrgDiv(n.y, d), OrgDiv(n.z, d));
+    r = (float3x3)m / d;
+    return mul(r, l * q) + (float3)(n - i * d) / d + c;
+}
+
+float4 OrgRL3(float3 l, float f, float3 c, int k)
+{
+    if (k == 0) return OrgL3(l, f, c);
+    float q = OrgQ(f);
+    int3 i;
+    float3x3 r;
+    float4 v = OrgNoise3(OrgRotPos3(l, q, c, k, i, r), i);
     return float4(v.x, mul(v.yzw, r));
 }
 

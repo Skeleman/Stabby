@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -52,16 +53,29 @@ namespace Stabby.World
                 int d = GradeStepDef();
                 float span = WorldChunks.Size * cm;
                 if (d >= 0)
-                    for (int k = 0; k < segs.Length; k++)
-                        if (Steppable(segs[k]))
-                            GradeSteps(segs, k, null, null, (o, foot) =>
+                {
+                    landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));
+                    if (benches.Length > 0) BenchBins();
+                    var found = new List<(ObjectInstance o, float foot)>[segs.Length];
+                    Parallel.For(0, segs.Length, k =>
+                    {
+                        if (!Steppable(segs[k])) return;
+                        var own = new List<(ObjectInstance, float)>();
+                        GradeSteps(segs, k, null, null, (o, foot) => own.Add((o, foot)));
+                        found[k] = own;
+                    });
+                    foreach (var own in found)
+                        if (own != null)
+                            foreach (var (o0, foot) in own)
                             {
+                                var o = o0;
                                 o.Def = d;
-                                if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) return;
+                                if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) continue;
                                 feet[StepKey(o.X, o.Z)] = foot;
                                 int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
                                 (lists[c] ?? (lists[c] = new List<ObjectInstance>())).Add(o);
-                            });
+                            }
+                }
                 var bins = new ObjectInstance[across * across][];
                 for (int c = 0; c < lists.Length; c++) if (lists[c] != null) bins[c] = lists[c].ToArray();
                 stepFeet = feet;
