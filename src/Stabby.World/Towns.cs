@@ -166,7 +166,7 @@ namespace Stabby.World
     {
         public const int TownTries = 256, TownRing = 8, TownMinMembers = 3, TownSpots = 8;
         public const float TownBendM = 0.12f, TownBendSpanM = 0.12f, TownKneeM = 0.55f, TownBranchM = 0.75f, TownForkAtM = 0.35f, TownForkM = 0.6f, TownPlazaLaneM = 0.6f, TownLaneSlack = 0.05f, TownNodeM = 0.7f;
-        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 6f, TownLandmarkRiseW = 2f, TownFrameM = 1f, TownFrameTan = 0.1f, TownFrameLegM = 12f;
+        public const float TownEyeM = 1.7f, TownProminenceM = 15f, TownLandmarkSightM = 15f, TownLandmarkStepM = 2f, TownLandmarkEdgeM = 0.5f, TownLandmarkCentreM = 12f, TownLandmarkRiseW = 2f, TownFrameM = 1f, TownFrameTan = 0.1f, TownFrameLegM = 12f;
         public const int TownLandmarkRadii = 7, TownLandmarkInnerRadii = 3, TownSightSteps = 8;
         public const float TownSpaceM = 400f;
         public const float TownSideM = 0.4f, TownLampEdgeM = 0.1f, TownLampSpaceM = 4f;
@@ -1482,7 +1482,7 @@ namespace Stabby.World
                     if (set) got++;
                 }
             }
-            if (inRows) FillRows(plan, t, bag, rowRng); else Snug(plan);
+            if (inRows) { FillRows(plan, t, bag, rowRng); if (RowClimb(plan) > RowClimbMost) return null; } else Snug(plan);
             NodeFeatures(plan, t);
             if (t.LaneLightM > 0) LaneLights(plan, t, lib.Objects.FindIndex(o => o.Id == t.LaneLight));
             if (t.FieldsMax > 0 && townFence[ti] >= 0) Paddocks(plan, t, townFence[ti], rng);
