@@ -1164,7 +1164,7 @@ namespace Stabby.World
             for (int c = 0; c < s.Cols; c++)
             {
                 bool any = false;
-                for (int b = s.From[c]; b < s.To[c]; b++) any |= s.At[c, b].Cut || s.Trim[c, b] != 0f;
+                for (int b = s.From[c]; b < s.To[c]; b++) any |= (s.At[c, b].Cut || s.Trim[c, b] != 0f) && s.Face(c, b) > s.Reach[c, b];
                 if (!any) continue;
                 made.Add(Column(joints, c, s, px0, pz0, level));
                 owner.Add(c);
