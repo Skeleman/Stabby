@@ -3,7 +3,7 @@
 # Build, then tests, sweeps and the Unity compile at once; phases the diff cannot affect are skipped
 # (--full forces all; --merge forces build and Unity, all tests and sweeps only when the diff can change generation). Sweeps run 6 seeds
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
-# check (STABBY_SEEDS="25 5" overrides; daily.sh uses it).
+# check (STABBY_SEEDS="25 5" overrides; STABBY_ROTATE="10 2" swaps that many for date-rotated seeds from sweep-seeds.sh; daily.sh uses both).
 # Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Daily tests run only with --full (daily.sh); Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. Two check or slot.sh jobs run at once machine-wide
 # (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
@@ -137,10 +137,12 @@ phase_tests() {
   echo $rc > out/check/tests.rc
 }
 phase_sweep() {
-  local s=$SECONDS rc=0 line from=$((dseed - $1 + 1)); [ $from -lt 1 ] && from=1
-  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --from $from --count $1 --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
+  local s=$SECONDS rc=0 line seeds rot; seeds=$(bash tools/scripts/sweep-seeds.sh $1 ${3:-0} $dseed)
+  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --seeds $seeds --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
-  echo "sweep $2: $line, $((SECONDS - s)) s" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
+  rot=$(tr , '\n' <<< "$seeds" | tail -n "${3:-0}" | paste -sd, -)
+  echo "sweep $2: $line, $((SECONDS - s)) s${rot:+, rotating seeds $rot}" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
+  grep -h -E "^  seed [0-9]+ size [0-9]+:" out/check/sweep$2.log | head -5 >> out/check/sweep$2.sum
   grep -h "WARN work" out/check/sweep$2.log | head -8 >> out/check/sweep$2.sum
 }
 phase_pins() { bash tools/scripts/pins.sh --if-stale --no-build > out/check/pins.sum; echo $? > out/check/pins.rc; }
@@ -193,8 +195,9 @@ touch out/check/busy
 { { phase_pins; phase_tests; } & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
 read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
+read -r r256 r512 <<< "${STABBY_ROTATE:-0 0}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
-sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 & sp=$!; phase_sweep $n512 512 & sp="$sp $!"; }
+sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 $r256 & sp=$!; phase_sweep $n512 512 $r512 & sp="$sp $!"; }
 wait $ph $sp
 wait $lp; kill $hg 2> /dev/null
 if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then

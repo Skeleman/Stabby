@@ -248,9 +248,20 @@ static class TestSeeds
             }
             Save();
         }
+        report.AddRange(Fragile(found, hits, held, order.Take(next).ToHashSet(), size, last));
         foreach (var w in open) report.Add($"pins: no seed 1-{last} at {size} has {w.What} ({NameOf(w)})");
         Log(report);
         return true;
+    }
+
+    internal static IEnumerable<string> Fragile(Dictionary<Want, ulong> found, Dictionary<ulong, HashSet<Want>> hits, HashSet<Want> held, HashSet<ulong> scanned, int size, ulong last)
+    {
+        bool whole = Enumerable.Range(1, (int)last).All(i => scanned.Contains((ulong)i));
+        foreach (var (w, s) in found.OrderBy(e => NameOf(e.Key), StringComparer.Ordinal))
+        {
+            if (s > last - last / 4) yield return $"FRAGILE pin {NameOf(w)}: seed {s} is in the last quarter of 1-{last} at {size}";
+            else if (whole && !held.Contains(w) && hits.Count(h => h.Key <= last && h.Value.Contains(w)) == 1) yield return $"FRAGILE pin {NameOf(w)}: seed {s} is the only one of 1-{last} at {size} with {w.What}";
+        }
     }
 
     static Dictionary<Want, ulong> Cover(List<ulong> order, int free, Dictionary<ulong, HashSet<Want>> hits, List<Want> wants)
