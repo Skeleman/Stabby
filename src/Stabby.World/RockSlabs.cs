@@ -1024,6 +1024,12 @@ namespace Stabby.World
                 var again = Emit(m.Joints, m.Stack, m.Px, m.Pz, m.Level, owner);
                 if (!again.Exists(e => gone(e) || forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; m.Moved = true; Shut(m); }
             }
+            if (built.Exists(m => m.Moved))
+            {
+                edits.Clear();
+                foreach (var m in built) edits.AddRange(m.Made);
+                found = Pieces(w, detail, edits, Clusters(edits));
+            }
             return Bricks(found);
         }
 
