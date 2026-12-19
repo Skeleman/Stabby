@@ -146,13 +146,15 @@ namespace Stabby.World
             return new ObjectInstance { Def = d, Variant = TownStyle(plan), X = x, Y = y - lib.Objects[d].Placement.Sink * size, Z = z, Size = size, Qw = qa, Qy = qb };
         }
 
+        bool Millable(int p) => phw[p] > MillInsetM + 0.5f;
+
         bool TownMillAt(TownPlan plan, out ObjectInstance mill)
         {
             mill = default;
             var spots = new List<(float d2, float wx, float wz, float ux, float uz)>();
             for (int p = 0; p < pax.Count; p++)
             {
-                if (Distance(p, plan.X, plan.Z) - phw[p] >= TownRiverM + WorkReachM || phw[p] <= MillInsetM + 0.5f) continue;
+                if (Distance(p, plan.X, plan.Z) - phw[p] >= TownRiverM + WorkReachM || !Millable(p)) continue;
                 float ex = pbx[p] - pax[p], ez = pbz[p] - paz[p], len = (float)Math.Sqrt(ex * ex + ez * ez);
                 if (len < 1e-3f) continue;
                 float tx = ex / len, tz = ez / len;
