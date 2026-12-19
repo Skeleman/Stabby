@@ -17,6 +17,7 @@ namespace Stabby.Viewer
         public float PeriodM;
         public byte[] Forest, Tone, RockTone, Wall;
         public byte[][] ForestMips;
+        public ushort[] NoiseG, NoiseV;
         public float[] WaterLevel, Beach;
         public int N, RockToneN, WallN;
         public float CellM;
@@ -58,7 +59,7 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f;
 
-        static Texture2D strataTexture, forestTexture, levelTexture, toneTexture, rockToneTexture, wallTexture;
+        static Texture2D strataTexture, forestTexture, levelTexture, toneTexture, rockToneTexture, wallTexture, noiseG, noiseV;
 
         public static byte[] Forest;
         public static int ForestN, ForestBuilds;
@@ -87,6 +88,14 @@ namespace Stabby.Viewer
             var v = new Vector4[g.Length];
             for (int i = 0; i < v.Length; i++) v[i] = new Vector4(g[i], h[i], 0, 0);
             return v;
+        }
+
+        static Texture2D NoiseTexture(string name, ushort[] chain)
+        {
+            var t = new Texture2D(NoiseTextures.Side, NoiseTextures.Side, TextureFormat.RGBAHalf, NoiseTextures.Mips, true) { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+            for (int k = 0; k < NoiseTextures.Mips; k++) t.SetPixelData(chain, k, NoiseTextures.MipOffset(k));
+            t.Apply(false, true);
+            return t;
         }
 
         public static void ApplyStrata(StrataLook s)
@@ -134,6 +143,15 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyWallDetail", wallTexture);
             Shader.SetGlobalVectorArray("_StabbyWall", s.Walls);
             yield return "strata tones";
+            if (noiseG == null && s.NoiseG != null)
+            {
+                noiseG = NoiseTexture("NoiseGradient", s.NoiseG);
+                noiseV = NoiseTexture("NoiseValue", s.NoiseV);
+            }
+            Shader.SetGlobalTexture("_StabbyNoiseG", noiseG);
+            Shader.SetGlobalTexture("_StabbyNoiseV", noiseV);
+            Shader.SetGlobalVector("_StabbyNoiseTex", new Vector4(NoiseTextures.Cells, 1f / NoiseTextures.Cells, 0.5f / NoiseTextures.Side, NoiseTextures.TexelsPerCell));
+            yield return "strata noise";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
@@ -520,6 +538,7 @@ namespace Stabby.Viewer
             float[] off = offsets, water = null;
             byte[] forest = null, tone = null, rockTone = null, wall = null;
             int rockN = 0, wallN = 0;
+            ushort[] ng = null, nv = null;
             Parallel.Invoke(
                 () => off ??= lib.Offsets(w),
                 () => tone = d.ToneWeights(w),
@@ -527,14 +546,15 @@ namespace Stabby.Viewer
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
-                () => beach ??= WaterQuery.BeachGrid(w));
+                () => beach ??= WaterQuery.BeachGrid(w),
+                () => { ng = NoiseTextures.GradientHalf(); nv = NoiseTextures.ValueHalf(); });
             SurfaceDetail.StackGround(w, edits, forest);
             var mips = new List<byte[]>();
             for (int k = 0, m = w.Config.Size; k < GroundMips && m > 1; k++, m /= 2) mips.Add(SurfaceDetail.GroundMip(k == 0 ? forest : mips[k - 1], m));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
-                Forest = forest, ForestMips = mips.ToArray(), Tone = tone, RockTone = rockTone, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Forest = forest, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
