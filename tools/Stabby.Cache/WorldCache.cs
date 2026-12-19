@@ -212,7 +212,7 @@ static class WorldCache
 
     internal static MethodBase[] Roots(CacheStage stage) => stage switch
     {
-        CacheStage.Ground => [typeof(WorldGenerator).GetMethod(nameof(WorldGenerator.Generate))!],
+        CacheStage.Ground => [typeof(WorldGenerator).GetMethod(nameof(WorldGenerator.Generate))!, typeof(WorldConfig).GetConstructor(Type.EmptyTypes)!],
         CacheStage.Rock => [.. Roots(CacheStage.Ground), typeof(TerrainDetail).GetConstructor([typeof(GeneratedWorld)])!, typeof(Features).GetMethod(nameof(Features.Rock))!],
         CacheStage.Natural => [.. Roots(CacheStage.Rock), typeof(Features).GetMethod(nameof(Features.Natural))!],
         _ => [.. Roots(CacheStage.Natural), typeof(Features).GetMethods().Single(m => m.Name == nameof(Features.Place) && m.GetParameters().Any(p => p.ParameterType == typeof(Features.NaturalStage)))],
