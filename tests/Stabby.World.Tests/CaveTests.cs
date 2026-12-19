@@ -563,8 +563,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var kinds = new[] { ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn };
         var hits = new Dictionary<int, ObjectInstance>();
-        var s = Sunk.Value;
-        foreach (var o in CaveObjects(s, s.Field))
+        var s = TestSeeds.Pin(TestSeeds.CaveDripstone);
+        foreach (var o in TestSeeds.CaveObjects(s.Edits, s.Field))
         {
             int k = s.W.Objects.Objects[o.Def].Placement.Cave;
             if (Array.IndexOf(kinds, k) >= 0 && !hits.ContainsKey(k)) hits[k] = o;
