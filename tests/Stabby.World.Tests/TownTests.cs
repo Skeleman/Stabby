@@ -313,16 +313,14 @@ public class TownTests
         var plans = field.TownPlans();
         var rows = plans.Where(p => p.Rows).ToList();
         Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed {pin.Seed} stand in rows");
-        float along = 0, up = 0;
         foreach (var p in rows)
         {
             Assert.Null(WorldChecks.RowFault(field, p));
             Assert.True(field.Neighbours(p) >= 2, $"{field.Neighbours(p)} houses share a level at {p.X:F0},{p.Z:F0}");
             var across = new TownPlan { X = p.X, Z = p.Z, Ux = -p.Uz, Uz = p.Ux, Lanes = p.Lanes };
-            along += field.RowClimb(p);
-            up += field.RowClimb(across);
+            float along = field.RowClimb(p), up = field.RowClimb(across);
+            Assert.True(along == 0 || up > along, $"rows town at {p.X:F0},{p.Z:F0}: the links climb {up}, the rows {along}");
         }
-        Assert.True(up > along, $"the links climb {up}, the rows {along}");
     }
 
     [Fact]
