@@ -8,7 +8,7 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - Relief.cs:121-147: Terrace quantisation (TerraceM 5 m) of final heights. Natural source: bedded strata with differential erosion plus block failure.
 - Relief.cs:121-147: Rolling swell (SwellM up to 85 m) added at sample time. Natural source: rock-mass uplift before erosion, not a sample-time term.
 - NearField.cs:934 (Fine): rock Fbm noise on final heights over rock. Natural source: weathering of jointed rock.
-- Removed 12-18 (GV 427): BlockFailure Rise, extra uplift toward s.Rise near open sea on firm rock that is not beach. Sea cliffs now come from wave notch and block failure retreating into uplifted land (WaveCut 2x).
+- Removed 12-18 (GV 428): BlockFailure Rise, extra uplift toward s.Rise near open sea on firm rock that is not beach. Sea cliffs now come from wave notch and block failure retreating into uplifted land (WaveCut 2x).
 - Hydrology.cs:780-800 CarveBeds RiverGorgeRise/RiverGorgeSteep: hardness-based bank rise after erosion. It builds gorge walls up instead of letting incision cut them down.
 - NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision. Moved to (b) 12-15: WallLift/WallSlope only lower ground; the sample-time bank lift (SmoothMax(h, s+Rise)) stands in for a sub-cell channel, because at 256/512 the bank lies inside the river cell. Replace with the river channel process.
 
