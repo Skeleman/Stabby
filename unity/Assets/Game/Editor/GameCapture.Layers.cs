@@ -15,6 +15,7 @@ namespace Stabby.Game.Editor
         static readonly int LayersPx = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_LAYERS_PX"), out var lp) && lp >= 64 ? lp : 2048;
         static readonly (string name, int mode, bool srgb)[] LayerModes = { ("albedo", 59, true), ("normal", 25, false), ("roughness", 60, false), ("ao", 61, false) };
         static readonly string[] LayerOrder = { "albedo", "normal", "height", "roughness", "ao" };
+        static readonly string LayersSet = System.Environment.GetEnvironmentVariable("STABBY_LAYERS_SET");
 
         [MenuItem("Stabby/Export material layers")]
         static void ExportLayersMenu()
@@ -57,11 +58,13 @@ namespace Stabby.Game.Editor
             cam.farClipPlane = 4 * LayersEyeM;
             Shader.EnableKeyword(TerrainColour.Keyword);
             var files = new List<string>();
+            var frames = new List<string>();
             foreach (var (name, target, normal) in spots)
             {
                 var eye = target + normal * LayersEyeM;
                 var up = Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-normal, up));
+                frames.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:F5} {2:F5} {3:F5} {4:F5} {5:F5} {6:F5} {7:F5} {8:F5} {9:F5}", name, cam.transform.right.x, cam.transform.right.y, cam.transform.right.z, cam.transform.up.x, cam.transform.up.y, cam.transform.up.z, normal.x, normal.y, normal.z));
                 Shader.SetGlobalFloat("_StabbyTerrainDebug", 59);
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 foreach (var (layer, mode, srgb) in LayerModes)
@@ -80,6 +83,7 @@ namespace Stabby.Game.Editor
                     files.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  {0}-height range {1:F4} m to {2:F4} m (0 to 1 grey), relief integrated from the shader normal", name, lo, hi));
                 }
             }
+            File.WriteAllText(Path.Combine(outDir, "frames.txt"), string.Join("\n", frames) + "\n");
             Shader.SetGlobalFloat("_StabbyTerrainDebug", 0);
             Shader.DisableKeyword(TerrainColour.Keyword);
             Shader.SetGlobalFloat("_StabbyFoliageOff", 0);
@@ -216,6 +220,7 @@ namespace Stabby.Game.Editor
 
         static List<(string name, Vector3 target, Vector3 normal)> LayerSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib)
         {
+            if (!string.IsNullOrEmpty(LayersSet)) return LayerSetSpots(ground, map, lib, LayersSet.Split(','));
             var spots = new List<(string, Vector3, Vector3)>();
             int n = map.Config.Size;
             float cm = map.Config.CellMeters;
@@ -242,6 +247,94 @@ namespace Stabby.Game.Editor
                 else if (s < 0.04f && spots.Count < 4 && map.Biome != null && map.Biome[i] >= 0 && seen.Add(map.Biome[i]) && lib.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) >= 0)
                     spots.Add(("ground-" + map.BiomeIds[map.Biome[i]], p, Vector3.up));
                 if (cliff && spots.Count >= 4) break;
+            }
+            return spots;
+        }
+
+        static List<(string name, Vector3 target, Vector3 normal)> LayerSetSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib, string[] names)
+        {
+            var spots = new List<(string, Vector3, Vector3)>();
+            int n = map.Config.Size;
+            float cm = map.Config.CellMeters, mid = n * cm / 2;
+            var rock = RockMass.Of(map);
+            var table = lib.GroundTable();
+            var order = new List<int>();
+            for (int z = 8; z < n - 8; z++)
+                for (int x = 8; x < n - 8; x++) order.Add(z * n + x);
+            order.Sort((a, b) => ((new Vector2(a % n * cm - mid, a / n * cm - mid)).sqrMagnitude).CompareTo((new Vector2(b % n * cm - mid, b / n * cm - mid)).sqrMagnitude));
+            var edited = new bool[n * n];
+            ref var eb = ref ground.Blob.Value;
+            for (int k = 0; k < eb.Edits.Length; k++)
+            {
+                var e = eb.Edits[k];
+                if (e.Kind != FeatureEdit.Carve && e.Shape != FeatureEdit.Overhang && e.Shape != FeatureEdit.Arch && e.Shape != FeatureEdit.Bridge) continue;
+                int x0 = Mathf.Max(0, (int)((e.MinX - 4) / cm)), x1 = Mathf.Min(n - 1, (int)((e.MaxX + 4) / cm)), z0 = Mathf.Max(0, (int)((e.MinZ - 4) / cm)), z1 = Mathf.Min(n - 1, (int)((e.MaxZ + 4) / cm));
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++) edited[z * n + x] = true;
+            }
+            var offs = lib.Offsets(map);
+            var bands = lib.Bands(Stabby.Viewer.TerrainLook.BandStepM);
+            float period = lib.PeriodM;
+            System.Func<int, float, string> stratumRock = (c, y) =>
+            {
+                float u = (y + offs[c]) / period;
+                return lib.Strata[bands[Mathf.Clamp((int)((u - Mathf.Floor(u)) * bands.Length), 0, bands.Length - 1)]].Rock;
+            };
+            foreach (var name in names)
+            {
+                int kind = System.Array.IndexOf(MaterialLibrary.RockKindIds, name), gi = kind >= 0 ? -1 : table.FindIndex(m => m.Id == name);
+                var picked = new List<int>();
+                int cSteep = 0, cKind = 0, cStrata = 0;
+                for (int pass = 0; pass < (kind >= 0 ? 2 : 1) && picked.Count < (kind >= 0 ? 3 : 1); pass++)
+                {
+                    float maxY = pass == 0 ? 0.4f : 0.5f, minDot = pass == 0 ? 0.95f : 0.85f;
+                    foreach (int i in order)
+                    {
+                        if (picked.Count >= (kind >= 0 ? 3 : 1)) break;
+                        if (map.Sea[i] || map.HeightOf(i) < 6f) continue;
+                        int x = i % n, z = i / n;
+                        bool near = false;
+                        foreach (int q in picked) near |= Mathf.Abs(q % n - x) < 64 && Mathf.Abs(q / n - z) < 64;
+                        if (near) continue;
+                        float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
+                        var p = new Vector3(x * cm, 0, z * cm);
+                        p.y = ground.HeightAt(p.x, p.z);
+                        string tag = picked.Count == 0 ? "" : "-" + (picked.Count + 1);
+                        if (kind >= 0)
+                        {
+                            if (s < 2.2f) continue;
+                            var nrm = new Vector3(-gx, 1, -gz).normalized;
+                            var eye = p + nrm * LayersEyeM;
+                            if (nrm.y >= maxY || eye.y <= ground.HeightAt(eye.x, eye.z) + 1f) continue;
+                            cSteep++;
+                            if (edited[i] || rock.RockAt(i, p.y) != (RockKind)kind || rock.RockAt(i, p.y - 3) != (RockKind)kind || rock.RockAt(i, p.y + 3) != (RockKind)kind) continue;
+                            cKind++;
+                            if (name != "granite" && (stratumRock(i, p.y) != name || stratumRock(i, p.y - 0.6f) != name || stratumRock(i, p.y + 0.6f) != name)) continue;
+                            cStrata++;
+                            bool even = true;
+                            for (int dz = -1; dz <= 1 && even; dz++)
+                                for (int dx = -1; dx <= 1 && even; dx++)
+                                {
+                                    int j = i + dz * n + dx;
+                                    float hx = (map.HeightOf(j + 1) - map.HeightOf(j - 1)) / (2 * cm), hz = (map.HeightOf(j + n) - map.HeightOf(j - n)) / (2 * cm);
+                                    var nj = new Vector3(-hx, 1, -hz).normalized;
+                                    even = !map.Sea[j] && nj.y < maxY && Vector3.Dot(nj, nrm) > minDot;
+                                }
+                            if (!even) continue;
+                            spots.Add(("rock-" + name + tag, p, nrm));
+                            picked.Add(i);
+                            continue;
+                        }
+                        if (gi < 0 || map.Ground == null || s > 0.12f) continue;
+                        bool all = true;
+                        for (int dz = -2; dz <= 2 && all; dz++)
+                            for (int dx = -2; dx <= 2 && all; dx++) all = map.Ground[i + dz * n + dx] == gi;
+                        if (!all) continue;
+                        spots.Add(("ground-" + name, p, Vector3.up));
+                        picked.Add(i);
+                    }
+                }
+                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ")");
             }
             return spots;
         }

@@ -241,6 +241,7 @@ public static class ContentLoader
         public float JointSpacingM { get; set; }
         public float JointDepthM { get; set; }
         public float Parallax { get; set; }
+        public float? Roughness { get; set; }
     }
 
     sealed class ShoreEntry
@@ -492,7 +493,7 @@ public static class ContentLoader
                 BumpAmp = e.Rock.BumpAmp, BumpWavelengthM = e.Rock.BumpWavelengthM,
                 BedSpacingM = e.Rock.BedSpacingM, BedDepthM = e.Rock.BedDepthM,
                 JointSpacingM = e.Rock.JointSpacingM, JointDepthM = e.Rock.JointDepthM,
-                Parallax = e.Rock.Parallax,
+                Parallax = e.Rock.Parallax, Roughness = e.Rock.Roughness ?? float.NaN,
             },
         };
         if (e.Shore != null) { d.ShoreMaterial = e.Shore.Material; d.ShoreAboveWaterM = e.Shore.AboveWaterM; }
