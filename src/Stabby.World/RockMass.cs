@@ -494,16 +494,29 @@ namespace Stabby.World
             return (band[k] + (band[(k + 1) % band.Length] - band[k]) * t) * (1 + CycleVary * (Noise.Hash(cycles, cycle, 0) * (2f / uint.MaxValue) - 1));
         }
 
-        public float Offset(int i) => off[i];
+        public float Offset(int i) => lift == null ? off[i] : off[i] + fold[i] - lift[i] * rate * Years;
 
+        public float[] BandOffsets(float[] baseOff = null)
+        {
+            var o = (float[])(baseOff ?? off).Clone();
+            if (lift != null) for (int i = 0; i < o.Length; i++) o[i] += fold[i] - lift[i] * rate * Years;
+            return o;
+        }
+
+        public int MassRock(int i, float h)
+        {
+            if (EruptedAt(i, h) == EruptionLayers.Lava) return (int)RockKind.Basalt;
+            int b = Strongest(i, h);
+            if (b >= 0) return (int)bodies[b].Rock;
+            if (lift != null && lift[i] * rate * Years - h > pluton[i]) return (int)RockKind.Granite;
+            return -1;
+        }
 
         public RockKind RockAt(int i, float h)
         {
-            int b = Strongest(i, h);
-            if (b >= 0) return bodies[b].Rock;
-            float z = lift == null ? h : h - lift[i] * rate * Years;
-            if (lift != null && -z > pluton[i]) return RockKind.Granite;
-            float u = (z + off[i] + (lift == null ? 0f : fold[i])) / period;
+            int m = MassRock(i, h);
+            if (m >= 0) return (RockKind)m;
+            float u = (h + Offset(i)) / period;
             u -= (float)Math.Floor(u);
             return bandRock[Math.Min(bandRock.Length - 1, (int)(u * bandRock.Length))];
         }
@@ -511,7 +524,7 @@ namespace Stabby.World
         float Parted(int i, float h, float hard, float share)
         {
             if (hard <= PartingHardness) return hard;
-            float half = (f - 1) * 0.5f, layer = lift == null ? h + off[i] : h - lift[i] * rate * Years + fold[i];
+            float half = (f - 1) * 0.5f, layer = h + Offset(i);
             return hard + (PartingHardness - hard) * Partings.Weak(partings, (i % n * f + half) * fineCm, (i / n * f + half) * fineCm, layer, share);
         }
 

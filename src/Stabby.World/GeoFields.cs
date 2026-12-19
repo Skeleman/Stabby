@@ -32,7 +32,7 @@ namespace Stabby.World
         {
             var c = w.Config;
             int n = c.Size, f = Math.Max(1, n / 256), m = n / f;
-            var rock = Of(w).Rock;
+            var mass = RockMass.Of(w);
             var counts = new ushort[m * m * KindCount];
             Parallel.For(0, m, z =>
             {
@@ -41,7 +41,10 @@ namespace Stabby.World
                     int at = (z * m + x) * KindCount;
                     for (int dz = 0; dz < f; dz++)
                         for (int dx = 0; dx < f; dx++)
-                            counts[at + rock[(z * f + dz) * n + x * f + dx]]++;
+                        {
+                            int i = (z * f + dz) * n + x * f + dx, k = mass.MassRock(i, w.HeightOf(i));
+                            if (k >= 0) counts[at + k]++;
+                        }
                 }
             });
             return counts;

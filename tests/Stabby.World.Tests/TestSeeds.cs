@@ -32,6 +32,7 @@ static class TestSeeds
     public static readonly Want Gin = new("an animal gin", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
     public static readonly Want TollHouse = new("a river town toll house", 256, p => p.Field.TollHouses().Length > 0);
     public static readonly Want Lodestone = new("a lodestone", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "lodestone"));
+    public static readonly Want CastawayWreck = new("a castaway wreck", 256, p => p.Sites.Any(o => p.W.Objects.Objects[o.Def].Id == "castaway-wreck"));
     public static readonly Want SaltTower = new("a salt tower", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "salt-tower"));
     public static readonly Want StairWalls = new("a stair with walls along deep treads", 256, p => StairTests.DeepTreads(p).Count > 0);
     public static readonly Want Overlook = new("an overlook", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "overlook"));

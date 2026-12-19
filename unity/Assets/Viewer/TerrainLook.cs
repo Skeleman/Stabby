@@ -504,8 +504,14 @@ namespace Stabby.Viewer
             float inv = 1f / (f * f);
             for (int p = 0; p < m * m; p++)
             {
-                float granite = blocks[p * GeoFields.KindCount + (int)RockKind.Granite], basalt = blocks[p * GeoFields.KindCount + (int)RockKind.Basalt], hard = granite + basalt;
-                float3 s = kc[(int)RockKind.Granite] * granite + kc[(int)RockKind.Basalt] * basalt;
+                float hard = 0;
+                float3 s = 0;
+                for (int k = 0; k < kc.Length; k++)
+                {
+                    float c = blocks[p * GeoFields.KindCount + k];
+                    hard += c;
+                    s += kc[k] * c;
+                }
                 int i = 4 * p;
                 px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
                 px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
@@ -539,7 +545,7 @@ namespace Stabby.Viewer
             int rockN = 0, wallN = 0;
             ushort[] ng = null, nv = null;
             Parallel.Invoke(
-                () => off ??= lib.Offsets(w),
+                () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
                 () => tone = d.ToneWeights(w),
                 () => rockTone = RockTones(w, lib, rockBlocks, out rockN),
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
