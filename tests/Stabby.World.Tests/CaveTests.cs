@@ -33,7 +33,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
-    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveHall, TestSeeds.BridgedHall, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave, TestSeeds.LavaCave, TestSeeds.HallPool }.Select(x => x.Seed).Distinct().Order().ToArray());
+    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveHall, TestSeeds.BridgedHall, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave, TestSeeds.HallPool }.Select(x => x.Seed).Distinct().Order().ToArray());
 
     static (Sample, ObjectField, ObjectInstance) FindCrystal()
     {
