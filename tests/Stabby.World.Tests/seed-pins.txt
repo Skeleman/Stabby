@@ -1,12 +1,12 @@
-generator 434
+generator 435
 Bones 256 13
-BridgedHall 512 12
+BridgedHall 512 5
 Butte 1024 2
-CastawayWreck 256 13
+CastawayWreck 256 26
 CaveBranch 512 11
-CaveDripstone 512 11
-CaveFall 512 34
-CaveHall 512 12
+CaveDripstone 512 12
+CaveFall 512 7
+CaveHall 512 5
 CaveLabyrinth 512 3
 CaveRocks 256 13
 CaveSink 512 3
@@ -15,16 +15,16 @@ Cenotes 1024 2
 ColdMoraines 256 13
 CraftQuarter 256 26
 EveryKind 256 6
-FullSizeHall 2048 3
+FullSizeHall 2048 1
 FumaroleField 256 6
-Gin 256 8
-HallPool 512 12
+Gin 256 63
+HallPool 512 5
 HarbourAndDryTown 256 25
 HighPeaks 256 3
-HillsideRows 256 17
-IceCave 512 5
+HillsideRows 256 6
+IceCave 512 34
 Labyrinth 256 6
-LavaCave 512 34
+LavaCave 512 57
 LitCave 512 11
 Lodestone 256 13
 LoneInn 256 26
@@ -35,15 +35,15 @@ Overhangs 512 40
 Overlook 256 14
 PetrifiedForest 256 26
 PoolAndBrook 256 26
-Quicksand 256 5
-RimLip 256 14
+Quicksand 256 6
+RimLip 256 4
 RiverAndCoastTown 256 13
 RiverDeltas 256 26
-RoadTunnel 1024 4
+RoadTunnel 1024 2
 SaltTower 256 13
 Settled 256 14
 Shipwreck 256 13
-ShrineAndMarket 256 26
+ShrineAndMarket 256 13
 Slabs 512 1
 SlotCanyon 256 26
 StairWalls 256 6
@@ -53,4 +53,4 @@ TownReasons 256 13
 Trundler 256 6
 Volcano 256 6
 WideCavePool 512 3
-Windmill 256 6
+Windmill 256 26
