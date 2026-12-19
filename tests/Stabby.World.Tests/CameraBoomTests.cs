@@ -119,7 +119,7 @@ public class CameraBoomTests(ITestOutputHelper output)
                     clock.Start();
                     float got = CameraBoom.Clear<Counted, EditGrid, EditIds, NoColumns>(g, grid, default, Features.LatticeStepM, x, y, z, bx, by, bz, boom, min, margin, samples);
                     clock.Stop();
-                    Assert.InRange(g.Calls[0], 1, samples + 9);
+                    Assert.InRange(g.Calls[0], 1, 2 * samples);
                     calls += g.Calls[0];
                     worst = Math.Max(worst, Math.Abs(got - want));
                     moved.Add(Math.Abs(got - want));

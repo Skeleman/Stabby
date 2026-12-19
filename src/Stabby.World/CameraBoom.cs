@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f;
+        public const float ObjectRadius = 0.35f, ExactBandM = 0.05f;
 
         struct Slopes
         {
@@ -43,7 +43,8 @@ namespace Stabby.World
                         slope.Near = Walk.SlopeAt(g, slope.X, slope.Z, s);
                         slope.Far = Walk.SlopeAt(g, slope.X + slope.Dx, slope.Z + slope.Dz, s);
                     }
-                    return -Walk.EditedSolid(g, e, slope.Near + (slope.Far - slope.Near) * u, x, y, z) - margin;
+                    float c = -Walk.EditedSolid(g, e, slope.Near + (slope.Far - slope.Near) * u, x, y, z) - margin;
+                    return c > ExactBandM ? c : -Walk.Solid(g, e, s, x, y, z) - margin;
                 }
             }
             return y - g.HeightAt(x, z) - margin;
