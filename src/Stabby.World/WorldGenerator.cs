@@ -77,7 +77,7 @@ namespace Stabby.World
                 if (cones != null) s.Volcanoes.AddRange(cones);
                 if (mesas != null) s.Mesas.AddRange(mesas);
                 if (!runtime) return s;
-                s.Land = null; s.Uplift = null; s.Rise = null; s.Landmark = null; s.Valley = null; s.Coast = null;
+                s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
                 s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;
                 return s;
             }, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -108,7 +108,7 @@ namespace Stabby.World
             foreach (var r in k.Highlands) { f.Mix(r.Plateau ? 1UL : 2UL); f.F(r.X); f.F(r.Y); f.F(r.Radius); }
             f.Mix((ulong)k.Hotspots.Count);
             foreach (var r in k.Hotspots) { f.Mix((ulong)r.Kind + 1); f.F(r.X); f.F(r.Y); f.F(r.Radius); }
-            f.Bs(k.Land); f.Fs(k.Uplift); f.Fs(k.Rise); f.Bs(k.Landmark); f.Fs(k.Valley); f.Fs(k.Coast);
+            f.Bs(k.Land); f.Fs(k.Uplift); f.Bs(k.Landmark); f.Fs(k.Valley); f.Fs(k.Coast);
             f.Fs(k.ValleyRun); f.Fs(k.Cliff); f.Fs(k.Beach); f.Fs(k.Plateau);
             return f.H;
         }
@@ -202,7 +202,7 @@ namespace Stabby.World
             int cells = c.Size * c.Size;
             var land = new bool[cells];
             for (int i = 0; i < cells; i++) land[i] = !sea[i];
-            var sketch = new WorldSketch { Size = c.Size, Land = land, Landmark = new bool[cells], Uplift = new float[cells], Rise = new float[cells], Valley = new float[cells], Coast = new float[cells], ValleyRun = new float[cells], Cliff = new float[cells], Beach = new float[cells], Plateau = new float[cells] };
+            var sketch = new WorldSketch { Size = c.Size, Land = land, Landmark = new bool[cells], Uplift = new float[cells], Valley = new float[cells], Coast = new float[cells], ValleyRun = new float[cells], Cliff = new float[cells], Beach = new float[cells], Plateau = new float[cells] };
             if (regions != null) sketch.Regions.AddRange(regions);
             var h = (float[])height.Clone();
             var rocks = new List<RockBody>();
