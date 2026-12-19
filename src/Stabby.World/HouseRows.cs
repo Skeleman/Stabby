@@ -65,6 +65,7 @@ namespace Stabby.World
                 }
                 return at;
             }
+            bool Holds(int i, float v, int j, float q) => Math.Abs(Level(i, v) - Level(j, q)) <= LaneGrade * (float)Math.Sqrt(step * step + (v - q) * (v - q));
             var main = new float[knots];
             float y0 = Level(n, 0);
             for (int dir = -1; dir <= 1; dir += 2)
@@ -115,7 +116,7 @@ namespace Stabby.World
                         {
                             float a = under[i] + sgn * apart * Wide(i), b = a + sgn * RowSlackM;
                             float v = Follow(i, tried[i - dir], level, Math.Min(a, b), Math.Max(a, b)), u = (i - n) * step, reach = len * (dir < 0 ? shortA : shortB);
-                            if (u * u + v * v > len * len || u * dir > reach) break;
+                            if (u * u + v * v > len * len || u * dir > reach || !Holds(i, v, i - dir, tried[i - dir])) break;
                             tried[i] = v;
                             if (Free(i, v, sgn)) free++;
                             if (dir < 0) lo = i; else hi = i;
@@ -161,13 +162,23 @@ namespace Stabby.World
             return Math.Abs(dx * plan.Ux + dz * plan.Uz) < 0.5f * (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
-        public float RowClimb(TownPlan plan)
+        public float RowClimb(TownPlan plan) => Climb(plan, false);
+
+        bool RowsHold(TownPlan plan)
+        {
+            float climb = RowClimb(plan);
+            return climb <= RowClimbMost && (climb == 0 || climb < LinkClimb(plan));
+        }
+
+        public float LinkClimb(TownPlan plan) => Climb(plan, true);
+
+        float Climb(TownPlan plan, bool links)
         {
             var l = plan.Lanes;
             float rows = 0, steep = 0;
             for (int g = 0; g + 3 < l.Length; g += 4)
             {
-                if (RowLink(plan, g)) continue;
+                if (RowLink(plan, g) != links) continue;
                 rows += (float)Math.Sqrt((l[g + 2] - l[g]) * (l[g + 2] - l[g]) + (l[g + 3] - l[g + 1]) * (l[g + 3] - l[g + 1]));
                 steep += LaneSteepM(l[g], l[g + 1], l[g + 2], l[g + 3]);
             }
