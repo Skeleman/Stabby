@@ -44,6 +44,7 @@ namespace Stabby.World
         List<ObjectInstance> trailSites;
         float[] trailGaps;
         Dictionary<int, List<int>> trailCells, ventCells;
+        HashSet<int> trailPaths;
         ObjectInstance[] ventSites;
         readonly object ventCellLock = new object();
 
@@ -438,6 +439,7 @@ namespace Stabby.World
             }
             finally { drafting.Value = false; }
             TrailBlockers(found);
+            trailPaths = new HashSet<int>();
             grade = TrailGrade; bend = TrailBend;
             stepBlocks = null;
             foreach (var (mx, mz, ux, uz) in MineMouths())
@@ -472,7 +474,7 @@ namespace Stabby.World
                 float ux = (tx - o.X) / dist, uz = (tz - o.Z) / dist, r = TrailHeadM(o);
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * cm), o.Z + uz * (r + 2 * cm), TrailReachM, plans, net, list);
             }
-            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; bend = RoadBend;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; trailPaths = null; grade = RoadGrade; bend = RoadBend;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -572,9 +574,15 @@ namespace Stabby.World
 
         bool Lay(float sx, float sz, List<int> path, List<byte> jumps, List<Bored> bored, float tx, float tz, float ex, float ez, bool town, List<RoadSegment> list)
         {
+            if (JoinTrail(path, jumps, bored, list, out float jx, out float jz)) { tx = jx; tz = jz; town = false; }
             var runs = Runs(path, jumps, out var joins);
             var (fx, fz) = runs[0];
             var (lx, lz) = runs[runs.Count - 1];
+            for (int m = lx.Count - 1; m > 0 && (tx - lx[m]) * (lx[m] - lx[m - 1]) + (tz - lz[m]) * (lz[m] - lz[m - 1]) < 0; m--)
+            {
+                lx.RemoveAt(m);
+                lz.RemoveAt(m);
+            }
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
@@ -586,7 +594,40 @@ namespace Stabby.World
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, TrailHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
             Commit(bored);
+            trailPaths?.UnionWith(path);
             return true;
+        }
+
+        bool JoinTrail(List<int> path, List<byte> jumps, List<Bored> bored, List<RoadSegment> list, out float jx, out float jz)
+        {
+            jx = jz = 0;
+            if (trailPaths == null || trailPaths.Count == 0) return false;
+            for (int k = 0; k < path.Count; k++)
+            {
+                if (!trailPaths.Contains(path[k])) continue;
+                float cx = (path[k] % n) * cm, cz = (path[k] / n) * cm, best = float.MaxValue;
+                foreach (var s in list)
+                {
+                    if (!IsTrail(s)) continue;
+                    float d2 = NearestOnSegment(cx, cz, s.X0, s.Z0, s.X1, s.Z1, out float px, out float pz);
+                    if (d2 < best) { best = d2; jx = px; jz = pz; }
+                }
+                if (best == float.MaxValue) return false;
+                int c = k;
+                if (k > 0 && (jx - cx) * (cx - (path[k - 1] % n) * cm) + (jz - cz) * (cz - (path[k - 1] / n) * cm) < 0)
+                {
+                    c = k - 1;
+                    cx = (path[c] % n) * cm; cz = (path[c] / n) * cm;
+                }
+                if (RoadFault(cx, cz, jx, jz, out _) != null) continue;
+                int bores = 0;
+                for (int i = 1; i <= c; i++) if (jumps[i] == 1) bores++;
+                path.RemoveRange(c + 1, path.Count - c - 1);
+                jumps.RemoveRange(c + 1, jumps.Count - c - 1);
+                bored.RemoveRange(bores, bored.Count - bores);
+                return true;
+            }
+            return false;
         }
 
         bool GateCut(float x0, float z0, float x1, float z1)
@@ -1331,11 +1372,15 @@ namespace Stabby.World
             roadItems = items;
         }
 
-        internal static float PointSegment2(float x, float z, float ax, float az, float bx, float bz)
+        internal static float PointSegment2(float x, float z, float ax, float az, float bx, float bz) => NearestOnSegment(x, z, ax, az, bx, bz, out _, out _);
+
+        internal static float NearestOnSegment(float x, float z, float ax, float az, float bx, float bz, out float px, out float pz)
         {
             float dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
             float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((x - ax) * dx + (z - az) * dz) / l2)) : 0f;
-            float ex = ax + t * dx - x, ez = az + t * dz - z;
+            px = ax + t * dx;
+            pz = az + t * dz;
+            float ex = px - x, ez = pz - z;
             return ex * ex + ez * ez;
         }
 
