@@ -200,4 +200,24 @@ public class SlabTests
             foreach (var cell in RockSlabs.Fragments(p.Detail, wall.Select(i => slabs[i]).ToArray(), falls))
                 Assert.Fail($"{cell.Count} m3 of rock hangs loose at {cell[0].X},{cell[0].Y},{cell[0].Z}");
     }
+
+    [Fact]
+    public void ConvergingCracksLeaveNoThinSliver()
+    {
+        var e = Stack(0, 4, 12);
+        e.SetSlabLimits(6, 6, FeatureEdit.SlabStrike, -FeatureEdit.SlabStrike);
+        for (int k = 0; k < 4; k++) e.SetSlabJoint(k, 0, 0, 0, 0);
+        float thinnest = float.MaxValue;
+        for (float y = 13; y < 60; y += 3)
+            for (float q = 0.25f; q < 12; q += 0.25f)
+            {
+                float run = 0;
+                for (float x = -8; x < 12; x += 0.0625f)
+                {
+                    if (Carved(e, x, y, q)) run += 0.0625f;
+                    else if (run > 0) { thinnest = Math.Min(thinnest, run); run = 0; }
+                }
+            }
+        Assert.True(thinnest >= 0.5f, $"a {thinnest} m sliver of air between two cracks");
+    }
 }

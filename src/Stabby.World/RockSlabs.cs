@@ -10,7 +10,7 @@ namespace Stabby.World
     {
         public const int SlabMax = 16, SlabFresh = 0, SlabWorn = 3;
         public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabJointM = 8f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f, SlabChipM = 2f;
-        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f;
+        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f, SlabGapM = 1f;
         internal const float SlabHeapShare = 0.5f, SlabHeapM = 8f;
 
         static int SlabByte(ulong lo, ulong hi, int k) => (int)((k < 8 ? lo >> (8 * k) : hi >> (8 * (k - 8))) & 255);
@@ -370,7 +370,7 @@ namespace Stabby.World
             if (c.EndA > 0f) wear = Math.Max(wear, CutWear(c.EndA, Math.Max(0f, -a - SlabLapM)));
             if (c.EndB > 0f) wear = Math.Max(wear, CutWear(c.EndB, Math.Max(0f, -b - SlabLapM)));
             face += wear + Math.Min(0f, c.Chip * chip);
-            float s = Math.Max((c.Q - face) / (chip > 0f ? c.SpanChip : 1f), Math.Max(a, b));
+            float s = Math.Max((c.Q - face) / (chip > 0f ? c.SpanChip : 1f), Math.Max(Math.Max(a, b), 0.5f * (a + b + SlabGapM)));
             bool air = s < 0f;
             float near = Math.Abs(s);
             if (c.HasUp && c.Up - y < near && c.OpenUp != air) near = c.Up - y;
