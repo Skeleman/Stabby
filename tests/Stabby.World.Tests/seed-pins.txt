@@ -1,6 +1,6 @@
-generator 440
-Bones 256 13
-BridgedHall 512 5
+generator 441
+Bones 256 26
+BridgedHall 512 44
 Butte 1024 2
 CastawayWreck 256 13
 CaveBranch 512 11
