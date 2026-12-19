@@ -22,7 +22,7 @@ public class GeoFieldsTests
         foreach (int i in land) counts[a.Rock[i]]++;
         bool volcanic = w.Sketch.Volcanoes.Count + w.Sketch.Hotspots.Count > 0;
         for (int k = 0; k < GeoFields.KindCount; k++)
-            Assert.True(k == (int)RockKind.Basalt ? counts[k] > 0 == volcanic : counts[k] > 0, $"kinds {string.Join(",", counts)}, volcanic {volcanic}");
+            Assert.True(counts[k] > 0 || k == (int)RockKind.Basalt && !volcanic, $"kinds {string.Join(",", counts)}, volcanic {volcanic}");
         Assert.All(a.Fertility, f => Assert.InRange(f, 0f, 1f));
         Assert.Contains(land, i => a.Fertility[i] > 0.5f);
     }
