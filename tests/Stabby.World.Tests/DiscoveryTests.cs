@@ -702,7 +702,7 @@ public class DiscoveryTests
     void SaltTowersStandOnDryBasinFloors()
     {
         int tower = Objects.Objects.FindIndex(o => o.Id == "salt-tower");
-        var (_, _, _, field) = World(TestWorlds.DefaultSeed);
+        var field = TestSeeds.Pin(TestSeeds.SaltTower).Field;
         var all = field.Discoveries();
         var towers = all.Where(o => o.Def == tower).ToArray();
         output.WriteLine($"{towers.Length} salt towers " + string.Join(" ", towers.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
