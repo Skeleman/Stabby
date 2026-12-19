@@ -493,9 +493,9 @@ namespace Stabby.Viewer
             return new[] { new Vector4(v.x, v.y, v.z, d.VeinWidthM), new Vector4(o.x, o.y, o.z, d.SeepDark), new Vector4(c.x, c.y, c.z, d.CrackDepth) };
         }
 
-        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, ushort[] blocks, out int m)
+        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, byte[] blocks, out int m)
         {
-            int n = w.Config.Size, f = math.max(1, n / 256);
+            int n = w.Config.Size, f = GeoFields.ToneBlock(n);
             m = n / f;
             if (blocks == null || blocks.Length != m * m * GeoFields.KindCount) blocks = GeoFields.RockBlocks(w);
             var kc = new float3[GeoFields.KindCount];
@@ -521,7 +521,7 @@ namespace Stabby.Viewer
             return px;
         }
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null, ushort[] rockBlocks = null, byte[] wallField = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];

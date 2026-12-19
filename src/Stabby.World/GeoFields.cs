@@ -28,12 +28,14 @@ namespace Stabby.World
         public float WaterDistanceM(int i) => toWater[i] * cm;
         GeoFields(int size, float cellMeters) { n = size; cm = cellMeters; }
 
-        public static ushort[] RockBlocks(GeneratedWorld w)
+        public static int ToneBlock(int size) => Math.Max(1, size / 1024);
+
+        public static byte[] RockBlocks(GeneratedWorld w)
         {
             var c = w.Config;
-            int n = c.Size, f = Math.Max(1, n / 256), m = n / f;
+            int n = c.Size, f = ToneBlock(n), m = n / f;
             var mass = RockMass.Of(w);
-            var counts = new ushort[m * m * KindCount];
+            var counts = new byte[m * m * KindCount];
             Parallel.For(0, m, z =>
             {
                 for (int x = 0; x < m; x++)
