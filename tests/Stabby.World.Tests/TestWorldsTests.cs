@@ -50,6 +50,17 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public async Task RockStageOnFreshWorldMatchesGroundCacheLoad()
+    {
+        var w = await Task.Run(() => TestWorlds.Fresh(TestWorlds.DefaultSeed, 128));
+        var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w], stage: CacheStage.Ground))[0];
+        var (fd, sd) = (new TerrainDetail(w), new TerrainDetail(sw));
+        var fr = Features.Rock(w, fd);
+        Assert.NotEmpty(fr.Edits);
+        Assert.Equal(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock), WorldCache.Serialize([w, fd, fr], stage: CacheStage.Rock));
+    }
+
+    [Fact]
     [Trait("Category", "Daily")]
     public void PlacedWorldsMatchFresh()
     {
@@ -75,12 +86,7 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var sd = new TerrainDetail(sw);
         var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock));
         ((GeneratedWorld)rock[0]).Sketch = p.W.Sketch;
-        var want = WorldCache.Serialize(cached, stage: CacheStage.Rock);
-        Assert.Equal(want, WorldCache.Serialize(rock, stage: CacheStage.Rock));
-        var fd = new TerrainDetail(w);
-        var fr = Features.Rock(w, fd);
-        w.Sketch = p.W.Sketch;
-        Assert.Equal(want, WorldCache.Serialize([w, fd, fr], stage: CacheStage.Rock));
+        Assert.Equal(WorldCache.Serialize(cached, stage: CacheStage.Rock), WorldCache.Serialize(rock, stage: CacheStage.Rock));
         return (cached, w, rock);
     }
     [Fact]
