@@ -61,6 +61,13 @@ static class TestSeeds
 
     public static readonly Want LoneInn = new("a lone inn", 256, Finds("lone-inn"));
     public static readonly Want Bones = new("bones", 256, Finds("bones"));
+    public static readonly Want Monument = new("a monument", 256, Finds("monument"));
+    public static readonly Want GreatMushroom = new("a great mushroom", 256, Finds("great-mushroom"));
+    public static readonly Want BurntCamp = new("a burnt camp", 256, Finds("burnt-camp"));
+    public static readonly Want Watchtower = new("a watchtower", 256, Finds("watchtower"));
+    public static readonly Want GeyserAndMudPot = new("a geyser and a mud pot", 256, p => Finds("geyser")(p) && Finds("mud-pot")(p));
+    public static readonly Want BogPool = new("a bog pool", 256, p => p.Field.BogPools().Length > 0);
+    public static readonly Want DryStoneWall = new("a built dry-stone wall", 256, p => Enumerable.Range(0, p.Field.ChunksAcross * p.Field.ChunksAcross).Any(c => p.Field.Built(c % p.Field.ChunksAcross, c / p.Field.ChunksAcross).Any(o => p.W.Objects.Objects[o.Def].Id == "dry-stone-wall")));
     public static readonly Want Volcano = new("a volcano with fresh erupted rock", 256, p => p.W.Sketch.Volcanoes.Count > 0 && p.W.Erupted.Any(e => e.Fresh));
     public static readonly Want OldLava = new("old lava ground and no fresh lava", 256, p => OldLavaOnly(p.W));
     public static readonly Want Oasis = new("an oasis", 256, p => p.Field.OasisPools().Length > 0);
@@ -145,6 +152,16 @@ static class TestSeeds
             pins.Clear();
         }
         Scans.Clear();
+    }
+
+    public static void ScanGroupsTogether()
+    {
+        var firsts = All.GroupBy(Group).Select(g => g.First()).OrderByDescending(w => w.Size).ToList();
+        Parallel.ForEach(firsts, new ParallelOptions { MaxDegreeOfParallelism = firsts.Count }, w =>
+        {
+            try { _ = SeedOf(w); }
+            catch (PreconditionUnmet) { }
+        });
     }
 
     static TestWorlds.Placed Build(Want w, ulong seed) => w.Make?.Invoke(seed, w.Size) ?? TestWorlds.Place(seed, w.Size);
@@ -416,6 +433,7 @@ public class SeedScan(ITestOutputHelper output)
     [Trait("Category", "Pins")]
     public void RefreshStalePins()
     {
+        TestSeeds.ScanGroupsTogether();
         foreach (var w in TestSeeds.All.OrderBy(w => w.Size)) output.WriteLine($"{w.Size} {TestSeeds.NameOf(w)}: {w.Seed}");
         var check = (Environment.GetEnvironmentVariable("STABBY_PINS_CHECK") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         foreach (var w in TestSeeds.All.Where(w => check.Contains(TestSeeds.NameOf(w)))) output.WriteLine($"{TestSeeds.NameOf(w)} holds at seed {TestSeeds.Pin(w).Seed}");
