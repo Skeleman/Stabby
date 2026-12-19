@@ -624,6 +624,36 @@ namespace Stabby.World
         public float TiltPerKm;
         public float FaultSpacingM, FaultThrowM, FaultWanderM, BlockDipPerKm;
 
+        public void StrataAroundRocks()
+        {
+            var sums = new Dictionary<string, double[]>();
+            foreach (var s in Strata)
+            {
+                if (s.Rock == null || !(Find(s.Rock) is LibraryMaterial rock)) continue;
+                if (s.Color == 0u) s.Color = rock.Color;
+                if (!sums.TryGetValue(s.Rock, out var sum)) sums[s.Rock] = sum = new double[4];
+                for (int ch = 0; ch < 3; ch++) sum[ch] += s.ThicknessM * Channel(s.Color, ch);
+                sum[3] += s.ThicknessM;
+            }
+            foreach (var s in Strata)
+            {
+                if (s.Rock == null || !sums.TryGetValue(s.Rock, out var sum) || !(Find(s.Rock) is LibraryMaterial rock)) continue;
+                double r = Channel(s.Color, 0), g = Channel(s.Color, 1), b = Channel(s.Color, 2);
+                double luma = Luma(r, g, b) * sum[3] / Math.Max(Luma(sum[0], sum[1], sum[2]), 1e-6);
+                uint c = 0;
+                for (int ch = 0; ch < 3; ch++)
+                {
+                    double v = Channel(rock.Color, ch) * Math.Sqrt(Channel(s.Color, ch) * sum[3] / Math.Max(sum[ch], 1e-6) * luma);
+                    c = (c << 8) | (uint)Math.Min(255, Math.Round(v));
+                }
+                s.Color = c;
+            }
+        }
+
+        static double Channel(uint c, int ch) => (c >> (16 - 8 * ch)) & 0xffu;
+
+        static double Luma(double r, double g, double b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
         public void FillCoats()
         {
             if (Look == null || Surface == null || Surface.Coats == null) return;

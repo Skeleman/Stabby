@@ -450,8 +450,9 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         sc *= lerp(1, sh / max(sm, 1e-3), 0.45 * wt.w) * (1 + 0.22 * wt.w * bv);
     }
     float4 rkt = SAMPLE_TEXTURE2D_LOD(_StabbyRockTone, sampler_StabbyRockTone, cq * _StabbyCoatUV.x, 0);
-    float rkl = max(dot(rkt.rgb, lw), 1e-3), scl0 = dot(sc, lw), rkw = lerp(lerp(0.5, 0.8, rkt.a), 0.8, stone) * step(1e-3, rkl);
-    sc = lerp(sc, scl0 * lerp(1, rkl / max(dot(sm, lw), 1e-3), 0.5) * rkt.rgb / rkl, rkw);
+    float rkw = lerp(0.85 * rkt.a, 0.85, stone) * step(1e-3, rkt.a);
+    float3 rkc = rkt.rgb / max(rkt.a, 1e-3);
+    sc = lerp(sc, rkc * lerp(1, dot(sc, lw) / max(dot(rkc, lw), 1e-3), 0.5), rkw);
     float3 c = sc * (1 - 0.22 * dsp * lerp(0.4, 1, max(rkt.a, stone))) * (1 + ra.x * gw * grain.x) * (1 + ra.x * 0.9 * fw2 * speck) * (1 + 0.06 * bk * OrgFade(_StabbyRockB.x, fp) * (lerp(OrgHash(int2((int)bed, 11)), OrgHash(int2((int)bed + 1, 11)), smoothstep(0.7, 1, bedF)) * 2 - 1));
     float fh = OrgFade(0.12, fp) * (TmP(16) ? 0 : 1);
     float4 drift = NtLN3(q, 0.12, 37.9, fh);

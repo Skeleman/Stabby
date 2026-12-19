@@ -9,7 +9,7 @@ namespace Stabby.Content
     public static class ContentLoader
     {
         public const int BiomeSchemaVersion = 1;
-        public const int MaterialSchemaVersion = 6;
+        public const int MaterialSchemaVersion = 7;
         public const int ObjectSchemaVersion = 7;
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
@@ -418,8 +418,7 @@ namespace Stabby.Content
                 kit.End();
             }
             root.End();
-            foreach (var s in lib.Strata)
-                if (s.Rock != null && s.Color == 0u && lib.Find(s.Rock) is LibraryMaterial rock) s.Color = rock.Color;
+            lib.StrataAroundRocks();
             lib.FillCoats();
             Check(MaterialLibrary.Validate(lib), source);
             return lib;
