@@ -504,9 +504,8 @@ namespace Stabby.Viewer
             float inv = 1f / (f * f);
             for (int p = 0; p < m * m; p++)
             {
-                float3 s = 0;
-                for (int k = 0; k < GeoFields.KindCount; k++) s += kc[k] * blocks[p * GeoFields.KindCount + k];
-                float hard = blocks[p * GeoFields.KindCount + (int)RockKind.Granite] + blocks[p * GeoFields.KindCount + (int)RockKind.Basalt];
+                float granite = blocks[p * GeoFields.KindCount + (int)RockKind.Granite], basalt = blocks[p * GeoFields.KindCount + (int)RockKind.Basalt], hard = granite + basalt;
+                float3 s = kc[(int)RockKind.Granite] * granite + kc[(int)RockKind.Basalt] * basalt;
                 int i = 4 * p;
                 px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
                 px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
