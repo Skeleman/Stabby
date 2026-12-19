@@ -73,7 +73,7 @@ namespace Stabby.World
         public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
         public const float HardVary = 0.124f, SheetDipShare = 0.04f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
         public const float WarpM = 350f, NoiseWavelengthM = 1500f, GrainWavelengthM = 420f, GrainLevelM = 90f, GrainGain = 2.2f, EdgeM = 45f, EdgeMax = 0.5f;
-        public const float StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
+        public const float ShoreStockLo = 0.4f, ShoreStockHi = 0.7f, StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
         public const float JointContrast = 0.18f;
@@ -171,6 +171,10 @@ namespace Stabby.World
             }
             foreach (var g in s.Regions)
                 if (Array.IndexOf(MountainBiomes, g.Biome) >= 0) list.Add(Stock(g.X, g.Y, g.Radius * ri.Range(0.3f, 0.5f), ref ri));
+
+            var rh = Rng.Stream(c.Seed, "rock-shore");
+            foreach (var sh in s.Shores)
+                if (sh.Cliff) list.Add(Stock(sh.X, sh.Y, sh.Radius * rh.Range(ShoreStockLo, ShoreStockHi), ref rh));
 
             var rd = Rng.Stream(c.Seed, "rock-dike");
             foreach (var r in s.Ranges)

@@ -13,19 +13,19 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision. Moved to (b) 12-15: WallLift/WallSlope only lower ground; the sample-time bank lift (SmoothMax(h, s+Rise)) stands in for a sub-cell channel, because at 256/512 the bank lies inside the river cell. Replace with the river channel process.
 
 ## (b) Stands in for a missing process: replace when the process exists
-- Erosion.cs:33-42 InitialHeight cliff staircase (CliffRise, CliffStepMeters, +3 m noise) from the sketch Cliff mask. Process: bedded strata + block failure + wave retreat.
+- Removed 12-19 (GV 435): InitialHeight cliff staircase, the s.Cliff sea receiver base level and diffusion wall, the seabed shelf and foot depth by Cliff/Beach mask, and the uplift cliff cut and taper bypass (CliffDepth). Sea cliffs come from rock hardness (Bluff: firm rock times fetch) and wave planation; the masks only place rock.
 - Removed 12-19 (GV 430): InitialHeight beach cap, per-step beachCap clamp and the heap floor at beach grade. Shore planation in BlockFailure.Wave cuts land within ReachM of the sea toward the beach profile by fetch and hardness, and the cut and cleared-heap volume fills shore cells below the profile as sand (docs/design/coast-process.md).
 - Erosion.cs:45-49 valley corridor floor clamp (ValleyRun x CorridorGradient). Process: fluvial and glacial incision along weak rock.
-- Erosion.cs:465 sea receiver base level = max(s.Cliff, Bluff) x h, so streams hang at sketch cliffs. Process: wave cliff retreat faster than stream incision.
-- Erosion.cs:593-619 Diffuse wall = s.Cliff x src, so the sketch cliff mask blocks diffusion to the sea. Process: wave undercut and removal of talus.
-- Erosion.cs:89-98 seabed profile (shelf, slope, CliffFootDepth, 25 % noise). Process: marine erosion and shelf sedimentation (the seabed is not eroded).
+- Erosion.cs sea receiver base level = Bluff x h, so streams hang at firm sea cliffs. Process: wave cliff retreat faster than stream incision.
+- Erosion.cs Diffuse wall = Bluff x src, so firm sea cliffs block diffusion to the sea. Process: wave undercut and removal of talus.
+- Erosion.cs:89-98 seabed profile (shelf, slope, 25 % noise). Process: marine erosion and shelf sedimentation (the seabed is not eroded).
 - Erosion.cs:100-139 AddSeaRidges. Process: drowned landforms or marine erosion.
 - Erosion.cs:57-62 DeepenNearShore after erosion (NearShoreDepth). Process: wave-base erosion.
 - Erosion.cs:244 + 318-335 OpenMouths lowers bank cells to the sea. Process: river-mouth incision and wave breaching.
 - Erosion.cs:539-563 CarveLakes: sketch lakes carved after erosion (level - 1 to 25 m, LakeBasinDepth). Process: glacial scour, tectonic basin or landslide damming.
-- Sketch.cs:836-841 corridor, lake and cliff cuts into the uplift field (CorridorDepth, LakeDepth, CliffDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
+- Sketch.cs:836-841 corridor and lake cuts into the uplift field (CorridorDepth, LakeDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
 - Sketch.cs:842-843 coast taper of uplift, cut to a 2-cell ramp 12-18 (the uplift-scaled ramp up to 2.5 km is gone). Process: tectonic margin plus wave erosion (borderline (d)).
-- Sketch.cs:226-255 BuildShores/BuildPlateaus Cliff/Beach/Plateau masks. They drive the cliff, beach and valley terms above. Process: rock hardness and strata placement.
+- Sketch.cs:226-255 BuildShores/BuildPlateaus Cliff/Beach/Plateau masks. Cliff/Beach only place rock (and gate the coast cliff feature in Cliffs.cs); Plateau drives the valley terms above. Process: rock hardness and strata placement.
 - Glacial.cs:57 + 262-274 Stamp: moraine ridge added after erosion. Process: ice flow and till deposition.
 - Glacial.cs:68-97 Breach: notches cut through moraines. Process: meltwater incision.
 - Glacial.cs:313-341 Dig: kettles, including a bench flattened to the rim at 327-328 and a bowl at 338. Process: melt of buried ice blocks.

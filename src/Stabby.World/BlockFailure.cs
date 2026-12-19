@@ -150,13 +150,13 @@ namespace Stabby.World
 
         public float Bluff(int i, int r) => Firm(i) * Fetch(r);
 
-        public void Faces(float[] cliff, float[] face)
+        public void Faces(float[] face)
         {
             Parallel.For(1, n - 1, y =>
             {
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
                 {
-                    face[i] = cliff[i];
+                    face[i] = 0;
                     if (sea[i]) continue;
                     foreach (int j in new[] { i - 1, i + 1, i - n, i + n })
                         if (sea[j]) face[i] = Math.Max(face[i], Bluff(i, j));
@@ -260,7 +260,7 @@ namespace Stabby.World
                 if (!sea[i] && shore[i] <= reach && x >= 1 && y >= 1 && x < n - 1 && y < n - 1) worn = Settle(i, Profile(shore[i]), h, sed, worn);
             }
             if (top < MinDropM) return;
-            fetch *= Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]);
+            fetch *= Math.Max(Firm(iB), Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]));
             Notch[b] += c.TimeStepYears * c.WaveCut * fetch * (WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim)) * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
             float width = Math.Max(MinWidthM, (float)Math.Sqrt(left) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
             if (Notch[b] <= c.BlockHold * width * strength) return;
