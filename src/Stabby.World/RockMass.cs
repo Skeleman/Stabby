@@ -529,7 +529,7 @@ namespace Stabby.World
         float Parted(int i, float h, float hard, float share)
         {
             if (hard <= PartingHardness) return hard;
-            float half = (f - 1) * 0.5f, layer = h + Offset(i);
+            float half = (f - 1) * 0.5f, layer = Layer(i, h);
             return hard + (PartingHardness - hard) * Partings.Weak(partings, (i % n * f + half) * fineCm, (i / n * f + half) * fineCm, layer, share);
         }
 

@@ -13,7 +13,7 @@ sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Fun
 static class TestSeeds
 {
     public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
-    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 12 };
+    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 24 };
 
     public static readonly Want Labyrinth = new("a labyrinth with a cave room", 256, p => p.Graphs.Any(g => g.Class == "labyrinth") && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve));
     public static readonly Want CaveRocks = new("natural caves in more than three rocks", 256, p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3);
