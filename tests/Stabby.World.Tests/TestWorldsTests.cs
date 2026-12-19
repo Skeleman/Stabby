@@ -75,7 +75,12 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var sd = new TerrainDetail(sw);
         var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock));
         ((GeneratedWorld)rock[0]).Sketch = p.W.Sketch;
-        Assert.Equal(WorldCache.Serialize(cached, stage: CacheStage.Rock), WorldCache.Serialize(rock, stage: CacheStage.Rock));
+        var want = WorldCache.Serialize(cached, stage: CacheStage.Rock);
+        Assert.Equal(want, WorldCache.Serialize(rock, stage: CacheStage.Rock));
+        var fd = new TerrainDetail(w);
+        var fr = Features.Rock(w, fd);
+        w.Sketch = p.W.Sketch;
+        Assert.Equal(want, WorldCache.Serialize([w, fd, fr], stage: CacheStage.Rock));
         return (cached, w, rock);
     }
     [Fact]
