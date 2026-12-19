@@ -1,6 +1,7 @@
 generator 439
 Bones 256 13
 BridgedHall 512 13
+Butte 1024 2
 CastawayWreck 256 22
 CaveBranch 512 11
 CaveDripstone 512 5
@@ -10,9 +11,11 @@ CaveLabyrinth 512 3
 CaveRocks 256 13
 CaveSink 512 3
 CaveTunnels 512 3
+Cenotes 1024 2
 ColdMoraines 256 13
 CraftQuarter 256 63
 EveryKind 256 6
+FullSizeHall 2048 2
 FumaroleField 256 6
 Gin 256 63
 HallPool 512 7
@@ -21,6 +24,7 @@ HighPeaks 256 3
 HillsideRows 256 25
 IceCave 512 3
 Labyrinth 256 63
+LavaCave 1024 3
 LitCave 512 11
 Lodestone 256 13
 LoneInn 256 26
@@ -35,6 +39,7 @@ Quicksand 256 14
 RimLip 256 3
 RiverAndCoastTown 256 13
 RiverDeltas 256 26
+RoadTunnel 1024 2
 SaltTower 256 13
 Settled 256 14
 Shipwreck 256 13
@@ -42,15 +47,10 @@ ShrineAndMarket 256 25
 Slabs 512 1
 SlotCanyon 256 6
 StairWalls 256 26
+SunkenTemple 2048 3
 TollHouse 256 26
 TownReasons 256 13
 Trundler 256 6
 Volcano 256 6
 WideCavePool 512 3
 Windmill 256 6
-old Butte 1024 2
-old Cenotes 1024 2
-old FullSizeHall 2048 1
-old LavaCave 512 57
-old RoadTunnel 1024 2
-old SunkenTemple 2048 3
