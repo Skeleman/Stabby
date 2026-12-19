@@ -40,10 +40,10 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmMicro micro streaks are stre
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmBorderValue value-noise lattice floor mirrors BiomeBorder.Warp in C#; its output is the warp itself
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows the bed thickness of the wall strata, keyed by bed index
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallBeds bed, ledge and joint fades follow per-band bed thickness in strata-aligned coordinates
-unity/Assets/Game/Resources/Object.shader:Wood rings, rays and fibres run in stretched trunk and grain coordinates
-unity/Assets/Game/Resources/Object.shader:CourseH course jitter runs in course-local coordinates keyed by row
-unity/Assets/Game/Resources/Object.shader:Built thatch and shingle strands are stretched along the strand direction
-unity/Assets/Game/Resources/Object.shader:frag stone lump is a macro pattern at 0.7 per metre; 13.1 scales a per-instance offset
+unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Wood rings, rays and fibres run in stretched trunk and grain coordinates
+unity/Assets/Viewer/Shaders/ObjectPass.hlsl:CourseH course jitter runs in course-local coordinates keyed by row
+unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Built thatch and shingle strands are stretched along the strand direction
+unity/Assets/Viewer/Shaders/ObjectPass.hlsl:frag stone lump is a macro pattern at 0.7 per metre; 13.1 scales a per-instance offset
 unity/Assets/Viewer/Shaders/Bark.hlsl:SpruceBark bark plates are a structural cell lattice on warped bark coordinates
 PrecipSystem reads the managed Camera and issues one procedural precipitation draw with a managed Material through Graphics.RenderPrimitives
 PrecipSystem.linear converts the two precipitation colours on the main thread, because SetGlobalColor passes gamma values through raw
@@ -78,7 +78,7 @@ WakePresenterSystem uploads the Burst-picked wake emitters to a managed Graphics
 unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise value-noise lattice cell, smoothed by quintic fade and domain-warped by the caller
 shared:unity/Assets/Viewer/Shaders/Water.shader:luma light glint weighs colour by 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
 shared:unity/Assets/Viewer/Shaders/LocalLights.hlsl:luma dominant light direction weighs colour by 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
-shared:unity/Assets/Game/Resources/Object.shader:luma albedo brightness uses 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
+shared:unity/Assets/Viewer/Shaders/ObjectPass.hlsl:luma albedo brightness uses 0.3, 0.59, 0.11, not the shared Rec.709 weights; switching would change pixels
 shared:unity/Assets/Game/Grass/Wind.hlsl:WindHash unsigned lattice hash tuned for gust cells, called from vertex stages and the grass compute
 shared:unity/Assets/Game/Grass/Wind.hlsl:WindNoise cubic value noise over WindHash; gust fields must match between grass, foliage and water
 shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise quintic value noise over a masked lattice hash that wraps at the cloud map period
