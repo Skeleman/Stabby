@@ -363,7 +363,7 @@ public class TownTests
     [Fact]
     public void RoadStepsAreNotLevelPlots()
     {
-        var p = Sandbox.Town(15f, seed: 2).Place;
+        var p = TestSeeds.Pin(TestSeeds.SteppedTown);
         var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
         int steps = 0;
         foreach (var e in plots.Where(e => e.Tread))

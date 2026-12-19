@@ -43,10 +43,11 @@ RoadTunnel 1024 1
 SaltTower 256 13
 Settled 256 14
 Shipwreck 256 13
-ShrineAndMarket 256 25
+ShrineAndMarket 256 26
 Slabs 512 1
 SlotCanyon 256 26
 StairWalls 256 6
+SteppedTown 48 5
 SunkenTemple 2048 1
 TollHouse 256 63
 TownReasons 256 13

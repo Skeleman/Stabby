@@ -25,8 +25,8 @@ public class StairTests(ITestOutputHelper output)
     [Fact]
     public void SteppedSegmentsGetTreadsThatSitOnTheGround()
     {
-        var box = Sandbox.Town(15f, seed: 2);
-        var (w, detail, field) = (box.W, box.Detail, box.Place.Field);
+        var box = TestSeeds.Pin(TestSeeds.SteppedTown);
+        var (w, detail, field) = (box.W, box.Detail, box.Field);
         int d = field.StairDef(), runs = 0;
         Assert.True(d >= 0);
         var cache = new Dictionary<(int, int), ObjectInstance[]>();

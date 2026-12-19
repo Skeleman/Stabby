@@ -13,7 +13,7 @@ sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Fun
 static class TestSeeds
 {
     public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
-    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 24 };
+    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 24, [Sandbox.TownCells] = 32 };
 
     public static readonly Want Labyrinth = new("a labyrinth with a cave room", 256, p => p.Graphs.Any(g => g.Class == "labyrinth") && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve));
     public static readonly Want CaveRocks = new("natural caves in more than three rocks", 256, p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3);
@@ -26,7 +26,8 @@ static class TestSeeds
     public static readonly Want SlotCanyon = new("one to three slot canyons", 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
     public static readonly Want RiverAndCoastTown = new("a river town and a coast town", 256, p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.River) && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Coast));
-    public static readonly Want ShrineAndMarket = new("a town shrine and a town market", 256, p => p.Field.TownPlans().SelectMany(t => t.Members).Where(m => p.W.Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet() is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market));
+    public static readonly Want ShrineAndMarket = new("a town with a shrine and a market", 256, p => p.Field.TownPlans().Any(t => t.Members.Where(m => p.W.Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet() is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market)));
+    public static readonly Want SteppedTown = new("a 15 degree sandbox town with road steps and stair runs", Sandbox.TownCells, p => p.Field.Roads().Any(s => ObjectField.IsStepped(s) && p.Field.StairOf(s).Tops != null) && p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList() is var plots && plots.Any(e => e.Tread && e.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f && !plots.Any(o => !o.Tread && o.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f)), (s, _) => Sandbox.Town(15f, seed: s) is var b && b.Place is var q ? new TestWorlds.Placed { W = b.W, Detail = b.Detail, Edits = q.Edits, Graphs = q.Graphs, Sites = q.Sites, Roads = q.Roads, Field = q.Field, Seed = s, Size = b.Size } : null!);
     public static readonly Want FumaroleField = new("a fumarole field", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "fumarole-field"));
     public static readonly Want RimLip = new("a rim lip", 256, p => p.Edits.Any(e => e.Shape == FeatureEdit.Lip));
     public static readonly Want Gin = new("an animal gin", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
