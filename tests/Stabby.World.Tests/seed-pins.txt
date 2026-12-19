@@ -1,6 +1,8 @@
 generator 440
+BogPool 256 13
 Bones 256 13
 BridgedHall 512 5
+BurntCamp 256 13
 Butte 1024 2
 CastawayWreck 256 26
 CaveBranch 512 11
@@ -14,10 +16,13 @@ CaveTunnels 512 3
 Cenotes 1024 2
 ColdMoraines 256 13
 CraftQuarter 256 26
+DryStoneWall 256 13
 EveryKind 256 6
 FullSizeHall 2048 1
 FumaroleField 256 6
+GeyserAndMudPot 256 26
 Gin 256 63
+GreatMushroom 256 13
 HallPool 512 5
 HarbourAndDryTown 256 25
 HighPeaks 256 3
@@ -29,6 +34,7 @@ LitCave 512 11
 Lodestone 256 13
 LoneInn 256 26
 MineTown 256 13
+Monument 256 13
 Oasis 256 26
 OldLava 256 1
 Overhangs 512 40
@@ -52,5 +58,6 @@ TollHouse 256 26
 TownReasons 256 13
 Trundler 256 6
 Volcano 256 6
+Watchtower 256 13
 WideCavePool 512 3
 Windmill 256 26

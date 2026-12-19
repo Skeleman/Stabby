@@ -116,7 +116,7 @@ public class DiscoveryTests
     void BuiltSitesMatchBetweenTheFeaturePassAndTheFinalField()
     {
         int wall = Objects.Objects.FindIndex(o => o.Id == "dry-stone-wall"), walls = 0;
-        var p = TestWorlds.Place(1);
+        var p = TestSeeds.Pin(TestSeeds.DryStoneWall);
         var pass = p.Pass!;
         int n = p.Field.ChunksAcross;
         var diff = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -359,7 +359,8 @@ public class DiscoveryTests
     void MonumentsStandLevelOnHighGround()
     {
         int mon = Objects.Objects.FindIndex(o => o.Id == "monument");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var at = TestSeeds.Pin(TestSeeds.Monument);
+        var (w, field) = (at.W, at.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == mon).ToArray();
         output.WriteLine($"{found.Length} monuments " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.MonumentFit(c.X, c.Z):F2}")));
@@ -381,7 +382,8 @@ public class DiscoveryTests
     public void GreatMushroomsCrownDampForestMounds()
     {
         int gm = Objects.Objects.FindIndex(o => o.Id == "great-mushroom");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var at = TestSeeds.Pin(TestSeeds.GreatMushroom);
+        var (w, field) = (at.W, at.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == gm).ToArray();
         output.WriteLine($"{found.Length} great mushrooms " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.GreatMushroomFit(c.X, c.Z):F2}")));
@@ -428,7 +430,8 @@ public class DiscoveryTests
     public void BurntCampsSitDryOpenWoodsAwayFromRivers()
     {
         int bc = Objects.Objects.FindIndex(o => o.Id == "burnt-camp");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var at = TestSeeds.Pin(TestSeeds.BurntCamp);
+        var (w, field) = (at.W, at.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == bc).ToArray();
         output.WriteLine($"{found.Length} burnt camps " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:woods {field.Woods(c.X, c.Z):F2}")));
@@ -570,7 +573,8 @@ public class DiscoveryTests
     void WatchtowersStandOnHighGround()
     {
         int tower = Objects.Objects.FindIndex(o => o.Id == "watchtower");
-        var (w, _, _, field) = World(TestWorlds.DefaultSeed);
+        var at = TestSeeds.Pin(TestSeeds.Watchtower);
+        var (w, field) = (at.W, at.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == tower).ToArray();
         output.WriteLine($"{found.Length} watchtowers " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.WatchFit(c.X, c.Z):F2}")));
@@ -782,7 +786,8 @@ public class DiscoveryTests
     {
         int geyser = Objects.Objects.FindIndex(o => o.Id == "geyser"), mud = Objects.Objects.FindIndex(o => o.Id == "mud-pot"), geysers = 0, muds = 0;
         var pools = new System.Collections.Generic.List<float>();
-        for (ulong seed = 1; seed <= 4; seed++)
+        var seeds = new ulong[] { 1, 2, 3, 4, TestSeeds.Pin(TestSeeds.GeyserAndMudPot).Seed }.Distinct().ToArray();
+        foreach (var seed in seeds)
         {
             var (w, detail, _, field) = World(seed);
             foreach (var c in field.Discoveries().Where(o => o.Def == geyser || o.Def == mud))
@@ -794,7 +799,7 @@ public class DiscoveryTests
             }
         }
         output.WriteLine($"{geysers} geysers, {muds} mud pots");
-        Assert.True(geysers > 0 && muds > 0, $"{geysers} geysers, {muds} mud pots in 4 worlds");
+        Assert.True(geysers > 0 && muds > 0, $"{geysers} geysers, {muds} mud pots in seeds {string.Join(",", seeds)}");
     }
 
     [Fact]
@@ -805,11 +810,15 @@ public class DiscoveryTests
         Assert.True(materials.Liquid("peat") > 0);
         foreach (var o in Objects.Objects)
             if (o.Placement.Liquid != null) Assert.True(materials.Liquid(o.Placement.Liquid) >= 0, o.Id + " names an unknown liquid");
-        for (ulong seed = 1; seed <= 6; seed++)
+        ulong pin = TestSeeds.SeedOf(TestSeeds.BogPool);
+        int pinned = 0;
+        var seeds = new ulong[] { 1, 2, 3, 4, 5, 6, pin }.Distinct().ToArray();
+        foreach (var seed in seeds)
         {
             var nat = TestWorlds.Natural(seed);
             var (w, field) = (nat.W, nat.Field);
             var bogs = field.BogPools();
+            if (seed == pin) pinned = bogs.Length;
             int wet = Array.IndexOf(w.BiomeIds, "wetland"), n = w.Config.Size;
             for (int k = 0; k < bogs.Length; k += ObjectField.BogStride)
             {
@@ -820,7 +829,8 @@ public class DiscoveryTests
             }
         }
         output.WriteLine($"{total} bog pools");
-        Assert.True(total > 0, "no bog pools in 6 worlds");
+        if (pinned == 0) throw new PreconditionUnmet($"pin BogPool: seed {pin} at 256 no longer has a bog pool under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh BogPool");
+        Assert.True(total > 0, $"no bog pools in seeds {string.Join(",", seeds)}");
     }
 
     [Fact]

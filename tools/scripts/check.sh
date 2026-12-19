@@ -30,13 +30,13 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabb
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { echo "$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)" >> "$common/stabby-checks.csv"; rowed=1; }
+row() { local r; r="$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)"; echo "$r" >> "$common/stabby-checks.csv"; bash tools/scripts/check-archive.sh out/check "$r" "${failed# }" "$3"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"
-[ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; }
+[ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; rm -f out/check/cut out/check/hang; touch out/check/start; }
 export STABBY_SLOT=1
 export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
 export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
-[ $plan = 0 ] && trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'exit 130' INT TERM
+[ $plan = 0 ] && trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'echo "$(date +%T) this check was stopped by a signal" >> out/check/cut; exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main); tip=""
 [ -n "$STABBY_PLAN_RANGE" ] && { base=${STABBY_PLAN_RANGE%%..*}; tip=${STABBY_PLAN_RANGE##*..}; }
@@ -137,7 +137,9 @@ phase_tests() {
   echo $rc > out/check/tests.rc
 }
 phase_sweep() {
-  local s=$SECONDS rc=0 line seeds rot; seeds=$(bash tools/scripts/sweep-seeds.sh $1 ${3:-0} $dseed)
+  local s=$SECONDS rc=0 line seeds rot
+  [ $2 = 512 ] && while [ ! -f out/check/pins.rc ] && kill -0 $ph 2> /dev/null; do sleep 2; done
+  seeds=$(bash tools/scripts/sweep-seeds.sh $1 ${3:-0} $dseed)
   dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --seeds $seeds --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   rot=$(tr , '\n' <<< "$seeds" | tail -n "${3:-0}" | paste -sd, -)
@@ -205,7 +207,7 @@ if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
   say "lint: FAILED, $(grep -c . <<< "$errs") problems: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"; lintfail=1
 else say "lint: ok"; fi
 fail=0
-[ -f out/check/hang ] && { fail=1; failed="$failed hang"; say "hang: $(cat out/check/hang), stopped this check's processes"; }
+[ -f out/check/hang ] && { fail=1; failed="$failed hang"; say "hang: $(head -1 out/check/hang), stopped this check's processes"; }
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
 if [ $probe = 1 ]; then
   s=$SECONDS; rm -f out/check/probe.log

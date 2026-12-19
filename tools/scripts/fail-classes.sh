@@ -3,13 +3,16 @@
 # Classes: fixture (PreconditionUnmet in the TRX, or a Want with no seed in pins.log), invariant (sweep violations, or a
 # failed test whose failing source line asserts WorldChecks output), behaviour (an xunit assertion failed with no unmet
 # precondition), infra (lock, killed, hang, aborted test host, OOM/IO/timeout exception types, file-locked build),
-# unclassified (anything else, with its exception type). Reads tests.trx, test.log, sweep*.log, pins.log, build.log.
+# unclassified (anything else, with its exception type). Reads tests.trx, test.log, sweep*.log, pins.log, build.log, and
+# the hang and cut files slot-lock.sh writes with the memory and process snapshot at the moment it stopped the check.
 # Prints a "failures:" line and one line per failure; --csv prints class=count pairs for stabby-checks.csv.
 dir=$1; why=" $2 "; mode=$3
 infra_types='System\.(OutOfMemoryException|InsufficientMemoryException|IO\.[A-Za-z]*Exception|UnauthorizedAccessException|TimeoutException|OperationCanceledException|Threading\.Tasks\.TaskCanceledException)'
 lines=()
 add() { lines+=("$1	$2	$3"); }
-for s in lock killed hang; do [[ "$why" == *" $s "* ]] && add infra "$s" "check step $s"; done
+cause() { [ -s "$dir/$1" ] && head -1 "$dir/$1" | tr -d '\r\t' | cut -c1-300; }
+for s in lock killed hang; do [[ "$why" == *" $s "* ]] || continue
+  d=""; [ $s = hang ] && d=$(cause hang); [ $s = killed ] && d=$(cause cut); add infra "$s" "${d:-check step $s}"; done
 if [[ "$why" == *" build "* ]]; then
   if grep -q -s -E "MSB302[17]|being used by another process|paging file is too small" "$dir/build.log"; then add infra build "$(grep -m1 -o -E "MSB302[17]|being used by another process|paging file is too small" "$dir/build.log")"
   else steps="${steps:+$steps, }build"; fi
@@ -61,10 +64,12 @@ if [[ "$why" == *" tests "* ]]; then
       failed && /<\/UnitTestResult>/ { gsub(/\t/, " ", msg); gsub(/\\/, "/", file); print name "\t" substr(msg, 1, 300) "\t" file "\t" ln; failed = 0 }
     ' "$dir/tests.trx")
   fi
-  if grep -q -s -E "Test Run Aborted|The active test run was aborted|Test host process crashed" "$dir/test.log"; then add infra tests "$(grep -m1 -o -E "Test Run Aborted|The active test run was aborted[^.]*|Test host process crashed[^.]*" "$dir/test.log")"
+  d=$(cause cut)
+  if grep -q -s -E "Test Run Aborted|The active test run was aborted|Test host process crashed" "$dir/test.log"; then add infra tests "$(grep -m1 -o -E "Test Run Aborted|The active test run was aborted[^.]*|Test host process crashed[^.]*" "$dir/test.log")${d:+; slot cut: $d}"
   elif [ $n = 0 ]; then
     if grep -q -s "^WorldGuard: " "$dir/test.log"; then add unclassified tests "WorldGuard: shared world mutated ($(grep -m1 "^WorldGuard: " "$dir/test.log" | cut -c13-80))"
     elif grep -q -s "STABBY_SLOT is not set" "$dir/test.log"; then add infra tests "test assembly ran without a slot"
+    elif [ -s "$dir/cut" ]; then add infra tests "slot cut: $(cause cut)"
     else add unclassified tests "exit nonzero with no failed test in tests.trx"; fi
   fi
 fi
