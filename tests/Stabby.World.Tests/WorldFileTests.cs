@@ -38,6 +38,9 @@ public class WorldFileTests
         Assert.Equal(host.OutputFingerprint(), loaded.OutputFingerprint());
         Assert.Empty(WorldChecks.Run(loaded));
         Assert.Equal(loaded.OutputFingerprint(), WorldFile.Read(WorldFile.Write(loaded), Materials).OutputFingerprint());
+        loaded.SketchInBackground();
+        Assert.NotEmpty(host.Sketch.Moraines);
+        Assert.Empty(WorldChecks.LoadedMoraines(host, loaded));
     }
 
     [Fact]
