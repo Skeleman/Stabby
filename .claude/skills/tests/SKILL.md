@@ -60,6 +60,11 @@ Rules:
   `Last[size]` or the only hit of a fully scanned range. `check.sh`
   runs `pins.sh --if-stale` before the tests when the header names another
   generator or a Want is unpinned at its size, and prints its `pins:` line.
+  Each moved or unfound pin gets a `MOVE` line in pins.log with old and new seed,
+  generators and a reason; a move is evidence to review, not an acceptance.
+  Pin() and SeedOf() throw `PreconditionUnmet` ("PRECONDITION UNMET: ..."), still a
+  failure; a failed check prints `failures:` by class (fixture, behaviour, invariant,
+  infra, unclassified) from `fail-classes.sh`, which reads out/check/tests.trx.
   Commit the updated `seed-pins.txt`. `pins.sh <Want>` rechecks a pin that
   lost its feature under the same generator; `pins.sh --all` forgets every
   pin and rescans.
