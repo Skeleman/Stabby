@@ -7,6 +7,8 @@
 # Pins that still hold are kept; a scan rebuilds the old pinned seeds first and searches further only for broken Wants.
 # Prints one "pins:" line with the time, then the scan lines from pins.log, including FRAGILE warnings for a pin in the
 # last quarter of TestSeeds.Last or the only hit of a fully scanned range. Tests never scan; they fail on a stale pin.
+# Each pin that moved or stayed unfound gets a MOVE line: Want, size, old -> new seed, generators and a reason (generator
+# change, feature lost, Want or inputs changed under the same generator, new Want, size changed).
 . "$(dirname "$0")/env.sh"; cd "$ROOT"
 ifstale=0; build=1; all=0; names=()
 for a in "$@"; do case $a in --if-stale) ifstale=1 ;; --no-build) build=0 ;; --all) all=1 ;; *) names+=("$a") ;; esac; done
@@ -32,7 +34,8 @@ flag=STABBY_PINS; filter=Category=Pins; [ $all = 1 ] && { flag=STABBY_SCAN; filt
 env $flag=1 STABBY_PINS_CHECK="${names[*]}" STABBY_TEST_WAITLOG="$log" STABBY_JOB_KIND=${STABBY_JOB_KIND:-pins} bash tools/scripts/slot.sh bash -c 'tail -n0 -F "$1" 2> /dev/null & t=$!; shift; "$@"; r=$?; kill $t; exit $r' _ "$dir/pins.progress" dotnet test -c Release --no-build --filter "$filter" >> "$dir/pins-run.log" 2>&1; rc=$?
 worlds=$(sed -n -E 's/.*scan at [0-9]+ for [^:]*: ([0-9]+) worlds.*/\1/p' "$dir/pins.log" 2> /dev/null | awk '{ n += $1 } END { print n + 0 }')
 fr=$(grep -c "^FRAGILE" "$dir/pins.log" 2> /dev/null); [ "$fr" = 0 ] && fr=
-if [ $rc = 0 ]; then echo "pins: $why, ${worlds:-0} worlds scanned, $((SECONDS - s)) s${fr:+, $fr FRAGILE (warning: pin late in or alone in its scan range)}"
+mv=$(grep -c "^MOVE" "$dir/pins.log" 2> /dev/null); [ "$mv" = 0 ] && mv=
+if [ $rc = 0 ]; then echo "pins: $why, ${worlds:-0} worlds scanned, $((SECONDS - s)) s${mv:+, $mv MOVE (evidence to review, not an acceptance)}${fr:+, $fr FRAGILE (warning: pin late in or alone in its scan range)}"
 else echo "pins: FAILED, $why, $((SECONDS - s)) s: $(grep -E "^\s+Failed |error" "$dir/pins-run.log" | head -1 | tr -s ' ')"; fi
 [ -f "$dir/pins.log" ] && cat "$dir/pins.log"
 exit $rc
