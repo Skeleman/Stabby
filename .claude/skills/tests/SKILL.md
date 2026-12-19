@@ -18,7 +18,9 @@ bash tools/scripts/slot.sh dotnet test -c Release --no-build --filter CachedWorl
 - **Seed sweep** - seeds 1-20 pass every `WorldChecks` invariant; at merge `check.sh`
   sweeps 6 seeds at 256 and 2 at 512 ending at `TestWorlds.DefaultSeed`
   with the same checks; a lane check sweeps the default seed alone at each
-  size (daily.sh: 25 and 5); the game ships one landmass.
+  size (daily.sh: 25 and 5, of which 10 and 2 are new seeds chosen by date
+  above 1000, from `sweep-seeds.sh`; a violation prints `seed N size M`); the
+  game ships one landmass.
 - **Determinism** - same seed gives the same `Fingerprint()`, different seeds
   differ; an edited sketch saved and reloaded gives the same world.
 - **Authored edits** honoured; `--rain` terrain stage skips climate and biomes.
@@ -31,7 +33,8 @@ Rules:
 - Read full worlds through `TestWorlds`: `World(seed, size)` and
   `Get(seed, size)` (world, detail, edits, object field) are shared by every
   test class from an LRU under one byte budget shared with in-flight builds
-  (STABBY_TEST_WORLDS in GB, default 80% of the heap cap that check.sh and slot.sh set from STABBY_TEST_HEAP_GB (24), at most 20, else min(free RAM - 8, 20); a build reserves a fifth over the latest clean peak for its kind and size (world or placed), from BuildMemory's stabby-build-memory.csv in the git common dir, kept across code changes, else 1 GB plus 1 GB per 1024 cells of side; a peak is sampled heap growth and counts only when no other build overlapped it; check.sh --probe (daily.sh runs it) builds each kind and size alone, and only those readings feed its top-5 list and the lines for builds that grew over 20%); evicted worlds
+  (STABBY_TEST_WORLDS in GB, default 80% of the heap cap that check.sh and slot.sh set from STABBY_TEST_HEAP_GB (24), at most 20, else min(free RAM - 8, 20); a build reserves a fifth over the latest clean peak for its kind and size (world or placed), from BuildMemory's stabby-build-memory.csv in the git common dir, kept across code changes, else 1 GB plus 1 GB per 1024 cells of side; a peak is sampled heap growth and counts only when no other build overlapped it; check.sh --probe (daily.sh runs it) builds each kind and size alone, and only those readings feed its top-5 list and the lines for builds that grew over 20%); a cached world is charged its measured
+  size, walked once per kind and size (`footprint` lines in builds.log); evicted worlds
   reload from the world cache. Call `WorldBudget.Generate`, never
   `WorldGenerator.Generate`, so each build reserves its scratch first. Don't keep worlds in test-class statics; ask TestWorlds again. Never mutate them; use
   `TestWorlds.Fresh` for a world you change or a determinism check. Build a
@@ -52,7 +55,9 @@ Rules:
   the file: one shared scan per size first rebuilds the previous generator's
   pinned seeds (a Want keeps its old seed while it holds), then searches
   seeds from 1 only for Wants still open, stopping at their first hits; it
-  logs time, heap and `WARN` lines for far moves to `pins.log`. `check.sh`
+  logs time, heap and `WARN` lines for far moves to `pins.log`, plus a
+  `FRAGILE` warning (never a failure) for a pin in the last quarter of
+  `Last[size]` or the only hit of a fully scanned range. `check.sh`
   runs `pins.sh --if-stale` before the tests when the header names another
   generator or a Want is unpinned at its size, and prints its `pins:` line.
   Commit the updated `seed-pins.txt`. `pins.sh <Want>` rechecks a pin that

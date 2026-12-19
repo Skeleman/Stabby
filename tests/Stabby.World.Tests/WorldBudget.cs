@@ -7,6 +7,8 @@ static class WorldBudget
     static readonly object Gate = new();
     static readonly LinkedList<(ulong, int)> Recent = new();
     static readonly Dictionary<(ulong, int), LinkedListNode<(ulong, int)>> Nodes = new();
+    static readonly Dictionary<(ulong, int), long> Charged = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), long> Measured = new();
     static readonly AsyncLocal<bool> Inside = new();
     internal static readonly AsyncLocal<WaitClock?> Waited = new();
     static readonly long Limit = LimitBytes();
@@ -49,6 +51,23 @@ static class WorldBudget
 
     public static long Result(int size) => (long)size * size * 160 + (32L << 20);
 
+    public static long Result(string kind, int size) => Measured.TryGetValue((Kind(kind), size), out long m) && m > 0 ? m : Result(size);
+
+    static string Kind(string kind) => kind == "world" ? "ground" : kind;
+
+    static string KindOf(object v) => v switch { TestWorlds.Placed => "placed", TestWorlds.Natured => "natural", TestWorlds.Rocked => "rock", _ => "ground" };
+
+    internal static long Measure(object v, int size)
+    {
+        var key = (KindOf(v), size);
+        if (!Measured.TryAdd(key, 0)) return Result(key.Item1, size);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        long bytes = Footprint.Of(v, TestWorlds.Objects, TestWorlds.Caves, TestWorlds.Biomes, TestWorlds.Materials);
+        Measured[key] = bytes;
+        BuildLog.Footprint(key.Item1, size, bytes, Result(size), clock.Elapsed.TotalMilliseconds);
+        return bytes;
+    }
+
     public static long Scratch(int size) => (1L << 30) + (1L << 30) * size / 1024;
 
     public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch? sketch = null, Action<string>? stage = null, ObjectLibrary? objects = null, CaveLibrary? caves = null, ErosionLedger? ledger = null) =>
@@ -58,7 +77,7 @@ static class WorldBudget
     {
         bool outer = Inside.Value;
         var v = Build(size, kind, make, cancel);
-        return outer ? v : Count(v, Result(size));
+        return outer ? v : Count(v, Measure(v, size));
     }
 
     public static T Count<T>(T v, long n) where T : class
@@ -73,7 +92,7 @@ static class WorldBudget
     {
         if (Inside.Value) return make();
         var key = $"{kind}-{size}";
-        return Hold(key, BuildMemory.Reserve(key, Scratch(size) + Result(size)), () =>
+        return Hold(key, BuildMemory.Reserve(key, Scratch(size) + Result(kind, size)), () =>
         {
             var meter = BuildMemory.Begin(key);
             bool done = false;
@@ -87,7 +106,7 @@ static class WorldBudget
         }, cancel);
     }
 
-    public static T Load<T>(int size, string kind, Func<T> load) => Inside.Value ? load() : Hold($"load-{kind}-{size}", Result(size), load);
+    public static T Load<T>(int size, string kind, Func<T> load) => Inside.Value ? load() : Hold($"load-{kind}-{size}", Result(kind, size), load);
 
     internal static T Hold<T>(string key, long need, Func<T> make, CancellationToken cancel = default)
     {
@@ -180,9 +199,12 @@ static class WorldBudget
 
     public static T Keep<T>((ulong, int) k, T v)
     {
+        long need = Measure(v!, k.Item2);
         lock (Gate)
         {
-            if (Nodes.Remove(k, out var n)) Recent.Remove(n); else cached += Result(k.Item2);
+            if (Nodes.Remove(k, out var n)) Recent.Remove(n);
+            long was = Charged.GetValueOrDefault(k);
+            if (need > was) { cached += need - was; Charged[k] = need; }
             Nodes[k] = Recent.AddFirst(k);
             Top();
             while (cached + building + Held > Limit && EvictOne(Nodes[k])) { }
@@ -196,7 +218,8 @@ static class WorldBudget
         {
             if (Needs.Pinned(k) || !Nodes.Remove(k, out var n)) return;
             Recent.Remove(n);
-            cached -= Result(k.Item2);
+            Charged.Remove(k, out long b);
+            cached -= b;
             TestWorlds.Forget(k);
             Monitor.PulseAll(Gate);
         }
@@ -214,7 +237,8 @@ static class WorldBudget
         }
         Recent.Remove(last);
         Nodes.Remove(last.Value);
-        cached -= Result(last.Value.Item2);
+        Charged.Remove(last.Value, out long b);
+        cached -= b;
         TestWorlds.Forget(last.Value);
         BuildLog.Evicted(last.Value);
         Monitor.PulseAll(Gate);
@@ -303,6 +327,9 @@ static class BuildLog
     }
 
     public static void EvictedNeeded((ulong, int) k) => Write($"evict-needed {k.Item1}@{k.Item2}");
+
+    public static void Footprint(string kind, int size, long measured, long estimate, double ms) =>
+        Write(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"footprint {kind} {size} {measured / 1e6:F0} {estimate / 1e6:F0} {ms:F0}"));
 
     public static void Loaded(string stage, string name)
     {

@@ -99,7 +99,7 @@ static class TestWorlds
 
     public static GeneratedWorld Cached(string name, int size, Func<GeneratedWorld> make)
     {
-        if (WorldBudget.Load(size, "ground", () => WorldCache.Load(name, CacheStage.Ground)) is [GeneratedWorld hit]) { BuildLog.Loaded("ground", name); return WorldBudget.Count(hit, WorldBudget.Result(size)); }
+        if (WorldBudget.Load(size, "ground", () => WorldCache.Load(name, CacheStage.Ground)) is [GeneratedWorld hit]) { BuildLog.Loaded("ground", name); return WorldBudget.Count(hit, WorldBudget.Measure(hit, size)); }
         BuildLog.Built("ground", name, WorldCache.Failure(name));
         var w = OnPool(make);
         WorldCache.Save(name, [w], CacheStage.Ground);
