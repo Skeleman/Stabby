@@ -71,7 +71,7 @@ namespace Stabby.World
         public const float SheetSpacingLoM = 40f, SheetSpacingHiM = 80f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
         public const float SheetPresent = 0.7f, SheetCrossPresent = 0.35f, SheetShareLo = 0.12f, SheetShareHi = 0.75f, SheetHalfMax = 0.6f, SheetSwell = 1.1f, SheetJitter = 0.5f, SheetShift = 0.3f, SheetPinch = 0.45f;
         public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
-        public const float HardVary = 0.124f, SheetDipShare = 0.04f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
+        public const float HardVary = 0.124f, SheetDipShare = 0.04f, ExposeBlurM = 200f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
         public const float WarpM = 350f, NoiseWavelengthM = 1500f, GrainWavelengthM = 420f, GrainLevelM = 90f, GrainGain = 2.2f, EdgeM = 45f, EdgeMax = 0.5f;
         public const float StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
@@ -105,6 +105,7 @@ namespace Stabby.World
         readonly short[] grain;
         readonly float[] mix, warp, trait, tilt;
         readonly float[] lift, fold, pluton;
+        float[] expose;
         readonly float rate, plutonHard, plutonFade;
 
         public float Years { get; set; }
@@ -359,6 +360,10 @@ namespace Stabby.World
                     pluton[i] = grid.PlutonDepthM * (1 + 0.5f * Noise.Fbm(deep, u * 6f, v * 6f, 4)) * (1 - 0.4f * squeeze);
                 }
             });
+            var ex = new float[n * n];
+            for (int i = 0; i < ex.Length; i++) ex[i] = SheetDipShare * (fold[i] - lift[i] * rate * Years);
+            int br = Math.Max(1, (int)Math.Round(ExposeBlurM / grid.CellMeters));
+            expose = ClimateField.Blur(ClimateField.Blur(ex, n, br), n, br);
         }
 
         public static float Reach(RockBody b, float cm) =>
@@ -402,7 +407,7 @@ namespace Stabby.World
             return lo + (Grain(b, i, k + 1) - lo) * Grid.Smoothstep(0, 1, u - k);
         }
 
-        float Layer(int i, float h) => h + warp[i] + (lift == null ? 0 : SheetDipShare * (fold[i] - lift[i] * rate * Years));
+        float Layer(int i, float h) => h + warp[i] + (expose == null ? 0 : expose[i]);
 
         float Weight(int k, int i, float h, out float hard)
         {
@@ -494,12 +499,12 @@ namespace Stabby.World
             return (band[k] + (band[(k + 1) % band.Length] - band[k]) * t) * (1 + CycleVary * (Noise.Hash(cycles, cycle, 0) * (2f / uint.MaxValue) - 1));
         }
 
-        public float Offset(int i) => lift == null ? off[i] : off[i] + fold[i] - lift[i] * rate * Years;
+        public float Offset(int i) => expose == null ? off[i] : off[i] + expose[i];
 
         public float[] BandOffsets(float[] baseOff = null)
         {
             var o = (float[])(baseOff ?? off).Clone();
-            if (lift != null) for (int i = 0; i < o.Length; i++) o[i] += fold[i] - lift[i] * rate * Years;
+            if (expose != null) for (int i = 0; i < o.Length; i++) o[i] += expose[i];
             return o;
         }
 
