@@ -810,12 +810,15 @@ public class DiscoveryTests
         Assert.True(materials.Liquid("peat") > 0);
         foreach (var o in Objects.Objects)
             if (o.Placement.Liquid != null) Assert.True(materials.Liquid(o.Placement.Liquid) >= 0, o.Id + " names an unknown liquid");
-        var seeds = new ulong[] { 1, 2, 3, 4, 5, 6, TestSeeds.Pin(TestSeeds.BogPool).Seed }.Distinct().ToArray();
+        ulong pin = TestSeeds.SeedOf(TestSeeds.BogPool);
+        int pinned = 0;
+        var seeds = new ulong[] { 1, 2, 3, 4, 5, 6, pin }.Distinct().ToArray();
         foreach (var seed in seeds)
         {
             var nat = TestWorlds.Natural(seed);
             var (w, field) = (nat.W, nat.Field);
             var bogs = field.BogPools();
+            if (seed == pin) pinned = bogs.Length;
             int wet = Array.IndexOf(w.BiomeIds, "wetland"), n = w.Config.Size;
             for (int k = 0; k < bogs.Length; k += ObjectField.BogStride)
             {
@@ -826,6 +829,7 @@ public class DiscoveryTests
             }
         }
         output.WriteLine($"{total} bog pools");
+        if (pinned == 0) throw new PreconditionUnmet($"pin BogPool: seed {pin} at 256 no longer has a bog pool under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh BogPool");
         Assert.True(total > 0, $"no bog pools in seeds {string.Join(",", seeds)}");
     }
 
