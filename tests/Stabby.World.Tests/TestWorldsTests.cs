@@ -50,6 +50,17 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public async Task RockStageOnFreshWorldMatchesGroundCacheLoad()
+    {
+        var w = await Task.Run(() => TestWorlds.Fresh(TestWorlds.DefaultSeed, 128));
+        var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w], stage: CacheStage.Ground))[0];
+        var (fd, sd) = (new TerrainDetail(w), new TerrainDetail(sw));
+        var fr = Features.Rock(w, fd);
+        Assert.NotEmpty(fr.Edits);
+        Assert.Equal(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock), WorldCache.Serialize([w, fd, fr], stage: CacheStage.Rock));
+    }
+
+    [Fact]
     [Trait("Category", "Daily")]
     public void PlacedWorldsMatchFresh()
     {
