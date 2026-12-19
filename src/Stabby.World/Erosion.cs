@@ -41,8 +41,6 @@ namespace Stabby.World
                             + 3f * Noise.Fbm(seed ^ 0x7AB1u, x * 48f / n, y * 48f / n, 4);
                         h[i] += (top - h[i]) * s.Cliff[i];
                     }
-                    float beach = s.Beach[i] * (1 - Grid.Smoothstep(0.5f, 1f, m / c.BeachMeters));
-                    if (beach > 0) h[i] += (Math.Min(h[i], BeachCap(c, m)) - h[i]) * beach;
                     if (s.Land[i] && s.Valley[i] > 0)
                     {
                         float floor = 1f + s.ValleyRun[i] * c.CellMeters * CorridorGradient;
@@ -84,8 +82,6 @@ namespace Stabby.World
             }
             return d;
         }
-
-        static float BeachCap(WorldConfig c, float metersInland) => MinLandHeight + c.BeachGrade * metersInland;
 
         static float Seabed(WorldConfig c, WorldSketch s, uint seed, int x, int y, float d, float cliff, float beach)
         {
@@ -369,8 +365,7 @@ namespace Stabby.World
             int n = s.Size;
             var cs = new WorldSketch
             {
-                Size = m, Land = new bool[m * m], Uplift = new float[m * m], Coast = new float[m * m],
-                Beach = new float[m * m], Cliff = new float[m * m], Landmark = new bool[m * m],
+                Size = m, Land = new bool[m * m], Uplift = new float[m * m], Cliff = new float[m * m], Landmark = new bool[m * m],
             };
             float half = (f - 1) * 0.5f, area = f * f;
             foreach (var hl in s.Highlands)
@@ -380,19 +375,18 @@ namespace Stabby.World
                 for (int cx = 0; cx < m; cx++)
                 {
                     int land = 0;
-                    float up = 0, coast = 0, beach = 0, cliff = 0;
+                    float up = 0, cliff = 0;
                     for (int dy = 0; dy < f; dy++)
                         for (int dx = 0; dx < f; dx++)
                         {
                             int i = (cy * f + dy) * n + cx * f + dx;
                             if (s.Land[i]) land++;
                             if (s.Landmark[i]) cs.Landmark[cy * m + cx] = true;
-                            up += s.Uplift[i]; coast += s.Coast[i]; beach += s.Beach[i]; cliff += s.Cliff[i];
+                            up += s.Uplift[i]; cliff += s.Cliff[i];
                         }
                     int ci = cy * m + cx;
                     cs.Land[ci] = 2 * land > f * f;
-                    cs.Uplift[ci] = up / area; cs.Coast[ci] = coast / area / f;
-                    cs.Beach[ci] = beach / area; cs.Cliff[ci] = cliff / area;
+                    cs.Uplift[ci] = up / area; cs.Cliff[ci] = cliff / area;
                 }
             });
             return cs;
@@ -424,16 +418,12 @@ namespace Stabby.World
             var runoff = new float[n * n];
             for (int i = 0; i < n * n; i++) runoff[i] = sea[i] ? 0 : cellArea * precipitationMm[i] * scale / 1000f;
 
-            var beachCap = new float[n * n];
             var slope = new float[n * n];
             var erod = new float[n * n];
             var diffuse = new float[n * n];
             var threshold = new float[n * n];
             Parallel.For(0, n * n, i =>
             {
-                float m = s.Coast[i] * c.CellMeters;
-                float w = s.Beach[i] * (1 - Grid.Smoothstep(0.5f, 1f, m / c.BeachMeters));
-                beachCap[i] = BeachCap(c, m) + (1 - w) * 1e6f;
                 ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc);
                 slope[i] = c.MaxSlope * ks;
                 erod[i] = c.Erodibility * ke;
@@ -567,7 +557,7 @@ namespace Stabby.World
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) continue;
-                        float to = Math.Max(MinLandHeight, Math.Min(h[i], beachCap[i]));
+                        float to = Math.Max(MinLandHeight, h[i]);
                         clamped[y] += h[i] - to;
                         h[i] = to;
                     }
