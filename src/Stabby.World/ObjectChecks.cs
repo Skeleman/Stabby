@@ -286,6 +286,19 @@ namespace Stabby.World
             tally.TryGetValue("mines cut off", out int co); tally["mines cut off"] = co + cut;
         }
 
+        public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f;
+
+        static float Alongside(in RoadSegment a, in RoadSegment b)
+        {
+            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, la = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (la < 1e-3f) return 0f;
+            float ux = dx / la, uz = dz / la;
+            float d0 = (b.X0 - a.X0) * uz - (b.Z0 - a.Z0) * ux, d1 = (b.X1 - a.X0) * uz - (b.Z1 - a.Z0) * ux;
+            if (Math.Abs(d0) > TrailAlongM || Math.Abs(d1) > TrailAlongM) return 0f;
+            float s0 = (b.X0 - a.X0) * ux + (b.Z0 - a.Z0) * uz, s1 = (b.X1 - a.X0) * ux + (b.Z1 - a.Z0) * uz;
+            return Math.Min(la, Math.Max(s0, s1)) - Math.Max(0f, Math.Min(s0, s1));
+        }
+
         public static void CheckTrails(GeneratedWorld w, ObjectField field, List<string> e)
         {
             const float tol = 0.05f;
@@ -294,17 +307,25 @@ namespace Stabby.World
             for (int k = 0; k < segs.Length; k++) if (ObjectField.IsTrail(segs[k])) trail.Add(k);
             if (trail.Count == 0) return;
             int trails = trail.Count;
+            for (int a = 0; a < trails; a++)
+                for (int b = a + 1; b < trails; b++)
+                {
+                    var p = segs[trail[a]]; var q = segs[trail[b]];
+                    float along = Math.Max(Alongside(p, q), Alongside(q, p));
+                    if (along > TrailAlongMaxM) { e.Add($"trails at {q.X0:F0},{q.Z0:F0} run along each other for {along:F0} m"); return; }
+                }
             for (int k = 0; k < segs.Length; k++) if (segs[k].Kind == RoadSegment.Bridge) trail.Add(k);
             var up = new int[trail.Count];
             for (int k = 0; k < up.Length; k++) up[k] = k;
             int Root(int k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; }
             bool Near(float ax, float az, float bx, float bz) => Math.Abs(ax - bx) < tol && Math.Abs(az - bz) < tol;
             bool Touch(RoadSegment a, float x, float z) => Near(a.X0, a.Z0, x, z) || Near(a.X1, a.Z1, x, z);
+            bool Ends(RoadSegment a, RoadSegment b) => ObjectField.PointSegment2(a.X0, a.Z0, b.X0, b.Z0, b.X1, b.Z1) < tol * tol || ObjectField.PointSegment2(a.X1, a.Z1, b.X0, b.Z0, b.X1, b.Z1) < tol * tol;
             for (int a = 0; a < trail.Count; a++)
                 for (int b = a + 1; b < trail.Count; b++)
                 {
                     var p = segs[trail[a]]; var q = segs[trail[b]];
-                    if (Touch(q, p.X0, p.Z0) || Touch(q, p.X1, p.Z1)) up[Root(a)] = Root(b);
+                    if (Touch(q, p.X0, p.Z0) || Touch(q, p.X1, p.Z1) || Ends(p, q) || Ends(q, p)) up[Root(a)] = Root(b);
                 }
             var mouths = field.MineMouths();
             var heads = new List<(float x, float z, float r)>();
@@ -616,6 +637,7 @@ namespace Stabby.World
                     var shores = field.QuayShores(p);
                     if (shores.Count > 0) { e.Add($"{at} is coastal with no quay though shore at {shores[0].x:F0},{shores[0].z:F0} is low"); return; }
                 }
+                if (p.Resource == TownPlan.River && field.TownMill >= 0 && !p.Works.Exists(o => o.Def == field.TownMill)) { e.Add($"{at} is a river town with no mill"); return; }
                 string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
                 string garden = GardenFault(field, p, t.FieldsMin);
@@ -925,8 +947,10 @@ namespace Stabby.World
 
         public static string RowFault(ObjectField field, TownPlan p)
         {
-            float climb = p.Rows ? field.RowClimb(p) : 0f;
-            return climb <= RowClimbLimit ? null : $"has house rows climbing the slope: {climb:P0} of their length is past the lane grade";
+            if (!p.Rows) return null;
+            float climb = field.RowClimb(p), links = field.LinkClimb(p);
+            if (climb > RowClimbLimit) return $"has house rows climbing the slope: {climb:P0} of their length is past the lane grade";
+            return climb > 0 && climb >= links ? $"has house rows climbing {climb:P0} of their length, no less than the links between them ({links:P0})" : null;
         }
 
         static string LaneStepFault(ObjectField field, TownPlan p)

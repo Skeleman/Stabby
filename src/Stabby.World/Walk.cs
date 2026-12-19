@@ -38,9 +38,6 @@ namespace Stabby.World
         internal static float SlopeAt<TG>(TG g, float x, float z, float s) where TG : struct, IGroundHeight
             => Features.Slope(g.HeightAt(x + s, z), g.HeightAt(x - s, z), g.HeightAt(x, z + s), g.HeightAt(x, z - s), s);
 
-        internal static float EditedSolid<TG, TE>(TG g, TE e, float slope, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList
-            => Density(e, new Column { X = x, Z = z, H = g.HeightAt(x, z), Slope = slope, Edited = true }, y);
-
         internal static float Density<TE>(TE e, Column c, float y) where TE : struct, IEditList
         {
             float d = (c.H - y) / c.Slope;

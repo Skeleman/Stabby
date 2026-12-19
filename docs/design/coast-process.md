@@ -18,7 +18,7 @@ stay), and one row of bank wear.
    cells below the profile and is recorded as `Sediment.SandGrade`.
    Retires: InitialHeight beach cap, per-step beachCap clamp, heap floor at
    beach grade.
-2. **Cliffs from rock, not the Cliff mask** (done, GV 435). Drop `s.Cliff` from the
+2. **Cliffs from rock, not the Cliff mask** (done, GV 439). Drop `s.Cliff` from the
    InitialHeight staircase, the sea receiver base level and the diffusion
    wall (keep `Bluff`, which is firm rock times fetch); cliff shores already
    place limestone. Then retire the coast uplift cut (Sketch CliffDepth) and

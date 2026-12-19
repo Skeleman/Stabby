@@ -11,6 +11,7 @@ test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes cave tunnels on
 test FoliageTests.UndergrowthPlacesInDefaultWorld 25 places every undergrowth sub-tile of the default world
 test TestWorldsTests.PinnedWorldHasCavesRiversTownInnDungeonAndMine 30 places the pinned settled world once; later feature tests reuse the cached world
 test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world and rock stage fresh from its round-tripped sketch and compares them and the placed outputs' round trip with the cache
+test TestWorldsTests.RockStageOnFreshWorldMatchesGroundCacheLoad 5 builds a fresh 128 world (smallest with rock edits) and its rock stage before and after a ground-cache round trip
 test TestWorldsTests.PlacedWorldsMatchFresh 45 also places the fresh default world and compares its outputs with the cache; Category=Daily, runs only in daily.sh (--full)
 test CaveTests.HallsBuildAtFullSize 30 checks the full-size cave halls of the pinned 2048 world
 test CaveTests.HallWallNormalsFollowTheField 20 meshes the hall cave sandbox and compares wall normals with the field

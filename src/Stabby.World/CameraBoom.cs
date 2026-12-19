@@ -4,11 +4,11 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f;
+        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f;
 
         struct Slopes
         {
-            public float Near, Far, X, Z, Dx, Dz;
+            public float Near, Far, U, L, X, Z, Dx, Dz;
         }
 
         public static float Clear<TG, TC, TE, TO>(TG g, TC edits, TO o, float s, float px, float py, float pz, float bx, float by, float bz, float boom, float min, float margin, int samples)
@@ -42,8 +42,19 @@ namespace Stabby.World
                     {
                         slope.Near = Walk.SlopeAt(g, slope.X, slope.Z, s);
                         slope.Far = Walk.SlopeAt(g, slope.X + slope.Dx, slope.Z + slope.Dz, s);
+                        slope.L = (float)Math.Sqrt(slope.Dx * slope.Dx + slope.Dz * slope.Dz);
                     }
-                    return -Walk.EditedSolid(g, e, slope.Near + (slope.Far - slope.Near) * u, x, y, z) - margin;
+                    float drift = SlopeDriftPerM * slope.L * Math.Min(u - slope.U, 1f - u);
+                    var col = new Walk.Column { X = x, Z = z, H = g.HeightAt(x, z), Edited = true, Slope = Math.Max(1f, Math.Min(slope.Near, slope.Far) - drift) };
+                    float flat = Walk.Density(e, col, y);
+                    col.Slope = Math.Max(slope.Near, slope.Far) + drift;
+                    if (u > slope.U && u < 1f && Math.Max(flat, Walk.Density(e, col, y)) + margin >= 0)
+                    {
+                        col.Slope = slope.Near = Walk.SlopeAt(g, x, z, s);
+                        slope.U = u;
+                    }
+                    else col.Slope = slope.Near + (slope.Far - slope.Near) * (u - slope.U) / (1f - slope.U);
+                    return -Walk.Density(e, col, y) - margin;
                 }
             }
             return y - g.HeightAt(x, z) - margin;

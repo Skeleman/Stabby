@@ -37,6 +37,7 @@ namespace Stabby.World
         public List<VolcanoSketch> Cones;
         public List<EruptionLayers> Erupted;
         public List<MesaSketch> MesaShapes;
+        public List<MoraineSketch> MoraineShapes;
         public List<RockBody> RockBodies;
         public RockMass Rock;
         public int[] UndercutCells;
@@ -71,11 +72,13 @@ namespace Stabby.World
             var c = Config;
             var cones = Cones;
             var mesas = MesaShapes;
+            var moraines = MoraineShapes;
             var l = new Lazy<WorldSketch>(() =>
             {
                 var s = WorldSketch.Generate(c);
                 if (cones != null) s.Volcanoes.AddRange(cones);
                 if (mesas != null) s.Mesas.AddRange(mesas);
+                if (moraines != null) s.Moraines.AddRange(moraines);
                 if (!runtime) return s;
                 s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
                 s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;

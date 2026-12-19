@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 19, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, RockBodyInts = 17;
+        public const int Version = 20, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         static void Layers(List<byte> head, List<EruptionLayers> all)
@@ -114,6 +114,19 @@ namespace Stabby.World
                     Int(head, BitConverter.SingleToInt32Bits(f));
                 Int(head, (int)t.Seed); Int(head, t.Butte ? 1 : 0); Int(head, t.L.Length);
                 foreach (float f in t.L) Int(head, BitConverter.SingleToInt32Bits(f));
+            }
+            var moraines = w.Sketch?.Moraines ?? w.MoraineShapes ?? new List<MoraineSketch>();
+            Int(head, moraines.Count);
+            foreach (var moraine in moraines)
+            {
+                foreach (float f in new[] { moraine.X, moraine.Z, moraine.Fx, moraine.Fz, moraine.R, moraine.L, moraine.H, moraine.W, moraine.Recess })
+                    Int(head, BitConverter.SingleToInt32Bits(f));
+                Int(head, (int)moraine.Seed);
+                foreach (var list in new[] { moraine.Kettles, moraine.Breaches })
+                {
+                    Int(head, list.Count);
+                    foreach (float f in list) Int(head, BitConverter.SingleToInt32Bits(f));
+                }
             }
             var rocks = w.RockBodies ?? new List<RockBody>();
             Int(head, rocks.Count);
@@ -236,6 +249,22 @@ namespace Stabby.World
                 for (int j = 0; j < lobes; j++) m.L[j] = BitConverter.Int32BitsToSingle(Next(data, ref o));
                 mesas.Add(m);
             }
+            int moraineCount = Next(data, ref o);
+            if (moraineCount < 0 || moraineCount > Glacial.MaxMoraines || o + 4L * MoraineInts * moraineCount + 12L * count > data.Length) throw new FormatException($"world file moraine count {moraineCount} is bad");
+            var moraines = new List<MoraineSketch>();
+            for (int k = 0; k < moraineCount; k++)
+            {
+                var f = new float[MoraineInts - 3];
+                for (int j = 0; j < f.Length; j++) f[j] = BitConverter.Int32BitsToSingle(Next(data, ref o));
+                var m = new MoraineSketch { X = f[0], Z = f[1], Fx = f[2], Fz = f[3], R = f[4], L = f[5], H = f[6], W = f[7], Recess = f[8], Seed = (uint)Next(data, ref o) };
+                foreach (var list in new[] { m.Kettles, m.Breaches })
+                {
+                    int floats = Next(data, ref o);
+                    if (floats < 0 || floats > MaxMoraineFloats || o + 4L * floats + 12L * count > data.Length) throw new FormatException($"world file moraine {k} has bad list length {floats}");
+                    for (int j = 0; j < floats; j++) list.Add(BitConverter.Int32BitsToSingle(Next(data, ref o)));
+                }
+                moraines.Add(m);
+            }
             int rockCount = Next(data, ref o);
             if (rockCount < 0 || rockCount > RockMass.MaxBodies || o + 4L * RockBodyInts * rockCount + 12L * count > data.Length) throw new FormatException($"world file rock body count {rockCount} is bad");
             var rocks = new List<RockBody>(rockCount);
@@ -295,6 +324,7 @@ namespace Stabby.World
             w.Cones = cones;
             w.Erupted = erupted;
             w.MesaShapes = mesas;
+            w.MoraineShapes = moraines;
             w.RockBodies = rocks;
             w.UndercutCells = cutCells;
             w.UndercutM = cutM;

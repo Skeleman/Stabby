@@ -12,7 +12,7 @@ namespace Stabby.World
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
-        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f, ShoalM = 500f;
         const float FacedGrade = 0.6f, RockShoreM = 3f;
         const int EdgeSplit = 5;
         const float EdgeSpread = 1f, ShoreSpread = 1.5f;
@@ -25,7 +25,7 @@ namespace Stabby.World
         readonly int[] label, start, cells, foot, up;
         readonly float[] cut, fell, under;
         readonly bool[] was;
-        readonly float[] shore;
+        readonly float[] shore, inland;
         volatile bool moved = true;
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
@@ -56,6 +56,9 @@ namespace Stabby.World
             foot = new int[count];
             Array.Fill(foot, -1);
             was = new bool[n * n]; shore = new float[n * n]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
+            var dry = new bool[n * n];
+            for (int i = 0; i < n * n; i++) dry[i] = !sea[i];
+            inland = WorldSketch.CoastDistance(n, dry);
         }
 
         public void Enter(bool[] gone, float[] notch, float[] h)
@@ -214,7 +217,7 @@ namespace Stabby.World
                 }
             }
             if (iF < 0 || left == 0) return;
-            float fetch = Fetch(iF);
+            float fetch = Fetch(iF) * (float)FMath.Exp(-inland[iF] * c.CellMeters / ShoalM);
             if (Heap[b])
             {
                 bool all = c.CellMeters > Blocks.CoarsestCellM;
@@ -230,15 +233,27 @@ namespace Stabby.World
                     sand += off;
                     most = Math.Max(most, h[i]);
                 }
+                bool drowned = !stays, spread = drowned;
+                while (spread)
+                {
+                    spread = false;
+                    for (int k = a; k < e; k++)
+                    {
+                        int i = cells[k];
+                        if (sea[i] || pad != null && pad[i] || !(all ? most < MinDropM : h[i] < 1f) || !Open(i, b)) continue;
+                        Drown(i, h);
+                        spread = true;
+                    }
+                }
                 for (int k = a; k < e; k++)
                 {
                     int i = cells[k];
                     if (sea[i]) continue;
-                    if (!stays && (all ? most < MinDropM : h[i] < 1f)) { Drown(i, h); continue; }
+                    drowned = false;
                     float dx0 = i % n - iF % n, dy0 = i / n - iF / n;
                     sand = Settle(i, Profile((float)Math.Sqrt(dx0 * dx0 + dy0 * dy0)), h, sed, sand);
                 }
-                if (all && !stays && most < MinDropM) Gone[b] = true;
+                if (all && drowned) Gone[b] = true;
                 return;
             }
             float reach = Math.Max(1f, ReachM / c.CellMeters), wear = BankWearM * Math.Max(WearFloor, fetch), worn = 0;
@@ -278,6 +293,18 @@ namespace Stabby.World
             }
             Heap[b] = true;
             cut[b] = 0;
+        }
+
+        bool Open(int i, int b)
+        {
+            int x = i % n, y = i / n;
+            if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return false;
+            for (int d = 0; d < 4; d++)
+            {
+                int j = d == 0 ? i - 1 : d == 1 ? i + 1 : d == 2 ? i - n : i + n;
+                if (was[j] || label[j] == b && sea[j]) return true;
+            }
+            return false;
         }
 
         float Profile(float d) => Erosion.MinLandHeight + c.BeachGrade * c.CellMeters * (d - 1);
