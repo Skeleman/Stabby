@@ -1,4 +1,4 @@
-generator 430
+generator 431
 Bones 256 13
 BridgedHall 512 3
 Butte 1024 2
@@ -20,7 +20,7 @@ Gin 256 17
 HallPool 512 12
 HarbourAndDryTown 256 25
 HighPeaks 256 3
-HillsideRows 256 6
+HillsideRows 256 17
 IceCave 512 6
 Labyrinth 256 6
 LavaCave 512 21
