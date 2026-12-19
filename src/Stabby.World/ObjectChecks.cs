@@ -616,6 +616,7 @@ namespace Stabby.World
                     var shores = field.QuayShores(p);
                     if (shores.Count > 0) { e.Add($"{at} is coastal with no quay though shore at {shores[0].x:F0},{shores[0].z:F0} is low"); return; }
                 }
+                if (p.Resource == TownPlan.River && field.TownMill >= 0 && !p.Works.Exists(o => o.Def == field.TownMill)) { e.Add($"{at} is a river town with no mill"); return; }
                 string mark = LandmarkFault(defs, field, p);
                 if (mark != null) { e.Add($"{at} {mark}"); return; }
                 string garden = GardenFault(field, p, t.FieldsMin);
@@ -925,8 +926,10 @@ namespace Stabby.World
 
         public static string RowFault(ObjectField field, TownPlan p)
         {
-            float climb = p.Rows ? field.RowClimb(p) : 0f;
-            return climb <= RowClimbLimit ? null : $"has house rows climbing the slope: {climb:P0} of their length is past the lane grade";
+            if (!p.Rows) return null;
+            float climb = field.RowClimb(p), links = field.LinkClimb(p);
+            if (climb > RowClimbLimit) return $"has house rows climbing the slope: {climb:P0} of their length is past the lane grade";
+            return climb > 0 && climb >= links ? $"has house rows climbing {climb:P0} of their length, no less than the links between them ({links:P0})" : null;
         }
 
         static string LaneStepFault(ObjectField field, TownPlan p)
