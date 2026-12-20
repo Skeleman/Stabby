@@ -474,7 +474,12 @@ namespace Stabby.World
             return w;
         }
 
-        public static RockMass Of(GeneratedWorld w) => w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted });
+        public static RockMass Of(GeneratedWorld w)
+        {
+            var r = System.Threading.Volatile.Read(ref w.Rock);
+            if (r != null) return r;
+            lock (w.FieldGate) return w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted });
+        }
 
         static float[] Bands(WorldConfig c, MaterialLibrary lib, out float norm)
         {
