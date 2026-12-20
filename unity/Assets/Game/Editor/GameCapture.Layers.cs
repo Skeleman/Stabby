@@ -304,6 +304,9 @@ namespace Stabby.Game.Editor
                 for (int pass = 0; pass < (kind >= 0 ? 3 : 2) && picked.Count < (kind >= 0 ? 3 : 1) && (pass < 2 || picked.Count == 0); pass++)
                 {
                     float maxY = pass == 0 ? 0.4f : pass == 1 ? 0.5f : 0.7f, minDot = pass == 0 ? 0.95f : pass == 1 ? 0.85f : 0.5f;
+                    int bestI = -1;
+                    float bestS = float.MaxValue;
+                    Vector3 bestP = default, bestN = default;
                     foreach (int i in order)
                     {
                         if (picked.Count >= (kind >= 0 ? 3 : 1)) break;
@@ -346,9 +349,15 @@ namespace Stabby.Game.Editor
                         for (int dz = -span; dz <= span && all; dz++)
                             for (int dx = -span; dx <= span && all; dx++) all = map.Ground[i + dz * n + dx] == gi;
                         if (!all) continue;
-                        spots.Add(("ground-" + name, p, pass == 0 ? Vector3.up : new Vector3(-gx, 1, -gz).normalized));
+                        if (pass == 1)
+                        {
+                            if (s < bestS) { bestS = s; bestI = i; bestP = p; bestN = new Vector3(-gx, 1, -gz).normalized; }
+                            continue;
+                        }
+                        spots.Add(("ground-" + name, p, Vector3.up));
                         picked.Add(i);
                     }
+                    if (bestI >= 0) { spots.Add(("ground-" + name, bestP, bestN)); picked.Add(bestI); }
                 }
                 if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ")");
             }
