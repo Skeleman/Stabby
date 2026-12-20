@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -53,13 +52,13 @@ namespace Stabby.Game
         protected override void OnUpdate()
         {
             var kb = Keyboard.current;
-            if (kb != null && kb.f8Key.wasPressedThisFrame && held)
+            if (kb != null && DebugKeys.PoseRelease.Down(kb) && held)
             {
                 held = false;
                 GameStatus.HoldCamera = false;
                 WarpHud.Show("pose: camera released");
             }
-            if (kb != null && kb.f7Key.wasPressedThisFrame)
+            if (kb != null && DebugKeys.Pose.Down(kb))
             {
                 poses ??= Load();
                 if (poses.Count == 0) WarpHud.Show("pose: no poses file");
@@ -86,4 +85,3 @@ namespace Stabby.Game
         }
     }
 }
-#endif
