@@ -25,10 +25,10 @@ namespace Stabby.World
             int best = 0;
             for (int q = 0; q < placed.Length; q++)
             {
-                if (placed[q].Shape != FeatureEdit.Pad) continue;
+                if (!placed[q].HousePlot) continue;
                 grid.Near(placed[q].Ax - size, placed[q].Az - size, placed[q].Ax + size, placed[q].Az + size, ids);
                 int pads = 0;
-                foreach (int i in ids) if (placed[i].Shape == FeatureEdit.Pad) pads++;
+                foreach (int i in ids) if (placed[i].HousePlot) pads++;
                 if (pads > best) { best = pads; spots[2] = (placed[q].Ax, placed[q].Az); }
             }
             float flat = float.MaxValue, steep = 0;
