@@ -12,7 +12,8 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator SurfaceBlendTour(Camera cam, string dir)
         {
             string path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../out/sb-poses-seed" + GameSettings.ActiveSeed + ".txt"));
-            if (!File.Exists(path))
+            var have = File.Exists(path) ? File.ReadAllText(path) : "";
+            if (!have.Contains("sb-gravel-bare "))
             {
                 Ground ground = default;
                 GeneratedWorld map = null;
@@ -28,10 +29,29 @@ namespace Stabby.Game.Editor
                     break;
                 }
                 if (map == null || map.Ground == null) { GameStatus.Lines["~surfaceblend"] = GameStatus.Failure = "surfaceblend: no map"; yield break; }
-                File.WriteAllLines(path, BlendPoses(ground, map, lib));
+                foreach (var l in BlendPoses(ground, map, lib)) if (!have.Contains(l.Split(' ')[0] + " ")) have += l + "\n";
+                File.WriteAllText(path, have);
             }
             GameStatus.Lines["~surfaceblend"] = "surfaceblend: GV " + WorldConfig.GeneratorVersion + ", poses " + path + "\n" + File.ReadAllText(path);
             for (var w = PoseReplay(cam, dir, path, FarStrataHour); w.MoveNext();) yield return null;
+            foreach (var line in File.ReadAllLines(path))
+            {
+                var p = line.Split(' ');
+                if (p.Length != 8 || p[0] != "sb-mountain-far") continue;
+                float F(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
+                cam.transform.SetPositionAndRotation(new Vector3(F(1), F(2), F(3)), new Quaternion(F(4), F(5), F(6), F(7)));
+                Shader.EnableKeyword(Stabby.Viewer.Editor.TerrainColour.Keyword);
+                foreach (var (tag, mode, probe) in new[] { ("albedo", 13, 0), ("grey", 62, 0), ("nobeds", 0, 4 | 8), ("grey-nobeds", 62, 4 | 8) })
+                {
+                    Shader.SetGlobalFloat("_StabbyTerrainDebug", mode);
+                    Shader.SetGlobalFloat("_StabbyTmProbe", probe);
+                    for (var w = Settle(30); w.MoveNext();) yield return null;
+                    Shot(cam, dir, p[0] + "-" + tag);
+                }
+                Shader.SetGlobalFloat("_StabbyTerrainDebug", 0);
+                Shader.SetGlobalFloat("_StabbyTmProbe", 0);
+                Shader.DisableKeyword(Stabby.Viewer.Editor.TerrainColour.Keyword);
+            }
         }
 
         static List<string> BlendPoses(Ground ground, GeneratedWorld map, MaterialLibrary lib)
@@ -44,6 +64,7 @@ namespace Stabby.Game.Editor
             int hx = (int)(home.x / cm), hz = (int)(home.z / cm);
             bool Pebbly(int g) => g < table.Count && table[g].Ground != null && table[g].Ground.Grain == 1;
             bool Grassy(int g) => g < table.Count && table[g].Ground != null && table[g].Ground.Coat == 0;
+            bool Bare(int g) => g < table.Count && table[g].Ground != null && table[g].Ground.Coat != 0 && table[g].Ground.Grain != 1;
             bool Wet(int i) => map.Sea[i] || map.Surface(i) > map.HeightOf(i) + 0.05f;
             float Slope(int i) => new Vector2((map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm)).magnitude;
             var found = new Dictionary<string, (int i, int j)>();
@@ -60,7 +81,7 @@ namespace Stabby.Game.Editor
                         int j = i + (k == 0 ? 1 : n), gj = map.Ground[j];
                         if (Wet(j) || gj == gi) continue;
                         bool flat = Slope(i) < 0.25f && Slope(j) < 0.25f;
-                        string kind = !flat ? null : Pebbly(gi) && Pebbly(gj) ? "sb-two-gravels" : near && ((Pebbly(gi) && Grassy(gj)) || (Pebbly(gj) && Grassy(gi))) ? "sb-gravel-grass" : null;
+                        string kind = !flat ? null : Pebbly(gi) && Pebbly(gj) ? "sb-two-gravels" : near && ((Pebbly(gi) && Grassy(gj)) || (Pebbly(gj) && Grassy(gi))) ? "sb-gravel-grass" : (Pebbly(gi) && Bare(gj)) || (Pebbly(gj) && Bare(gi)) ? "sb-gravel-bare" : null;
                         if (kind != null && (!best.TryGetValue(kind, out int b) || d < b)) { best[kind] = d; found[kind] = (i, j); }
                     }
                     int wn = -1;
