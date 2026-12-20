@@ -143,17 +143,17 @@ sealed class Sandbox
         return Layout("hall", [m, porch, Node(porch, 190f, 180f, 0f, true)], [0, 1, 1, 2]);
     });
 
-    public static Sandbox Sink() => Cave(b =>
+    public static Sandbox Sink(ulong seed) => Cave(b =>
     {
         var m = b.Mouth(180f);
         var a = Node(m, 140f, 180f, -8f);
         return Layout("branching", [m, a, Node(a, 230f, 150f, -10f)], [0, 1, 1, 2]);
-    });
+    }, seed: seed);
 
-    public static Sandbox Spring() => Cave(b =>
+    public static Sandbox Spring(ulong seed) => Cave(b =>
     {
         var m = b.Mouth(180f);
         var a = Node(m, 140f, 180f, 8f);
         return Layout("branching", [m, a, Node(a, 230f, 150f, 10f)], [0, 1, 1, 2]);
-    });
+    }, seed: seed);
 }

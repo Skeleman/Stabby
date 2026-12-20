@@ -219,7 +219,8 @@ namespace Stabby.World
             if (s < cut) { hi = cut; k--; lo = k + Break(seed, k); }
             else { lo = cut; hi = k + 1 + Break(seed, k + 1); }
             float own = Unit(Hash(seed, k, 5, 1)), lip = own < LipSkip ? 0f : most * (0.4f + 0.6f * own);
-            return lip * Smooth(lo, lo + LipEdgeM / spacing, s) * (1f - (s - lo) / (hi - lo)) - 0.35f * most;
+            float edge = Math.Min(hi - lo, Math.Max(LipEdgeM, 1.5f * lip / StepSlope) / spacing);
+            return lip * Smooth(lo, lo + edge, s) * (1f - (s - lo) / (hi - lo)) - 0.35f * most;
         }
 
         static float Columns(uint seed, float x, float z)

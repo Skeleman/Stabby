@@ -18,6 +18,7 @@ public static class ContentLoader
         public float FaultSpacingM { get; set; }
         public float FaultThrowM { get; set; }
         public float FaultWanderM { get; set; }
+        public float FaultZoneM { get; set; }
         public float BlockDipPerKm { get; set; }
         public SurfaceEntry? Surface { get; set; }
         public List<LiquidEntry> Liquids { get; set; } = new();
@@ -403,7 +404,7 @@ public static class ContentLoader
             throw new InvalidDataException($"{path}: schemaVersion {file.SchemaVersion}, expected {MaterialSchemaVersion}");
         var lib = new MaterialLibrary
         {
-            OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm, FaultSpacingM = file.FaultSpacingM, FaultThrowM = file.FaultThrowM, FaultWanderM = file.FaultWanderM, BlockDipPerKm = file.BlockDipPerKm,
+            OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm, FaultSpacingM = file.FaultSpacingM, FaultThrowM = file.FaultThrowM, FaultWanderM = file.FaultWanderM, FaultZoneM = file.FaultZoneM, BlockDipPerKm = file.BlockDipPerKm,
             Surface = file.Surface == null ? null! : Surface(file.Surface),
             Liquids = file.Liquids.Select(l => Liquid(l, path)).ToList(),
             Sinter = file.Sinter == null ? null! : new SinterDef

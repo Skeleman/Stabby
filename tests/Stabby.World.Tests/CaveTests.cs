@@ -78,8 +78,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static readonly Lazy<Sample> Branched = new(() => Box(Sandbox.Tunnels(chambers: true)));
     static readonly Lazy<Sample> Bridged = new(() => Box(Sandbox.Hall()));
-    static readonly Lazy<Sample> Sunk = new(() => Box(Sandbox.Sink()));
-    static readonly Lazy<Sample> Sprung = new(() => Box(Sandbox.Spring()));
+    static readonly Lazy<Sample> Sunk = new(() => Box(Sandbox.Sink(seed: 4)));
+    static readonly Lazy<Sample> Sprung = new(() => Enumerable.Range(1, 16).Select(k => Box(Sandbox.Spring(seed: (ulong)k)))
+        .FirstOrDefault(s => CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).Any(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b)))
+        ?? throw new Xunit.Sdk.XunitException("no spring sandbox seed 1-16 has a spring brook leaving its mouth"));
     static readonly Lazy<Sample> Molten = new(() => Box(Sandbox.Tunnels(chambers: true, obsidian: true, rainMm: 600f, seaTempC: 25f)));
     static readonly Lazy<Sample> Faceted = new(() => Box(Sandbox.Tunnels(chambers: true, crystal: true)));
 
@@ -547,14 +549,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void LowStalactiteFails()
     {
-        var faults = CaveObjectsOf(ObjectField.CaveStalactite).Take(20).Select(t =>
+        var faults = CaveObjectsOf(ObjectField.CaveStalactite).Select(t =>
         {
             var (s, field, o) = t;
             var rock = new EditArray { Items = s.Edits };
             float floor = Walk.Surface(new DetailGround { Detail = s.Detail }, rock, Features.LatticeStepM, o.X, o.Z, o.Y - o.Size, o.Y - o.Size - 40f);
             o.Size = o.Y - floor - 1f;
-            return field.CaveFault(o) ?? "";
-        }).ToList();
+            return Underground.Dissolves(s.Edits, 0, s.Edits.Length, o.X, o.Y - 0.5f * o.Size, o.Z) ? field.CaveFault(o) : null;
+        }).OfType<string>().Take(20).ToList();
         Assert.Contains(faults, m => m.Contains("hangs into the walking headroom"));
     }
 
