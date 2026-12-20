@@ -64,7 +64,7 @@ namespace Stabby.Game.Editor
                 var eye = target + normal * LayersEyeM;
                 var up = Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-normal, up));
-                frames.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:F5} {2:F5} {3:F5} {4:F5} {5:F5} {6:F5} {7:F5} {8:F5} {9:F5}", name, cam.transform.right.x, cam.transform.right.y, cam.transform.right.z, cam.transform.up.x, cam.transform.up.y, cam.transform.up.z, normal.x, normal.y, normal.z));
+                frames.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:F5} {2:F5} {3:F5} {4:F5} {5:F5} {6:F5} {7:F5} {8:F5} {9:F5} {10:F2} {11:F2} {12:F2}", name, cam.transform.right.x, cam.transform.right.y, cam.transform.right.z, cam.transform.up.x, cam.transform.up.y, cam.transform.up.z, normal.x, normal.y, normal.z, target.x, target.y, target.z));
                 LayerForce(lib, name, target.y);
                 Shader.SetGlobalFloat("_StabbyTerrainDebug", 59);
                 for (var w = Settle(240); w.MoveNext();) yield return null;
@@ -301,7 +301,7 @@ namespace Stabby.Game.Editor
                 int kind = System.Array.IndexOf(MaterialLibrary.RockKindIds, name), gi = kind >= 0 ? -1 : table.FindIndex(m => m.Id == name);
                 var picked = new List<int>();
                 int cSteep = 0, cKind = 0, cStrata = 0;
-                for (int pass = 0; pass < (kind >= 0 ? 3 : 1) && picked.Count < (kind >= 0 ? 3 : 1) && (pass < 2 || picked.Count == 0); pass++)
+                for (int pass = 0; pass < (kind >= 0 ? 3 : 2) && picked.Count < (kind >= 0 ? 3 : 1) && (pass < 2 || picked.Count == 0); pass++)
                 {
                     float maxY = pass == 0 ? 0.4f : pass == 1 ? 0.5f : 0.7f, minDot = pass == 0 ? 0.95f : pass == 1 ? 0.85f : 0.5f;
                     foreach (int i in order)
@@ -340,12 +340,13 @@ namespace Stabby.Game.Editor
                             picked.Add(i);
                             continue;
                         }
-                        if (gi < 0 || map.Ground == null || s > 0.12f) continue;
+                        if (gi < 0 || map.Ground == null || s > (pass == 0 ? 0.12f : 2f)) continue;
+                        int span = pass == 0 ? 2 : 1;
                         bool all = true;
-                        for (int dz = -2; dz <= 2 && all; dz++)
-                            for (int dx = -2; dx <= 2 && all; dx++) all = map.Ground[i + dz * n + dx] == gi;
+                        for (int dz = -span; dz <= span && all; dz++)
+                            for (int dx = -span; dx <= span && all; dx++) all = map.Ground[i + dz * n + dx] == gi;
                         if (!all) continue;
-                        spots.Add(("ground-" + name, p, Vector3.up));
+                        spots.Add(("ground-" + name, p, pass == 0 ? Vector3.up : new Vector3(-gx, 1, -gz).normalized));
                         picked.Add(i);
                     }
                 }

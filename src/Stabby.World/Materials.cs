@@ -531,6 +531,7 @@ namespace Stabby.World
         public string Under;
         public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Warp, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
         public float OwnStone, Clods = 1f, Blocks;
+        public StoneBed Stones;
     }
 
     public sealed class MaterialLibrary

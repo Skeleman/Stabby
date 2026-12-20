@@ -20,7 +20,7 @@ namespace Stabby.Game
         }
 
         static readonly List<Entry> entries = new();
-        static readonly System.Action[] Clients = { RockBake.Register };
+        static readonly System.Action[] Clients = { RockBake.Register, StoneBake.Register };
         static readonly System.Diagnostics.Stopwatch clock = new();
         static bool started, reported;
         static double uploadMs;
