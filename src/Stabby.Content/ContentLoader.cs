@@ -322,6 +322,7 @@ namespace Stabby.Content
                 FaultSpacingM = root.Float("faultSpacingM", 0),
                 FaultThrowM = root.Float("faultThrowM", 0),
                 FaultWanderM = root.Float("faultWanderM", 0),
+                FaultZoneM = root.Float("faultZoneM", 0),
                 BlockDipPerKm = root.Float("blockDipPerKm", 0),
             };
             var surface = root.Object("surface");

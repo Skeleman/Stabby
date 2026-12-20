@@ -1817,7 +1817,7 @@ namespace Stabby.World
         float NaturalFindGap(float x, float z)
         {
             float best = float.MaxValue;
-            foreach (var o in finds ?? Array.Empty<ObjectInstance>())
+            foreach (var o in finds ?? discoveries ?? Array.Empty<ObjectInstance>())
                 if (NaturalFind(lib.Objects[o.Def].Placement.Discovery)) best = Math.Min(best, (float)Math.Sqrt((o.X - x) * (o.X - x) + (o.Z - z) * (o.Z - z)) - SiteRadius(o));
             return best;
         }

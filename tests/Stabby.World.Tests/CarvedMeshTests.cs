@@ -365,7 +365,7 @@ public class CarvedMeshTests
     [Fact]
     public void CaveRockHasNoJumpBetweenItsBeds()
     {
-        var room = TestWorlds.Rock(MazeSeed).Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
+        var room = TestWorlds.Place(MazeSeed).Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
         const float step = 0.01f;
         float worst = 0f;
         for (int a = 0; a < 16; a++)
