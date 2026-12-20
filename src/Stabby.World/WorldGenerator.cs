@@ -220,7 +220,6 @@ namespace Stabby.World
 
         static GeneratedWorld Settle(WorldConfig c, WorldSketch sketch, bool[] sea, float[] h, ClimateField climate, List<RockBody> rocks, RockMass rock, Sediment sed, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, ErosionLedger ledger, Action<string> stage, bool terrainOnly, int biome)
         {
-            Erosion.DeepenNearShore(c, sea, h);
             var craters = Volcanoes.Measure(c, sketch, h, rock.Eruptions);
             var water = Hydrology.Build(c, h, sea, climate.PrecipitationMm, sketch.Landmark, craters, rock);
             rock.Erupted = rock.Eruptions.Pack(h);

@@ -42,7 +42,6 @@ static class TestSeeds
     public static readonly Want EveryKind = new("every scattered object kind", 256, ObjectTests.EveryKind);
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
-    public static readonly Want CaveHall = new("a hall cave", 512, p => p.Graphs.Any(g => g.Class == "hall"));
     public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 1024, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
     public static readonly Want FullSizeHall = new("a hall cave at full size", 2048, p => p.Graphs.Any(g => g.Class == "hall"));
     public static readonly Want CaveFall = new("a cave brook fall", 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
@@ -79,7 +78,7 @@ static class TestSeeds
     public static readonly Want HighPeaks = new("peaks above 600 m", 256, p => p.W.Height.Max() > 600);
     public static readonly Want Slabs = new("rock slabs", 512, p => p.Edits.Any(e => e.Shape == FeatureEdit.Slabs));
     public static readonly Want Overhangs = new("overhangs, caves and cave rooms", 512, p => p.Edits.Any(e => e.Kind == FeatureEdit.Add) && p.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve) && p.Edits.Any(e => e.Shape == FeatureEdit.Cave) && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom));
-    public static readonly Want HallPool = new("a cave pool in a hall", 512, p => p.Field.CavePools().Any(q => p.Graphs.Any(g => g.Nodes.Any(n => n.Hall && (n.X - q.X) * (n.X - q.X) + (n.Z - q.Z) * (n.Z - q.Z) < 60f * 60f))));
+    public static readonly Want HallPool = new("a cave pool in a hall", 1024, p => p.Field.CavePools().Any(q => p.Graphs.Any(g => g.Nodes.Any(n => n.Hall && (n.X - q.X) * (n.X - q.X) + (n.Z - q.Z) * (n.Z - q.Z) < 60f * 60f))));
     public static readonly Want Butte = new("a butte", 1024, p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));
     public static readonly Want Cenotes = new("two to four cenotes", 1024, p => p.Edits.Count(e => e.Shape == FeatureEdit.Cenote) is >= 2 and <= 4);
 

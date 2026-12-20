@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 445;
+        public const int GeneratorVersion = 446;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -71,8 +71,8 @@ namespace Stabby.World
         public float PlateCoastLand = 0.5f, CoastRampCells = 2f;
         public float RangeTaper = 0.7f, RangeNarrowing = 0.7f, RangeCrestNoise = 0.35f;
         public float HighlandRadiusMin = 0.16f, HighlandRadiusMax = 0.24f;
-        public float BeachGrade = 0.015f, BeachMeters = 675f, NearShoreDepth = 3f, NearShoreMeters = 60f;
-        public float RidgeReach = 1f, RidgeCrestDepth = 6f;
+        public float BeachGrade = 0.015f, BeachMeters = 675f, WaveBaseM = 10f, WaveBaseMeters = 300f, FloorWearM = 1f;
+        public float DrownedRelief = 0.85f;
 
         public float LakeMinDepth = 1.5f;
         public float LakeMinAreaM2 = 15000f;

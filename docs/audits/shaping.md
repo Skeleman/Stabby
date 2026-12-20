@@ -1,6 +1,6 @@
 # Stabby shaping audit (main, read-only), against rule 12-11: landforms from rock placement + erosion
 
-Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > RockMass.Place > Erosion.Run > CarveLakes > Glacial.Raise > DeepenNearShore > Hydrology.Build (deltas, beds) > Quantise; runtime NearField.Sample adds Relief, Detail, Fine, Dunes, river and falls shaping; FeatureEdits add or carve SDF shapes.
+Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > RockMass.Place > Erosion.Run > CarveLakes > Glacial.Raise > Hydrology.Build (deltas, beds) > Quantise; runtime NearField.Sample adds Relief, Detail, Fine, Dunes, river and falls shaping; FeatureEdits add or carve SDF shapes.
 
 ## (a) Fights erosion: remove
 - NearField.cs:590-594 + Detail.cs:40-57: macro Fbm noise added to final sampled height, amplitude 2 m + 0.12 x local relief (up to 40 m) x reliefScale. It boosts relief after erosion. Natural source: incision and block failure at finer grid scale.
@@ -13,15 +13,12 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - NearField.cs:640-683 river WallLift/WallSlope: bank walls lifted at sample time. Natural source: channel incision. Moved to (b) 12-15: WallLift/WallSlope only lower ground; the sample-time bank lift (SmoothMax(h, s+Rise)) stands in for a sub-cell channel, because at 256/512 the bank lies inside the river cell. Replace with the river channel process.
 
 ## (b) Stands in for a missing process: replace when the process exists
+- Removed 12-19 (GV 446): seabed profile noise, AddSeaRidges, SmoothSeabed, DeepenNearShore and OpenMouths. The seabed starts as the shelf profile raised by the uplift field, so plate belts continue as drowned ranges; BlockFailure.Floor cuts sea cells toward wave base at a rate set by hardness, and the cut plus the beach sand budget not kept on the beach settles on the shelf down to wave base. River mouths reach the cut base level by incision.
 - Removed 12-19 (GV 445): InitialHeight cliff staircase, the s.Cliff sea receiver base level and diffusion wall, the seabed shelf and foot depth by Cliff/Beach mask, and the uplift cliff cut and taper bypass (CliffDepth). Sea cliffs come from rock hardness (Bluff: firm rock times fetch) and wave planation; the masks only place rock.
 - Removed 12-19 (GV 430): InitialHeight beach cap, per-step beachCap clamp and the heap floor at beach grade. Shore planation in BlockFailure.Wave cuts land within ReachM of the sea toward the beach profile by fetch and hardness, and the cut and cleared-heap volume fills shore cells below the profile as sand (docs/design/coast-process.md).
 - Erosion.cs:45-49 valley corridor floor clamp (ValleyRun x CorridorGradient). Process: fluvial and glacial incision along weak rock.
 - Erosion.cs sea receiver base level = Bluff x h, so streams hang at firm sea cliffs. Process: wave cliff retreat faster than stream incision.
 - Erosion.cs Diffuse wall = Bluff x src, so firm sea cliffs block diffusion to the sea. Process: wave undercut and removal of talus.
-- Erosion.cs:89-98 seabed profile (shelf, slope, 25 % noise). Process: marine erosion and shelf sedimentation (the seabed is not eroded).
-- Erosion.cs:100-139 AddSeaRidges. Process: drowned landforms or marine erosion.
-- Erosion.cs:57-62 DeepenNearShore after erosion (NearShoreDepth). Process: wave-base erosion.
-- Erosion.cs:244 + 318-335 OpenMouths lowers bank cells to the sea. Process: river-mouth incision and wave breaching.
 - Erosion.cs:539-563 CarveLakes: sketch lakes carved after erosion (level - 1 to 25 m, LakeBasinDepth). Process: glacial scour, tectonic basin or landslide damming.
 - Sketch.cs:836-841 corridor and lake cuts into the uplift field (CorridorDepth, LakeDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
 - Sketch.cs:842-843 coast taper of uplift, cut to a 2-cell ramp 12-18 (the uplift-scaled ramp up to 2.5 km is gone). Process: tectonic margin plus wave erosion (borderline (d)).
@@ -64,7 +61,6 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 
 ## (d) Unclear
 - Erosion.cs:32 InitialHeight: 25 m Fbm noise plus uplift. This is the initial condition before erosion, probably fine.
-- Erosion.cs:141-164 SmoothSeabed (3 passes): smoothing of the seabed, which is not eroded.
 - Erosion.cs:177 + 242 SmoothRills: crest and bank spike cut after erosion (RillPasses, SpikeStep). This is a numeric cleanup with no counter, and it fights erosion if it is large.
 - Erosion.cs:570-590 DrainPads: fills landmark pads to spill level. This is either built ground or shaping.
 - BlockFailure.cs:75-139 Edges: supersampled block-edge resample after erosion that can turn sea cells into land (RockShoreM).

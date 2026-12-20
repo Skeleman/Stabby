@@ -13,7 +13,7 @@ namespace Stabby.World
         const int ScanMax = 48, MaxLumps = 5;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
         const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f, ShoalM = 500f;
-        const float FacedGrade = 0.6f, RockShoreM = 3f;
+        const float FacedGrade = 0.6f, RockShoreM = 3f, SettleShare = 0.5f, ShelfSandShare = 0.25f, FillEaseM = 10f;
         const int EdgeSplit = 5;
         const float EdgeSpread = 1f, ShoreSpread = 1.5f;
 
@@ -25,7 +25,9 @@ namespace Stabby.World
         readonly int[] label, start, cells, foot, up;
         readonly float[] cut, fell, under;
         readonly bool[] was;
-        readonly float[] shore, inland;
+        readonly float[] shore, inland, off, carry, spill, dep, norm;
+        readonly int[] front;
+        int[] order = Array.Empty<int>();
         volatile bool moved = true;
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
@@ -55,7 +57,7 @@ namespace Stabby.World
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
             Array.Fill(foot, -1);
-            was = new bool[n * n]; shore = new float[n * n]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
+            was = new bool[n * n]; shore = new float[n * n]; off = new float[n * n]; carry = new float[n * n]; dep = new float[n * n]; norm = new float[n * n]; spill = new float[count]; front = new int[count]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
             var dry = new bool[n * n];
             for (int i = 0; i < n * n; i++) dry[i] = !sea[i];
             inland = WorldSketch.CoastDistance(n, dry);
@@ -192,9 +194,96 @@ namespace Stabby.World
                 var land = new bool[n * n];
                 for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
                 Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length);
+                Shelf();
                 moved = false;
             }
+            Array.Clear(spill, 0, count);
             Parallel.For(0, count, b => Wave(b, h, sed, step));
+            Floor(h, sed);
+        }
+
+        float WaveBase(float d) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-d * c.CellMeters / c.WaveBaseMeters));
+
+        float SandRest(float d)
+        {
+            float shelf = c.ShelfMeters / c.CellMeters;
+            return WaveBase(d) - (c.ShelfDepth - c.WaveBaseM) * Grid.Smoothstep(0.5f * shelf, shelf, d);
+        }
+
+        void Shelf()
+        {
+            Array.Copy(Erosion.Offshore(n, sea), off, off.Length);
+            float most = c.ShelfMeters / c.CellMeters;
+            var near = new List<int>();
+            for (int y = 1; y < n - 1; y++)
+                for (int i = y * n + 1, end = y * n + n - 1; i < end; i++) if (sea[i] && off[i] <= most) near.Add(i);
+            order = near.ToArray();
+            Array.Clear(norm, 0, norm.Length);
+            foreach (int i in order)
+            {
+                norm[i] = 4;
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (sea[j] && off[j] <= most) norm[i] += d % 2 == 0 ? 2 : 1;
+                }
+            }
+            var keys = new float[order.Length];
+            for (int k = 0; k < order.Length; k++) keys[k] = off[order[k]];
+            Array.Sort(keys, order);
+        }
+
+        void Floor(float[] h, Sediment sed)
+        {
+            Array.Clear(carry, 0, carry.Length);
+            for (int b = 0; b < count; b++) if (spill[b] > 0) carry[front[b]] += ShelfSandShare * spill[b];
+            Parallel.For(0, order.Length, k =>
+            {
+                int i = order[k];
+                float to = WaveBase(off[i]);
+                if (h[i] <= to) return;
+                float cut = Math.Min(h[i] - to, c.FloorWearM * RockMass.Erodible(rock.Hardness(i, h[i])));
+                sed?.Strip(i, cut);
+                h[i] -= cut;
+                carry[i] += ShelfSandShare * cut;
+            });
+            Array.Clear(dep, 0, dep.Length);
+            foreach (int i in order)
+            {
+                float sand = carry[i];
+                if (sand <= 0) continue;
+                float to = SandRest(off[i]);
+                if (h[i] < to)
+                {
+                    float room = to - h[i], fill = Math.Min(room, SettleShare * sand * room / (room + FillEaseM));
+                    dep[i] = fill;
+                    sand -= fill;
+                }
+                float fall = 0;
+                for (int d = 0; d < 8 && sand > 0; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (sea[j]) fall += Math.Max(0, off[j] - off[i]);
+                }
+                for (int d = 0; d < 8 && fall > 0; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (sea[j] && off[j] > off[i]) carry[j] += sand * (off[j] - off[i]) / fall;
+                }
+            }
+            Parallel.For(0, order.Length, k =>
+            {
+                int i = order[k];
+                float got = 4 * dep[i] / norm[i];
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (norm[j] > 0 && dep[j] > 0) got += (d % 2 == 0 ? 2 : 1) * dep[j] / norm[j];
+                }
+                if (got <= 0) return;
+                h[i] += got;
+                sed?.Add(i, got, Sediment.SandGrade);
+            });
         }
 
         void Wave(int b, float[] h, Sediment sed, int step)
@@ -253,6 +342,8 @@ namespace Stabby.World
                     float dx0 = i % n - iF % n, dy0 = i / n - iF / n;
                     sand = Settle(i, Profile((float)Math.Sqrt(dx0 * dx0 + dy0 * dy0)), h, sed, sand);
                 }
+                spill[b] = sand;
+                front[b] = iF;
                 if (all && drowned) Gone[b] = true;
                 return;
             }
@@ -274,6 +365,8 @@ namespace Stabby.World
                 int i = cells[k], x = i % n, y = i / n;
                 if (!sea[i] && shore[i] <= reach && x >= 1 && y >= 1 && x < n - 1 && y < n - 1) worn = Settle(i, Profile(shore[i]), h, sed, worn);
             }
+            spill[b] = worn;
+            front[b] = iF;
             if (top < MinDropM) return;
             fetch *= Math.Max(Firm(iB), Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]));
             Notch[b] += c.TimeStepYears * c.WaveCut * fetch * (WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim)) * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
