@@ -52,7 +52,12 @@ namespace Stabby.World
             return counts;
         }
 
-        public static GeoFields Of(GeneratedWorld w) => w.Geo ?? (w.Geo = new GeoFields(w));
+        public static GeoFields Of(GeneratedWorld w)
+        {
+            var g = System.Threading.Volatile.Read(ref w.Geo);
+            if (g != null) return g;
+            lock (w.FieldGate) return w.Geo ?? (w.Geo = new GeoFields(w));
+        }
 
         public GeoFields(GeneratedWorld w)
         {
@@ -66,9 +71,7 @@ namespace Stabby.World
             for (int i = 0; i < cells; i++)
                 dry[i] = !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
             toWater = WorldSketch.CoastDistance(n, dry);
-            var land = new bool[cells];
-            for (int i = 0; i < cells; i++) land[i] = !w.Sea[i];
-            toSea = WorldSketch.CoastDistance(n, land);
+            toSea = w.SeaCells();
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
