@@ -281,8 +281,9 @@ namespace Stabby.World
                 else rise = Math.Max(StepRiseMin, Math.Min(rise, 2f * (ground - level)));
                 float depth = Structures.StepDepth[deep], top = level + rise;
                 if (top - Math.Min(At(low, t), At(low, t + depth)) > StepHangM) { Flush(); level = ground; ts = t; continue; }
-                if (run.Count > 0 && t - run[run.Count - 1].t > StepRunGapM) Flush();
                 float sx = ax + ux * t, sz = az + uz * t;
+                if (InOasis(sx, sz, reach)) { Flush(); level = ground; ts = t; continue; }
+                if (run.Count > 0 && t - run[run.Count - 1].t > StepRunGapM) Flush();
                 run.Add((new GradeStep { X = sx, Z = sz, Top = top, Rise = rise, Depth = depth }, t, deep, rng));
                 Row(pieces, sx, sz, ux, uz, px, pz, half, depth, deep, top, level, ref rng, null);
                 ts = t + depth;
