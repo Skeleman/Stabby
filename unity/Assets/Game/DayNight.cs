@@ -175,8 +175,9 @@ namespace Stabby.Game
         {
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.backslashKey.wasPressedThisFrame) { PinnedHour = PinnedHour.HasValue ? (float?)null : sky.Hour(Clock); stepAt = float.MinValue; }
-            float dir = (kb.rightBracketKey.isPressed ? 1 : 0) - (kb.leftBracketKey.isPressed ? 1 : 0);
+            if (DebugKeys.HourPin.Down(kb)) { PinnedHour = PinnedHour.HasValue ? (float?)null : sky.Hour(Clock); stepAt = float.MinValue; }
+            if (DebugKeys.Noon.Down(kb)) { PinnedHour = 12f; stepAt = float.MinValue; }
+            float dir = (DebugKeys.HourFwd.Held(kb) ? 1 : 0) - (DebugKeys.HourBack.Held(kb) ? 1 : 0);
             if (dir == 0) return;
             PinnedHour = Wrap((PinnedHour ?? sky.Hour(Clock)) + dir * ScrubHoursPerSecond * UnityEngine.Time.unscaledDeltaTime);
         }
