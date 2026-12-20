@@ -400,7 +400,7 @@ int Sweep()
     if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {tallies["towns shaped by terrain"]}/{townCount} towns shaped by terrain, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns part walled")} partial, {tallies.GetValueOrDefault("towns unwalled")} none");
     if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
     Console.WriteLine($"  fallbacks: {string.Join(", ", Enumerable.Range(0, Fallbacks.FallbackKinds).Select(k => $"{Fallbacks.Names[k]} {Fallbacks.Get(k)}"))}");
-    WorkReport.Print(tallies, size, Opt("work-baseline", ""), Opt("work-out", ""));
+    WorkReport.Print(tallies, seedList, size, Opt("work-baseline", ""), Opt("work-out", ""), Opt("work-sets", ""));
     foreach (var f in failures.OrderBy(x => x).Take(30)) Console.WriteLine("  " + f);
     var list = Opt("violations", "");
     if (list != "") File.WriteAllLines(list, perSeed.OrderBy(p => p.Key).SelectMany(p => p.Value.Select(v => $"seed {p.Key}: {v}")));

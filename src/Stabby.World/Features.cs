@@ -938,6 +938,7 @@ namespace Stabby.World
         public const int PadTread = 255;
 
         public bool Tread => Shape == Pad && PadStyle == PadTread;
+        public bool HousePlot => Shape == Pad && !Tread && !PadRoad && !Tilled;
 
         bool Plot(float x, float y, float z, out float dist)
         {
