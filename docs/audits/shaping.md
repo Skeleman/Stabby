@@ -28,7 +28,7 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - Glacial.cs:313-341 Dig: kettles, including a bench flattened to the rim at 327-328 and a bowl at 338. Process: melt of buried ice blocks.
 - Hydrology.cs:755-812 CarveBeds: bed carve after erosion (wetBed), banks cut or filled with a levee peak, and the bed held below the surface at 811. Process: channel-scale incision, lateral migration and overbank deposition.
 - RiverDeltas.cs:142-146 + 226: delta plain target (PlainGrade, IsletRiseM noise islets) overwrites h. Process: deltaic deposition by Sediment.Transport.
-- NearField.cs:544-557 coast domain-warp noise. Process: differential coastal erosion by rock hardness.
+- Done (coast card 4, GV 450): NearField coast domain-warp noise replaced by a sub-cell joint cut scaled by rock erodibility.
 - NearField.cs:901-956 Fine gully ridged noise. Process: sub-cell fluvial incision.
 - NearField.cs:1068 Crag. Process: joint-controlled block failure.
 - NearField.cs:1085 Ledge. Process: differential erosion of strata.

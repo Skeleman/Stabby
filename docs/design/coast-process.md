@@ -33,3 +33,10 @@ stay), and one row of bank wear.
 4. **Coast detail.** Replace the NearField coast warp with sub-cell
    differential cut by hardness, and sea stacks and arches with blocks left
    standing by the notch (stand-alone hard blocks the heap clear leaves).
+   Part 1 (done, GV 450): the waterline is cut back along the shared rock
+   joints (`RockWeathering.Joints`) by up to `CutMaxM` times erodibility,
+   so soft rock embays and hard rock stands as headlands; grid nodes stay
+   pinned. Retires: CoastWarpCells, CoastWaveCells, CoastBandM, CoastFold,
+   CoastSeed and the near-coast stream. Part 2 (pending, b/coast-stacks):
+   stacks and arches from the cells the heap clear leaves standing, placed
+   with the world check's clearance; retires the sea-stack stamp.
