@@ -13,12 +13,6 @@ namespace Stabby.World
         public ushort Age;
     }
 
-    public struct Stand
-    {
-        public float X, Z, Top, Width, Firm, Hard, Fetch, Ox, Oz, Draw;
-        public int Step;
-    }
-
     public sealed class Blocks
     {
         public const float SpacingM = 100f; public const float ParentScale = 4f, CoarsestCellM = 30f, WarpShare = 0.3f, WarpWave = 0.8f, PlaceWaveM = 1700f, TurnWaveM = 2600f;

@@ -43,7 +43,6 @@ namespace Stabby.World
         public int[] UndercutCells;
         public float[] UndercutM;
         public Fall[] Falls;
-        public Stand[] Stands;
         public ErosionLedger Ledger;
         [NonSerialized] public int SlabFalls, SlabFallM3;
         [NonSerialized] internal System.Collections.Concurrent.ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)> SlabPieces;
@@ -227,7 +226,7 @@ namespace Stabby.World
             rock.Eruptions = null;
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls, Stands = sed.Stands.ToArray(), Ledger = ledger };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls, Ledger = ledger };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
