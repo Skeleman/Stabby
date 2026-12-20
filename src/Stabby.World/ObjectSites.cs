@@ -166,12 +166,13 @@ namespace Stabby.World
         {
             if (siteBox[o.Def] == null) return false;
             float span = WorldChunks.Size * cm;
-            if (shared && finds == null) return false;
             var bins = Volatile.Read(ref shared ? ref findBins : ref discoveryBins);
             if (bins == null)
             {
+                var from = shared ? SharedFinds() : builder.Finds();
+                if (from == null) return false;
                 var lists = new List<ObjectInstance>[across * across];
-                foreach (var s in shared ? finds : builder.Finds())
+                foreach (var s in from)
                 {
                     int c = Math.Min(across - 1, (int)(s.Z / span)) * across + Math.Min(across - 1, (int)(s.X / span));
                     (lists[c] = lists[c] ?? new List<ObjectInstance>()).Add(s);
@@ -192,6 +193,8 @@ namespace Stabby.World
                 }
             return false;
         }
+
+        ObjectInstance[] SharedFinds() => finds ?? (natural || discoveries == null ? null : Array.FindAll(discoveries, o => IsVent(o) || NaturalFind(lib.Objects[o.Def].Placement.Discovery)));
 
         readonly object footLock = new object();
         float[][] siteFeet;

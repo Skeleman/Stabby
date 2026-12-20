@@ -19,6 +19,7 @@ namespace Stabby.World
             uint seed = Rng.Stream(c.Seed, "initial-height").NextU32();
             var sea = SeaOf(s.Land);
             var offshore = Offshore(n, sea);
+            var drape = ClimateField.Blur(s.Uplift, n, Math.Max(1, (int)(c.ShelfMeters / c.CellMeters)));
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
@@ -26,7 +27,7 @@ namespace Stabby.World
                     int i = y * n + x;
                     if (!s.Land[i])
                     {
-                        h[i] = Seabed(c, seed, x, y, offshore[i] * c.CellMeters);
+                        h[i] = Seabed(c, offshore[i] * c.CellMeters, drape[i]);
                         continue;
                     }
                     h[i] = 2f + s.Uplift[i] * (c.PlateUplift ? c.PlateStartRelief : c.InitialRelief) + 25f * (1 + Noise.Fbm(seed, x * 16f / n, y * 16f / n, 3));
@@ -37,16 +38,7 @@ namespace Stabby.World
                     }
                 }
             });
-            AddSeaRidges(c, s, h, seed ^ 0x51DEu);
-            SmoothSeabed(n, h, sea);
             return h;
-        }
-
-        public static void DeepenNearShore(WorldConfig c, bool[] sea, float[] h)
-        {
-            var offshore = Offshore(c.Size, sea);
-            for (int i = 0; i < h.Length; i++)
-                if (sea[i]) h[i] -= c.NearShoreDepth * (1 - (float)FMath.Exp(-offshore[i] * c.CellMeters / c.NearShoreMeters));
         }
 
         public static float[] Offshore(int n, bool[] sea)
@@ -72,80 +64,12 @@ namespace Stabby.World
             return d;
         }
 
-        static float Seabed(WorldConfig c, uint seed, int x, int y, float d)
+        static float Seabed(WorldConfig c, float d, float uplift)
         {
-            int n = c.Size;
             float shelf = c.ShelfMeters;
             float depth = c.ShelfDepth * Grid.Smoothstep(0, shelf, d)
                 + (c.DeepDepth - c.ShelfDepth) * Grid.Smoothstep(shelf, shelf + c.SlopeMeters, d);
-            depth *= 1 + 0.25f * Noise.Fbm(seed ^ 0x5EAu, x * 10f / n, y * 10f / n, 4);
-            return -1f - depth;
-        }
-
-        static void AddSeaRidges(WorldConfig c, WorldSketch s, float[] h, uint seed)
-        {
-            int n = c.Size;
-            foreach (var r in s.Ranges)
-            {
-                int last = r.X.Length - 1;
-                if (last < 1) continue;
-                float total = 0;
-                for (int p = 1; p <= last; p++) total += Dist(r.X[p] - r.X[p - 1], r.Y[p] - r.Y[p - 1]);
-                float reach = c.RidgeReach * total, width = 3 * r.Width;
-                for (int end = 0; end < 2; end++)
-                {
-                    int a = end == 0 ? 0 : last, b = end == 0 ? 1 : last - 1;
-                    float ex = r.X[a], ey = r.Y[a], dx = ex - r.X[b], dy = ey - r.Y[b], dl = Dist(dx, dy);
-                    if (dl < 1e-3f) continue;
-                    dx /= dl; dy /= dl;
-                    uint sd = seed + (uint)end * 7919u;
-                    float span = reach + width;
-                    int x0 = Math.Max(0, (int)(ex - span)), x1 = Math.Min(n - 1, (int)(ex + span));
-                    int y0 = Math.Max(0, (int)(ey - span)), y1 = Math.Min(n - 1, (int)(ey + span));
-                    for (int y = y0; y <= y1; y++)
-                        for (int x = x0; x <= x1; x++)
-                        {
-                            int i = y * n + x;
-                            if (s.Land[i]) continue;
-                            float px = x - ex, py = y - ey;
-                            float t = px * dx + py * dy;
-                            if (t <= -width || t >= reach) continue;
-                            float side = px * -dy + py * dx;
-                            side += r.Width * 1.5f * Noise.Fbm(sd, t * 3f / n + ex * 0.01f, ey * 0.01f, 2);
-                            float across = 1 - Grid.Smoothstep(0, width, Math.Abs(side));
-                            float run = Math.Max(0, t) / reach;
-                            float w = across * Grid.Smoothstep(-width, width, t) * (1 - Grid.Smoothstep(0.5f, 1f, run));
-                            if (w <= 0) continue;
-                            float crest = -c.RidgeCrestDepth - c.ShelfDepth * run;
-                            if (crest > h[i]) h[i] = Math.Min(-1f, h[i] + (crest - h[i]) * w);
-                        }
-                }
-            }
-        }
-
-        static void SmoothSeabed(int n, float[] h, bool[] sea)
-        {
-            var src = new float[h.Length];
-            for (int pass = 0; pass < 3; pass++)
-            {
-                Array.Copy(h, src, h.Length);
-                Parallel.For(1, n - 1, y =>
-                {
-                    for (int x = 1; x < n - 1; x++)
-                    {
-                        int i = y * n + x;
-                        float blend = sea[i] ? Grid.Smoothstep(6f, 14f, -src[i]) : 0;
-                        if (blend <= 0) continue;
-                        float sum = 0; int count = 0;
-                        for (int k = 0; k < 8; k++)
-                        {
-                            int j = i + Grid.DY[k] * n + Grid.DX[k];
-                            if (sea[j]) { sum += src[j]; count++; }
-                        }
-                        h[i] = Math.Min(-1f, src[i] + ((src[i] + sum) / (1 + count) - src[i]) * blend);
-                    }
-                });
-            }
+            return -1f - depth * (1 - c.DrownedRelief * Grid.Smoothstep(0, 1, uplift));
         }
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
@@ -192,13 +116,19 @@ namespace Stabby.World
             var start = (float[])hc.Clone();
             var coarseRock = new RockMass(cc, f, bodies, lib, rock.Blocks);
             var coarseSea = SeaOf(cs.Land);
+            var wet = (bool[])coarseSea.Clone();
             var early = new Eruptions(cc, f, s.Volcanoes, coarseRock, coarseSea);
             var loose = new Sediment(m * m);
             ledger?.Open("coarse", m, cc.CellMeters, hc, coarseSea);
             var shore = Steps(cc, cs, coarseRock, coarseSea, hc, cl, c.ErosionSteps - fine, 0, null, null, ledger, loose);
             var grown = (float[])hc.Clone();
             ledger?.Open("fine", n, c.CellMeters, h, sea);
-            for (int i = 0; i < m * m; i++) hc[i] = !coarseSea[i] ? hc[i] - start[i] : 0;
+            var floor = new float[m * m];
+            for (int i = 0; i < m * m; i++)
+            {
+                if (wet[i]) floor[i] = hc[i] - start[i];
+                hc[i] = !coarseSea[i] ? hc[i] - start[i] : 0;
+            }
             rock.Years = (c.ErosionSteps - fine) * c.TimeStepYears;
             var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
             float half = (f - 1) * 0.5f;
@@ -219,7 +149,11 @@ namespace Stabby.World
                         p.PrecipitationMm[i] = Bilerp(pc, a, m, tx, ty);
                         p.TemperatureC[i] = Bilerp(tc, a, m, tx, ty);
                     }
-                    if (!s.Land[i]) continue;
+                    if (!s.Land[i])
+                    {
+                        if (sea[i]) h[i] = Math.Min(-1f, h[i] + Bilerp(floor, a, m, tx, ty));
+                        continue;
+                    }
                     h[i] += Spline(hc, m, u, v);
                     sed?.Add(i, Bilerp(loose.Depth, a, m, tx, ty), Sediment.ColluviumGrade);
                 }
@@ -232,7 +166,6 @@ namespace Stabby.World
                     if (!sea[i]) h[i] = Math.Max(MinLandHeight, h[i]);
             var land = SeaOf(sea);
             SmoothRills(n, c.CellMeters, h, land);
-            OpenMouths(n, h, land);
         }
 
         static float Spline(float[] v, int m, float x, float y)
@@ -305,27 +238,6 @@ namespace Stabby.World
             }
         }
 
-        const float MouthM = 3f;
-
-        static void OpenMouths(int n, float[] h, bool[] land)
-        {
-            for (int y = 1; y < n - 1; y++)
-                for (int x = 1; x < n - 1; x++)
-                {
-                    int i = y * n + x, bank = -1;
-                    if (!land[i] || h[i] > MouthM) continue;
-                    for (int k = 0; k < 8 && bank != -2; k++)
-                    {
-                        int dx = Grid.DX[k], dy = Grid.DY[k], j = i + dy * n + dx;
-                        if (land[j]) continue;
-                        if (dx == 0 || dy == 0) { bank = -2; continue; }
-                        int a = i + dx, b = i + dy * n, low = h[a] <= h[b] ? a : b;
-                        if (bank < 0 || h[low] < h[bank]) bank = low;
-                    }
-                    if (bank >= 0) h[bank] = Math.Min(h[bank], h[i]);
-                }
-        }
-
         static float Bank(float[] h, bool[] land, int i, int s, int n, float cm)
         {
             int floor = i + s;
@@ -368,8 +280,9 @@ namespace Stabby.World
                         for (int dx = 0; dx < f; dx++)
                         {
                             int i = (cy * f + dy) * n + cx * f + dx;
-                            if (s.Land[i]) land++;
                             if (s.Landmark[i]) cs.Landmark[cy * m + cx] = true;
+                            if (!s.Land[i]) continue;
+                            land++;
                             up += s.Uplift[i];
                         }
                     int ci = cy * m + cx;
@@ -456,8 +369,9 @@ namespace Stabby.World
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Bulk(i, h[i]);
-                        pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + s.Uplift[i] * rate * dt : float.MinValue;
-                        h[i] += s.Uplift[i] * rate * dt;
+                        float lift = s.Land[i] ? s.Uplift[i] * rate * dt : 0;
+                        pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift : float.MinValue;
+                        h[i] += lift;
                         int r = recv[i];
                         if (r == i) continue;
                         power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);

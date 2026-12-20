@@ -10,7 +10,7 @@ namespace Stabby.World
         public const float SurfaceTolerance = 1e-3f;
         public const float CorridorFollowShare = 0.7f;
         public const float LowCoastShare = 0.5f;
-        public const float CliffMinRise = 30f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
+        public const float CliffMinRise = 30f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
         public const int ShoreToeMinPairs = 20;
 
         static int FirstUndrained(GeneratedWorld w)
@@ -3001,7 +3001,7 @@ namespace Stabby.World
                 beaches += beach;
                 shores += shore;
             }
-            if (w.Config.CellMeters <= w.Config.NearShoreMeters && beaches < LowCoastShare * shores) e.Add($"world coast is {100f * beaches / Math.Max(1, shores):F0}% low beach of {shores} cells");
+            if (w.Config.CellMeters <= TerraceMeters && beaches < LowCoastShare * shores) e.Add($"world coast is {100f * beaches / Math.Max(1, shores):F0}% low beach of {shores} cells");
         }
 
         static void CheckBeachShelf(GeneratedWorld w, List<string> e)
@@ -3032,7 +3032,7 @@ namespace Stabby.World
             {
                 if (!w.Sea[i] || w.Sketch.Beach[i] < 0.5f || offshore[i] < 2 || offshore[i] > 20) continue;
                 cells++;
-                float floor = -1 - c.NearShoreDepth * (1 - (float)FMath.Exp(-offshore[i] * c.CellMeters / c.NearShoreMeters));
+                float floor = -1 - TerraceDepthM * (1 - (float)FMath.Exp(-offshore[i] * c.CellMeters / TerraceMeters));
                 if (w.Height[i] > floor - 0.005f) flat++;
             }
             if (cells > 0 && flat > cells * BeachTerraceShare) e.Add($"beach seabed sits on the -1 m terrace at {flat} of {cells} near-shore cells");

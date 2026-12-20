@@ -806,7 +806,6 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    if (!Land[i]) continue;
                     float u = 0.1f + 0.1f * Noise.Fbm(detail, x * 8f / n, y * 8f / n, 4);
                     if (plates != null) plates.Sample((x + 0.5f) / n, (y + 0.5f) / n, out u, out _, out _);
                     for (int k = 0; k < Ranges.Count && plates == null; k++)
@@ -836,11 +835,11 @@ namespace Stabby.World
                         float d = DistanceToPolyline(cor.X, cor.Y, x, y) / cor.Width;
                         float v = clear * (float)FMath.Exp(-d * d);
                         u *= 1 - CorridorDepth * v;
-                        if (v > Valley[i]) { Valley[i] = v; ValleyRun[i] = RemainingAlong(cor.X, cor.Y, x, y); }
+                        if (Land[i] && v > Valley[i]) { Valley[i] = v; ValleyRun[i] = RemainingAlong(cor.X, cor.Y, x, y); }
                     }
                     foreach (var lk in Lakes) u *= 1 - LakeDepth * Grid.Smoothstep(-0.8f, 0.2f, lk.Core(x, y));
                     float taper = Grid.Smoothstep(0, c.CoastRampCells * c.CellMeters, coast[i] * c.CellMeters);
-                    Uplift[i] = Math.Max(0, u) * taper;
+                    Uplift[i] = Math.Max(0, u) * (Land[i] ? taper : 1);
                 }
             });
         }

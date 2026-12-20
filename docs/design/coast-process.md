@@ -25,7 +25,7 @@ stay), and one row of bank wear.
    the Cliff/Beach masks' terrain uses; masks stay only as rock placement.
    Done as: cliff shores also get a granite stock (own stream) so small
    islands keep firm waterline rock; low firm shores notch too.
-3. **Eroded seabed.** Waves cut the near-shore floor to wave base by
+3. **Eroded seabed** (done, GV 447). Waves cut the near-shore floor to wave base by
    hardness and the sand budget not kept on the beach settles on the shelf.
    Retires: Seabed profile noise, SmoothSeabed, DeepenNearShore,
    AddSeaRidges (drowned ranges come from the uplift field), OpenMouths

@@ -86,8 +86,8 @@ b/deposit-materials (sediment field into materials) are excluded from cards.
 
 ## Other old-model assumptions still live with plates on
 - Drawn ranges still drive dikes (RockMass.cs:84), tilted beds (115) and plateau caprock; summit and
-  range stocks are already skipped (65, 71, 79). Erosion.AddSeaRidges continues drawn ranges into
-  the sea, ungated (Erosion.cs:53, 101+). Volcano spine reads drawn ranges and hotspots come from
+  range stocks are already skipped (65, 71, 79). Drowned ranges now come from the uplift field
+  (GV 447), not drawn ranges. Volcano spine reads drawn ranges and hotspots come from
   SketchHotspots (Volcanoes.cs:112). Scenarios RiverThroughRange and RiverByHighland (Scenarios.cs:33, 47).
 - Global PlateauHeight: coast caprock floor CoastCapFloor*PlateauHeight (RockMass.cs:55); cliff
   shores rise to PlateauHeight + steps (Erosion.cs:35-43); coast cliff mid (Cliffs.cs:28-47).

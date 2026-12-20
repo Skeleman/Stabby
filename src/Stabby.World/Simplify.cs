@@ -27,7 +27,7 @@ namespace Stabby.World
         public const float FaceToleranceM = 0.2f;
         public const float GroundNy = 0.6f;
         const int Passes = 10, Link = 32;
-        const float FlipDot = 0.3f, FaceDot = 0.9f, BendDot = 0.97f;
+        const float FlipDot = 0.3f, FaceDot = 0.9f, BendDot = 0.97f, BladeDot = 0.5f;
 
         public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
         {
@@ -210,7 +210,21 @@ namespace Stabby.World
             if (lp < 1e-6f * (lo + 1e-6f)) return false;
             if (ox * px + oy * py + oz * pz <= FlipDot * lo * lp) return false;
             float now = Facing(ref m, t, v, u, px, py, pz, lp);
-            return now >= FaceDot || lp <= lo && now >= Facing(ref m, t, v, v, ox, oy, oz, lo);
+            if (now >= FaceDot) return true;
+            return lp <= lo && now >= Facing(ref m, t, v, v, ox, oy, oz, lo) && (Rock(ref m, t, v, u, px, py, pz, lp) >= BladeDot || Rock(ref m, t, v, v, ox, oy, oz, lo) < BladeDot);
+        }
+
+        static float Rock<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
+        {
+            float rx = 0, ry = 0, rz = 0;
+            for (int q = 0; q < 3; q++)
+            {
+                int c = m.Corner(3 * t + q);
+                if (c == v) c = u;
+                rx += m.NX(c); ry += m.NY(c); rz += m.NZ(c);
+            }
+            float lr = (float)Math.Sqrt(rx * rx + ry * ry + rz * rz);
+            return lr < 1e-6f ? 0 : (nx * rx + ny * ry + nz * rz) / (len * lr);
         }
 
         static float Facing<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh

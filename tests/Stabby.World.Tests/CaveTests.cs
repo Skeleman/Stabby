@@ -33,7 +33,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
-    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveHall, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave, TestSeeds.HallPool }.Select(x => x.Seed).Distinct().Order().ToArray());
+    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave }.Select(x => x.Seed).Distinct().Order().ToArray());
 
     static (Sample, ObjectField, ObjectInstance) FindCrystal()
     {
@@ -114,8 +114,13 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
         }
-        foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
         var h = Pin(TestSeeds.BridgedHall);
+        foreach (var s in new[] { h, Pin(TestSeeds.HallPool) })
+        {
+            Assert.Empty(Check(s, s.Edits, s.Graphs));
+            foreach (var g in s.Graphs) seen.Add(g.Class);
+        }
+        foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
         var hall = h.Graphs.First(g => g.Class == "hall");
         Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
         Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
@@ -369,9 +374,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (ulong seed in Pins.Value)
+        foreach (var s in Pins.Value.Select(At).Append(Pin(TestSeeds.HallPool)))
         {
-            var s = At(seed);
             var field = s.Field;
             var e = new List<string>();
             var found = field.CavePools();
