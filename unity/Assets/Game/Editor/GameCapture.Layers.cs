@@ -65,6 +65,7 @@ namespace Stabby.Game.Editor
                 var up = Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-normal, up));
                 frames.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:F5} {2:F5} {3:F5} {4:F5} {5:F5} {6:F5} {7:F5} {8:F5} {9:F5}", name, cam.transform.right.x, cam.transform.right.y, cam.transform.right.z, cam.transform.up.x, cam.transform.up.y, cam.transform.up.z, normal.x, normal.y, normal.z));
+                LayerForce(lib, name, target.y);
                 Shader.SetGlobalFloat("_StabbyTerrainDebug", 59);
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 foreach (var (layer, mode, srgb) in LayerModes)
@@ -83,6 +84,7 @@ namespace Stabby.Game.Editor
                     files.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  {0}-height range {1:F4} m to {2:F4} m (0 to 1 grey), relief integrated from the shader normal", name, lo, hi));
                 }
             }
+            Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero);
             File.WriteAllText(Path.Combine(outDir, "frames.txt"), string.Join("\n", frames) + "\n");
             Shader.SetGlobalFloat("_StabbyTerrainDebug", 0);
             Shader.DisableKeyword(TerrainColour.Keyword);
@@ -251,6 +253,26 @@ namespace Stabby.Game.Editor
             return spots;
         }
 
+        static void LayerForce(MaterialLibrary lib, string spot, float y)
+        {
+            string name = spot.StartsWith("rock-") ? spot.Substring(5).Split('-')[0] : null;
+            int kind = name == null ? -1 : System.Array.IndexOf(MaterialLibrary.RockKindIds, name);
+            if (kind < 0) { Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero); return; }
+            var bands = lib.Bands(Stabby.Viewer.TerrainLook.BandStepM);
+            int best = -1, bestLen = 0;
+            for (int k = 0; k < bands.Length; k++)
+            {
+                if (lib.Strata[bands[k]].Rock != name || (k > 0 && lib.Strata[bands[k - 1]].Rock == name)) continue;
+                int e = k;
+                while (e + 1 < bands.Length && lib.Strata[bands[e + 1]].Rock == name) e++;
+                if (e - k + 1 > bestLen) { bestLen = e - k + 1; best = k; }
+            }
+            float level = best < 0 ? 0 : (best + bestLen * 0.5f) * Stabby.Viewer.TerrainLook.BandStepM;
+            var c = Stabby.Viewer.TerrainLook.ToLinear(Stabby.Viewer.TerrainLook.Unpack(lib.RockMaterial((RockKind)kind).Color));
+            Shader.SetGlobalVector("_StabbyTmForce", new Vector4(1, level - y, RockPatterns.Slots(lib)[kind] + 1, best < 0 ? 0 : 1));
+            Shader.SetGlobalVector("_StabbyTmForceCol", new Vector4(c.x, c.y, c.z, 1));
+        }
+
         static List<(string name, Vector3 target, Vector3 normal)> LayerSetSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib, string[] names)
         {
             var spots = new List<(string, Vector3, Vector3)>();
@@ -272,22 +294,14 @@ namespace Stabby.Game.Editor
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++) edited[z * n + x] = true;
             }
-            var offs = rock.BandOffsets(lib.Offsets(map));
-            var bands = lib.Bands(Stabby.Viewer.TerrainLook.BandStepM);
-            float period = lib.PeriodM;
-            System.Func<int, float, string> stratumRock = (c, y) =>
-            {
-                float u = (y + offs[c]) / period;
-                return lib.Strata[bands[Mathf.Clamp((int)((u - Mathf.Floor(u)) * bands.Length), 0, bands.Length - 1)]].Rock;
-            };
             foreach (var name in names)
             {
                 int kind = System.Array.IndexOf(MaterialLibrary.RockKindIds, name), gi = kind >= 0 ? -1 : table.FindIndex(m => m.Id == name);
                 var picked = new List<int>();
                 int cSteep = 0, cKind = 0, cStrata = 0;
-                for (int pass = 0; pass < (kind >= 0 ? 2 : 1) && picked.Count < (kind >= 0 ? 3 : 1); pass++)
+                for (int pass = 0; pass < (kind >= 0 ? 3 : 1) && picked.Count < (kind >= 0 ? 3 : 1) && (pass < 2 || picked.Count == 0); pass++)
                 {
-                    float maxY = pass == 0 ? 0.4f : 0.5f, minDot = pass == 0 ? 0.95f : 0.85f;
+                    float maxY = pass == 0 ? 0.4f : pass == 1 ? 0.5f : 0.7f, minDot = pass == 0 ? 0.95f : pass == 1 ? 0.85f : 0.5f;
                     foreach (int i in order)
                     {
                         if (picked.Count >= (kind >= 0 ? 3 : 1)) break;
@@ -309,7 +323,6 @@ namespace Stabby.Game.Editor
                             cSteep++;
                             if (edited[i] || rock.RockAt(i, p.y) != (RockKind)kind || rock.RockAt(i, p.y - 3) != (RockKind)kind || rock.RockAt(i, p.y + 3) != (RockKind)kind) continue;
                             cKind++;
-                            if (name != "granite" && (stratumRock(i, p.y) != name || stratumRock(i, p.y - 0.6f) != name || stratumRock(i, p.y + 0.6f) != name)) continue;
                             cStrata++;
                             bool even = true;
                             for (int dz = -1; dz <= 1 && even; dz++)

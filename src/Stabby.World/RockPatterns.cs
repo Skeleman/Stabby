@@ -11,8 +11,8 @@ namespace Stabby.World
         public static readonly float[] SlopeRange = { 4f, 1f, 2f, 2f, 2f, 2f, 1f, 2f };
 
         public const int CompositeSize = 1024;
-        public const float CompositeRange = 2f;
-        public static readonly float[] PinkTint = { 1.3f, 0.9f, 0.82f }, WarmTint = { 0.95f, 0.66f, 0.4f };
+        public const float CompositeRange = 2f, Grain = 0.25f;
+        public static readonly float[] PinkTint = { 1.12f, 0.96f, 0.9f }, WarmTint = { 0.95f, 0.66f, 0.4f };
 
         struct Sample
         {
@@ -37,12 +37,12 @@ namespace Stabby.World
         public static uint Composite(ReadOnlySpan<uint> src, ReadOnlySpan<float> w, bool wall, int x, int y, int size)
         {
             float u = (x + 0.5f) / size, v = (y + 0.5f) / size, m = 1, tint = 0, sx = 0, sy = 0;
-            if (w[0] > 0)
             {
                 var t = Source(src, Speckle, u, v);
-                m *= 1 + w[0] * (1.7f * t.B - 0.85f);
-                tint += w[0] * t.A;
-                sx += w[0] * t.X; sy += w[0] * t.Y;
+                float sp = Math.Max(w[0], Grain);
+                m *= 1 + sp * (1.7f * t.B - 0.85f);
+                tint += w[0] * w[0] * t.A;
+                sx += sp * t.X; sy += sp * t.Y;
             }
             if (w[1] > 0)
             {
@@ -303,21 +303,21 @@ namespace Stabby.World
 
         static Sample EvalBands(float u, float v)
         {
-            float s = Wrap(v + 0.003f * (Value(u, v, 12, 6, 502) - 0.5f));
+            float s = Wrap(v + 0.014f * (Fbm(u, v, 3, 3, 501) - 0.5f) + 0.004f * (Value(u, v, 12, 6, 502) - 0.5f));
             int lo = 0, hi = BandEdges.Length - 1;
             while (hi - lo > 1) { int mid = (lo + hi) / 2; if (BandEdges[mid] <= s) lo = mid; else hi = mid; }
             int i = lo;
             float th = BandEdges[i + 1] - BandEdges[i], f = (s - BandEdges[i]) / th;
-            float hd = Hash(i, 1, 511), crumb = Value(u, v, 40, 40, 512) - 0.5f;
-            float under = 1 - Smooth(0, 0.35f + 0.15f * crumb, f), prof = (1 - under * under) * (1 - Smooth(0.72f + 0.1f * crumb, 1, f));
+            float hd = Hash(i, 1, 511), crumb = Value(u, v, 40, 40, 512) - 0.5f + 0.6f * (Value(u, v, 110, 110, 573) - 0.5f), pinch = 0.35f + 1.3f * Fbm(u, v + 0.37f * i, 7, 2, 571), keep = 0.25f + 0.75f * Smooth(0.3f, 0.6f, Fbm(u, v + 0.53f * i, 5, 3, 572));
+            float under = 1 - Smooth(0, (0.35f + 0.15f * crumb) * pinch, f), prof = (1 - under * under) * (1 - Smooth(1 - (0.28f - 0.1f * crumb) * pinch, 1, f)) * keep;
             float h = -0.0045f + prof * (0.0015f + 0.0035f * hd + 0.001f * (1 - hd) * crumb);
             float tone = 0.25f + 0.5f * Hash(i, 3, 511) + 0.3f * (Value(u, v, 5, 3, 541) - 0.5f) - 0.25f * under * under;
             if (th > 0.035f && Hash(i, 4, 511) < 0.6f)
             {
                 const int lines = 160;
                 float tilt = MathF.Round((Hash(i, 5, 511) - 0.5f) * 1.2f * lines) / lines;
-                float lc = (s + tilt * u) * lines + 0.3f * (Value(u, v, 40, 40, 521) - 0.5f);
-                float line = Smooth(0.75f, 0.95f, lc - MathF.Floor(lc)) * (0.4f + 0.6f * Value(u, v, 12, 24, 531));
+                float lc = (s + tilt * u) * lines + 1.2f * (Fbm(u, v, 10, 2, 521) - 0.5f);
+                float line = Smooth(0.75f, 0.95f, lc - MathF.Floor(lc)) * Smooth(0.25f, 0.65f, Value(u, v, 12, 24, 531));
                 h -= 0.0006f * line;
                 tone -= 0.12f * line;
             }
