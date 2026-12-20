@@ -78,8 +78,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 
     static readonly Lazy<Sample> Branched = new(() => Box(Sandbox.Tunnels(chambers: true)));
     static readonly Lazy<Sample> Bridged = new(() => Box(Sandbox.Hall()));
-    static readonly Lazy<Sample> Sunk = new(() => Box(Sandbox.Sink()));
-    static readonly Lazy<Sample> Sprung = new(() => Box(Sandbox.Spring()));
+    static readonly Lazy<Sample> Sunk = new(() => Box(Sandbox.Sink(seed: 4)));
+    static readonly Lazy<Sample> Sprung = new(() => Box(Sandbox.Spring(seed: 4)));
     static readonly Lazy<Sample> Molten = new(() => Box(Sandbox.Tunnels(chambers: true, obsidian: true, rainMm: 600f, seaTempC: 25f)));
     static readonly Lazy<Sample> Faceted = new(() => Box(Sandbox.Tunnels(chambers: true, crystal: true)));
 

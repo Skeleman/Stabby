@@ -6,6 +6,7 @@
   "faultSpacingM": 800,
   "faultThrowM": 40,
   "faultWanderM": 220,
+  "faultZoneM": 240,
   "blockDipPerKm": 230,
   "look": {
     "noiseContrast": 0.12, "albedoVar": 0.08,
