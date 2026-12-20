@@ -555,13 +555,14 @@ namespace Stabby.World
             float r = CutMaxM * RockMass.Erodible(hard) * bare;
             if (r <= CutFloorM) return b;
             float cm = c.CellMeters, sx = Base(c, gx + 0.5f, gz) - Base(c, gx - 0.5f, gz), sz = Base(c, gx, gz + 0.5f) - Base(c, gx, gz - 0.5f);
-            float grad = (float)Math.Sqrt(sx * sx + sz * sz), slope = grad / cm;
+            float grad = (float)Math.Sqrt(sx * sx + sz * sz), slope = Math.Min(grad / cm, CutBandM / (CutReach * CutMaxM));
             if (Math.Abs(b) >= CutReach * r * slope + 1e-3f) return b;
             float x = gx * cm, z = gz * cm, off = Lerp2(c.Offset(i00), c.Offset(i10), c.Offset(i01), c.Offset(i11), tx, tz);
             float width = Math.Max(RockWeathering.GrooveHardM + (RockWeathering.GrooveSoftM - RockWeathering.GrooveHardM) * (1 - hard), CutFlare * r);
             float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
             float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f))) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
-            if (k <= CutFloorM) return b;
+            k -= CutFloorM;
+            if (k <= 0) return b;
             float inv = k / (cm * grad);
             return Base(c, gx - sx * inv, gz - sz * inv);
         }
