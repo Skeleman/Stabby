@@ -66,7 +66,7 @@ namespace Stabby.World
     {
         public const float GullyFrac = 0.25f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
-        public const float CutMaxM = 4f, CutFlare = 2f, CutReach = 3f, CutBandM = 40f, CutFloorM = 0.05f;
+        public const float CutMaxM = 4f, CutFlare = 2f, CutReach = 3f, CutBandM = 40f, CutFloorM = 0.05f, CoastPin = 0.35f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
@@ -559,7 +559,8 @@ namespace Stabby.World
             if (Math.Abs(b) >= CutReach * r * slope + 1e-3f) return b;
             float x = gx * cm, z = gz * cm, off = Lerp2(c.Offset(i00), c.Offset(i10), c.Offset(i01), c.Offset(i11), tx, tz);
             float width = Math.Max(RockWeathering.GrooveHardM + (RockWeathering.GrooveSoftM - RockWeathering.GrooveHardM) * (1 - hard), CutFlare * r);
-            float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f)));
+            float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
+            float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f))) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
             if (k <= CutFloorM) return b;
             float inv = k / (cm * grad);
             return Base(c, gx - sx * inv, gz - sz * inv);
