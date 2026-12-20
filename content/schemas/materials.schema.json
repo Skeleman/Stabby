@@ -346,6 +346,24 @@
           "keepHue": { "type": "boolean" },
           "jointM": { "type": "number", "minimum": 2, "maximum": 60 },
           "bedM": { "type": "number", "minimum": 2, "maximum": 60 },
+          "pattern": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "speckle": { "type": "number", "minimum": 0, "maximum": 1 },
+              "pits": { "type": "number", "minimum": 0, "maximum": 1 },
+              "laminae": { "type": "number", "minimum": 0, "maximum": 1 },
+              "wavy": { "type": "number", "minimum": 0, "maximum": 1 },
+              "crossbed": { "type": "number", "minimum": 0, "maximum": 1 },
+              "cracks": { "type": "number", "minimum": 0, "maximum": 1 },
+              "streaks": { "type": "number", "minimum": 0, "maximum": 1 },
+              "stain": { "type": "number", "minimum": 0, "maximum": 1 },
+              "tone": { "type": "number", "minimum": 0, "maximum": 1 },
+              "lichen": { "type": "number", "minimum": 0, "maximum": 1 },
+              "polygons": { "type": "number", "minimum": 0, "maximum": 1 },
+              "lichenhue": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
           "rust": { "type": "boolean" },
           "ground": {
             "type": "object",
