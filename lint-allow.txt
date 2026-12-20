@@ -115,3 +115,10 @@ unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 floor picks the z slice pair,
 shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise2 texture-read twin of OrgNoise2 for the rock detail, which is ALU-bound; one shared home for all texture noise
 shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 texture-read twin of OrgNoise3 for the rock detail, which is ALU-bound; one shared home for all texture noise
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallDetail frac band is warped by NtLN3, the texture twin of OrgLN3
+DebugReadoutSystem reads Input keys and the clipboard and feeds the managed debug HUD
+DebugReadoutSystem.Query reads the one local player transform once per frame; the debug HUD is managed
+WarpSystem debug warp keys read Input and the clipboard and build managed target lists once on a task
+WarpSystem.lists yields managed target lists the GC frees; nothing to release
+PoseWarpSystem debug pose key reads Input and moves the managed Camera
+ServerWarpSystem.Query handles one warp RPC per key press and matches the requesting player once
+WarpHud draws the debug lines with OnGUI, which runs once per frame and has no unmanaged form

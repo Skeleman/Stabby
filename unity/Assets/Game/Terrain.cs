@@ -1789,7 +1789,7 @@ namespace Stabby.Game
         readonly int[] shownLevels = new int[TerrainTree.Levels], castLevels = new int[TerrainTree.Levels];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
-        BatchMaterialID material, farMaterial, waterMaterial, mistMaterial;
+        BatchMaterialID material, farMaterial, waterMaterial, seaMaterial, mistMaterial;
         Material farMat;
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
@@ -1970,9 +1970,10 @@ namespace Stabby.Game
                 farMaterial = graphics.RegisterMaterial(farMat);
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
+            seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
             hasMist = scene != null && scene.MistMaterial != null;
             if (hasMist) mistMaterial = graphics.RegisterMaterial(scene.MistMaterial);
-            BatchMaterialID wm = waterMaterial, mm = mistMaterial;
+            BatchMaterialID wm = waterMaterial, sm = seaMaterial, mm = mistMaterial;
             bool lean = wm != material, mist = hasMist;
             var cam = Camera.main;
             float3 eye = cam != null ? (float3)cam.transform.position : new float3(float.MaxValue);
@@ -1991,10 +1992,10 @@ namespace Stabby.Game
             fieldScheduled = true;
             JobHandle.ScheduleBatchedJobs();
             preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
-            packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, mm, lean, mist, eye, ppm, amp, finePx));
+            packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, sm, mm, lean, mist, eye, ppm, amp, finePx));
         }
 
-        static StaticPack Water(GeneratedWorld world, TerrainDetail detail, CaveBrook[] brooks, BatchMaterialID wm, BatchMaterialID mm, bool lean, bool mist, float3 eye, float ppm, float amp, float finePx)
+        static StaticPack Water(GeneratedWorld world, TerrainDetail detail, CaveBrook[] brooks, BatchMaterialID wm, BatchMaterialID sm, BatchMaterialID mm, bool lean, bool mist, float3 eye, float ppm, float amp, float finePx)
         {
             int n = world.Config.Size;
             var t = new LoadTimes();
@@ -2018,7 +2019,7 @@ namespace Stabby.Game
                 });
                 foreach (var part in rivers) sp.Add(part, wm, 0, Casts(part), lean);
                 foreach (var part in mists) sp.Add(part, mm, WaterGeometry.MistPad, true);
-                sp.Add(sea, wm, 0, Casts(sea), lean);
+                sp.Add(sea, sm, 0, Casts(sea), lean);
             });
             t.Mark("pack");
             pack.Times = t;

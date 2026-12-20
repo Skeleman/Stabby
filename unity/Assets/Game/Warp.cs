@@ -1,4 +1,3 @@
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Stabby.World;
@@ -45,9 +44,17 @@ namespace Stabby.Game
                 lists = GroundTasks.Start(() => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
             var kb = Keyboard.current;
             if (kb == null) return;
-            int key = kb.f3Key.wasPressedThisFrame ? 0 : kb.f4Key.wasPressedThisFrame ? 1 : kb.f5Key.wasPressedThisFrame ? 2 : kb.f6Key.wasPressedThisFrame ? 3 : -1;
-            if (key < 0) return;
-            if (lists == null || !lists.IsCompletedSuccessfully || !SystemAPI.TryGetSingletonEntity<NetworkId>(out var conn))
+            int key = DebugKeys.Caves.Down(kb) ? 0 : DebugKeys.Features.Down(kb) ? 1 : DebugKeys.Biomes.Down(kb) ? 2 : DebugKeys.Towns.Down(kb) ? 3 : -1;
+            bool go = DebugKeys.GoPos.Down(kb);
+            if (key < 0 && !go) return;
+            bool linked = SystemAPI.TryGetSingletonEntity<NetworkId>(out var conn);
+            if (go)
+            {
+                if (w == null || !linked) WarpHud.Show("warp: world not ready");
+                else GoTo(w, conn);
+                return;
+            }
+            if (lists == null || !lists.IsCompletedSuccessfully || !linked)
             {
                 WarpHud.Show(lists != null && lists.IsFaulted ? "warp: index failed" : "warp: world not ready");
                 return;
@@ -67,13 +74,41 @@ namespace Stabby.Game
                 WarpHud.Show($"warp: no dry ground by {tg.Name}");
                 return;
             }
-            var face = new float2(tg.X, tg.Z);
+            Send(conn, spot, new float2(tg.X, tg.Z));
+            WarpHud.Show($"{tg.Name}  {at[key] + 1}/{n}");
+        }
+
+        void Send(Entity conn, float2 spot, float2 face)
+        {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             Rpc.Send(ecb, conn, new WarpRpc { At = spot, Face = face });
             ecb.Playback(EntityManager);
             ecb.Dispose();
             if (math.distancesq(face, spot) > 1e-4f) PlayerControls.Yaw = math.degrees(math.atan2(face.x - spot.x, face.y - spot.y));
-            WarpHud.Show($"{tg.Name}  {at[key] + 1}/{n}");
+        }
+
+        void GoTo(GeneratedWorld w, Entity conn)
+        {
+            if (!DebugKeys.TryParse(UnityEngine.GUIUtility.systemCopyBuffer, out ulong seed, out int size, out var pos, out float yaw, out float? hour))
+            {
+                WarpHud.Show("warp: clipboard has no position line");
+                return;
+            }
+            if ((seed != 0 && seed != GameSettings.ActiveSeed) || (size != 0 && size != w.Config.Size))
+            {
+                WarpHud.Show($"warp: line is for seed {seed} size {size}, this is seed {GameSettings.ActiveSeed} size {w.Config.Size}");
+                return;
+            }
+            var tg = new Target { Name = "pasted spot", X = pos.x, Z = pos.z, Y = float.NaN, StandoffM = 0 };
+            if (!Landing(w, tg, out var spot))
+            {
+                WarpHud.Show("warp: no dry ground by the pasted spot");
+                return;
+            }
+            math.sincos(math.radians(yaw), out float sy, out float cy);
+            Send(conn, spot, spot + new float2(sy, cy) * 10f);
+            if (hour.HasValue) DayNightSystem.PinnedHour = hour;
+            WarpHud.Show($"warp: {pos.x:F1} {pos.z:F1}");
         }
 
         static List<Target> Build(int key, GeneratedWorld w, GroundParts parts, ObjectField field)
@@ -212,4 +247,3 @@ namespace Stabby.Game
         }
     }
 }
-#endif
