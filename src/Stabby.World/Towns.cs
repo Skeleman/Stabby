@@ -373,6 +373,18 @@ namespace Stabby.World
             return n;
         }
 
+        bool CentreMet(TownPlan p)
+        {
+            foreach (var s in lib.Towns[p.Town].Sites)
+            {
+                if (s.Place != TownSite.Centre || s.Min <= 0) continue;
+                int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId), have = 0;
+                foreach (var m in p.Members) if (m.Def == d) have++;
+                if (have < s.Min) return false;
+            }
+            return true;
+        }
+
         int Buildings(TownPlan p, out int n)
         {
             int extra = 0;
@@ -488,7 +500,7 @@ namespace Stabby.World
                 bool Fits(TownPlan plan)
                 {
                     int housed = Housed(plan);
-                    return Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most;
+                    return Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most && CentreMet(plan);
                 }
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var at = new List<(float x, float z)>();

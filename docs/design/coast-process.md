@@ -18,11 +18,13 @@ stay), and one row of bank wear.
    cells below the profile and is recorded as `Sediment.SandGrade`.
    Retires: InitialHeight beach cap, per-step beachCap clamp, heap floor at
    beach grade.
-2. **Cliffs from rock, not the Cliff mask.** Drop `s.Cliff` from the
+2. **Cliffs from rock, not the Cliff mask** (done, GV 445). Drop `s.Cliff` from the
    InitialHeight staircase, the sea receiver base level and the diffusion
    wall (keep `Bluff`, which is firm rock times fetch); cliff shores already
    place limestone. Then retire the coast uplift cut (Sketch CliffDepth) and
    the Cliff/Beach masks' terrain uses; masks stay only as rock placement.
+   Done as: cliff shores also get a granite stock (own stream) so small
+   islands keep firm waterline rock; low firm shores notch too.
 3. **Eroded seabed.** Waves cut the near-shore floor to wave base by
    hardness and the sand budget not kept on the beach settles on the shelf.
    Retires: Seabed profile noise, SmoothSeabed, DeepenNearShore,
