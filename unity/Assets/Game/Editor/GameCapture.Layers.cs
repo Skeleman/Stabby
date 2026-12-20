@@ -85,6 +85,7 @@ namespace Stabby.Game.Editor
                 }
             }
             Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero);
+            Shader.SetGlobalFloat("_StabbyTmProbe", 0);
             File.WriteAllText(Path.Combine(outDir, "frames.txt"), string.Join("\n", frames) + "\n");
             Shader.SetGlobalFloat("_StabbyTerrainDebug", 0);
             Shader.DisableKeyword(TerrainColour.Keyword);
@@ -257,6 +258,7 @@ namespace Stabby.Game.Editor
         {
             string name = spot.StartsWith("rock-") ? spot.Substring(5).Split('-')[0] : null;
             int kind = name == null ? -1 : System.Array.IndexOf(MaterialLibrary.RockKindIds, name);
+            Shader.SetGlobalFloat("_StabbyTmProbe", kind < 0 ? 0 : 4);
             if (kind < 0) { Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero); return; }
             var bands = lib.Bands(Stabby.Viewer.TerrainLook.BandStepM);
             int best = -1, bestLen = 0;

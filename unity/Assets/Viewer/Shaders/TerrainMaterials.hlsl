@@ -498,7 +498,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     [branch] if (pn > 0)
     {
         mi = max(mi, 0);
-        float mv = saturate(0.5 + 0.9 * drift.x + 0.5 * drift2.x);
+        float mv = _StabbyTmForce.x > 0 ? 0.6667 : saturate(0.5 + 0.9 * drift.x + 0.5 * drift2.x);
         float sv = pn * lerp(0.6, 1.2, mv);
         float4 mp = _StabbyRockMat[mi], mq = _StabbyRockMatB[mi];
         float vw = smoothstep(0.3, 0.7, nl);
@@ -589,8 +589,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     {
         float clu = smoothstep(-0.1, 0.45, drift.x + 0.6 * drift2.x + 0.2 * mn.x);
         float4 ln = NtRLN3(q + (0.5 / OrgF(2)) * float3(grain.x + mn.x, fine.x, mn.x - grain.x), 2, 47.9, OrgRungW(2, fp));
-        float spk = 0.75 * ln.x + 0.1 * fine.x + 0.3 * mn.x + 0.25 * clu + 0.2 * saturate(3 * pcr);
-        float crust = saturate(rlic) * lfa * smoothstep(-0.5, 0.3, n.y) * smoothstep(0.35, 0.52, spk) * (1 - pcr) * smoothstep(-0.5, -0.1, 0.5 * fine.x + 0.6 * gw * grain.x);
+        float spk = 0.45 * ln.x + 0.35 * fine.x + 0.3 * mn.x + 0.12 * clu + 0.2 * saturate(3 * pcr), lth = 0.5 - 0.2 * saturate(rlic);
+        float crust = saturate(2.5 * rlic) * lfa * smoothstep(-0.5, 0.3, n.y) * smoothstep(lth, lth + 0.22, spk) * (1 - pcr) * smoothstep(-0.5, -0.1, 0.5 * fine.x + 0.6 * gw * grain.x);
         float3 lc = lerp(_StabbyRockLichen.rgb, _StabbyRockLichenB.rgb, rlh);
         c = lerp(c, lerp(dot(lc, lw), lc, 0.35 + 0.5 * rlh) * (1 + 0.15 * mn.x + 0.3 * ln.x + 0.25 * gw * grain.x) * lerp(1, pgr, 0.8) * (1 - 1.2 * crust * (1 - crust)), _StabbyRockLichen.w * crust);
         o.grad += 0.4 * crust * (1 - crust) * (0.45 * clu * (1 - clu) * 4 * drift.yzw + 0.3 * mn.yzw) + 0.08 * crust * gw * dg + 0.04 * crust * ln.yzw;

@@ -12,7 +12,7 @@ namespace Stabby.World
 
         public const int CompositeSize = 1024;
         public const float CompositeRange = 2f, Grain = 0.25f;
-        public static readonly float[] PinkTint = { 1.12f, 0.96f, 0.9f }, WarmTint = { 0.95f, 0.66f, 0.4f };
+        public static readonly float[] PinkTint = { 1.2f, 0.95f, 0.86f }, WarmTint = { 0.95f, 0.66f, 0.4f };
 
         struct Sample
         {
@@ -222,17 +222,19 @@ namespace Stabby.World
         {
             float wu = u + 0.004f * (Value(u, v, 64, 64, 201) - 0.5f), wv = v + 0.004f * (Value(u, v, 64, 64, 202) - 0.5f);
             Voronoi(wu + 0.01f * (Fbm(u, v, 8, 2, 203) - 0.5f), wv + 0.01f * (Fbm(u, v, 8, 2, 204) - 0.5f), 9, 261, out _, out _, out int ic, out _);
-            float cl = Hash(ic, 1, 261), dark = cl < 0.3f ? 0.42f : 0.18f, pinkOdds = cl > 0.65f ? 0.75f : 0.35f;
+            float cl = Hash(ic, 1, 261), dark = cl < 0.3f ? 0.4f : 0.2f, pinkOdds = cl > 0.6f ? 0.75f : 0.35f;
+            Voronoi(wu, wv, 20, 231, out _, out float eg, out int ig, out _);
             Voronoi(wu, wv, 36, 221, out _, out float el, out int il, out _);
             Voronoi(wu, wv, 84, 211, out _, out float em, out int im, out _);
             Voronoi(wu, wv, 190, 271, out _, out float es, out int iz, out _);
             int id, seed;
             float edge;
-            if (Hash(il, 1, 241) < 0.2f + 0.15f * cl && el > 0.04f) { id = il; seed = 241; edge = el; }
+            if (Hash(ig, 1, 291) < 0.1f + 0.2f * cl && eg > 0.04f) { id = ig; seed = 241; edge = eg; }
+            else if (Hash(il, 1, 241) < 0.3f + 0.2f * cl && el > 0.04f) { id = il; seed = 241; edge = el; }
             else if (Hash(im, 1, 251) < 0.5f && em > 0.05f) { id = im; seed = 251; edge = em; }
             else { id = iz; seed = 281; edge = es; }
             float r = Hash(id, 1, seed + 7), h = Hash(id, 2, seed + 7), light, pink = 0, raise;
-            if (seed == 241) r = 0.55f + 0.45f * r;
+            if (seed == 241) r = 0.15f + 0.85f * r;
             if (r < dark) { light = 0.05f + 0.1f * h; raise = -0.3f; }
             else if (r < dark + 0.3f) { light = 0.38f + 0.14f * h; raise = 1; }
             else
@@ -303,7 +305,7 @@ namespace Stabby.World
 
         static Sample EvalBands(float u, float v)
         {
-            float s = Wrap(v + 0.014f * (Fbm(u, v, 3, 3, 501) - 0.5f) + 0.004f * (Value(u, v, 12, 6, 502) - 0.5f));
+            float s = Wrap(v + 0.08f * (Fbm(u, v, 3, 3, 501) - 0.5f) + 0.025f * (Fbm(u, v, 9, 2, 503) - 0.5f) + 0.004f * (Value(u, v, 24, 8, 502) - 0.5f));
             int lo = 0, hi = BandEdges.Length - 1;
             while (hi - lo > 1) { int mid = (lo + hi) / 2; if (BandEdges[mid] <= s) lo = mid; else hi = mid; }
             int i = lo;
@@ -316,11 +318,14 @@ namespace Stabby.World
             {
                 const int lines = 160;
                 float tilt = MathF.Round((Hash(i, 5, 511) - 0.5f) * 1.2f * lines) / lines;
-                float lc = (s + tilt * u) * lines + 1.2f * (Fbm(u, v, 10, 2, 521) - 0.5f);
-                float line = Smooth(0.75f, 0.95f, lc - MathF.Floor(lc)) * Smooth(0.25f, 0.65f, Value(u, v, 12, 24, 531));
+                float lc = (s + tilt * u) * lines + 3f * (Fbm(u, v, 10, 2, 521) - 0.5f) + 0.8f * (Value(u, v, 40, 40, 522) - 0.5f);
+                float line = Smooth(0.72f, 0.95f, lc - MathF.Floor(lc)) * Smooth(0.35f, 0.7f, Fbm(u, v, 12, 2, 531));
                 h -= 0.0006f * line;
                 tone -= 0.12f * line;
             }
+            float sand = Value(u, v, 256, 256, 581) - 0.5f;
+            tone += 0.16f * sand;
+            h += 0.0003f * sand;
             float d = MathF.Min(f, 1 - f) * th, blot = Fbm(u, v, 5, 3, 561);
             float stain = 0.9f * (1 - Smooth(0, 0.012f, d)) * Smooth(0.3f, 0.65f, blot) + 0.3f * Smooth(0.6f, 0.8f, Fbm(u, v, 4, 3, 563)) + (Hash(i, 6, 511) < 0.2f ? 0.35f : 0);
             for (int k = 0; k < 3; k++)
@@ -347,21 +352,23 @@ namespace Stabby.World
 
         static Sample EvalPolygons(float u, float v)
         {
-            const int p = 3, p2 = 7;
-            float wu = u + (0.22f * (Fbm(u, v, 4, 4, 601) - 0.5f) + 0.05f * (Fbm(u, v, 32, 2, 602) - 0.5f)) / p;
-            float wv = v + (0.22f * (Fbm(u, v, 4, 4, 611) - 0.5f) + 0.05f * (Fbm(u, v, 32, 2, 612) - 0.5f)) / p;
-            Voronoi(wu, wv, p, 621, out _, out float e1, out _, out _);
-            float em = e1 / p, crumb = Value(u, v, 90, 90, 633);
+            float crumb = Value(u, v, 90, 90, 633);
             float w = 0.0025f + 0.004f * Value(u, v, 20, 20, 631) + 0.002f * Smooth(0.5f, 0.8f, Value(u, v, 60, 60, 632));
-            float core = 1 - Smooth(0.3f * w, w, em), halo = 1 - Smooth(w, 3.5f * w, em);
-            float h = -0.012f * (1 - Smooth(0, 1.6f * w, em)) - 0.004f * halo * crumb;
-            float bu = u + 0.15f * (Fbm(u, v, 8, 3, 605) - 0.5f) / p2, bv = v + 0.15f * (Fbm(u, v, 8, 3, 615) - 0.5f) / p2;
-            Voronoi(bu, bv, p2, 625, out _, out float e2, out int a, out int b);
-            float keep = (Hash(Math.Min(a, b), Math.Max(a, b), 641) < 0.45f ? 1 : 0) * Smooth(0.35f, 0.55f, Value(u, v, 10, 10, 636));
-            float em2 = e2 / p2, w2 = 0.6f * w;
-            float c2 = keep * (1 - Smooth(0.3f * w2, w2, em2));
-            h -= 0.007f * keep * (1 - Smooth(0, 1.6f * w2, em2));
-            return new Sample { H = h, B = Math.Max(Math.Max(core, c2), 0.3f * halo * (0.5f + crumb)), A = 0 };
+            float h = 0, b = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                int p = k == 0 ? 3 : k == 1 ? 7 : 13;
+                float wu = u + (0.22f * (Fbm(u, v, 4, 4, 601 + k) - 0.5f) + 0.05f * (Fbm(u, v, 32, 2, 602 + k) - 0.5f)) / p;
+                float wv = v + (0.22f * (Fbm(u, v, 4, 4, 611 + k) - 0.5f) + 0.05f * (Fbm(u, v, 32, 2, 612 + k) - 0.5f)) / p;
+                Voronoi(wu, wv, p, 621 + 4 * k, out _, out float e, out int a, out int c);
+                float odds = k == 0 ? 0.78f : k == 1 ? 0.4f : 0.25f, region = k == 0 ? 1 : Smooth(0.3f + 0.1f * k, 0.6f + 0.1f * k, Fbm(u, v, 3, 2, 637 + k));
+                float keep = (Hash(Math.Min(a, c), Math.Max(a, c), 641 + k) < odds ? 1 : 0) * region * (k == 0 ? 1 : Smooth(0.15f, 0.4f, Value(u, v, 8 + 6 * k, 8 + 6 * k, 636 + k)));
+                float em = e / p, wk = w * (k == 0 ? 1 : k == 1 ? 0.7f : 0.45f);
+                float core = keep * (1 - Smooth(0.3f * wk, wk, em)), halo = keep * (1 - Smooth(wk, 3.5f * wk, em));
+                h -= keep * (k == 0 ? 0.012f : 0.007f) * (1 - Smooth(0, 1.6f * wk, em)) + 0.004f * halo * crumb;
+                b = Math.Max(b, Math.Max(core, 0.3f * halo * (0.5f + crumb)));
+            }
+            return new Sample { H = h, B = b, A = 0 };
         }
 
         static Sample EvalStreaks(float u, float v)
