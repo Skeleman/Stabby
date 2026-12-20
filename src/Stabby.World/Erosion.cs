@@ -19,6 +19,7 @@ namespace Stabby.World
             uint seed = Rng.Stream(c.Seed, "initial-height").NextU32();
             var sea = SeaOf(s.Land);
             var offshore = Offshore(n, sea);
+            var drape = ClimateField.Blur(s.Uplift, n, Math.Max(1, (int)(c.ShelfMeters / c.CellMeters)));
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
@@ -26,7 +27,7 @@ namespace Stabby.World
                     int i = y * n + x;
                     if (!s.Land[i])
                     {
-                        h[i] = Seabed(c, offshore[i] * c.CellMeters, s.Uplift[i]);
+                        h[i] = Seabed(c, offshore[i] * c.CellMeters, drape[i]);
                         continue;
                     }
                     h[i] = 2f + s.Uplift[i] * (c.PlateUplift ? c.PlateStartRelief : c.InitialRelief) + 25f * (1 + Noise.Fbm(seed, x * 16f / n, y * 16f / n, 3));
