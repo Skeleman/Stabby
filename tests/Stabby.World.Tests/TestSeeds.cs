@@ -10,10 +10,12 @@ sealed record Want(string What, int Size, Func<TestWorlds.Placed, bool> Has, Fun
     public ulong Seed => TestSeeds.SeedOf(this);
 }
 
+public sealed class PreconditionUnmet(string message) : Xunit.Sdk.XunitException("PRECONDITION UNMET: " + message);
+
 static class TestSeeds
 {
     public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
-    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 12 };
+    public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16, [2048] = 24, [Sandbox.TownCells] = 32 };
 
     public static readonly Want Labyrinth = new("a labyrinth with a cave room", 256, p => p.Graphs.Any(g => g.Class == "labyrinth") && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve));
     public static readonly Want CaveRocks = new("natural caves in more than three rocks", 256, p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3);
@@ -26,7 +28,8 @@ static class TestSeeds
     public static readonly Want SlotCanyon = new("one to three slot canyons", 256, p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
     public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
     public static readonly Want RiverAndCoastTown = new("a river town and a coast town", 256, p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.River) && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Coast));
-    public static readonly Want ShrineAndMarket = new("a town shrine and a town market", 256, p => p.Field.TownPlans().SelectMany(t => t.Members).Where(m => p.W.Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet() is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market));
+    public static readonly Want ShrineAndMarket = new("a town with a shrine and a market", 256, p => p.Field.TownPlans().Any(t => t.Members.Where(m => p.W.Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToHashSet() is var r && r.Contains(Structures.Shrine) && r.Contains(Structures.Market)));
+    public static readonly Want SteppedTown = new("a 15 degree sandbox town with road steps and stair runs", Sandbox.TownCells, p => p.Field.Roads().Any(s => ObjectField.IsStepped(s) && p.Field.StairOf(s).Tops != null) && p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList() is var plots && plots.Any(e => e.Tread && e.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f && !plots.Any(o => !o.Tread && o.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f)), (s, _) => Sandbox.Town(15f, seed: s) is var b && b.Place is var q ? new TestWorlds.Placed { W = b.W, Detail = b.Detail, Edits = q.Edits, Graphs = q.Graphs, Sites = q.Sites, Roads = q.Roads, Field = q.Field, Seed = s, Size = b.Size } : null!);
     public static readonly Want FumaroleField = new("a fumarole field", 256, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == "fumarole-field"));
     public static readonly Want RimLip = new("a rim lip", 256, p => p.Edits.Any(e => e.Shape == FeatureEdit.Lip));
     public static readonly Want Gin = new("an animal gin", 256, p => p.Field.TownPlans().Any(t => t.Works.Any(o => o.Def == p.Field.TownGin)));
@@ -58,6 +61,13 @@ static class TestSeeds
 
     public static readonly Want LoneInn = new("a lone inn", 256, Finds("lone-inn"));
     public static readonly Want Bones = new("bones", 256, Finds("bones"));
+    public static readonly Want Monument = new("a monument", 256, Finds("monument"));
+    public static readonly Want GreatMushroom = new("a great mushroom", 256, Finds("great-mushroom"));
+    public static readonly Want BurntCamp = new("a burnt camp", 256, Finds("burnt-camp"));
+    public static readonly Want Watchtower = new("a watchtower", 256, Finds("watchtower"));
+    public static readonly Want GeyserAndMudPot = new("a geyser and a mud pot", 256, p => Finds("geyser")(p) && Finds("mud-pot")(p));
+    public static readonly Want BogPool = new("a bog pool", 256, p => p.Field.BogPools().Length > 0);
+    public static readonly Want DryStoneWall = new("a built dry-stone wall", 256, p => Enumerable.Range(0, p.Field.ChunksAcross * p.Field.ChunksAcross).Any(c => p.Field.Built(c % p.Field.ChunksAcross, c / p.Field.ChunksAcross).Any(o => p.W.Objects.Objects[o.Def].Id == "dry-stone-wall")));
     public static readonly Want Volcano = new("a volcano with fresh erupted rock", 256, p => p.W.Sketch.Volcanoes.Count > 0 && p.W.Erupted.Any(e => e.Fresh));
     public static readonly Want OldLava = new("old lava ground and no fresh lava", 256, p => OldLavaOnly(p.W));
     public static readonly Want Oasis = new("an oasis", 256, p => p.Field.OasisPools().Length > 0);
@@ -83,6 +93,8 @@ static class TestSeeds
     static readonly object Gate = new(), LogGate = new();
     static readonly IFormatProvider Inv = System.Globalization.CultureInfo.InvariantCulture;
     static Dictionary<string, (int Size, ulong Seed)>? pins, old;
+    static readonly HashSet<string> Same = new(), Older = new();
+    static string fileGen = "none";
     static readonly ConcurrentDictionary<string, Lazy<bool>> Scans = new();
     static string Repo => Path.GetDirectoryName(ContentLoader.FindContentRoot(AppContext.BaseDirectory))!;
     public static string PinFile => Path.Combine(Repo, "tests", "Stabby.World.Tests", "seed-pins.txt");
@@ -92,10 +104,10 @@ static class TestSeeds
     public static ulong SeedOf(Want w)
     {
         if (Pinned(w) is ulong s) return s;
-        if (!Scanning) throw new Xunit.Sdk.XunitException($"pin {NameOf(w)} ({w.What} at {w.Size}) is stale for generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh (check.sh runs it when seed-pins.txt is stale)");
+        if (!Scanning) throw new PreconditionUnmet($"pin {NameOf(w)} ({w.What} at {w.Size}) is stale for generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh (check.sh runs it when seed-pins.txt is stale)");
         var group = Group(w);
         _ = Scans.GetOrAdd(group, g => new Lazy<bool>(() => Scan(All.Where(x => Group(x) == g).ToList()))).Value;
-        return Pinned(w) ?? throw new Xunit.Sdk.XunitException($"no seed 1-{Last[w.Size]} at {w.Size} has {w.What}; the feature is lost");
+        return Pinned(w) ?? throw new PreconditionUnmet($"no seed 1-{Last[w.Size]} at {w.Size} has {w.What}; the feature is lost");
     }
 
     public static TestWorlds.Placed Pin(Want w)
@@ -104,15 +116,15 @@ static class TestSeeds
         var p = Build(w, seed);
         if (Holds(w, p)) return p;
         var name = NameOf(w);
-        if (!Scanning) throw new Xunit.Sdk.XunitException($"pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh {name}");
+        if (!Scanning) throw new PreconditionUnmet($"pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; run tools/scripts/pins.sh {name}");
         _ = Scans.GetOrAdd("stale " + name, _ => new Lazy<bool>(() =>
         {
-            lock (Gate) { pins!.Remove(name); old![name] = (w.Size, seed); }
+            lock (Gate) { pins!.Remove(name); old![name] = (w.Size, seed); Same.Add(name); }
             Log([$"WARN pin {name}: seed {seed} at {w.Size} no longer has {w.What} under generator {WorldConfig.GeneratorVersion}; rescanned"]);
             return Scan([w]);
         })).Value;
         p = Build(w, SeedOf(w));
-        if (!w.Has(p)) throw new Xunit.Sdk.XunitException($"rescanned seed {p.Seed} at {w.Size} has no {w.What}");
+        if (!w.Has(p)) throw new PreconditionUnmet($"rescanned seed {p.Seed} at {w.Size} has no {w.What}");
         return p;
     }
 
@@ -136,10 +148,20 @@ static class TestSeeds
         lock (Gate)
         {
             Load();
-            foreach (var (k, v) in pins!) old![k] = v;
+            foreach (var (k, v) in pins!) { old![k] = v; Same.Add(k); }
             pins.Clear();
         }
         Scans.Clear();
+    }
+
+    public static void ScanGroupsTogether()
+    {
+        var firsts = All.GroupBy(Group).Select(g => g.First()).OrderByDescending(w => w.Size).ToList();
+        Parallel.ForEach(firsts, new ParallelOptions { MaxDegreeOfParallelism = firsts.Count }, w =>
+        {
+            try { _ = SeedOf(w); }
+            catch (PreconditionUnmet) { }
+        });
     }
 
     static TestWorlds.Placed Build(Want w, ulong seed) => w.Make?.Invoke(seed, w.Size) ?? TestWorlds.Place(seed, w.Size);
@@ -176,11 +198,12 @@ static class TestSeeds
         pins = new(); old = new();
         if (!File.Exists(PinFile)) return;
         var lines = File.ReadAllLines(PinFile);
+        if (lines.Length > 0 && lines[0].StartsWith("generator ", StringComparison.Ordinal)) fileGen = lines[0][10..];
         bool current = lines.Length > 0 && lines[0] == $"generator {WorldConfig.GeneratorVersion}";
         foreach (var line in lines.Skip(1))
         {
             var t = line.Split(' ');
-            if (t.Length == 4 && t[0] == "old") old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv)));
+            if (t.Length == 4 && t[0] == "old") { old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv))); Older.Add(t[1]); }
             else if (t.Length == 3) (current ? pins : old)[t[0]] = (int.Parse(t[1], Inv), ulong.Parse(t[2], Inv));
         }
     }
@@ -248,9 +271,43 @@ static class TestSeeds
             }
             Save();
         }
+        report.AddRange(Moves(wants, found, size, last));
+        report.AddRange(Fragile(found, hits, held, order.Take(next).ToHashSet(), size, last));
         foreach (var w in open) report.Add($"pins: no seed 1-{last} at {size} has {w.What} ({NameOf(w)})");
         Log(report);
         return true;
+    }
+
+    static List<string> Moves(List<Want> wants, Dictionary<Want, ulong> found, int size, ulong last)
+    {
+        var lines = new List<string>();
+        int kept = 0;
+        lock (Gate)
+            foreach (var w in wants.OrderBy(NameOf, StringComparer.Ordinal))
+            {
+                var name = NameOf(w);
+                ulong? was = Was(w);
+                bool has = found.TryGetValue(w, out var now);
+                if (was == now && has) { kept++; continue; }
+                bool same = Same.Contains(name);
+                var gens = same || was == null ? $"generator {WorldConfig.GeneratorVersion}" : $"generator {(Older.Contains(name) ? "before " : "")}{fileGen} -> {WorldConfig.GeneratorVersion}";
+                var why = was == null ? (old!.TryGetValue(name, out var o) && o.Size != w.Size ? $"size changed from {o.Size}" : "new Want")
+                    : !has ? (same ? "feature lost under the same generator (the Want, a test helper or content changed)" : "feature lost (old seed fails Has, no seed in range has it)")
+                    : same ? "Want or its inputs changed (old seed fails Has under the same generator)" : "generator change (old seed fails Has, another seed has it)";
+                lines.Add($"MOVE pin {name} ({w.What}) at {size}: {(was is ulong a ? a.ToString(Inv) : "none")} -> {(has ? now.ToString(Inv) : $"none in 1-{last}")}, {gens}: {why}");
+            }
+        if (kept > 0) lines.Insert(0, $"pins: {kept} rechecked pins at {size} hold their old seed under generator {WorldConfig.GeneratorVersion}");
+        return lines;
+    }
+
+    internal static IEnumerable<string> Fragile(Dictionary<Want, ulong> found, Dictionary<ulong, HashSet<Want>> hits, HashSet<Want> held, HashSet<ulong> scanned, int size, ulong last)
+    {
+        bool whole = Enumerable.Range(1, (int)last).All(i => scanned.Contains((ulong)i));
+        foreach (var (w, s) in found.OrderBy(e => NameOf(e.Key), StringComparer.Ordinal))
+        {
+            if (s > last - last / 4) yield return $"FRAGILE pin {NameOf(w)}: seed {s} is in the last quarter of 1-{last} at {size}";
+            else if (whole && !held.Contains(w) && hits.Count(h => h.Key <= last && h.Value.Contains(w)) == 1) yield return $"FRAGILE pin {NameOf(w)}: seed {s} is the only one of 1-{last} at {size} with {w.What}";
+        }
     }
 
     static Dictionary<Want, ulong> Cover(List<ulong> order, int free, Dictionary<ulong, HashSet<Want>> hits, List<Want> wants)
@@ -376,6 +433,7 @@ public class SeedScan(ITestOutputHelper output)
     [Trait("Category", "Pins")]
     public void RefreshStalePins()
     {
+        TestSeeds.ScanGroupsTogether();
         foreach (var w in TestSeeds.All.OrderBy(w => w.Size)) output.WriteLine($"{w.Size} {TestSeeds.NameOf(w)}: {w.Seed}");
         var check = (Environment.GetEnvironmentVariable("STABBY_PINS_CHECK") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         foreach (var w in TestSeeds.All.Where(w => check.Contains(TestSeeds.NameOf(w)))) output.WriteLine($"{TestSeeds.NameOf(w)} holds at seed {TestSeeds.Pin(w).Seed}");

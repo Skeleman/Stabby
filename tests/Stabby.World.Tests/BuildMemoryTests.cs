@@ -6,6 +6,35 @@ public class BuildMemoryTests
     const long G = 1L << 30;
 
     [Fact]
+    public void FootprintCountsSharedArraysOnceAndSkipsSharedRoots()
+    {
+        var big = new float[1000];
+        var lib = new int[5000];
+        Assert.Equal(24 + 4000, Footprint.Of(big));
+        long pair = Footprint.Of(new object[] { big, big, lib }, lib);
+        Assert.Equal(24 + 3 * 8 + 24 + 4000, pair);
+    }
+
+    [Fact]
+    public void FragilePinsAreTheLateOrOnlyHits()
+    {
+        var (late, lone, safe) = (TestSeeds.Labyrinth, TestSeeds.CaveRocks, TestSeeds.MineTown);
+        var found = new Dictionary<Want, ulong>(ReferenceEqualityComparer.Instance) { [late] = 50, [lone] = 3, [safe] = 4 };
+        var hits = Enumerable.Range(1, 64).ToDictionary(i => (ulong)i, i => new HashSet<Want>(ReferenceEqualityComparer.Instance));
+        hits[50].Add(late);
+        hits[3].Add(lone);
+        hits[4].Add(safe);
+        hits[9].Add(safe);
+        var all = hits.Keys.ToHashSet();
+        var lines = TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64).ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin CaveRocks: seed 3 is the only one", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin Labyrinth: seed 50 is in the last quarter of 1-64 at 256", StringComparison.Ordinal));
+        all.Remove(40);
+        Assert.Single(TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64));
+    }
+
+    [Fact]
     public void CleanPeaksReserveTheirPeakPlusAFifth()
     {
         Assert.Equal(3 * G + 3 * G / 5, BuildMemory.Need(3 * G));

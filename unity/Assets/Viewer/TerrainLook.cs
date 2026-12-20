@@ -493,9 +493,9 @@ namespace Stabby.Viewer
             return new[] { new Vector4(v.x, v.y, v.z, d.VeinWidthM), new Vector4(o.x, o.y, o.z, d.SeepDark), new Vector4(c.x, c.y, c.z, d.CrackDepth) };
         }
 
-        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, ushort[] blocks, out int m)
+        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, byte[] blocks, out int m)
         {
-            int n = w.Config.Size, f = math.max(1, n / 256);
+            int n = w.Config.Size, f = GeoFields.ToneBlock(n);
             m = n / f;
             if (blocks == null || blocks.Length != m * m * GeoFields.KindCount) blocks = GeoFields.RockBlocks(w);
             var kc = new float3[GeoFields.KindCount];
@@ -504,8 +504,14 @@ namespace Stabby.Viewer
             float inv = 1f / (f * f);
             for (int p = 0; p < m * m; p++)
             {
-                float granite = blocks[p * GeoFields.KindCount + (int)RockKind.Granite], basalt = blocks[p * GeoFields.KindCount + (int)RockKind.Basalt], hard = granite + basalt;
-                float3 s = kc[(int)RockKind.Granite] * granite + kc[(int)RockKind.Basalt] * basalt;
+                float hard = 0;
+                float3 s = 0;
+                for (int k = 0; k < kc.Length; k++)
+                {
+                    float c = blocks[p * GeoFields.KindCount + k];
+                    hard += c;
+                    s += kc[k] * c;
+                }
                 int i = 4 * p;
                 px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
                 px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
@@ -515,7 +521,7 @@ namespace Stabby.Viewer
             return px;
         }
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null, ushort[] rockBlocks = null, byte[] wallField = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];
@@ -539,7 +545,7 @@ namespace Stabby.Viewer
             int rockN = 0, wallN = 0;
             ushort[] ng = null, nv = null;
             Parallel.Invoke(
-                () => off ??= lib.Offsets(w),
+                () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
                 () => tone = d.ToneWeights(w),
                 () => rockTone = RockTones(w, lib, rockBlocks, out rockN),
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },

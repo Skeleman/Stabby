@@ -272,7 +272,7 @@ namespace Stabby.Game.Editor
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++) edited[z * n + x] = true;
             }
-            var offs = lib.Offsets(map);
+            var offs = rock.BandOffsets(lib.Offsets(map));
             var bands = lib.Bands(Stabby.Viewer.TerrainLook.BandStepM);
             float period = lib.PeriodM;
             System.Func<int, float, string> stratumRock = (c, y) =>
