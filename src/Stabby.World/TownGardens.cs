@@ -288,7 +288,7 @@ namespace Stabby.World
             for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
             for (int k = -1; k <= 1; k += 2)
                 for (int j = 0; j < rows; j++) Piece(k * hu, (j + 0.5f) * len - hn, true);
-            if (pieces.Exists(o => NearVent(o))) return false;
+            if (pieces.Exists(o => NearKeep(o))) return false;
             plan.Members.AddRange(pieces);
             plan.Terraces.Add(plot);
             plan.Fields.Add(plot);

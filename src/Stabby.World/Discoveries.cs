@@ -16,8 +16,9 @@ namespace Stabby.World
         public const float ShrineRoadMinM = 9f, ShrineRoadM = 30f, ShrineRoadAimM = 13f, ShrineProbeM = 12f, ShrineReliefM = 6f, ShrineSeatUp = 0.16f, ShrineSeatDown = 0.08f;
         public const int BurntSeekSteps = 4, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
         public const float ClimbStartM = 16f, ClimbEndM = 2f;
-        readonly object discoveryLock = new object(), ventLock = new object();
+        readonly object discoveryLock = new object(), ventLock = new object(), keepLock = new object();
         ObjectInstance[] discoveries, vents, finds;
+        (ObjectInstance o, float r)[] keeps;
         ObjectInstance[][] builtSites;
         bool natural;
         float[] treeCover;
@@ -100,6 +101,40 @@ namespace Stabby.World
         }
 
         public static bool NaturalFind(int kind) => kind == WolfDen;
+        public static bool Kept(int kind) => Pooled(kind) || NaturalFind(kind);
+
+        public (ObjectInstance o, float r)[] Keeps()
+        {
+            var found = keeps;
+            if (found != null) return found;
+            lock (keepLock)
+            {
+                if (keeps != null) return keeps;
+                var list = new List<(ObjectInstance, float)>();
+                var pools = new List<float>();
+                var own = new List<FeatureEdit>();
+                var carves = new List<FeatureEdit>();
+                foreach (var o in finds ?? vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+                {
+                    int kind = lib.Objects[o.Def].Placement.Discovery;
+                    if (!Kept(kind)) continue;
+                    float r = SiteRadius(o);
+                    if (Pooled(kind))
+                    {
+                        pools.Clear(); own.Clear(); carves.Clear();
+                        VentEdits(o, pools, own, carves);
+                        own.AddRange(carves);
+                        foreach (var f in own)
+                        {
+                            float hx = 0.5f * (f.MaxX - f.MinX), hz = 0.5f * (f.MaxZ - f.MinZ), dx = f.MinX + hx - o.X, dz = f.MinZ + hz - o.Z;
+                            r = Math.Max(r, (float)(Math.Sqrt(dx * dx + dz * dz) + Math.Sqrt(hx * hx + hz * hz)));
+                        }
+                    }
+                    list.Add((o, r));
+                }
+                return keeps = list.ToArray();
+            }
+        }
 
         void PlaceNaturalFinds(List<ObjectInstance> list)
         {

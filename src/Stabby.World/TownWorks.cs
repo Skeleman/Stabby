@@ -98,7 +98,7 @@ namespace Stabby.World
                 if (plan.LaneGap(x, z, out _, out _) < 0.5f * plan.LaneWidthM + pad || plan.GateGap(x, z) < 0.5f * plan.LaneWidthM + pad) continue;
                 if (!WorkClear(plan, x, z, pad)) continue;
                 work = WorkInstance(d, plan, x, y, z, plan.X - x, plan.Z - z);
-                if (!NearVent(work) && SeatOn(ref work)) return true;
+                if (!NearKeep(work) && SeatOn(ref work)) return true;
             }
             work = default;
             return false;
@@ -194,7 +194,7 @@ namespace Stabby.World
                 if (!fits) continue;
                 if (!WorkClear(plan, bx, bz, MillClearM)) continue;
                 mill = WorkInstance(townMill, plan, bx, y, bz, -ux, -uz);
-                if (!NearVent(mill)) return true;
+                if (!NearKeep(mill)) return true;
             }
             return false;
         }
@@ -371,7 +371,7 @@ namespace Stabby.World
             if (!SeaWater(tx, tz)) return false;
             if (!QuayClear(plan, built, px, pz, ux, uz)) return false;
             quay = WorkInstance(townQuay, plan, px, y, pz, ux, uz);
-            return !NearVent(quay);
+            return !NearKeep(quay);
         }
 
         public bool SeaWater(float x, float z) => SeaWater(x, z, QuayDepthM);
