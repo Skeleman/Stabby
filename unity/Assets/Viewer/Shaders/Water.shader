@@ -40,6 +40,7 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/CaveSky.hlsl"
             #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
+            #include "Assets/Viewer/Shaders/NoiseTex.hlsl"
 
             float4 _StabbyFieldUV;
             float4 _StabbyTintSlot;
@@ -65,6 +66,10 @@ Shader "Stabby/Water"
             static const float2 SetDir[8] = { float2(1, 0), float2(-0.383, 0.924), float2(0.707, 0.707), float2(-0.924, 0.383), float2(0.383, 0.924), float2(0.924, 0.383), float2(-0.707, 0.707), float2(0, 1) };
             static const float SetFreq[8] = { 1, 1.29, 1.67, 2.15, 2.78, 3.59, 4.63, 5.97 };
             static const float SetSteep[8] = { 0.37, 0.31, 0.26, 0.21, 0.17, 0.135, 0.105, 0.08 };
+            static const float FineFreq = 1.1, FineStretch = 0.3, FineWander = 0.8, FinePx = 8, FineCalm = 0.15, FineSlow = 0.15, FineFast = 1.5, FineGain = 0.45;
+            static const float FetchLong = 2, SwellFetch = 1.5, FetchDepth = 8, RunDepth = 1.5, RunLand = 0.8, RunMax = 0.5, RunGain = 2, RunFlat = 0.4, RunSlope = 0.2, LapGapLo = 0.15, LapGapHi = 0.7;
+            static const float MouthLo = 1, MouthHi = 2.5, MouthSea = 0.1, MouthRim = 0.35;
+            static const float EdgeNoise = 0.45, EdgeJitter = 0.1, WetIn = 0.03, WetDepth = 0.3, WetTone = 0.55, WetAlpha = 0.6;
             static const int SsrSteps = 8;
             static const float SsrStart = 0.3, SsrGrow = 1.8, SsrFres = 0.05, ChromaSplit = 0.25, CausticDepth = 2.5;
 
@@ -517,6 +522,12 @@ Shader "Stabby/Water"
                         float2 gr;
                         float cr;
                         lift = w * Swell(p, wp.xz, StabbyTime * (1 - 0.7 * visc), d, d / SwShoreSlope, sl / max(sm, 1e-4), ShoreWay(fuv), i.fall.z, 4, gr, cr);
+                        float sw, ramp = saturate(1 - d / RunDepth) * saturate(1 + d / RunLand);
+                        UNITY_BRANCH if (ramp > 0)
+                        {
+                            float run = 0.5 + 0.5 * SwWave(StabbyTime / p.z + 0.25 + 0.12 * Noise(wp.xz * 0.021 + 3.1).x, 0, sw);
+                            lift += w * ramp * run * min(RunMax, RunGain * p.w * (1 - visc) * lerp(RunFlat, 1, saturate(sm / RunSlope)));
+                        }
                         wp.y += lift;
                     }
                 }
@@ -562,13 +573,14 @@ Shader "Stabby/Water"
                 float3 bed = _WorldSpaceCameraPos - v * (dist * scene / max(surface, 0.001));
                 float2 fuv = i.positionWS.xz * _StabbyFieldUV.x + _StabbyFieldUV.y;
                 float lipY = saturate(i.curt.y) * i.curt.z, drop = lipY < 0.5 * i.curt.z ? lipY : 0, along = i.along + drop;
-                float field = max(0, i.positionWS.y + drop - SAMPLE_TEXTURE2D(_StabbyBed, sampler_StabbyBed, fuv).r);
+                float bedH = SAMPLE_TEXTURE2D(_StabbyBed, sampler_StabbyBed, fuv).r, field = max(0, i.positionWS.y + drop - bedH);
                 float far = max(IsOpen(i.color.a) ? saturate(dist * L3.z - 1) : 0, saturate(i.curt.z));
                 float depth = lerp(max(0, i.positionWS.y - bed.y), field, far);
 
                 float4 wv = L2;
                 float slope = i.color.b * SlopeRange;
                 if (i.chan.y > 0 && dot(i.color.rg * 2 - 1, i.color.rg * 2 - 1) > 0.01) wv.x = lerp(max(wv.x, 1 / (ChannelWaves * 2 * i.chan.y)), wv.x, smoothstep(ChurnLo, ChurnHi, slope * L4.y));
+                wv.x /= 1 + (FetchLong - 1) * i.swell.x * saturate((field - i.swell.y) / FetchDepth);
                 float t = StabbyTime * wv.y * pace;
                 float2 xz = i.positionWS.xz + (i.color.rg * 2 - 1) * drop;
                 float2 q = xz * wv.x;
@@ -616,6 +628,18 @@ Shader "Stabby/Water"
                     float2 b = Waves(cq - float2(dr * frac(ph + 0.5), 0) + 0.37, t, fade);
                     float2 gc = lerp(a, b, wab);
                     g = (gc.x / stretch * fd + gc.y * sd) * (0.45 + 0.9 * saturate(0.5 + 0.8 * Noise(cw * float2(0.05, 0.12) + 27.1).x));
+                    float fineOn = saturate(2 - fr * FineFreq * FinePx);
+                    UNITY_BRANCH if (look && fineOn > 0)
+                    {
+                        float2 fq = cw * float2(FineFreq * FineStretch, FineFreq);
+                        fq.y += FineWander * NtNoise2(cw * float2(0.04, 0.2) + 5.7).x;
+                        float fdr = speed * FlowPeriod * FineFreq * FineStretch;
+                        float3 f1 = NtNoise2(fq - float2(fdr * ph, 0));
+                        float3 f2 = NtNoise2(fq - float2(fdr * frac(ph + 0.5), 0) + 0.53);
+                        float2 fg = lerp(f1.yz, f2.yz, wab) * rsqrt(wab * wab + (1 - wab) * (1 - wab));
+                        float rush = lerp(FineCalm, 1, smoothstep(FineSlow, FineFast, speed));
+                        g += (fg.x * FineStretch * fd + fg.y * sd) * (FineGain * rush * fineOn);
+                    }
                     UNITY_BRANCH if (white > 0.01)
                     {
                         float2 wq = cw * float2(0.16, 0.42);
@@ -666,7 +690,7 @@ Shader "Stabby/Water"
                 {
                     float2 sq = mul(Turn, xz * L3.x - way * (StabbyTime * 0.054));
                     float2 sg = mul(Noise(sq).yz, Turn) + 0.7 * Noise(mul(sq, Turn) * 0.43 + float2(0, 1.7)).yz;
-                    g += swell * L3.y * saturate(1.6 - fr * L3.x * 6) * (1.2 - 0.5 * ripple) * (1 - 0.5 * slick) * sg;
+                    g += swell * L3.y * (1 + SwellFetch * i.swell.x) * saturate(1.6 - fr * L3.x * 6) * (1.2 - 0.5 * ripple) * (1 - 0.5 * slick) * sg;
                 }
                 float pool = 0, poolBoil = 0;
                 UNITY_BRANCH if (river && i.fall.y > 0)
@@ -803,7 +827,7 @@ Shader "Stabby/Water"
                     lace = lerp(0.6, lace + 0.35 * fine * saturate(2 - dist / 120), near);
                     float broad = 0.8 + 0.5 * Noise(mul(fp, Turn) * 0.23 + 3.7).x;
                     float sb = shore / max(wv.w, 0.01);
-                    float lap = smoothstep(0.1 + 0.12 * saturate(lace), 0.02, sb - 0.04 * fine) * (0.55 + 0.45 * smoothstep(0.2, 0.8, lace * broad));
+                    float lap = smoothstep(0.1 + 0.12 * saturate(lace), 0.02, sb - 0.04 * fine) * smoothstep(LapGapLo, LapGapHi, lace * broad + 0.3 * fine);
                     float wash = saturate(1 - sb / max(reach, 0.02));
                     float front = smoothstep(0.55, 0.9, wash) * (1 - smoothstep(0.9, 1, wash) * 0.5);
                     float patchy = smoothstep(0.4, 0.95, lace * broad + 0.25 * fine);
@@ -871,9 +895,20 @@ Shader "Stabby/Water"
                 float gm = max(glow.r, max(glow.g, glow.b));
                 c += lerp(glow, gm * float3(1, 0.72, 0.28), seam) * (1 - film) * (1 + seam) * pulse;
 
-                float alpha = lerp(saturate(max(saturate(depth * L1.w), foam * 0.7 * saturate(depth / 0.04))), (L3.w < 0 ? saturate(depth * L1.w) : saturate(depth * min(lerp(L3.w, 40, molten), L1.w))) * saturate((1 - i.chan.z) * MudFeather), opacity);
+                float en = 0;
+                UNITY_BRANCH if (look) en = NtNoise2(xz * EdgeNoise + 1.3).x + 0.5 * NtNoise2(mul(Turn, xz) * (EdgeNoise * 3.1) + 4.7).x;
+                float edgeD = max(0, depth + EdgeJitter * en);
+                float alpha = lerp(saturate(max(saturate(edgeD * L1.w), foam * 0.7 * saturate(depth / 0.04))), (L3.w < 0 ? saturate(depth * L1.w) : saturate(depth * min(lerp(L3.w, 40, molten), L1.w))) * saturate((1 - i.chan.z) * MudFeather), opacity);
                 if (river && i.fall.y > 0 && L3.w >= 0) alpha *= smoothstep(0, PoolShore, depth);
-                if (i.curt.x < 0.001) alpha *= 1 - saturate(i.curt.w);
+                UNITY_BRANCH if (i.chan.y > 0 && i.curt.x < 0.001 && bedH < 0)
+                {
+                    float gone = saturate(i.curt.w) * smoothstep(MouthLo, MouthHi, -bedH / max(wv.w * max(slm, 0.03), 0.05));
+                    alpha = lerp(alpha, 1, smoothstep(0, MouthSea, -bedH) * smoothstep(0, MouthRim, 1 - abs(i.chan.x))) * (1 - gone);
+                }
+                float wet = look ? WetAlpha * (1 - opacity) * smoothstep(0, WetIn, edgeD) * (1 - smoothstep(WetIn, WetDepth, edgeD)) : 0;
+                float wa = max(alpha, wet);
+                c = (c * alpha + under * (WetTone * (wa - alpha))) / max(wa, 1e-4);
+                alpha = wa;
                 float clear = dot(trans, 1.0 / 3) * (1 - fres) * (1 - foam * 0.7) * (1 - opacity) * (1 - film);
                 return half4(lerp(StabbyMixFog(c, i.positionWS, i.fog), c, clear), alpha);
             }
