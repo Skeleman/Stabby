@@ -39,7 +39,7 @@ namespace Stabby.Viewer
     {
         const int RiverPieceVertices = 16000, MistPieceVertices = 2048;
         const int TurnReach = 6, PlungeReach = 16;
-        const float MouthReachM = 60f, MouthReachWidths = 3f, MouthFlare = 1.8f, MouthStepM = 8f;
+        const float MouthFadeWidths = 1f, MouthLead = 0.5f, MouthStepM = 4f;
         public const float SeaNearHalf = 64f, SeaGrowth = 1.05f;
         const float FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistPhase = 0.618034f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
         public const float MistPad = 40f;
@@ -785,7 +785,7 @@ namespace Stabby.Viewer
                 total += new Vector2(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z).magnitude;
                 if (k == coast) coastS = total;
             }
-            float endHalf = Mathf.Max(pts[last].w * 0.5f, 6f), reach = Mathf.Max(MouthReachM, MouthReachWidths * endHalf);
+            float endHalf = Mathf.Max(pts[last].w * 0.5f, 6f), cmM = world.Config.CellMeters, fadeFrom = coastS - MouthLead * cmM, fadeTo = coastS + Mathf.Max(MouthFadeWidths * 2 * endHalf, cmM), reach = Mathf.Max(0, fadeTo - total);
             float s = 0;
             var pool = NoPool;
             var held = new List<int>();
@@ -846,11 +846,13 @@ namespace Stabby.Viewer
                     buf.Fan(buf.Verts.Count - 2, buf.Verts.Count - 1, foot, false);
                 }
                 buf.Tint = Flowing(Tint(r.Mix[k]), currents[k]);
-                buf.Fade = mouth ? MouthFade(s, coastS, total + reach) : 0;
+                buf.Fade = mouth ? MouthFade(s, fadeFrom, fadeTo) : 0;
+                p.y = Mathf.Lerp(p.y, WaterQuery.SeaLevel + WaterQuery.RiverLift, buf.Fade);
                 buf.Tint = Vector4.Lerp(buf.Tint, Vector4.zero, buf.Fade);
                 buf.Row(p, dir, half, slopes[k], rv, pool, join);
+                if (mouth && s >= fadeTo) break;
             }
-            if (mouth && pts.Count > 1)
+            if (mouth && pts.Count > 1 && reach > 0)
             {
                 var end = pts[last];
                 var prev = pts[last - 1];
@@ -861,9 +863,10 @@ namespace Stabby.Viewer
                 {
                     float u = j / (float)steps, along = u * reach;
                     var p = new Vector3(end.x, end.y + WaterQuery.RiverLift, end.z) + dir * along;
-                    buf.Fade = MouthFade(s + along, coastS, total + reach);
+                    buf.Fade = MouthFade(s + along, fadeFrom, fadeTo);
+                    p.y = Mathf.Lerp(p.y, WaterQuery.SeaLevel + WaterQuery.RiverLift, buf.Fade);
                     buf.Tint = Vector4.Lerp(tint, Vector4.zero, buf.Fade);
-                    buf.Row(p, dir, endHalf * Mathf.Lerp(1, MouthFlare, u), 0, new Vector4(0, 0, s + along, r.Liquid), pool, true);
+                    buf.Row(p, dir, endHalf, 0, new Vector4(0, 0, s + along, r.Liquid), pool, true);
                 }
             }
             buf.Fade = 0;

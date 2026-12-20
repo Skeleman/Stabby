@@ -105,6 +105,25 @@ public class WaterQueryTests
     }
 
     [Fact]
+    public void SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon()
+    {
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var mouths = WaterQuery.Mouths(w);
+        Assert.NotEmpty(mouths);
+        var plume = WaterQuery.Plume(w, mouths);
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters;
+        Assert.Equal(n * n * 4, plume.Length);
+        foreach (var m in mouths)
+        {
+            int x = Math.Clamp((int)Math.Round(m.X / cm), 0, n - 1), y = Math.Clamp((int)Math.Round(m.Z / cm), 0, n - 1);
+            Assert.True(plume[(y * n + x) * 4 + 2] > 128, $"mouth at {m.X:F0},{m.Z:F0} has no plume");
+        }
+        for (int c = 0; c < n * n; c++)
+            if (w.Sea[c]) Assert.Equal(0, plume[c * 4 + 3]);
+    }
+
+    [Fact]
     public void MeshBuilderReadsTheQueryLifts()
     {
         var src = File.ReadAllText(Path.Combine(Repo, "unity", "Assets", "Viewer", "WaterGeometry.cs"));
