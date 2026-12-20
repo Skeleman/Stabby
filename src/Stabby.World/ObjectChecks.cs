@@ -288,7 +288,7 @@ namespace Stabby.World
 
         public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f;
 
-        static float Alongside(in RoadSegment a, in RoadSegment b)
+        internal static float Alongside(in RoadSegment a, in RoadSegment b)
         {
             float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, la = (float)Math.Sqrt(dx * dx + dz * dz);
             if (la < 1e-3f) return 0f;
