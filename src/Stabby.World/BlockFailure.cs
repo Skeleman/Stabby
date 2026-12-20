@@ -681,6 +681,54 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        public Stand[] Stands(float[] h)
+        {
+            var list = new List<Stand>();
+            var seen = new bool[n * n];
+            var part = new List<int>();
+            var todo = new Stack<int>();
+            for (int b = 0; b < count; b++)
+            {
+                if (!Heap[b]) continue;
+                for (int k = start[b]; k < start[b + 1]; k++)
+                {
+                    int s = cells[k];
+                    if (sea[s] || seen[s]) continue;
+                    part.Clear();
+                    bool alone = true;
+                    float firm = 0;
+                    seen[s] = true;
+                    todo.Push(s);
+                    while (todo.Count > 0)
+                    {
+                        int i = todo.Pop(), x = i % n, y = i / n;
+                        part.Add(i);
+                        firm = Math.Max(firm, Firm(i));
+                        if (pad != null && pad[i] || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) alone = false;
+                        for (int d = 0; d < 8; d++)
+                        {
+                            int u = x + Grid.DX[d], v = y + Grid.DY[d];
+                            if (u < 0 || v < 0 || u >= n || v >= n) continue;
+                            int j = v * n + u;
+                            if (sea[j]) continue;
+                            if (label[j] != b) alone = false;
+                            else if (!seen[j]) { seen[j] = true; todo.Push(j); }
+                        }
+                    }
+                    if (!alone || firm <= 0) continue;
+                    foreach (int i in part)
+                    {
+                        int f = front[label[i]];
+                        float ox = f % n - i % n, oz = f / n - i / n, ol = (float)Math.Sqrt(ox * ox + oz * oz) + 1e-6f;
+                        list.Add(new Stand { Cell = i, Top = h[i], Firm = Firm(i), Ox = ox / ol, Oz = oz / ol });
+                        Drown(i, h);
+                    }
+                }
+            }
+            list.Sort((a, b) => a.Cell.CompareTo(b.Cell));
+            return list.ToArray();
+        }
+
         public void Standing(float[] h, float least, out int[] at, out float[] depth)
         {
             var found = new List<(int Cell, float Cut)>();

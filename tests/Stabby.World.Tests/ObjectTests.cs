@@ -767,7 +767,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch()
     {
-        var (w, edits) = (TestWorlds.RockDefault.W, TestWorlds.RockDefault.Edits);
+        var at = TestSeeds.Rock(TestSeeds.StackArch);
+        var (w, edits) = (at.W, at.Edits);
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
         var ground = (byte[])w.Ground.Clone();
@@ -793,8 +794,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             Assert.True(e.StackOpen(mx, e.T, mz), "arch hole is open at the waterline");
             Assert.False(e.StackOpen(mx, e.T + e.P + 3f, mz), "arch span is solid above the hole");
         }
-        Assert.True(tall >= SeaStacks.MinStacks, $"{tall} tall stacks on the default world");
-        Assert.True(arches > 0, "the default world holds a sea arch");
+        Assert.True(tall >= SeaStacks.MinStacks, $"{tall} tall stacks on seed {at.Seed}");
+        Assert.True(arches > 0, $"seed {at.Seed} holds a sea arch");
         var loaded = WorldFile.Read(WorldFile.Write(w), Materials);
         string Stacks(FeatureEdit[] list) => string.Join(" ", list.Where(e => e.Shape == FeatureEdit.SeaStack).Select(e => $"{e.Ax},{e.Az},{e.By}"));
         Assert.Equal(Stacks(edits), Stacks(Features.Rock(loaded, new TerrainDetail(loaded)).Edits));

@@ -479,6 +479,7 @@ namespace Stabby.World
             }
             if (sed != null)
             {
+                sed.Stands = sed.Stands.Concat(blocks.Stands(h)).OrderBy(t => t.Cell).ToArray();
                 Array.Copy(h, open, h.Length);
                 var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
                 var order = Drainage.Stack(down, n, scratch);

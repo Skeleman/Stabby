@@ -1,4 +1,4 @@
-generator 450
+generator 451
 BogPool 256 13
 Bones 256 13
 BridgedHall 1024 4
@@ -51,6 +51,7 @@ Shipwreck 256 13
 ShrineAndMarket 256 26
 Slabs 512 1
 SlotCanyon 256 63
+StackArch 256 14
 StairWalls 256 13
 SteppedTown 48 5
 SunkenTemple 2048 1
@@ -59,5 +60,5 @@ TownReasons 256 13
 Trundler 256 3
 Volcano 256 6
 Watchtower 256 13
-WideCavePool 512 11
+WideCavePool 512 12
 Windmill 256 6

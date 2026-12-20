@@ -13,6 +13,7 @@ namespace Stabby.World
         public Fall[] Falls = Array.Empty<Fall>();
         public int[] UndercutCells = Array.Empty<int>();
         public float[] UndercutM = Array.Empty<float>();
+        public Stand[] Stands = Array.Empty<Stand>();
 
         public Sediment(int cells)
         {

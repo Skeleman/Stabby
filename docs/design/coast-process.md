@@ -37,6 +37,11 @@ stay), and one row of bank wear.
    joints (`RockWeathering.Joints`) by up to `CutMaxM` times erodibility,
    so soft rock embays and hard rock stands as headlands; grid nodes stay
    pinned. Retires: CoastWarpCells, CoastWaveCells, CoastBandM, CoastFold,
-   CoastSeed and the near-coast stream. Part 2 (pending, b/coast-stacks):
-   stacks and arches from the cells the heap clear leaves standing, placed
-   with the world check's clearance; retires the sea-stack stamp.
+   CoastSeed and the near-coast stream. Part 2 (done, GV 451): each land
+   cell of a heap block standing alone in sea after the heap clear is a
+   stand (`BlockFailure.Stands`, saved in the world file); the cell drowns
+   and becomes one stack, width from block firmness, top from the cell
+   height, arch toward the wave front when wide and tall enough. Sites use
+   the world check's 150 m clearance; a stand that fails the site drowns.
+   Retires the sea-stack stamp: shore search, cliff and relief siting,
+   random clusters and their limits.
