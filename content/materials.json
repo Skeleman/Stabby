@@ -396,7 +396,7 @@
     { "id": "rut-dirt",         "name": "Rut dirt",         "color": "#5e5040" },
     { "id": "loam",             "name": "Loam",             "color": "#3a2c20" },
     { "id": "wet-loam",         "name": "Wet loam",         "color": "#3a2e24", "ground": { "family": "granular", "edge": "crisp", "grain": "peat", "coat": "soil", "normal": 0.8, "roughness": 0.6, "wet": 1.6 } },
-    { "id": "granite",          "name": "Granite",          "color": "#a09488", "jointM": 20, "bedM": 26 },
+    { "id": "granite",          "name": "Granite",          "color": "#847e74", "jointM": 20, "bedM": 26 },
     { "id": "limestone",        "name": "Limestone",        "color": "#b8a37e", "jointM": 13, "bedM": 12 },
     { "id": "sandstone",        "name": "Sandstone",        "color": "#a46c3c", "jointM": 17, "bedM": 9 },
     { "id": "basalt",           "name": "Basalt",           "color": "#5a5650", "jointM": 7, "bedM": 20 },

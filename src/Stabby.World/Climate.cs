@@ -71,24 +71,28 @@ namespace Stabby.World
             return Blur(Blur(p, n, r), n, r);
         }
 
-        static float[] Blur(float[] src, int n, int r)
+        internal static float[] Blur(float[] src, int n, int r)
         {
             var tmp = new float[n * n];
             var dst = new float[n * n];
-            for (int y = 0; y < n; y++)
+            System.Threading.Tasks.Parallel.For(0, n, y =>
+            {
                 for (int x = 0; x < n; x++)
                 {
                     float s = 0; int k = 0;
                     for (int d = -r; d <= r; d++) { int xx = x + d; if (xx < 0 || xx >= n) continue; s += src[y * n + xx]; k++; }
                     tmp[y * n + x] = s / k;
                 }
-            for (int y = 0; y < n; y++)
+            });
+            System.Threading.Tasks.Parallel.For(0, n, y =>
+            {
                 for (int x = 0; x < n; x++)
                 {
                     float s = 0; int k = 0;
                     for (int d = -r; d <= r; d++) { int yy = y + d; if (yy < 0 || yy >= n) continue; s += tmp[yy * n + x]; k++; }
                     dst[y * n + x] = s / k;
                 }
+            });
             return dst;
         }
     }
