@@ -351,7 +351,7 @@ namespace Stabby.World
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
             float grass = Growth(height - level, 0);
             if (level <= SeaLevel && height < SandTopM)
-                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(GeoFields.Of(w).SeaDistanceM(y * w.Config.Size + x));
+                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(w.SeaDistanceM(y * w.Config.Size + x));
             return grass >= 0.5f;
         }
 

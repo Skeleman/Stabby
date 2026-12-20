@@ -668,7 +668,7 @@ namespace Stabby.Game.Editor
                 Finish(0);
                 return;
             }
-            if (phase == 290) { if (job == null) job = FastWalkTour(cam); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
+            if (phase == 290) { if (job == null) job = FastWalkTour(cam); if (job.MoveNext()) return; GameStatus.Lines["~spikes"] = SpikeProbe.Report(); File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 220)
             {
                 if (job == null) job = LandformTour(cam, dir);
