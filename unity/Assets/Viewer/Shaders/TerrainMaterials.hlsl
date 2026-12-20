@@ -452,7 +452,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 rkt = SAMPLE_TEXTURE2D_LOD(_StabbyRockTone, sampler_StabbyRockTone, cq * _StabbyCoatUV.x, 0);
     float rkw = lerp(0.85 * rkt.a, 0.85, stone) * step(1e-3, rkt.a);
     float3 rkc = rkt.rgb / max(rkt.a, 1e-3);
-    sc = lerp(sc, rkc * lerp(1, dot(sc, lw) / max(dot(rkc, lw), 1e-3), 0.5), rkw);
+    sc = lerp(sc, rkc * lerp(1, dot(st.rgb, lw) / max(dot(sm, lw), 1e-3), 0.45), rkw);
     float3 c = sc * (1 - 0.22 * dsp * lerp(0.4, 1, max(rkt.a, stone))) * (1 + ra.x * gw * grain.x) * (1 + ra.x * 0.9 * fw2 * speck) * (1 + 0.06 * bk * OrgFade(_StabbyRockB.x, fp) * (lerp(OrgHash(int2((int)bed, 11)), OrgHash(int2((int)bed + 1, 11)), smoothstep(0.7, 1, bedF)) * 2 - 1));
     float fh = OrgFade(0.12, fp) * (TmP(16) ? 0 : 1);
     float4 drift = NtLN3(q, 0.12, 37.9, fh);
@@ -1435,9 +1435,10 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float tf = 1 + clamp(0.42 * clamp(3 * tmLand, -1, 1) - 0.22 * tmGP.x + 0.18 * tmGP.y + clamp(20 * tmCurvL, -0.15, 0.15), -0.32, 0.32);
     TM_DBG(6, 0.5 * tf * tf)
     TM_DBG(7, float3(tmGP.y, tmGP.z, tmGP.x))
-    tf = lerp(tf, 1, tmScar);
-    float tone = tf * tf * lerp(flm, 1, tmScar);
-    float4 grade = float4(1 + (0.3 * tmGP.x - 0.25 * tmGP.y), 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y), 0.45 * saturate(-3 * tmMid + 0.4 * tmGP.x), c * silt);
+    float gk = max(tmScar, m);
+    tf = lerp(tf, 1, gk);
+    float tone = tf * tf * lerp(flm, 1, gk);
+    float4 grade = float4(1 + c * (0.3 * tmGP.x - 0.25 * tmGP.y), c * 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y), c * 0.45 * saturate(-3 * tmMid + 0.4 * tmGP.x), c * silt);
     TM_DBG(55, float3(tf * tf, c * silt, m))
     TM_DBG(9, c * silt)
     o.albedo = 0;

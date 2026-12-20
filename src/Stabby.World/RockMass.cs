@@ -71,7 +71,7 @@ namespace Stabby.World
         public const float SheetSpacingLoM = 40f, SheetSpacingHiM = 80f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
         public const float SheetPresent = 0.7f, SheetCrossPresent = 0.35f, SheetShareLo = 0.12f, SheetShareHi = 0.75f, SheetHalfMax = 0.6f, SheetSwell = 1.1f, SheetJitter = 0.5f, SheetShift = 0.3f, SheetPinch = 0.45f;
         public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
-        public const float HardVary = 0.124f, SheetDipShare = 0.04f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
+        public const float HardVary = 0.124f, SheetDipShare = 0.04f, ExposeBlurM = 1200f, SheetFaultShare = 0.5f, SheetWarpM = 70f, PileWarpM = 80f;
         public const float WarpM = 350f, NoiseWavelengthM = 1500f, GrainWavelengthM = 420f, GrainLevelM = 90f, GrainGain = 2.2f, EdgeM = 45f, EdgeMax = 0.5f;
         public const float StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
@@ -105,6 +105,7 @@ namespace Stabby.World
         readonly short[] grain;
         readonly float[] mix, warp, trait, tilt;
         readonly float[] lift, fold, pluton;
+        float[] expose;
         readonly float rate, plutonHard, plutonFade;
 
         public float Years { get; set; }
@@ -359,6 +360,10 @@ namespace Stabby.World
                     pluton[i] = grid.PlutonDepthM * (1 + 0.5f * Noise.Fbm(deep, u * 6f, v * 6f, 4)) * (1 - 0.4f * squeeze);
                 }
             });
+            var ex = new float[n * n];
+            for (int i = 0; i < ex.Length; i++) ex[i] = SheetDipShare * (fold[i] - lift[i] * rate * Years);
+            int br = Math.Max(1, (int)Math.Round(ExposeBlurM / grid.CellMeters));
+            expose = ClimateField.Blur(ClimateField.Blur(ex, n, br), n, br);
         }
 
         public static float Reach(RockBody b, float cm) =>
@@ -402,7 +407,7 @@ namespace Stabby.World
             return lo + (Grain(b, i, k + 1) - lo) * Grid.Smoothstep(0, 1, u - k);
         }
 
-        float Layer(int i, float h) => h + warp[i] + (lift == null ? 0 : SheetDipShare * (fold[i] - lift[i] * rate * Years));
+        float Layer(int i, float h) => h + warp[i] + (expose == null ? 0 : expose[i]);
 
         float Weight(int k, int i, float h, out float hard)
         {
@@ -494,16 +499,29 @@ namespace Stabby.World
             return (band[k] + (band[(k + 1) % band.Length] - band[k]) * t) * (1 + CycleVary * (Noise.Hash(cycles, cycle, 0) * (2f / uint.MaxValue) - 1));
         }
 
-        public float Offset(int i) => off[i];
+        public float Offset(int i) => expose == null ? off[i] : off[i] + expose[i];
 
+        public float[] BandOffsets(float[] baseOff = null)
+        {
+            var o = (float[])(baseOff ?? off).Clone();
+            if (expose != null) for (int i = 0; i < o.Length; i++) o[i] += expose[i];
+            return o;
+        }
+
+        public int MassRock(int i, float h)
+        {
+            if (EruptedAt(i, h) == EruptionLayers.Lava) return (int)RockKind.Basalt;
+            int b = Strongest(i, h);
+            if (b >= 0) return (int)bodies[b].Rock;
+            if (lift != null && lift[i] * rate * Years - h > pluton[i]) return (int)RockKind.Granite;
+            return -1;
+        }
 
         public RockKind RockAt(int i, float h)
         {
-            int b = Strongest(i, h);
-            if (b >= 0) return bodies[b].Rock;
-            float z = lift == null ? h : h - lift[i] * rate * Years;
-            if (lift != null && -z > pluton[i]) return RockKind.Granite;
-            float u = (z + off[i] + (lift == null ? 0f : fold[i])) / period;
+            int m = MassRock(i, h);
+            if (m >= 0) return (RockKind)m;
+            float u = (h + Offset(i)) / period;
             u -= (float)Math.Floor(u);
             return bandRock[Math.Min(bandRock.Length - 1, (int)(u * bandRock.Length))];
         }
@@ -511,7 +529,7 @@ namespace Stabby.World
         float Parted(int i, float h, float hard, float share)
         {
             if (hard <= PartingHardness) return hard;
-            float half = (f - 1) * 0.5f, layer = lift == null ? h + off[i] : h - lift[i] * rate * Years + fold[i];
+            float half = (f - 1) * 0.5f, layer = Layer(i, h);
             return hard + (PartingHardness - hard) * Partings.Weak(partings, (i % n * f + half) * fineCm, (i / n * f + half) * fineCm, layer, share);
         }
 

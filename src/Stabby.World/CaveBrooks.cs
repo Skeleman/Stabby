@@ -135,6 +135,7 @@ namespace Stabby.World
                         float lift = Math.Max(0f, q[om + 1] - (wa + (wb - wa) * t));
                         inner = Math.Min(inner, q[om + 3] - (float)Math.Sqrt(dx * dx + dz * dz) - BankRun * lift);
                     }
+                    float own = inner;
                     for (int m = 0; m < stop; m++)
                         if ((m < a || m > b) && q[m * st + 1] > pool) inner = Math.Min(inner, Bank(q, m, rows, oa, sx, sz, sl, wa, wb));
                     float half = Math.Max(EdgeInM, inner - EdgeInM);
@@ -145,7 +146,7 @@ namespace Stabby.World
                     float sink = Math.Max(0f, Math.Min(Math.Min(BedM, half), Math.Min(wa, wb) - dry));
                     float thin = FeatureEdit.MinMeshSteps * FineStepM + MeshPadM;
                     var e = Cut(q[oa], q[oa + 2], wa, half, ref rise, sink, seed);
-                    float lack = Math.Min(sink, Math.Max(0f, thin - e.Thick));
+                    float lack = inner < own ? Math.Min(sink, Math.Max(0f, thin - e.Thick)) : 0f;
                     if (lack > 0f) e = Cut(q[oa], q[oa + 2], wa, half, ref rise, sink - lack, seed);
                     e.W += Math.Max(0f, thin - e.Thick);
                     e.Bx = q[ob];

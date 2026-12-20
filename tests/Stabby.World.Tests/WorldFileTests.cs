@@ -12,7 +12,7 @@ public class WorldFileTests
     [Fact]
     public void BakedWorldLoadsBackStable()
     {
-        var host = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var host = TestSeeds.World(TestSeeds.ColdMoraines);
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
         var loaded = WorldFile.Read(bytes, Materials);
 
