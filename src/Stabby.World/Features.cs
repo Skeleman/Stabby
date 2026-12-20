@@ -29,6 +29,18 @@ namespace Stabby.World
             return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && e.Thick >= MinMeshSteps * stepM && e.MaxX > x0 - reach && e.MinX < x1 + reach && e.MaxZ > z0 - reach && e.MinZ < z1 + reach && (Shape != Slabs || SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
         }
 
+        public bool Near(float x, float z, float hx, float hz) => Shape == Slabs ? SlabNear(x, z, hx, hz) : Shape != Pad || PadNear(x, z, hx, hz);
+
+        bool PadNear(float x, float z, float hx, float hz)
+        {
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+            float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f, px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz);
+            float along = Math.Abs(px * ux + pz * uz) - hx * Math.Abs(ux) - hz * Math.Abs(uz), across = Math.Abs(pz * ux - px * uz) - hx * Math.Abs(uz) - hz * Math.Abs(ux);
+            return along <= 0.5f * len + T + PadNearSlackM && across <= W + T + PadNearSlackM;
+        }
+
+        public const float PadNearSlackM = 0.01f;
+
         public bool FineIn(float x0, float z0, float x1, float z1)
         {
             if (!Fine) return false;
@@ -1211,7 +1223,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n && !every; q++)
             {
                 var e = edits.At(q);
-                if (e.RoundsFar || (e.MaxX >= x0 && e.MinX <= x1 && e.MaxZ >= z0 && e.MinZ <= z1 && (e.Shape != FeatureEdit.Slabs || e.SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0), 0.5f * (z1 - z0))))) Add(q);
+                if (e.RoundsFar || (e.MaxX >= x0 && e.MinX <= x1 && e.MaxZ >= z0 && e.MinZ <= z1 && e.Near(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0), 0.5f * (z1 - z0)))) Add(q);
             }
         }
 
@@ -1225,7 +1237,7 @@ namespace Stabby.World
                     var e = edits.At(q);
                     bool keep = row.Far && e.RoundsFar;
                     if (!keep && (e.MaxZ < row.Z0 || e.MinZ > row.Z1 || e.MaxX < x0 || e.MinX > x1)) continue;
-                    if (e.Shape == FeatureEdit.Slabs && !e.SlabNear(0.5f * (x0 + x1), row.MidZ, 0.5f * (x1 - x0), row.HalfZ)) continue;
+                    if (!e.Near(0.5f * (x0 + x1), row.MidZ, 0.5f * (x1 - x0), row.HalfZ)) continue;
                     Add(q);
                 }
                 return;
@@ -1233,11 +1245,7 @@ namespace Stabby.World
             for (int q = 0; q < row.Count && !every; q++)
             {
                 if (row.MaxX[q] < x0 || row.MinX[q] > x1) continue;
-                if (row.Slabs)
-                {
-                    var e = edits.At(row.Pick[q]);
-                    if (e.Shape == FeatureEdit.Slabs && !e.SlabNear(0.5f * (x0 + x1), row.MidZ, 0.5f * (x1 - x0), row.HalfZ)) continue;
-                }
+                if (row.Shaped && !edits.At(row.Pick[q]).Near(0.5f * (x0 + x1), row.MidZ, 0.5f * (x1 - x0), row.HalfZ)) continue;
                 Add(row.Pick[q]);
             }
         }
@@ -1322,13 +1330,13 @@ namespace Stabby.World
         public Span<int> Pick;
         public Span<float> MinX, MaxX;
         public int Count;
-        public bool Full, Slabs, Far;
+        public bool Full, Shaped, Far;
         public float MidZ, HalfZ, Z0, Z1;
 
         public void Fill<TEdits>(TEdits edits, float z0, float z1, bool far) where TEdits : struct, IEditList
         {
             Count = 0;
-            Full = Slabs = false;
+            Full = Shaped = false;
             Far = far;
             Z0 = z0;
             Z1 = z1;
@@ -1341,7 +1349,7 @@ namespace Stabby.World
                 if (!keep && (e.MaxZ < z0 || e.MinZ > z1)) continue;
                 if (Count == Pick.Length) { Full = true; Fallbacks.Add(Fallbacks.EditRowFull); return; }
                 Pick[Count] = q;
-                Slabs |= e.Shape == FeatureEdit.Slabs;
+                Shaped |= e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Pad;
                 MinX[Count] = keep ? float.MinValue : e.MinX;
                 MaxX[Count++] = keep ? float.MaxValue : e.MaxX;
             }
@@ -1487,7 +1495,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Slabs && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z)
+                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Slabs && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z && e.Near(x + 0.5f * s, z + 0.5f * s, 0.5f * s, 0.5f * s))
                 {
                     if (e.Natural || e.Shape != FeatureEdit.Pad && (s < NearField.NodeStep(0) || (e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
