@@ -43,7 +43,7 @@ static class TestSeeds
 
     public static readonly Want CaveLabyrinth = new("a labyrinth cave", 512, p => p.Graphs.Any(g => g.Class == "labyrinth"));
     public static readonly Want CaveHall = new("a hall cave", 512, p => p.Graphs.Any(g => g.Class == "hall"));
-    public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 512, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
+    public static readonly Want BridgedHall = new("a hall cave with three mouths and a bridge", 1024, p => p.Graphs.FirstOrDefault(g => g.Class == "hall") is { } h && h.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == h.Tile));
     public static readonly Want FullSizeHall = new("a hall cave at full size", 2048, p => p.Graphs.Any(g => g.Class == "hall"));
     public static readonly Want CaveFall = new("a cave brook fall", 512, p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
     public static readonly Want CaveTunnels = new("a natural cave of two or more tunnels", 512, p => p.Graphs.Any(NaturalTunnels));
