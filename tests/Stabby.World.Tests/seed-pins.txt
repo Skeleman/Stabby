@@ -1,10 +1,10 @@
-generator 449
+generator 450
 BogPool 256 13
 Bones 256 13
 BridgedHall 1024 4
 BurntCamp 256 13
 Butte 1024 2
-CastawayWreck 256 13
+CastawayWreck 256 20
 CaveBranch 512 12
 CaveDripstone 512 12
 CaveFall 512 15
@@ -46,7 +46,7 @@ RiverAndCoastTown 256 26
 RiverDeltas 256 26
 RoadTunnel 1024 1
 SaltTower 256 13
-Settled 256 14
+Settled 256 13
 Shipwreck 256 13
 ShrineAndMarket 256 26
 Slabs 512 1

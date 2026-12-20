@@ -17,14 +17,27 @@ namespace Stabby.World
             float depth = Math.Min(DepthMaxM, DepthFrac * a) * bare * expose * (0.6f + 0.4f * hard);
             if (rough <= 0 && depth <= 0) return 0;
             float width = Math.Max(GrooveHardM + (GrooveSoftM - GrooveHardM) * (1 - hard), Flare * depth);
-            float bed = layer / Partings.SpacingM - 0.5f, e = BedBlendM / Partings.SpacingM;
-            int b0 = (int)Math.Floor(bed);
-            float bt = Grid.Smoothstep(0.5f - e, 0.5f + e, bed - b0);
+            Bed(layer, out int b0, out float bt);
             float round = Math.Min(RoundFrac * a, (RoundHardM + RoundSoftM * (1 - hard)) * expose) * bare;
             Set(seed, 0, jax, jaz, x, z, b0, bt, width, round, out float ga, out float sa, out float qa);
             Set(seed + 0x632BE5ABu, 1, jbx, jbz, x, z, b0, bt, width, round, out float gb, out float sb, out float qb);
             float bevel = round > 0 ? RoundShare * (qa * qa + qb * qb) / round : 0;
             return rough * (sa + sb) - depth * Math.Min(1 + Cross, ga + gb + Cross * ga * gb) - bevel;
+        }
+
+        public static float Joints(uint seed, float jax, float jaz, float jbx, float jbz, float x, float z, float layer, float width)
+        {
+            Bed(layer, out int b0, out float bt);
+            Set(seed, 0, jax, jaz, x, z, b0, bt, width, 0, out float ga, out _, out _);
+            Set(seed + 0x632BE5ABu, 1, jbx, jbz, x, z, b0, bt, width, 0, out float gb, out _, out _);
+            return Math.Min(1 + Cross, ga + gb + Cross * ga * gb) / (1 + Cross);
+        }
+
+        static void Bed(float layer, out int b0, out float bt)
+        {
+            float bed = layer / Partings.SpacingM - 0.5f, e = BedBlendM / Partings.SpacingM;
+            b0 = (int)Math.Floor(bed);
+            bt = Grid.Smoothstep(0.5f - e, 0.5f + e, bed - b0);
         }
 
         static void Set(uint seed, int set, float ux, float uz, float x, float z, int b0, float bt, float width, float round, out float groove, out float step, out float edgeIn)

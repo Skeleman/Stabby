@@ -1350,6 +1350,17 @@ namespace Stabby.World
                 ox.Add(px[next]); oz.Add(pz[next]);
                 at = next;
             }
+            for (int k = 1; k + 1 < ox.Count;)
+            {
+                var a = new RoadSegment { X0 = ox[k - 1], Z0 = oz[k - 1], X1 = ox[k], Z1 = oz[k] };
+                var b = new RoadSegment { X0 = ox[k], Z0 = oz[k], X1 = ox[k + 1], Z1 = oz[k + 1] };
+                if (Math.Max(WorldChecks.Alongside(a, b), WorldChecks.Alongside(b, a)) > WorldChecks.TrailAlongMaxM && RoadFault(ox[k - 1], oz[k - 1], ox[k + 1], oz[k + 1], out _) == null)
+                {
+                    ox.RemoveAt(k); oz.RemoveAt(k);
+                    k = Math.Max(1, k - 1);
+                }
+                else k++;
+            }
             px.Clear(); px.AddRange(ox); pz.Clear(); pz.AddRange(oz);
         }
 
