@@ -18,7 +18,7 @@ Shader "Stabby/FallMist"
         float4 _StabbyShadowEye;
         float _StabbyClock;
 
-        static const float SprayPeriod = 2.6, MistPeriod = 8, MistRise = 0.7, MistReach = 2.2, WindDrift = 1.6, SteamPeriod = 6.5, SteamOpacity = 0.14, VentOpacity = 0.4, VentBody = 0.55, JetPeriod = 1.7, ColumnSteamPeriod = 5.5, JetRamp = 1.5, SteamLinger = 9, JetOpacity = 0.75, JetStretch = 3.2, ColumnSteamOpacity = 0.3, JetCover = 0.1, SteamCover = 0.12;
+        static const float SprayPeriod = 2.6, MistPeriod = 8, MistRise = 0.7, MistReach = 2.2, WindDrift = 1.6, SteamPeriod = 6.5, SteamOpacity = 0.14, VentOpacity = 0.4, VentBody = 0.55, JetPeriod = 1.7, ColumnSteamPeriod = 5.5, JetRamp = 1.5, SteamLinger = 9, JetOpacity = 0.75, JetStretch = 3.2, ColumnSteamOpacity = 0.3, JetCover = 0.1, SteamCover = 0.12, MistBillow = 0.8, MistBody = 0.55, MistCurl = 0.45, MistOpacity = 0.2, MistOpacityFlow = 0.12, MistGrow0 = 0.6, MistGrow = 1.4;
 
         struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float2 size : TEXCOORD0; float4 corner : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
@@ -85,7 +85,7 @@ Shader "Stabby/FallMist"
                 float ahead = spray ? rad * (0.2 + 0.9 * t + 0.4 * d1) : rad * (0.4 * ease + 0.5 * d1);
                 float2 drift = _StabbyWind.xy * (_StabbyWind.z + _StabbyGust.z * WindGust(wp.xz + ph * 9.1, tm));
                 wp += float3(0, rise + rad * 0.5 * d3 * t, 0) + f3 * ahead + s3 * (rad * 0.9 * d2 * (0.3 + t)) + float3(drift.x, 0, drift.y) * (rad * WindDrift * t);
-                float size = rad * (spray ? 0.45 + 0.6 * t : 0.5 + 0.8 * ease);
+                float size = rad * (spray ? 0.45 + 0.6 * t : MistGrow0 + MistGrow * ease);
                 float px = ScreenPx(rad, length(eye - wp), focal);
                 size *= px > _StabbyMistPx.x ? 1 : 0;
                 wp += (right * c.x + up * c.y) * size;
@@ -101,7 +101,8 @@ Shader "Stabby/FallMist"
             float kind = puff.w, ph = color.a, flowQ = color.b, tm = StabbyTime, e2 = dot(p, p);
             float dens;
             float t = puff.x;
-            float2 q = p * 1.4 + ph * 31.7 + float2(tm * 0.13, -tm * 0.21 - t * 1.5);
+            float billow = kind > 0.5 && kind < 1.5 ? 1 / (1 + MistBillow * t) : 1;
+            float2 q = p * 1.4 * billow + ph * 31.7 + float2(tm * 0.13, -tm * 0.21 - t * 1.5);
             float3 n1 = Noise(q);
             float2 pw = p + 0.25 * n1.yz;
             n = n1.x;
@@ -109,10 +110,10 @@ Shader "Stabby/FallMist"
             UNITY_BRANCH if (kind < 1.5) n += (kind < 0.5 ? 0.3 : 0.4) * Noise(mul(pw, Turn) * 6.3 + float2(ph * 5.3, -tm * 0.9)).x;
             dens = kind > 2.5 && kind < 3.5
                 ? saturate((1.3 * n - 0.2 + VentBody * flowQ - 0.9 * dot(pw, pw)) * 2.2) * saturate((1 - e2) * 4)
-                : kind > 0.5 && kind < 1.5 ? saturate((0.55 - 1.1 * dot(pw, pw) + 1.5 * n) * 1.5) * saturate((1 - e2) * 2.5)
+                : kind > 0.5 && kind < 1.5 ? saturate((1 - e2) * (1 - e2) * (MistBody + MistCurl * n))
                 : saturate((0.7 - dot(pw, pw) + 1.2 * n) * 1.6) * saturate((1 - e2) * 2.5);
-            dens *= dens * puff.y;
-            op = kind > 3.5 ? (flowQ < 0.5 ? JetOpacity : ColumnSteamOpacity) : kind > 2.5 ? SteamOpacity + VentOpacity * flowQ : kind < 0.5 ? 0.4 + 0.2 * flowQ : 0.3 + 0.14 * flowQ;
+            dens *= (kind > 0.5 && kind < 1.5 ? 1 : dens) * puff.y;
+            op = kind > 3.5 ? (flowQ < 0.5 ? JetOpacity : ColumnSteamOpacity) : kind > 2.5 ? SteamOpacity + VentOpacity * flowQ : kind < 0.5 ? 0.4 + 0.2 * flowQ : MistOpacity + MistOpacityFlow * flowQ;
             return dens;
         }
 
