@@ -30,7 +30,7 @@ namespace Stabby.World
             Parallel.Invoke(
                 () => amp = WetDistance(w, false),
                 () => sea = WetDistance(w, true),
-                () => offsets = strata ? w.Materials.Offsets(w.Config) : new float[n * n],
+                () => offsets = strata ? RockMass.Of(w).BandOffsets() : new float[n * n],
                 () => hard = strata ? Hard(w) : Array.Empty<byte>(),
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
                 () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, n, cm, out index, out items); });

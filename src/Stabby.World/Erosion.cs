@@ -19,7 +19,6 @@ namespace Stabby.World
             uint seed = Rng.Stream(c.Seed, "initial-height").NextU32();
             var sea = SeaOf(s.Land);
             var offshore = Offshore(n, sea);
-            var inland = s.Coast;
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
@@ -27,20 +26,10 @@ namespace Stabby.World
                     int i = y * n + x;
                     if (!s.Land[i])
                     {
-                        h[i] = Seabed(c, s, seed, x, y, offshore[i] * c.CellMeters, s.Cliff[i], s.Beach[i]);
+                        h[i] = Seabed(c, seed, x, y, offshore[i] * c.CellMeters);
                         continue;
                     }
                     h[i] = 2f + s.Uplift[i] * (c.PlateUplift ? c.PlateStartRelief : c.InitialRelief) + 25f * (1 + Noise.Fbm(seed, x * 16f / n, y * 16f / n, 3));
-                    float m = inland[i] * c.CellMeters;
-                    if (s.Cliff[i] > 0)
-                    {
-                        float rise = Math.Max(0, c.CliffRise * Math.Min(1, m / c.CliffTiltMeters)
-                            + 0.25f * c.CliffRise * Noise.Fbm(seed ^ 0xC11Fu, x * 12f / n, y * 12f / n, 3));
-                        float step = rise / c.CliffStepMeters, tread = (float)Math.Floor(step);
-                        float top = c.PlateauHeight + c.CliffStepMeters * (tread + Grid.Smoothstep(0.7f, 1f, step - tread))
-                            + 3f * Noise.Fbm(seed ^ 0x7AB1u, x * 48f / n, y * 48f / n, 4);
-                        h[i] += (top - h[i]) * s.Cliff[i];
-                    }
                     if (s.Land[i] && s.Valley[i] > 0)
                     {
                         float floor = 1f + s.ValleyRun[i] * c.CellMeters * CorridorGradient;
@@ -83,13 +72,12 @@ namespace Stabby.World
             return d;
         }
 
-        static float Seabed(WorldConfig c, WorldSketch s, uint seed, int x, int y, float d, float cliff, float beach)
+        static float Seabed(WorldConfig c, uint seed, int x, int y, float d)
         {
             int n = c.Size;
-            float shelf = c.ShelfMeters * (1 - 0.85f * cliff) * (1 + beach);
+            float shelf = c.ShelfMeters;
             float depth = c.ShelfDepth * Grid.Smoothstep(0, shelf, d)
-                + (c.DeepDepth - c.ShelfDepth) * Grid.Smoothstep(shelf, shelf + c.SlopeMeters, d)
-                + c.CliffFootDepth * cliff;
+                + (c.DeepDepth - c.ShelfDepth) * Grid.Smoothstep(shelf, shelf + c.SlopeMeters, d);
             depth *= 1 + 0.25f * Noise.Fbm(seed ^ 0x5EAu, x * 10f / n, y * 10f / n, 4);
             return -1f - depth;
         }
@@ -365,7 +353,7 @@ namespace Stabby.World
             int n = s.Size;
             var cs = new WorldSketch
             {
-                Size = m, Land = new bool[m * m], Uplift = new float[m * m], Cliff = new float[m * m], Landmark = new bool[m * m],
+                Size = m, Land = new bool[m * m], Uplift = new float[m * m], Landmark = new bool[m * m],
             };
             float half = (f - 1) * 0.5f, area = f * f;
             foreach (var hl in s.Highlands)
@@ -375,18 +363,18 @@ namespace Stabby.World
                 for (int cx = 0; cx < m; cx++)
                 {
                     int land = 0;
-                    float up = 0, cliff = 0;
+                    float up = 0;
                     for (int dy = 0; dy < f; dy++)
                         for (int dx = 0; dx < f; dx++)
                         {
                             int i = (cy * f + dy) * n + cx * f + dx;
                             if (s.Land[i]) land++;
                             if (s.Landmark[i]) cs.Landmark[cy * m + cx] = true;
-                            up += s.Uplift[i]; cliff += s.Cliff[i];
+                            up += s.Uplift[i];
                         }
                     int ci = cy * m + cx;
                     cs.Land[ci] = 2 * land > f * f;
-                    cs.Uplift[ci] = up / area; cs.Cliff[ci] = cliff / area;
+                    cs.Uplift[ci] = up / area;
                 }
             });
             return cs;
@@ -488,7 +476,7 @@ namespace Stabby.World
                     int r = recv[i];
                     if (r == i || sea[i]) continue;
                     if (pool[i] > h[i]) continue;
-                    float hr = !sea[r] ? h[r] : q[i] < stream ? Math.Max(s.Cliff[i], blocks.Bluff(i, r)) * h[i] : 0;
+                    float hr = !sea[r] ? h[r] : q[i] < stream ? blocks.Bluff(i, r) * h[i] : 0;
                     if (h[i] <= hr) continue;
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
                     float f = kf[i], h0 = h[i];
@@ -536,7 +524,7 @@ namespace Stabby.World
                 Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
-                blocks.Faces(s.Cliff, face);
+                blocks.Faces(face);
                 double crept = Diffuse(c, face, diffuse, hard, h, sea, src);
                 ledger?.Note(ErosionLedger.Diffuse, h, sea, flux);
                 ledger?.Out(ErosionLedger.Diffuse, true, crept);

@@ -97,7 +97,7 @@ namespace Stabby.World
         public float[] Plateau;
 
         public const int LandmarkPadCells = 2;
-        public const float CorridorDepth = 0.9f, LakeDepth = 0.95f, CliffDepth = 0.5f;
+        public const float CorridorDepth = 0.9f, LakeDepth = 0.95f;
         const float LakeTownClear = 0.4f, LakeTownCells = 6f, LakeCoastCells = 4f, LakeCoastM = 500f, SeaTownMeters = 225f;
         const float CoastReach = 1.45f, WarpReach = 0.045f, Warp = 0.06f;
         const float IsletClear = 0.5f;
@@ -839,9 +839,8 @@ namespace Stabby.World
                         if (v > Valley[i]) { Valley[i] = v; ValleyRun[i] = RemainingAlong(cor.X, cor.Y, x, y); }
                     }
                     foreach (var lk in Lakes) u *= 1 - LakeDepth * Grid.Smoothstep(-0.8f, 0.2f, lk.Core(x, y));
-                    u *= 1 - CliffDepth * Grid.Smoothstep(0.6f, 1f, Cliff[i]);
                     float taper = Grid.Smoothstep(0, c.CoastRampCells * c.CellMeters, coast[i] * c.CellMeters);
-                    Uplift[i] = Math.Max(0, u) * (taper + (1 - taper) * Cliff[i]);
+                    Uplift[i] = Math.Max(0, u) * taper;
                 }
             });
         }

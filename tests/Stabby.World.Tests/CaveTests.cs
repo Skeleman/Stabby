@@ -33,7 +33,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
     }
 
-    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveHall, TestSeeds.BridgedHall, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave, TestSeeds.LavaCave, TestSeeds.HallPool }.Select(x => x.Seed).Distinct().Order().ToArray());
+    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveHall, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave, TestSeeds.HallPool }.Select(x => x.Seed).Distinct().Order().ToArray());
 
     static (Sample, ObjectField, ObjectInstance) FindCrystal()
     {
@@ -563,8 +563,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var kinds = new[] { ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn };
         var hits = new Dictionary<int, ObjectInstance>();
-        var s = Sunk.Value;
-        foreach (var o in CaveObjects(s, s.Field))
+        var s = TestSeeds.Pin(TestSeeds.CaveDripstone);
+        foreach (var o in TestSeeds.CaveObjects(s.Edits, s.Field))
         {
             int k = s.W.Objects.Objects[o.Def].Placement.Cave;
             if (Array.IndexOf(kinds, k) >= 0 && !hits.ContainsKey(k)) hits[k] = o;

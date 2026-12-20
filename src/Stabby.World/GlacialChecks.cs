@@ -66,5 +66,27 @@ namespace Stabby.World
                 if (e.Count > before) return;
             }
         }
+
+        public static List<string> LoadedMoraines(GeneratedWorld built, GeneratedWorld loaded)
+        {
+            var e = new List<string>();
+            var a = built.Sketch?.Moraines ?? new List<MoraineSketch>();
+            var b = loaded.Sketch?.Moraines ?? new List<MoraineSketch>();
+            if (a.Count != b.Count) { e.Add($"loaded world has {b.Count} moraines, generated world {a.Count}"); return e; }
+            for (int k = 0; k < a.Count; k++)
+            {
+                MoraineSketch x = a[k], y = b[k];
+                bool same = x.X == y.X && x.Z == y.Z && x.Fx == y.Fx && x.Fz == y.Fz && x.R == y.R && x.L == y.L && x.H == y.H && x.W == y.W && x.Recess == y.Recess && x.Seed == y.Seed;
+                if (!same || !SameList(x.Kettles, y.Kettles) || !SameList(x.Breaches, y.Breaches)) e.Add($"loaded moraine at {y.X:F0},{y.Z:F0} differs from generated moraine at {x.X:F0},{x.Z:F0}");
+            }
+            return e;
+        }
+
+        static bool SameList(List<float> a, List<float> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int k = 0; k < a.Count; k++) if (a[k] != b[k]) return false;
+            return true;
+        }
     }
 }

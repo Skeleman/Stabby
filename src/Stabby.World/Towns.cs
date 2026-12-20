@@ -373,6 +373,18 @@ namespace Stabby.World
             return n;
         }
 
+        bool CentreMet(TownPlan p)
+        {
+            foreach (var s in lib.Towns[p.Town].Sites)
+            {
+                if (s.Place != TownSite.Centre || s.Min <= 0) continue;
+                int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId), have = 0;
+                foreach (var m in p.Members) if (m.Def == d) have++;
+                if (have < s.Min) return false;
+            }
+            return true;
+        }
+
         int Buildings(TownPlan p, out int n)
         {
             int extra = 0;
@@ -488,7 +500,7 @@ namespace Stabby.World
                 bool Fits(TownPlan plan)
                 {
                     int housed = Housed(plan);
-                    return Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most;
+                    return Buildings(plan, out int sited) >= need && sited >= floor && housed >= least && housed <= most && CentreMet(plan);
                 }
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var at = new List<(float x, float z)>();
@@ -1735,6 +1747,7 @@ namespace Stabby.World
                 if (f.FootGap(x, z) < (f.Footprinted ? TownCoreM(t) + FootClearM : radius)) return float.MaxValue;
             }
             if (VentGap(x, z) < TownCoreM(t) + FootClearM) return float.MaxValue;
+            if (NaturalFindGap(x, z) < radius + GardenReachM) return float.MaxValue;
             return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
         }
 
@@ -1798,6 +1811,14 @@ namespace Stabby.World
             float best = float.MaxValue;
             foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
                 if (IsVent(v)) best = Math.Min(best, (float)Math.Sqrt((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z)) - SiteRadius(v));
+            return best;
+        }
+
+        float NaturalFindGap(float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var o in finds ?? Array.Empty<ObjectInstance>())
+                if (NaturalFind(lib.Objects[o.Def].Placement.Discovery)) best = Math.Min(best, (float)Math.Sqrt((o.X - x) * (o.X - x) + (o.Z - z) * (o.Z - z)) - SiteRadius(o));
             return best;
         }
 

@@ -12,7 +12,7 @@ public class WorldFileTests
     [Fact]
     public void BakedWorldLoadsBackStable()
     {
-        var host = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var host = TestSeeds.World(TestSeeds.ColdMoraines);
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
         var loaded = WorldFile.Read(bytes, Materials);
 
@@ -38,6 +38,9 @@ public class WorldFileTests
         Assert.Equal(host.OutputFingerprint(), loaded.OutputFingerprint());
         Assert.Empty(WorldChecks.Run(loaded));
         Assert.Equal(loaded.OutputFingerprint(), WorldFile.Read(WorldFile.Write(loaded), Materials).OutputFingerprint());
+        loaded.SketchInBackground();
+        Assert.NotEmpty(host.Sketch.Moraines);
+        Assert.Empty(WorldChecks.LoadedMoraines(host, loaded));
     }
 
     [Fact]

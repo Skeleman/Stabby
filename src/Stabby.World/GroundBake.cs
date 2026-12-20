@@ -11,7 +11,7 @@ namespace Stabby.World
     public sealed class DetailArrays
     {
         public float[] Amp, Offsets, Beach;
-        public ushort[] RockBlocks;
+        public byte[] RockBlocks;
         public byte[] Wall;
         public byte[] Hard, Bare;
         public RiverPiece[] Pieces;
@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 30, Sections = 6, Stored = 3;
+        public const int Format = 31, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -140,7 +140,7 @@ namespace Stabby.World
                     switch (s)
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
-                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<ushort>(); d.Wall = i.Raw<byte>(); break;
+                        case 1: d.Offsets = i.Raw<float>(); d.Beach = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); break;
                         case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
                         default: bake.Rest(i); break;

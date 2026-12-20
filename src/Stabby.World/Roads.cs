@@ -575,18 +575,84 @@ namespace Stabby.World
             var runs = Runs(path, jumps, out var joins);
             var (fx, fz) = runs[0];
             var (lx, lz) = runs[runs.Count - 1];
+            while (fx.Count >= 2 && (fx[0] - sx) * (fx[1] - fx[0]) + (fz[0] - sz) * (fz[1] - fz[0]) < 0)
+            {
+                fx.RemoveAt(0);
+                fz.RemoveAt(0);
+            }
+            for (int m = lx.Count - 1; m > 0 && (tx - lx[m]) * (lx[m] - lx[m - 1]) + (tz - lz[m]) * (lz[m] - lz[m - 1]) < 0; m--)
+            {
+                lx.RemoveAt(m);
+                lz.RemoveAt(m);
+            }
             int end = lx.Count - 1;
+            if (!town && runs.Count == 1 && lx.Count == 1 && (tx - lx[0]) * (lx[0] - sx) + (tz - lz[0]) * (lz[0] - sz) < 0)
+            {
+                if (RoadFault(sx, sz, tx, tz, out _) != null) return false;
+                AddRun(sx, sz, tx, tz, list, TrailHalfM);
+                Commit(bored);
+                return true;
+            }
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
             if (town && (!SitesClear(lx[end], lz[end], ex, ez) || !SitesClear(lx[end], lz[end], tx, tz) || !SitesClear(tx, tz, ex, ez) || GateCut(lx[end], lz[end], tx, tz) || GateCut(tx, tz, ex, ez))) return false;
             for (int r = 1; r < runs.Count; r++)
                 if (joins[r - 1] == RoadSegment.Bridge && !SitesClear(runs[r - 1].x[runs[r - 1].x.Count - 1], runs[r - 1].z[runs[r - 1].z.Count - 1], runs[r].x[0], runs[r].z[0])) return false;
+            int i0 = list.Count;
             AddRun(sx, sz, fx[0], fz[0], list, TrailHalfM);
             EmitRuns(runs, joins, list, true, TrailHalfM);
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, TrailHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
+            int keep = TrailContact(list, i0);
+            if (keep == i0) { list.RemoveRange(i0, list.Count - i0); return false; }
+            int tunnels = 0;
+            for (int i = i0; i < keep; i++) if (list[i].Kind == RoadSegment.Tunnel) tunnels++;
+            list.RemoveRange(keep, list.Count - keep);
+            bored.RemoveRange(tunnels, bored.Count - tunnels);
             Commit(bored);
             return true;
+        }
+
+        int TrailContact(List<RoadSegment> list, int i0)
+        {
+            for (int i = i0; i < list.Count; i++)
+            {
+                var a = list[i];
+                if (!IsTrail(a)) continue;
+                float first = float.MaxValue;
+                for (int k = 0; k < i0; k++)
+                {
+                    if (!IsTrail(list[k])) continue;
+                    float t = Contact(a, list[k]);
+                    if (t >= 0 && t < first && (i > i0 || t > 0)) first = t;
+                }
+                if (first == float.MaxValue) continue;
+                if (first <= 0) return i;
+                a.X1 = a.X0 + first * (a.X1 - a.X0);
+                a.Z1 = a.Z0 + first * (a.Z1 - a.Z0);
+                if (RoadFault(a.X0, a.Z0, a.X1, a.Z1, out bool ford) != null) return i0;
+                if (a.Kind == RoadSegment.Dirt || a.Kind == RoadSegment.Ford) a.Kind = ford ? RoadSegment.Ford : RoadSegment.Dirt;
+                list[i] = a;
+                return i + 1;
+            }
+            return list.Count;
+        }
+
+        static float Contact(in RoadSegment a, in RoadSegment b)
+        {
+            const float eps2 = WorldChecks.TrailAlongM * WorldChecks.TrailAlongM;
+            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, l2 = dx * dx + dz * dz, ex = b.X1 - b.X0, ez = b.Z1 - b.Z0;
+            if (l2 < 1e-9f) return -1;
+            if (PointSegment2(a.X0, a.Z0, b.X0, b.Z0, b.X1, b.Z1) <= eps2) return 0;
+            float t = float.MaxValue, den = dx * ez - dz * ex;
+            if (Math.Abs(den) > 1e-9f)
+            {
+                float ta = ((b.X0 - a.X0) * ez - (b.Z0 - a.Z0) * ex) / den, ub = ((b.X0 - a.X0) * dz - (b.Z0 - a.Z0) * dx) / den;
+                if (ta >= 0 && ta <= 1 && ub >= 0 && ub <= 1) t = ta;
+            }
+            if (PointSegment2(b.X0, b.Z0, a.X0, a.Z0, a.X1, a.Z1) <= eps2) t = Math.Min(t, Math.Max(0f, ((b.X0 - a.X0) * dx + (b.Z0 - a.Z0) * dz) / l2));
+            if (PointSegment2(b.X1, b.Z1, a.X0, a.Z0, a.X1, a.Z1) <= eps2) t = Math.Min(t, Math.Max(0f, ((b.X1 - a.X0) * dx + (b.Z1 - a.Z0) * dz) / l2));
+            return t == float.MaxValue ? -1 : Math.Min(1f, t);
         }
 
         bool GateCut(float x0, float z0, float x1, float z1)
