@@ -12,7 +12,7 @@ namespace Stabby.World
 
         public const int CompositeSize = 1024;
         public const float CompositeRange = 2f;
-        public static readonly float[] PinkTint = { 1.45f, 0.85f, 0.72f }, WarmTint = { 1.3f, 0.86f, 0.55f };
+        public static readonly float[] PinkTint = { 1.3f, 0.9f, 0.82f }, WarmTint = { 0.95f, 0.66f, 0.4f };
 
         struct Sample
         {

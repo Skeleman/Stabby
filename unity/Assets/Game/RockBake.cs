@@ -34,7 +34,7 @@ namespace Stabby.Game
                 var t = RockPatterns.Tint(w);
                 int s = slots[k];
                 tint[s] = new Vector4(t[0], t[1], t[2], w[7]);
-                flags[s] = new Vector4(Mathf.Max(w[2], w[4]), w[6], w[9], 0);
+                flags[s] = new Vector4(Mathf.Max(w[2], w[4]), w[6], w[9], w[11]);
                 tone[s] = Linear(mat.Color, w[8]);
                 for (int i = 0; i < stride; i++) weights[s * stride + i] = w[i];
                 n = Mathf.Max(n, s + 1);
@@ -43,6 +43,7 @@ namespace Stabby.Game
             Shader.SetGlobalVectorArray("_StabbyRockMatB", flags);
             Shader.SetGlobalVectorArray("_StabbyRockMatC", tone);
             Shader.SetGlobalVector("_StabbyRockLichen", Linear(lib.Find("lichen-mat")?.Color ?? 0x808080u, 0.85f));
+            Shader.SetGlobalVector("_StabbyRockLichenB", Linear(lib.Find("lichen-yellow")?.Color ?? 0x808080u, 0));
             if (n == 0) { weights.Dispose(); return; }
             SurfaceBake.RegisterArray("_StabbyRockComp", RockPatterns.CompositeSize, 2 * n, (pixels, size) => Composite(pixels.Reinterpret<uint>(4), size, 2 * n, weights));
         }
