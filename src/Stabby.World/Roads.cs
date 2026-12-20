@@ -43,9 +43,8 @@ namespace Stabby.World
         List<FeatureEdit> trailEdits;
         List<ObjectInstance> trailSites;
         float[] trailGaps;
-        Dictionary<int, List<int>> trailCells, ventCells;
-        ObjectInstance[] ventSites;
-        readonly object ventCellLock = new object();
+        Dictionary<int, List<int>> trailCells, keepCells;
+        readonly object keepCellLock = new object();
 
         public static bool IsTunnel(CaveGraph g) => g.Class == TunnelClass;
 
@@ -659,28 +658,27 @@ namespace Stabby.World
         bool GateCut(float x0, float z0, float x1, float z1)
         {
             if (CutsCanyon(x0, z0, x1, z1)) return true;
-            foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+            foreach (var (v, r) in Keeps())
             {
-                if (!IsVent(v)) continue;
-                float g = SiteRadius(v) + RoadHalfM + RoadClearM;
+                float g = r + RoadHalfM + RoadClearM;
                 if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return true;
             }
             return false;
         }
 
-        Dictionary<int, List<int>> VentCells()
+        Dictionary<int, List<int>> KeepCells()
         {
-            var found = ventCells;
+            var found = keepCells;
             if (found != null) return found;
-            lock (ventCellLock)
+            lock (keepCellLock)
             {
-                if (ventCells != null) return ventCells;
-                var all = Array.FindAll(vents ?? discoveries ?? Array.Empty<ObjectInstance>(), IsVent);
+                if (keepCells != null) return keepCells;
+                var all = Keeps();
                 var cells = new Dictionary<int, List<int>>();
                 for (int k = 0; k < all.Length; k++)
                 {
-                    var o = all[k];
-                    float g = SiteRadius(o) + RoadHalfM + RoadClearM + cm;
+                    var (o, r) = all[k];
+                    float g = r + RoadHalfM + RoadClearM + cm;
                     int a = Math.Max(0, (int)Math.Floor((o.X - g) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((o.X + g) / cm));
                     int c0 = Math.Max(0, (int)Math.Floor((o.Z - g) / cm)), c1 = Math.Min(n - 1, (int)Math.Ceiling((o.Z + g) / cm));
                     for (int gz = c0; gz <= c1; gz++)
@@ -690,8 +688,7 @@ namespace Stabby.World
                             l.Add(k);
                         }
                 }
-                ventSites = all;
-                return ventCells = cells;
+                return keepCells = cells;
             }
         }
 
@@ -972,7 +969,8 @@ namespace Stabby.World
                     }
                 }
             }
-            var vc = VentCells();
+            var vc = KeepCells();
+            var keep = Keeps();
             last = -1;
             for (int t = 0; t <= 2 && vc.Count > 0; t++)
             {
@@ -981,9 +979,9 @@ namespace Stabby.World
                 last = i;
                 foreach (int k in near)
                 {
-                    var v = ventSites[k];
-                    float g = SiteRadius(v) + RoadHalfM + RoadClearM;
-                    if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return "crosses a vent";
+                    var (v, r) = keep[k];
+                    float g = r + RoadHalfM + RoadClearM;
+                    if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return "crosses a natural site";
                 }
             }
             if (trailCells == null) return null;

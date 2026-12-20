@@ -781,8 +781,7 @@ namespace Stabby.World
                     float mx = bx + ux * 0.5f * span, mz = bz + uz * 0.5f * span, fx = bx + ux * span, fz = bz + uz * span;
                     if (Math.Min(bx, fx) < x0 || Math.Min(bz, fz) < z0 || Math.Max(bx, fx) >= x0 + sx || Math.Max(bz, fz) >= z0 + sz) continue;
                     float qw = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + ux))), qy = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
-                    if (!Accept(d, mx, mz, size, qw, qy, out var s, built: built, shared: shared) || OnDiscovery(s, shared)) continue;
-                    s.Variant = variant;
+                    if (!Accept(d, mx, mz, size, qw, qy, out var s, built: built, shared: shared, variant: variant) || OnDiscovery(s, shared)) continue;
                     s.Id = ObjectIds.Make(chunk, d, ordinal++);
                     list.Add(s);
                     if (h >= 0) Head(h, chunk, chainKey, cap++, bx, bz, size, ux, uz, x0, z0, sx, sz, ref heads, list, built, shared);
@@ -803,8 +802,8 @@ namespace Stabby.World
         {
             if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz) return;
             float qw = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + ux))), qy = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
-            if (!Accept(h, x, z, size, qw, qy, out var s, built: built, shared: shared) || OnDiscovery(s, shared)) return;
-            s.Variant = (int)(Rng.Mix(chainKey ^ ((ulong)(cap + 1) * 0xD1B54A32D192ED03UL)) % (ulong)lib.Objects[h].Variants);
+            int variant = (int)(Rng.Mix(chainKey ^ ((ulong)(cap + 1) * 0xD1B54A32D192ED03UL)) % (ulong)lib.Objects[h].Variants);
+            if (!Accept(h, x, z, size, qw, qy, out var s, built: built, shared: shared, variant: variant) || OnDiscovery(s, shared)) return;
             s.Id = ObjectIds.Make(chunk, h, heads++);
             list.Add(s);
         }
@@ -980,18 +979,17 @@ namespace Stabby.World
             };
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
-            if ((built || town) && NearVent(o, town)) return false;
+            if ((built || town) && NearKeep(o, town)) return false;
             return SeatOn(ref o, padded);
         }
 
-        bool NearVent(ObjectInstance o, bool anyVariant = false)
+        bool NearKeep(ObjectInstance o, bool anyVariant = false)
         {
             if (siteBox[o.Def] == null) return false;
             int from = anyVariant ? 0 : o.Variant, to = anyVariant ? lib.Objects[o.Def].Variants : o.Variant + 1;
-            foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+            foreach (var (v, r) in Keeps())
             {
-                if (!IsVent(v)) continue;
-                float r = SiteRadius(v), reach = r + siteReach, dx = v.X - o.X, dz = v.Z - o.Z;
+                float reach = r + siteReach, dx = v.X - o.X, dz = v.Z - o.Z;
                 if (dx * dx + dz * dz >= reach * reach) continue;
                 for (int k = from; k < to; k++)
                 {

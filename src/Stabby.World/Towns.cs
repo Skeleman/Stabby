@@ -887,7 +887,7 @@ namespace Stabby.World
             for (int k = 0; k < TownPlan.Rays; k++) if (plan.Natural(k) && edge[k] < inner) return false;
             float lane = 0.5f * plan.LaneWidthM;
             var feet = Feet(plan.X, plan.Z, plan.Radius);
-            plan.Lanes = ClipLanes(plan.Lanes, plan.X, plan.Z, (x, z) => plan.InsideGap(x, z) >= lane && FeetGap(feet, x, z) >= lane + FootClearM && VentGap(x, z) >= lane + FootClearM);
+            plan.Lanes = ClipLanes(plan.Lanes, plan.X, plan.Z, (x, z) => plan.InsideGap(x, z) >= lane && FeetGap(feet, x, z) >= lane + FootClearM && KeepGap(x, z) >= lane + FootClearM);
             for (int s = -1; s <= 1; s += 2)
                 if (plan.LaneGap(plan.X + s * plan.Ux * plan.LaneM, plan.Z + s * plan.Uz * plan.LaneM, out _, out _) > 0.005f) return false;
             return true;
@@ -1746,7 +1746,7 @@ namespace Stabby.World
                 if (f.Shape == FeatureEdit.Vault || f.Link) continue;
                 if (f.FootGap(x, z) < (f.Footprinted ? TownCoreM(t) + FootClearM : radius)) return float.MaxValue;
             }
-            if (VentGap(x, z) < TownCoreM(t) + FootClearM) return float.MaxValue;
+            if (KeepGap(x, z) < TownCoreM(t) + FootClearM) return float.MaxValue;
             if (NaturalFindGap(x, z) < radius + GardenReachM) return float.MaxValue;
             return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
         }
@@ -1806,11 +1806,10 @@ namespace Stabby.World
 
         (float x, float z, float r)[] wells;
 
-        float VentGap(float x, float z)
+        float KeepGap(float x, float z)
         {
             float best = float.MaxValue;
-            foreach (var v in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
-                if (IsVent(v)) best = Math.Min(best, (float)Math.Sqrt((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z)) - SiteRadius(v));
+            foreach (var (v, r) in Keeps()) best = Math.Min(best, (float)Math.Sqrt((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z)) - r);
             return best;
         }
 

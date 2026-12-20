@@ -79,6 +79,8 @@ namespace Stabby.World
             if (plot.T < PadWallM) return false;
             foreach (var f in footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link))
                 if (plot.MinX < f.MaxX + FootClearM && plot.MaxX > f.MinX - FootClearM && plot.MinZ < f.MaxZ + FootClearM && plot.MaxZ > f.MinZ - FootClearM) return false;
+            foreach (var (v, r) in Keeps())
+                if (plot.PadGap(v.X, v.Z, out _) < plot.T + r) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             if (work > 0) plot.F = work | 1 << 8;
             return Features.Pad(w, detail, plot, PadCapM, padBlockers ??= Array.FindAll(edits, f => f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault), new List<FeatureEdit>());
