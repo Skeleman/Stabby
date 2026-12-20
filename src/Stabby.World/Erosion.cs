@@ -488,6 +488,8 @@ namespace Stabby.World
                 ledger?.Drop(ErosionLedger.Breach, breached);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 sed.Falls = blocks.Shown(sed);
+                if (coarse != null) sed.Stands.AddRange(coarse.Stands);
+                sed.Stands.AddRange(blocks.Stands);
                 blocks.Standing(h, Overhangs.MinCutM, out sed.UndercutCells, out sed.UndercutM);
             }
             if (ground != null) ledger?.Loose(ground.Depth);

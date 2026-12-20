@@ -11,6 +11,7 @@ namespace Stabby.World
         public readonly float[] Depth, Grain, Scratch;
         public float[] Top;
         public Fall[] Falls = Array.Empty<Fall>();
+        public readonly System.Collections.Generic.List<Stand> Stands = new System.Collections.Generic.List<Stand>();
         public int[] UndercutCells = Array.Empty<int>();
         public float[] UndercutM = Array.Empty<float>();
 

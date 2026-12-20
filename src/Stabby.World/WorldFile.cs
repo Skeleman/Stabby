@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 20, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
+        public const int Version = 21, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         static void Layers(List<byte> head, List<EruptionLayers> all)
@@ -143,6 +143,14 @@ namespace Stabby.World
             int falls = w.Falls?.Length ?? 0;
             Int(head, falls);
             for (int k = 0; k < falls; k++) { Int(head, w.Falls[k].Cell); Int(head, BitConverter.SingleToInt32Bits(w.Falls[k].VolumeM3)); Int(head, BitConverter.SingleToInt32Bits(w.Falls[k].BoulderM3)); Int(head, BitConverter.SingleToInt32Bits(w.Falls[k].SourceY)); Int(head, w.Falls[k].Rock | w.Falls[k].Direction << 8 | w.Falls[k].Age << 16); }
+            int stands = w.Stands?.Length ?? 0;
+            Int(head, stands);
+            for (int k = 0; k < stands; k++)
+            {
+                var t = w.Stands[k];
+                foreach (float v in new[] { t.X, t.Z, t.Top, t.Width, t.Firm, t.Hard, t.Fetch, t.Ox, t.Oz, t.Draw }) Int(head, BitConverter.SingleToInt32Bits(v));
+                Int(head, t.Step);
+            }
             Layers(head, w.Erupted);
             var sums = new ulong[count];
             var packed = new byte[count][];
@@ -300,6 +308,16 @@ namespace Stabby.World
                 (falls[k].Rock, falls[k].Direction, falls[k].Age) = ((byte)bits, (byte)(bits >> 8), (ushort)(bits >> 16));
                 if (falls[k].Cell <= (k > 0 ? falls[k - 1].Cell : -1) || falls[k].Cell >= c.Size * c.Size) throw new FormatException($"world file fall cell {falls[k].Cell} is out of order or off the map");
             }
+            int standCount = Next(data, ref o);
+            if (standCount < 0 || standCount > c.Size * c.Size || o + 44L * standCount + 12L * count > data.Length) throw new FormatException($"world file stand count {standCount} is bad");
+            var stands = new Stand[standCount];
+            for (int k = 0; k < standCount; k++)
+            {
+                float F() => BitConverter.Int32BitsToSingle(Next(data, ref o));
+                stands[k] = new Stand { X = F(), Z = F(), Top = F(), Width = F(), Firm = F(), Hard = F(), Fetch = F(), Ox = F(), Oz = F(), Draw = F() };
+                stands[k].Step = Next(data, ref o);
+                if (!(stands[k].X >= 0 && stands[k].Z >= 0 && stands[k].X < c.Size * c.CellMeters && stands[k].Z < c.Size * c.CellMeters)) throw new FormatException($"world file stand {k} is off the map");
+            }
             var erupted = Layers(data, ref o, c.Size);
             if (o + 12L * count > data.Length) throw new FormatException("world file ends inside its eruption layers");
             var bake = new WorldBake { Mound = mound, Sums = new ulong[count], Packed = data, At = new int[count], Len = new int[count] };
@@ -329,6 +347,7 @@ namespace Stabby.World
             w.UndercutCells = cutCells;
             w.UndercutM = cutM;
             w.Falls = falls;
+            w.Stands = stands;
             times?.Mark("empty");
             var pool = new ConcurrentBag<byte[]>();
             try

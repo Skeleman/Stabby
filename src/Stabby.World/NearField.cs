@@ -41,7 +41,6 @@ namespace Stabby.World
         uint Seed { get; }
         uint GullySeed { get; }
         uint RockSeed { get; }
-        uint CoastSeed { get; }
         uint CragSeed { get; }
         uint RiverSeed { get; }
         uint PartingSeed { get; }
@@ -67,7 +66,7 @@ namespace Stabby.World
     {
         public const float GullyFrac = 0.25f, GullyAlongM = 40f, GullyAcrossM = 14f, GullyDepthM = 2.5f, ShoreBlendM = 0.25f, ShoreTangentCap = 8f, CreaseSoft = 0.25f, WallSlope = 1f, WallLift = 1e4f, CutSoft = 1.5f, WallRampM = 4f;
         public const float BankMinM = 3f, BankPerWidth = 0.75f, BankRiseM = 1f, BankRisePerWidth = 0.05f, BankFadeMinM = 30f, BankFadeCells = 0.75f, MaskPadM = 0.5f;
-        public const float CoastWarpCells = 0.5f, CoastWaveCells = 2.5f, CoastBandM = 3f, CoastPin = 0.35f, CoastFold = 3f;
+        public const float CutMaxM = 4f, CutFlare = 2f, CutReach = 3f, CutBandM = 40f, CutFloorM = 0.05f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
         public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
@@ -545,17 +544,25 @@ namespace Stabby.World
 
         public static float Coast<T>(T c, float gx, float gz) where T : struct, INearCells
         {
-            float b = Base(c, gx, gz), e = Math.Abs(b);
-            if (e >= CoastBandM) return b;
-            float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
-            float k = CoastWarpCells * (1 - Grid.Smoothstep(0, CoastBandM, e)) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
-            if (k <= 0) return b;
-            float sx = Base(c, gx + 0.5f, gz) - Base(c, gx - 0.5f, gz), sz = Base(c, gx, gz + 0.5f) - Base(c, gx, gz - 0.5f);
-            k = Math.Min(k, CoastBandM / (CoastFold * (float)Math.Sqrt(sx * sx + sz * sz) + 1e-6f));
-            float u = gx / CoastWaveCells, v = gz / CoastWaveCells;
-            float dx = Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.CoastSeed, u, v)));
-            float dz = Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.CoastSeed, u + 57.31f, v - 23.17f)));
-            return Base(c, gx + k * dx, gz + k * dz);
+            float b = Base(c, gx, gz);
+            if (Math.Abs(b) >= CutBandM) return b;
+            int n = c.N, x0 = (int)Math.Floor(gx), z0 = (int)Math.Floor(gz);
+            float tx = gx - x0, tz = gz - z0;
+            int ax = Clamp(x0, n), az = Clamp(z0, n), bx = Clamp(x0 + 1, n), bz = Clamp(z0 + 1, n);
+            int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
+            float bare = Lerp2(c.Bare(i00), c.Bare(i10), c.Bare(i01), c.Bare(i11), tx, tz);
+            float hard = Lerp2(c.Hard(i00), c.Hard(i10), c.Hard(i01), c.Hard(i11), tx, tz);
+            float r = CutMaxM * RockMass.Erodible(hard) * bare;
+            if (r <= CutFloorM) return b;
+            float cm = c.CellMeters, sx = Base(c, gx + 0.5f, gz) - Base(c, gx - 0.5f, gz), sz = Base(c, gx, gz + 0.5f) - Base(c, gx, gz - 0.5f);
+            float grad = (float)Math.Sqrt(sx * sx + sz * sz), slope = grad / cm;
+            if (Math.Abs(b) >= CutReach * r * slope + 1e-3f) return b;
+            float x = gx * cm, z = gz * cm, off = Lerp2(c.Offset(i00), c.Offset(i10), c.Offset(i01), c.Offset(i11), tx, tz);
+            float width = Math.Max(RockWeathering.GrooveHardM + (RockWeathering.GrooveSoftM - RockWeathering.GrooveHardM) * (1 - hard), CutFlare * r);
+            float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f)));
+            if (k <= CutFloorM) return b;
+            float inv = k / (cm * grad);
+            return Base(c, gx - sx * inv, gz - sz * inv);
         }
 
         public static float Sample<T>(T c, float x, float z) where T : struct, INearCells

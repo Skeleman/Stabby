@@ -7,7 +7,7 @@ namespace Stabby.World
     sealed class BlockFailure
     {
         public const float StreamM2 = 4e4f;
-        const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
+        const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f, StandFirm = 0.5f;
         const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatReachM = 12f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
         const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
         const int ScanMax = 48, MaxLumps = 5;
@@ -32,6 +32,9 @@ namespace Stabby.World
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
         public readonly List<Fall> Falls = new List<Fall>();
+        public readonly List<Stand> Stands = new List<Stand>();
+        readonly float[] tall;
+        readonly List<Stand>[] stood;
         public double HeldM3;
         readonly List<float> raised = new List<float>();
 
@@ -57,7 +60,7 @@ namespace Stabby.World
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
             Array.Fill(foot, -1);
-            was = new bool[n * n]; shore = new float[n * n]; off = new float[n * n]; carry = new float[n * n]; dep = new float[n * n]; norm = new float[n * n]; spill = new float[count]; front = new int[count]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
+            was = new bool[n * n]; shore = new float[n * n]; off = new float[n * n]; carry = new float[n * n]; dep = new float[n * n]; norm = new float[n * n]; spill = new float[count]; front = new int[count]; Notch = new float[count]; Heap = new bool[count]; tall = new float[count]; stood = new List<Stand>[count]; Gone = new bool[count];
             var dry = new bool[n * n];
             for (int i = 0; i < n * n; i++) dry[i] = !sea[i];
             inland = WorldSketch.CoastDistance(n, dry);
@@ -199,6 +202,8 @@ namespace Stabby.World
             }
             Array.Clear(spill, 0, count);
             Parallel.For(0, count, b => Wave(b, h, sed, step));
+            for (int b = 0; b < count; b++)
+                if (stood[b] != null && stood[b].Count > 0) { Stands.AddRange(stood[b]); stood[b].Clear(); }
             Floor(h, sed);
         }
 
@@ -307,6 +312,7 @@ namespace Stabby.World
             }
             if (iF < 0 || left == 0) return;
             float fetch = Fetch(iF) * (float)FMath.Exp(-inland[iF] * c.CellMeters / ShoalM);
+            float width = Math.Max(MinWidthM, (float)Math.Sqrt(left) * c.CellMeters);
             if (Heap[b])
             {
                 bool all = c.CellMeters > Blocks.CoarsestCellM;
@@ -331,6 +337,7 @@ namespace Stabby.World
                         int i = cells[k];
                         if (sea[i] || pad != null && pad[i] || !(all ? most < MinDropM : h[i] < 1f) || !Open(i, b)) continue;
                         Drown(i, h);
+                        Stood(i, iF, fetch, b, step, width);
                         spread = true;
                     }
                 }
@@ -369,9 +376,8 @@ namespace Stabby.World
             front[b] = iF;
             if (top < MinDropM) return;
             fetch *= Math.Max(Firm(iB), Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]));
-            Notch[b] += c.TimeStepYears * c.WaveCut * fetch * (WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim)) * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
-            float width = Math.Max(MinWidthM, (float)Math.Sqrt(left) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
-            if (Notch[b] <= c.BlockHold * width * strength) return;
+            Notch[b] += Cut(c, fetch, WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim), rock.Hardness(iB, WaterlineM));
+            if (Notch[b] <= Holds(c, width, rock.Blocks.Draw(b, 0, 1))) return;
             mx /= left; my /= left;
             float dx = mx - iF % n, dy = my - iF / n, dl = (float)Math.Sqrt(dx * dx + dy * dy) + 1e-6f, high = Math.Min(HeapCapM, PileHeightShare * top), half = 0.6f * width / c.CellMeters;
             for (int k = a; k < e; k++)
@@ -385,7 +391,32 @@ namespace Stabby.World
                 h[i] = to;
             }
             Heap[b] = true;
+            tall[b] = top;
             cut[b] = 0;
+        }
+
+        public static float Cut(WorldConfig c, float fetch, float wrap, float hard) => c.TimeStepYears * c.WaveCut * fetch * wrap * RockMass.Erodible(hard);
+
+        public static float Holds(WorldConfig c, float width, float draw) => c.BlockHold * width * (StandLo + (StandHi - StandLo) * draw);
+
+        public static float StandCut(WorldConfig c, Stand s) => Math.Max(0, c.ErosionSteps - s.Step) * Cut(c, s.Fetch, WrapHi, s.Hard);
+
+        void Stood(int i, int iF, float fetch, int b, int step, float width)
+        {
+            float firm = Firm(i);
+            if (firm < StandFirm) return;
+            int fine = rock.Block(i);
+            float cm = c.CellMeters, x = (i % n + 0.5f) * cm, z = (i / n + 0.5f) * cm, ox = x - (iF % n + 0.5f) * cm, oz = z - (iF / n + 0.5f) * cm, ol = (float)Math.Sqrt(ox * ox + oz * oz) + 1e-6f;
+            var list = stood[b] ??= new List<Stand>();
+            for (int k = 0; k < list.Count; k++)
+            {
+                var s = list[k];
+                if (rock.Block((int)(s.Z / cm) * n + (int)(s.X / cm)) != fine) continue;
+                if (s.Firm >= firm) return;
+                list.RemoveAt(k);
+                break;
+            }
+            list.Add(new Stand { X = x, Z = z, Top = tall[b], Width = width, Firm = firm, Hard = rock.Hardness(i, WaterlineM), Fetch = fetch, Ox = -ox / ol, Oz = -oz / ol, Draw = rock.Blocks.Draw(fine, 0, 31), Step = step });
         }
 
         bool Open(int i, int b)
