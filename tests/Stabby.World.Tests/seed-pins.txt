@@ -44,7 +44,7 @@ Quicksand 256 2
 RimLip 256 45
 RiverAndCoastTown 256 13
 RiverDeltas 256 26
-RoadTunnel 1024 7
+RoadTunnel 1024 3
 SaltTower 256 13
 Settled 256 28
 Shipwreck 256 43
