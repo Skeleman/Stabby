@@ -1630,6 +1630,7 @@ namespace Stabby.World
 
         public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail, NaturalStage natural, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)
         {
+            GenerationOnly.Ran("Features.Place");
             bool memo = detail.Memoize;
             detail.Memoize = true;
             try

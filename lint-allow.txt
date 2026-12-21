@@ -122,3 +122,14 @@ WarpSystem.lists yields managed target lists the GC frees; nothing to release
 PoseWarpSystem debug pose key reads Input and moves the managed Camera
 ServerWarpSystem.Query handles one warp RPC per key press and matches the requesting player once
 WarpHud draws the debug lines with OnGUI, which runs once per frame and has no unmanaged form
+ClientMapSystem.StartFinish->GeneratedWorld.SketchInBackground debt: client regenerates the sketch after chunk sync for regions and names; card: bake sketch outputs play needs
+MapFile.LoadOrGenerate->GeneratedWorld.SketchInBackground debt: loaded map regenerates the sketch for regions and names; card: bake sketch outputs play needs
+MapFile.LoadOrGenerate->WorldGenerator.Generate editor-only fallback when no current bake exists; builds throw MapFileException first
+Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key is stale; card: counted fallback in editor, error in builds
+TerrainLook.RockTones->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
+TerrainLook.Strata->RockMass.Of debt: rebuilds band offsets when the caller passes none (the 12-20 load stall); card: fail and re-bake instead
+TerrainLook.Strata->WallDetail.Field debt: rebuilds the wall field when the bake lacks it; card: fail and re-bake instead
+TerrainLook.Strata->WaterQuery.BeachGrid debt: beach distance computed at load from seaCells; card: one stored beach/sea distance
+WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
+WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
+load->WorldSketch.CoastDistance debt: GeneratedWorld.Shed computes seaCells at load, 16 MB at 2048 and a copy of beach distance; card: store once or derive from Beach

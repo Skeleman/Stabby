@@ -475,7 +475,12 @@ namespace Stabby.World
         {
             var r = System.Threading.Volatile.Read(ref w.Rock);
             if (r != null) return r;
-            lock (w.FieldGate) return w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted });
+            lock (w.FieldGate)
+            {
+                if (w.Rock != null) return w.Rock;
+                GenerationOnly.Ran("RockMass.Of");
+                return w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted };
+            }
         }
 
         float Bed(int i, float h)
@@ -617,6 +622,7 @@ namespace Stabby.World
 
         public static byte[] Field(GeneratedWorld w, out int m)
         {
+            GenerationOnly.Ran("WallDetail.Field");
             var c = w.Config;
             int n = c.Size, f = Math.Max(1, n / Texels), side = m = n / f;
             float cm = c.CellMeters, tm = f * cm;

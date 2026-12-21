@@ -35,6 +35,7 @@ test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 18 places a world fresh
 test WorldFileTests.BakedWorldLoadsBackStable 14 bakes the cached default world, loads it back, re-encodes it stable and matches every field
 test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every fifth chunk of a world fresh and unpacks it from adopted caches
 test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 runs the ground stage packing every fifth chunk, writes a world file and loads it back
+test GroundBakeTests.PlayLoadRunsNoGenerationStage 5 reads the shared baked file back and records the generation-only stages that ran
 test GroundBakeTests.CorruptPackedChunkFallsBackToLivePlacement 5 corrupts one packed chunk and places it live from a fresh field
 test ChunkTests.StreamedChunksRebuildTheHostWorld 14 streams every chunk of an island sandbox to stale and empty peers and rebuilds it
 test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run; runs the terrain check groups only

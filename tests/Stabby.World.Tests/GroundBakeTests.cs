@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Stabby.Lint;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -22,6 +23,23 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Parallel.Invoke(() => g = GroundBake.Run(w, 77, true, out detail, Every, SpawnX(w), SpawnX(w)), () => _ = TestWorlds.Default);
         return (g, detail, WorldFile.Write(w, 9, 5, g));
     });
+
+    [Fact]
+    public void PlayLoadRunsNoGenerationStage()
+    {
+        var file = Baked.Value.File;
+        var materials = TestWorlds.Default.W.Materials;
+        var ran = GenerationOnly.Measure(() =>
+        {
+            var w = WorldFile.Read(file, materials);
+            _ = new TerrainDetail(w, w.Bake.Ground.Detail);
+            w.Shed();
+        }).Distinct().ToList();
+        var allowed = Linter.ReadAllow(Linter.FindRepo(AppContext.BaseDirectory), new List<string>()).Keys
+            .Where(k => k.StartsWith(Linter.LoadKey, StringComparison.Ordinal)).Select(k => k[Linter.LoadKey.Length..]).ToList();
+        Assert.Empty(ran.Except(allowed));
+        Assert.Empty(allowed.Except(ran));
+    }
 
     [Fact]
     public void StoredGroundMatchesTheLiveStage()
