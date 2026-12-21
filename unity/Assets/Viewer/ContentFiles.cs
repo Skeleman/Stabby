@@ -44,7 +44,7 @@ namespace Stabby.Viewer
 
         static ulong? bakeKey;
 
-        public static ulong BakeKey() => bakeKey ??= GroundBake.KeyOf(new[] { File.ReadAllBytes(BiomesPath), File.ReadAllBytes(MaterialsPath), File.ReadAllBytes(ObjectsPath), File.ReadAllBytes(CavesPath), File.ReadAllBytes(PeoplesPath) }, ObjectDensity);
+        public static ulong BakeKey() => bakeKey ??= GroundBake.KeyOf(System.Array.ConvertAll(GroundBake.KeyFiles, f => File.ReadAllBytes(Path.Combine(Root, f))), ObjectDensity);
 
         public static readonly float ObjectDensity = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_OBJECT_DENSITY"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var k) && k > 0 ? k : 1f;
     }

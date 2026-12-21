@@ -4,6 +4,7 @@ namespace Stabby.Game
     {
         public const int CreatureEntities = 768;
         public const int InstanceUploadBytes = 512 << 10;
+        public const int SurfaceUploadBytes = 2 << 20;
 
         public int Limit, Spent;
 

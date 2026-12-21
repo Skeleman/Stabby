@@ -1183,12 +1183,16 @@ namespace Stabby.World
 
         void EmitDiscoveries(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list)
         {
-            int ordinal = 0;
+            int ordinal = 0, site = 0;
+            bool lone = lib.Objects[d].Placement.Discovery == LoneInn;
             foreach (var o in builder.Finds())
             {
-                if (o.Def != d || o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz) continue;
+                if (o.Def != d) continue;
+                int at = site++;
+                if (o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz) continue;
                 var s = o;
-                s.Id = ObjectIds.Make(chunk, d, ordinal++);
+                ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++), id = lone ? LoneId(d, at, 0) : 0;
+                s.Id = id != 0 ? id : scatter;
                 list.Add(s);
             }
         }

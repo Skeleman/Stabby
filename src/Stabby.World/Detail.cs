@@ -18,6 +18,7 @@ namespace Stabby.World
 
         public TerrainDetail(GeneratedWorld w)
         {
+            GenerationOnly.Ran("TerrainDetail.new/1");
             n = w.Config.Size;
             cm = w.Config.CellMeters;
             var h = w.Height;
@@ -96,7 +97,7 @@ namespace Stabby.World
         {
             var j = new Joints(w.Config.Seed);
             return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed), w.Materials?.Geology?.Layered?.Layering ?? 0,
-                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeMask(w));
+                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
         }
 
         static byte[] Hard(GeneratedWorld w)
@@ -130,18 +131,18 @@ namespace Stabby.World
             return a + (b - a) * ty;
         }
 
-        static float[] LakeMask(GeneratedWorld w)
+        public static CellMap LakeLevels(GeneratedWorld w)
         {
             var hy = w.Water;
-            if (hy == null || hy.LakeCells == null) return Array.Empty<float>();
-            var m = new float[hy.LakeCells.N * hy.LakeCells.N];
-            for (int i = 0; i < m.Length; i++) m[i] = NearField.NoLake;
+            if (hy == null || hy.LakeCells == null) return null;
+            var cells = new List<int>();
+            var levels = new List<int>();
             var cover = hy.CoverCells;
             for (int b = 0; b + 1 < cover.Start.Length; b++)
-                for (int k = cover.Start[b]; k < cover.Start[b + 1]; k++) m[cover.CellAt(b, k)] = hy.Lakes[cover.Value[k]].Level;
+                for (int k = cover.Start[b]; k < cover.Start[b + 1]; k++) { cells.Add(cover.CellAt(b, k)); levels.Add(BitConverter.SingleToInt32Bits(hy.Lakes[cover.Value[k]].Level)); }
             foreach (var lake in hy.Lakes)
-                foreach (int i in lake.Cells) m[i] = lake.Level;
-            return m;
+                foreach (int i in lake.Cells) { cells.Add(i); levels.Add(BitConverter.SingleToInt32Bits(lake.Level)); }
+            return CellMap.Build(hy.LakeCells.N, cells, levels);
         }
 
         public DetailArrays Arrays => arrays;
@@ -331,13 +332,13 @@ namespace Stabby.World
         readonly ushort[] dunes;
         readonly DuneSpec[] specs;
         readonly uint[] relief;
-        readonly float[] lake;
+        readonly CellMap lake;
         readonly int n;
         readonly float cm;
         readonly uint seed, gully, rock, crag, river, parting;
         readonly float jax, jaz, jbx, jbz, layering;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, float[] lake)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.crag = crag; this.river = river; this.parting = parting; this.layering = layering;
             this.jax = jax; this.jaz = jaz; this.jbx = jbx; this.jbz = jbz;
@@ -345,7 +346,7 @@ namespace Stabby.World
             this.pieces = pieces; this.start = start; this.items = items;
             this.dunes = dunes ?? Array.Empty<ushort>(); this.specs = specs ?? Array.Empty<DuneSpec>();
             this.relief = relief ?? Array.Empty<uint>();
-            this.lake = lake ?? Array.Empty<float>();
+            this.lake = lake;
         }
 
         public int N => n;
@@ -382,8 +383,11 @@ namespace Stabby.World
         public DuneSpec DuneRegion(int r) => specs[r];
         public int ReliefCount => relief.Length;
         public uint Relief(int i) => relief.Length == 0 ? 0u : relief[i];
-        public int LakeCount => lake.Length;
-        public float LakeLevel(int i) => lake.Length == 0 ? NearField.NoLake : lake[i];
+        public int LakeBins => lake == null ? 0 : lake.Start.Length;
+        public int LakeCount => lake == null ? 0 : lake.Count;
+        public int LakeStart(int b) => lake.Start[b];
+        public byte LakeLocal(int k) => lake.Local[k];
+        public float LakeValue(int k) => BitConverter.Int32BitsToSingle(lake.Value[k]);
     }
 }
 

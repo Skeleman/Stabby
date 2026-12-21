@@ -498,7 +498,7 @@ public class DiscoveryTests
         var old = TestSeeds.World(TestSeeds.OldLava);
         Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
         Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
-        var back = WorldFile.Read(WorldFile.Write(w), w.Materials);
+        var back = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);
         Assert.Equal(w.Erupted.Select(e => e.Fresh), back.Erupted.Select(e => e.Fresh));
     }
 
@@ -539,7 +539,7 @@ public class DiscoveryTests
         Assert.NotEmpty(p.W.Sketch.Volcanoes);
         Assert.Equal(p.W.Sketch.Volcanoes.Count(v => Volcanoes.HasPool(p.W, v)), p.Field.VolcanoPools().Length);
         Assert.Empty(WorldChecks.VolcanoFaults(p.W, p.Field));
-        var loaded = WorldFile.Read(WorldFile.Write(WorldFile.Read(WorldFile.Write(p.W), p.W.Materials)), p.W.Materials);
+        var loaded = WorldFile.Read(WorldFile.Write(WorldFile.Read(WorldFile.Write(p.W), TestWorlds.Biomes, p.W.Materials)), TestWorlds.Biomes, p.W.Materials);
         loaded.Objects = Objects;
         loaded.SketchInBackground();
         var detail = new TerrainDetail(loaded);
@@ -956,7 +956,7 @@ public class DiscoveryTests
     {
         var materials = ContentLoader.LoadMaterials(Root);
         var (w, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
-        var loaded = WorldFile.Read(WorldFile.Write(w), materials);
+        var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, materials);
         loaded.Objects = Objects;
         loaded.Caves = TestWorlds.Caves;
         loaded.SketchInBackground();

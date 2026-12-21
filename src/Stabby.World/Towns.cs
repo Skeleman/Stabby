@@ -185,10 +185,33 @@ namespace Stabby.World
         readonly object townLock = new object();
         TownPlan[] townPlans;
         Dictionary<int, List<ObjectInstance>> townChunks;
+        Dictionary<ulong, int> anchorChunks;
+        AreaStatic areaIndex;
         List<(float x, float z, float ux, float uz)> townMines;
         bool[] townMember;
         int[] townWall, townFence;
         int[][] townSites;
+
+        public int ChunkOf(ulong id)
+        {
+            if (ObjectIds.IsScatter(id)) return ObjectIds.Chunk(id);
+            if (!ObjectIds.IsAnchor(id)) return -1;
+            TownPlans();
+            var map = anchorChunks;
+            if (map == null)
+            {
+                map = new Dictionary<ulong, int>();
+                foreach (var bin in townChunks)
+                    foreach (var o in bin.Value)
+                        if (ObjectIds.IsAnchor(o.Id)) map[o.Id] = bin.Key;
+                foreach (var a in LoneAnchors())
+                    if (ObjectIds.IsLone(a.Id)) map[a.Id] = a.Chunk;
+                if (loneAnchors != null) anchorChunks = map;
+            }
+            return map.TryGetValue(id, out int c) ? c : -1;
+        }
+
+        public AreaStatic AreaIndex() => areaIndex ??= AreaStatic.Build(TownPlans());
 
         public TownPlan[] TownPlans()
         {
@@ -234,6 +257,7 @@ namespace Stabby.World
                         TownDistricts(plan);
                         TownWorks(plan, plans);
                         TownGardens(plan);
+                        TownAnchors.Assign(plan, lib);
                         plans.Add(plan);
                         foreach (var o in Concat(plan.Members, plan.Works))
                         {
@@ -1887,7 +1911,8 @@ namespace Stabby.World
                 if (m.Def != d) continue;
                 var o = m;
                 if (Unpadded(o)) continue;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
+                o.Id = m.Id != 0 ? m.Id : scatter;
                 if ((seats[d] != null && Plotted(d) || IsTownWall(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 list.Add(o);
             }

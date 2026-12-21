@@ -60,7 +60,10 @@ namespace Stabby.World
         int Dune(int i);
         DuneSpec DuneRegion(int r);
         uint Relief(int i);
-        float LakeLevel(int i);
+        int LakeBins { get; }
+        int LakeStart(int b);
+        byte LakeLocal(int k);
+        float LakeValue(int k);
     }
 
     public static class NearField
@@ -563,7 +566,7 @@ namespace Stabby.World
             float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
             float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f))) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
             k -= CutFloorM;
-            if (k <= 0) return b;
+            if (k <= 0 || grad <= 0) return b;
             float inv = k / (cm * grad);
             return Base(c, gx - sx * inv, gz - sz * inv);
         }
@@ -1140,9 +1143,23 @@ namespace Stabby.World
 
         static float SeaWeight(float height) => 1 - Grid.Smoothstep(-1.8f * Erosion.MinLandHeight, -1.2f * Erosion.MinLandHeight, height);
 
+        public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
+        {
+            if (c.LakeBins == 0) return NoLake;
+            int n = c.N, b = CellMap.BinOf(n, i), lo = c.LakeStart(b), hi = c.LakeStart(b + 1) - 1;
+            byte l = CellMap.LocalOf(n, i);
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) >> 1, m = c.LakeLocal(mid);
+                if (m == l) return c.LakeValue(mid);
+                if (m < l) lo = mid + 1; else hi = mid - 1;
+            }
+            return NoLake;
+        }
+
         static float LakeNear<T>(T c, int i00, int i10, int i01, int i11, float tx, float tz, out float level) where T : struct, INearCells
         {
-            float l00 = c.LakeLevel(i00), l10 = c.LakeLevel(i10), l01 = c.LakeLevel(i01), l11 = c.LakeLevel(i11);
+            float l00 = LakeLevel(c, i00), l10 = LakeLevel(c, i10), l01 = LakeLevel(c, i01), l11 = LakeLevel(c, i11);
             float m00 = l00 > NoLake ? 1 : 0, m10 = l10 > NoLake ? 1 : 0, m01 = l01 > NoLake ? 1 : 0, m11 = l11 > NoLake ? 1 : 0;
             float m = Lerp2(m00, m10, m01, m11, tx, tz);
             level = m > 0 ? Lerp2(m00 * l00, m10 * l10, m01 * l01, m11 * l11, tx, tz) / m : NoLake;

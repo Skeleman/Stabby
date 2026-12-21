@@ -8,9 +8,9 @@ namespace Stabby.World
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
-        const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatReachM = 12f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
-        const float PileHeightShare = 0.35f, PileRepose = 0.75f, PileCellsLo = 1.8f, PileCellsHi = 3.2f, PileReach = 3.5f, LumpVolumeM3 = 4e4f;
-        const int ScanMax = 48, MaxLumps = 5;
+        const float StandLo = 1.4f, StandHi = 3f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
+        const float PileHeightShare = 0.35f, PourReachM = 150f;
+        const int ScanMax = 48, PourCellsLeast = 3, PourSteps = 20;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
         const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f, ShoalM = 500f;
         const float FacedGrade = 0.6f, RockShoreM = 3f, SettleShare = 0.5f, ShelfSandShare = 0.25f, FillEaseM = 10f;
@@ -378,7 +378,7 @@ namespace Stabby.World
             {
                 int i = cells[k];
                 if (sea[i]) continue;
-                float back = ((i % n - mx) * dx + (i / n - my) * dy) / dl / half, lie = high * Math.Max(0.1f, 0.5f + 0.5f * back), to = Erosion.MinLandHeight + lie - Math.Min(0.6f * lie, PileRepose * c.CellMeters) * rock.Blocks.Draw(i, step, 20);
+                float back = ((i % n - mx) * dx + (i / n - my) * dy) / dl / half, lie = high * Math.Max(0.1f, 0.5f + 0.5f * back), to = Erosion.MinLandHeight + lie - Math.Min(0.6f * lie, c.ReposeSlope * c.CellMeters) * rock.Blocks.Draw(i, step, 20);
                 if (h[i] <= to) continue;
                 sed?.Strip(i, h[i]);
                 sed?.Add(i, to, Sediment.TalusGrade(1f));
@@ -424,7 +424,7 @@ namespace Stabby.World
             for (int b = 0; b < count; b++)
                 if (fell[b] > 0)
                 {
-                    float piled = Pile(b, h, q, step, sed);
+                    float piled = Pour(b, h, step, sed);
                     if (!sea[foot[b]]) flux[foot[b]] += Math.Max(0, fell[b] - piled);
                     else lost += Math.Max(0, fell[b] - piled);
                 }
@@ -566,26 +566,21 @@ namespace Stabby.World
             bool lone = free > TopSlender * bare * strength;
             bool tall = need > width * strength || drop > c.MassRockSlope * steep * width * strength, loose = cut[b] > c.BlockHold * width * strength;
             if (!tall && !loose && !lone) return 0;
-            float ledge, pick = rock.Blocks.Draw(b, step, 2);
-            if (lone) ledge = hold + 0.35f * pick * free;
-            else if (loose && cap - seat > 0) ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low));
-            else
-            {
-                ledge = low + drop * (LedgeLo + (LedgeHi - LedgeLo) * pick);
-            }
-            for (int k = 0; k * ScanM <= LedgeSnapM; k++)
-            {
-                float z = ledge - k * ScanM;
-                if (z <= low) break;
-                if (RockMass.Hold(c, rock.Hardness(iT, z)) < c.StandHold || RockMass.Hold(c, rock.Hardness(iT, z + ScanM)) >= c.StandHold) continue;
-                ledge = z;
-                break;
-            }
+            float ledge, grade, pick = rock.Blocks.Draw(b, step, 2), tilt = rock.Blocks.Draw(b, step, 3);
+            if (lone) { ledge = hold + 0.35f * pick * free; grade = BedGrade * tilt; }
+            else if (loose && cap - seat > 0) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low)); grade = BedGrade * tilt; }
+            else { ledge = low; grade = c.MassRockSlope * (JointLo + (JointHi - JointLo) * tilt); }
+            float mx = 0, my = 0;
+            for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
+            float fx = iF % n, fy = iF / n, ux = mx / (e - a) - fx, uy = my / (e - a) - fy, ul = (float)Math.Sqrt(ux * ux + uy * uy);
+            if (ul < 1e-3f) { ux = 1; uy = 0; ul = 1; }
+            ux *= c.CellMeters / ul; uy *= c.CellMeters / ul;
             float volume = 0;
             for (int k = a; k < e; k++)
             {
                 int i = cells[k];
-                float to = Math.Max(low + Erosion.MinLandHeight, Seat(i, ledge, low, rock.Jointing(i) >= 0));
+                float along = Math.Max(0, (i % n - fx) * ux + (i / n - fy) * uy);
+                float to = Math.Max(low + Erosion.MinLandHeight, ledge + grade * along);
                 if (h[i] <= to) continue;
                 volume += h[i] - to;
                 sed?.Strip(i, h[i] - to);
@@ -597,75 +592,58 @@ namespace Stabby.World
             return volume * c.CellMeters * c.CellMeters;
         }
 
-        float Seat(int i, float z, float low, bool holds)
-        {
-            float below = float.NaN, above = float.NaN, y = Math.Max(low, z - SeatReachM);
-            bool firm = RockMass.Hold(c, rock.Hardness(i, y)) >= c.StandHold;
-            for (; y < z + SeatReachM; y += ScanM)
-            {
-                bool next = RockMass.Hold(c, rock.Hardness(i, y + ScanM)) >= c.StandHold;
-                if (!firm && next)
-                {
-                    if (y < z) below = y;
-                    else { above = y; break; }
-                }
-                firm = next;
-            }
-            if (holds) return float.IsNaN(above) ? float.IsNaN(below) ? z : below : above;
-            return float.IsNaN(below) ? float.IsNaN(above) ? z : above : below;
-        }
-
-        float Pile(int b, float[] h, float[] q, int step, Sediment sed)
+        float Pour(int b, float[] h, int step, Sediment sed)
         {
             int f = foot[b], fx = f % n, fy = f / n, a = start[b], e = start[b + 1];
-            float mx = 0, my = 0, cm = c.CellMeters;
-            for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
-            float dx = fx - mx / (e - a), dy = fy - my / (e - a), dl = (float)Math.Sqrt(dx * dx + dy * dy);
-            if (dl < 1e-3f) return 0;
-            dx /= dl; dy /= dl;
-            int lumps = Math.Min(MaxLumps, 1 + (int)(fell[b] * c.DebrisShare / LumpVolumeM3));
-            float piled = 0, spread = 0.5f * (float)Math.Sqrt(e - a), volume = fell[b] * c.DebrisShare * (1 - c.BoulderShare) / lumps;
-            float held = Math.Min(HeldMostM3, fell[b] * c.DebrisShare * c.BoulderShare / lumps);
+            float cm = c.CellMeters, drop = c.ReposeSlope * cm, volume = fell[b] / (cm * cm);
+            float held = sed == null ? 0 : Math.Min(HeldMostM3, fell[b] * c.BoulderShare);
             if (held < HeldLeastM3) held = 0;
-            for (int l = 0; l < lumps; l++)
-            {
-                float u = PileReach * rock.Blocks.Draw(b, step, 10 + l * 4), v = spread * (2 * rock.Blocks.Draw(b, step, 11 + l * 4) - 1);
-                float r = PileCellsLo + (PileCellsHi - PileCellsLo) * rock.Blocks.Draw(b, step, 12 + l * 4), px = fx + dx * u - dy * v, py = fy + dy * u + dx * v;
-                int cx = (int)Math.Round(px), cy = (int)Math.Round(py), reach = (int)Math.Ceiling(r);
-                if (cx < reach || cy < reach || cx >= n - reach || cy >= n - reach) continue;
-                int at = cy * n + cx;
-                if (sea[at] || q[at] > c.TalusChannelM3) continue;
-                float high = Math.Min(Math.Min(PileHeightShare * under[b], PileRepose * r * cm), 3f * volume / (3.1416f * r * r * cm * cm));
-                if (high < ShowsM) continue;
-                float limit = h[at] + high, sum = 0, peak = 0;
-                for (int y = cy - reach; y <= cy + reach; y++)
-                    for (int x = cx - reach; x <= cx + reach; x++)
-                    {
-                        int i = y * n + x;
-                        float d = (float)Math.Sqrt((x - px) * (x - px) + (y - py) * (y - py)) / r;
-                        if (d >= 1 || sea[i] || q[i] > c.TalusChannelM3) continue;
-                        float add = Math.Min(limit - h[i], high * (1 - d) * (0.85f + 0.3f * rock.Blocks.Draw(i, step, 7)));
-                        if (add <= 0) continue;
-                        h[i] += add;
-                        sed?.Add(i, add, Sediment.TalusGrade(1f));
-                        sum += add;
-                        if (i == at) peak = add;
-                    }
-                piled += sum * cm * cm;
-                if (sed == null || peak < ShowsM) continue;
-                int dir = 0;
-                float best = float.MinValue;
-                for (int d = 0; d < 8; d++)
+            volume -= held / (cm * cm);
+            int reach = Math.Max(PourCellsLeast, (int)Math.Ceiling(PourReachM / cm));
+            int x0 = Math.Max(1, fx - reach), x1 = Math.Min(n - 2, fx + reach), y0 = Math.Max(1, fy - reach), y1 = Math.Min(n - 2, fy + reach);
+            float lo = h[f], hi = h[f] + Math.Max(0, under[b]);
+            if (volume <= 0 || hi <= lo) return 0;
+            if (Poured(h, fx, fy, x0, x1, y0, y1, hi, drop, false) > volume)
+                for (int it = 0; it < PourSteps; it++)
                 {
-                    float m = (Grid.DX[d] * dx + Grid.DY[d] * dy) / Grid.Dist[d];
-                    if (m > best) { best = m; dir = d; }
+                    float mid = 0.5f * (lo + hi);
+                    if (Poured(h, fx, fy, x0, x1, y0, y1, mid, drop, false) > volume) hi = mid;
+                    else lo = mid;
                 }
-                Falls.Add(new Fall { Cell = at, VolumeM3 = sum * cm * cm, BoulderM3 = held, SourceY = h[cells[a]], Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.ErosionSteps - 1 - step) });
-                piled += held;
-                HeldM3 += held;
-                raised.Add(peak);
+            float before = h[f], placed = Poured(h, fx, fy, x0, x1, y0, y1, hi, drop, true, sed), peak = h[f] - before;
+            if (sed == null || peak < ShowsM) return placed * cm * cm;
+            float mx = 0, my = 0;
+            for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
+            float dx = fx - mx / (e - a), dy = fy - my / (e - a);
+            int dir = 0;
+            float best = float.MinValue;
+            for (int d = 0; d < 8; d++)
+            {
+                float m = (Grid.DX[d] * dx + Grid.DY[d] * dy) / Grid.Dist[d];
+                if (m > best) { best = m; dir = d; }
             }
-            return piled;
+            Falls.Add(new Fall { Cell = f, VolumeM3 = placed * cm * cm, BoulderM3 = held, SourceY = h[cells[a]], Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.ErosionSteps - 1 - step) });
+            HeldM3 += held;
+            raised.Add(peak);
+            return placed * cm * cm + held;
+        }
+
+        float Poured(float[] h, int fx, int fy, int x0, int x1, int y0, int y1, float top, float drop, bool apply, Sediment sed = null)
+        {
+            float sum = 0;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    int i = y * n + x;
+                    if (sea[i]) continue;
+                    float add = top - drop * (float)Math.Sqrt((x - fx) * (x - fx) + (y - fy) * (y - fy)) - h[i];
+                    if (add <= 0) continue;
+                    sum += add;
+                    if (!apply) continue;
+                    h[i] += add;
+                    sed?.Add(i, add, Sediment.TalusGrade(1f));
+                }
+            return sum;
         }
 
         public Fall[] Shown(Sediment sed)

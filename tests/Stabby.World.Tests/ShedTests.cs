@@ -16,6 +16,25 @@ public class ShedTests
         MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
+        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
+    }
+
+    static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)
+    {
+        var hy = p.W.Water;
+        int n = p.W.Config.Size;
+        var dense = new float[n * n];
+        Array.Fill(dense, NearField.NoLake);
+        var cover = hy.CoverCells;
+        for (int b = 0; b + 1 < cover.Start.Length; b++)
+            for (int k = cover.Start[b]; k < cover.Start[b + 1]; k++) dense[cover.CellAt(b, k)] = hy.Lakes[cover.Value[k]].Level;
+        foreach (var lake in hy.Lakes)
+            foreach (int i in lake.Cells) dense[i] = lake.Level;
+        Assert.Contains(dense, v => v > NearField.NoLake);
+        Assert.True(cover.Count > 0, "the test world has no lake cover cells");
+        var cells = p.Detail.Cells;
+        for (int i = 0; i < n * n; i++) Assert.Equal(dense[i], NearField.LakeLevel(cells, i));
+        Assert.True(cells.LakeCount * 5L + cells.LakeBins * 4L < n * n * 4L / 8, $"sparse lake level holds {cells.LakeCount} cells");
     }
 
     static void ShedWorldPlacesTheSameObjects(TestWorlds.Placed p, GeneratedWorld w, TerrainDetail detail)
@@ -63,6 +82,13 @@ public class ShedTests
         Assert.Equal(a.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)), b.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)));
         GeoFields ga = new(p.W), gb = new(w);
         int n = w.Config.Size;
+        var coast = WorldSketch.CoastDistance(n, p.W.Sea.Select(s => !s).ToArray());
+        float[] beachA = WaterQuery.BeachGrid(p.W), beachB = WaterQuery.BeachGrid(w);
+        for (int i = 0; i < n * n; i++)
+        {
+            Assert.Equal(WaterQuery.Beach(coast[i] * w.Config.CellMeters), beachA[i]);
+            Assert.Equal(beachA[i], beachB[i]);
+        }
         for (int y = 0; y < n; y += 3)
             for (int x = 0; x < n; x += 3)
             {

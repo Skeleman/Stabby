@@ -49,7 +49,7 @@ namespace Stabby.World
                 int c = k < chunkCount ? k : fine[k - chunkCount] / tiles;
                 if (c % every != 0) { packs[k] = Array.Empty<byte>(); return; }
                 var objs = k < chunkCount ? Chunk(c % across, c / across) : FineTile(c % across, c / across, fine[k - chunkCount] % tiles);
-                packs[k] = PlacedPack.Pack(objs, c, out raw[k], out sums[k]);
+                packs[k] = PlacedPack.Pack(objs, c, keyOf, out raw[k], out sums[k]);
             });
             var at = new int[count + 1];
             for (int k = 0; k < count; k++) at[k + 1] = at[k] + packs[k].Length;
@@ -80,6 +80,8 @@ namespace Stabby.World
                     bin.Add(o);
                 }
             townChunks = byChunk;
+            anchorChunks = null;
+            areaIndex = null;
             townPlans = c.Plans;
             lock (bogLock) bogPools = c.BogPools;
             if (c.QuicksandPools != null) lock (quicksandLock) quicksandPools = c.QuicksandPools;
