@@ -21,6 +21,8 @@ namespace Stabby.World
         public ClimateNodes Climate;
         [NonSerialized] public byte[] Weather;
         [NonSerialized] public GeoFields Geo;
+        [NonSerialized] object fieldGate;
+        [NonSerialized] float[] seaCells;
         public Hydrology Water;
         public NodeGrid<int> Biome;
         public string[] BiomeIds;
@@ -58,9 +60,27 @@ namespace Stabby.World
 
         public float Surface(int i) => Water.Surface(i, Sea[i], HeightOf(i));
 
+        internal object FieldGate => Volatile.Read(ref fieldGate) ?? Interlocked.CompareExchange(ref fieldGate, new object(), null) ?? fieldGate;
+
+        public float SeaDistanceM(int i) => SeaCells()[i] * Config.CellMeters;
+
+        internal float[] SeaCells()
+        {
+            var d = Volatile.Read(ref seaCells);
+            if (d != null) return d;
+            lock (FieldGate)
+            {
+                if (seaCells != null) return seaCells;
+                var land = new bool[Sea.Length];
+                for (int i = 0; i < land.Length; i++) land[i] = !Sea[i];
+                return seaCells = WorldSketch.CoastDistance(Config.Size, land);
+            }
+        }
+
         public void Shed()
         {
             IsShed = true;
+            SeaCells();
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
             if (Climate != null) Climate = new ClimateNodes { PrecipitationMm = Climate.PrecipitationMm };
             if (Water != null) Water.ShedGrids();

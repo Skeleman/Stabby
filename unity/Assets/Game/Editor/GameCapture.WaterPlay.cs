@@ -63,6 +63,12 @@ namespace Stabby.Game.Editor
                 aim.y = mid.y;
                 cam.transform.SetPositionAndRotation(bank, Quaternion.LookRotation(aim - bank));
                 for (var e = PlayPair(cam, dir, "waterplay-bank"); e.MoveNext();) yield return null;
+                var stand = mid + side * (half + 0.5f) - along * 3f;
+                stand.y = mid.y + 1.7f;
+                var low = mid + along * 3f - side * (0.2f * half);
+                low.y = mid.y;
+                cam.transform.SetPositionAndRotation(stand, Quaternion.LookRotation(low - stand));
+                for (var e = PlayPair(cam, dir, "waterplay-river-near"); e.MoveNext();) yield return null;
             }
             else GameStatus.Lines["~waterplay river"] = "no river";
 
@@ -100,6 +106,11 @@ namespace Stabby.Game.Editor
                 fwd.y = 0;
                 fwd.Normalize();
                 for (var e = PlayPair(cam, dir, "waterplay-sea-near"); e.MoveNext();) yield return null;
+                var wade = p;
+                for (int k = 0; k < 60 && ground.HeightAt(wade.x, wade.z) > -2.5f; k++) wade += fwd * 2f;
+                wade.y = 1.7f;
+                cam.transform.SetPositionAndRotation(wade, Quaternion.LookRotation(fwd) * Quaternion.Euler(14f, 0, 0));
+                for (var e = PlayPair(cam, dir, "waterplay-sea-stand"); e.MoveNext();) yield return null;
                 var hi = p + Vector3.up * 30f;
                 cam.transform.SetPositionAndRotation(hi, Quaternion.LookRotation(fwd) * Quaternion.Euler(6f, 0, 0));
                 for (var e = PlayPair(cam, dir, "waterplay-sea-far"); e.MoveNext();) yield return null;
@@ -151,7 +162,7 @@ namespace Stabby.Game.Editor
             for (var s = Settle(240); s.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
             Shot(cam, dir, name);
-            for (var s = Settle(45); s.MoveNext();) yield return null;
+            for (var s = Settle(15); s.MoveNext();) yield return null;
             Shot(cam, dir, name + "-later");
         }
     }
