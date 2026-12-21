@@ -188,6 +188,13 @@ static class Footprint
     public static Report Measure(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
     {
         var rep = new Report { Size = c.Size, CellMeters = c.CellMeters };
+        var work = Fallbacks.Measure(() => Measure(rep, c, biomes, materials, objects, caves));
+        for (int k = 0; k < Fallbacks.Kinds; k++) rep.Totals.Add(($"work.{Fallbacks.Names[k]}", work[k]));
+        return rep;
+    }
+
+    static void Measure(Report rep, WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
+    {
         var sw = Stopwatch.StartNew();
         long base0 = Heap();
         using var peak = new Peak();
@@ -222,10 +229,16 @@ static class Footprint
         played = null; ground = null; bakeDetail = null;
         Disk(rep, bytes, g);
         sw.Restart();
-        var back = WorldFile.Read(bytes, materials);
-        var kept = back.Bake.Ground;
-        var detail = new TerrainDetail(back, kept.Detail);
-        back.Shed();
+        GeneratedWorld back = null!;
+        GroundBake kept = null!;
+        TerrainDetail detail = null!;
+        var ran = GenerationOnly.Measure(() =>
+        {
+            back = WorldFile.Read(bytes, materials);
+            kept = back.Bake.Ground;
+            detail = new TerrainDetail(back, kept.Detail);
+            back.Shed();
+        });
         rep.Totals.Add(("load.ms", sw.ElapsedMilliseconds));
         rep.Totals.Add(("load.peak.ws", peak.Take()));
         rep.Totals.Add(("load.heap", Heap() - base0));
@@ -234,10 +247,21 @@ static class Footprint
         load.Visit(detail, "Detail");
         load.Visit(kept, "Ground");
         rep.Rows.AddRange(load.Rows);
+        foreach (var m in GenerationOnly.Members) rep.Totals.Add(($"load.genonly.{m}", ran.Count(r => r == m)));
         Edits(rep, edits);
         GC.KeepAlive(detail);
-        return rep;
     }
+
+    public static string Kind(string total) =>
+        total.StartsWith("disk.", StringComparison.Ordinal) ? "disk" :
+        total.StartsWith("work.", StringComparison.Ordinal) || total.StartsWith("load.genonly.", StringComparison.Ordinal) || total.StartsWith("edits.", StringComparison.Ordinal) ? "work" :
+        total.EndsWith(".heap", StringComparison.Ordinal) ? "managed" :
+        total.EndsWith(".peak.ws", StringComparison.Ordinal) ? "process" :
+        total.EndsWith(".ms", StringComparison.Ordinal) ? "time" : "other";
+
+    public static IEnumerable<string> Lines(Report rep) =>
+        rep.Totals.Select(t => $"{Kind(t.Name)}\t{t.Name}\t{t.Value.ToString(CultureInfo.InvariantCulture)}")
+            .Concat(rep.Rows.Select(r => $"managed\t{r.Stage} {r.Path}\t{r.Bytes.ToString(CultureInfo.InvariantCulture)}"));
 
     static void Disk(Report rep, byte[] file, byte[] ground)
     {
