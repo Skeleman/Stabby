@@ -16,7 +16,7 @@ namespace Stabby.World
         public const float ShrineRoadMinM = 9f, ShrineRoadM = 30f, ShrineRoadAimM = 13f, ShrineProbeM = 12f, ShrineReliefM = 6f, ShrineSeatUp = 0.16f, ShrineSeatDown = 0.08f;
         public const int BurntSeekSteps = 4, DiscoveryTries = 16, ClimbSteps = 12, FitBatch = 4;
         public const float ClimbStartM = 16f, ClimbEndM = 2f;
-        readonly object discoveryLock = new object(), ventLock = new object(), keepLock = new object();
+        readonly object discoveryLock = new object(), ventLock = new object(), keepLock = new object(), findLock = new object();
         ObjectInstance[] discoveries, vents, finds;
         (ObjectInstance o, float r)[] keeps;
         ObjectInstance[][] builtSites;
@@ -36,7 +36,7 @@ namespace Stabby.World
             lock (ventLock)
             {
                 if (vents != null) return vents;
-                var found = discoveries;
+                var found = discoveries ?? SharedFinds();
                 if (found != null) return vents = Array.FindAll(found, IsVent);
                 var list = new List<ObjectInstance>();
                 PlaceFields(list);
@@ -87,17 +87,26 @@ namespace Stabby.World
         {
             builtSites = new ObjectInstance[across * across][];
             var list = new List<ObjectInstance>();
-            if (finds == null && !natural)
-            {
-                var wild = Natural(w, detail, edits, lib, this);
-                wild.vents = vents;
-                finds = wild.FieldFinds();
-            }
-            if (finds != null) { list.AddRange(finds); return list; }
+            var found = SharedFinds();
+            if (found != null) { list.AddRange(found); return list; }
             if (vents != null) list.AddRange(vents);
             else PlaceFields(list);
             PlaceNaturalFinds(list);
             return list;
+        }
+
+        ObjectInstance[] SharedFinds()
+        {
+            if (finds != null || natural) return finds;
+            var found = discoveries;
+            if (found != null) return Array.FindAll(found, o => Kept(lib.Objects[o.Def].Placement.Discovery));
+            lock (findLock)
+            {
+                if (finds != null) return finds;
+                var wild = Natural(w, detail, edits, lib, this);
+                wild.vents = vents;
+                return finds = wild.FieldFinds();
+            }
         }
 
         public static bool NaturalFind(int kind) => kind == WolfDen;
@@ -107,6 +116,7 @@ namespace Stabby.World
         {
             var found = keeps;
             if (found != null) return found;
+            var kept = SharedFinds();
             lock (keepLock)
             {
                 if (keeps != null) return keeps;
@@ -114,7 +124,7 @@ namespace Stabby.World
                 var pools = new List<float>();
                 var own = new List<FeatureEdit>();
                 var carves = new List<FeatureEdit>();
-                foreach (var o in finds ?? vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+                foreach (var o in kept ?? vents ?? discoveries ?? Array.Empty<ObjectInstance>())
                 {
                     int kind = lib.Objects[o.Def].Placement.Discovery;
                     if (!Kept(kind)) continue;

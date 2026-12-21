@@ -194,8 +194,6 @@ namespace Stabby.World
             return false;
         }
 
-        ObjectInstance[] SharedFinds() => finds ?? (natural || discoveries == null ? null : Array.FindAll(discoveries, o => IsVent(o) || NaturalFind(lib.Objects[o.Def].Placement.Discovery)));
-
         readonly object footLock = new object();
         float[][] siteFeet;
 
