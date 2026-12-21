@@ -512,7 +512,7 @@ namespace Stabby.World
     {
         public string Id, Name;
         public uint Color;
-        public float Glow, Translucency, Grime, JointM, BedM, Sheen = 1;
+        public float Glow, Translucency, Grime, JointM, BedM, JointSpread, EdgeWear, Sheen = 1;
         public int GlowPattern;
         public bool KeepHue, Rust;
         public GroundProfile Ground;
@@ -769,6 +769,8 @@ namespace Stabby.World
                 if (!names.Contains(id)) { errors.Add($"materials: rock kind '{id}' required"); continue; }
                 Len(errors, $"materials {id}: jointM", lib.Find(id).JointM);
                 Len(errors, $"materials {id}: bedM", lib.Find(id).BedM);
+                if (!(lib.Find(id).JointSpread >= 0f && lib.Find(id).JointSpread <= 1f)) errors.Add($"materials {id}: jointSpread {lib.Find(id).JointSpread} outside 0..1");
+                if (!(lib.Find(id).EdgeWear >= 0f && lib.Find(id).EdgeWear <= 1f)) errors.Add($"materials {id}: edgeWear {lib.Find(id).EdgeWear} outside 0..1");
             }
             foreach (var m in lib.Materials)
                 if (m.Pattern != null && (Array.IndexOf(RockKindIds, m.Id) < 0 || m.Pattern.Length != LibraryMaterial.PatternNames.Length || Array.Exists(m.Pattern, v => !(v >= 0 && v <= 1))))

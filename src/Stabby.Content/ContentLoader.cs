@@ -446,7 +446,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), JointSpread = m.Float("jointSpread", 0), EdgeWear = m.Float("edgeWear", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
                 m.End();
             }
             var kit = root.Object("kit");

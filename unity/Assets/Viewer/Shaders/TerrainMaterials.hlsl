@@ -390,7 +390,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float period = max(_StabbyStrataPeriod, 1);
     float2 cq = wp.xz + orgO.xz;
     float2 rkm = SAMPLE_TEXTURE2D_LOD(_StabbyRockMass, sampler_StabbyRockTone, cq * _StabbyCoatUV.x, 0).rg;
-    float layered = (1 - stone) * (1 - smoothstep(0.35, 0.75, rkm.x));
+    float layered = 1 - stone, bedOn = 1 - smoothstep(0.35, 0.75, rkm.x);
     [branch] if (_StabbyTmForce.w > 0) off = _StabbyTmForce.y;
     float fw = OrgFade(sw.y, fp) * layered;
     float3 wb = sw.x * fw * NtN2((wp.xz + orgO.xz) * sw.y + 17.3, fw) * float3(1, sw.y, sw.y);
@@ -405,7 +405,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float sf = smoothstep(-0.35, 0.45, NtNoise2(float2(dot(wp.xz + orgO.xz, float2(0.8, 0.6)) * (1.0 / 240), level * (1.0 / 38)) + 71.3).x);
     float cf = TmCliff(cq);
     float cg = cf * smoothstep(0.7, 0.56, n.y + 0.05 * NtNoise2(cq * (1.0 / 37) + 93.7).x + 0.03 * NtNoise2(cq * (1.0 / 9) + 41.9).x);
-    float bk = layered * lerp(0.08, 1, sed) * lerp(0.3, 1, sf) * cg;
+    float bk = bedOn * layered * lerp(0.08, 1, sed) * lerp(0.3, 1, sf) * cg;
     float3 g;
     float bed, bedF;
     float3 q = wp;
@@ -414,7 +414,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float2 jc = abs(n.y * ja) / (max(nl, 1e-3) * sqrt(max(1 - ja * ja, 1e-4)));
     float2 jw = lerp(1, smoothstep(0.85, 0.6, jc), smoothstep(0.1, 0.3, nl)) * smoothstep(0.35, 0.7, nl);
     float wall = layered * cf * smoothstep(0.64, 0.5, n.y) * (1 - _StabbyWallStrataOff);
-    bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
+    bk = lerp(bk, bedOn * layered * lerp(0.6, 1, sf), wall);
     float pk = TmNearK() * _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
     float nv = max(dot(v, n), 0.55);
     float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
@@ -466,7 +466,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float ex = max(wall, layered * cf * smoothstep(0.62, 0.45, n.y));
     float sl2 = lerp(dot(sw2, lw), sl, saturate(0.06 * cg + 0.32 * bk + 0.45 * wall + 0.3 * smoothstep(0.12, 1.6, fp) * cf * layered * lerp(0.35, 1, ex)));
     sc = lerp(sc, sl2 * lerp(pal, sc / sl, 0.7), 0.8);
-    sc *= (1 + lerp(0.09, 0.3, ex) * layered * OrgFade(1.0 / 13, fp) * bt) * lerp(1, float3(1.08, 1, 0.88), lerp(0.25, 0.7, ex) * layered * bdk * bh);
+    sc *= (1 + lerp(0.09, 0.3, ex) * bedOn * layered * OrgFade(1.0 / 13, fp) * bt) * lerp(1, float3(1.08, 1, 0.88), lerp(0.25, 0.7, ex) * layered * bdk * bh);
     [branch] if (wt.w > 0)
     {
         float3 sh = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(wt.x, 0.5), 0).rgb;

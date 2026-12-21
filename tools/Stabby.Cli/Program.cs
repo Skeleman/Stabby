@@ -85,6 +85,20 @@ int LedgerRun()
 
 int GeologyRun()
 {
+    if (opts.TryGetValue("map", out var mapPath))
+    {
+        var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
+        float r = float.Parse(Opt("r", "400"), CultureInfo.InvariantCulture);
+        foreach (var pt in Opt("at", "0,0").Split(';'))
+        {
+            var xz = pt.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            var near = back.Bake.Ground.Edits.Where(e => Math.Max(Math.Abs((e.Ax + e.Bx) / 2 - xz[0]), Math.Abs((e.Az + e.Bz) / 2 - xz[1])) <= r).ToList();
+            Console.WriteLine($"edits within {r:F0} m of {pt}: {near.Count}");
+            foreach (var g in near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape))
+                Console.WriteLine($"  kind {g.Key.Kind} shape {g.Key.Shape}: {g.Count()}, y {g.Min(e => Math.Min(e.Ay, e.By)):F0}..{g.Max(e => Math.Max(e.Ay, e.By)):F0}, extent {g.Max(e => Math.Max(Math.Abs(e.Bx - e.Ax), Math.Abs(e.Bz - e.Az))):F0} m");
+        }
+        return 0;
+    }
     var c = Config(ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture));
     var sw = Stopwatch.StartNew();
     var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);

@@ -346,6 +346,8 @@
           "keepHue": { "type": "boolean" },
           "jointM": { "type": "number", "minimum": 2, "maximum": 60 },
           "bedM": { "type": "number", "minimum": 2, "maximum": 60 },
+          "jointSpread": { "type": "number", "minimum": 0, "maximum": 1 },
+          "edgeWear": { "type": "number", "minimum": 0, "maximum": 1 },
           "pattern": {
             "type": "object",
             "additionalProperties": false,
