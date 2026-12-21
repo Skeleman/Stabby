@@ -220,7 +220,7 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int k = Math.Min(m - 1, y * m / n) * m + Math.Min(m - 1, x * m / n);
-                    sum[k] += Land[y * n + x] ? Uplift[y * n + x] : 0;
+                    sum[k] += Uplift[y * n + x];
                     count[k]++;
                 }
             for (int k = 0; k < m * m; k++) sum[k] /= Math.Max(1, count[k]);
