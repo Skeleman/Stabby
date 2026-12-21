@@ -383,8 +383,17 @@ bridge, so a lining that breaks one is undone. Same ground, same edits; only the
 The path step has another cause: the cave was validated with two overhang carves
 on its line, and `RockSlabs.Place`, which runs after caves, then removed those
 overhangs where B's terrain put a slab wall over them. `WorldChecks.CheckCavePaths`
-catches it in the bake; no test pins it yet. Left for a card: slab placement
-should not remove an overhang a cave path relies on.
+catches it in the bake. Fix: a slab wall that would meet an overhang touching a
+cave carve is not placed, so the cave keeps the carves it was validated with
+(caves own their path; slabs already keep off cave carves). Moving cave
+validation after slabs would give the path two owners.
+`SlabTests.SlabsKeepTheOverhangsACaveWasCheckedWith` pins it.
+
+Cover on slopes (branch, seed 3 at 2048, 300k mountain points): 25% lie at
+20-35 degrees; of those 15% carry under 0.15 m of soil, 70% at least 0.8 m, yet
+81% draw rock-dominant. The cover is deposited but drawn as rock: the viewer's
+rock mix reads slope alone (full rock from 31 degrees). Plan D does not cover it;
+the rock mix should read regolith depth (a card of its own).
 
 ## Shots (seed 3 at 2048, main c431c89f)
 
