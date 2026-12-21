@@ -59,7 +59,7 @@ Sizes are in MB at 2048. Waste = size x (1 - occupancy), plus any extra copies.
 | 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
 | 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, Biomes RT G | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
 | 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
-| 4 | Lake level mask (float N²) | `Detail.LakeMask`, GroundData.LakeLevel | built at load | 1.0% | 1 | 16 | 256 | 16.2 | per-cell lookup; already sparse in `Water.LakeCells` |
+| 4 | Lake level (CellMap of level bits) | `Detail.LakeLevels`, GroundData.LakeStart/LakeLocal/LakeLevel | built at load | 99% | 0.02 | 0.26 | 4.8 | 0 | sparse since fp-lake (was a 16 MB float N² at 1%) |
 | 5 | `_StabbyPlume` (RGBA8 N² RT) | TerrainLook.Field / WaterQuery.Plume | runtime GPU | <1% | 1 | 16 | 256 | 16 | world-UV sample; only river-mouth boxes matter |
 | 6 | seaCells, coast distance (float N²) | GeneratedWorld, filled by `Shed()` | runtime | 25% | 1 | 16 | 256 | 12.3 + duplicate of #1 | its only play-time reader is `WaterQuery.Grows` near the sea |
 | 7 | Relief (uint N²) | Detail.arrays, GroundData | saved | 23% | 1 | 16 | 256 | 12.6 | grid lookup |
@@ -108,6 +108,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Change: replace the dense LakeMask/LakeLevel with per-lake levels plus the existing `LakeCells` CellMap, or fixed 32-cell tiles that are null when no lake is present.
    - Saving: 16 MB at 2048, 256 MB at 8192. Load also gets faster (no N² fill).
    - Risk: one bin lookup per near-field sample. Benchmark NearField sampling ns before and after, and keep the dense form if it is more than 2x slower.
+   - Status (fp-lake): done. One CellMap holds cover and lake cells with their level, read by `NearField.LakeLevel` in both World and Unity. At 2048 the lake level is 0.26 MB instead of 16 MB in managed and in blob memory. A lookup costs 6.6 ns instead of 0.45 ns (15 ns inside lakes), but a whole `NearField.Sample` stays at 0.66-0.80 us against 0.66-0.67 us, within run noise, so sparse stays.
 3. **Plume as a mouth atlas** (shader-lane card)
    - Change: a small texture per river mouth (or a 1/8-resolution RT) plus a mouth list.
    - Saving: about 15.7 MB VRAM at 2048 and 250 MB at 8192.
@@ -147,7 +148,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 | Beach / seaCells / WaterLevel.G | breach | one copy |
 | Offsets, 2nd and 3rd copies | breach | one copy |
 | Forest, CPU copies | breach | one copy, bounded residency |
-| Lake level mask | breach | dense at 1% |
+| Lake level | ok since fp-lake | sparse |
 | `_StabbyPlume` | breach | dense at under 1%, unbounded GPU |
 | Relief, Amp, Bare, Rest, RockBlocks | breach until a speed number is given | dense at 9-24% |
 | Dunes | breach | a local feature pays world-wide |
