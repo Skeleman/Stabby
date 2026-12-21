@@ -17,10 +17,10 @@ public class ShedTests
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
         MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
-        MergedChecks.Step("RiverBinsMatchPerCellIndex", () => RiverBinsMatchPerCellIndex(p));
+        MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p));
     }
 
-    static void RiverBinsMatchPerCellIndex(TestWorlds.Placed p)
+    static void RiverStartsMatchPerCellIndex(TestWorlds.Placed p)
     {
         var cells = p.Detail.Cells;
         int n = cells.N, total = 0;
@@ -40,15 +40,15 @@ public class ShedTests
                 }
         }
         Assert.True(total > 0, "the test world has no river pieces");
-        var ids = new int[NearField.PieceCap];
         for (int i = 0; i < n * n; i++)
         {
-            int m = NearField.Members(cells, i, ids);
-            Assert.Equal(lists[i] ?? new List<int>(), ids.Take(m).ToList());
-            Assert.Equal(m > 0, NearField.AnyPiece(cells, i));
+            NearField.PieceRange(cells, i, out int s0, out int s1);
+            var got = new List<int>();
+            for (int k = s0; k < s1; k++) got.Add(cells.PieceAt(k));
+            Assert.Equal(lists[i] ?? new List<int>(), got);
+            Assert.Equal(got.Count > 0, NearField.AnyPiece(cells, i));
         }
-        int bins = cells.PieceBins * cells.PieceBins + 1, items = cells.PieceBinStart(bins - 1);
-        Assert.True(bins <= n * n + 1, $"river bins hold {bins} starts and {items} ids against {total} per-cell ids");
+        Assert.True(cells.PieceCells * 5L + cells.PieceBins * 4L < n * n * 4L / 8, $"sparse river starts hold {cells.PieceCells} cells in {cells.PieceBins} bins against {n * n} dense starts");
     }
 
     static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)

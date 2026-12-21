@@ -27,42 +27,30 @@ namespace Stabby.World
             Build(edits, worldM, out Across, out Start, out Items);
         }
 
-        public static int CellsAcross(float worldM) => CellsAcross(worldM, CellM);
+        public static int CellsAcross(float worldM) => Math.Max(1, (int)Math.Ceiling(worldM / CellM));
 
-        public static int CellsAcross(float worldM, float cellM) => Math.Max(1, (int)Math.Ceiling(worldM / cellM));
-
-        public static int CellOf(float v, int across) => CellOf(v, CellM, across);
-
-        public static int CellOf(float v, float cellM, int across)
+        public static int CellOf(float v, int across)
         {
-            int c = (int)Math.Floor(v / cellM);
+            int c = (int)Math.Floor(v / CellM);
             return c < 0 ? 0 : c >= across ? across - 1 : c;
         }
-
-        public delegate void BinSpan(int q, out int x0, out int x1, out int z0, out int z1);
 
         public static void Build(FeatureEdit[] edits, float worldM, out int across, out int[] start, out int[] items)
         {
             int a = across = CellsAcross(worldM);
-            Bin(edits.Length, a, (int q, out int x0, out int x1, out int z0, out int z1) => Span(edits[q], a, out x0, out x1, out z0, out z1), out start, out items);
-        }
-
-        public static void Bin(int count, int across, BinSpan span, out int[] start, out int[] items)
-        {
-            int a = across;
             start = new int[a * a + 1];
-            for (int q = 0; q < count; q++)
+            for (int q = 0; q < edits.Length; q++)
             {
-                span(q, out int x0, out int x1, out int z0, out int z1);
+                Span(edits[q], a, out int x0, out int x1, out int z0, out int z1);
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++) start[z * a + x + 1]++;
             }
             for (int c = 0; c < a * a; c++) start[c + 1] += start[c];
             items = new int[start[a * a]];
             var fill = (int[])start.Clone();
-            for (int q = 0; q < count; q++)
+            for (int q = 0; q < edits.Length; q++)
             {
-                span(q, out int x0, out int x1, out int z0, out int z1);
+                Span(edits[q], a, out int x0, out int x1, out int z0, out int z1);
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++) items[fill[z * a + x]++] = q;
             }

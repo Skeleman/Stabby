@@ -25,6 +25,19 @@ namespace Stabby.World
 
         public static CellMap Empty(int n) => new CellMap(n, new int[Bins(n) + 1], Array.Empty<byte>(), Array.Empty<int>());
 
+        public static bool Fits(int n, int[] start, byte[] local, int[] value)
+        {
+            if (start == null || local == null || value == null || start.Length != Bins(n) + 1 || local.Length != value.Length || start[0] != 0 || start[start.Length - 1] != value.Length) return false;
+            for (int b = 0; b + 1 < start.Length; b++) if (start[b + 1] < start[b]) return false;
+            return true;
+        }
+
+        public static CellMap Of(int n, int[] start, byte[] local, int[] value)
+        {
+            if (!Fits(n, start, local, value)) throw new System.IO.InvalidDataException($"cell map does not fit a {n}x{n} world");
+            return new CellMap(n, start, local, value);
+        }
+
         static int Bins(int n) { int a = (n + Mask) >> Shift; return a * a; }
 
         int Bin(int i) => BinOf(N, i);

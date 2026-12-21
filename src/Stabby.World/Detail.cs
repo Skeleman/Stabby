@@ -25,7 +25,8 @@ namespace Stabby.World
             byte[] hard = null, bare = null;
             List<RiverPiece> pieces = null;
             var lineStarts = new List<int>();
-            RiverBins bins = default;
+            CellMap index = null;
+            int[] items = null;
             bool strata = w.Materials != null && w.Materials.Strata.Count > 0;
             Parallel.Invoke(
                 () => amp = WetDistance(w, false),
@@ -33,7 +34,7 @@ namespace Stabby.World
                 () => offsets = strata ? RockMass.Of(w).BandOffsets() : new float[n * n],
                 () => hard = strata ? Hard(w) : Array.Empty<byte>(),
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
-                () => { pieces = NearField.Pieces(w, lineStarts); bins = NearField.Index(pieces.ToArray(), n, cm); });
+                () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, n, cm, out index, out items); });
             var relief = Relief.Build(w, out var reliefScale);
             float soft = w.Config.SoftRockSlope * cm;
             Parallel.For(0, n, y =>
@@ -56,10 +57,10 @@ namespace Stabby.World
                     amp[i] = Math.Min(a, 40f);
                 }
             });
-            Dunes.Build(w, bins, out var dunes, out var specs);
+            Dunes.Build(w, index, out var dunes, out var specs);
             if (dunes.Length == n * n)
                 for (int i = 0; i < dunes.Length; i++) amp[i] *= 1 - (dunes[i] & 255) / 255f;
-            arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Bare = bare, Pieces = bins.Pieces, Start = bins.Start, Items = bins.Items, Dunes = dunes, DuneSpecs = specs, Relief = relief };
+            arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Bare = bare, Pieces = pieces.ToArray(), PieceBins = index.Start, PieceLocal = index.Local, PieceEnds = index.Value, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief };
             starts = lineStarts.ToArray();
             cells = Near(w, arrays);
             view = new NearView<NearArrays>(cells);
@@ -69,7 +70,7 @@ namespace Stabby.World
         {
             n = w.Config.Size;
             cm = w.Config.CellMeters;
-            if (stored.Amp.Length != n * n || stored.Offsets.Length != n * n || stored.Start.Length != NearField.BinsAcross(n, cm) * NearField.BinsAcross(n, cm) + 1 || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || (stored.Dunes.Length != 0 && stored.Dunes.Length != n * n) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != n * n))
+            if (stored.Amp.Length != n * n || stored.Offsets.Length != n * n || !CellMap.Fits(n, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || (stored.Dunes.Length != 0 && stored.Dunes.Length != n * n) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != n * n))
                 throw new FormatException($"stored terrain detail does not fit a {n}x{n} world");
             arrays = stored;
             cells = Near(w, stored);
@@ -96,7 +97,7 @@ namespace Stabby.World
         {
             var j = new Joints(w.Config.Seed);
             return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed),
-                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
+                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, CellMap.Of(w.Config.Size, a.PieceBins, a.PieceLocal, a.PieceEnds), a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
         }
 
         static byte[] Hard(GeneratedWorld w)
@@ -327,22 +328,23 @@ namespace Stabby.World
         readonly float[] h, amp, off;
         readonly byte[] hard, bare;
         readonly RiverPiece[] pieces;
-        readonly int[] start, items;
+        readonly int[] items;
+        readonly CellMap pieceMap;
         readonly ushort[] dunes;
         readonly DuneSpec[] specs;
         readonly uint[] relief;
         readonly CellMap lake;
-        readonly int n, across;
+        readonly int n;
         readonly float cm;
         readonly uint seed, gully, rock, crag, river, parting;
         readonly float jax, jaz, jbx, jbz;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, CellMap pieceMap, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.crag = crag; this.river = river; this.parting = parting;
             this.jax = jax; this.jaz = jaz; this.jbx = jbx; this.jbz = jbz;
             this.h = h; this.amp = amp; this.off = off; this.hard = hard ?? Array.Empty<byte>(); this.bare = bare ?? Array.Empty<byte>();
-            this.pieces = pieces; this.start = start; this.items = items; across = NearField.BinsAcross(n, cm);
+            this.pieces = pieces; this.pieceMap = pieceMap; this.items = items;
             this.dunes = dunes ?? Array.Empty<ushort>(); this.specs = specs ?? Array.Empty<DuneSpec>();
             this.relief = relief ?? Array.Empty<uint>();
             this.lake = lake;
@@ -361,6 +363,7 @@ namespace Stabby.World
         public float JointBx => jbx;
         public float JointBz => jbz;
         public int PieceCount => pieces.Length;
+        public int IndexLength => items.Length;
         public float Height(int i) => h[i];
         public float Amp(int i) => amp[i];
         public float Offset(int i) => off[i];
@@ -371,9 +374,12 @@ namespace Stabby.World
         public int BareCount => bare.Length;
         public byte BareByte(int i) => bare[i];
         public float Bare(int i) => bare.Length == 0 ? 0 : bare[i] * (1f / 255f);
-        public int PieceBins => across;
-        public int PieceBinStart(int bin) => start[bin];
-        public int PieceBinAt(int k) => items[k];
+        public int PieceBins => pieceMap.Start.Length;
+        public int PieceCells => pieceMap.Count;
+        public int PieceBinStart(int b) => pieceMap.Start[b];
+        public byte PieceLocal(int k) => pieceMap.Local[k];
+        public int PieceEnd(int k) => pieceMap.Value[k];
+        public int PieceAt(int k) => items[k];
         public RiverPiece Piece(int p) => pieces[p];
         public int DuneCount => dunes.Length;
         public int SpecCount => specs.Length;
