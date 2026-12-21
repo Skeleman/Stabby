@@ -186,6 +186,7 @@ src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
+src/Stabby.World/StonePatterns.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin

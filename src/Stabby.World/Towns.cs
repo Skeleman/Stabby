@@ -1840,7 +1840,7 @@ namespace Stabby.World
         float NaturalFindGap(float x, float z)
         {
             float best = float.MaxValue;
-            foreach (var o in finds ?? discoveries ?? Array.Empty<ObjectInstance>())
+            foreach (var o in SharedFinds() ?? discoveries ?? Array.Empty<ObjectInstance>())
                 if (NaturalFind(lib.Objects[o.Def].Placement.Discovery)) best = Math.Min(best, (float)Math.Sqrt((o.X - x) * (o.X - x) + (o.Z - z) * (o.Z - z)) - SiteRadius(o));
             return best;
         }
@@ -1849,7 +1849,7 @@ namespace Stabby.World
         {
             if (wells != null) return wells;
             var list = new List<(float x, float z, float r)>();
-            foreach (var o in vents ?? discoveries ?? Array.Empty<ObjectInstance>())
+            foreach (var o in vents ?? SharedFinds() ?? discoveries ?? Array.Empty<ObjectInstance>())
             {
                 if (!IsSpring(o)) continue;
                 float r = SiteRadius(o);
@@ -1857,7 +1857,7 @@ namespace Stabby.World
                     if (f.Shape == FeatureEdit.Spring && f.FootGap(o.X, o.Z) <= 0f) r = Math.Max(r, f.FootReach + (float)Math.Sqrt((f.Ax - o.X) * (f.Ax - o.X) + (f.Az - o.Z) * (f.Az - o.Z)));
                 list.Add((o.X, o.Z, r));
             }
-            var b = oasisPools ?? (discoveries != null ? OasisPools() : Array.Empty<float>());
+            var b = oasisPools ?? (discoveries != null || !natural ? OasisPools() : Array.Empty<float>());
             for (int k = 0; k < b.Length; k += OasisStride) list.Add((b[k], b[k + 1], b[k + 2]));
             return wells = list.ToArray();
         }

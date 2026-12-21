@@ -1390,7 +1390,6 @@ namespace Stabby.World
         }
 
         public const float RoomEdge = 0.01f;
-        static readonly int[] FixtureShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding };
 
         public static string InteriorFreezeFault(int shape, ulong key) => InteriorFreezeFault(shape, Structures.Layout(shape, key));
 
@@ -1399,16 +1398,17 @@ namespace Stabby.World
             var allowed = new bool[l.Pieces.Count];
             foreach (var a in l.Inside)
             {
-                if (a.Kind == Structures.InsideFurnish && Array.IndexOf(FixtureShapes, shape) < 0) return $"shape {shape} adds interior furnishing; interiors are templates now";
+                if (a.Kind == Structures.InsideFurnish && !Structures.HasTemplate(shape)) return $"shape {shape} adds interior furnishing; interiors are templates now";
                 for (int i = a.Start; i < a.End; i++) allowed[i] = true;
             }
             for (int i = 0; i < l.Pieces.Count; i++)
             {
                 if (allowed[i]) continue;
                 var p = l.Pieces[i];
-                float c = Math.Abs(p.C), s = Math.Abs(p.S), ax = 0.5f * (c * p.Sx + s * p.Sz), az = 0.5f * (s * p.Sx + c * p.Sz);
+                float c = Math.Abs(l.RoomCos * p.C + l.RoomSin * p.S), s = Math.Abs(l.RoomCos * p.S - l.RoomSin * p.C), ax = 0.5f * (c * p.Sx + s * p.Sz), az = 0.5f * (s * p.Sx + c * p.Sz);
+                Structures.ToRoom(l.RoomCos, l.RoomSin, p.X, p.Z, out float px, out float pz);
                 foreach (var r in l.Rooms)
-                    if (p.X - ax > r.X0 + RoomEdge * p.Unit && p.X + ax < r.X1 - RoomEdge * p.Unit && p.Z - az > r.Z0 + RoomEdge * p.Unit && p.Z + az < r.Z1 - RoomEdge * p.Unit
+                    if (px - ax > r.X0 + RoomEdge * p.Unit && px + ax < r.X1 - RoomEdge * p.Unit && pz - az > r.Z0 + RoomEdge * p.Unit && pz + az < r.Z1 - RoomEdge * p.Unit
                         && p.Y > r.Y0 + RoomEdge * p.Unit && p.Y + p.Sy < r.Y1 - RoomEdge * p.Unit)
                         return $"shape {shape} piece {i} (material {p.M}) at {p.X / p.Unit:F2},{p.Y / p.Unit:F2},{p.Z / p.Unit:F2} m lies inside room {r.Floor}";
             }
@@ -1422,7 +1422,11 @@ namespace Stabby.World
             if (t.Slots.Length > InteriorTemplate.Outside) return $"template has {t.Slots.Length} slots, more than {InteriorTemplate.Outside - 1}";
             if (l.Columns.Count == 0) return "building has no footprint columns";
             float fx0 = float.MaxValue, fx1 = float.MinValue, fz0 = float.MaxValue, fz1 = float.MinValue;
-            foreach (var c in l.Columns) { fx0 = Math.Min(fx0, c.X - c.R); fx1 = Math.Max(fx1, c.X + c.R); fz0 = Math.Min(fz0, c.Z - c.R); fz1 = Math.Max(fz1, c.Z + c.R); }
+            foreach (var c in l.Columns)
+            {
+                Structures.ToRoom(t.C, t.S, c.X, c.Z, out float cx, out float cz);
+                fx0 = Math.Min(fx0, cx - c.R); fx1 = Math.Max(fx1, cx + c.R); fz0 = Math.Min(fz0, cz - c.R); fz1 = Math.Max(fz1, cz + c.R);
+            }
             for (int r = 0; r < t.Rooms.Length; r++)
             {
                 var m = t.Rooms[r];
@@ -1433,12 +1437,21 @@ namespace Stabby.World
             {
                 var p = t.Portals[i];
                 if (p.RoomA >= t.Rooms.Length) return $"portal {i} has no room";
-                if ((p.Facing & 3) != 0) return $"portal {i} faces off the room axes";
+                Structures.ToRoom(t.C, t.S, Structures.Cos16(p.Facing), Structures.Sin16(p.Facing), out float fx, out float fz);
+                if (Math.Max(Math.Abs(fx), Math.Abs(fz)) < 0.5f * (1 + Structures.Cos16(1))) return $"portal {i} faces off the room axes";
                 var m = t.Rooms[p.RoomA];
-                float nx = Structures.Cos16(p.Facing), nz = Structures.Sin16(p.Facing), cx = 0.5f * (m.X0 + m.X1), cz = 0.5f * (m.Z0 + m.Z1);
+                Structures.ToRoom(t.C, t.S, p.X, p.Z, out float px, out float pz);
+                float nx = Math.Abs(fx) >= Math.Abs(fz) ? Math.Sign(fx) : 0, nz = Math.Abs(fx) >= Math.Abs(fz) ? 0 : Math.Sign(fz), cx = 0.5f * (m.X0 + m.X1), cz = 0.5f * (m.Z0 + m.Z1);
                 float hn = Math.Abs(nx) * 0.5f * (m.X1 - m.X0) + Math.Abs(nz) * 0.5f * (m.Z1 - m.Z0), ht = Math.Abs(nz) * 0.5f * (m.X1 - m.X0) + Math.Abs(nx) * 0.5f * (m.Z1 - m.Z0);
-                float off = (p.X - cx) * nx + (p.Z - cz) * nz - hn, side = Math.Abs((p.X - cx) * nz - (p.Z - cz) * nx) + NoiseTextures.FromHalf(p.HalfW);
+                float off = (px - cx) * nx + (pz - cz) * nz - hn, side = Math.Abs((px - cx) * nz - (pz - cz) * nx) + NoiseTextures.FromHalf(p.HalfW);
                 if (Math.Abs(off - inset) > edge || side > ht + inset + edge) return $"portal {i} at {p.X:F3},{p.Z:F3} is not on a wall of room {p.RoomA}";
+                if (p.RoomB != InteriorTemplate.Outside)
+                {
+                    if (p.RoomB >= t.Rooms.Length || p.RoomB == p.RoomA) return $"portal {i} has a bad second room";
+                    var b = t.Rooms[p.RoomB];
+                    float bx = 0.5f * (b.X0 + b.X1), bz = 0.5f * (b.Z0 + b.Z1), bn = Math.Abs(nx) * 0.5f * (b.X1 - b.X0) + Math.Abs(nz) * 0.5f * (b.Z1 - b.Z0);
+                    if (Math.Abs((bx - px) * nx + (bz - pz) * nz - bn - inset) > edge) return $"portal {i} at {p.X:F3},{p.Z:F3} is not on a wall of room {p.RoomB}";
+                }
                 if (p.Y - NoiseTextures.FromHalf(p.HalfH) < m.Y0 - edge || p.Y + NoiseTextures.FromHalf(p.HalfH) > m.Y1 + edge) return $"portal {i} leaves the height of room {p.RoomA}";
                 if (p.Kind == Structures.PortalDoor && Math.Abs(p.X - l.DoorX) <= edge && Math.Abs(p.Z - l.DoorZ) <= edge) door = true;
             }
@@ -1446,7 +1459,7 @@ namespace Stabby.World
             for (int i = 0; i < t.Slots.Length; i++)
             {
                 var s = t.Slots[i];
-                if (s.Room >= t.Rooms.Length || !Structures.InRoom(t.Rooms[s.Room], NoiseTextures.FromHalf(s.X), NoiseTextures.FromHalf(s.Y), NoiseTextures.FromHalf(s.Z)))
+                if (s.Room >= t.Rooms.Length || !Structures.InRoom(t, s.Room, s))
                     return $"slot {i} (role {s.Role}) lies outside its room";
             }
             return null;
@@ -1458,13 +1471,14 @@ namespace Stabby.World
                 for (int p = 0; p < d.Parts.Count; p++)
                 {
                     int shape = d.Parts[p].Shape;
-                    if (Array.IndexOf(FixtureShapes, shape) < 0) continue;
+                    if (!Structures.HasTemplate(shape)) continue;
                     for (int v = 0; v < d.Variants; v++)
                     {
                         ulong key = ObjectMeshes.Key(d.Id, p, v);
                         var l = Structures.Layout(shape, key);
                         string f = InteriorFreezeFault(shape, l);
-                        if (f == null && Structures.HasTemplate(shape)) f = InteriorTemplateFault(l, Structures.Template(shape, key));
+                        var t = Structures.Template(shape, key);
+                        if (f == null && t != null) f = InteriorTemplateFault(l, t);
                         if (f != null) { e.Add($"interiors: {d.Id} variant {v}: {f}"); return; }
                     }
                 }

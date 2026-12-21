@@ -223,6 +223,7 @@ namespace Stabby.World
         static void Upper(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float dy, float trim = 0, float cut = 0)
         {
             float jz = hz + 0.15f, top = Plate + dy, wy = Plate + 0.45f, wh = Math.Min(0.75f, dy - 0.85f);
+            Room(l, f, hx - WallInner, jz - WallInner, Plate, top, 1);
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var w = f.Child(0, 0, sg * jz, sg, 0);
@@ -256,6 +257,7 @@ namespace Stabby.World
                     Box(l, key, w, c, wy - 0.08f, 0.04f, 0.8f, 0.08f, 0.26f, Timber, GX, 0, 0);
                     Box(l, key, w, c, wy + wh, 0.03f, 0.7f, 0.08f, 0.22f, Timber, GX, 0, 0);
                     Pane(l, key, w, c, wy, 0, 0.7f, wh, 0, 1);
+                    Portal(l, w, c, wy + 0.5f * wh, 0.35f, 0.5f * wh, PortalWindow);
                     Box(l, key, w, c, wy, 0.06f, 0.04f, wh, 0.06f, Timber, GV, 0, 0);
                 }
             }
@@ -278,6 +280,7 @@ namespace Stabby.World
             float d = rng.Range(1.2f, 1.45f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f), s = (e1 - e2) / d, hh = e1 - e2;
             var a = f.Child(-sc * hx, 0, 0, 0, sc);
             var outer = a.Child(0, 0, d, 1, 0);
+            Room(l, a.Child(0, 0, 0.5f * d), ha - WallInner, 0.5f * d - WallInner, Fy, e2, 0);
             var sa = a.Child(ha, 0, 0.5f * d, 0, -1);
             var sb = a.Child(-ha, 0, 0.5f * d, 0, 1);
             Box(l, key, a, 0, -0.35f, 0.5f * d, 2 * ha + 0.35f, 0.7f, d + 0.2f, Stone, GX, 1, 2);
@@ -292,6 +295,7 @@ namespace Stabby.World
                 Box(l, key, outer, 0, 0.35f, 0, 0.2f * ha, 1.0f, 0.18f, Plank, GV, 0, 1);
                 Box(l, key, outer, 0, 1.75f, 0, 0.2f * ha, e2 - 1.75f, 0.18f, Plank, GV, 0, 1);
                 Pane(l, key, outer, 0, 1.35f, -0.02f, 0.2f * ha, 0.4f, 0, 1);
+                Portal(l, outer, 0, 1.55f, 0.1f * ha, 0.2f, PortalWindow);
                 Box(l, key, outer, 0, 1.3f, 0.04f, 0.2f * ha + 0.16f, 0.06f, 0.22f, Timber, GX, 0, 0);
             }
             else Box(l, key, outer, 0, 0.35f, 0, 2 * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
@@ -306,8 +310,14 @@ namespace Stabby.World
             var tr = Rng.Stream(key, "annex-roof");
             Panel(l, key, ref tr, a, ha + 0.15f, e2 - 0.25f * s, e1 + 0.1f, (e1 - Plate) / s, s, Plank, 0);
             var ar = a.Child(0, 0, 0, 1, 0, 0, 0);
-            Barrel(l, rng.NextU64(), ar.Child(-sc * 0.55f, Fy, d - 0.4f));
-            Crate(l, rng.NextU64(), ar.Child(-sc * (ha - 0.45f), Fy, 0.45f));
+            int fixtures = l.Pieces.Count;
+            var bf = ar.Child(-sc * 0.55f, Fy, d - 0.4f);
+            Barrel(l, rng.NextU64(), bf);
+            Slot(l, bf, SlotBarrel);
+            var cf = ar.Child(-sc * (ha - 0.45f), Fy, 0.45f);
+            Crate(l, rng.NextU64(), cf);
+            Slot(l, cf, SlotCrate);
+            l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             WallCols(l, outer, 2 * ha, new int[1], e2);
             for (float z = 0.2f; z < d + 0.05f; z += 0.4f)
                 for (int sx = -1; sx <= 1; sx += 2) Col(l, a, sx * ha, z, 0.25f, -0.35f, e2);

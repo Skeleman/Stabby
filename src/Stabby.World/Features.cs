@@ -1583,7 +1583,9 @@ namespace Stabby.World
                 var graphs = new List<CaveGraph>();
                 var terrain = Terrain(w, detail, graphs, out var raised);
                 var caves = graphs.ToArray();
-                return new RockStage { Edits = Sunk(terrain, CaveBrooks.Sinks(w, detail, terrain, caves)), Caves = caves, Raised = raised };
+                var heads = CaveBrooks.Heads(w, detail, terrain, caves);
+                var sinks = CaveBrooks.Sinks(w, detail, Sunk(terrain, heads), caves);
+                return new RockStage { Edits = Sunk(Sunk(terrain, sinks), heads), Caves = caves, Raised = raised };
             }
             finally
             {

@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 33, Sections = 6, Stored = 3;
+        public const int Format = 35, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -184,14 +184,15 @@ namespace Stabby.World
             o.Int(Brooks.Length);
             foreach (var b in Brooks)
             {
-                o.Int(b.Graph); o.Int(b.End); o.Int(b.Outlet); o.Int(b.Fall);
+                o.Int(b.Graph); o.Int(b.End); o.Int(b.Outlet); o.Int(b.Fall); o.Int(b.Source);
                 o.Float(b.Flow); o.Float(b.BasinX); o.Float(b.BasinZ); o.Float(b.BasinReach); o.Float(b.PoolR);
+                o.Float(b.HeadX); o.Float(b.HeadZ); o.Float(b.HeadReach); o.Float(b.HeadLevel); o.Float(b.LipX); o.Float(b.LipY); o.Float(b.LipZ);
                 o.Raw(b.Points); o.Raw(b.Tops); o.Raw(b.Nodes);
             }
             o.Int(NpcSites.Length);
             foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
             o.Int(Interiors.Length);
-            foreach (var t in Interiors) { o.Long(t.Key); o.Float(t.Unit); o.Raw(t.Rooms); o.Raw(t.Portals); o.Raw(t.Slots); }
+            foreach (var t in Interiors) { o.Long(t.Key); o.Float(t.Unit); o.Float(t.C); o.Float(t.S); o.Raw(t.Rooms); o.Raw(t.Portals); o.Raw(t.Slots); }
             var f = Field;
             o.Bool(f != null);
             if (f == null) return;
@@ -222,21 +223,22 @@ namespace Stabby.World
             }
             Discoveries = i.Raw<ObjectInstance>();
             Roads = i.Raw<RoadSegment>();
-            Brooks = new CaveBrook[i.Count(48)];
+            Brooks = new CaveBrook[i.Count(80)];
             for (int k = 0; k < Brooks.Length; k++)
                 Brooks[k] = new CaveBrook
                 {
-                    Graph = i.Int(), End = i.Int(), Outlet = i.Int(), Fall = i.Int(),
+                    Graph = i.Int(), End = i.Int(), Outlet = i.Int(), Fall = i.Int(), Source = i.Int(),
                     Flow = i.Float(), BasinX = i.Float(), BasinZ = i.Float(), BasinReach = i.Float(), PoolR = i.Float(),
+                    HeadX = i.Float(), HeadZ = i.Float(), HeadReach = i.Float(), HeadLevel = i.Float(), LipX = i.Float(), LipY = i.Float(), LipZ = i.Float(),
                     Points = i.Raw<float>(), Tops = i.Raw<float>(), Nodes = i.Raw<int>(),
                 };
             NpcSites = new NpcSite[i.Count(28)];
             for (int k = 0; k < NpcSites.Length; k++)
                 NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };
-            Interiors = new InteriorTemplate[i.Count(24)];
+            Interiors = new InteriorTemplate[i.Count(32)];
             for (int k = 0; k < Interiors.Length; k++)
             {
-                Interiors[k] = new InteriorTemplate { Key = i.Long(), Unit = i.Float(), Rooms = i.Raw<StructureRoom>(), Portals = i.Raw<InteriorPortal>(), Slots = i.Raw<InteriorSlot>() };
+                Interiors[k] = new InteriorTemplate { Key = i.Long(), Unit = i.Float(), C = i.Float(), S = i.Float(), Rooms = i.Raw<StructureRoom>(), Portals = i.Raw<InteriorPortal>(), Slots = i.Raw<InteriorSlot>() };
                 if (Interiors[k].Rooms == null || Interiors[k].Portals == null || Interiors[k].Slots == null) throw new FormatException("ground bake interior template is missing a part");
             }
             if (!i.Bool()) return;

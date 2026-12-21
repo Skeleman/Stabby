@@ -9,6 +9,7 @@ TEXTURE2D(_StabbyForest);
 SAMPLER(sampler_StabbyForest);
 float4 _StabbyBiomeColors[32], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64];
+float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 
 float TmBorderLattice(int x, int z, uint salt)
 {
@@ -86,11 +87,19 @@ float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
         LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
 }
 
-float TmGroundWarp(float4 s)
+float TmGroundWarp(float4 s, float2 f)
 {
     float4 k;
     [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2 & 15) : 0;
-    return max(max(k.x, k.y), max(k.z, k.w)) / 15.0;
+    return dot(float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y), k) / 15.0;
+}
+
+float2 TmStoneCell(float2 p, float q, int salt, out float r, out int2 ci)
+{
+    float2 s = p * q, cl = floor(s);
+    ci = (int2)cl + OrgShift(q);
+    r = 0.18 + 0.17 * OrgHash(int3(ci, salt + 2));
+    return s - cl - 0.25 - 0.5 * float2(OrgHash(int3(ci, salt)), OrgHash(int3(ci, salt + 1)));
 }
 
 void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
@@ -110,9 +119,12 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     [branch] if (!flat)
     {
         float cd = 40 * cu.x;
-        float wn = max(TmGroundWarp(s), TmGroundWarp(TmGroundTaps(p + float2(cd, cd), sh, hi, fq).xxxx));
-        wn = max(wn, max(TmGroundWarp(TmGroundTaps(p - float2(cd, cd), sh, hi, fq).xxxx), TmGroundWarp(TmGroundTaps(p + float2(cd, -cd), sh, hi, fq).xxxx)));
-        wn = max(wn, TmGroundWarp(TmGroundTaps(p + float2(-cd, cd), sh, hi, fq).xxxx));
+        float wn = TmGroundWarp(s, f);
+        [unroll] for (int o = 0; o < 4; o++)
+        {
+            float4 so = TmGroundTaps(p + cd * float2(o & 1 ? -1 : 1, o & 2 ? -1 : 1), sh, hi, fq);
+            wn = max(wn, TmGroundWarp(so, fq));
+        }
         [branch] if (wn > 0)
         {
             float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
@@ -124,13 +136,34 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     int4 id = min((int4)s, 63);
     bool4 on = s < 254.5;
     float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd;
-    float4 sc, ew;
-    float e = 0.14 + saturate(0.15 * fp * _StabbyCoatUV.x * nx);
+    float4 sc, ew, hz = 0;
+    float hf = flat ? 0 : OrgFade(_StabbyCoatB[1].y, fp);
+    [branch] if (hf > 0 && any(s.yzw != s.xxx))
+    {
+        float2 rp = wa - orgO.xz;
+        float q1 = OrgQ(_StabbyCoatB[1].y), q2 = OrgQ(_StabbyCoatB[1].y * 2.3), r1, r2, f0 = OrgF(0), w0 = OrgFade(f0, fp);
+        int2 c1, c2;
+        float2 d1 = TmStoneCell(rp, q1, 21, r1, c1), d2 = TmStoneCell(rp, q2, 41, r2, c2);
+        float b1 = sqrt(saturate(1 - dot(d1, d1) / (r1 * r1))) * r1 / 0.35;
+        float b2 = OrgFade(_StabbyCoatB[1].y * 2.3, fp) * sqrt(saturate(1 - dot(d2, d2) / (r2 * r2))) * r2 / 0.35;
+        float ga = w0 * OrgLN2(wa, f0, 95.3, w0).x, gb = w1 * OrgLN2(wa, f1, 97.1, w1).x;
+        [unroll] for (int t = 0; t < 4; t++)
+        {
+            int j = id[t];
+            float ph = 6.2832 * OrgHash(int2(j, 29));
+            float tx = 0.5 + 0.3 * (ga * cos(ph) + gb * sin(ph));
+            float pb = max(b1 * (0.5 + 0.5 * OrgHash(int3(c1, 28 + 13 * j))), b2 * (0.5 + 0.5 * OrgHash(int3(c2, 48 + 13 * j))));
+            uint gr = (uint)_StabbyGroundP[j].x;
+            hz[t] = gr == 1 ? 0.3 + 0.1 * tx + 0.7 * pb : gr == 0 ? max(tx, 0.2 + 0.6 * pb) : tx;
+        }
+        hz = 0.7 * hf * (hz - 0.5) * saturate(5 * w);
+    }
+    float e = lerp(0.14, 0.04, hf) + saturate(0.15 * fp * _StabbyCoatUV.x * nx);
     [unroll] for (int t = 0; t < 4; t++)
     {
         uint eg = (uint)_StabbyGroundF[id[t]].w & 3;
-        sc[t] = w[t] + 0.45 * nz[id[t] & 3] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
-        ew[t] = flat || eg != 0 ? 1 : 0.5 / e;
+        sc[t] = w[t] + 0.45 * nz[id[t] & 3] + hz[t] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
+        ew[t] = flat || eg != 0 ? 1 : lerp(0.5 / e, 3, hf);
     }
     float smax = max(max(sc.x, sc.y), max(sc.z, sc.w));
     float4 bw;

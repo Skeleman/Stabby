@@ -6,8 +6,9 @@ namespace Stabby.World
     public sealed class CaveBrook
     {
         public const int Spring = 0, Pool = 1, Sink = 2, Plunge = 3, Stride = 6;
-        public int Graph, End, Outlet = -1, Fall = -1;
-        public float Flow, BasinX, BasinZ, BasinReach, PoolR;
+        public const int Upwell = 0, Inflow = 1, Wall = 2;
+        public int Graph, End, Outlet = -1, Fall = -1, Source;
+        public float Flow, BasinX, BasinZ, BasinReach, PoolR, HeadX, HeadZ, HeadReach, HeadLevel, LipX, LipY, LipZ;
         public float[] Points, Tops;
         public int[] Nodes;
 
@@ -25,6 +26,9 @@ namespace Stabby.World
         const float SecondsPerYear = 31557600f;
 
         public const float SinkHoleM = 0.75f, SinkOffM = 1.7f, SinkNarrow = 0.6f, SinkClearM = Underground.ClearSide + SinkHoleM + 0.15f, SinkTopM = 0.15f, SinkLeanM = 1f, SinkDeepM = 3f, SinkLumps = 0.08f, SinkProbeM = 0.5f;
+        public const float HeadMinR = 1.2f, HeadMaxR = 2.2f, HeadClearM = 0.5f, HeadGatherM = 6f, InflowMinM = 1.5f, InflowMaxM = 9f, InflowHoleM = 0.45f, InflowInM = 0.3f, InflowUpM = 2.5f, InflowLipM = 0.8f, InflowLumps = 0.1f, InflowWallM = 0.6f, InflowWidthM = 0.5f, HeadDipM = 1f;
+        public const float WallMaxM = 10f, WallStepM = 0.25f, WallUpM = 0.4f, WallHoleM = 0.35f, WallOutM = 0.3f, WallInM = 0.25f, WallDeepM = 2.5f, WallRiseM = 0.3f, WallSinkM = 0.08f, WallLeadM = 1.5f, WallLumps = 0.1f, WallLookM = 2f, WallSlackM = 0.05f, WallDropM = 0.3f, WallSteep = 0.4f;
+        static readonly float[] HeadAlong = { 0.5f, 0.25f, 0.75f, 0f }, HeadInM = { 0f, 2f, 4f };
         public const float PlungeChance = 0.5f, PlungeRoomR = 20f, PlungeHoleM = 2.2f, PlungeOffM = 5f, PlungeDropMinM = 3.5f, PlungeDropMaxM = 4.5f, PlungeScanM = 3f, PlungeDeepM = 12f, PlungeStepM = 0.25f, PlungeLipM = 0.25f, PlungeLumpM = 0.15f, PlungeProbeM = 0.5f, PlungeFar = 0.6f, PlungeClearM = Underground.ClearSide + PlungeHoleM + 0.15f;
 
         public static CaveBrook[] Build(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves)
@@ -39,14 +43,14 @@ namespace Stabby.World
                 var r = Rng.Stream(w.Config.Seed ^ Rng.Mix((ulong)s.Graph), "cave-brooks");
                 var keep = r;
                 int rows = s.Points.Length / Raw;
-                var pts = Shape(s.Points, s.End, s.Fall, s.PoolR, rows, floor, ref r, out s.Tops);
+                var pts = Shape(s, s.Points, rows, floor, ref r, out s.Tops);
                 bool walled = false;
                 var spilled = s.End == CaveBrook.Spring ? Spill(s.Points, caves[s.Graph].Nodes[s.Nodes[s.Nodes.Length - 1]], pts[pts.Length - CaveBrook.Stride + 1], floor, out walled) : null;
                 if (walled) continue;
                 if (spilled != null)
                 {
                     r = keep;
-                    pts = Shape(spilled, s.End, s.Fall, s.PoolR, rows, floor, ref r, out s.Tops);
+                    pts = Shape(s, spilled, rows, floor, ref r, out s.Tops);
                 }
                 s.Points = pts;
                 kept.Add(s);
@@ -85,7 +89,14 @@ namespace Stabby.World
             return holes.ToArray();
         }
 
-        static List<CaveBrook> Traces(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves)
+        public static FeatureEdit[] Heads(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves)
+        {
+            var made = new List<FeatureEdit>();
+            Traces(w, detail, edits, caves, made);
+            return made.ToArray();
+        }
+
+        static List<CaveBrook> Traces(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, List<FeatureEdit> made = null)
         {
             var list = new List<CaveBrook>();
             if (caves == null || w.Climate == null) return list;
@@ -101,6 +112,7 @@ namespace Stabby.World
                 {
                     var s = Trace(w, rock, edits, caves, gi, src);
                     if (s == null) continue;
+                    if (made != null ? !Seat(w, rock, edits, g, gi, src, s, made) : !Headed(edits, g.Nodes[src], s)) continue;
                     list.Add(s);
                     break;
                 }
@@ -143,6 +155,7 @@ namespace Stabby.World
                     float ex = Math.Min(Math.Abs(q[oa] - s.BasinX), Math.Abs(q[ob] - s.BasinX)), ez = Math.Min(Math.Abs(q[oa + 2] - s.BasinZ), Math.Abs(q[ob + 2] - s.BasinZ));
                     float near = s.BasinReach + ObjectField.PoolPadM + half + BankRun * Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM) + ChannelRound;
                     float dry = ex < near && ez < near ? pool : float.MinValue;
+                    if (Head(s, q[oa], q[oa + 2], half, rise) || Head(s, q[ob], q[ob + 2], half, rise)) dry = Math.Max(dry, s.HeadLevel + 2f * PoolSkimM);
                     float sink = Math.Max(0f, Math.Min(Math.Min(BedM, half), Math.Min(wa, wb) - dry));
                     float thin = FeatureEdit.MinMeshSteps * FineStepM + MeshPadM;
                     var e = Cut(q[oa], q[oa + 2], wa, half, ref rise, sink, seed);
@@ -156,6 +169,12 @@ namespace Stabby.World
                 }
             }
             return list.ToArray();
+        }
+
+        static bool Head(CaveBrook s, float x, float z, float half, float rise)
+        {
+            float near = s.HeadReach + ObjectField.PoolPadM + half + BankRun * Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM) + ChannelRound;
+            return s.HeadReach > 0f && Math.Abs(x - s.HeadX) < near && Math.Abs(z - s.HeadZ) < near;
         }
 
         static FeatureEdit Cut(float x, float z, float wa, float half, ref float rise, float sink, float seed)
@@ -337,15 +356,225 @@ namespace Stabby.World
             }.Finer();
         }
 
+        static bool Seat(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, CaveGraph g, int gi, int src, CaveBrook b, List<FeatureEdit> made)
+        {
+            var n = g.Nodes[src];
+            var holds = new List<FeatureEdit>();
+            FeatureEdit room = default;
+            float big = 0f;
+            foreach (var e in edits)
+            {
+                if (e.Kind != FeatureEdit.Carve) continue;
+                if (FeatureEdit.IsRoom(e.Shape) && Underground.Same(e.Ax, e.Az, n.X, n.Z) && e.R > big) { big = e.R; room = e; }
+                else if (e.Shape == FeatureEdit.Cave && (Underground.Same(e.Ax, e.Az, n.X, n.Z) || Underground.Same(e.Bx, e.Bz, n.X, n.Z))) holds.Add(Underground.Same(e.Ax, e.Az, n.X, n.Z) ? e : Flip(e));
+            }
+            if (big > 0f) holds.Insert(0, room);
+            if (holds.Count == 0) return Spring(w, rock, edits, gi, b, made);
+            float m = HeadGatherM, x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            foreach (var h in holds) { x0 = Math.Min(x0, h.MinX); x1 = Math.Max(x1, h.MaxX); z0 = Math.Min(z0, h.MinZ); z1 = Math.Max(z1, h.MaxZ); }
+            var near = new List<FeatureEdit>();
+            foreach (var o in edits)
+                if (o.MaxX >= x0 - m && o.MinX <= x1 + m && o.MaxZ >= z0 - m && o.MinZ <= z1 + m) near.Add(o);
+            if (Basin(edits, n, out var basin)) { Inflow(w, rock, near, gi, basin, made); return true; }
+            var keep = new List<FeatureEdit>(made);
+            foreach (var o in near)
+                if (PoolDisc(o)) keep.Add(o);
+            var r = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-heads").NextU64() ^ (ulong)gi));
+            float rp = r.Range(HeadMinR, HeadMaxR), depth = r.Range(Underground.PoolMinDepthM, Underground.PoolMaxDepthM), seed = r.NextFloat();
+            var list = new EditArray { Items = near.ToArray() };
+            for (int i = 0; i < holds.Count; i++)
+            {
+                var c = holds[i];
+                bool tunnel = big == 0f || i > 0;
+                float ex = c.Bx - c.Ax, ez = c.Bz - c.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                foreach (float a in tunnel ? HeadInM : HeadAlong)
+                {
+                    float t = tunnel ? (len > 0f ? Math.Min(1f, a / len) : 0f) : a;
+                    float x = c.Ax + ex * t, z = c.Az + ez * t, floor = c.Ay + (c.By - c.Ay) * t - c.HoleR;
+                    float reach = Underground.PoolReach(rp, floor - Underground.PoolDipM, floor + Underground.PoolTopM);
+                    floor = Low(rock, list, x, z, floor, reach + Underground.PoolSealM);
+                    float bottom = floor - Underground.PoolDipM - depth;
+                    var e = Underground.PoolDisc(x, z, floor, rp, depth, seed);
+                    if (!Underground.Seated(rock.Ground, list, Features.LatticeStepM, e, floor, reach, bottom, near, 0, keep)) continue;
+                    made.Add(e);
+                    Inflow(w, rock, near, gi, e, made);
+                    return true;
+                }
+            }
+            return Spring(w, rock, edits, gi, b, made);
+        }
+
+        static bool Spring(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, int gi, CaveBrook b, List<FeatureEdit> made)
+        {
+            var p = b.Points;
+            int rows = p.Length / Raw, k = 1;
+            while (k < rows - 1 && PlanTo(p, k, p[0], p[2]) < WallLookM) k++;
+            float x0 = p[0], z0 = p[2], ux = x0 - p[k * Raw], uz = z0 - p[k * Raw + 2], ul = (float)Math.Sqrt(ux * ux + uz * uz), s = Features.LatticeStepM;
+            if (rows < 2 || ul <= 0f) return false;
+            ux /= ul; uz /= ul;
+            var near = new List<FeatureEdit>();
+            float m = WallMaxM + WallDeepM + WallHoleM + InflowWallM;
+            foreach (var o in edits)
+                if (o.Shape != FeatureEdit.Speleothem && o.MaxX >= x0 - m && o.MinX <= x0 + m && o.MaxZ >= z0 - m && o.MinZ <= z0 + m) near.Add(o);
+            foreach (var o in made)
+                if (o.MaxX >= x0 - m && o.MinX <= x0 + m && o.MaxZ >= z0 - m && o.MinZ <= z0 + m) near.Add(o);
+            var list = new EditArray { Items = near.ToArray() };
+            float f = Walk.Surface(rock.Ground, list, s, x0, z0, p[1] + 1f, p[1] - HeadDipM), wall = -1f;
+            if (float.IsNaN(f)) return false;
+            for (float t = WallStepM; t <= WallMaxM; t += WallStepM)
+            {
+                float x = x0 + ux * t, z = z0 + uz * t;
+                if (Walk.Solid(rock.Ground, list, s, x, f + WallUpM, z) >= 0f) { wall = t; break; }
+                float g = Walk.Surface(rock.Ground, list, s, x, z, f + WallUpM, f - HeadDipM);
+                if (float.IsNaN(g) || g < f - WallSlackM) return false;
+                if (g - f > WallSteep * WallStepM) { wall = t; break; }
+                f = g;
+            }
+            if (wall < 0f) return false;
+            float back = Math.Max(0f, wall - WallLeadM), lead = Walk.Surface(rock.Ground, list, s, x0 + ux * back, z0 + uz * back, f + WallUpM, f - HeadDipM);
+            if (float.IsNaN(lead) || f - lead > WallDropM) return false;
+            float level = lead - RecessM, ay = level - WallSinkM + WallHoleM, ring = WallHoleM + InflowWallM;
+            float ax = x0 + ux * (wall - WallOutM), az = z0 + uz * (wall - WallOutM), bx = x0 + ux * (wall + WallDeepM), bz = z0 + uz * (wall + WallDeepM);
+            float bed = -1f;
+            for (float t = 0f; t <= WallDeepM + InflowWallM; t += 0.25f)
+            {
+                float x = x0 + ux * (wall + t), z = z0 + uz * (wall + t), y = ay + WallRiseM * Math.Min(1f, t / WallDeepM);
+                if (bed < 0f && Walk.Solid(rock.Ground, list, s, x, y, z) > 0f) bed = t;
+                if (bed < 0f) { if (t > 0.5f * WallDeepM) return false; continue; }
+                if (t < bed + ring) continue;
+                if (Walk.Solid(rock.Ground, list, s, x, y, z) <= 0f || Walk.Solid(rock.Ground, list, s, x, y - ring, z) <= 0f
+                    || Walk.Solid(rock.Ground, list, s, x - uz * ring, y, z + ux * ring) <= 0f || Walk.Solid(rock.Ground, list, s, x + uz * ring, y, z - ux * ring) <= 0f) return false;
+            }
+            float r = WallHoleM / Features.CaveHollow;
+            var hole = new FeatureEdit
+            {
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Sink, R = r, N = WallLumps * r,
+                Ax = ax, Ay = ay, Az = az, Bx = bx, By = ay + WallRiseM, Bz = bz,
+                S = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-walls").NextU64() ^ (ulong)gi)).NextFloat(),
+            }.Finer();
+            if (!Features.Inside(hole, w.Config.CellMeters)) return false;
+            made.Add(hole);
+            return true;
+        }
+
+        public static bool WallHole(FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Sink && e.R == WallHoleM / Features.CaveHollow;
+
+        static bool Walled(FeatureEdit[] edits, CaveNode n, CaveBrook s)
+        {
+            float far = WallMaxM + WallOutM + 1f;
+            foreach (var e in edits)
+            {
+                if (!WallHole(e) || (e.Ax - n.X) * (e.Ax - n.X) + (e.Az - n.Z) * (e.Az - n.Z) > far * far) continue;
+                var p = s.Points;
+                float ux = e.Bx - e.Ax, uz = e.Bz - e.Az, ul = (float)Math.Sqrt(ux * ux + uz * uz);
+                ux /= ul; uz /= ul;
+                float hx = e.Ax + ux * (WallOutM + WallInM), hz = e.Az + uz * (WallOutM + WallInM), level = e.Ay - WallHoleM + WallSinkM;
+                float go = PlanTo(p, 0, hx, hz);
+                int steps = Math.Max(1, (int)Math.Ceiling(go / RowM));
+                var pts = new List<float>(steps * Raw + p.Length);
+                for (int t = 0; t < steps; t++)
+                {
+                    float a = (float)t / steps;
+                    pts.Add(hx + (p[0] - hx) * a); pts.Add(level + (p[1] - level) * a); pts.Add(hz + (p[2] - hz) * a); pts.Add(p[3]); pts.Add(p[4]);
+                }
+                pts.AddRange(p);
+                s.Points = pts.ToArray();
+                if (s.Fall > 0) s.Fall += steps;
+                s.Source = CaveBrook.Wall; s.HeadX = hx; s.HeadZ = hz; s.HeadReach = WallHoleM; s.HeadLevel = level;
+                s.LipX = hx; s.LipY = e.Ay; s.LipZ = hz;
+                return true;
+            }
+            return false;
+        }
+
+        static float Low(Rocks rock, EditArray list, float x, float z, float floor, float rr)
+        {
+            float low = floor, s = Features.LatticeStepM;
+            for (int p = 0; p < 8; p++)
+            {
+                ObjectField.FanDir(p, 0.70710678f, out float ux, out float uz);
+                float g = Walk.Surface(rock.Ground, list, s, x + ux * rr, z + uz * rr, floor + Underground.PoolTopM, floor - HeadDipM);
+                if (!float.IsNaN(g)) low = Math.Min(low, g);
+            }
+            return low;
+        }
+
+        static FeatureEdit Flip(FeatureEdit e)
+        {
+            (e.Ax, e.Bx) = (e.Bx, e.Ax);
+            (e.Ay, e.By) = (e.By, e.Ay);
+            (e.Az, e.Bz) = (e.Bz, e.Az);
+            return e;
+        }
+
+        static void Inflow(GeneratedWorld w, Rocks rock, List<FeatureEdit> near, int gi, FeatureEdit b, List<FeatureEdit> made)
+        {
+            float x = b.Ax, z = b.Az, level = Underground.BasinLevel(b), s = Features.LatticeStepM;
+            var list = new EditArray { Items = near.FindAll(e => e.Shape != FeatureEdit.Speleothem).ToArray() };
+            float roof = Underground.Ceiling(rock.Ground, list, s, x, level + 0.5f, z, level + InflowMaxM);
+            if (float.IsNaN(roof) || roof - level < InflowMinM || !Underground.Dissolves(list.Items, 0, list.Items.Length, x, roof, z)) return;
+            float ring = InflowHoleM + InflowWallM;
+            for (float y = roof + 0.5f; y <= roof + InflowUpM + InflowWallM; y += 0.5f)
+                if (Walk.Solid(rock.Ground, list, s, x, y, z) <= 0f || Walk.Solid(rock.Ground, list, s, x + ring, y, z) <= 0f || Walk.Solid(rock.Ground, list, s, x - ring, y, z) <= 0f || Walk.Solid(rock.Ground, list, s, x, y, z + ring) <= 0f || Walk.Solid(rock.Ground, list, s, x, y, z - ring) <= 0f) return;
+            float r = InflowHoleM / Features.CaveHollow;
+            var hole = new FeatureEdit
+            {
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Sink, R = r, N = InflowLumps * r,
+                Ax = x, Ay = roof - InflowInM, Az = z, Bx = x, By = roof + InflowUpM, Bz = z,
+                S = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-inflows").NextU64() ^ (ulong)gi)).NextFloat(),
+            }.Finer();
+            if (Features.Inside(hole, w.Config.CellMeters)) made.Add(hole);
+        }
+
+        public static bool InflowHole(FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Sink && e.R == InflowHoleM / Features.CaveHollow;
+
+        static bool PoolDisc(FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Spring && e.F == 0f && e.R == Underground.PoolRound && e.T == -Underground.PoolBank;
+
+        static float PlanTo(float[] p, int k, float x, float z) => (float)Math.Sqrt((p[k * Raw] - x) * (p[k * Raw] - x) + (p[k * Raw + 2] - z) * (p[k * Raw + 2] - z));
+
+        static bool Headed(FeatureEdit[] edits, CaveNode n, CaveBrook s)
+        {
+            if (!Basin(edits, n, out var b)) return Walled(edits, n, s);
+            float reach = Underground.BasinReach(b), rim = reach - PoolInsetM;
+            var p = s.Points;
+            int rows = p.Length / Raw, lim = s.Fall > 0 ? s.Fall - 2 : rows - 3, j = 0;
+            float span = 2f * (PlanTo(p, 0, b.Ax, b.Az) + reach), along = 0f, best = float.MaxValue;
+            for (int k = 0; k <= lim; k++)
+            {
+                if (k > 0) along += PlanTo(p, k, p[(k - 1) * Raw], p[(k - 1) * Raw + 2]);
+                if (along > span) break;
+                float d = PlanTo(p, k, b.Ax, b.Az);
+                if (d < best) { best = d; j = k; }
+            }
+            while (j <= lim && PlanTo(p, j, b.Ax, b.Az) < reach + HeadClearM) j++;
+            if (j > lim) return false;
+            int o = j * Raw;
+            float dist = PlanTo(p, j, b.Ax, b.Az), ux = (p[o] - b.Ax) / dist, uz = (p[o + 2] - b.Az) / dist, go = dist - rim;
+            int steps = Math.Max(1, (int)Math.Ceiling(go / RowM));
+            var pts = new List<float>((steps + rows - j) * Raw);
+            for (int t = 0; t < steps; t++)
+            {
+                float f = rim + go * t / steps;
+                pts.Add(b.Ax + ux * f); pts.Add(p[o + 1]); pts.Add(b.Az + uz * f); pts.Add(p[o + 3]); pts.Add(p[o + 4]);
+            }
+            for (int k = o; k < p.Length; k++) pts.Add(p[k]);
+            s.Points = pts.ToArray();
+            if (s.Fall > 0) s.Fall += steps - j;
+            s.HeadX = b.Ax; s.HeadZ = b.Az; s.HeadReach = reach; s.HeadLevel = Underground.BasinLevel(b);
+            foreach (var e in edits)
+                if (InflowHole(e) && Underground.Same(e.Ax, e.Az, b.Ax, b.Az)) { s.Source = CaveBrook.Inflow; s.LipX = e.Ax; s.LipY = e.Ay + InflowInM + InflowLipM; s.LipZ = e.Az; }
+            return true;
+        }
+
         static bool Basin(FeatureEdit[] edits, CaveNode n, out FeatureEdit basin)
         {
             var rooms = new List<FeatureEdit>();
             foreach (var e in edits)
                 if (e.Kind == FeatureEdit.Carve && FeatureEdit.IsRoom(e.Shape) && Underground.Same(e.Ax, e.Az, n.X, n.Z)) rooms.Add(e);
             basin = default;
-            if (rooms.Count == 0) return false;
+            float far = HeadInM[HeadInM.Length - 1] + HeadClearM;
             foreach (var e in edits)
-                if (Underground.PoolBasin(rooms, e)) { basin = e; return true; }
+                if (rooms.Count > 0 ? Underground.PoolBasin(rooms, e) : PoolDisc(e) && (e.Ax - n.X) * (e.Ax - n.X) + (e.Az - n.Z) * (e.Az - n.Z) <= far * far) { basin = e; return true; }
             return false;
         }
 
@@ -536,9 +765,11 @@ namespace Stabby.World
             return t * t * (3f - 2f * t);
         }
 
-        static float[] Shape(float[] raw, int end, int fall, float rim, int spill, Floor floor, ref Rng r, out float[] tops)
+        static float[] Shape(CaveBrook s, float[] raw, int spill, Floor floor, ref Rng r, out float[] tops)
         {
-            int rows = raw.Length / Raw;
+            int rows = raw.Length / Raw, end = s.End, fall = s.Fall;
+            float rim = s.PoolR, spring = s.HeadLevel + PoolSkimM;
+            bool lead = true;
             var along = new float[rows];
             for (int k = 1; k < rows; k++)
             {
@@ -589,6 +820,8 @@ namespace Stabby.World
                 float surface = fall > 0 && k >= fall ? raised : k >= spill ? float.MaxValue : low < float.MaxValue ? low - RecessM : raised - DepthM - RecessM;
                 if (k > 0) surface = Math.Min(surface, pts[(k - 1) * CaveBrook.Stride + 1]);
                 if (end == CaveBrook.Pool) surface = Math.Max(surface, last);
+                lead = lead && Head(s, x, z, 0f, 0f);
+                if (lead) surface = spring;
                 pts[p + 1] = surface;
                 pts[p + 4] = surface - r.Range(BuryMinM, BuryMaxM);
                 pts[p + 5] = surface - r.Range(BuryMinM, BuryMaxM);
