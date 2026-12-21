@@ -370,7 +370,7 @@ namespace Stabby.World
                 Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
                 Climate = ClimateNodes.Empty(c),
                 Biome = biomeIds == null ? null : new NodeGrid<int>(c.ZoneLayout), BiomeIds = biomeIds, Materials = materials,
-                Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new byte[cells], Loose = new byte[cells], Ground = biomeIds == null ? null : new byte[cells],
+                Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new byte[cells], Loose = new SparseBytes(c.Size, c.CellMeters), Ground = biomeIds == null ? null : new byte[cells],
             };
             if (w.Ground != null) Array.Fill(w.Ground, SurfaceDetail.NoGround);
             return w;

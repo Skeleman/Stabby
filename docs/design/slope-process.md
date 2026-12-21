@@ -235,7 +235,7 @@ are the before state.
 Before: seed 3 at 2048 erosion 24-27 s, terrain stage 30-33 s; seed 3 at 512 erosion 9 s.
 Plan A-E together: estimated +15-25 s at 2048, inside the 60 s budget.
 
-## Plan A result (generator 451)
+## Plan A result (generator 452)
 
 What runs now, at the end of every erosion step on the one loose field
 (`Sediment` depth and grain; the coarse `loose` field at 45 m, `sed` at 11 m):
@@ -252,6 +252,28 @@ What runs now, at the end of every erosion step on the one loose field
   loose of any stage at `LooseHardness`.
 - The loose depth is stored per cell (`GeneratedWorld.Loose`, chunk v9) and
   `GeoFields.SoilM` reads it, so bare rock vs soil and scree follows the field.
+  The biome variant pick and the ground layers' `rest` ramp read the same depth.
+
+Stored field (rule 16): `Loose` is 1 byte per node, `sqrt(depth / 64 m)`. At 2048
+it is nonzero on 21.2% of all nodes (85.1% of land; the sea is 75% of seed 3), so it
+is kept in sparse 180 m tiles (`SparseBytes`): 26.8% of tiles hold data, 1.2 MB of
+tiles plus a 128 KB tile table in managed memory, against 4.19 MB dense; no native
+or GPU copy (the shader reads soil through the existing ground and bare paths). On
+disk it rides in the chunk payload, 0.84 MB deflated. Tile bytes grow x6.9 per 4x
+world side (512 to 2048). It cannot be derived on demand: it is the end state of
+the erosion loop.
+
+Grid slope bins by rock kind, seed 3 at 2048 mountains (% 0-10/10-25/25-40/40-60/60-90):
+
+| rock (share) | bins |
+|---|---|
+| granite (39%) | 3.9/10.6/26.7/34.9/24.0 |
+| limestone (23%) | 5.9/19.5/34.4/29.4/10.8 |
+| sandstone (24%) | 6.0/19.4/35.1/31.7/7.8 |
+| basalt (8%) | 6.9/26.4/33.3/24.2/9.2 |
+| shale (7%) | 5.7/20.6/36.5/31.8/5.3 |
+
+Granite carries most of the remaining faces; soft rocks now sit mostly at 25-40.
 
 Mountain numbers (grid slope bins 0-10/10-25/25-40/40-60/60-90 %, then near field at 1 m):
 
@@ -274,9 +296,31 @@ small channels a little (channel share at 25 m on flanks, seed 3 near field
 whole world 30.0 s -> 35.7 s; at 512 erosion +0.5-1 s.
 
 Seed 3 at 2048 baked checks: the coast's low-beach share rises from 30% to 36%
-(still under the check's floor, as on main). One new violation: a trail whose ends
-no longer touch the road net on the new terrain (`ObjectChecks` trail links); the
-trail layout should own that, not the erosion pass.
+(still under the check's floor, as on main). One new violation, a trail that never
+reaches a road or town, is a trail junction defect the new routing exposes:
+`Roads.TrailContact` cuts a trail where it meets an earlier trail within
+`TrailAlongM` (0.5 m) but leaves the cut end on the cell lattice, while
+`ObjectChecks.CheckTrails` joins trails only within 0.05 m. The failing trail ends
+0.2-0.27 m off the middle of the earlier trail's segment. Carded separately.
+
+Tests whose premise the new terrain exposes, not changed here: the sea-stack arch
+test assumes the span is solid above the hole, but stack geometry opens it for any
+`P > 7.5` (reachable since `ArchMinP` is 6.5); the cave pool test's hall pin moved to
+a seed whose hall pool is small (the pin asks only that a hall pool exists); the
+authored dry region's landmark now sits on a river in every scanned seed.
+
+Apron shot: the pale ground with dark blotches is the tundra zone's snow coat
+(`coat-snow`) between `stone-debris` cells, which the tundra ground layers pick on
+slopes over 0.75. Plan A changes neither coat nor shader; it lowers apron slopes,
+so more of the apron falls back to the zone's snow coat. The same blotches show on
+the bench tops above, which plan A does not cover.
+
+`NearField.OutcropScree` stays: it fills gaps between outcrop blocks below the
+11 m node spacing, which the regolith field cannot hold, and it sizes the
+`ReachDown` bound. It goes with the near-field outcrop work (D).
+
+Near-field terms that become redundant later: `Gully*` after D, `Crag*` and
+`Ledge*` after C.
 
 Shots after plan A (same distant pose; the close poses are re-picked as the tallest
 wall over 40 m in the window whose foot carries an apron, because the old foot

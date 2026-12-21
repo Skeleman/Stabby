@@ -62,7 +62,7 @@ static class WorldGuard
     {
         var h = Mix(14695981039346656037UL, MemoryMarshal.AsBytes(w.Height.AsSpan()));
         if (w.Rest is { } r) h = Mix(h, r);
-        if (w.Loose is { } lo) h = Mix(h, lo);
+        if (w.Loose is { } lo) h = Mix(h, lo.Dense());
         if (w.Ground is { } g) h = Mix(h, g);
         return h;
     }

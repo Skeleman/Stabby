@@ -257,7 +257,7 @@ namespace Stabby.World
                     w.Height[i] = (float)((low + ph) * step);
                     if (w.Rest != null) w.Rest[i] = data[rp + j];
                     if (w.Ground != null) w.Ground[i] = data[gp + j];
-                    if (w.Loose != null) w.Loose[i] = data[lp + j];
+                    if (w.Loose != null) w.Loose.Set(i, data[lp + j]);
                 }
             var cl = c.ClimateLayout;
             Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
