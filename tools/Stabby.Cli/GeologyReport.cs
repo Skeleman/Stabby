@@ -31,6 +31,7 @@ static class GeologyReport
 
         int steep = 0, country = 0, idMiss = 0, kindMiss = 0;
         var phase = new List<float>();
+        var gradNew = new List<float>(); var gradOld = new List<float>();
         var hardGap = new List<float>();
         var reliefs = new List<float>();
         var changes = new List<int>();
@@ -77,6 +78,12 @@ static class GeologyReport
                 }
                 if (m.MassRock(i, h) >= 0 || lift == null) continue;
                 country++;
+                if (i + n + 1 < n * n)
+                {
+                    float cmv = w.Config.CellMeters;
+                    gradNew.Add(MathF.Max(MathF.Abs(m.Offset(i + 1) - m.Offset(i)), MathF.Abs(m.Offset(i + n) - m.Offset(i))) / cmv);
+                    gradOld.Add(MathF.Max(MathF.Abs(off[i + 1] - off[i]), MathF.Abs(off[i + n] - off[i])) / cmv);
+                }
                 float ut = (h + m.Offset(i)) / period;
                 float us = (h - lift[i] * rate * years + fold[i] + off[i]) / period;
                 int a = Stratum(ut), b = Stratum(us);
@@ -88,6 +95,7 @@ static class GeologyReport
         say($"steep land cells (slope >= {SteepSlope}): {steep}; plain strata country among them: {country} ({Pct(country, steep)})");
         say($"  drawn stratum (RockAt) != strength stratum (Lithology): {idMiss} ({Pct(idMiss, country)}); rock kind differs: {kindMiss} ({Pct(kindMiss, country)})");
         say($"  phase gap m: {Q(phase)}; |drawn hardness - used hardness|: {Q(hardGap)}");
+        say($"  bed dip as offset change per metre across a cell, steep faces: now {Q(gradNew)}; old offset only {Q(gradOld)}");
         say($"high faces (steep, relief >= {HighFaceM} m within {FaceReachM} m): {reliefs.Count}");
         say($"  sequence repeats (relief / period): {Q(reliefs)}");
         say($"  rock-kind changes up the face (RockAt column): {Q(changes.Select(v => (float)v).ToList())}");
