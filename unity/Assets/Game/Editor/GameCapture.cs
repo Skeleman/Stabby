@@ -19,6 +19,8 @@ namespace Stabby.Game.Editor
         const double TimeoutSeconds = 900;
         static int settle = -1, phase, wait, smooth, chaseWait, impStep, firstStep;
         static readonly string only = System.Environment.GetEnvironmentVariable("STABBY_CAPTURE_ONLY") ?? (SessionState.GetBool("StabbyLayersExport", false) ? "layers" : null);
+        static readonly float StartupIdleSeconds = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_STARTUP_IDLE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float idle) ? idle : 0f;
+        static double startupIdleUntil = -1;
         static readonly string variantOnly = System.Environment.GetEnvironmentVariable("STABBY_CAPTURE_VARIANT");
         static bool bank, lake;
         static double playAt = -1;
@@ -167,6 +169,9 @@ namespace Stabby.Game.Editor
             if (only == "startup")
             {
                 if (!GameStatus.WorldReady || StartupOccupancy.Running) return;
+                if (startupIdleUntil < 0) startupIdleUntil = EditorApplication.timeSinceStartup + StartupIdleSeconds;
+                if (EditorApplication.timeSinceStartup < startupIdleUntil) return;
+                if (SpikeProbe.On) GameStatus.Lines["~spikes"] = SpikeProbe.Report();
                 GameStatus.Lines["~startup marks"] = $"startup marks: {GameStatus.Startup}; occupancy {StartupOccupancy.Written ?? "not written"}";
                 dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "out", "unity", "game"));
                 Directory.CreateDirectory(dir);
