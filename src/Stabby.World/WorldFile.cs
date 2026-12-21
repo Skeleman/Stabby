@@ -199,7 +199,7 @@ namespace Stabby.World
             return h;
         }
 
-        public static GeneratedWorld Read(byte[] data, MaterialLibrary materials, LoadTimes times = null)
+        public static GeneratedWorld Read(byte[] data, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, LoadTimes times = null)
         {
             if (data.Length < HeaderBytes || !HasMagic(data)) throw new FormatException("not a Stabby world file");
             int o = 4;
@@ -319,7 +319,7 @@ namespace Stabby.World
             int groundLen = Next(data, ref o);
             if (groundLen < 0 || (long)o + groundLen != data.Length) throw new FormatException($"world file is {data.Length} bytes, header implies {(long)o + groundLen}");
             times?.Mark("table");
-            var w = Empty(c, biomeIds, materials);
+            var w = Empty(c, biomeIds, biomes, materials);
             w.ZoneIds = zoneIds;
             w.Cones = cones;
             w.Erupted = erupted;
@@ -361,7 +361,7 @@ namespace Stabby.World
             return w;
         }
 
-        public static GeneratedWorld Empty(WorldConfig c, string[] biomeIds, MaterialLibrary materials)
+        public static GeneratedWorld Empty(WorldConfig c, string[] biomeIds, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials)
         {
             int cells = c.Size * c.Size;
             var hy = Hydrology.Dry(c.Size);
@@ -369,7 +369,7 @@ namespace Stabby.World
             {
                 Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
                 Climate = ClimateNodes.Empty(c),
-                Biome = biomeIds == null ? null : new NodeGrid<int>(c.ZoneLayout), BiomeIds = biomeIds, Materials = materials,
+                Biome = biomeIds == null ? null : new NodeGrid<int>(c.ZoneLayout), BiomeIds = biomeIds, Biomes = biomes, Materials = materials,
                 Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new byte[cells], Ground = biomeIds == null ? null : new byte[cells],
             };
             if (w.Ground != null) Array.Fill(w.Ground, SurfaceDetail.NoGround);

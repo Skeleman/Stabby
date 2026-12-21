@@ -151,8 +151,11 @@ namespace Stabby.World
             else StyleRoof(l, key, f, style, hx, hz, rr, y0, y1, verge, nf, sc, true);
             if (style == StyleAdobe) ytop = Plate + 1.3f;
             Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
+            Room(l, f, hx - WallInner, hz - WallInner, Fy, Plate, 0);
+            int fixtures = l.Pieces.Count;
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
+            l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             Porch(l, key, front, dx);
             Bracket(l, Rng.Mix(key ^ 0x646F6F72UL), front.Child(dx - 1.05f, 2.55f, 0.14f), 0.42f);
 
@@ -413,6 +416,7 @@ namespace Stabby.World
                     var leaf = w.Child(mid - 0.55f, 0.6f, -0.05f, 0.383f, -0.924f, 0, 0);
                     DoorLeaf(l, key, ref rng, leaf, 2.08f);
                     Fill(l, key, w, mid, 0.6f, 0.115f, 1.1f, 2.1f, 1, 1);
+                    Portal(l, w, mid, 1.65f, 0.55f, 1.05f, PortalDoor);
                 }
                 else if (kind[i] == 2)
                 {
@@ -433,6 +437,7 @@ namespace Stabby.World
                         for (int p = 0; p < 2; p++) Box(l, key, w, sx, 1.8f + 0.6f * p, 0.18f, 0.38f, 0.07f, 0.025f, Timber, GX, 0, 0);
                     }
                     Pane(l, key, w, mid, 1.65f, 0.12f, 0.85f, 1.05f, 1, 1);
+                    Portal(l, w, mid, 2.175f, 0.425f, 0.525f, PortalWindow);
                 }
                 else Cell(l, key, w, a, b, brace, lean);
             }
@@ -585,6 +590,7 @@ namespace Stabby.World
                 Box(l, key, h, x - sc * 0.05f + s * 0.08f, Fy + 0.22f, 0, 0.12f, 0.12f, 0.6f, Timber, GZ, 0, 0, (float)Math.Sqrt(1 - t * t), t);
             }
             Col(l, f, x, 0, 0.6f, -0.35f, Fy + 1);
+            Slot(l, h.Child(x, Fy, 0, -sc, 0), SlotHearth);
         }
 
         static void Interior(StructureLayout l, ref Rng rng, in Frame f, float sc, float hx, float hz, float dx)
@@ -599,21 +605,36 @@ namespace Stabby.World
             Box(l, key, r, bx - sc * 0.1f, Fy + 0.45f, zb, 0.3f, 0.04f, bl - 0.1f, Plank, GZ);
             Box(l, key, r, bx + sc * 0.32f, Fy + 0.15f, zb, 0.05f, 0.05f, bl, Iron, GZ);
             int mugs = rng.Range(3, 6);
-            for (int i = 0; i < mugs; i++) Box(l, key, r, bx + rng.Range(-0.15f, 0.15f), Fy + 1.06f, z0 + bl * rng.NextFloat(), 0.08f, 0.11f, 0.08f, Plank, GV);
+            for (int i = 0; i < mugs; i++)
+            {
+                float mx = bx + rng.Range(-0.15f, 0.15f), mz = z0 + bl * rng.NextFloat();
+                Box(l, key, r, mx, Fy + 1.06f, mz, 0.08f, 0.11f, 0.08f, Plank, GV);
+                Slot(l, r.Child(mx, Fy + 1.06f, mz), SlotMug);
+            }
+            Slot(l, r.Child(bx, Fy, zb, sc, 0), SlotBar);
             for (float z = z0; z <= z1 + 0.01f; z += 0.5f) Col(l, f, bx, z, 0.35f, -0.35f, Fy + 1.1f);
 
             float wx = -sc * (hx - 0.6f);
-            for (int i = 0; i < 3; i++) Barrel(l, rng.NextU64(), r.Child(wx + rng.Range(-0.05f, 0.05f), Fy, -1.8f + 0.7f * i));
+            for (int i = 0; i < 3; i++)
+            {
+                ulong bk = rng.NextU64();
+                var bf = r.Child(wx + rng.Range(-0.05f, 0.05f), Fy, -1.8f + 0.7f * i);
+                Barrel(l, bk, bf);
+                Slot(l, bf, SlotBarrel);
+            }
             for (int s = 0; s < 2; s++)
             {
                 float y = Fy + 1.6f + 0.5f * s, sx = -sc * (hx - 0.28f);
                 Box(l, key, r, sx, y, -0.8f, 0.28f, 0.04f, 2.2f, Plank, GZ);
+                Slot(l, r.Child(sx, y, -0.8f, sc, 0), SlotShelf);
                 for (int b = -1; b <= 1; b += 2) Box(l, key, r, sx + sc * 0.02f, y - 0.15f, -0.8f + b * 0.9f, 0.2f, 0.15f, 0.03f, Iron, GV);
                 int n = rng.Range(4, 8);
                 for (int i = 0; i < n; i++)
                 {
                     float w = rng.Range(0.07f, 0.12f);
-                    Box(l, key, r, sx + rng.Range(-0.05f, 0.05f), y + 0.04f, -1.8f + 2 * (i + rng.Range(0.2f, 0.8f)) / n, w, w * rng.Range(1.0f, 1.8f), w, rng.NextFloat() < 0.7f ? Plank : Iron, GV);
+                    float ix = sx + rng.Range(-0.05f, 0.05f), iz = -1.8f + 2 * (i + rng.Range(0.2f, 0.8f)) / n;
+                    Box(l, key, r, ix, y + 0.04f, iz, w, w * rng.Range(1.0f, 1.8f), w, rng.NextFloat() < 0.7f ? Plank : Iron, GV);
+                    Slot(l, r.Child(ix, y + 0.04f, iz), SlotWare);
                 }
             }
 
@@ -629,10 +650,16 @@ namespace Stabby.World
             }
             float cxr = -sc * (hx - 0.55f);
             Yaw(ref rng, 0.15f, out float c, out float sn);
-            Crate(l, rng.NextU64(), r.Child(cxr, Fy, hz - 0.55f, c, sn));
-            Crate(l, rng.NextU64(), r.Child(cxr, Fy, hz - 1.3f));
+            var cf = r.Child(cxr, Fy, hz - 0.55f, c, sn);
+            Crate(l, rng.NextU64(), cf);
+            Slot(l, cf, SlotCrate);
+            cf = r.Child(cxr, Fy, hz - 1.3f);
+            Crate(l, rng.NextU64(), cf);
+            Slot(l, cf, SlotCrate);
             Yaw(ref rng, 0.4f, out c, out sn);
-            Crate(l, rng.NextU64(), r.Child(cxr, Fy + 0.7f, hz - 0.55f, c, sn, 0, 2, 0.8f));
+            cf = r.Child(cxr, Fy + 0.7f, hz - 0.55f, c, sn, 0, 2, 0.8f);
+            Crate(l, rng.NextU64(), cf);
+            Slot(l, cf, SlotCrate);
         }
 
         static void Seating(StructureLayout l, ref Rng rng, in Frame r, float x, float z)
@@ -640,8 +667,14 @@ namespace Stabby.World
             Yaw(ref rng, 0.08f, out float c, out float s);
             var t = r.Child(x, Fy, z, c, s);
             Table(l, rng.NextU64(), t);
-            Bench(l, rng.NextU64(), t.Child(rng.Range(-0.1f, 0.1f), 0, 0.62f));
-            Bench(l, rng.NextU64(), t.Child(rng.Range(-0.1f, 0.1f), 0, -0.62f));
+            Slot(l, t, SlotTable);
+            for (int b = 1; b >= -1; b -= 2)
+            {
+                ulong bk = rng.NextU64();
+                var bf = t.Child(rng.Range(-0.1f, 0.1f), 0, b * 0.62f);
+                Bench(l, bk, bf);
+                Slot(l, bf, SlotBench);
+            }
         }
 
         static void Porch(StructureLayout l, ulong key, in Frame w, float dx)

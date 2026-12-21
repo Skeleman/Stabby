@@ -13,7 +13,6 @@ namespace Stabby.World
 
     public static class Mesas
     {
-        public static readonly string[] Biomes = { "desert", "cold-desert", "steppe", "shrubland" };
         public const float CliffGrade = 4.5f, OutlineNoise = 0.18f, NotchM = 7f;
         public const float FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, PedimentShare = 0.6f;
         public const float LipChance = 0.8f, LipMinR = 16f, LipMaxR = 22f, LipMinLength = 30f, LipMaxLength = 60f, LipMinT = 4f, LipMaxT = 8f, LipMinDrop = 25f, LipFlatM = 4f, LipRimM = 2f, LipStepM = 2f;

@@ -1264,6 +1264,94 @@ namespace Stabby.World
             }
         }
 
+        public const int FlankSamples = 6, FlankRays = 4, FallSamples = 24;
+        public const float FlankMarchM = 0.25f, FlankReachM = 4f, FlankJumpM = 0.1f, FlankNearShare = 0.75f, FallMarginM = 3f;
+
+        static void CheckEditFlanks(TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            var placed = grid.Edits;
+            var picks = new List<int>();
+            for (int q = 0; q < placed.Length && picks.Count < FlankSamples; q++) if (placed[q].Flanks && placed[q].By - placed[q].Ay > 4 * placed[q].R) picks.Add(q);
+            var faults = new string[picks.Count];
+            Parallel.For(0, picks.Count, k => faults[k] = Fault(placed[picks[k]]));
+            foreach (var fault in faults) if (fault != null) e.Add(fault);
+            string Fault(FeatureEdit pillar)
+            {
+                float reach = pillar.R + FlankReachM;
+                var ids = new List<int>();
+                grid.Near(pillar.Ax - reach, pillar.Az - reach, pillar.Ax + reach, pillar.Az + reach, ids);
+                var near = new FeatureEdit[ids.Count];
+                for (int q = 0; q < near.Length; q++) near[q] = placed[ids[q]];
+                var list = new EditArray { Items = near };
+                float y = 0.5f * (pillar.Ay + pillar.By);
+                for (int ray = 0; ray < FlankRays; ray++)
+                {
+                    float ux = ray == 0 ? 1 : ray == 2 ? -1 : 0, uz = ray == 1 ? 1 : ray == 3 ? -1 : 0, lastF = 0, lastG = 0;
+                    for (float q = 0.5f * pillar.R; q <= reach; q += FlankMarchM)
+                    {
+                        float x = pillar.Ax + q * ux, z = pillar.Az + q * uz, g = detail.Sample(x, z) - y, f = Features.Edit(list, g, x, y, z, true);
+                        if (q > 0.5f * pillar.R && Math.Min(Math.Abs(f), Math.Abs(lastF)) < FlankNearShare * FeatureEdit.FlankPadM && Math.Abs(f - lastF) > Math.Abs(g - lastG) + 2 * FlankMarchM + FlankJumpM)
+                            return $"solid field jumps {f - lastF:F2} m over {FlankMarchM} m near its surface at {x:F1},{y:F1},{z:F1} beside a shape {pillar.Shape} edit of radius {pillar.R:F1}";
+                        lastF = f;
+                        lastG = g;
+                    }
+                }
+                return null;
+            }
+        }
+
+        static void CheckFallsMeshed(TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            var placed = grid.Edits;
+            var bricks = new List<int>();
+            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Fall) bricks.Add(q);
+            int stride = Math.Max(1, bricks.Count / FallSamples), n = (bricks.Count + stride - 1) / stride;
+            var faults = new string[n];
+            float sm = NearField.NodeStep(0);
+            Parallel.For(0, n, b => faults[b] = Fault(placed[bricks[b * stride]]));
+            foreach (var fault in faults) if (fault != null) e.Add(fault);
+            string Fault(FeatureEdit br)
+            {
+                float m = FallMarginM, x0 = (float)Math.Floor(br.MinX - m), y0 = br.Ay - m, z0 = (float)Math.Floor(br.MinZ - m);
+                int nx = (int)((br.MaxX - br.MinX + 2 * m) / sm) + 1, ny = (int)((br.By - br.Ay + 2 * m) / sm) + 1, nz = (int)((br.MaxZ - br.MinZ + 2 * m) / sm) + 1;
+                float x1 = x0 + nx * sm, z1 = z0 + nz * sm;
+                var ids = new List<int>();
+                grid.Near(x0, z0, x1, z1, ids);
+                var meshed = new List<FeatureEdit>();
+                foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x1, z1)) meshed.Add(placed[q].AtStep(sm));
+                var list = new EditArray { Items = meshed.ToArray() };
+                var solid = new bool[nx * ny * nz];
+                for (int k = 0; k < nz; k++)
+                    for (int i = 0; i < nx; i++)
+                    {
+                        float x = x0 + i * sm, z = z0 + k * sm, g = detail.Sample(x, z);
+                        for (int j = 0; j < ny; j++) solid[(k * ny + j) * nx + i] = Features.Edit(list, g - (y0 + j * sm), x, y0 + j * sm, z, true) > 0;
+                    }
+                var seen = new bool[solid.Length];
+                var stack = new Stack<int>();
+                for (int c = 0; c < solid.Length; c++)
+                {
+                    int i = c % nx, j = c / nx % ny, k = c / nx / ny;
+                    if (solid[c] && (i == 0 || j == 0 || k == 0 || i == nx - 1 || j == ny - 1 || k == nz - 1)) { seen[c] = true; stack.Push(c); }
+                }
+                while (stack.Count > 0)
+                {
+                    int c = stack.Pop(), i = c % nx, j = c / nx % ny, k = c / nx / ny;
+                    for (int d = 0; d < 6; d++)
+                    {
+                        int ii = i + (d == 0 ? -1 : d == 1 ? 1 : 0), jj = j + (d == 2 ? -1 : d == 3 ? 1 : 0), kk = k + (d == 4 ? -1 : d == 5 ? 1 : 0);
+                        if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
+                        int o = (kk * ny + jj) * nx + ii;
+                        if (solid[o] && !seen[o]) { seen[o] = true; stack.Push(o); }
+                    }
+                }
+                for (int c = 0; c < solid.Length; c++)
+                    if (solid[c] && !seen[c])
+                        return $"rock at {x0 + c % nx * sm:F0},{y0 + c / nx % ny * sm:F0},{z0 + c / nx / ny * sm:F0} floats at the {sm:F0} m mesh step beside a fallen brick";
+                return null;
+            }
+        }
+
         public const float StitchReachSteps = 3f;
         public const int StitchSampleCols = 4;
 
@@ -1617,7 +1705,7 @@ namespace Stabby.World
         static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
         {
             if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f));
         }
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock)
@@ -1670,7 +1758,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
@@ -2756,7 +2844,7 @@ namespace Stabby.World
             if (w.Biome == null || w.BiomeIds == null) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var table = Relief.KindTable(w.Zones);
+            var table = Relief.KindTable(w);
             var adj = new bool[Relief.Kinds * Relief.Kinds];
             int Z(int i) => w.Biome[i] < 0 ? -1 : BiomeBorder.ZoneAt(w, i);
             for (int y = 0; y < n - 1; y++)

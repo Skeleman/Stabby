@@ -67,7 +67,7 @@ namespace Stabby.World
     public sealed class RockMass
     {
         public const float StockRadiusM = 700f, StockHardness = 0.92f, DikeLengthM = 2600f, DikeWidthM = 110f, DikeHardness = 0.87f, BasinHardness = 0.05f;
-        public const float LimestoneHardness = 0.72f, SandstoneHardness = 0.6f, BasaltHardness = 0.819f, CycleVary = 0.4f, PartingHardness = 0.18f;
+        public const float LimestoneHardness = 0.72f, SandstoneHardness = 0.6f, BasaltHardness = 0.819f, PartingHardness = 0.18f;
         public const float SheetSpacingLoM = 40f, SheetSpacingHiM = 80f, FlowPileM = 260f, BasaltFloorM = 15f, PlumeRadiusM = 1500f;
         public const float SheetPresent = 0.7f, SheetCrossPresent = 0.35f, SheetShareLo = 0.12f, SheetShareHi = 0.75f, SheetHalfMax = 0.6f, SheetSwell = 1.1f, SheetJitter = 0.5f, SheetShift = 0.3f, SheetPinch = 0.45f;
         public const float SheetHardLo = 0.75f, SheetHardHi = 1.1f, SheetHardVary = 0.3f, SheetWeakMax = 0.35f, SheetMinM = 4f, SheetFadeM = 3f, SheetTiltMax = 0.3f, SheetStretch = 0.6f;
@@ -84,21 +84,17 @@ namespace Stabby.World
         const float StrataParted = 0.8f;
         static readonly float[] KindParted = { 0.3f, 1f, 0.9f, 0.6f, 0.7f };
         readonly uint partings;
-        const float BandStepM = 0.5f, BandBlendM = 4f, GrainScale = 32767f;
-        static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
-        static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
-        static readonly string[] BasinBiomes = { "wetland", "bog", "mangrove", "meadow" };
+        const float GrainScale = 32767f;
 
         readonly int n, f;
-        readonly float fineCm, period;
+        readonly float fineCm;
+        public readonly Geology Geology;
         readonly float[] joint;
         readonly int[] block;
         public readonly Blocks Blocks;
         readonly List<RockBody> bodies;
-        readonly float[] off, band;
-        readonly RockKind[] bandRock;
+        readonly float[] off;
         readonly float norm;
-        readonly uint cycles;
         readonly int[] start;
         readonly short[] which;
         readonly float[] part;
@@ -120,7 +116,7 @@ namespace Stabby.World
             return f == 1 ? EruptionLayers.At(Erupted, i % n, i / n, h) : EruptionLayers.None;
         }
 
-        public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h)
+        public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h, IReadOnlyList<BiomeDef> biomes)
         {
             int n = c.Size;
             float cm = c.CellMeters;
@@ -144,7 +140,7 @@ namespace Stabby.World
             foreach (var hl in s.Highlands)
                 if (hl.Plateau) list.Add(Pile(RockKind.Sandstone, hl.X, hl.Y, hl.Radius * 1.3f, ref rl));
             foreach (var g in s.Regions)
-                if (Array.IndexOf(AridBiomes, g.Biome) >= 0) list.Add(Pile(RockKind.Sandstone, g.X, g.Y, g.Radius, ref rl));
+                if (Biomes.Has(biomes, g.Biome, Biomes.SandstoneSheet)) list.Add(Pile(RockKind.Sandstone, g.X, g.Y, g.Radius, ref rl));
             foreach (var sh in s.Shores)
                 if (sh.Cliff) list.Add(Pile(RockKind.Limestone, sh.X, sh.Y, sh.Radius, ref rl));
             foreach (var hs in s.Hotspots)
@@ -171,7 +167,7 @@ namespace Stabby.World
                 }
             }
             foreach (var g in s.Regions)
-                if (Array.IndexOf(MountainBiomes, g.Biome) >= 0) list.Add(Stock(g.X, g.Y, g.Radius * ri.Range(0.3f, 0.5f), ref ri));
+                if (Biomes.Has(biomes, g.Biome, Biomes.GraniteStock)) list.Add(Stock(g.X, g.Y, g.Radius * ri.Range(0.3f, 0.5f), ref ri));
 
             var rh = Rng.Stream(c.Seed, "rock-shore");
             foreach (var sh in s.Shores)
@@ -215,8 +211,9 @@ namespace Stabby.World
                 }
             foreach (var l in s.Lakes) list.Add(Basin(l.X, l.Y, l.Radius * rs.Range(1.4f, 2f), ref rs));
             foreach (var g in s.Regions)
-                if (Array.IndexOf(BasinBiomes, g.Biome) >= 0) list.Add(Basin(g.X, g.Y, g.Radius, ref rs));
+                if (Biomes.Has(biomes, g.Biome, Biomes.ShaleBasin)) list.Add(Basin(g.X, g.Y, g.Radius, ref rs));
 
+            if (list.Count > MaxBodies) Fallbacks.Add(Fallbacks.BodiesDropped, list.Count - MaxBodies);
             if (list.Count > MaxBodies) list.RemoveRange(MaxBodies, list.Count - MaxBodies);
             return list;
         }
@@ -249,12 +246,10 @@ namespace Stabby.World
         {
             n = grid.Size; f = factor; bodies = list;
             fineCm = grid.CellMeters / f;
-            period = lib.PeriodM;
-            cycles = Rng.Stream(grid.Seed, "rock-cycles").NextU32();
+            Geology = new Geology(grid, lib);
+            norm = Geology.Norm;
             off = lib.Offsets(grid);
             partings = Partings.Seed(grid.Seed);
-            band = Bands(grid, lib, out norm);
-            bandRock = Array.ConvertAll(lib.Bands(BandStepM), k => MaterialLibrary.RockOf(lib.Strata[k]));
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
             Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
@@ -478,34 +473,19 @@ namespace Stabby.World
         {
             var r = System.Threading.Volatile.Read(ref w.Rock);
             if (r != null) return r;
-            lock (w.FieldGate) return w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted });
-        }
-
-        static float[] Bands(WorldConfig c, MaterialLibrary lib, out float norm)
-        {
-            var ids = lib.Bands(BandStepM);
-            int count = ids.Length, reach = (int)(BandBlendM / BandStepM);
-            var band = new float[count];
-            for (int k = 0; k < count; k++)
+            lock (w.FieldGate)
             {
-                float sum = 0;
-                for (int d = -reach; d <= reach; d++) sum += lib.Strata[ids[((k + d) % count + count) % count]].Hardness;
-                band[k] = sum / (2 * reach + 1) * c.StrataContrast;
+                if (w.Rock != null) return w.Rock;
+                GenerationOnly.Ran("RockMass.Of");
+                return w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted };
             }
-            double soft = 0, total = 0;
-            foreach (var st in lib.Strata) { soft += (1 - st.Hardness * c.StrataContrast) * st.ThicknessM; total += st.ThicknessM; }
-            norm = (float)(total / soft);
-            return band;
         }
 
         float Bed(int i, float h)
         {
-            float u = (h + off[i]) / period;
-            int cycle = (int)Math.Floor(u);
-            u = (u - cycle) * band.Length;
-            int k = Math.Min(band.Length - 1, (int)u);
-            float t = u - k;
-            return (band[k] + (band[(k + 1) % band.Length] - band[k]) * t) * (1 + CycleVary * (Noise.Hash(cycles, cycle, 0) * (2f / uint.MaxValue) - 1));
+            var g = new GeoSample();
+            Geology.At(i, h + off[i], ref g);
+            return g.Strength;
         }
 
         public float Offset(int i) => expose == null ? off[i] : off[i] + expose[i];
@@ -530,9 +510,9 @@ namespace Stabby.World
         {
             int m = MassRock(i, h);
             if (m >= 0) return (RockKind)m;
-            float u = (h + Offset(i)) / period;
-            u -= (float)Math.Floor(u);
-            return bandRock[Math.Min(bandRock.Length - 1, (int)(u * bandRock.Length))];
+            var g = new GeoSample();
+            Geology.At(i, h + Offset(i), ref g);
+            return g.Rock;
         }
 
         float Parted(int i, float h, float hard, float share)
@@ -640,6 +620,7 @@ namespace Stabby.World
 
         public static byte[] Field(GeneratedWorld w, out int m)
         {
+            GenerationOnly.Ran("WallDetail.Field");
             var c = w.Config;
             int n = c.Size, f = Math.Max(1, n / Texels), side = m = n / f;
             float cm = c.CellMeters, tm = f * cm;

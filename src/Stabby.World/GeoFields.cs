@@ -32,6 +32,7 @@ namespace Stabby.World
 
         public static byte[] RockBlocks(GeneratedWorld w)
         {
+            GenerationOnly.Ran("GeoFields.RockBlocks");
             var c = w.Config;
             int n = c.Size, f = ToneBlock(n), m = n / f;
             var mass = RockMass.Of(w);
@@ -122,6 +123,7 @@ namespace Stabby.World
         public RockKind CaveSite(List<int> mouths, out float affinity)
         {
             int step = Math.Max(1, (int)(mouths.Count / CaveSampleCap)), seen = 0;
+            if (step > 1) Fallbacks.Add(Fallbacks.CaveSampleStep);
             var share = new float[KindCount];
             float sum = 0f;
             for (int k = 0; k < mouths.Count; k += step)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Seed pins: rescans TestSeeds Wants whose pins are stale, in a check slot, and writes seed-pins.txt.
 # Usage: pins.sh [--if-stale] [--no-build] [--all] [Want...]
-#   --if-stale  run only when seed-pins.txt names another GeneratorVersion or lacks a Want at its size (check.sh uses it)
+#   --if-stale  run only when seed-pins.txt names another GeneratorVersion or lacks a Want at its size or the default world output pin (check.sh uses it)
 #   --all       forget every pin and rescan from seed 1
 #   Want...     also rebuild these pinned Wants and rescan the ones that lost their feature
 # Pins that still hold are kept; a scan rebuilds the old pinned seeds first and searches further only for broken Wants.
@@ -19,6 +19,7 @@ stale() {
   was=$(head -1 "$pf" 2> /dev/null)
   [ "$was" = "generator $gv" ] || { echo "${was:-no pins} -> generator $gv"; return; }
   while read -r n s; do grep -q "^$n $s " "$pf" || miss="$miss $n"; done < <(sed -n -E 's/.*static readonly Want ([A-Za-z0-9]+) = new\("[^"]*", ([0-9]+).*/\1 \2/p' tests/Stabby.World.Tests/TestSeeds.cs)
+  grep -q "^output $gv " "$pf" || miss="$miss output"
   [ -n "$miss" ] && echo "unpinned:$miss"
 }
 why=$(stale)

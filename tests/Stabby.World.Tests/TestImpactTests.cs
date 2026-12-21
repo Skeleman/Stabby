@@ -66,6 +66,7 @@ public class TestImpactTests
             {
                 "test" => f.Length > 3 && tests.Contains(f[1]) && double.TryParse(f[2], out _),
                 "sweep" => f.Length > 5 && (f[1] == "256" || f[1] == "512") && double.TryParse(f[3], out _) && double.TryParse(f[4], out _),
+                "daily" => f.Length > 3 && f[1] == "footprint" && double.TryParse(f[2], out _),
                 _ => false,
             };
             if (!ok) bad.Add(l);

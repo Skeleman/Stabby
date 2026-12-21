@@ -20,6 +20,7 @@ namespace Stabby.World
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
+            var volcanic = Biomes.Mask(w, Biomes.Volcano);
             foreach (var v in w.Sketch.Volcanoes)
             {
                 string at = $"volcano at {v.X:F0},{v.Z:F0}";
@@ -41,7 +42,7 @@ namespace Stabby.World
                         if (Volcanoes.HasCrater(v) && w.Water != null && w.Water.River(i) && d <= v.Rc * v.Rc && w.Height[i] < v.RimLow - Volcanoes.TopPadM) river = true;
                         if (w.Biome == null || w.BiomeIds == null || w.Biome[i] < 0) continue;
                         cells++;
-                        if (Array.IndexOf(Volcanoes.Biomes, w.BiomeIds[w.Biome[i]]) >= 0) open++;
+                        if (Biomes.In(volcanic, w.Biome[i])) open++;
                     }
                 if (river) e.Add(at + " has a river in its crater");
                 if (!big && cells > 0 && open < VolcanoBiomeShare * cells) e.Add(at + $" stands in {open}/{cells} dry open cells");

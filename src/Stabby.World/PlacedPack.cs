@@ -9,7 +9,7 @@ namespace Stabby.World
         const int Head = 36;
         const float Half = 0.70710678f;
 
-        public static byte[] Pack(ObjectInstance[] objs, int chunk, out int rawBytes, out ulong sum)
+        public static byte[] Pack(ObjectInstance[] objs, int chunk, int[] keyOf, out int rawBytes, out ulong sum)
         {
             int n = objs.Length;
             float x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0, s0 = 0, s1 = 0;
@@ -30,19 +30,22 @@ namespace Stabby.World
             void Var(ulong v) { for (; v >= 0x80; v >>= 7) raw.WriteByte((byte)(v | 0x80)); raw.WriteByte((byte)v); }
             Int(n);
             foreach (var f in new[] { x0, x1, y0, y1, z0, z1, s0, s1 }) Int(BitConverter.SingleToInt32Bits(f));
+            var local = new int[keyOf.Length];
+            var table = new System.Collections.Generic.List<int>();
             foreach (var o in objs)
             {
-                if (o.Def < 0 || o.Def > 255) throw new InvalidOperationException($"object def {o.Def} does not fit a packed chunk");
-                raw.WriteByte((byte)o.Def);
+                if (o.Def < 0 || o.Def >= keyOf.Length) throw new InvalidOperationException($"object def {o.Def} is not in the library");
+                if (local[o.Def] == 0) { table.Add(o.Def); local[o.Def] = table.Count; }
             }
+            Var((ulong)table.Count);
+            foreach (int d in table) Var((ulong)keyOf[d]);
+            foreach (var o in objs) raw.WriteByte((byte)(local[o.Def] - 1));
+            if (table.Count > 256) foreach (var o in objs) raw.WriteByte((byte)((local[o.Def] - 1) >> 8));
             foreach (var o in objs) Var((ulong)(((long)o.Variant << 1) ^ ((long)o.Variant >> 63)));
+            bool Home(in ObjectInstance o) => o.Id >> ObjectIds.OrdinalBits == ((ulong)(uint)chunk << ObjectIds.KeyBits | (uint)keyOf[o.Def]);
+            foreach (var o in objs) Var(Home(o) ? (ulong)ObjectIds.Ordinal(o.Id) << 1 : 1);
             foreach (var o in objs)
-            {
-                bool home = o.Id >> 32 == ((ulong)(uint)chunk << 8 | (uint)o.Def);
-                Var(home ? (ulong)(uint)o.Id << 1 : 1);
-            }
-            foreach (var o in objs)
-                if (o.Id >> 32 != ((ulong)(uint)chunk << 8 | (uint)o.Def)) { BitConverter.TryWriteBytes(b, o.Id); raw.Write(b, 0, 8); }
+                if (!Home(o)) { BitConverter.TryWriteBytes(b, o.Id); raw.Write(b, 0, 8); }
             var q = new ushort[n];
             void Column(Func<ObjectInstance, float> get, float lo, float hi)
             {
@@ -66,13 +69,13 @@ namespace Stabby.World
             return m.ToArray();
         }
 
-        public static ObjectInstance[] TryUnpack(byte[] pack, int at, int count, int rawBytes, ulong sum, int chunk)
+        public static ObjectInstance[] TryUnpack(byte[] pack, int at, int count, int rawBytes, ulong sum, int chunk, int[] keyOf, ObjectLibrary lib)
         {
-            try { return Unpack(pack, at, count, rawBytes, sum, chunk); }
+            try { return Unpack(pack, at, count, rawBytes, sum, chunk, keyOf, lib); }
             catch (InvalidDataException) { return null; }
         }
 
-        static ObjectInstance[] Unpack(byte[] pack, int at, int count, int rawBytes, ulong sum, int chunk)
+        static ObjectInstance[] Unpack(byte[] pack, int at, int count, int rawBytes, ulong sum, int chunk, int[] keyOf, ObjectLibrary lib)
         {
             if (rawBytes < Head) throw new InvalidDataException($"packed chunk {chunk} is {rawBytes} bytes");
             var d = new byte[rawBytes];
@@ -101,8 +104,24 @@ namespace Stabby.World
             if (n < 0 || n > rawBytes) throw new InvalidDataException($"packed chunk {chunk} claims {n} objects");
             float x0 = Float(), x1 = Float(), y0 = Float(), y1 = Float(), z0 = Float(), z1 = Float(), s0 = Float(), s1 = Float();
             var objs = new ObjectInstance[n];
-            if (p + n > rawBytes) throw new InvalidDataException($"packed chunk {chunk} ends early");
-            for (int i = 0; i < n; i++) objs[i].Def = d[p++];
+            ulong kinds = Var();
+            if (kinds > (ulong)Math.Min(n, keyOf.Length)) throw new InvalidDataException($"packed chunk {chunk} claims {kinds} keys");
+            var defs = new int[kinds];
+            for (int k = 0; k < defs.Length; k++)
+            {
+                ulong key = Var();
+                defs[k] = key > ObjectIds.MaxKey ? -1 : lib.IndexOfKey((int)key);
+                if (defs[k] < 0) throw new InvalidDataException($"packed chunk {chunk} names unknown object key {key}");
+            }
+            int wide = defs.Length > 256 ? 2 : 1;
+            if (p + n * wide > rawBytes) throw new InvalidDataException($"packed chunk {chunk} ends early");
+            for (int i = 0; i < n; i++)
+            {
+                int l = d[p + i] | (wide > 1 ? d[p + n + i] << 8 : 0);
+                if (l >= defs.Length) throw new InvalidDataException($"packed chunk {chunk} has a bad def index");
+                objs[i].Def = defs[l];
+            }
+            p += n * wide;
             for (int i = 0; i < n; i++) { ulong v = Var(); objs[i].Variant = (int)((long)(v >> 1) ^ -(long)(v & 1)); }
             var ids = new ulong[n];
             for (int i = 0; i < n; i++) ids[i] = Var();
@@ -114,7 +133,11 @@ namespace Stabby.World
                     objs[i].Id = BitConverter.ToUInt64(d, p);
                     p += 8;
                 }
-                else objs[i].Id = ObjectIds.Make(chunk, objs[i].Def, (int)(uint)(ids[i] >> 1));
+                else
+                {
+                    if (ids[i] >> 1 >= 1UL << ObjectIds.OrdinalBits) throw new InvalidDataException($"packed chunk {chunk} has a bad ordinal");
+                    objs[i].Id = ObjectIds.Make(chunk, keyOf[objs[i].Def], (int)(ids[i] >> 1));
+                }
             }
             if (p + n * 12 != rawBytes) throw new InvalidDataException($"packed chunk {chunk} has {rawBytes - p} bytes for {n} objects");
             float Value(int i, float lo, float hi) => lo + (d[p + i] | d[p + n + i] << 8) * ((hi - lo) / 65535f);

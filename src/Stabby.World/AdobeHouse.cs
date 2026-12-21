@@ -8,11 +8,13 @@ namespace Stabby.World
 
         static void DoorLeaf(StructureLayout l, ulong key, ref Rng rng, in Frame leaf, float h)
         {
+            int start = l.Pieces.Count;
             float k = h / 2.08f;
             for (int p = 0; p < 5; p++) Box(l, key, leaf, 0.108f + 0.216f * p, 0, 0, 0.21f, h + rng.Range(-0.01f, 0), 0.05f, Plank, GV);
             for (int p = 0; p < 3; p++) Box(l, key, leaf, 0.54f, (0.25f + 0.75f * p) * k, -0.045f, 1.0f, 0.12f, 0.04f, Timber, GX);
             for (int p = 0; p < 2; p++) Box(l, key, leaf, 0.48f, (0.45f + 1.15f * p) * k, 0.035f, 0.92f, 0.05f, 0.015f, Iron, GX);
             Box(l, key, leaf, 0.92f, 1.0f * k, 0.04f, 0.06f, 0.1f, 0.02f, Iron, GX);
+            l.Inside.Add((start, l.Pieces.Count, InsideDoor));
         }
 
         static void Slab(StructureLayout l, ulong key, in Frame w, float x, float sx, float y0, float y1, float wt, float arris = 0.18f)
