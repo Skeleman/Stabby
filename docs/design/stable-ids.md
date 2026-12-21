@@ -21,24 +21,23 @@ The top two bits choose the space, so ids from two spaces can never be equal.
 | `01` | anchor | authored town things that ownership, quests and saves refer to |
 | `1x` | runtime | things created during play, from a host counter |
 
-### Scatter: `chunk 20 | key 16 | ordinal 26`
+### Scatter: `chunk 16 | key 14 | ordinal 32`
 
-- chunk: `ChunksAcross^2`. It is 1024 at 2048 and 16384 at 8192 (14 bits), so 20 bits leave 64x room.
-- key: the def key from `objects.json` (section 2).
-- ordinal: per (chunk, def), in placement order. Fine tiles add `sub << 20`, with sub < 64.
-  - The largest measured low 20 bits is 90,433 (seed 13 at 256, where chunks are 3.75 km).
-  - At 2048, chunks are 960 m and much smaller values are expected.
-  - 26 bits hold sub 63 plus 2^20 per tile.
-- `ObjectIds.Make` throws if any field overflows.
+- chunk: `ChunksAcross^2`. It is 1024 at 2048 and 16384 at 8192, so 16 bits leave 4x room.
+- key: the def key from `objects.json` (section 2), capped at 16383.
+- ordinal: per (chunk, def), in placement order. Fine tiles add `sub << 20`, and sub runs up to subs^2 (4096).
+  - The largest measured low 20 bits is 90,433 (seed 13 at 256, where a chunk is 64 cells x 90 m = 5.76 km; at 2048 it is 64 x 11.25 m = 720 m).
+  - The ordinal feeds placement draws, so it keeps all 32 bits of the old layout; that is why chunk and key are narrower than first planned.
+- `ObjectIds.Make` throws if chunk or key overflows.
 
-### Anchor: `town 10 | district 5 | plot 11 | key 16 | item 12 | slot 8`
+### Anchor: `town 10 | district 5 | plot 11 | key 14 | item 12 | slot 8`, 2 bits spare
 
 | level | source | measured max (seeds 3 and 13; sizes 256, 512, 2048) | bits (cap) |
 |---|---|---|---|
 | town | `TownPlan.Landmark` (sketch landmark index) | 3 (4 towns) | 10 (1023) |
 | district | `MemberDistricts[i]`, an index into `TownDef.Districts`; 31 means none | 5 district defs | 5 (30 + none) |
 | plot | ordinal of the plot among this plan's plots of the same district; 2047 means none | 60 plots in one district, 68 in one town | 11 (2046 + none) |
-| key | the def key | 125 defs | 16 |
+| key | the def key | 125 defs | 14 (16383) |
 | item | ordinal among the plan's objects with the same (district, plot, key), Members then Works | 73 loose objects per (district, key); 9 of one def on one plot | 12 (4095) |
 | slot | 0 for now; 1-255 are kept for slots inside blueprints such as interiors and stalls | 0 | 8 |
 
@@ -57,7 +56,7 @@ the type. No gameplay uses it yet.
 
 ## 2. Def keys
 
-- Every def in `content/objects.json` has `"key": n` (1-65535).
+- Every def in `content/objects.json` has `"key": n` (1-16383).
   - A key is assigned once and never reused.
   - Renaming or reordering a def keeps its key.
   - A new def takes the next free key: one above the larger of the current maximum and the retired maximum.

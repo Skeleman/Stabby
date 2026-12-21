@@ -216,8 +216,8 @@ namespace Stabby.Game.Editor
                 int key = field.Library.Objects[o.Def].Key;
                 asks.Add(new RemoveAsk { Id = ObjectIds.Make(n * n, key, 0), At = p });
                 asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), ObjectIds.MaxKey, 0), At = p });
-                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), key, (1 << ObjectIds.OrdinalBits) - 1), At = p });
-                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), key, ObjectIds.Ordinal(o.Id)) ^ 0x1000000UL, At = p });
+                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), key, -1), At = p });
+                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), key, (int)ObjectIds.Ordinal(o.Id)) ^ 0x1000000UL, At = p });
             }
             if (still != 0) asks.Add(new RemoveAsk { Id = still, At = p });
 

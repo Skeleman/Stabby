@@ -307,7 +307,7 @@
         }
       }
     },
-    "retiredKeys": { "type": "array", "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 65535 } },
+    "retiredKeys": { "type": "array", "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 16383 } },
     "objects": {
       "type": "array",
       "items": {
@@ -316,7 +316,7 @@
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-          "key": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "key": { "type": "integer", "minimum": 1, "maximum": 16383 },
           "name": { "type": "string" },
           "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
