@@ -7,7 +7,7 @@ namespace Stabby.World.Tests.Legacy;
 public static class ContentLoader
 {
     public const int BiomeSchemaVersion = 1;
-    public const int MaterialSchemaVersion = 7;
+    public const int MaterialSchemaVersion = 8;
 
     sealed class MaterialFile
     {
@@ -454,6 +454,9 @@ public static class ContentLoader
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
         foreach (var name in file.Kit.Keys)
             if (!lib.Kit.ContainsKey(name)) lib.Kit[name] = file.Kit[name];
+        var geologyErrors = new List<string>();
+        Stabby.Content.ContentLoader.LoadGeology(contentRoot).ApplyTo(lib, geologyErrors);
+        if (geologyErrors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", geologyErrors));
         lib.StrataAroundRocks();
         lib.FillCoats();
         var errors = MaterialLibrary.Validate(lib);
