@@ -21,7 +21,7 @@ void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout
         float4 s = _StabbyStoneSlot[gi];
         float sl = 2 * (s.x - 1);
         float2 uv = p * s.y;
-        float lod = log2(max(fp * s.y * _StabbyStoneSize, 1));
+        float lod = log2(max(fp * s.y * _StabbyStoneSize, 1)) + 0.5;
         float pk = saturate(1 - lod) * smoothstep(0.55, 0.92, n.y);
         [branch] if (pk > 0)
         {
