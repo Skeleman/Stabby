@@ -77,7 +77,7 @@ No per-feature exception is needed. The relevancy change removes one: today crea
 2. **`area-static`**: bake the static layer from town anchors, plus the `area index` invariant.
    - Touches: `GroundBake.cs`, `WorldChecks.cs`.
    - Verify: world tests for objects and towns. Footprint reported.
-   - Depends on: 1, and stable-ids card 1 (anchors).
+   - Depends on: 1, and the stable-ids branch (anchors).
 3. **`area-dynamic`**: the dynamic layer as one singleton built per frame. The creature brain reads it instead of its own 16 m map, with sensing radius unchanged.
    - Touches: `CreatureHost.cs`, a new `AreaDynamicSystem`.
    - Verify: creature tests and the creatures bench (no frame-time regression, same herd behaviour on the fixed seed).

@@ -110,7 +110,7 @@ No per-feature exception is needed.
 3. **`inn-contents`**: replace `Interior()` boxes with baked content lines over the template slots, drawn as instances.
    - GeneratorVersion bump. Inn interior shot from the same view before and after: the look may change slightly, nothing may go missing.
    - Touches: `Buildings.cs`, `GroundBake.cs`, `ObjectView.cs`.
-   - Depends on: 2, and stable-ids follow-up 4 (an anchor for the lone inn).
+   - Depends on: 2, and `lone-anchors` (the stable-ids follow-up in `scale-plan.md`, an anchor for the lone inn).
 4. **`cell-activation`**: activation, prefetch, the window stand-in shader, the crossfade and counters.
    - Touches: new `Interiors` presenter, `ObjectInstances.cs`, a material in `content/materials.json`.
    - Verify: a walk-in capture with a frame-time trace (no frame over budget at the door), and a window view before and after activation.
