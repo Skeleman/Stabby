@@ -71,6 +71,7 @@ src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
 src/Stabby.World/TownAnchors.cs objects,sites,roads
+src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/HouseRows.cs objects,sites,roads
 src/Stabby.World/Peoples.cs objects,sites,roads
 src/Stabby.World/Households.cs objects,sites,roads
