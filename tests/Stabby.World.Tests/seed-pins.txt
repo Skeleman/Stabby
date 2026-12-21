@@ -20,7 +20,7 @@ EveryKind 256 6
 FullSizeHall 2048 2
 FumaroleField 256 24
 GeyserAndMudPot 256 35
-Gin 256 45
+Gin 256 13
 GreatMushroom 256 13
 HallPool 1024 7
 HarbourAndDryTown 256 35
@@ -62,3 +62,4 @@ Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 12
 Windmill 256 6
+output 462 256 13 e9dd96b45ccdfd79
