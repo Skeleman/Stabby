@@ -136,3 +136,4 @@ test DiscoveryTests.DefaultWorldLandmarksStandOnTheirGround 20 checks monument, 
 test DiscoveryTests.SeedOneToFourWorldsPlaceTheirDiscoveries 75 places discoveries on seeds 1-4 once and checks stone rings, campsites, shrines, wolf dens, hot springs, geysers and mud pots
 test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds households on the cached default world and decodes town chunks once for the consistency and name checks
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
+test CapCountTests.FullLandformTileCountsItsRefusal 1 fills one landform tile in memory and checks the cap counter
