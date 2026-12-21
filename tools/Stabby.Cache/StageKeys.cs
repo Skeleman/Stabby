@@ -22,7 +22,7 @@ static class StageKeys
 
     internal static readonly (int Version, string[] Content, object[] Externals)[] Own =
     [
-        (1, ["content/biomes.json", "content/materials.json", "content/objects.json", "content/peoples.json", "content/scenarios"], [CacheContent.Biomes, CacheContent.Materials, CacheContent.Objects]),
+        (1, ["content/biomes.json", "content/materials.json", "content/geology.json", "content/objects.json", "content/peoples.json", "content/scenarios"], [CacheContent.Biomes, CacheContent.Materials, CacheContent.Objects]),
         (1, ["content/caves.json"], [CacheContent.Caves]),
         (1, [], []),
         (1, [], []),
