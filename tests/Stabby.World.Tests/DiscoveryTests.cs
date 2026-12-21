@@ -81,8 +81,8 @@ public class DiscoveryTests
         int seen = 0;
         var kinds = new HashSet<int>();
         var seeds = new List<ulong> { 1, 2, 3, 4 };
-        ulong wreck = TestSeeds.SeedOf(TestSeeds.CastawayWreck);
-        if (!seeds.Contains(wreck)) seeds.Add(wreck);
+        foreach (var pin in new[] { TestSeeds.CastawayWreck, TestSeeds.GeyserAndMudPot })
+            if (!seeds.Contains(TestSeeds.SeedOf(pin))) seeds.Add(TestSeeds.SeedOf(pin));
         var faults = new string?[seeds.Count];
         var sited = new ObjectInstance[seeds.Count][];
         int den = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "wolf-den");
