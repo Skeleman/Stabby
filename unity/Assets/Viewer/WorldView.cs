@@ -220,6 +220,7 @@ namespace Stabby.Viewer
             s.LookM = world.Config.LookLayout.M;
             s.LookStride = world.Config.LookStride;
             s.Strata = TerrainLook.Strata(world, ContentFiles.Materials(materials), defs);
+            s.Strata.Cover = TerrainLook.Cover(world, s.Detail.Arrays?.Bare, s.Strata.WaterLevel);
             var list = new List<ChunkData>();
             int n = s.Size;
             for (int cy = 0; cy < n; cy += cells)
@@ -414,8 +415,7 @@ namespace Stabby.Viewer
             var bc = s.Colors;
             var off = s.Strata.Offsets;
             var be = s.Strata.Beach;
-            var bb = s.Detail.Arrays?.Bare;
-            float bare = bb == null || bb.Length == 0 ? 1 : TerrainLook.BareAt(bb[a], bb[a + 1], bb[a + n], bb[a + n + 1], gx - x0, gy - y0);
+            float bare = s.Strata.Cover.At(gx, gy);
             var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[k], bc[k + 1], bc[k + m], bc[k + m + 1], tx, ty), h, TerrainLook.Bilinear(be[a], be[a + 1], be[a + n], be[a + n + 1], gx - x0, gy - y0), bare);
             return (new Color(c.x, c.y, c.z), new Vector2(TerrainLook.Bilinear(off[a], off[a + 1], off[a + n], off[a + n + 1], gx - x0, gy - y0), c.w));
         }

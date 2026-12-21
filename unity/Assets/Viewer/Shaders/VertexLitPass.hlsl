@@ -23,7 +23,7 @@ float TmBare(float2 xz)
 {
     float2 g = clamp(xz * _StabbyBareUV.x, 0, _StabbyBareUV.y), t = floor(g / _StabbyBareUV.z);
     float k = LOAD_TEXTURE2D(_StabbyBareTable, (int2)t).r;
-    if (k < 0.5) return 1;
+    if (k < 0.5) return saturate(k + 1);
     float q = floor((k - 1) / _StabbyBareUV.w);
     float2 o = float2(k - 1 - q * _StabbyBareUV.w, q) * (_StabbyBareUV.z + 1);
     return SAMPLE_TEXTURE2D_LOD(_StabbyBareAtlas, sampler_StabbyBareAtlas, (o + g - t * _StabbyBareUV.z + 0.5) * _StabbyBareTexel, 0).r;

@@ -19,6 +19,7 @@ namespace Stabby.Viewer
         public byte[][] ForestMips;
         public ushort[] NoiseG, NoiseV;
         public float[] WaterLevel, Beach;
+        public BareCover Cover;
         public int N, RockToneN, WallN;
         public float CellM;
         public Vector4 Surface, Detail, Wobble, RockA, RockB, RockC, Look, CoatRough, MassKey;
@@ -30,6 +31,21 @@ namespace Stabby.Viewer
         public Vector4[] VariantA, VariantB;
         public Vector4[] Kit, KitSrgb, Stucco, Grime;
         public Vector4[] RoadA, RoadB, RoadC, RoadD;
+    }
+
+    public sealed class BareCover
+    {
+        public float[] Table;
+        public byte[] Atlas;
+        public int N, Tile, Across, Per, Side;
+
+        public float At(float gx, float gy)
+        {
+            float k = Table[TerrainLook.CoverTile(ref gx, ref gy, N, Tile, Across)];
+            if (k < 0.5f) return k < -0.5f ? 0 : 1;
+            int a = TerrainLook.CoverTexel(k, gx, gy, Tile, Per, Side, out float tx, out float ty);
+            return TerrainLook.BareAt(Atlas[a], Atlas[a + 1], Atlas[a + Side], Atlas[a + Side + 1], tx, ty);
+        }
     }
 
     public sealed class FieldLook : IDisposable
@@ -84,6 +100,64 @@ namespace Stabby.Viewer
             float shore = math.smoothstep(2.8f, 1.2f, h) * beach;
             var c = math.lerp(biome, Sand, shore);
             return new float4(ToLinear(c), bare * (1 - shore));
+        }
+
+        public static int CoverTile(ref float gx, ref float gy, int n, int tile, int across)
+        {
+            gx = math.clamp(gx, 0, n - 1);
+            gy = math.clamp(gy, 0, n - 1);
+            int cx = (int)(gx / tile), cy = (int)(gy / tile);
+            gx -= cx * tile;
+            gy -= cy * tile;
+            return cy * across + cx;
+        }
+
+        public static int CoverTexel(float k, float lx, float ly, int tile, int per, int side, out float tx, out float ty)
+        {
+            int s = (int)k - 1, ix = math.min((int)lx, tile - 1), iy = math.min((int)ly, tile - 1);
+            tx = lx - ix;
+            ty = ly - iy;
+            return (s / per * (tile + 1) + iy) * side + s % per * (tile + 1) + ix;
+        }
+
+        public static BareCover Cover(GeneratedWorld w, byte[] bare, float[] level)
+        {
+            int n = w.Config.Size;
+            var shape = new SparseBytes(n, w.Config.CellMeters);
+            int t = shape.Tile, across = shape.Across, p = t + 1, count = 0;
+            var height = w.Height;
+            bool full = bare != null && bare.Length == n * n;
+            byte At(int x, int y)
+            {
+                int i = Math.Min(y, n - 1) * n + Math.Min(x, n - 1);
+                return level[i] > height[i] ? (byte)0 : full ? bare[i] : (byte)255;
+            }
+            var kind = new int[across * across];
+            Parallel.For(0, kind.Length, q =>
+            {
+                int x0 = q % across * t, y0 = q / across * t, lo = 255, hi = 0;
+                for (int j = 0; j <= t; j++)
+                    for (int i = 0; i <= t; i++)
+                    {
+                        int v = At(x0 + i, y0 + j);
+                        lo = Math.Min(lo, v);
+                        hi = Math.Max(hi, v);
+                    }
+                kind[q] = lo == 255 ? 0 : hi == 0 ? -1 : 1;
+            });
+            var table = new float[kind.Length];
+            for (int q = 0; q < kind.Length; q++) table[q] = kind[q] > 0 ? ++count : kind[q];
+            int per = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(count))), side = per * p;
+            var atlas = new byte[side * side];
+            Parallel.For(0, table.Length, q =>
+            {
+                if (table[q] < 0.5f) return;
+                int k = (int)table[q] - 1, ox = k % per * p, oy = k / per * p, x0 = q % across * t, y0 = q / across * t;
+                for (int j = 0; j <= t; j++)
+                    for (int i = 0; i <= t; i++)
+                        atlas[(oy + j) * side + ox + i] = At(x0 + i, y0 + j);
+            });
+            return new BareCover { Table = table, Atlas = atlas, N = n, Tile = t, Across = across, Per = per, Side = side };
         }
 
         public static float BareAt(byte b00, byte b10, byte b01, byte b11, float tx, float ty) => Bilinear(b00, b10, b01, b11, tx, ty) * (1f / 255f);
@@ -310,7 +384,7 @@ namespace Stabby.Viewer
 
         public static float FieldCells(int n) => (n - 1f) / (FieldRes(n) - 1);
 
-        public static FieldLook Field(NativeArray<float> h, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, byte[] bare)
+        public static FieldLook Field(NativeArray<float> h, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, BareCover cover)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -388,7 +462,12 @@ namespace Stabby.Viewer
                 plume = Native<byte>(n * n * 4);
                 plume.CopyFrom(WaterQuery.Plume(w, WaterQuery.Mouths(w)));
                 var look = new FieldLook { Plume = plume, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
-                BareTiles(bare, n, cm, look);
+                look.BareTable = new NativeArray<float>(cover.Table, Allocator.Persistent);
+                look.BareAtlas = new NativeArray<byte>(cover.Atlas, Allocator.Persistent);
+                look.BareTile = cover.Tile;
+                look.BareAcross = cover.Across;
+                look.BarePer = cover.Per;
+                look.BareSide = cover.Side;
                 return look;
             }
             catch
@@ -397,42 +476,6 @@ namespace Stabby.Viewer
                 new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Plume = plume }.Dispose();
                 throw;
             }
-        }
-
-        static void BareTiles(byte[] bare, int n, float cm, FieldLook f)
-        {
-            var shape = new SparseBytes(n, cm);
-            int t = shape.Tile, across = shape.Across, p = t + 1, count = 0;
-            var slot = new int[across * across];
-            if (bare != null && bare.Length == n * n)
-                for (int q = 0; q < slot.Length; q++)
-                {
-                    int x0 = q % across * t, y0 = q / across * t;
-                    bool any = false;
-                    for (int j = 0; j <= t && !any; j++)
-                        for (int i = 0, row = Math.Min(y0 + j, n - 1) * n; i <= t && !any; i++)
-                            any = bare[row + Math.Min(x0 + i, n - 1)] != 255;
-                    slot[q] = any ? ++count : 0;
-                }
-            int per = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(count))), side = per * p;
-            var table = new NativeArray<float>(slot.Length, Allocator.Persistent);
-            var atlas = new NativeArray<byte>(side * side, Allocator.Persistent);
-            for (int q = 0; q < slot.Length; q++) table[q] = slot[q];
-            Parallel.For(0, slot.Length, q =>
-            {
-                if (slot[q] == 0) return;
-                var a = atlas.AsSpan();
-                int k = slot[q] - 1, ox = k % per * p, oy = k / per * p, x0 = q % across * t, y0 = q / across * t;
-                for (int j = 0; j <= t; j++)
-                    for (int i = 0, row = Math.Min(y0 + j, n - 1) * n; i <= t; i++)
-                        a[(oy + j) * side + ox + i] = bare[row + Math.Min(x0 + i, n - 1)];
-            });
-            f.BareTable = table;
-            f.BareAtlas = atlas;
-            f.BareTile = t;
-            f.BareAcross = across;
-            f.BarePer = per;
-            f.BareSide = side;
         }
 
         static void Mips(List<NativeArray<float>> mips, int res)
