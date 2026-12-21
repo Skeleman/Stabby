@@ -951,7 +951,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
     stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
     stone = lerp(stone, base * (1.15 + 0.7 * t), own);
-    c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave));
+    c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave) * (1 - 0.6 * gx));
     c *= 1 - 0.35 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
     c *= tmBroken.x;
     g += tmBroken.yz;
