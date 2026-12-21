@@ -114,7 +114,7 @@ No per-feature exception is needed.
 4. **`cell-activation`**: activation, prefetch, the window stand-in shader, the crossfade and counters.
    - Touches: new `Interiors` presenter, `ObjectInstances.cs`, a material in `content/materials.json`.
    - Verify: a walk-in capture with a frame-time trace (no frame over budget at the door), and a window view before and after activation.
-   - Depends on: 3, and `area-grid` card 5.
+   - Depends on: 3, and `area-grid` card 2 (static layer).
 5. **`cell-lights`**: cell visibility term in `ScoreJob`, room openness read by `RoofSource`.
    - Touches: `Lights.cs`, `LightPresenter.cs`, `RoofSource.cs`.
    - Verify: `GameCapture.LightBudget` street view (indoor lights drop out of the street ranking) and a doorway view.
