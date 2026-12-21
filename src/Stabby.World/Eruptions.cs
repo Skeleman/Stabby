@@ -469,6 +469,7 @@ namespace Stabby.World
                     }
                     if (tops.Count < 2 || sea[i]) continue;
                     int skip = Math.Max(0, tops.Count - EruptionLayers.MaxLayers);
+                    if (skip > 0) Fallbacks.Add(Fallbacks.EruptionLayersDropped, skip);
                     for (int k = skip; k < tops.Count; k++)
                     {
                         t.Add((short)Math.Round(Math.Max(-4000f, Math.Min(4000f, tops[k] + up)) / EruptionLayers.StepM));
