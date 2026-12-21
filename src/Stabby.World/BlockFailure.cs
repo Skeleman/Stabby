@@ -107,6 +107,7 @@ namespace Stabby.World
                         }
                     if (kinds < 2 || hi - lo < MinDropM) continue;
                     float total = 0, spread = shore ? ShoreSpread : EdgeSpread;
+                    int dry = 0;
                     for (int b = 0; b < EdgeSplit; b++)
                         for (int a = 0; a < EdgeSplit; a++)
                         {
@@ -130,11 +131,12 @@ namespace Stabby.World
                             }
                             while (k < kinds && lab[k] != l) k++;
                             if (k == kinds) { k = 0; while (k < kinds && lab[k] != -1) k++; }
+                            if (k < kinds && lab[k] != -1) dry++;
                             total += k == kinds || l == label[i] && !sea[i] ? from[i] : sum[k] / num[k];
                         }
                     total /= EdgeSplit * EdgeSplit;
                     if (!sea[i]) h[i] = Math.Max(Erosion.MinLandHeight, total);
-                    else if (total > RockShoreM) raise[i] = total;
+                    else if (total > RockShoreM && 2 * dry > EdgeSplit * EdgeSplit) raise[i] = total;
                 }
             });
             for (int i = 0; i < n * n; i++)
