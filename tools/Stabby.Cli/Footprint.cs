@@ -1,0 +1,378 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Stabby.World;
+
+namespace Stabby.Cli;
+
+static class Footprint
+{
+    public sealed class Row
+    {
+        public string Stage = "", Path = "", Type = "";
+        public long Bytes, Elems, Live, Arrays, Zip;
+        public double Occupancy => Elems == 0 ? 1 : (double)Live / Elems;
+        public long Wasted => (long)(Bytes * (1 - Occupancy));
+    }
+
+    public sealed class Report
+    {
+        public int Size;
+        public float CellMeters;
+        public readonly List<Row> Rows = new();
+        public readonly List<(string Name, long Value)> Totals = new();
+        public readonly List<string> Notes = new();
+    }
+
+    static readonly string[] Skip = { "MaterialLibrary", "ObjectLibrary", "CaveLibrary", "BiomeDef", "CreatureLibrary", "LoadTimes", "ErosionLedger" };
+
+    sealed class Walker
+    {
+        readonly HashSet<object> seen = new(ReferenceEqualityComparer.Instance);
+        readonly Dictionary<string, Row> rows = new();
+        readonly string stage;
+        readonly bool zip;
+
+        public Walker(string stage, bool zip) { this.stage = stage; this.zip = zip; }
+
+        public IEnumerable<Row> Rows => rows.Values;
+
+        public void Mark(object? o)
+        {
+            if (o != null) seen.Add(o);
+        }
+
+        Row At(string path, string type)
+        {
+            if (!rows.TryGetValue(path, out var r)) rows[path] = r = new Row { Stage = stage, Path = path, Type = type };
+            return r;
+        }
+
+        public void Visit(object? root, string name)
+        {
+            var stack = new Stack<(object o, string path, bool inline)>();
+            if (root != null) stack.Push((root, name, false));
+            while (stack.Count > 0)
+            {
+                var (o, path, inline) = stack.Pop();
+                var t = o.GetType();
+                if (!inline && (t.IsValueType ? false : !seen.Add(o))) continue;
+                if (Skip.Contains(t.Name) || typeof(Delegate).IsAssignableFrom(t) || t.Namespace?.StartsWith("System.Threading", StringComparison.Ordinal) == true || t.Namespace?.StartsWith("System.Reflection", StringComparison.Ordinal) == true || t == typeof(Type) || t.Name.StartsWith("Lazy", StringComparison.Ordinal)) continue;
+                if (o is string s) { var r0 = At(path, "string"); r0.Bytes += 22 + 2L * s.Length; continue; }
+                if (o is Array a)
+                {
+                    var e = t.GetElementType()!;
+                    var r = At(path, Name(e) + "[]");
+                    r.Arrays++;
+                    if (!e.IsValueType)
+                    {
+                        r.Bytes += 24 + 8L * a.Length;
+                        r.Elems += a.Length;
+                        for (int k = a.Length - 1; k >= 0; k--)
+                        {
+                            var v = a.GetValue(k);
+                            if (v != null) { r.Live++; stack.Push((v, path + "[]", false)); }
+                        }
+                        continue;
+                    }
+                    int size = SizeOf(e);
+                    r.Bytes += 24 + (long)size * a.Length;
+                    r.Elems += a.Length;
+                    if (!HasRefs(e))
+                    {
+                        var span = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(a), size * a.Length);
+                        r.Live += Live(span, size, a.Length);
+                        if (zip && span.Length >= 4096) r.Zip += Deflated(span);
+                    }
+                    else
+                        for (int k = a.Length - 1; k >= 0; k--) { r.Live++; stack.Push((a.GetValue(k)!, path + "[]", true)); }
+                    continue;
+                }
+                long own = inline ? 0 : 16;
+                for (var bt = t; bt != null && bt != typeof(object); bt = bt.BaseType)
+                    foreach (var f in bt.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    {
+                        var ft = f.FieldType;
+                        if (!ft.IsValueType) own += 8;
+                        else if (!HasRefs(ft)) own += SizeOf(ft);
+                        if (!ft.IsValueType || HasRefs(ft))
+                        {
+                            var v = f.GetValue(o);
+                            if (v == null) continue;
+                            string fn = Field(f.Name);
+                            stack.Push((v, fn == "_items" ? path : path + "." + fn, ft.IsValueType));
+                        }
+                    }
+                if (!inline) { var r = At(path, Name(t)); r.Bytes += own; }
+                else At(path, Name(t)).Bytes += 0;
+            }
+        }
+    }
+
+    static string Field(string n) => n.StartsWith('<') ? n.Substring(1, n.IndexOf('>') - 1) : n;
+
+    static string Name(Type t) => t.IsGenericType && t.Name.Contains('`') ? string.Concat(t.Name.AsSpan(0, t.Name.IndexOf('`')), "<") + string.Join(",", t.GetGenericArguments().Select(Name)) + ">" : t.Name;
+
+    static readonly Dictionary<Type, (int size, bool refs)> layout = new();
+
+    static (int, bool) Layout(Type t)
+    {
+        lock (layout)
+        {
+            if (layout.TryGetValue(t, out var v)) return v;
+            int size = (int)typeof(Unsafe).GetMethod(nameof(Unsafe.SizeOf))!.MakeGenericMethod(t).Invoke(null, null)!;
+            bool refs = (bool)typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!.MakeGenericMethod(t).Invoke(null, null)!;
+            return layout[t] = (size, refs);
+        }
+    }
+
+    static int SizeOf(Type t) => Layout(t).Item1;
+
+    static bool HasRefs(Type t) => Layout(t).Item2;
+
+    static long Live(ReadOnlySpan<byte> span, int size, int count)
+    {
+        if (count == 0) return 0;
+        var first = span.Slice(0, size);
+        long zero = 0, same = 0;
+        for (int k = 0; k < count; k++)
+        {
+            var el = span.Slice(k * size, size);
+            if (el.IndexOfAnyExcept((byte)0) < 0) zero++;
+            if (el.SequenceEqual(first)) same++;
+        }
+        return count - Math.Max(zero, same);
+    }
+
+    static long Deflated(ReadOnlySpan<byte> span)
+    {
+        var m = new MemoryStream();
+        using (var z = new DeflateStream(m, CompressionLevel.Fastest, true)) z.Write(span);
+        return m.Length;
+    }
+
+    sealed class Peak : IDisposable
+    {
+        readonly Process p = Process.GetCurrentProcess();
+        readonly Timer timer;
+        long max;
+
+        public Peak() { timer = new Timer(_ => Sample(), null, 0, 50); }
+
+        void Sample()
+        {
+            p.Refresh();
+            long v = p.WorkingSet64, m;
+            do m = Interlocked.Read(ref max); while (v > m && Interlocked.CompareExchange(ref max, v, m) != m);
+        }
+
+        public long Take()
+        {
+            Sample();
+            return Interlocked.Exchange(ref max, 0);
+        }
+
+        public void Dispose() => timer.Dispose();
+    }
+
+    static long Heap()
+    {
+        GC.Collect(2, GCCollectionMode.Forced, true, true);
+        GC.WaitForPendingFinalizers();
+        return GC.GetTotalMemory(true);
+    }
+
+    public static Report Measure(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
+    {
+        var rep = new Report { Size = c.Size, CellMeters = c.CellMeters };
+        var work = Fallbacks.Measure(() => Measure(rep, c, biomes, materials, objects, caves));
+        for (int k = 0; k < Fallbacks.Kinds; k++) rep.Totals.Add(($"work.{Fallbacks.Names[k]}", work[k]));
+        return rep;
+    }
+
+    static void Measure(Report rep, WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
+    {
+        var sw = Stopwatch.StartNew();
+        long base0 = Heap();
+        using var peak = new Peak();
+        peak.Take();
+        var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);
+        rep.Totals.Add(("gen.ms", sw.ElapsedMilliseconds));
+        rep.Totals.Add(("gen.peak.ws", peak.Take()));
+        rep.Totals.Add(("gen.heap", Heap() - base0));
+        var gen = new Walker("gen", false);
+        gen.Visit(w, "W");
+        rep.Rows.AddRange(gen.Rows);
+        sw.Restart();
+        var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials);
+        raised.Objects = objects; raised.Caves = caves;
+        int mound = Mound.Raise(raised);
+        var played = WorldFile.Read(WorldFile.Write(raised, 0, mound, null), biomes, materials);
+        played.Objects = objects; played.Caves = caves;
+        w = null; raised = null;
+        float cm = c.CellMeters;
+        var ground = GroundBake.Run(played, 0, true, out var bakeDetail, spawnX: mound >= 0 ? mound % c.Size * cm : float.NaN, spawnZ: mound >= 0 ? mound / c.Size * cm : float.NaN);
+        rep.Totals.Add(("bake.ms", sw.ElapsedMilliseconds));
+        rep.Totals.Add(("bake.peak.ws", peak.Take()));
+        rep.Totals.Add(("bake.heap", Heap() - base0));
+        var bakeW = new Walker("bake", false);
+        bakeW.Visit(played, "W");
+        bakeW.Visit(bakeDetail, "Detail");
+        bakeW.Visit(ground, "Ground");
+        rep.Rows.AddRange(bakeW.Rows);
+        var edits = ground.Edits;
+        var bytes = WorldFile.Write(played, 0, mound, ground);
+        var g = ground.Write();
+        played = null; ground = null; bakeDetail = null;
+        Disk(rep, bytes, g);
+        sw.Restart();
+        GeneratedWorld back = null!;
+        GroundBake kept = null!;
+        TerrainDetail detail = null!;
+        var ran = GenerationOnly.Measure(() =>
+        {
+            back = WorldFile.Read(bytes, biomes, materials);
+            kept = back.Bake.Ground;
+            detail = new TerrainDetail(back, kept.Detail);
+            back.Shed();
+        });
+        rep.Totals.Add(("load.ms", sw.ElapsedMilliseconds));
+        rep.Totals.Add(("load.peak.ws", peak.Take()));
+        rep.Totals.Add(("load.heap", Heap() - base0));
+        var load = new Walker("load", true);
+        load.Visit(back, "W");
+        load.Visit(detail, "Detail");
+        load.Visit(kept, "Ground");
+        rep.Rows.AddRange(load.Rows);
+        foreach (var m in GenerationOnly.Members) rep.Totals.Add(($"load.genonly.{m}", ran.Count(r => r == m)));
+        Edits(rep, edits);
+        Near(rep, detail.Cells, back.Water);
+        GC.KeepAlive(detail);
+    }
+
+    public static string Kind(string total) =>
+        total.StartsWith("disk.", StringComparison.Ordinal) ? "disk" :
+        total.StartsWith("work.", StringComparison.Ordinal) || total.StartsWith("load.genonly.", StringComparison.Ordinal) || total.StartsWith("edits.", StringComparison.Ordinal) ? "work" :
+        total.EndsWith(".heap", StringComparison.Ordinal) ? "managed" :
+        total.EndsWith(".peak.ws", StringComparison.Ordinal) ? "process" :
+        total.EndsWith(".ms", StringComparison.Ordinal) || total.Contains(".ps ") ? "time" : "other";
+
+    public static IEnumerable<string> Lines(Report rep) =>
+        rep.Totals.Select(t => $"{Kind(t.Name)}\t{t.Name}\t{t.Value.ToString(CultureInfo.InvariantCulture)}")
+            .Concat(rep.Rows.Select(r => $"managed\t{r.Stage} {r.Path}\t{r.Bytes.ToString(CultureInfo.InvariantCulture)}"));
+
+    static void Near(Report rep, NearArrays c, Hydrology? hy)
+    {
+        int n = c.N;
+        var all = new List<int>();
+        for (int i = 0; i < n * n; i += 7) all.Add(i);
+        var lake = new List<int>();
+        if (hy != null) foreach (var l in hy.Lakes) lake.AddRange(l.Cells);
+        rep.Totals.Add(("near.sample.ps all", Samples(c, all)));
+        rep.Totals.Add(("near.sample.ps lakes", Samples(c, lake)));
+        rep.Totals.Add(("near.lake.ps all", Lookups(c, all)));
+        rep.Totals.Add(("near.lake.ps lakes", Lookups(c, lake)));
+    }
+
+    static long Samples(NearArrays c, List<int> cells)
+    {
+        if (cells.Count == 0) return 0;
+        int n = c.N;
+        float cm = c.CellMeters, sum = 0;
+        long best = long.MaxValue;
+        for (int r = 0; r < 4; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            foreach (int i in cells) sum += NearField.Sample(c, (Math.Min(i % n, n - 2) + 0.37f) * cm, (Math.Min(i / n, n - 2) + 0.61f) * cm);
+            if (r > 0) best = Math.Min(best, sw.Elapsed.Ticks);
+        }
+        GC.KeepAlive(sum);
+        return best * 100_000 / cells.Count;
+    }
+
+    static long Lookups(NearArrays c, List<int> cells)
+    {
+        if (cells.Count == 0) return 0;
+        float sum = 0;
+        long best = long.MaxValue;
+        for (int r = 0; r < 11; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            foreach (int i in cells) sum += NearField.LakeLevel(c, i);
+            if (r > 0) best = Math.Min(best, sw.Elapsed.Ticks);
+        }
+        GC.KeepAlive(sum);
+        return best * 100_000 / cells.Count;
+    }
+
+    static void Disk(Report rep, byte[] file, byte[] ground)
+    {
+        rep.Totals.Add(("disk.file", file.Length));
+        rep.Totals.Add(("disk.ground", ground.Length));
+        int o = 12;
+        int sections = BitConverter.ToInt32(ground, o); o += 4;
+        string[] names = { "amp", "offsets+hard+bare+rockblocks+wall", "rivers+dunes+relief", "placed objects", "placed index", "edits+caves+roads+towns" };
+        for (int s = 0; s < sections; s++)
+        {
+            int raw = BitConverter.ToInt32(ground, o), packed = BitConverter.ToInt32(ground, o + 4);
+            o += 16;
+            rep.Totals.Add(($"disk.ground.{s} {(s < names.Length ? names[s] : "")} raw", raw));
+            rep.Totals.Add(($"disk.ground.{s} {(s < names.Length ? names[s] : "")} packed", packed));
+        }
+        rep.Totals.Add(("disk.chunks+water+header", file.Length - ground.Length - 4));
+    }
+
+    static readonly string[] Payload = { "TopLo", "TopHi", "BackLo", "BackHi", "TiltLo", "TiltHi", "JointNear", "JointFar", "RiseNear", "RiseFar", "ChipLo", "ChipHi", "Worn" };
+
+    static void Edits(Report rep, FeatureEdit[] edits)
+    {
+        int size = Unsafe.SizeOf<FeatureEdit>();
+        var fields = Payload.Select(n => typeof(FeatureEdit).GetField(n)!).ToArray();
+        int slabFall = 0, carrying = 0;
+        var shapes = new SortedDictionary<int, int>();
+        foreach (var e in edits)
+        {
+            shapes[e.Shape] = shapes.GetValueOrDefault(e.Shape) + 1;
+            if (e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Fall) slabFall++;
+            object boxed = e;
+            if (fields.Any(f => (ulong)f.GetValue(boxed)! != 0)) carrying++;
+        }
+        rep.Totals.Add(("edits.count", edits.Length));
+        rep.Totals.Add(("edits.sizeof", size));
+        rep.Totals.Add(("edits.payload.bytes.each", 8 * Payload.Length));
+        rep.Totals.Add(("edits.slab+fall", slabFall));
+        rep.Totals.Add(("edits.payload.nonzero", carrying));
+        rep.Notes.Add("edit shapes: " + string.Join(" ", shapes.Select(kv => $"{kv.Key}:{kv.Value}")));
+    }
+
+    public static void Print(IReadOnlyList<Report> reps, Action<string> say, int top)
+    {
+        foreach (var rep in reps)
+        {
+            say($"size {rep.Size} cell {rep.CellMeters:F1} m");
+            foreach (var (n, v) in rep.Totals) say($"  {n} {v.ToString(CultureInfo.InvariantCulture)}");
+            foreach (var n in rep.Notes) say("  " + n);
+        }
+        foreach (var stage in new[] { "gen", "bake", "load" })
+        {
+            say($"stage {stage}: bytes per structure (KB), occupancy, wasted KB, zip KB{(reps.Count > 1 ? ", growth per 4x side, projected 8192 KB" : "")}");
+            var last = reps[^1];
+            var byPath = reps.Select(r => r.Rows.Where(x => x.Stage == stage).GroupBy(x => x.Path).ToDictionary(gp => gp.Key, gp => gp.First())).ToList();
+            foreach (var row in last.Rows.Where(x => x.Stage == stage).OrderByDescending(x => x.Wasted + x.Bytes / 4).Take(top))
+            {
+                string grow = "";
+                if (reps.Count > 1 && byPath[0].TryGetValue(row.Path, out var small) && small.Bytes > 0)
+                {
+                    double ratio = Math.Pow((double)row.Bytes / small.Bytes, 2.0 / Math.Log2((double)last.Size / reps[0].Size));
+                    double proj = row.Bytes * Math.Pow(ratio, Math.Log2(8192.0 / last.Size) / 2);
+                    grow = $"  x{ratio:F1}  {proj / 1024:F0}";
+                }
+                say($"  {row.Path,-60} {row.Type,-18} {row.Bytes / 1024,9} {row.Occupancy,6:P1} {row.Wasted / 1024,9} {(row.Zip > 0 ? (row.Zip / 1024).ToString(CultureInfo.InvariantCulture) : "-"),7}{grow}");
+            }
+            say($"  total {stage}: {last.Rows.Where(x => x.Stage == stage).Sum(x => x.Bytes) / 1024} KB, wasted {last.Rows.Where(x => x.Stage == stage).Sum(x => x.Wasted) / 1024} KB");
+        }
+    }
+}

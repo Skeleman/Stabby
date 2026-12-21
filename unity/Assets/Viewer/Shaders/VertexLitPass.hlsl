@@ -13,6 +13,21 @@ TEXTURE2D(_StabbySlope);
 SAMPLER(sampler_StabbySlope);
 TEXTURE2D(_StabbyBed);
 SAMPLER(sampler_StabbyBed);
+TEXTURE2D(_StabbyBareTable);
+TEXTURE2D(_StabbyBareAtlas);
+SAMPLER(sampler_StabbyBareAtlas);
+float4 _StabbyBareUV;
+float _StabbyBareTexel;
+
+float TmBare(float2 xz)
+{
+    float2 g = clamp(xz * _StabbyBareUV.x, 0, _StabbyBareUV.y), t = floor(g / _StabbyBareUV.z);
+    float k = LOAD_TEXTURE2D(_StabbyBareTable, (int2)t).r;
+    if (k < 0.5) return saturate(k + 1);
+    float q = floor((k - 1) / _StabbyBareUV.w);
+    float2 o = float2(k - 1 - q * _StabbyBareUV.w, q) * (_StabbyBareUV.z + 1);
+    return SAMPLE_TEXTURE2D_LOD(_StabbyBareAtlas, sampler_StabbyBareAtlas, (o + g - t * _StabbyBareUV.z + 0.5) * _StabbyBareTexel, 0).r;
+}
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
 
@@ -120,9 +135,8 @@ half4 frag(Varyings i) : SV_Target
         if (h <= 0) fc = ToLinear(_StabbySand.rgb) * lerp(0.62, 0.45, saturate(-h / 30));
         else
         {
-            float slope = sqrt(max(0, 1 - fn.y * fn.y)) / max(fn.y, 0.05), shore = saturate(1 - h / 6);
             fc = ToLinear(TmBiomeRgb(TmBiomeUV(xa, _StabbyFieldUV)));
-            fr = saturate((slope - 0.25) / 0.35) * (1 - shore);
+            fr = TmBare(xa) * saturate(h / 6);
         }
         n = normalize(lerp(n, fn, f * i.field * (1 - foot) * (1 - i.foot.z)));
         color = lerp(color, fc, f);

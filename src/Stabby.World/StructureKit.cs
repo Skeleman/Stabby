@@ -537,6 +537,44 @@ namespace Stabby.World
             });
         }
 
+        public const float WallInner = 0.14f;
+        public const int InsideDoor = 0, InsideFurnish = 1;
+
+        static void Room(StructureLayout l, in Frame f, float hx, float hz, float y0, float y1, int floor)
+        {
+            if (l.Rooms.Count == 0) { l.RoomCos = f.C; l.RoomSin = f.S; }
+            float c = l.RoomCos * f.C + l.RoomSin * f.S, s = l.RoomCos * f.S - l.RoomSin * f.C;
+            float ax = f.U * (Math.Abs(c) * hx + Math.Abs(s) * hz), az = f.U * (Math.Abs(s) * hx + Math.Abs(c) * hz);
+            ToRoom(l.RoomCos, l.RoomSin, f.X, f.Z, out float x, out float z);
+            l.RoomUnit = f.U;
+            l.Rooms.Add(new StructureRoom { X0 = x - ax, X1 = x + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = z - az, Z1 = z + az, Floor = (byte)floor });
+        }
+
+        public const int PortalDoor = 0, PortalWindow = 1;
+        public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8, SlotBed = 9, SlotStool = 10;
+
+        static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind)
+        {
+            var p = w.Child(x, y, 0);
+            int facing = 0;
+            for (int k = 1; k < 16; k++)
+                if (-w.S * Cos16(k) + w.C * Sin16(k) > -w.S * Cos16(facing) + w.C * Sin16(facing)) facing = k;
+            l.Portals.Add(new InteriorPortal
+            {
+                X = p.X, Y = p.Y, Z = p.Z, HalfW = NoiseTextures.ToHalf(w.U * hw), HalfH = NoiseTextures.ToHalf(w.U * hh),
+                Facing = (byte)facing, Kind = (byte)kind, RoomA = InteriorTemplate.Outside, RoomB = InteriorTemplate.Outside,
+            });
+        }
+
+        static void Slot(StructureLayout l, in Frame f, int role)
+        {
+            l.Slots.Add(new InteriorSlot
+            {
+                X = NoiseTextures.ToHalf(f.X), Y = NoiseTextures.ToHalf(f.Y), Z = NoiseTextures.ToHalf(f.Z),
+                Dx = (sbyte)Math.Round(127 * f.C), Dz = (sbyte)Math.Round(127 * f.S), Role = (byte)role, Room = InteriorTemplate.Outside,
+            });
+        }
+
         static void Col(StructureLayout l, in Frame f, float x, float z, float r, float bottom, float top)
         {
             if (f.Lo > 0) return;

@@ -236,25 +236,25 @@
         "material": "coat-grass",
         "biomes": ["boreal", "steppe", "temperate-forest", "temperate-rain", "savanna", "tropical-forest", "wetland", "mangrove", "alpine/heath"],
         "bumpAmp": 0.06,
-        "featureAmp": 0.12, "featureWavelengthM": 0.8, "parallax": 0, "albedoVar": 0.16
+        "featureAmp": 0.04, "featureWavelengthM": 0.8, "parallax": 0, "albedoVar": 0.16
       },
       "soil": {
         "material": "coat-soil",
         "biomes": ["shrubland", "alpine", "desert/reg", "desert/hamada"],
-        "bumpAmp": 0.35, "grainAmp": 0.15,
+        "bumpAmp": 0.1, "grainAmp": 0.3,
         "featureAmp": 0.6, "featureWavelengthM": 0.22, "parallax": 1, "albedoVar": 0.16, "roughness": 0.9
       },
       "sand": {
         "material": "coat-sand",
         "biomes": ["desert", "cold-desert"],
-        "bumpAmp": 0.035,
+        "bumpAmp": 0.015,
         "featureAmp": 0.1, "featureWavelengthM": 0.32, "parallax": 0, "albedoVar": 0.06, "roughness": 0.92
       },
       "snow": {
         "material": "coat-snow",
         "biomes": ["tundra"],
-        "bumpAmp": 0.3,
-        "featureAmp": 0.35, "featureWavelengthM": 1.2, "parallax": 0, "roughness": 0.6
+        "bumpAmp": 0.03,
+        "featureAmp": 0.06, "featureWavelengthM": 1.2, "parallax": 0, "roughness": 0.6
       }
     },
     "stucco": {
@@ -407,7 +407,9 @@
     { "id": "needle-litter",    "name": "Needle litter",    "color": "#63492f", "ground": { "family": "cover", "coverOrder": 1, "coverage": 0.3, "under": "forest-soil", "edge": "sparse", "grain": "litter", "coat": "soil", "normal": 1.0, "roughness": 0.82, "wet": 0.8 } },
     { "id": "leaf-litter",      "name": "Leaf litter",      "color": "#7a5434", "ground": { "family": "cover", "coverOrder": 1, "coverage": 0.3, "under": "forest-soil", "edge": "sparse", "leafShare": 1, "grain": "litter", "coat": "soil", "normal": 1.2, "roughness": 0.8, "wet": 0.8 } },
     { "id": "dry-grass",        "name": "Dry grass",        "color": "#d3b976", "ground": { "family": "cover", "coverOrder": 1, "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 0.9, "roughness": 0.8, "wet": 0.9 } },
-    { "id": "gravel",           "name": "Gravel",           "color": "#bfac9b", "ground": { "family": "granular", "coverOrder": 2, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.5, "roughness": 0.88, "wet": 1.3, "rock": 0.1, "repose": 0.785, "far": [0.75, 0.45] } },
+    { "id": "gravel",           "name": "Gravel",           "color": "#c0aa8c", "ground": { "family": "granular", "coverOrder": 2, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.5, "roughness": 0.88, "wet": 1.3, "rock": 0.1, "repose": 0.785, "far": [0.75, 0.45],
+      "stones": { "tileM": 1, "sizeCm": [0.6, 4.5], "round": 0.15, "fines": 0.45, "gap": 0.8, "finesColor": "#c4a47a", "roughness": [0.72, 0.88], "finesRoughness": 0.82,
+        "palette": [ { "color": "#dcc098", "share": 3 }, { "color": "#bc9b72", "share": 2.5 }, { "color": "#f2e4c8", "share": 1.5 }, { "color": "#937a62", "share": 1.5 }, { "color": "#b8704c", "share": 0.6 }, { "color": "#9aa4b2", "share": 0.8 }, { "color": "#b8b3a7", "share": 0.8 } ] } } },
     { "id": "sand",             "name": "Sand",             "color": "#c9b08a", "ground": { "family": "granular", "edge": "crisp", "warp": 0.35, "grain": "granular", "coat": "sand", "normal": 0.8, "roughness": 0.92, "wet": 0.9, "far": [0.35, 0.3] } },
     { "id": "peat-ground",      "name": "Peat ground",      "color": "#3e2f22", "ground": { "family": "granular", "edge": "crisp", "grain": "peat", "coat": "soil", "normal": 0.7, "roughness": 0.6, "wet": 1.6 } },
     { "id": "snow",             "name": "Snow",             "color": "#eef1f4", "ground": { "family": "cover", "edge": "crisp", "warp": 1, "coverOrder": 1, "grain": "granular", "coat": "snow", "normal": 0.6, "roughness": 0.6, "wet": 0.5, "far": [0.45, 0.2] } },
@@ -425,13 +427,15 @@
     { "id": "desert-pavement",  "name": "Desert pavement",  "color": "#6e5440", "ground": { "family": "granular", "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.3, "roughness": 0.8, "wet": 1.0, "far": [0.5, 0.5] } },
     { "id": "clay-pan",         "name": "Clay pan",         "color": "#cfc2a8", "ground": { "family": "granular", "edge": "crisp", "grain": "peat", "coat": "soil", "normal": 0.6, "roughness": 0.85, "wet": 1.4 } },
     { "id": "tidal-mud",        "name": "Tidal mud",        "color": "#5e5444", "ground": { "family": "granular", "edge": "crisp", "grain": "peat", "coat": "soil", "normal": 0.5, "roughness": 0.45, "wet": 1.8 } },
-    { "id": "stone-debris",     "name": "Stone debris",     "color": "#8c867c", "ground": { "family": "granular", "coverOrder": 3, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 2.0, "roughness": 0.92, "wet": 1.3, "rock": 0.4, "repose": 0.73, "far": [0.9, 0.5] } },
+    { "id": "stone-debris",     "name": "Stone debris",     "color": "#8e8472", "ground": { "family": "granular", "coverOrder": 3, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 2.0, "roughness": 0.92, "wet": 1.3, "rock": 0.2, "repose": 0.73, "far": [0.9, 0.5],
+      "stones": { "tileM": 2, "sizeCm": [1.5, 8], "round": 0.05, "fines": 0.15, "gap": 0.65, "finesColor": "#63594a", "roughness": [0.66, 0.82], "finesRoughness": 0.85,
+        "palette": [ { "color": "#8b8170", "share": 3 }, { "color": "#7c7363", "share": 2.5 }, { "color": "#938978", "share": 2 }, { "color": "#71685a", "share": 1.5 }, { "color": "#9a8f7d", "share": 0.8 }, { "color": "#7d8189", "share": 1 }, { "color": "#9a7a5e", "share": 0.8 }, { "color": "#a8957a", "share": 1 } ] } } },
     { "id": "silt",             "name": "Silt",             "color": "#a39989", "ground": { "family": "granular", "edge": "crisp", "grain": "granular", "coat": "soil", "normal": 0.6, "roughness": 0.76, "wet": 1.5, "repose": 0.82, "far": [0.5, 0.35] } },
-    { "id": "stony-soil",       "name": "Stony soil",       "color": "#76664f", "ground": { "family": "granular", "coverOrder": 1, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.2, "roughness": 0.88, "wet": 1.2, "rock": 0.2, "repose": 0.8, "far": [0.6, 0.5] } },
-    { "id": "fresh-lava",       "name": "Fresh lava",       "color": "#2f2c2a", "ground": { "family": "granular", "coverOrder": 3, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.8, "roughness": 0.95, "wet": 1.2, "repose": 0.5, "ownStone": 1, "clods": 0.2, "blocks": 1, "far": [0.9, 0.4] } },
-    { "id": "weathered-lava",   "name": "Weathered lava",   "color": "#4f4a45", "ground": { "family": "granular", "coverOrder": 3, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.5, "roughness": 0.92, "wet": 1.3, "repose": 0.55, "ownStone": 1, "clods": 0.25, "blocks": 0.7, "far": [0.8, 0.5] } },
+    { "id": "stony-soil",       "name": "Stony soil",       "color": "#76664f", "ground": { "family": "granular", "coverOrder": 1, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 0.85, "roughness": 0.88, "wet": 1.2, "rock": 0.2, "repose": 0.8, "far": [0.6, 0.5] } },
+    { "id": "fresh-lava",       "name": "Fresh lava",       "color": "#2f2c2a", "ground": { "family": "granular", "coverOrder": 3, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.3, "roughness": 0.95, "wet": 1.2, "repose": 0.5, "ownStone": 1, "clods": 0.2, "blocks": 1, "far": [0.9, 0.4] } },
+    { "id": "weathered-lava",   "name": "Weathered lava",   "color": "#4f4a45", "ground": { "family": "granular", "coverOrder": 3, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.05, "roughness": 0.92, "wet": 1.3, "repose": 0.55, "ownStone": 1, "clods": 0.25, "blocks": 0.7, "far": [0.8, 0.5] } },
     { "id": "volcanic-ash",     "name": "Volcanic ash",     "color": "#46413d", "ground": { "family": "granular", "coverOrder": 2, "edge": "crisp", "grain": "granular", "coat": "soil", "normal": 0.7, "roughness": 0.95, "wet": 1.3, "repose": 0.78, "ownStone": 1, "clods": 0.15, "far": [0.6, 0.5] } },
-    { "id": "scoria",           "name": "Scoria",           "color": "#5c4034", "ground": { "family": "granular", "coverOrder": 2, "edge": "soft", "grain": "pebbly", "coat": "soil", "normal": 1.3, "roughness": 0.94, "wet": 1.2, "repose": 0.75, "ownStone": 1, "clods": 0.2, "blocks": 0.45, "far": [0.6, 0.5] } },
+    { "id": "scoria",           "name": "Scoria",           "color": "#5c4034", "ground": { "family": "granular", "coverOrder": 2, "edge": "soft", "grain": "pebbly", "coat": "soil", "normal": 0.95, "roughness": 0.94, "wet": 1.2, "repose": 0.75, "ownStone": 1, "clods": 0.2, "blocks": 0.45, "far": [0.6, 0.5] } },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },
     { "id": "petrified-bark",   "name": "Petrified bark",   "color": "#7a766f" },
     { "id": "agate-rust",       "name": "Agate rust",       "color": "#8c3d25", "keepHue": true },

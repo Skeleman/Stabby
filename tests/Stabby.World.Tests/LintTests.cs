@@ -8,6 +8,56 @@ public class LintTests
     [Fact]
     public void RepoPassesLint() => Assert.Empty(Linter.Check(Linter.FindRepo(AppContext.BaseDirectory)));
 
+    [Theory]
+    [InlineData("float F() { return 1; } // why\n")]
+    [InlineData("// why\nfloat F() { return 1; }\n")]
+    [InlineData("float F() { return 1 /* why */; }\n")]
+    [InlineData("Shader \"A/B\" { }\n/* a\n b */\n")]
+    public void FlagsShaderComments(string text) => Assert.Single(Linter.ShaderCommentProblems("S.hlsl", text));
+
+    [Theory]
+    [InlineData("Shader \"Stabby/Clouds\" { }\n")]
+    [InlineData("#include \"Packages/a//b.hlsl\"\nfloat F(float a) { return a / 2; }\n")]
+    public void IgnoresShaderDivisionAndStrings(string text) => Assert.Empty(Linter.ShaderCommentProblems("S.shader", text));
+
+    static List<string> Randomness(string body, Dictionary<string, string>? allow = null) =>
+        Linter.RandomnessProblems("src/Stabby.World/Gen.cs",
+            "class Gen { static void Place(GeneratedWorld w, WorldConfig c, float a) { " + body + " } public Gen(ulong worldSeed) { var r = Rng.Stream(worldSeed, \"gen\"); } }",
+            allow ?? new Dictionary<string, string>());
+
+    [Theory]
+    [InlineData("float s = (float)Math.Sin(a);")]
+    [InlineData("float t = MathF.Atan2(a, 1f);")]
+    [InlineData("double p = Math.Pow(a, 2);")]
+    [InlineData("var r = new System.Random(3);")]
+    [InlineData("var r = Rng.Stream(w.Config.Seed ^ 7u, \"gen\");")]
+    [InlineData("ulong h = Rng.Mix(c.Seed ^ 5u);")]
+    [InlineData("var k = w.Config; uint s = (uint)k.Seed * 3u;")]
+    [InlineData("var r = new Rng(0x1234u);")]
+    [InlineData("var r = Rng.Stream(0, \"gen\");")]
+    [InlineData("const uint WaveSeed = 0x3C6EF372u;")]
+    public void FlagsRule5Randomness(string body) => Assert.Single(Randomness(body));
+
+    [Theory]
+    [InlineData("var r = Rng.Stream(w.Config.Seed, \"gen\");")]
+    [InlineData("var r = Rng.Stream((ulong)c.Seed, \"gen\"); ulong item = Rng.Mix(r.NextU64() ^ 9u);")]
+    [InlineData("var g = new Gen(w.Config.Seed);")]
+    [InlineData("float p = FMath.Pow(a, 2f); float q = Math.Max(a, 1f);")]
+    public void AcceptsNamedStreams(string body) => Assert.Empty(Randomness(body));
+
+    [Fact]
+    public void Rule5CoversOnlyGenerationPaths()
+    {
+        Assert.True(Linter.IsGeneration("src/Stabby.World/Towns.cs"));
+        Assert.False(Linter.IsGeneration("src/Stabby.World/WorldChecks.cs"));
+        Assert.False(Linter.IsGeneration("src/Stabby.World/Sky.cs"));
+        Assert.False(Linter.IsGeneration("src/Stabby.Cli/Program.cs"));
+    }
+
+    [Fact]
+    public void Rule5AllowListSilencesAMember() =>
+        Assert.Empty(Randomness("float s = (float)Math.Sin(a) + (float)Math.Cos(a);", new Dictionary<string, string> { ["rule5:Gen.Place:trig"] = "reason" }));
+
     const string GameFile = "unity/Assets/Game/Sample.cs";
 
     static List<string> Metres(string body, Dictionary<string, string>? allow = null) =>
@@ -32,6 +82,15 @@ public class LintTests
     [Fact]
     public void AllowListSilencesAMember() =>
         Assert.Empty(Metres("if (math.distance(a, b) < 80f) return;", new Dictionary<string, string> { ["Grass.Draw"] = "reason" }));
+
+    [Fact]
+    public void FlagsBiomeIdStringsInWorldCode()
+    {
+        const string src = "class F { static readonly string[] Hot = { \"desert\", \"steppe\" }; string s = Rng.Stream(1, \"dunes-x\"); bool B(string id) => id == \"hamada\"; }";
+        var ids = new HashSet<string>(StringComparer.Ordinal) { "desert", "steppe", "hamada" };
+        Assert.Equal(3, Linter.BiomeIdProblems("src/Stabby.World/F.cs", src, ids, new Dictionary<string, string>()).Count);
+        Assert.Equal(2, Linter.BiomeIdProblems("src/Stabby.World/F.cs", src, ids, new Dictionary<string, string> { ["F.cs:desert"] = "reason" }).Count);
+    }
 
     [Fact]
     public void FlagsSiteFitConstantsOutsideContent()
@@ -356,6 +415,23 @@ public class LintTests
         Assert.True(Linter.IsRuntime(GameFile));
         Assert.False(Linter.IsRuntime("unity/Assets/Game/Editor/GameCapture.cs"));
         Assert.False(Linter.IsRuntime("unity/Assets/Viewer/Viewer.cs"));
+    }
+
+    [Fact]
+    public void GenerationOnlyCallsInPlayCodeAreFlagged()
+    {
+        const string list = "class GenerationOnly { static string[] Types = { \"Erosion\" }; static string[] Members = { \"RockMass.Of\", \"World.Sketch\", \"Detail.new/1\" }; }";
+        const string world = "class Erosion { } class RockMass { static RockMass Of(int w) { GenerationOnly.Ran(\"RockMass.Of\"); return null; } } " +
+            "class World { void Sketch() { GenerationOnly.Ran(\"World.Sketch\"); } } class Detail { Detail(int w) { GenerationOnly.Ran(\"Detail.new/1\"); } Detail(int w, int s) { } }";
+        const string play = "class Look { void Strata(World w) { RockMass.Of(1); w.Sketch(); new Detail(1, 2); } void Tones() { new Detail(1); Erosion.Run(); } }";
+        var files = new[] { (Linter.GenOnlyFile, list), ("src/Stabby.World/X.cs", world), ("unity/Assets/Viewer/Look.cs", play), ("unity/Assets/Viewer/Editor/Tool.cs", play) };
+        var problems = Linter.GenOnlyProblems(files, new Dictionary<string, string> { ["Look.Strata->World.Sketch"] = "reason" });
+        Assert.Equal(3, problems.Count);
+        Assert.Contains(problems, p => p.Contains("Look.Strata->RockMass.Of"));
+        Assert.Contains(problems, p => p.Contains("Look.Tones->Detail.new/1"));
+        Assert.Contains(problems, p => p.Contains("Look.Tones->Erosion"));
+        var untripped = Linter.GenOnlyProblems(new[] { (Linter.GenOnlyFile, list), ("src/Stabby.World/X.cs", world.Replace("GenerationOnly.Ran(\"World.Sketch\");", "")) }, new Dictionary<string, string>());
+        Assert.Equal([$"{Linter.GenOnlyFile}: World.Sketch has no GenerationOnly.Ran(\"World.Sketch\") tripwire, so the load test cannot see it run"], untripped);
     }
 
     [Fact]

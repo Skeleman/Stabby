@@ -912,6 +912,7 @@ namespace Stabby.Viewer
                 var q = b.Points;
                 int rows = b.Rows, st = CaveBrook.Stride, cut = b.Fall > 0 ? b.Fall : rows;
                 float s = 0;
+                if (b.Source == CaveBrook.Inflow) RoofFall(buf, b, liquid, mist);
                 for (int k = 0; k < rows; k++)
                 {
                     int a = Mathf.Max(k - 1, k < cut ? 0 : cut) * st, z = Mathf.Min(k + 1, (k < cut ? cut : rows) - 1) * st, o = k * st;
@@ -928,6 +929,29 @@ namespace Stabby.Viewer
             if (buf.Verts.Count > 0) pieces.Add(buf.Piece($"Cave brooks {pieces.Count}"));
             if (mist != null && mist.Verts.Count > 0) mists.Add(mist.Piece($"Fall mist {mists.Count}"));
             return pieces;
+        }
+
+        static void RoofFall(RiverBuffers buf, CaveBrook b, int liquid, MistBuffers mist)
+        {
+            var q = b.Points;
+            var fd = new Vector3(q[0] - b.HeadX, 0, q[2] - b.HeadZ).normalized;
+            float width = Stabby.World.CaveBrooks.InflowWidthM, drop = b.LipY - b.HeadLevel;
+            var f = new FallCurtain
+            {
+                K = 0, LipX = b.LipX, LipZ = b.LipZ, LipY = b.LipY,
+                BaseX = b.LipX, BaseZ = b.LipZ, BaseY = b.HeadLevel,
+                Width = width, DirX = fd.x, DirZ = fd.z, PoolRadius = b.HeadReach,
+                Discharge = width * Stabby.World.CaveBrooks.DepthM, Liquid = liquid, U0 = -1, U1 = 1,
+            };
+            var lip = new List<int>();
+            var foot = new List<int>();
+            var bend = new List<int>();
+            buf.Curtain(f, 1, new Vector4(0, 0, 0, liquid), NoPool, 0, null, mist, lip, foot, bend);
+            foreach (int v in bend)
+            {
+                buf.Fall[v] = new Vector4(0, drop, b.HeadReach, 1);
+                buf.Cols[v] = new Color(fd.x * 0.5f + 0.5f, fd.z * 0.5f + 0.5f, 0, 0);
+            }
         }
 
         static void CaveFall(RiverBuffers buf, CaveBrook b, int k, float sl, int liquid, MistBuffers mist)

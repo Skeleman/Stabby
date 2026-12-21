@@ -92,6 +92,7 @@ static class TestSeeds
     static readonly object Gate = new(), LogGate = new();
     static readonly IFormatProvider Inv = System.Globalization.CultureInfo.InvariantCulture;
     static Dictionary<string, (int Size, ulong Seed)>? pins, old;
+    static (int Size, ulong Seed, ulong Hash)? output;
     static readonly HashSet<string> Same = new(), Older = new();
     static string fileGen = "none";
     static readonly ConcurrentDictionary<string, Lazy<bool>> Scans = new();
@@ -140,6 +141,22 @@ static class TestSeeds
         var g = TestWorlds.World(SeedOf(w), w.Size);
         var view = new TestWorlds.Placed { W = g, Detail = null!, Edits = [], Graphs = [], Sites = [], Roads = [], Field = null!, Seed = SeedOf(w), Size = w.Size };
         return Holds(w, view) ? g : TestWorlds.World(Pin(w).Seed, w.Size);
+    }
+
+    public static (int Size, ulong Seed, ulong Hash)? PinnedOutput()
+    {
+        lock (Gate) { Load(); return output; }
+    }
+
+    public static void PinOutput()
+    {
+        if (PinnedOutput() != null) return;
+        var hash = TestWorlds.Default.W.OutputFingerprint();
+        lock (Gate)
+        {
+            output ??= (TestWorlds.DefaultSize, TestWorlds.DefaultSeed, hash);
+            Save();
+        }
     }
 
     public static void Forget()
@@ -202,7 +219,8 @@ static class TestSeeds
         foreach (var line in lines.Skip(1))
         {
             var t = line.Split(' ');
-            if (t.Length == 4 && t[0] == "old") { old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv))); Older.Add(t[1]); }
+            if (t.Length == 5 && t[0] == "output") { if (t[1] == $"{WorldConfig.GeneratorVersion}") output = (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv), ulong.Parse(t[4], System.Globalization.NumberStyles.HexNumber, Inv)); }
+            else if (t.Length == 4 && t[0] == "old") { old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv))); Older.Add(t[1]); }
             else if (t.Length == 3) (current ? pins : old)[t[0]] = (int.Parse(t[1], Inv), ulong.Parse(t[2], Inv));
         }
     }
@@ -212,6 +230,7 @@ static class TestSeeds
         var names = Names.Value.Values.ToHashSet();
         var (now, was) = (pins!, old!);
         var lines = now.Where(e => names.Contains(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key} {e.Value.Size} {e.Value.Seed}")
+            .Concat(output is var (os, oseed, oh) ? [$"output {WorldConfig.GeneratorVersion} {os} {oseed} {oh:x16}"] : Array.Empty<string>())
             .Concat(was.Where(e => names.Contains(e.Key) && !now.ContainsKey(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"old {e.Key} {e.Value.Size} {e.Value.Seed}"));
         var tmp = PinFile + $".{Environment.ProcessId}.tmp";
         File.WriteAllText(tmp, string.Join("\n", lines.Prepend($"generator {WorldConfig.GeneratorVersion}")) + "\n");
@@ -433,6 +452,7 @@ public class SeedScan(ITestOutputHelper output)
     public void RefreshStalePins()
     {
         TestSeeds.ScanGroupsTogether();
+        TestSeeds.PinOutput();
         foreach (var w in TestSeeds.All.OrderBy(w => w.Size)) output.WriteLine($"{w.Size} {TestSeeds.NameOf(w)}: {w.Seed}");
         var check = (Environment.GetEnvironmentVariable("STABBY_PINS_CHECK") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         foreach (var w in TestSeeds.All.Where(w => check.Contains(TestSeeds.NameOf(w)))) output.WriteLine($"{TestSeeds.NameOf(w)} holds at seed {TestSeeds.Pin(w).Seed}");

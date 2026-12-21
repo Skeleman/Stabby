@@ -22,18 +22,18 @@ namespace Stabby.World
 
         public static float OasisMargin(float r) => r + OasisRingM;
 
-        bool OasisBiome(int c, int hot, int cold, int steppe)
+        bool OasisBiome(int c, bool[] oasis)
         {
             int b = w.Biome[c];
-            return b >= 0 && (b == hot || b == cold || b == steppe);
+            return Biomes.In(oasis, b);
         }
 
         float[] PlaceOases()
         {
             var list = new List<float>();
             if (w.Biome == null || w.BiomeIds == null) return list.ToArray();
-            int hot = Array.IndexOf(w.BiomeIds, "desert"), cold = Array.IndexOf(w.BiomeIds, "cold-desert"), steppe = Array.IndexOf(w.BiomeIds, "steppe");
-            if (hot < 0 && cold < 0 && steppe < 0) return list.ToArray();
+            var oasis = Biomes.Mask(w, Biomes.Oasis);
+            if (!Biomes.Any(oasis)) return list.ToArray();
             var keep = new List<float>();
             var pools = new List<float>();
             foreach (var o in Vents())
@@ -54,7 +54,7 @@ namespace Stabby.World
                     for (int t = 0; t < OasisTries; t++)
                     {
                         tx[t] = (cx + rng.NextFloat()) * OasisCellM; tz[t] = (cz + rng.NextFloat()) * OasisCellM;
-                        score[t] = OasisBasin(tx[t], tz[t], r, hot, cold, steppe);
+                        score[t] = OasisBasin(tx[t], tz[t], r, oasis);
                     }
                     if (chance >= OasisChance) continue;
                     for (int pass = 0; pass < OasisTries; pass++)
@@ -69,19 +69,19 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        float OasisBasin(float x, float z, float r, int hot, int cold, int steppe)
+        float OasisBasin(float x, float z, float r, bool[] oasis)
         {
             float probe = OasisMargin(r) + OasisBasinM;
             if (x - probe < 0 || z - probe < 0 || x + probe >= worldM || z + probe >= worldM) return float.NegativeInfinity;
             int c = Cell(z) * n + Cell(x);
-            if (!OasisBiome(c, hot, cold, steppe) || w.Sea[c] || w.Water.Lake(c) >= 0) return float.NegativeInfinity;
+            if (!OasisBiome(c, oasis) || w.Sea[c] || w.Water.Lake(c) >= 0) return float.NegativeInfinity;
             float centre = GroundAt(detail, cm, x, z), sum = 0f;
             for (int p = 0; p < 8; p++)
             {
                 FanDir(p, 0.70710678f, out float ux, out float uz);
                 float px = x + ux * OasisBasinM, pz = z + uz * OasisBasinM;
                 int i = Cell(pz) * n + Cell(px);
-                if (!OasisBiome(i, hot, cold, steppe) || w.Sea[i] || w.Water.Lake(i) >= 0) return float.NegativeInfinity;
+                if (!OasisBiome(i, oasis) || w.Sea[i] || w.Water.Lake(i) >= 0) return float.NegativeInfinity;
                 sum += GroundAt(detail, cm, px, pz);
             }
             return sum / 8f - centre;
@@ -105,6 +105,10 @@ namespace Stabby.World
                 }
             if (RiverGap(x, z) <= OasisRiverM || high - low > OasisSteadyM) return false;
             float level = low - OasisDipM, top = high + OasisTopM, rout = OasisReach(r, level, top + OasisHeadM), clear = OasisMargin(rout);
+            float wet = clear + 4f + cm;
+            for (int gz = Math.Max(0, Cell(z - wet)); gz <= Math.Min(n - 1, Cell(z + wet)); gz++)
+                for (int gx = Math.Max(0, Cell(x - wet)); gx <= Math.Min(n - 1, Cell(x + wet)); gx++)
+                    if (w.Water.Lake(gz * n + gx) >= 0) return false;
             foreach (var f in edits)
                 if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && x + clear >= f.MinX && x - clear <= f.MaxX && z + clear >= f.MinZ && z - clear <= f.MaxZ) return false;
             for (int k = 0; k < keep.Count; k += 3)
@@ -233,7 +237,7 @@ namespace Stabby.World
                             float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
                             var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                             Yaw(qa, qb, false, ref o);
-                            o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                            o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                             list.Add(o);
                         }
                         break;

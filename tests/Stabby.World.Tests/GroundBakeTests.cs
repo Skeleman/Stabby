@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Stabby.Lint;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -24,11 +25,28 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     });
 
     [Fact]
+    public void PlayLoadRunsNoGenerationStage()
+    {
+        var file = Baked.Value.File;
+        var materials = TestWorlds.Default.W.Materials;
+        var ran = GenerationOnly.Measure(() =>
+        {
+            var w = WorldFile.Read(file, TestWorlds.Biomes, materials);
+            _ = new TerrainDetail(w, w.Bake.Ground.Detail);
+            w.Shed();
+        }).Distinct().ToList();
+        var allowed = Linter.ReadAllow(Linter.FindRepo(AppContext.BaseDirectory), new List<string>()).Keys
+            .Where(k => k.StartsWith(Linter.LoadKey, StringComparison.Ordinal)).Select(k => k[Linter.LoadKey.Length..]).ToList();
+        Assert.Empty(ran.Except(allowed));
+        Assert.Empty(allowed.Except(ran));
+    }
+
+    [Fact]
     public void StoredGroundMatchesTheLiveStage()
     {
         var (g, detail, file) = Baked.Value;
         var p = TestWorlds.Default;
-        var loaded = WorldFile.Read(file, p.W.Materials);
+        var loaded = WorldFile.Read(file, TestWorlds.Biomes, p.W.Materials);
         var back = loaded.Bake.Ground;
         Assert.Equal(5, loaded.Bake.Mound);
         Assert.Equal(WorldChunks.Checksums(p.W), loaded.Bake.Sums);
@@ -129,13 +147,13 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var file = Baked.Value.File;
         var materials = TestWorlds.World(TestWorlds.DefaultSeed).Materials;
-        var table = WorldFile.Read(file, materials).Bake;
+        var table = WorldFile.Read(file, TestWorlds.Biomes, materials).Bake;
         var chunk = (byte[])file.Clone();
         chunk[table.At[0] + table.Len[0] / 2] ^= 0x5a;
-        Assert.Throws<FormatException>(() => WorldFile.Read(chunk, materials));
+        Assert.Throws<FormatException>(() => WorldFile.Read(chunk, TestWorlds.Biomes, materials));
         var ground = (byte[])file.Clone();
         ground[^9] ^= 0x5a;
-        Assert.Throws<FormatException>(() => WorldFile.Read(ground, materials));
-        Assert.Throws<FormatException>(() => WorldFile.Read(file[..^1], materials));
+        Assert.Throws<FormatException>(() => WorldFile.Read(ground, TestWorlds.Biomes, materials));
+        Assert.Throws<FormatException>(() => WorldFile.Read(file[..^1], TestWorlds.Biomes, materials));
     }
 }

@@ -57,10 +57,10 @@ static class WorkReport
             if (mine.Length == 0) { if (print) Console.WriteLine($"  work {kind,-5}: no chunk"); continue; }
             long Get(ulong seed, int k) => raw.GetValueOrDefault((seed, kind, Fallbacks.Names[k]));
             now[(kind, PerPoint)] = Median(mine.Select(s => Get(s, Fallbacks.MeshPoints) == 0 ? 0 : (double)Get(s, Fallbacks.EditChecks) / Get(s, Fallbacks.MeshPoints)));
-            for (int k = 0; k < Fallbacks.FallbackKinds; k++) now[(kind, Fallbacks.Names[k] + PerThousand)] = Median(mine.Select(s => 1000.0 * Get(s, k)));
+            for (int k = 0; k < Fallbacks.MeshFallbackKinds; k++) now[(kind, Fallbacks.Names[k] + PerThousand)] = Median(mine.Select(s => 1000.0 * Get(s, k)));
             if (!print) continue;
             long points = mine.Sum(s => Get(s, Fallbacks.MeshPoints)), checks = mine.Sum(s => Get(s, Fallbacks.EditChecks));
-            Console.WriteLine($"  work {kind,-5}: {mine.Length} chunks, {points} mesh points, {checks} edit checks, median {now[(kind, PerPoint)]:F3} per point, " + string.Join(", ", Enumerable.Range(0, Fallbacks.FallbackKinds).Select(k => $"{Fallbacks.Names[k]} {mine.Sum(s => Get(s, k))}")));
+            Console.WriteLine($"  work {kind,-5}: {mine.Length} chunks, {points} mesh points, {checks} edit checks, median {now[(kind, PerPoint)]:F3} per point, " + string.Join(", ", Enumerable.Range(0, Fallbacks.MeshFallbackKinds).Select(k => $"{Fallbacks.Names[k]} {mine.Sum(s => Get(s, k))}")));
         }
         return now;
     }

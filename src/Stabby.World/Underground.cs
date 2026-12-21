@@ -922,10 +922,10 @@ namespace Stabby.World
                     if (len < 1f) continue;
                     float rp = g.Obsidian ? LavaMinR + (LavaMaxR - LavaMinR) * size : n.Hall ? PoolHallMinR + (PoolHallMaxR - PoolHallMinR) * size : PoolChamberMinR + (PoolChamberMaxR - PoolChamberMinR) * size;
                     if (g.Obsidian) along = LavaAlong + (1f - LavaAlong) * (along - 0.3f) / 0.55f * 0.85f;
-                    float floor = c.Ay - c.HoleR, level = floor - PoolDipM, top = floor + PoolTopM, reach = PoolReach(rp, level, top);
+                    float floor = c.Ay - c.HoleR, level = floor - PoolDipM, reach = PoolReach(rp, level, floor + PoolTopM);
                     float lateral = Math.Max(0f, 0.5f * c.FloorHalf - reach) * side;
                     float x = c.Ax + ex * along - ez / len * lateral, z = c.Az + ez * along + ex / len * lateral;
-                    var e = ObjectField.Disc(FeatureEdit.Carve, x, z, top, level - depth, reach - PoolRound, PoolRound, -PoolBank, 0f, 0f, seed, 0f, 0f).Finer();
+                    var e = PoolDisc(x, z, floor, rp, depth, seed);
                     e.Obsidian = g.Obsidian;
                     if (g.Obsidian && LavaFault(output, start, x, z, BasinReach(e)) != null) continue;
                     if (Seated(ground, rock, s, e, floor, reach, level - depth, output, start, made)) { made.Add(e); placed++; }
@@ -941,7 +941,13 @@ namespace Stabby.World
             return null;
         }
 
-        static bool Seated(DetailGround ground, EditArray rock, float s, FeatureEdit e, float floor, float reach, float bottom, List<FeatureEdit> output, int start, List<FeatureEdit> made)
+        public static FeatureEdit PoolDisc(float x, float z, float floor, float rp, float depth, float seed)
+        {
+            float level = floor - PoolDipM, top = floor + PoolTopM, reach = PoolReach(rp, level, top);
+            return ObjectField.Disc(FeatureEdit.Carve, x, z, top, level - depth, reach - PoolRound, PoolRound, -PoolBank, 0f, 0f, seed, 0f, 0f).Finer();
+        }
+
+        internal static bool Seated(DetailGround ground, EditArray rock, float s, FeatureEdit e, float floor, float reach, float bottom, List<FeatureEdit> output, int start, List<FeatureEdit> made)
         {
             float keep = PoolKeepM;
             for (int q = start; q < output.Count; q++)
@@ -976,13 +982,20 @@ namespace Stabby.World
             return false;
         }
 
+        public static bool InCave(IList<FeatureEdit> near, float x, float y, float z)
+        {
+            foreach (var c in near)
+                if (c.Kind == FeatureEdit.Carve && (FeatureEdit.IsRoom(c.Shape) || c.Shape == FeatureEdit.Cave) && c.Reach(x, y, z, out float dist) && c.Hole(dist) < 0f) return true;
+            return false;
+        }
+
         public static float BasinTop(FeatureEdit e) => e.Ay + e.H + e.R;
 
         public static float BasinLevel(FeatureEdit e) => BasinTop(e) - PoolTopM - PoolDipM;
 
         public static float BasinReach(FeatureEdit e) => e.W - e.T * 2f * e.H + e.R * ((float)Math.Sqrt(1f + e.T * e.T) - 1f) + 2f * e.R;
 
-        public static bool PoolBasin(IList<FeatureEdit> rooms, FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Spring && e.F == 0f && e.R == PoolRound && e.T == -PoolBank && InChamber(rooms, e.Ax, e.Ay + e.H + e.R, e.Az);
+        public static bool PoolBasin(IList<FeatureEdit> rooms, FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Spring && e.F == 0f && e.R == PoolRound && e.T == -PoolBank && InCave(rooms, e.Ax, e.Ay + e.H + e.R, e.Az);
 
         static bool Drop(FeatureEdit e, List<FeatureEdit> made, List<FeatureEdit> output, DetailGround ground, EditArray rock, float s, float cm, int start, int end, int mine = -1)
         {
@@ -1176,6 +1189,7 @@ namespace Stabby.World
         static bool Sound(TerrainDetail detail, FeatureEdit[] edits, CaveGraph g)
         {
             foreach (var p in edits) if (p.Shape == FeatureEdit.Cave && PathFault(detail, edits, p) != null) return false;
+            foreach (var p in edits) if (p.Shape == FeatureEdit.Bridge && BridgeFault(detail, edits, p) != null) return false;
             foreach (var edge in g.Edges) if (Cramped(detail, edits, g, edge) != null) return false;
             return Unreached(detail, edits, g) == null;
         }

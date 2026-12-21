@@ -155,7 +155,8 @@ namespace Stabby.World
                         continue;
                     }
                     h[i] += Spline(hc, m, u, v);
-                    sed?.Add(i, Bilerp(loose.Depth, a, m, tx, ty), Sediment.ColluviumGrade);
+                    float lie = Bilerp(loose.Depth, a, m, tx, ty);
+                    if (lie > 0) sed?.Add(i, lie, Math.Max(0f, Bilerp(loose.Grain, a, m, tx, ty)) / lie);
                 }
             });
             eruptions.Enter(early, grown, h, f);
@@ -348,6 +349,7 @@ namespace Stabby.World
             var silt = new PoolSilt(n);
             var open = new float[n * n];
             var ground = deposit ?? sed;
+            var regolith = ground != null ? new Regolith(c, rock, sea) : null;
             float area = c.CellMeters * c.CellMeters;
             var face = new float[n * n];
             for (int step = 0; step < steps; step++)
@@ -394,7 +396,7 @@ namespace Stabby.World
                     if (h[i] <= hr) continue;
                     float len = Drainage.StepLength(n, i, r, c.CellMeters);
                     float f = kf[i], h0 = h[i];
-                    float bed = rec && sed.Grain[i] < RubbleGrade * sed.Depth[i] ? Math.Max(hr, h[i] - sed.Depth[i]) : h[i];
+                    float bed = ground != null && ground.Grain[i] < RubbleGrade * ground.Depth[i] ? Math.Max(hr, h[i] - ground.Depth[i]) : h[i];
                     if (bed < h[i])
                     {
                         float loose = rock.Softness(LooseHardness) * power[i] / len, gone = (h[i] + loose * hr) / (1 + loose);
@@ -402,14 +404,19 @@ namespace Stabby.World
                         h[i] = Math.Max(bed, gone);
                     }
                     if (f > 0) h[i] = Math.Max(hr, (h[i] + f * hr) / (1 + f));
-                    if (RockMass.Hold(c, hard[i]) < c.StandHold)
-                    {
-                        float top = h[i];
-                        h[i] = rock.SoftTop(c, i, hr, h[i], len, slope[i]);
-                        ledger?.Shift(ErosionLedger.River, ErosionLedger.SoftTrim, top - h[i]);
-                    }
                     flux[i] = (h0 - h[i]) * area;
                     ground?.Strip(i, h0 - h[i]);
+                    if (RockMass.Hold(c, hard[i]) < c.StandHold)
+                    {
+                        float top = h[i], line = rock.SoftTop(c, i, hr, h[i], len, slope[i]);
+                        if (ground != null) ground.Add(i, top - line - ground.Depth[i], Sediment.TalusGrade(hard[i]));
+                        else
+                        {
+                            h[i] = line;
+                            flux[i] = (h0 - h[i]) * area;
+                            ledger?.Shift(ErosionLedger.River, ErosionLedger.SoftTrim, top - h[i]);
+                        }
+                    }
                 }
                 if (net) Array.Copy(h, ground.Scratch, h.Length);
 
@@ -474,6 +481,13 @@ namespace Stabby.World
                         if (dh > 0) ground.Add(i, dh, Sediment.ColluviumGrade);
                         else ground.Strip(i, -dh);
                     });
+                if (ground != null)
+                {
+                    regolith.Produce(h, ground, diffuse);
+                    double slid = regolith.Creep(h, ground, diffuse) + regolith.Cascade(h, ground, stack, recv);
+                    ledger?.Note(ErosionLedger.Regolith, h, sea, flux);
+                    ledger?.Out(ErosionLedger.Regolith, true, slid);
+                }
                 rock.Eruptions?.Erupt(done + step, h);
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
             }

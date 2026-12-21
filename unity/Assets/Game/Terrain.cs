@@ -27,6 +27,17 @@ namespace Stabby.Game
         public BlobArray<float3> Colors;
         public BlobArray<float> Offsets;
         public BlobArray<float> Beach;
+        public BlobArray<float> CoverTable;
+        public BlobArray<byte> CoverAtlas;
+        public int CoverTile, CoverAcross, CoverPer, CoverSide;
+
+        public float Bare(float gx, float gy)
+        {
+            float k = CoverTable[TerrainLook.CoverTile(ref gx, ref gy, N, CoverTile, CoverAcross)];
+            if (k < 0.5f) return k < -0.5f ? 0 : 1;
+            int a = TerrainLook.CoverTexel(k, gx, gy, CoverTile, CoverPer, CoverSide, out float tx, out float ty);
+            return TerrainLook.BareAt(CoverAtlas[a], CoverAtlas[a + 1], CoverAtlas[a + CoverSide], CoverAtlas[a + CoverSide + 1], tx, ty);
+        }
 
         public float3 ColorAt(float gx, float gy)
         {
@@ -807,6 +818,7 @@ namespace Stabby.Game
             return cut;
         }
 
+
         static float Mix(float natural, float lift, float stone, float rock) =>
             rock < 0 ? math.max(natural, math.max(lift, stone)) : rock;
 
@@ -1086,6 +1098,15 @@ namespace Stabby.Game
             Verts.Resize(kept, NativeArrayOptions.UninitializedMemory);
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
+            var onRim = new NativeArray<byte>(kept, Allocator.Temp);
+            for (int r = 0; r < ringCount; r++) onRim[rim[r]] = 1;
+            var rimEdges = new NativeHashSet<int2>(2 * ringCount, Allocator.Temp);
+            for (int t = 0; t + 2 < Tris.Length; t += 3)
+                for (int q = 0; q < 3; q++)
+                {
+                    int a = Tris[t + q], b = Tris[t + (q + 1) % 3];
+                    if (onRim[a] != 0 && onRim[b] != 0) rimEdges.Add(new int2(math.min(a, b), math.max(a, b)));
+                }
 
             int room = math.min(near.Count, EditRow.Most), band = int.MinValue;
             Span<int> pick = stackalloc int[room];
@@ -1129,7 +1150,7 @@ namespace Stabby.Game
                 int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
                 float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
-                var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, p.Normal.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
+                var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay), look.Bare(gx, gy));
                 float cover = Cover(edits, cached, s, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);
                 p.Color = new float4(col.xyz, 1 + stone);
@@ -1163,7 +1184,7 @@ namespace Stabby.Game
                     float3 sn = new float4(p.StitchNormal).xyz;
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
                     int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
-                    var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, sn.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz));
+                    var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz), look.Bare(sx, sz));
                     float sCover = Cover(near, coarse, 2 * s, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, Mix(sc.w, sLift, sStone, sRock)));
                     p.StitchColor = new half4(new float4(sc.xyz, 1 + sStone * (1 - math.max(sRock, 0))));
@@ -1196,6 +1217,7 @@ namespace Stabby.Game
             {
                 if (math.max(rimGap[r], rimGap[(r + 1) % ringCount]) > drop) continue;
                 int a = rim[r], b = rim[(r + 1) % ringCount];
+                if (!rimEdges.Contains(new int2(math.min(a, b), math.max(a, b))) && math.abs(Verts[a].Pos.y - Verts[b].Pos.y) > s) continue;
                 int a2 = first + r, b2 = first + (r + 1) % ringCount;
                 Tris.Add(a); Tris.Add(b); Tris.Add(a2);
                 Tris.Add(b); Tris.Add(b2); Tris.Add(a2);
@@ -2062,11 +2084,11 @@ namespace Stabby.Game
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
             bool same = SameOffsets(world.Materials, lib);
-            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.Beach, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
-            if (detail.Arrays != null) detail.Arrays.Beach = null;
+            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
             t.Mark("strata");
             var strataOffsets = p.Strata.Offsets;
-            p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets);
+            var cover = p.Strata.Cover = TerrainLook.Cover(world, detail.Arrays?.Bare, p.Strata.WaterLevel);
+            p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets, cover);
             Pyramid(world, detail, edits, p);
             t.Mark("pyramid");
             p.Look = new BlobBuilder(Allocator.Persistent);
@@ -2083,6 +2105,14 @@ namespace Stabby.Game
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
             var beach = p.Look.Allocate(ref root.Beach, p.Strata.Beach.Length);
             for (int i = 0; i < beach.Length; i++) beach[i] = p.Strata.Beach[i];
+            var ct = p.Look.Allocate(ref root.CoverTable, cover.Table.Length);
+            for (int i = 0; i < ct.Length; i++) ct[i] = cover.Table[i];
+            var ca = p.Look.Allocate(ref root.CoverAtlas, cover.Atlas.Length);
+            for (int i = 0; i < ca.Length; i++) ca[i] = cover.Atlas[i];
+            root.CoverTile = cover.Tile;
+            root.CoverAcross = cover.Across;
+            root.CoverPer = cover.Per;
+            root.CoverSide = cover.Side;
             t.Mark("blob");
             return p;
         }
@@ -2649,7 +2679,7 @@ namespace Stabby.Game
             BiomeBorder.Warp(x / ns, z / ns, out float wx, out float wz);
             float top = n - 1, gx = math.clamp(x / cm + wx * look.Stride, 0, top), gy = math.clamp(z / cm + wz * look.Stride, 0, top);
             int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
-            var col = TerrainLook.Shade(look.ColorAt(gx, gy), h, 1, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay));
+            var col = TerrainLook.Shade(look.ColorAt(gx, gy), h, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay), 0);
             return new Vector3(col.x, col.y, col.z);
         }
 

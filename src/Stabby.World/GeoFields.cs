@@ -10,7 +10,6 @@ namespace Stabby.World
     {
         public const int KindCount = 5;
         public static readonly string[] KindNames = { "granite", "limestone", "sandstone", "basalt", "shale" };
-        static readonly float[] Weathering = { 0.55f, 0.4f, 0.6f, 0.85f, 1f };
         static readonly float[] Nutrient = { 0.35f, 0.75f, 0.25f, 1f, 0.7f };
         static readonly float[] OreShare = { 1f, 0.45f, 0.1f, 0.7f, 0.25f };
         public const float MaxSoilM = 2f;
@@ -32,6 +31,7 @@ namespace Stabby.World
 
         public static byte[] RockBlocks(GeneratedWorld w)
         {
+            GenerationOnly.Ran("GeoFields.RockBlocks");
             var c = w.Config;
             int n = c.Size, f = ToneBlock(n), m = n / f;
             var mass = RockMass.Of(w);
@@ -83,10 +83,8 @@ namespace Stabby.World
                     float t = Tangent(x, y);
                     float rain = w.Climate?.PrecipitationMm != null ? w.Climate.PrecipitationMm[i] : 600f;
                     float temp = w.Climate?.TemperatureC != null ? w.Climate.TemperatureC[i] : 10f;
-                    float steep = 1f - Grid.Smoothstep(0.15f, 0.7f, t);
-                    float weather = Weathering[(int)k] * (0.4f + 0.6f * Grid.Smoothstep(100f, 1200f, rain)) * (0.3f + 0.7f * Grid.Smoothstep(-8f, 12f, temp));
                     float flood = Flood(i, t);
-                    float soil = MaxSoilM * Math.Min(1f, weather * steep + 0.6f * flood);
+                    float soil = w.Loose != null ? Math.Min(MaxSoilM, Regolith.Depth(w.Loose[i])) : 0f;
                     soil *= EruptionLayers.Settled(w, x * cm, y * cm);
                     float moist = Grid.Smoothstep(150f, 700f, rain) * (1f - 0.35f * Grid.Smoothstep(2000f, 3500f, rain));
                     float warm = Grid.Smoothstep(-4f, 14f, temp);
@@ -122,6 +120,7 @@ namespace Stabby.World
         public RockKind CaveSite(List<int> mouths, out float affinity)
         {
             int step = Math.Max(1, (int)(mouths.Count / CaveSampleCap)), seen = 0;
+            if (step > 1) Fallbacks.Add(Fallbacks.CaveSampleStep);
             var share = new float[KindCount];
             float sum = 0f;
             for (int k = 0; k < mouths.Count; k += step)

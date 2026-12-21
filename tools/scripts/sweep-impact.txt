@@ -70,6 +70,9 @@ src/Stabby.World/FallBoulders.cs objects,sites,surface,roads
 src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
+src/Stabby.World/TownAnchors.cs objects,sites,roads
+src/Stabby.World/LoneAnchors.cs objects,sites,roads,caves
+src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/HouseRows.cs objects,sites,roads
 src/Stabby.World/Peoples.cs objects,sites,roads
 src/Stabby.World/Households.cs objects,sites,roads
@@ -176,11 +179,16 @@ src/Stabby.World/MeshBake.cs objects
 src/Stabby.World/Joints.cs all
 src/Stabby.World/Blocks.cs all
 src/Stabby.World/BlockFailure.cs all
+src/Stabby.World/Regolith.cs all
+src/Stabby.World/SparseBytes.cs all
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
+src/Stabby.World/StonePatterns.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin
+src/Stabby.World/GenerationOnly.cs work
+src/Stabby.World/AreaGrid.cs core

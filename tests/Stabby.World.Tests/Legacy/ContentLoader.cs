@@ -73,6 +73,27 @@ public static class ContentLoader
         public bool BiomeTone { get; set; }
         public float Repose { get; set; } = 0.9f;
         public float[]? Far { get; set; }
+        public StonesEntry? Stones { get; set; }
+    }
+
+    sealed class StonesEntry
+    {
+        public float TileM { get; set; } = 1;
+        public float[]? SizeCm { get; set; }
+        public float Round { get; set; }
+        public float Fines { get; set; } = 0.3f;
+        public float Relief { get; set; } = 1;
+        public float Gap { get; set; } = 1;
+        public string FinesColor { get; set; } = "#807060";
+        public float[]? Roughness { get; set; }
+        public float FinesRoughness { get; set; } = 0.85f;
+        public List<StoneColourEntry> Palette { get; set; } = new();
+    }
+
+    sealed class StoneColourEntry
+    {
+        public string Color { get; set; } = "#808080";
+        public float Share { get; set; } = 1;
     }
 
     sealed class LookEntry
@@ -343,6 +364,8 @@ public static class ContentLoader
         public float? WaterWithinM { get; set; }
         public float? WaterRiseM { get; set; }
         public float? CoastWithinM { get; set; }
+        public string? Relief { get; set; }
+        public List<string> Tags { get; set; } = new();
         public List<VariantEntry> Variants { get; set; } = new();
     }
 
@@ -357,6 +380,7 @@ public static class ContentLoader
         public float Fertile { get; set; }
         public float Soil { get; set; }
         public float Flood { get; set; }
+        public string? Relief { get; set; }
         public Dictionary<string, float>? Rock { get; set; }
     }
 
@@ -389,7 +413,8 @@ public static class ContentLoader
             HeightMinM = b.HeightMinM ?? float.NaN, HeightMaxM = b.HeightMaxM ?? float.NaN,
             WaterWithinM = b.WaterWithinM ?? float.NaN, WaterRiseM = b.WaterRiseM ?? float.NaN, CoastWithinM = b.CoastWithinM ?? float.NaN,
             Color = uint.Parse(b.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
-            Variants = b.Variants.Select(v => new BiomeVariant { Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High, Fertile = v.Fertile, Soil = v.Soil, Flood = v.Flood, Rock = v.Rock == null ? null : GeoFields.KindNames.Select(k => v.Rock.TryGetValue(k, out var r) ? r : 0f).ToArray() }).ToList(),
+            ReliefKind = Array.IndexOf(Relief.Names, b.Relief ?? ""), Tags = b.Tags,
+            Variants = b.Variants.Select(v => new BiomeVariant { ReliefKind = v.Relief == null ? -1 : Array.IndexOf(Relief.Names, v.Relief) is int r && r >= 0 ? r : -2, Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High, Fertile = v.Fertile, Soil = v.Soil, Flood = v.Flood, Rock = v.Rock == null ? null : GeoFields.KindNames.Select(k => v.Rock.TryGetValue(k, out var r) ? r : 0f).ToArray() }).ToList(),
         }).ToList();
         var errors = Biomes.Validate(defs);
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
@@ -448,7 +473,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
                 Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, Sheen = m.Sheen, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f }, Pattern = m.Pattern == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => m.Pattern.TryGetValue(k, out var v) ? v : 0) }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, Sheen = m.Sheen, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f, Stones = StonesOf(m.Ground.Stones, path) }, Pattern = m.Pattern == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => m.Pattern.TryGetValue(k, out var v) ? v : 0) }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -479,6 +504,17 @@ public static class ContentLoader
         FlowSpeed = e.FlowSpeed, RapidsSlope = e.RapidsSlope, BedFieldM = e.BedFieldM,
         Biomes = e.Biomes ?? new List<string>(),
     };
+
+    static StoneBed? StonesOf(StonesEntry? s, string path)
+    {
+        if (s == null) return null;
+        var b = new StoneBed { TileM = s.TileM, Round = s.Round, Fines = s.Fines, Relief = s.Relief, Gap = s.Gap, FinesColor = Hex(s.FinesColor, path, "materials.stones.finesColor"), FinesRough = s.FinesRoughness };
+        if (s.SizeCm != null && s.SizeCm.Length == 2) { b.SizeMin = s.SizeCm[0] / 100f; b.SizeMax = s.SizeCm[1] / 100f; }
+        if (s.Roughness != null && s.Roughness.Length == 2) { b.RoughLo = s.Roughness[0]; b.RoughHi = s.Roughness[1]; }
+        b.Colors = s.Palette.Select(c => Hex(c.Color, path, "materials.stones.palette")).ToArray();
+        b.Shares = s.Palette.Select(c => c.Share).ToArray();
+        return b;
+    }
 
     static uint Hex(string s, string path, string field) =>
         s.Length == 7 && s[0] == '#' && uint.TryParse(s.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)
@@ -543,6 +579,7 @@ public static class ContentLoader
         public BudgetEntry LightBudget { get; set; } = new();
         public List<KindEntry> Kinds { get; set; } = new();
         public List<StyleEntry> Styles { get; set; } = new();
+        public List<int> RetiredKeys { get; set; } = new();
         public List<ObjectEntry> Objects { get; set; } = new();
         public TerrainEntry? Terrain { get; set; }
         public FoliageEntry? Foliage { get; set; }
@@ -781,6 +818,7 @@ public static class ContentLoader
         public string? Style { get; set; }
         public string Surface { get; set; } = "";
         public int Variants { get; set; } = 1;
+        public int Key { get; set; }
         public InteractEntry? Interact { get; set; }
         public ObjectLightEntry? Light { get; set; }
         public float[]? Grip { get; set; }
@@ -909,10 +947,11 @@ public static class ContentLoader
             });
         foreach (var st in file.Styles)
             lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone), Family = st.Family, Biomes = st.Biomes, Default = st.Default });
+        lib.RetiredKeys.AddRange(file.RetiredKeys);
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
-            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
+            var def = new ObjectDef { Id = o.Id, Key = o.Key, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
             if (o.Light != null)
                 def.Light = new ObjectLight { Category = o.Light.Category, Color = Mat(o.Light.Material), Intensity = o.Light.Intensity, RangeM = o.Light.RadiusM, Importance = o.Light.Importance, Flicker = o.Light.Flicker, FlickerHz = o.Light.FlickerHz, LiftM = o.Light.LiftM, ConeDeg = o.Light.ConeDeg, Daylight = o.Light.Daylight, Core = o.Light.Core };

@@ -192,7 +192,7 @@ namespace Stabby.World
 
         static void Fit(StructureLayout l, Frame f, Action<Frame> build, float maxReach = FitReach, float maxTop = FitTop)
         {
-            int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count;
+            int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count, m0 = l.Rooms.Count, x0 = l.Inside.Count, q0 = l.Portals.Count, s0 = l.Slots.Count;
             var r0 = l.Roof;
             for (int pass = 0; pass < 3; pass++)
             {
@@ -212,6 +212,10 @@ namespace Stabby.World
                 l.Contacts.RemoveRange(k0, l.Contacts.Count - k0);
                 l.Lush.RemoveRange(u0, l.Lush.Count - u0);
                 l.Lights.RemoveRange(g0, l.Lights.Count - g0);
+                l.Rooms.RemoveRange(m0, l.Rooms.Count - m0);
+                l.Inside.RemoveRange(x0, l.Inside.Count - x0);
+                l.Portals.RemoveRange(q0, l.Portals.Count - q0);
+                l.Slots.RemoveRange(s0, l.Slots.Count - s0);
                 l.Roof = r0;
                 f = new Frame(f.X, f.Y, f.Z, f.C, f.S, f.U * k * 0.99f, f.Lo, f.Hi);
             }
@@ -388,6 +392,8 @@ namespace Stabby.World
             l.DoorX = f0.U * dx;
             l.DoorZ = f0.U * hz;
             var f = lift > 0 ? f0.Child(0, lift, 0) : f0;
+            bool adobe = style == StyleAdobe && lift == 0;
+            Room(l, f, hx - WallInner, hz - WallInner, Fy, plan == 2 && !adobe ? Plate : Plate + dy, 0);
 
             var front = f.Child(0, 0, hz, 1, 0);
             var back = f.Child(0, 0, -hz, -1, 0);
@@ -427,7 +433,6 @@ namespace Stabby.World
             float pt = Plate + 0.02f - dy - (pm < 0 ? 0 : RoofDepth(pm));
             float tx = pm >= 0 && ph ? hx + 0.15f - Under(hx + 0.15f, pt, hx, rr) : 0, cx = pm >= 0 ? hz + 0.14f - Under(hz + 0.14f, pt, hr, rr) : 0;
             float tz = pm >= 0 ? hz + 0.15f - Under(hz + 0.15f, pt, hr, rr) : 0, cz = pm >= 0 && ph ? hx + 0.14f - Under(hx + 0.14f, pt, hx, rr) : 0;
-            bool adobe = style == StyleAdobe && lift == 0;
             float wt = Plate + dy;
             if (adobe)
             {
@@ -482,18 +487,27 @@ namespace Stabby.World
             else if (style == StyleTemperate && roofStyle == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
             else StyleRoof(l, key, fr, style, hx, hr, rr, y0, y1, verge, nf, sc, true);
             if (chimney) Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1 + dy, ytop);
+            int fixtures = l.Pieces.Count;
             if (!granary)
             {
                 Hearth(l, key, ref rng, f, sc, hx);
                 var r = f.Child(0, 0, 0, 1, 0, 0, 0);
                 Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
-                Crate(l, rng.NextU64(), r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f));
+                var cf = r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f);
+                Crate(l, rng.NextU64(), cf);
+                Slot(l, cf, SlotCrate);
             }
             else
             {
                 var r = f.Child(0, 0, 0, 1, 0, 0, 0);
-                for (int i = 0; i < 4; i++) Crate(l, sr.NextU64(), r.Child(-hx + 0.6f + i * 0.75f, Fy, -hz + 0.55f));
+                for (int i = 0; i < 4; i++)
+                {
+                    var cf = r.Child(-hx + 0.6f + i * 0.75f, Fy, -hz + 0.55f);
+                    Crate(l, sr.NextU64(), cf);
+                    Slot(l, cf, SlotCrate);
+                }
             }
+            l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             if (lift > 0)
             {
                 float dir = dx > 0 ? -1 : 1, top = lift + 0.35f;

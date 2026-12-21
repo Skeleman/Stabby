@@ -46,6 +46,7 @@ hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; non
   done
 }
 free_kb() {
+  [ -n "$STABBY_CHECK_FREE_GB" ] && { awk -v g="$STABBY_CHECK_FREE_GB" 'BEGIN { print int(g * 1048576) }'; return; }
   local c; c=$(powershell -NoProfile -NonInteractive -Command '(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory' 2> /dev/null | tr -d '\r')
   awk -v c="$c" '/^MemFree/ { f = $2 } END { print (c ~ /^[0-9]+$/ && c + 0 < f) ? c + 0 : f + 0 }' /proc/meminfo
 }
@@ -94,7 +95,7 @@ held() {
     fi
   fi
   owners+=" ${otree:-another-tree}"; holders+="${holders:+, }${otree##*/} (${omode:-?}, pid ${opid:-?}, $(( age / 60 )) min)"
-  read -r okind 2> /dev/null < "$1/kind"; read -r omem 2> /dev/null < "$1/mem"; kp=$(kind_peak "$okind")
+  read -r okind 2> /dev/null < "$1/kind"; read -r omem 2> /dev/null < "$1/mem"; kp=""; read -r kp 2> /dev/null < "$1/need"; [ -n "$kp" ] || kp=$(kind_peak "$okind")
   if [ -z "$kp" ]; then nohist=1; else grow=$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" 'BEGIN { d = p - m / 1073741824; printf "%.1f", g + (d > 0 ? d : 0) }'); fi
   case "$omode" in merge) mheld+=" merge check in $otree" ;; alone) mheld+=" alone job in $otree" ;; esac
   return 0
@@ -108,6 +109,19 @@ waiting_merge() {
 }
 slots=("$common/stabby-check.lock" "$common/stabby-check.lock2" "$common/stabby-check.lock3"); slots=("${slots[@]:0:${STABBY_CHECK_SLOTS:-2}}")
 minfree=${STABBY_CHECK_MIN_FREE_GB:-12}; lock=""; why=""
+heap_full=${STABBY_TEST_HEAP_GB:-24}; heap_floor=${STABBY_CHECK_HEAP_FLOOR_GB:-8}; heap_rest=${STABBY_CHECK_REST_GB:-2}; heap=$heap_full; reduced=0; need=""
+fit_mode() {
+  local f; f=$(awk -v k="$(free_kb)" 'BEGIN { printf "%.1f", k / 1048576 }'); freegb=$f
+  if [ -z "$mine" ] || awk -v f="$f" -v p="$mine" -v g="$grow" -v h="$headroom" 'BEGIN { exit !(f >= p + g + h) }'; then
+    heap=$heap_full; reduced=0; need=$mine; fullneed=""; return 0
+  fi
+  fullneed=$(awk -v p="$mine" -v g="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", p + g + h }')
+  heap=$(awk -v f="$f" -v g="$grow" -v h="$headroom" -v r="$heap_rest" -v c="$heap_full" 'BEGIN { x = int(f - g - h - r); print (x > c ? c : x) }')
+  reduced=1; need=$((heap + heap_rest))
+  [ "$heap" -ge "$heap_floor" ] && return 0
+  why="for $(awk -v a=$((heap_floor + heap_rest)) -v g="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + g + h }') GB free to run reduced (heap floor $heap_floor + rest $heap_rest + running jobs' remaining growth $grow + headroom $headroom; full speed needs $fullneed), $f GB free${owners:+ beside the checks in$owners}"
+  return 1
+}
 take_slot() {
   local n s need mine; t_wait=$SECONDS; told=0; owner=$BASHPID; mine=$(kind_peak "$kind")
   while :; do
@@ -120,7 +134,8 @@ take_slot() {
     elif [ -n "$wm" ]; then why="for the $wm"
     elif [ $n -ge ${#slots[@]} ]; then why="for the checks in${owners}"
     elif [ $n -ge 1 ] && { [ $nohist = 1 ] || [ -z "$mine" ]; } && [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the checks in${owners} (no peak history)"
-    elif [ $n -ge 1 ] && [ $nohist = 0 ] && [ -n "$mine" ] && need=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + b + h }') &&
+    elif [ -n "$scale" ] && ! fit_mode; then :
+    elif [ -z "$scale" ] && [ $n -ge 1 ] && [ $nohist = 0 ] && [ -n "$mine" ] && need=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + b + h }') &&
       awk -v f="$(free_kb)" -v n="$need" 'BEGIN { exit !(f / 1048576 < n) }'; then
       why="for $need GB free physical and commit ($kind peak $mine + running jobs' remaining growth $grow + headroom $headroom) beside the checks in${owners}"
     elif mkdir "$s" 2> /dev/null; then lock=$s; break
@@ -134,7 +149,8 @@ take_slot() {
     sleep ${STABBY_SLOT_POLL:-5}
   done
   rm_mwait
-  echo "$kind" > "$lock/kind"; echo "$owner $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
+  [ "$reduced" = 1 ] && kind="$kind-reduced"
+  echo "$kind" > "$lock/kind"; [ -n "$need" ] && echo "$need" > "$lock/need"; echo "$owner $(date +%s) $ROOT $mode" > "$lock/owner"; record > /dev/null 2>&1 & recorder=$!
   t_take=$SECONDS; slog take "${lock##*/}" "$ROOT" "$mode" $owner "waited $((SECONDS - t_wait)) s"
   [ $told != 0 ] && say "lock: waited $((SECONDS - t_wait)) s"
   return 0

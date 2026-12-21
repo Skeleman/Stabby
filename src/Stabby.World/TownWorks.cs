@@ -329,7 +329,7 @@ namespace Stabby.World
                     float l = (float)Math.Sqrt(ux * ux + uz * uz);
                     if (l == 0) continue;
                     ux /= l; uz /= l;
-                    if (!landward || GroundAt(detail, cm, x - ux * Structures.QuayLandM, z - uz * Structures.QuayLandM) <= QuayMaxY) shores.Add((d2, x, z, ux, uz));
+                    if (!landward || (GroundAt(detail, cm, x - ux * Structures.QuayLandM, z - uz * Structures.QuayLandM) <= QuayMaxY && !RiverUnder(x, z, 0, out _, out _))) shores.Add((d2, x, z, ux, uz));
                 }
             shores.Sort((a, b) => a.d2.CompareTo(b.d2));
             return shores;

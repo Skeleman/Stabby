@@ -827,15 +827,15 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     return o;
 }
 
-float TmPebbles(float2 p, float freq, float amp, int salt, out float2 grad, out float ring, out float tint)
+float TmPebbles(float2 p, float freq, float amp, float dens, int salt, out float2 grad, out float ring, out float tint)
 {
     float q = OrgQ(freq), r;
     int2 ci;
     float2 dv = TmStoneCell(p, q, salt, r, ci);
     float d2 = dot(dv, dv) / (r * r), sq = sqrt(max(1 - d2, 0.02));
-    float inside = step(d2, 1);
+    float keep = step(OrgHash(int3(ci, salt + 4)), dens), inside = step(d2, 1) * keep;
     grad = -amp * inside * dv / (r * sq);
-    ring = saturate(1 - abs(sqrt(d2) - 1) * 6);
+    ring = keep * saturate(1 - abs(sqrt(d2) - 1) * 6);
     tint = inside * (OrgHash(int3(ci, salt + 3)) - 0.5);
     return inside * amp * r * sq / q;
 }
@@ -900,14 +900,18 @@ void TmBrokenAt(float2 p, float fp)
     }
 }
 
+#include "Assets/Viewer/Shaders/StoneBed.hlsl"
+
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
 {
     float2 p = wp.xz;
     float4 G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI & 0xffffff].x);
     float2 rel = TmRelief();
     float own = saturate(TmOwn());
-    float bx = B.x * (1 - 0.45 * G.x + 0.7 * G.y - 0.75 * G.z - G.w) * rel.x * saturate(1 - 2 * rel.y);
+    float gx = G.x + 1 - tmGA, dn = 1 - 0.7 * gx - 0.8 * G.z;
+    float bx = B.x * (1 - 0.75 * gx + 0.7 * G.y - 0.75 * G.z - G.w) * rel.x * saturate(1 - 2 * rel.y);
     [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
+    bx *= 1 - StoneBedW();
     float big = 0;
     [branch] if (tmCave > 0)
     {
@@ -926,20 +930,20 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
         float2 q = p;
         for (int k = 0; k < 2; k++)
         {
-            float hq = max(TmPebbles(q, B.y, bx, 21, gp, ring, tint), TmPebbles(q, B.y * 2.3, bx, 41, gq, ring2, tint2)) - top;
+            float hq = max(TmPebbles(q, B.y, bx, dn, 21, gp, ring, tint), TmPebbles(q, B.y * 2.3, bx, dn, 41, gq, ring2, tint2)) - top;
             q = p + v.xz * (hq * pk / nv);
         }
         p = q;
     }
     float h1 = 0, h2 = 0, fq = OrgFade(B.y * 2.3, fp);
     gp = 0; gq = 0; ring = 0; ring2 = 0; tint = 0; tint2 = 0;
-    [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(p, B.y, bx * fpk, 21, gp, ring, tint);
-    [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(p, B.y * 2.3, bx * fq, 41, gq, ring2, tint2);
+    [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(p, B.y, bx * fpk, dn, 21, gp, ring, tint);
+    [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(p, B.y * 2.3, bx * fq, dn, 41, gq, ring2, tint2);
     [branch] if (big > 0 && bx > 0)
     {
         float2 g0;
         float r0, t0, f0 = OrgFade(B.y * 0.45, fp);
-        float h0 = TmPebbles(p, B.y * 0.45, bx * f0 * big, 61, g0, r0, t0);
+        float h0 = TmPebbles(p, B.y * 0.45, bx * f0 * big, 1, 61, g0, r0, t0);
         if (h0 > max(h1, h2)) { h1 = h0; gp = g0; ring = r0; tint = t0; fpk = f0; }
     }
     TM_DBGMAX(37, saturate(max(h1, h2) / max(B.x, 1e-4)))
@@ -958,8 +962,9 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
     stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
     stone = lerp(stone, base * (1.15 + 0.7 * t), own);
-    c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave));
+    c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave) * (1 - 0.6 * gx));
     c *= 1 - 0.35 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
+    StoneBedApply(wp.xz, v, n, fp, c, g);
     c *= tmBroken.x;
     g += tmBroken.yz;
     [branch] if (cold > 0.01)
@@ -1106,7 +1111,7 @@ float3 TmMicro(float2 p, float fp, float flat)
     float3 s = f1 * OrgLN2(p, 0.333, 41.7, f1);
     float3 c = f2 * OrgLN2(p, 1.43, 5.3, f2);
     float3 g = f3 * OrgLN2(p, OrgF(1), 17.3, f3);
-    float2 d = 0.1 * h.yz + 0.07 * s.yz + 0.05 * c.yz + 0.04 * g.yz;
+    float2 d = 0.1 * h.yz + 0.07 * s.yz + 0.01 * c.yz + 0.04 * g.yz;
     return float3(0.05 * h.x + 0.1 * s.x + 0.6 * c.x + 0.5 * g.x, d);
 }
 
@@ -1671,7 +1676,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     [branch] if (sn > 0) TmStoneCover(o, wp, n, cw, fp, sn, m);
     o.albedo = o.albedo * (1 - pt) + pa;
     o.grad += pg;
-    tmRough = m * tmRough + cRough;
+    tmRough = m * tmRough + cRough + c * up * cw.y * tmStoneR;
     float lum = dot(o.albedo, Luma);
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)

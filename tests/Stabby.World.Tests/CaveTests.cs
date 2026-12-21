@@ -276,15 +276,44 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var streams = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
         Assert.NotEmpty(streams);
         var x = streams[0];
-        var up = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
+        var up = Copy(x, x.End, x.Outlet);
         up.Points[up.Points.Length - CaveBrook.Stride + 1] = up.Points[1] + 1f;
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { up }, null, e);
         Assert.Contains(e, m => m.Contains("flows uphill"));
-        var lost = new CaveBrook { Graph = x.Graph, End = 7, Outlet = -1, Flow = x.Flow, Nodes = x.Nodes, Points = x.Points };
+        var lost = Copy(x, 7, -1);
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { lost }, null, e);
         Assert.Contains(e, m => m.Contains("no spring, pool or sink"));
+    }
+
+    static CaveBrook Copy(CaveBrook x, int end, int outlet) => new CaveBrook
+    {
+        Graph = x.Graph, End = end, Outlet = outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone(), Fall = x.Fall, PoolR = x.PoolR, BasinX = x.BasinX, BasinZ = x.BasinZ, BasinReach = x.BasinReach, Tops = x.Tops,
+        Source = x.Source, HeadX = x.HeadX, HeadZ = x.HeadZ, HeadReach = x.HeadReach, HeadLevel = x.HeadLevel, LipX = x.LipX, LipY = x.LipY, LipZ = x.LipZ,
+    };
+
+    [Fact]
+    public void StreamWithoutAHeadSourceFails()
+    {
+        var s = Sunk.Value;
+        var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs)[0];
+        var e = new List<string>();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { x }, null, e);
+        Assert.Empty(e);
+        var bare = Copy(x, x.End, x.Outlet);
+        bare.HeadReach = 0f;
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { bare }, null, e);
+        Assert.Contains(e, m => m.Contains("begins on open floor"));
+        var away = Copy(x, x.End, x.Outlet);
+        away.HeadX += away.HeadReach + 2f * WorldChecks.StreamEndM;
+        e.Clear();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { away }, null, e);
+        Assert.Contains(e, m => m.Contains("away from its source pool"));
+        if (x.Source == CaveBrook.Upwell) return;
+        e.Clear();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, Array.FindAll(s.Edits, f => !CaveBrooks.WallHole(f) && !CaveBrooks.InflowHole(f)), new[] { x }, null, e);
+        Assert.Contains(e, m => m.Contains("with no conduit"));
     }
 
     static bool LeavesItsMouth(Sample s, CaveBrook b)
@@ -301,7 +330,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var s = Sprung.Value;
         var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).First(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b));
         int st = CaveBrook.Stride, last = (x.Rows - 1) * st;
-        var back = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
+        var back = Copy(x, x.End, x.Outlet);
         var end = s.Graphs[x.Graph].Nodes[x.Nodes[x.Nodes.Length - 1]];
         float ux = end.X - x.Points[last - 2 * st], uz = end.Z - x.Points[last - 2 * st + 2], ul = MathF.Sqrt(ux * ux + uz * uz);
         back.Points[last - st] = end.X + 0.6f * ux / ul;
@@ -311,7 +340,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { back }, null, e);
         Assert.Contains(e, m => m.Contains("runs back into its cave mouth"));
-        var sunk = new CaveBrook { Graph = x.Graph, End = x.End, Outlet = x.Outlet, Flow = x.Flow, Nodes = x.Nodes, Points = (float[])x.Points.Clone() };
+        var sunk = Copy(x, x.End, x.Outlet);
         sunk.Points[last + 1] -= 1f;
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { sunk }, null, e, s.Detail);
@@ -333,7 +362,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var s = Sunk.Value;
         var x = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).First(b => b.End == CaveBrook.Sink);
-        var bare = Array.FindAll(s.Edits, f => f.Shape != FeatureEdit.Sink);
+        var bare = Array.FindAll(s.Edits, f => f.Shape != FeatureEdit.Sink || CaveBrooks.InflowHole(f) || CaveBrooks.WallHole(f));
         var e = new List<string>();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, bare, new[] { x }, null, e);
         Assert.Contains(e, m => m.Contains("into no hole"));
@@ -356,7 +385,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             {
                 if (x.End != CaveBrook.Plunge) continue;
                 falls++;
-                var bare = Array.FindAll(s.Edits, f => f.Shape != FeatureEdit.Sink);
+                var bare = Array.FindAll(s.Edits, f => f.Shape != FeatureEdit.Sink || CaveBrooks.InflowHole(f) || CaveBrooks.WallHole(f));
                 e.Clear();
                 WorldChecks.CheckCaveFalls(s.Detail, bare, new[] { x }, null, e);
                 Assert.Contains(e, m => m.Contains("leaves its carve") || m.Contains("no pool or basin"));
