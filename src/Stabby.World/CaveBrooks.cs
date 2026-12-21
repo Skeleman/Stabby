@@ -379,7 +379,7 @@ namespace Stabby.World
             var keep = new List<FeatureEdit>(made);
             foreach (var o in near)
                 if (PoolDisc(o)) keep.Add(o);
-            var r = Rng.Stream(w.Config.Seed ^ Rng.Mix((ulong)gi), "cave-brook-heads");
+            var r = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-heads").NextU64() ^ (ulong)gi));
             float rp = r.Range(HeadMinR, HeadMaxR), depth = r.Range(Underground.PoolMinDepthM, Underground.PoolMaxDepthM), seed = r.NextFloat();
             var list = new EditArray { Items = near.ToArray() };
             for (int i = 0; i < holds.Count; i++)
@@ -450,7 +450,7 @@ namespace Stabby.World
             {
                 Kind = FeatureEdit.Carve, Shape = FeatureEdit.Sink, R = r, N = WallLumps * r,
                 Ax = ax, Ay = ay, Az = az, Bx = bx, By = ay + WallRiseM, Bz = bz,
-                S = Rng.Stream(w.Config.Seed ^ Rng.Mix((ulong)gi), "cave-brook-walls").NextFloat(),
+                S = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-walls").NextU64() ^ (ulong)gi)).NextFloat(),
             }.Finer();
             if (!Features.Inside(hole, w.Config.CellMeters)) return false;
             made.Add(hole);
@@ -521,7 +521,7 @@ namespace Stabby.World
             {
                 Kind = FeatureEdit.Carve, Shape = FeatureEdit.Sink, R = r, N = InflowLumps * r,
                 Ax = x, Ay = roof - InflowInM, Az = z, Bx = x, By = roof + InflowUpM, Bz = z,
-                S = Rng.Stream(w.Config.Seed ^ Rng.Mix((ulong)gi), "cave-brook-inflows").NextFloat(),
+                S = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-inflows").NextU64() ^ (ulong)gi)).NextFloat(),
             }.Finer();
             if (Features.Inside(hole, w.Config.CellMeters)) made.Add(hole);
         }
