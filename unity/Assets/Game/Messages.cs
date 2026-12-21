@@ -140,8 +140,13 @@ namespace Stabby.Game
             var g = w.Bake?.Ground;
             TerrainDetail detail;
             ObjectField live = null;
-            if (g != null && g.Key == Stabby.Viewer.ContentFiles.BakeKey()) detail = new TerrainDetail(w, g.Detail);
-            else g = GroundBake.Run(w, 0, false, out detail, out live);
+            bool rebuilt = !(g != null && g.Key == Stabby.Viewer.ContentFiles.BakeKey());
+            if (!rebuilt) detail = new TerrainDetail(w, g.Detail);
+            else
+            {
+                if (g != null) UnityEngine.Debug.LogWarning($"ground bake rejected: map key {g.Key:x16}, game key {Stabby.Viewer.ContentFiles.BakeKey():x16}; rebuilding the ground at load");
+                g = GroundBake.Run(w, 0, false, out detail, out live);
+            }
             var edits = g.Edits;
             var roads = g.Roads;
             var c = detail.Cells;
@@ -198,7 +203,7 @@ namespace Stabby.Game
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
-            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b };
+            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b, Rebuilt = rebuilt };
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)
@@ -264,6 +269,7 @@ namespace Stabby.Game
         public CaveGraph[] Caves;
         public FieldCaches Field;
         public ObjectField Live;
+        public bool Rebuilt;
 
         public ObjectField Objects(GeneratedWorld w, ObjectLibrary lib) => Live != null ? Live.Fresh(Edits, Discoveries) : new ObjectField(w, Detail, Edits, lib, Discoveries).Adopt(Field);
         public BlobBuilder Blob;
