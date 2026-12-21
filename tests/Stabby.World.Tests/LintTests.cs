@@ -8,6 +8,56 @@ public class LintTests
     [Fact]
     public void RepoPassesLint() => Assert.Empty(Linter.Check(Linter.FindRepo(AppContext.BaseDirectory)));
 
+    [Theory]
+    [InlineData("float F() { return 1; } // why\n")]
+    [InlineData("// why\nfloat F() { return 1; }\n")]
+    [InlineData("float F() { return 1 /* why */; }\n")]
+    [InlineData("Shader \"A/B\" { }\n/* a\n b */\n")]
+    public void FlagsShaderComments(string text) => Assert.Single(Linter.ShaderCommentProblems("S.hlsl", text));
+
+    [Theory]
+    [InlineData("Shader \"Stabby/Clouds\" { }\n")]
+    [InlineData("#include \"Packages/a//b.hlsl\"\nfloat F(float a) { return a / 2; }\n")]
+    public void IgnoresShaderDivisionAndStrings(string text) => Assert.Empty(Linter.ShaderCommentProblems("S.shader", text));
+
+    static List<string> Randomness(string body, Dictionary<string, string>? allow = null) =>
+        Linter.RandomnessProblems("src/Stabby.World/Gen.cs",
+            "class Gen { static void Place(GeneratedWorld w, WorldConfig c, float a) { " + body + " } public Gen(ulong worldSeed) { var r = Rng.Stream(worldSeed, \"gen\"); } }",
+            allow ?? new Dictionary<string, string>());
+
+    [Theory]
+    [InlineData("float s = (float)Math.Sin(a);")]
+    [InlineData("float t = MathF.Atan2(a, 1f);")]
+    [InlineData("double p = Math.Pow(a, 2);")]
+    [InlineData("var r = new System.Random(3);")]
+    [InlineData("var r = Rng.Stream(w.Config.Seed ^ 7u, \"gen\");")]
+    [InlineData("ulong h = Rng.Mix(c.Seed ^ 5u);")]
+    [InlineData("var k = w.Config; uint s = (uint)k.Seed * 3u;")]
+    [InlineData("var r = new Rng(0x1234u);")]
+    [InlineData("var r = Rng.Stream(0, \"gen\");")]
+    [InlineData("const uint WaveSeed = 0x3C6EF372u;")]
+    public void FlagsRule5Randomness(string body) => Assert.Single(Randomness(body));
+
+    [Theory]
+    [InlineData("var r = Rng.Stream(w.Config.Seed, \"gen\");")]
+    [InlineData("var r = Rng.Stream((ulong)c.Seed, \"gen\"); ulong item = Rng.Mix(r.NextU64() ^ 9u);")]
+    [InlineData("var g = new Gen(w.Config.Seed);")]
+    [InlineData("float p = FMath.Pow(a, 2f); float q = Math.Max(a, 1f);")]
+    public void AcceptsNamedStreams(string body) => Assert.Empty(Randomness(body));
+
+    [Fact]
+    public void Rule5CoversOnlyGenerationPaths()
+    {
+        Assert.True(Linter.IsGeneration("src/Stabby.World/Towns.cs"));
+        Assert.False(Linter.IsGeneration("src/Stabby.World/WorldChecks.cs"));
+        Assert.False(Linter.IsGeneration("src/Stabby.World/Sky.cs"));
+        Assert.False(Linter.IsGeneration("src/Stabby.Cli/Program.cs"));
+    }
+
+    [Fact]
+    public void Rule5AllowListSilencesAMember() =>
+        Assert.Empty(Randomness("float s = (float)Math.Sin(a) + (float)Math.Cos(a);", new Dictionary<string, string> { ["rule5:Gen.Place:trig"] = "reason" }));
+
     const string GameFile = "unity/Assets/Game/Sample.cs";
 
     static List<string> Metres(string body, Dictionary<string, string>? allow = null) =>
