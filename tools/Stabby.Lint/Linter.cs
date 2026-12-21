@@ -60,6 +60,7 @@ public static class Linter
         var trees = SourceFiles(repo).Select(f => (File: f, Root: Parse(File.ReadAllText(Path.Combine(repo, f))).GetRoot())).ToList();
         var classes = ClassNames(trees.Select(t => t.Root));
         var handles = HandleTypes(trees.Where(t => IsRuntime(t.File)).Select(t => t.Root));
+        var takers = SeedTakers(trees.Where(t => IsGeneration(t.File)).Select(t => t.Root));
         var biomeIds = BiomeIds(repo);
         foreach (var (file, root) in trees)
         {
@@ -77,15 +78,20 @@ public static class Linter
                 foreach (var p in MetreProblems(file, root, allow, used)) problems.Add(p);
             if (!file.StartsWith("tests/", StringComparison.Ordinal))
                 foreach (var p in SiteFitProblems(file, root, allow, used)) problems.Add(p);
+            if (IsGeneration(file))
+                foreach (var p in RandomnessProblems(file, root, allow, used, takers)) problems.Add(p);
             if (file.StartsWith(WorldDir, StringComparison.Ordinal))
                 foreach (var p in BiomeIdProblems(file, root, biomeIds, allow, used)) problems.Add(p);
         }
+        foreach (var file in ShaderSources(repo))
+            problems.AddRange(ShaderCommentProblems(file, File.ReadAllText(Path.Combine(repo, file))));
         foreach (var file in ShaderFiles(repo))
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
         problems.AddRange(SharedShaderProblems(ShaderSources(repo).Select(f => (f, File.ReadAllText(Path.Combine(repo, f)))), allow, used));
         var kit = Path.Combine(repo, KitShader);
         if (File.Exists(kit)) problems.AddRange(ColourProblems(KitShader, File.ReadAllText(kit)));
-        foreach (var key in allow.Keys.Where(k => !used.Contains(k)))
+        problems.AddRange(GenOnlyProblems(trees, allow, used));
+        foreach (var key in allow.Keys.Where(k => !used.Contains(k) && !k.StartsWith(LoadKey, StringComparison.Ordinal)))
             problems.Add($"{AllowFile}: '{key}' matches nothing; remove it");
         return problems;
     }
@@ -456,6 +462,31 @@ public static class Linter
             .OrderBy(f => f, StringComparer.Ordinal);
     }
 
+    public static List<string> ShaderCommentProblems(string file, string text)
+    {
+        var problems = new List<string>();
+        int Line(int at) => text.AsSpan(0, at).Count('\n') + 1;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '"')
+            {
+                for (i++; i < text.Length && text[i] != '"' && text[i] != '\n'; i++)
+                    if (text[i] == '\\') i++;
+                continue;
+            }
+            if (c != '/' || i + 1 >= text.Length || (text[i + 1] != '/' && text[i + 1] != '*')) continue;
+            problems.Add($"{file}:{Line(i)}: comment (put reasons in the commit message)");
+            if (text[i + 1] == '/') { while (i < text.Length && text[i] != '\n') i++; }
+            else
+            {
+                int end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = end < 0 ? text.Length : end + 1;
+            }
+        }
+        return problems;
+    }
+
     public const string SharedShader = "Common.hlsl";
     static readonly string[] ShaderExtensions = { ".shader", ".hlsl", ".compute" };
     static readonly string[] NoiseHomes = { SharedShader, "Organic.hlsl" };
@@ -680,6 +711,136 @@ public static class Linter
         }
     }
 
+    static readonly string[] NotGeneration = { "CreatureHerd.cs", "Sky.cs", "WorldFile.cs" };
+    const string WorldSeed = "worldSeed";
+    static readonly string[] MathTypes = { "Math", "MathF", "System.Math", "System.MathF" };
+    static readonly string[] TrigMembers = { "Sin", "Cos", "Tan", "Asin", "Acos", "Atan", "Atan2", "Sinh", "Cosh", "Tanh", "SinCos" };
+    static readonly string[] FMathMembers = { "Pow", "Exp", "Log", "Log2", "Log10" };
+    static readonly string[] SeedCalls = { "Rng.Stream", "Rng.Mix" };
+
+    public static bool IsGeneration(string file) =>
+        file.StartsWith(WorldDir, StringComparison.Ordinal) && !file.EndsWith("Checks.cs", StringComparison.Ordinal) &&
+        !NotGeneration.Contains(Path.GetFileName(file));
+
+    public static List<string> RandomnessProblems(string file, string text, Dictionary<string, string> allow) =>
+        RandomnessProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal), SeedTakers(new[] { Parse(text).GetRoot() })).ToList();
+
+    static HashSet<string> SeedTakers(IEnumerable<SyntaxNode> roots) =>
+        roots.SelectMany(r => r.DescendantNodes().OfType<ParameterSyntax>())
+            .Where(p => p.Identifier.Text == WorldSeed && p.Parent?.Parent is BaseMethodDeclarationSyntax)
+            .Select(p => p.Parent!.Parent switch
+            {
+                ConstructorDeclarationSyntax c => c.Identifier.Text,
+                MethodDeclarationSyntax m => m.Identifier.Text,
+                _ => "",
+            })
+            .Where(n => n.Length > 0 && n != "Stream").ToHashSet(StringComparer.Ordinal);
+
+    static IEnumerable<string> RandomnessProblems(string file, SyntaxNode root, Dictionary<string, string> allow, HashSet<string> used, HashSet<string> takers)
+    {
+        var hits = new List<(SyntaxNode At, string Owner, string What, string Fix)>();
+        string Owner(SyntaxNode n)
+        {
+            string type = n.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text ?? "";
+            string member = n.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().Select(MemberName).FirstOrDefault(m => m.Length > 0) ?? "";
+            return $"{type}.{member}";
+        }
+        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (call.Expression is MemberAccessExpressionSyntax m && MathTypes.Contains(m.Expression.ToString()))
+            {
+                string name = m.Name.Identifier.Text;
+                if (TrigMembers.Contains(name)) hits.Add((call, Owner(call), "trig", $"Math.{name} is trig; generation paths take no trig"));
+                if (FMathMembers.Contains(name)) hits.Add((call, Owner(call), "fmath", $"Math.{name} goes through FMath.{name}"));
+            }
+            if (SeedCalls.Contains(call.Expression.ToString()) && call.ArgumentList.Arguments.Count > 0 && IsNumber(call.ArgumentList.Arguments[0].Expression))
+                hits.Add((call, Owner(call), "literal-seed", $"{call.Expression} seeded a literal; open a named stream from the world seed"));
+        }
+        foreach (var create in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        {
+            string type = create is ObjectCreationExpressionSyntax o ? o.Type.ToString() : "";
+            if (type is "Random" or "System.Random") hits.Add((create, Owner(create), "System.Random", "System.Random is banned; use Rng.Stream"));
+            if (type == "Rng" && create.ArgumentList is { Arguments.Count: > 0 } a && IsNumber(a.Arguments[0].Expression))
+                hits.Add((create, Owner(create), "literal-seed", "new Rng seeded with a literal; open a named stream from the world seed"));
+        }
+        foreach (var v in root.DescendantNodes().OfType<VariableDeclaratorSyntax>())
+            if (v.Identifier.Text.Contains("Seed", StringComparison.OrdinalIgnoreCase) && v.Initializer != null && IsNumber(v.Initializer.Value) &&
+                !(v.Parent?.Parent is FieldDeclarationSyntax f && !f.Modifiers.Any(m => m.IsKind(SyntaxKind.ConstKeyword) || m.IsKind(SyntaxKind.StaticKeyword))))
+                hits.Add((v, $"{v.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text}.{v.Identifier.Text}", "literal-seed",
+                    $"{v.Identifier.Text} is a literal seed shared by every world; open a named stream with Rng.Stream"));
+        foreach (var seed in root.DescendantNodes().OfType<ExpressionSyntax>().Where(IsWorldSeed))
+            if (!IsStreamSeed(seed, takers))
+                hits.Add((seed, Owner(seed), "Config.Seed", $"{seed} is the raw world seed; pass it only as Rng.Stream's first argument or a {WorldSeed} parameter and derive items with Rng.Mix"));
+        foreach (var (at, owner, what, fix) in hits)
+        {
+            string key = $"rule5:{owner}:{what}";
+            if (allow.ContainsKey(key)) { used.Add(key); continue; }
+            int line = at.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{file}:{line}: {fix} (rule 5), or list {key} in {AllowFile} with a reason";
+        }
+    }
+
+    static ExpressionSyntax Bare(ExpressionSyntax e)
+    {
+        while (true)
+        {
+            if (e is ParenthesizedExpressionSyntax p) e = p.Expression;
+            else if (e is CastExpressionSyntax c) e = c.Expression;
+            else if (e is PrefixUnaryExpressionSyntax u && u.IsKind(SyntaxKind.UnaryMinusExpression)) e = u.Operand;
+            else return e;
+        }
+    }
+
+    static bool IsNumber(ExpressionSyntax e) => Bare(e).IsKind(SyntaxKind.NumericLiteralExpression);
+
+    static bool IsWorldConfig(ExpressionSyntax e)
+    {
+        if (e is IdentifierNameSyntax { Identifier.Text: "Config" } || e is MemberAccessExpressionSyntax { Name.Identifier.Text: "Config" }) return true;
+        if (e is not IdentifierNameSyntax id) return false;
+        string name = id.Identifier.Text;
+        foreach (var scope in e.Ancestors())
+        {
+            var declared = scope switch
+            {
+                BaseMethodDeclarationSyntax m => m.ParameterList.Parameters.Where(p => p.Identifier.Text == name).Select(p => p.Type),
+                LocalFunctionStatementSyntax f => f.ParameterList.Parameters.Where(p => p.Identifier.Text == name).Select(p => p.Type),
+                ParenthesizedLambdaExpressionSyntax l => l.ParameterList.Parameters.Where(p => p.Identifier.Text == name).Select(p => p.Type),
+                BlockSyntax b => b.Statements.OfType<LocalDeclarationStatementSyntax>()
+                    .Where(d => d.Declaration.Variables.Any(v => v.Identifier.Text == name)).Select(d => (TypeSyntax?)d.Declaration.Type),
+                TypeDeclarationSyntax t => t.Members.OfType<FieldDeclarationSyntax>()
+                    .Where(f => f.Declaration.Variables.Any(v => v.Identifier.Text == name)).Select(f => (TypeSyntax?)f.Declaration.Type)
+                    .Concat(t.ParameterList?.Parameters.Where(p => p.Identifier.Text == name).Select(p => p.Type) ?? Enumerable.Empty<TypeSyntax?>()),
+                _ => Enumerable.Empty<TypeSyntax?>(),
+            };
+            if (scope is BlockSyntax block)
+                foreach (var v in block.Statements.OfType<LocalDeclarationStatementSyntax>().SelectMany(d => d.Declaration.Variables).Where(v => v.Identifier.Text == name))
+                    if (v.Parent is VariableDeclarationSyntax { Type.IsVar: true } && v.Initializer != null) return IsWorldConfig(v.Initializer.Value);
+            var type = declared.FirstOrDefault();
+            if (type != null) return type.ToString() is "WorldConfig" or "Stabby.World.WorldConfig";
+        }
+        return false;
+    }
+
+    static bool IsWorldSeed(ExpressionSyntax e) => e switch
+    {
+        MemberAccessExpressionSyntax acc => acc.Name.Identifier.Text == "Seed" && IsWorldConfig(acc.Expression),
+        IdentifierNameSyntax id => id.Identifier.Text == WorldSeed && !(id.Parent is MemberAccessExpressionSyntax m && m.Name == id),
+        _ => false,
+    } && e.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text != "Rng";
+
+    static bool IsStreamSeed(ExpressionSyntax seed, HashSet<string> takers)
+    {
+        SyntaxNode n = seed;
+        while (n.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax) n = n.Parent;
+        if (n.Parent is not ArgumentSyntax arg || arg.Parent is not ArgumentListSyntax list) return false;
+        return list.Parent switch
+        {
+            InvocationExpressionSyntax call => call.Expression.ToString() == "Rng.Stream" ? list.Arguments[0] == arg : takers.Contains(CalledName(call.Expression)),
+            ObjectCreationExpressionSyntax create => takers.Contains(LastName(create.Type.ToString())),
+            _ => false,
+        };
+    }
+
     static string MemberName(MemberDeclarationSyntax m) => m switch
     {
         MethodDeclarationSyntax x => x.Identifier.Text,
@@ -776,6 +937,103 @@ public static class Linter
         }
         return removed;
     }
+
+    public const string GenOnlyFile = "src/Stabby.World/GenerationOnly.cs";
+    public const string LoadKey = "load->";
+
+    public static bool IsPlay(string file) =>
+        file.StartsWith(UnityDir, StringComparison.Ordinal) && !file.Contains("/Editor/", StringComparison.Ordinal) &&
+        !file.StartsWith(UnityDir + "CodeGen/", StringComparison.Ordinal);
+
+    static List<string> ListedStrings(SyntaxNode root, string field) =>
+        root.DescendantNodes().OfType<VariableDeclaratorSyntax>().Where(v => v.Identifier.Text == field)
+            .SelectMany(v => v.DescendantNodes().OfType<LiteralExpressionSyntax>())
+            .Where(l => l.IsKind(SyntaxKind.StringLiteralExpression)).Select(l => l.Token.ValueText).ToList();
+
+    sealed class GenEntry
+    {
+        public string Name = "", Type = "", Member = "";
+        public int Args = -1;
+        public bool Instance;
+    }
+
+    public static List<string> GenOnlyProblems(IEnumerable<(string File, string Text)> files, Dictionary<string, string> allow) =>
+        GenOnlyProblems(files.Select(f => (f.File, Parse(f.Text).GetRoot())).ToList(), allow, new HashSet<string>(StringComparer.Ordinal));
+
+    public static List<string> GenOnlyProblems(IReadOnlyList<(string File, SyntaxNode Root)> trees, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        var problems = new List<string>();
+        var list = trees.FirstOrDefault(t => t.File == GenOnlyFile).Root;
+        if (list == null) { problems.Add($"{GenOnlyFile}: missing; it lists the generation-only types and members"); return problems; }
+        var world = trees.Where(t => t.File.StartsWith("src/", StringComparison.Ordinal)).ToList();
+        var types = world.SelectMany(t => t.Root.DescendantNodes().OfType<TypeDeclarationSyntax>()).ToList();
+        var typeNames = new HashSet<string>(ListedStrings(list, "Types"), StringComparer.Ordinal);
+        foreach (var t in typeNames.Where(t => !types.Any(d => d.Identifier.Text == t)))
+            problems.Add($"{GenOnlyFile}: lists type {t}, which is not declared in src");
+        var entries = new List<GenEntry>();
+        foreach (var name in ListedStrings(list, "Members"))
+        {
+            int dot = name.IndexOf('.');
+            var e = new GenEntry { Name = name, Type = dot < 0 ? name : name[..dot], Member = dot < 0 ? "" : name[(dot + 1)..] };
+            var owners = types.Where(d => d.Identifier.Text == e.Type).ToList();
+            if (e.Member.StartsWith("new/", StringComparison.Ordinal) && int.TryParse(e.Member[4..], out int k))
+            {
+                e.Args = k;
+                if (!owners.SelectMany(o => o.Members.OfType<ConstructorDeclarationSyntax>()).Any(c => c.ParameterList.Parameters.Count == k))
+                    problems.Add($"{GenOnlyFile}: lists {name}, but {e.Type} has no constructor with {k} parameters");
+            }
+            else
+            {
+                var methods = owners.SelectMany(o => o.Members.OfType<MethodDeclarationSyntax>()).Where(m => m.Identifier.Text == e.Member).ToList();
+                if (methods.Count == 0) { problems.Add($"{GenOnlyFile}: lists {name}, which is not declared in src"); continue; }
+                e.Instance = methods.All(m => !m.Modifiers.Any(SyntaxKind.StaticKeyword));
+                if (e.Instance && trees.SelectMany(t => t.Root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+                        .Any(m => m.Identifier.Text == e.Member && (m.Parent as TypeDeclarationSyntax)?.Identifier.Text != e.Type))
+                    problems.Add($"{GenOnlyFile}: instance member {name} shares its name with another method, so play calls cannot be told apart; rename it");
+            }
+            entries.Add(e);
+        }
+        var trips = world.SelectMany(t => t.Root.DescendantNodes().OfType<InvocationExpressionSyntax>().Select(c => (t.File, Call: c)))
+            .Where(x => x.Call.Expression is MemberAccessExpressionSyntax m && m.Name.Identifier.Text == "Ran" && m.Expression.ToString() == "GenerationOnly")
+            .Select(x => (x.File, x.Call, Name: (x.Call.ArgumentList.Arguments.FirstOrDefault()?.Expression as LiteralExpressionSyntax)?.Token.ValueText ?? "")).ToList();
+        foreach (var (file, call, name) in trips.Where(t => !entries.Any(e => e.Name == t.Name)))
+            problems.Add($"{file}:{call.GetLocation().GetLineSpan().StartLinePosition.Line + 1}: GenerationOnly.Ran(\"{name}\") names no entry of GenerationOnly.Members");
+        foreach (var e in entries.Where(e => !trips.Any(t => t.Name == e.Name)))
+            problems.Add($"{GenOnlyFile}: {e.Name} has no GenerationOnly.Ran(\"{e.Name}\") tripwire, so the load test cannot see it run");
+        foreach (var (file, root) in trees.Where(t => IsPlay(t.File)))
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var node in root.DescendantNodes())
+            {
+                string? hit = node switch
+                {
+                    MemberAccessExpressionSyntax m => entries.FirstOrDefault(e => e.Args < 0 && e.Member == m.Name.Identifier.Text &&
+                        (e.Instance || LastIdentifier(m.Expression) == e.Type))?.Name,
+                    ObjectCreationExpressionSyntax o => entries.FirstOrDefault(e => e.Args >= 0 && LastName(o.Type.ToString()) == e.Type &&
+                        (o.ArgumentList?.Arguments.Count ?? 0) == e.Args)?.Name,
+                    _ => null,
+                };
+                if (hit == null && node is IdentifierNameSyntax ident && typeNames.Contains(ident.Identifier.Text) &&
+                    !(ident.Parent is MemberAccessExpressionSyntax ma && ma.Name == ident)) hit = ident.Identifier.Text;
+                if (hit == null) continue;
+                string owner = node.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text ?? "";
+                string member = node.Ancestors().OfType<MemberDeclarationSyntax>().Select(MemberName).FirstOrDefault(x => x.Length > 0) ?? "";
+                string key = $"{owner}.{member}->{hit}";
+                if (allow.ContainsKey(key)) { used.Add(key); continue; }
+                int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                if (seen.Add($"{line}:{hit}"))
+                    problems.Add($"{file}:{line}: play code reaches generation-only {hit} (rule 16); load the baked result instead, or list {key} in {AllowFile} with a reason");
+            }
+        }
+        return problems;
+    }
+
+    static string LastIdentifier(ExpressionSyntax e) => e switch
+    {
+        IdentifierNameSyntax i => i.Identifier.Text,
+        MemberAccessExpressionSyntax m => m.Name.Identifier.Text,
+        _ => "",
+    };
 
     public static string FindRepo(string start)
     {

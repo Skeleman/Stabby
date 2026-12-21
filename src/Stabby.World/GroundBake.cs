@@ -40,6 +40,7 @@ namespace Stabby.World
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
         {
+            GenerationOnly.Ran("GroundBake.Run");
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);

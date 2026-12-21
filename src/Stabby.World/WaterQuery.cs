@@ -404,6 +404,7 @@ namespace Stabby.World
 
         public static float[] BeachGrid(GeneratedWorld w)
         {
+            GenerationOnly.Ran("WaterQuery.BeachGrid");
             float cm = w.Config.CellMeters;
             var d = w.SeaCells();
             var b = new float[d.Length];
