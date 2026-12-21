@@ -108,6 +108,12 @@ namespace Stabby.Game.Editor
             SystemCost.Cut("ready to walk");
             try
             {
+                if (System.Environment.GetEnvironmentVariable("STABBY_TRAVEL") == "1")
+                {
+                    for (var m = TravelMatrix(cam, server, view, ground, start, recs, mainRec, allocRec, allocCountRec, lines); m.MoveNext();) yield return null;
+                    GameStatus.Lines["~walk"] = string.Join("\n", lines);
+                    yield break;
+                }
                 foreach (var (label, from, length, speed) in new[] { ("normal", 0f, NormalWalkM, GameSettings.WalkSpeed), ("fast", NormalWalkM, FastWalkM, FastWalkMps) })
                 {
                     var frames = new List<float[]>();
@@ -264,6 +270,184 @@ namespace Stabby.Game.Editor
                 gfx.Dispose();
             }
             GameStatus.Lines["~walk"] = string.Join("\n", lines);
+        }
+
+        const float TravelM = 1200f, TravelMargin = 300f;
+        static readonly float[] TravelSpeeds = { 12f, 30f, 60f };
+        static readonly string[] TravelRoutes = { "plains", "forest", "town", "coast", "mountains" };
+        static readonly string[] PlainsBiomes = { "steppe", "savanna", "shrubland", "meadow" };
+
+        static string[] TravelFilter(string env, string[] all)
+        {
+            var v = System.Environment.GetEnvironmentVariable(env);
+            return string.IsNullOrEmpty(v) ? all : v.Split(',');
+        }
+
+        static bool FindTravelRoute(GeneratedWorld map, Ground ground, Vector2 spawn, System.Func<Vector2, bool> good, float minRelief, float maxRelief, out Vector2 start, out Vector2 d, out string why)
+        {
+            int n = map.Config.Size;
+            float cm = map.Config.CellMeters, top = n * cm;
+            var starts = new List<Vector2>();
+            for (float z = TravelMargin; z < top - TravelMargin; z += 80f)
+                for (float x = TravelMargin; x < top - TravelMargin; x += 80f) starts.Add(new Vector2(x, z));
+            starts.Sort((a, b) => (a - spawn).sqrMagnitude.CompareTo((b - spawn).sqrMagnitude));
+            float bestScore = -1;
+            start = spawn; d = Vector2.up; why = "none";
+            foreach (var s0 in starts)
+                for (int k = 0; k < 16; k++)
+                {
+                    float a = k * Mathf.PI / 8;
+                    var dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                    var e = s0 + dir * TravelM;
+                    if (e.x < TravelMargin || e.y < TravelMargin || e.x > top - TravelMargin || e.y > top - TravelMargin) continue;
+                    int on = 0, cnt = 0;
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (float t = 0; t <= TravelM; t += 40f, cnt++)
+                    {
+                        var p = s0 + dir * t;
+                        if (!good(p)) continue;
+                        on++;
+                        float h = ground.Surface(p.x, p.y);
+                        lo = Mathf.Min(lo, h);
+                        hi = Mathf.Max(hi, h);
+                    }
+                    float frac = on / (float)cnt, relief = on > 0 ? hi - lo : 0;
+                    bool fits = relief >= minRelief && relief <= maxRelief;
+                    float score = frac + (fits ? 1f : 0f);
+                    if (score > bestScore) { bestScore = score; start = s0; d = dir; why = $"{frac * 100:F0}% matching, relief {relief:F0} m, {Mathf.Sqrt((s0 - spawn).sqrMagnitude):F0} m from spawn{(fits ? "" : ", relief outside target")}"; }
+                    if (frac >= 0.92f && fits) return true;
+                }
+            return bestScore >= 0;
+        }
+
+        static System.Collections.IEnumerator TravelMatrix(Camera cam, Unity.Entities.World server, Unity.Entities.World view, Ground ground, Vector2 spawn, List<(int part, SystemMarker rec)> recs, ProfilerRecorder mainRec, ProfilerRecorder allocRec, ProfilerRecorder allocCountRec, List<string> lines)
+        {
+            GeneratedWorld map = view.GetExistingSystemManaged<ClientMapSystem>()?.Map;
+            var field = view.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
+            if (map == null || field == null) { lines.Add("travel: no map or object field"); yield break; }
+            int n = map.Config.Size;
+            float cm = map.Config.CellMeters;
+            int Cell(Vector2 p) => Mathf.Clamp((int)(p.y / cm), 0, n - 1) * n + Mathf.Clamp((int)(p.x / cm), 0, n - 1);
+            bool Land(Vector2 p) => !map.Sea[Cell(p)];
+            bool InSet(Vector2 p, System.Func<string, bool> pick) { int b = map.Biome[Cell(p)]; return b >= 0 && Land(p) && pick(map.BiomeIds[b]); }
+            bool SeaNear(Vector2 p, float r)
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = k * Mathf.PI / 4;
+                    if (map.Sea[Cell(p + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r)]) return true;
+                }
+                return false;
+            }
+            var plans = System.Threading.Tasks.Task.Run(() => field.TownPlans());
+            while (!plans.IsCompleted) yield return null;
+            var routes = new List<(string name, Vector2 start, Vector2 d, string why)>();
+            foreach (var name in TravelFilter("STABBY_TRAVEL_ROUTES", TravelRoutes))
+            {
+                bool ok;
+                Vector2 st, dir;
+                string why;
+                switch (name)
+                {
+                    case "plains": ok = FindTravelRoute(map, ground, spawn, p => InSet(p, id => System.Array.IndexOf(PlainsBiomes, id) >= 0), 0, 60f, out st, out dir, out why); break;
+                    case "forest": ok = FindTravelRoute(map, ground, spawn, p => InSet(p, id => System.Array.IndexOf(TreeBiomes, id) >= 0), 0, 200f, out st, out dir, out why); break;
+                    case "coast": ok = FindTravelRoute(map, ground, spawn, p => Land(p) && SeaNear(p, 100f), 0, 120f, out st, out dir, out why); break;
+                    case "mountains": ok = FindTravelRoute(map, ground, spawn, Land, 250f, 2000f, out st, out dir, out why); break;
+                    case "town":
+                        {
+                            var town = plans.Result.OrderBy(p => (new Vector2(p.X, p.Z) - spawn).sqrMagnitude).FirstOrDefault();
+                            ok = town != null;
+                            st = spawn; dir = Vector2.up; why = "no town";
+                            if (!ok) break;
+                            var c = new Vector2(town.X, town.Z);
+                            float best = -1, top = n * cm;
+                            for (int k = 0; k < 16; k++)
+                            {
+                                float a = k * Mathf.PI / 8;
+                                var dd = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                                var s0 = c - dd * TravelM;
+                                if (s0.x < 100 || s0.y < 100 || s0.x > top - 100 || s0.y > top - 100) continue;
+                                int on = 0, cnt = 0;
+                                for (float t = 0; t <= TravelM; t += 40f, cnt++) if (Land(s0 + dd * t)) on++;
+                                float score = on / (float)cnt;
+                                if (score > best) { best = score; st = s0; dir = dd; why = $"town {town.X:F0},{town.Z:F0} tier {town.Tier}, {score * 100:F0}% land, approach ends at its centre"; }
+                            }
+                            ok = best >= 0;
+                            break;
+                        }
+                    default: continue;
+                }
+                if (!ok) { lines.Add($"travel route {name}: none found"); continue; }
+                routes.Add((name, st, dir, why));
+                lines.Add($"travel route {name}: start {st.x:F0},{st.y:F0} dir {dir.x:F2},{dir.y:F2}, {why}");
+            }
+            var table = new List<string> { "route\tm/s\tframes\tworst dt ms\t>33 ms %\tp99 dt ms\tworst main ms\tworst at m\tbehind(worst) terrain/near/objpend\tmax terrain behind\tframes behind %" };
+            var worstAll = new List<(float ms, string text)>();
+            foreach (var (name, st, d, _) in routes)
+                foreach (float speed in TravelFilter("STABBY_TRAVEL_SPEEDS", new[] { "12", "30", "60" }).Select(float.Parse))
+                {
+                    var back = st;
+                    PlaceServerPlayers(server, back);
+                    var foot0 = new Vector3(back.x, GroundHeight(back.x, back.y), back.y);
+                    var fwd = new Vector3(d.x, 0, d.y);
+                    var eye0 = foot0 - fwd * 6f + Vector3.up * 3f;
+                    eye0.y = Mathf.Max(eye0.y, GroundHeight(eye0.x, eye0.z) + 1.5f);
+                    cam.transform.SetPositionAndRotation(eye0, Quaternion.LookRotation(foot0 + fwd * 20f + Vector3.up * 1.2f - eye0));
+                    for (var s = Settle(240); s.MoveNext();) yield return null;
+                    for (var s = Settle(120); s.MoveNext();) yield return null;
+                    var frames = new List<float[]>();
+                    var extra = new List<float[]>();
+                    float along = 0;
+                    bool first = true;
+                    int gcRuns = System.GC.CollectionCount(0);
+                    while (along < TravelM)
+                    {
+                        if (!first)
+                        {
+                            var row = new float[WalkParts.Length + 12];
+                            int runs = System.GC.CollectionCount(0);
+                            row[WalkParts.Length + 3] = runs - gcRuns;
+                            row[WalkParts.Length + 4] = allocRec.LastValue / 1024f;
+                            row[WalkParts.Length + 5] = allocCountRec.LastValue;
+                            ObjectApply(row);
+                            gcRuns = runs;
+                            row[0] = Time.unscaledDeltaTime * 1000f;
+                            row[1] = mainRec.LastValue / 1e6f;
+                            float sum = 0;
+                            foreach (var (part, rec) in recs) { float ms = rec.LastValue / 1e6f; row[3 + part] += ms; sum += ms; }
+                            row[2] = Mathf.Max(0, row[1] - sum);
+                            frames.Add(row);
+                            extra.Add(new[] { along, GameStatus.TerrainBehind, GameStatus.TerrainNearBehind, ObjectViewSystem.Pending, ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin) ? 0f : 1f });
+                        }
+                        first = false;
+                        along = Mathf.Min(TravelM, along + speed * Mathf.Min(Time.deltaTime, 0.1f));
+                        var at = st + d * along;
+                        PlaceServerPlayers(server, at);
+                        var foot = new Vector3(at.x, GroundHeight(at.x, at.y), at.y);
+                        var eye = foot - fwd * 6f + Vector3.up * 3f;
+                        eye.y = Mathf.Max(eye.y, GroundHeight(eye.x, eye.z) + 1.5f);
+                        cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(foot + fwd * 20f + Vector3.up * 1.2f - eye));
+                        yield return null;
+                    }
+                    var dts = frames.Select(f => f[0]).OrderBy(x => x).ToList();
+                    int wi = 0;
+                    for (int i = 1; i < frames.Count; i++) if (frames[i][0] > frames[wi][0]) wi = i;
+                    if (frames.Count == 0) continue;
+                    var we = extra[wi];
+                    float maxBehind = extra.Max(e => e[1]);
+                    float behindShare = extra.Count(e => e[1] > 0 || e[4] > 0) * 100f / extra.Count;
+                    float worstMain = frames.Max(f => f[1]);
+                    int over = frames.Count(f => f[0] > 33f);
+                    table.Add($"{name}\t{speed:F0}\t{frames.Count}\t{frames[wi][0]:F0}\t{over * 100f / frames.Count:F2}\t{Pct(dts, 0.99f):F1}\t{worstMain:F0}\t{we[0]:F0}\t{we[1]:F0}/{we[2]:F0}/{we[3]:F0}\t{maxBehind:F0}\t{behindShare:F1}");
+                    lines.Add(WalkReport($"{name} {speed:F0}", speed, TravelM, frames));
+                    var parts = string.Join(", ", Enumerable.Range(2, WalkParts.Length + 1).Where(c => frames[wi][c] >= 0.5f).Select(c => $"{(c == 2 ? "other" : WalkParts[c - 3])} {frames[wi][c]:F1}"));
+                    worstAll.Add((frames[wi][0], $"{name} {speed:F0} m/s: dt {frames[wi][0]:F0} ms (main {frames[wi][1]:F0}) at {we[0]:F0} m, {parts}{(frames[wi][WalkParts.Length + 3] > 0 ? ", GC" : "")}, alloc {frames[wi][WalkParts.Length + 4]:F0} KB, behind {we[1]:F0}/{we[2]:F0}/{we[3]:F0}"));
+                }
+            lines.Add("travel table (frame dt, 1080p, " + TravelM + " m per leg; behind = terrain chunks behind, near ring chunks behind, object chunks pending):\n" + string.Join("\n", table));
+            lines.Add("travel worst frames:\n" + string.Join("\n", worstAll.OrderByDescending(w => w.ms).Take(6).Select(w => w.text)));
+            var outPath = System.IO.Path.GetFullPath("../out/perf/fast-travel.txt");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(outPath));
+            System.IO.File.WriteAllText(outPath, string.Join("\n", lines));
         }
 
         static string SoakSample(Unity.Entities.World server, Unity.Entities.World view, float t, GfxMemory gfx)
