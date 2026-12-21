@@ -151,8 +151,11 @@ namespace Stabby.World
             else StyleRoof(l, key, f, style, hx, hz, rr, y0, y1, verge, nf, sc, true);
             if (style == StyleAdobe) ytop = Plate + 1.3f;
             Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
+            Room(l, f, hx - WallInner, hz - WallInner, Fy, Plate, 0);
+            int fixtures = l.Pieces.Count;
             Hearth(l, key, ref rng, f, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
+            l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             Porch(l, key, front, dx);
             Bracket(l, Rng.Mix(key ^ 0x646F6F72UL), front.Child(dx - 1.05f, 2.55f, 0.14f), 0.42f);
 

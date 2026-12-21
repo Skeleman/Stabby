@@ -18,9 +18,17 @@ namespace Stabby.World
         public readonly List<ObjectColumn> Contacts = new List<ObjectColumn>();
         public readonly List<ObjectColumn> Lush = new List<ObjectColumn>();
         public readonly List<StructureLight> Lights = new List<StructureLight>();
+        public readonly List<StructureRoom> Rooms = new List<StructureRoom>();
+        public readonly List<(int Start, int End, int Kind)> Inside = new List<(int Start, int End, int Kind)>();
         public float DoorX, DoorZ;
         public float[] Seat;
         public RoofTemplate Roof;
+    }
+
+    public struct StructureRoom
+    {
+        public float X0, Y0, Z0, X1, Y1, Z1;
+        public int Floor;
     }
 
     public struct StructureLight

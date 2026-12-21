@@ -1382,6 +1382,32 @@ namespace Stabby.World
             return true;
         }
 
+        public const float RoomEdge = 0.01f;
+        static readonly int[] FixtureShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding };
+
+        public static string InteriorFreezeFault(int shape, ulong key) => InteriorFreezeFault(shape, Structures.Layout(shape, key));
+
+        public static string InteriorFreezeFault(int shape, StructureLayout l)
+        {
+            var allowed = new bool[l.Pieces.Count];
+            foreach (var a in l.Inside)
+            {
+                if (a.Kind == Structures.InsideFurnish && Array.IndexOf(FixtureShapes, shape) < 0) return $"shape {shape} adds interior furnishing; interiors are templates now";
+                for (int i = a.Start; i < a.End; i++) allowed[i] = true;
+            }
+            for (int i = 0; i < l.Pieces.Count; i++)
+            {
+                if (allowed[i]) continue;
+                var p = l.Pieces[i];
+                float c = Math.Abs(p.C), s = Math.Abs(p.S), ax = 0.5f * (c * p.Sx + s * p.Sz), az = 0.5f * (s * p.Sx + c * p.Sz);
+                foreach (var r in l.Rooms)
+                    if (p.X - ax > r.X0 + RoomEdge * p.Unit && p.X + ax < r.X1 - RoomEdge * p.Unit && p.Z - az > r.Z0 + RoomEdge * p.Unit && p.Z + az < r.Z1 - RoomEdge * p.Unit
+                        && p.Y > r.Y0 + RoomEdge * p.Unit && p.Y + p.Sy < r.Y1 - RoomEdge * p.Unit)
+                        return $"shape {shape} piece {i} (material {p.M}) at {p.X / p.Unit:F2},{p.Y / p.Unit:F2},{p.Z / p.Unit:F2} m lies inside room {r.Floor}";
+            }
+            return null;
+        }
+
         public static string SiteFitFault(ObjectField field, ObjectInstance o)
         {
             var fit = field.Library.Objects[o.Def].Placement.SiteFit;

@@ -537,6 +537,15 @@ namespace Stabby.World
             });
         }
 
+        public const float WallInner = 0.14f;
+        public const int InsideDoor = 0, InsideFurnish = 1;
+
+        static void Room(StructureLayout l, in Frame f, float hx, float hz, float y0, float y1, int floor)
+        {
+            float ax = f.U * (Math.Abs(f.C) * hx + Math.Abs(f.S) * hz), az = f.U * (Math.Abs(f.S) * hx + Math.Abs(f.C) * hz);
+            l.Rooms.Add(new StructureRoom { X0 = f.X - ax, X1 = f.X + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = f.Z - az, Z1 = f.Z + az, Floor = floor });
+        }
+
         static void Col(StructureLayout l, in Frame f, float x, float z, float r, float bottom, float top)
         {
             if (f.Lo > 0) return;
