@@ -126,12 +126,14 @@
     inverse); none is a fixed distance in metres. Exempt: physical ranges that are not
     detail (sound, interaction reach, collision) and the cell size of the
     shared fixed-metre spatial index (rule 16).
-13. Creatures scale as populations, not individuals. All species share one
+13. Creatures and people scale as populations, not individuals. All species,
+    townsfolk included, share one
     data-driven brain job (parallel Burst, a per-frame spatial grid,
     staggered think phases scaled by screen size) and one presentation path.
-    Adding a species is data in `content/`, never a new system. Herds beyond
+    Adding a species or an NPC role is data in `content/`, never a new system.
+    Herds and townsfolk beyond
     spawn reach exist only as plan data drawn from the shared clock, and they
-    wake through the crossfade. No creature work may spike a single frame:
+    wake through the crossfade. No creature or NPC work may spike a single frame:
     spawning and building run within the shared per-frame budget.
 14. Checks scale with the project. Every test and sweep check group has a
     time budget in `tools/scripts/time-budget.txt`; new tests and checks fit
