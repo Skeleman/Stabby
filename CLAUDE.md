@@ -3,7 +3,8 @@
 1. `Stabby.World` never references UnityEngine, System.IO file APIs, Console or
    System.Text.Json. A test enforces it. It must compile in Unity unchanged
    (netstandard2.1, C# 9, no records, no `init`).
-2. One representation per fact. Ownership flows heightfield -> drainage graph
+2. One representation per fact. Ownership flows geology (rock) -> heightfield
+   with its soil cover -> drainage graph
    (`Drainage`: fill, receivers, stack) -> hydrology (water surface, lakes,
    rivers) -> biomes -> features. Each stage reads the one before it and never
    derives a second copy. World geometry is one solid field: the heightfield
@@ -17,7 +18,10 @@
    material-scaled detail. Meshes, collision and features all call it. Meshes
    sample on one global lattice, 1 m near the player and doubling per LOD
    ring, computed per chunk on demand; nothing finer than the stored grid is
-   kept. Special features (geyser cones, vent rims, basins) earn finer
+   kept by default. A process may store a finer or extra field only with a
+   stated reason: it is sparse, kept only where that process acts and never
+   world-wide for a local need, and the change that adds it gives its size
+   on disk at 2048 and why it cannot be derived on demand. Special features (geyser cones, vent rims, basins) earn finer
    vertices: near-ring nodes inside a feature edit that asks for it sample
    the same field at 0.5 m, stitched crack-free to their neighbours. Chunks
    no feature touches
@@ -81,7 +85,8 @@
     features. Every part names a material from the one library
     (`content/materials.json`). Use an existing material when it fits the
     role well. Otherwise add a new library entry that later objects can reuse,
-    never an inline one-off colour. Textures hold only heightfield data, shared noise, and
+    never an inline one-off colour. Textures hold only world fields baked from generation (heightfield,
+    geology), shared noise, and
     code-generated atlases for repeated, distinct patterns such as leaves and
     lettering. Where an object meets the ground, both the object and the
     ground darken toward one contact colour derived from the terrain colour.
@@ -94,7 +99,8 @@
     material's procedural detail uses one shared frequency and screen-size
     octave fade, so apparent density is uniform. Materials choose pattern and
     strength, not scale. Exempt: texture-backed patterns (lettering, symbols,
-    leaves) and liquids.
+    leaves), liquids, and rock bedding and jointing, whose scale is formation
+    data.
 12. Every detail threshold is a screen size (Punchy's DetailPolicy). One
     engine-free `Detail` gives `ScreenSize(sizeM, distanceM, ppm)`: an
     object's approximate size over its 3D distance from the camera, in
