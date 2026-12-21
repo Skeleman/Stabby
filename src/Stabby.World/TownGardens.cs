@@ -79,6 +79,7 @@ namespace Stabby.World
             var laid = new List<FeatureEdit>(plan.Plots);
             laid.AddRange(plan.Terraces);
             var taken = new List<(float x, float z, float r)>(plan.Approaches);
+            taken.AddRange(OasisKeeps());
             foreach (var m in Concat(plan.Members, plan.Works))
             {
                 float r = footprint[m.Def] * m.Size;

@@ -29,7 +29,7 @@ namespace Stabby.World
             var wanted = new SortedSet<int>();
             for (int k = 0; k < b.Length; k += ObjectField.OasisStride)
             {
-                float reach = ObjectField.OasisMargin(ObjectField.OasisReach(b[k + 2], b[k + 3], b[k + 5] + ObjectField.OasisHeadM)) + 4f;
+                float reach = ObjectField.OasisFootM(b, k) + 4f;
                 int x0 = Math.Max(0, (int)((b[k] - reach) / span)), x1 = Math.Min(across - 1, (int)((b[k] + reach) / span));
                 int z0 = Math.Max(0, (int)((b[k + 1] - reach) / span)), z1 = Math.Min(across - 1, (int)((b[k + 1] + reach) / span));
                 for (int cz = z0; cz <= z1; cz++)
@@ -47,7 +47,7 @@ namespace Stabby.World
                 LiquidPool pool = null;
                 foreach (var p in pools) if (Math.Abs(p.X - x) < 0.01f && Math.Abs(p.Z - z) < 0.01f) pool = p;
                 if (pool == null || pool.Leaks || pool.WetCount == 0 || !(pool.Level - pool.Floor >= ObjectField.OasisMinDepthM * 0.5f)) return at + " holds no water";
-                float reach = ObjectField.OasisMargin(ObjectField.OasisReach(r, b[k + 3], b[k + 5] + ObjectField.OasisHeadM)) + 4f;
+                float reach = ObjectField.OasisFootM(b, k) + 4f;
                 int palms = 0;
                 int x0 = Math.Max(0, (int)((x - reach) / span)), x1 = Math.Min(across - 1, (int)((x + reach) / span));
                 int z0 = Math.Max(0, (int)((z - reach) / span)), z1 = Math.Min(across - 1, (int)((z + reach) / span));
