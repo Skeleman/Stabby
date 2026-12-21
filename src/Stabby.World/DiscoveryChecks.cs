@@ -6,6 +6,17 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
+        public static void CheckKeptSites(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectField field, List<string> e)
+        {
+            var placed = field.Keeps();
+            var rebuilt = new ObjectField(w, detail, edits, w.Objects).Keeps();
+            var have = new HashSet<(int, float, float)>();
+            foreach (var (o, _) in rebuilt) have.Add((o.Def, o.X, o.Z));
+            int missing = 0;
+            foreach (var (o, _) in placed) if (!have.Contains((o.Def, o.X, o.Z))) missing++;
+            if (missing > 0 || rebuilt.Length != placed.Length) e.Add($"kept sites: a field rebuilt from the placed edits keeps {rebuilt.Length} sites, the placed world keeps {placed.Length}, {missing} placed ones missing");
+        }
+
         static void CheckBogs(GeneratedWorld w, ObjectField field, List<string> e)
         {
             var bogs = field.BogPools();

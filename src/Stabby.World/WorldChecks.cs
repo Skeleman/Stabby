@@ -1698,14 +1698,14 @@ namespace Stabby.World
             var e = new List<string>();
             var detail = new TerrainDetail(w) { Memoize = true };
             var field = w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) { Spread = true } : null;
-            CheckSiteGroup(w, detail, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), sites, field, e);
+            CheckSiteGroup(w, detail, edits, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), sites, field, e);
             return e;
         }
 
-        static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
+        static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
         {
             if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f));
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f), f => CheckKeptSites(w, detail, edits, field, f));
         }
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock)
@@ -1718,7 +1718,7 @@ namespace Stabby.World
             var grid = new EditGrid(edits, w.Config.Size * cm);
             var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
             if (field != null) { field.Spread = true; field.Roads(); }
-            if (clock.Start("sites")) CheckSiteGroup(w, detail, grid, sites, field, e);
+            if (clock.Start("sites")) CheckSiteGroup(w, detail, edits, grid, sites, field, e);
             if (clock.Start("roads"))
             {
                 if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); } }
