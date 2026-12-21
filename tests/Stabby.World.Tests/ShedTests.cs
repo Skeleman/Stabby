@@ -17,6 +17,38 @@ public class ShedTests
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
         MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
+        MergedChecks.Step("RiverBinsMatchPerCellIndex", () => RiverBinsMatchPerCellIndex(p));
+    }
+
+    static void RiverBinsMatchPerCellIndex(TestWorlds.Placed p)
+    {
+        var cells = p.Detail.Cells;
+        int n = cells.N, total = 0;
+        float cm = cells.CellMeters;
+        var lists = new List<int>[n * n];
+        for (int q = 0; q < cells.PieceCount; q++)
+        {
+            var r = cells.Piece(q);
+            float reach = NearField.Reach(Math.Max(r.Wa, r.Wb), cm) + 0.75f * cm + (r.Fr > 0 ? NearField.PoolReach(r.Fc, r.Fr) + r.Fs + r.Fb : 0);
+            int x0 = Math.Clamp((int)Math.Floor((Math.Min(r.Ax, r.Bx) - reach) / cm), 0, n - 1), x1 = Math.Clamp((int)Math.Ceiling((Math.Max(r.Ax, r.Bx) + reach) / cm), 0, n - 1);
+            int z0 = Math.Clamp((int)Math.Floor((Math.Min(r.Az, r.Bz) - reach) / cm), 0, n - 1), z1 = Math.Clamp((int)Math.Ceiling((Math.Max(r.Az, r.Bz) + reach) / cm), 0, n - 1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    NearField.Project(r, x * cm, z * cm, out float d, out _);
+                    if (d <= reach) { (lists[z * n + x] ??= new List<int>()).Add(q); total++; }
+                }
+        }
+        Assert.True(total > 0, "the test world has no river pieces");
+        var ids = new int[NearField.PieceCap];
+        for (int i = 0; i < n * n; i++)
+        {
+            int m = NearField.Members(cells, i, ids);
+            Assert.Equal(lists[i] ?? new List<int>(), ids.Take(m).ToList());
+            Assert.Equal(m > 0, NearField.AnyPiece(cells, i));
+        }
+        int bins = cells.PieceBins * cells.PieceBins + 1, items = cells.PieceBinStart(bins - 1);
+        Assert.True(bins <= n * n + 1, $"river bins hold {bins} starts and {items} ids against {total} per-cell ids");
     }
 
     static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)

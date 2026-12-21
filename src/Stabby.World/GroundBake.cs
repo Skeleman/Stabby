@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 32, Sections = 6, Stored = 3;
+        public const int Format = 33, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;

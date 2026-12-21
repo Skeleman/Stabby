@@ -23,7 +23,7 @@ namespace Stabby.World
 
         const float Room = MaxSlope - SlopeMargin - SlipSlope * 1.01f - FlatHi;
 
-        public static void Build(GeneratedWorld w, int[] pieceStart, out ushort[] pack, out DuneSpec[] specs)
+        public static void Build(GeneratedWorld w, RiverBins rivers, out ushort[] pack, out DuneSpec[] specs)
         {
             pack = Array.Empty<ushort>();
             specs = Array.Empty<DuneSpec>();
@@ -39,7 +39,7 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    d[i] = Blocked(w, pieceStart, desert, n, cm, h, x, y) ? 0f : float.MaxValue;
+                    d[i] = Blocked(w, rivers, desert, n, cm, h, x, y) ? 0f : float.MaxValue;
                     any |= d[i] > 0;
                 }
             if (!any) return;
@@ -114,13 +114,13 @@ namespace Stabby.World
             }
         }
 
-        static bool Blocked(GeneratedWorld w, int[] pieceStart, int desert, int n, float cm, float[] h, int x, int y)
+        static bool Blocked(GeneratedWorld w, RiverBins rivers, int desert, int n, float cm, float[] h, int x, int y)
         {
             if (x == 0 || y == 0 || x == n - 1 || y == n - 1) return true;
             int i = y * n + x;
             if (w.Biome[i] != desert || w.Sea[i] || h[i] <= 1f) return true;
             if (w.Water != null && w.Water.Lake(i) >= 0) return true;
-            if (pieceStart != null && pieceStart[i + 1] > pieceStart[i]) return true;
+            if (NearField.AnyPiece(rivers, i)) return true;
             for (int k = 0; k < 8; k++)
             {
                 int j = (y + Grid.DY[k]) * n + x + Grid.DX[k];

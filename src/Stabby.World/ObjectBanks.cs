@@ -18,9 +18,10 @@ namespace Stabby.World
             q = default; d = 0; t = 0;
             int cell = NearField.CellOf(x, z, c.CellMeters, c.N);
             float best = float.MaxValue;
-            for (int k = c.PieceStart(cell), e = c.PieceStart(cell + 1); k < e; k++)
+            Span<int> ids = stackalloc int[NearField.Candidates(c, cell)];
+            for (int k = 0, e = NearField.Members(c, cell, ids); k < e; k++)
             {
-                var p = c.Piece(c.PieceAt(k));
+                var p = c.Piece(ids[k]);
                 NearField.Project(p, x, z, out float pd, out float pt);
                 float m = pd - (p.Wa + (p.Wb - p.Wa) * pt);
                 if (m < best) { best = m; q = p; d = pd; t = pt; }

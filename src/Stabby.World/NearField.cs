@@ -34,10 +34,33 @@ namespace Stabby.World
         public WaterMix[] Mix;
     }
 
-    public interface INearCells
+    public interface IPieceBins
     {
         int N { get; }
         float CellMeters { get; }
+        int PieceBins { get; }
+        int PieceBinStart(int bin);
+        int PieceBinAt(int k);
+        RiverPiece Piece(int p);
+    }
+
+    public struct RiverBins : IPieceBins
+    {
+        public RiverPiece[] Pieces;
+        public int[] Start, Items;
+        public int Size, Across;
+        public float Cm;
+
+        public int N => Size;
+        public float CellMeters => Cm;
+        public int PieceBins => Across;
+        public int PieceBinStart(int bin) => Start[bin];
+        public int PieceBinAt(int k) => Items[k];
+        public RiverPiece Piece(int p) => Pieces[p];
+    }
+
+    public interface INearCells : IPieceBins
+    {
         uint Seed { get; }
         uint GullySeed { get; }
         uint RockSeed { get; }
@@ -53,9 +76,6 @@ namespace Stabby.World
         float Offset(int i);
         float Hard(int i);
         float Bare(int i);
-        int PieceStart(int cell);
-        int PieceAt(int k);
-        RiverPiece Piece(int p);
         int Dune(int i);
         DuneSpec DuneRegion(int r);
         uint Relief(int i);
@@ -391,11 +411,11 @@ namespace Stabby.World
             return best;
         }
 
-        static float Isles<T>(T c, int s0, int s1, float x, float z, float h) where T : struct, INearCells
+        static float Isles<T>(T c, ReadOnlySpan<int> ids, float x, float z, float h) where T : struct, INearCells
         {
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                var q = c.Piece(c.PieceAt(k));
+                var q = c.Piece(ids[k]);
                 if (q.Ja > 0) h = Math.Max(h, Isle(q, c.RiverSeed + 6u, x, z));
             }
             return h;
@@ -426,33 +446,74 @@ namespace Stabby.World
             return k * n + i;
         }
 
-        public static void Index(List<RiverPiece> pieces, int n, float cm, out int[] start, out int[] items)
+        public static float IndexReach(RiverPiece q, float cm) => Reach(Math.Max(q.Wa, q.Wb), cm) + 0.75f * cm + (q.Fr > 0 ? PoolReach(q.Fc, q.Fr) + q.Fs + q.Fb : 0);
+
+        public static void IndexBox(RiverPiece q, int n, float cm, out float r, out int x0, out int x1, out int z0, out int z1)
         {
-            var counts = new int[n * n + 1];
-            var cells = new List<int>[pieces.Count];
-            float half = 0.75f * cm;
-            for (int p = 0; p < pieces.Count; p++)
+            r = IndexReach(q, cm);
+            x0 = Clamp((int)Math.Floor((Math.Min(q.Ax, q.Bx) - r) / cm), n); x1 = Clamp((int)Math.Ceiling((Math.Max(q.Ax, q.Bx) + r) / cm), n);
+            z0 = Clamp((int)Math.Floor((Math.Min(q.Az, q.Bz) - r) / cm), n); z1 = Clamp((int)Math.Ceiling((Math.Max(q.Az, q.Bz) + r) / cm), n);
+        }
+
+        public static bool Covers(RiverPiece q, int x, int z, int n, float cm)
+        {
+            IndexBox(q, n, cm, out float r, out int x0, out int x1, out int z0, out int z1);
+            if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+            Project(q, x * cm, z * cm, out float d, out _);
+            return d <= r;
+        }
+
+        public static float BinM(float cm) => Math.Max(EditGrid.CellM, cm);
+
+        public static int BinsAcross(int n, float cm) => EditGrid.CellsAcross(n * cm, BinM(cm));
+
+        public static RiverBins Index(RiverPiece[] pieces, int n, float cm)
+        {
+            int a = BinsAcross(n, cm);
+            float bm = BinM(cm);
+            EditGrid.Bin(pieces.Length, a, (int p, out int x0, out int x1, out int z0, out int z1) =>
             {
-                var q = pieces[p];
-                float r = Reach(Math.Max(q.Wa, q.Wb), cm) + half + (q.Fr > 0 ? PoolReach(q.Fc, q.Fr) + q.Fs + q.Fb : 0);
-                int x0 = Clamp((int)Math.Floor((Math.Min(q.Ax, q.Bx) - r) / cm), n), x1 = Clamp((int)Math.Ceiling((Math.Max(q.Ax, q.Bx) + r) / cm), n);
-                int z0 = Clamp((int)Math.Floor((Math.Min(q.Az, q.Bz) - r) / cm), n), z1 = Clamp((int)Math.Ceiling((Math.Max(q.Az, q.Bz) + r) / cm), n);
-                var l = new List<int>();
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        Project(q, x * cm, z * cm, out float d, out _);
-                        if (d <= r) { l.Add(z * n + x); counts[z * n + x + 1]++; }
-                    }
-                cells[p] = l;
+                IndexBox(pieces[p], n, cm, out _, out int cx0, out int cx1, out int cz0, out int cz1);
+                x0 = EditGrid.CellOf(cx0 * cm, bm, a); x1 = EditGrid.CellOf(cx1 * cm, bm, a);
+                z0 = EditGrid.CellOf(cz0 * cm, bm, a); z1 = EditGrid.CellOf(cz1 * cm, bm, a);
+            }, out var start, out var items);
+            return new RiverBins { Pieces = pieces, Start = start, Items = items, Size = n, Across = a, Cm = cm };
+        }
+
+        public static int BinOf<T>(T c, int cell) where T : struct, IPieceBins
+        {
+            int n = c.N, a = c.PieceBins;
+            float cm = c.CellMeters, bm = BinM(cm);
+            return EditGrid.CellOf(cell / n * cm, bm, a) * a + EditGrid.CellOf(cell % n * cm, bm, a);
+        }
+
+        public static int Candidates<T>(T c, int cell) where T : struct, IPieceBins
+        {
+            int b = BinOf(c, cell);
+            return Math.Min(c.PieceBinStart(b + 1) - c.PieceBinStart(b), PieceCap);
+        }
+
+        public static int Members<T>(T c, int cell, Span<int> ids) where T : struct, IPieceBins
+        {
+            int n = c.N, b = BinOf(c, cell), x = cell % n, z = cell / n, m = 0;
+            float cm = c.CellMeters;
+            for (int k = c.PieceBinStart(b), e = c.PieceBinStart(b + 1); k < e; k++)
+            {
+                int p = c.PieceBinAt(k);
+                if (!Covers(c.Piece(p), x, z, n, cm)) continue;
+                if (m == ids.Length) { Fallbacks.Add(Fallbacks.PieceCacheFull); break; }
+                ids[m++] = p;
             }
-            for (int i = 0; i < n * n; i++) counts[i + 1] += counts[i];
-            start = counts;
-            items = new int[counts[n * n]];
-            for (int p = 0; p < pieces.Count; p++)
-                foreach (int c in cells[p]) items[start[c]++] = p;
-            for (int i = n * n; i > 0; i--) start[i] = start[i - 1];
-            start[0] = 0;
+            return m;
+        }
+
+        public static bool AnyPiece<T>(T c, int cell) where T : struct, IPieceBins
+        {
+            int n = c.N, b = BinOf(c, cell), x = cell % n, z = cell / n;
+            float cm = c.CellMeters;
+            for (int k = c.PieceBinStart(b), e = c.PieceBinStart(b + 1); k < e; k++)
+                if (Covers(c.Piece(c.PieceBinAt(k)), x, z, n, cm)) return true;
+            return false;
         }
 
         static float StageGradient(RiverPiece q)
@@ -529,9 +590,10 @@ namespace Stabby.World
         {
             h = c.Height(cell); top = h + Dunes.Top(c, cell); amp = c.Amp(cell);
             wlo = float.MaxValue; whi = float.MinValue;
-            for (int q = c.PieceStart(cell), e = c.PieceStart(cell + 1); q < e; q++)
+            Span<int> ids = stackalloc int[Candidates(c, cell)];
+            for (int q = 0, e = Members(c, cell, ids); q < e; q++)
             {
-                var p = c.Piece(c.PieceAt(q));
+                var p = c.Piece(ids[q]);
                 wlo = Math.Min(wlo, Math.Min(Math.Min(p.Sa - p.Da * Deepest - p.Pa, p.Sb - p.Db * Deepest - p.Pb), 0.5f * Math.Min(Math.Min(p.Sa, p.Sb), Erosion.MinLandHeight)));
                 whi = Math.Max(whi, Math.Max(p.Sa + Rise(p.Wa), p.Sb + Rise(p.Wb)) + 1f);
                 if (p.Fr > 0) wlo = Math.Min(wlo, p.Fy - FallLowFrac * p.Fd);
@@ -581,23 +643,25 @@ namespace Stabby.World
             int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
             float a = Math.Min(Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz), SeaShare * Math.Max(0, b));
 
-            int cell = CellOf(x, z, cm, n), s0 = c.PieceStart(cell), s1 = c.PieceStart(cell + 1);
+            int cell = CellOf(x, z, cm, n);
+            Span<int> ids = stackalloc int[Candidates(c, cell)];
+            ids = ids.Slice(0, Members(c, cell, ids));
             float fade = 1f, f = Fade(cm);
             bool near = false, falls = false, isles = false;
-            PieceMask mask = new PieceMask(s1 - s0), hold = mask;
+            PieceMask mask = new PieceMask(ids.Length), hold = mask;
             Span<float> pd = stackalloc float[HoldCap], pt = stackalloc float[HoldCap];
-            if (s1 - s0 > HoldCap) Fallbacks.Add(Fallbacks.PieceCacheFull);
-            for (int k = s0; k < s1; k++)
+            if (ids.Length > HoldCap) Fallbacks.Add(Fallbacks.PieceCacheFull);
+            for (int k = 0; k < ids.Length; k++)
             {
-                var q = c.Piece(c.PieceAt(k));
+                var q = c.Piece(ids[k]);
                 Project(q, x, z, out float d, out float t);
-                if (k - s0 < HoldCap) { pd[k - s0] = d; pt[k - s0] = t; }
+                if (k < HoldCap) { pd[k] = d; pt[k] = t; }
                 falls |= q.Fr > 0;
                 isles |= q.Ja > 0;
                 if (q.Fr > 0 && PoolZone(q, x, z, f)) near = true;
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w);
-                if (d < wb + f + MaskPadM) mask.Set(k - s0);
-                if (d < wb + Math.Min(Bank(w), f) + MaskPadM) hold.Set(k - s0);
+                if (d < wb + f + MaskPadM) mask.Set(k);
+                if (d < wb + Math.Min(Bank(w), f) + MaskPadM) hold.Set(k);
                 if (d >= wb + f) continue;
                 fade = Math.Min(fade, Grid.Smoothstep(wb, wb + f, d));
                 near = true;
@@ -609,16 +673,16 @@ namespace Stabby.World
                 h += fade * (Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, a, i00, i10, i01, i11, tx, tz));
             }
             h += Dunes.At(c, x, z);
-            if (!near) return isles ? Isles(c, s0, s1, x, z, h) : h;
-            if (falls) h = Carve(c, s0, s1, x, z, h, f);
+            if (!near) return isles ? Isles(c, ids, x, z, h) : h;
+            if (falls) h = Carve(c, ids, x, z, h, f);
 
             float raised = h, sea = Grid.Smoothstep(0.75f, 1, Lerp2(SeaWeight(c.Height(i00)), SeaWeight(c.Height(i10)), SeaWeight(c.Height(i01)), SeaWeight(c.Height(i11)), tx, tz));
             float shore = LakeNear(c, i00, i10, i01, i11, tx, tz, out float lake);
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                if (!mask.Has(k - s0)) continue;
-                var q = c.Piece(c.PieceAt(k));
-                Cached(q, k - s0, pd, pt, x, z, out float d, out float t);
+                if (!mask.Has(k)) continue;
+                var q = c.Piece(ids[k]);
+                Cached(q, k, pd, pt, x, z, out float d, out float t);
                 if (q.Fr <= 0 && q.Ax == q.Lx && q.Az == q.Lz && (q.Ux != 0 || q.Uz != 0)) t = 0;
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w);
                 if (d >= wb + f) continue;
@@ -626,28 +690,28 @@ namespace Stabby.World
                 if (shore > 0) top += (Math.Max(h, Math.Min(top, lake - LakeGapM + Math.Max(0, s + LakeHoldK * (s - lake) - lake + LakeGapM) * (1 - Grid.Smoothstep(wb, wb + Math.Min(Bank(w), f), d)))) - top) * shore;
                 float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, el = (float)Math.Sqrt(ex * ex + ez * ez), along = el > 1e-3f ? ((x - q.Ax) * ex + (z - q.Az) * ez) / el : 0;
                 float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * Math.Max(sea, shore);
-                raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + f, d)) * (falls ? 1 - Gorge(c, s0, s1, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
+                raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + f, d)) * (falls ? 1 - Gorge(c, ids, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
             }
             float cut = float.MaxValue, pool = float.MaxValue, bank = 1, off = 1, rim = 1, banked = 0, low = Math.Min(h, 0.5f * Erosion.MinLandHeight), land = low;
             Span<float> hs = stackalloc float[HoldCap], ha = stackalloc float[HoldCap], hm = stackalloc float[HoldCap], hp = stackalloc float[HoldCap];
             int hn = -1;
             bool hasJag = false, hasNb = false, hasRough = false, hasBoulder = false;
             float jag = 0, nb = 0, rough = 0, boulderNoise = 0;
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                if (!falls && !mask.Has(k - s0)) continue;
-                var q = c.Piece(c.PieceAt(k));
+                if (!falls && !mask.Has(k)) continue;
+                var q = c.Piece(ids[k]);
                 if (q.Fr > 0 && PoolZone(q, x, z, f)) low = Math.Min(low, Math.Max(FallFloorM, 0.5f * Math.Min(q.Fy, Erosion.MinLandHeight)));
                 if (falls && q.Fr <= 0)
                 {
-                    Cached(q, k - s0, pd, pt, x, z, out float d0, out float t0);
+                    Cached(q, k, pd, pt, x, z, out float d0, out float t0);
                     float w0 = q.Wa + (q.Wb - q.Wa) * t0, b0 = Bank(w0), ex0 = q.Bx - q.Ax, ez0 = q.Bz - q.Az, l0 = (float)Math.Sqrt(ex0 * ex0 + ez0 * ez0);
                     float a0 = l0 > 1e-3f ? ((x - q.Ax) * ex0 + (z - q.Az) * ez0) / l0 : 0, inside = Grid.Smoothstep(0, FallBlendM, a0) * Grid.Smoothstep(0, FallBlendM, l0 - a0);
                     off = Math.Min(off, Grid.Smoothstep(w0, w0 + b0, d0));
                     rim = Math.Min(rim, 1 - inside * (1 - Grid.Smoothstep(w0 + b0, w0 + b0 + FallBlendM, d0)));
                 }
-                if (!mask.Has(k - s0)) continue;
-                Cached(q, k - s0, pd, pt, x, z, out float d, out float t);
+                if (!mask.Has(k)) continue;
+                Cached(q, k, pd, pt, x, z, out float d, out float t);
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w);
                 bank = Math.Min(bank, Grid.Smoothstep(w, wb, d));
                 if (q.Fr <= 0 && d < wb + Bank(w)) banked = 1;
@@ -675,8 +739,8 @@ namespace Stabby.World
                 }
                 else
                 {
-                    if (hn == -1) hn = Held(c, s0, s1, hold, pd, pt, x, z, h, f, hs, ha, hm, hp);
-                    top = hn < 0 ? Math.Max(top, Hold(c, s0, s1, hold, pd, pt, x, z, h, s, f)) : Hold(hs, ha, hm, hp, hn, h, s, top);
+                    if (hn == -1) hn = Held(c, ids, hold, pd, pt, x, z, h, f, hs, ha, hm, hp);
+                    top = hn < 0 ? Math.Max(top, Hold(c, ids, hold, pd, pt, x, z, h, s, f)) : Hold(hs, ha, hm, hp, hn, h, s, top);
                     if (!hasNb) { nb = 0.5f + 0.5f * Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.RiverSeed, x / BankNoiseM, z / BankNoiseM) + 0.5f * Noise.Gradient(c.RiverSeed + 1u, 2.3f * x / BankNoiseM, 2.3f * z / BankNoiseM))); hasNb = true; }
                     wb = w + Math.Max(Bank(w) * (1 - CutShrink * Math.Max(0, -inner)) * (1 - BankNoise * nb), Math.Min(Bank(w), (top - s - bar) / MaxBankSlope));
                     float r = Math.Min(WallRampM, 2f * (wb - w));
@@ -686,9 +750,9 @@ namespace Stabby.World
                 }
                 cut = Math.Min(cut, p + (1 - gate) * Math.Max(0, raised + FallClearM - p));
             }
-            for (int k = s0; falls && k < s1; k++)
+            for (int k = 0; falls && k < ids.Length; k++)
             {
-                var q = c.Piece(c.PieceAt(k));
+                var q = c.Piece(ids[k]);
                 if (q.Fr <= 0) continue;
                 float v = Pool(c, q, x, z, raised, out float carve), reach = PoolReach(q.Fc, q.Fr), along = (x - q.Lx) * q.Ux + (z - q.Lz) * q.Uz;
                 float past = Math.Max(Grid.Smoothstep(reach, reach + 0.5f * f, along), banked * bank * (1 - Grid.Smoothstep(-FallBlendM, 0, PoolCircle(q, x, z))));
@@ -696,17 +760,17 @@ namespace Stabby.World
                 pool = Math.Min(pool, cut < float.MaxValue ? v + past * Math.Max(0, cut - v) : v);
             }
             float ground = Math.Max(PolyMin(PolyMin(raised, cut, CutSoft), pool, FallBlendM), low);
-            return isles ? Isles(c, s0, s1, x, z, ground) : ground;
+            return isles ? Isles(c, ids, x, z, ground) : ground;
         }
 
-        static float Hold<T>(T c, int s0, int s1, PieceMask mask, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, float h, float s, float f) where T : struct, INearCells
+        static float Hold<T>(T c, ReadOnlySpan<int> ids, PieceMask mask, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, float h, float s, float f) where T : struct, INearCells
         {
             float top = h;
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                if (!mask.Has(k - s0)) continue;
-                var q = c.Piece(c.PieceAt(k));
-                Cached(q, k - s0, pd, pt, x, z, out float d, out float t);
+                if (!mask.Has(k)) continue;
+                var q = c.Piece(ids[k]);
+                Cached(q, k, pd, pt, x, z, out float d, out float t);
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w), reach = Math.Min(Bank(w), f);
                 if (d >= wb + reach) continue;
                 float sq = q.Sa + (q.Sb - q.Sa) * t;
@@ -717,6 +781,7 @@ namespace Stabby.World
         }
 
         const int HoldCap = 256;
+        public const int PieceCap = 1024;
 
         static void Cached(in RiverPiece q, int i, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, out float d, out float t)
         {
@@ -724,9 +789,9 @@ namespace Stabby.World
             else Project(q, x, z, out d, out t);
         }
 
-        static int Held<T>(T c, int s0, int s1, PieceMask mask, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, float h, float f, Span<float> hs, Span<float> ha, Span<float> hm, Span<float> hp) where T : struct, INearCells
+        static int Held<T>(T c, ReadOnlySpan<int> ids, PieceMask mask, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, float h, float f, Span<float> hs, Span<float> ha, Span<float> hm, Span<float> hp) where T : struct, INearCells
         {
-            int n = Gather(c, s0, s1, mask, pd, pt, x, z, h, f, hs, ha);
+            int n = Gather(c, ids, mask, pd, pt, x, z, h, f, hs, ha);
             if (n <= 0) return n;
             for (int i = 1; i < n; i++)
             {
@@ -742,14 +807,14 @@ namespace Stabby.World
             return n;
         }
 
-        static int Gather<T>(T c, int s0, int s1, PieceMask mask, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, float h, float f, Span<float> hs, Span<float> ha) where T : struct, INearCells
+        static int Gather<T>(T c, ReadOnlySpan<int> ids, PieceMask mask, ReadOnlySpan<float> pd, ReadOnlySpan<float> pt, float x, float z, float h, float f, Span<float> hs, Span<float> ha) where T : struct, INearCells
         {
             int n = 0;
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                if (!mask.Has(k - s0)) continue;
-                var q = c.Piece(c.PieceAt(k));
-                Cached(q, k - s0, pd, pt, x, z, out float d, out float t);
+                if (!mask.Has(k)) continue;
+                var q = c.Piece(ids[k]);
+                Cached(q, k, pd, pt, x, z, out float d, out float t);
                 float w = q.Wa + (q.Wb - q.Wa) * t, wb = w + Bank(w), reach = Math.Min(Bank(w), f);
                 if (d >= wb + reach) continue;
                 float sq = q.Sa + (q.Sb - q.Sa) * t, a = Math.Max(0, sq + Rise(w) - h) * (1 - Grid.Smoothstep(wb, wb + reach, d));
@@ -787,12 +852,12 @@ namespace Stabby.World
             return top;
         }
 
-        static float Gorge<T>(T c, int s0, int s1, float x, float z, float s, float f) where T : struct, INearCells
+        static float Gorge<T>(T c, ReadOnlySpan<int> ids, float x, float z, float s, float f) where T : struct, INearCells
         {
             float g = 0;
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                var q = c.Piece(c.PieceAt(k));
+                var q = c.Piece(ids[k]);
                 if (q.Fr <= 0 || s <= q.Fy) continue;
                 float band = Math.Min(f, 2 * (s - q.Fy) / FallOutletSlope);
                 float lx = x - q.Lx, lz = z - q.Lz;
@@ -801,13 +866,13 @@ namespace Stabby.World
             return g;
         }
 
-        static float Carve<T>(T c, int s0, int s1, float x, float z, float h, float f) where T : struct, INearCells
+        static float Carve<T>(T c, ReadOnlySpan<int> ids, float x, float z, float h, float f) where T : struct, INearCells
         {
-            float g = Below(c, s0, s1, x, z, f), cut = 0;
+            float g = Below(c, ids, x, z, f), cut = 0;
             if (g <= 0) return h;
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                var q = c.Piece(c.PieceAt(k));
+                var q = c.Piece(ids[k]);
                 if (q.Fr > 0 || (q.Ux == 0 && q.Uz == 0)) continue;
                 Project(q, x, z, out float d, out float t);
                 float w = q.Wa + (q.Wb - q.Wa) * t, e = Math.Max(0, d - w);
@@ -817,12 +882,12 @@ namespace Stabby.World
             return h - g * cut;
         }
 
-        static float Below<T>(T c, int s0, int s1, float x, float z, float f) where T : struct, INearCells
+        static float Below<T>(T c, ReadOnlySpan<int> ids, float x, float z, float f) where T : struct, INearCells
         {
             float g = 0;
-            for (int k = s0; k < s1; k++)
+            for (int k = 0; k < ids.Length; k++)
             {
-                var q = c.Piece(c.PieceAt(k));
+                var q = c.Piece(ids[k]);
                 if (q.Fr <= 0) continue;
                 Frame(q, x, z, out float along, out float side);
                 g = Math.Max(g, Grid.Smoothstep(0, FallJagM, along) * (1 - Grid.Smoothstep(0.5f * f, f, (float)Math.Sqrt(along * along + side * side))));

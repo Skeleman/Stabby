@@ -156,7 +156,6 @@ static class Footprint
 
     sealed class Peak : IDisposable
     {
-        readonly Process p = Process.GetCurrentProcess();
         readonly Timer timer;
         long max;
 
@@ -164,8 +163,7 @@ static class Footprint
 
         void Sample()
         {
-            p.Refresh();
-            long v = p.WorkingSet64, m;
+            long v = Environment.WorkingSet, m;
             do m = Interlocked.Read(ref max); while (v > m && Interlocked.CompareExchange(ref max, v, m) != m);
         }
 
@@ -249,6 +247,9 @@ static class Footprint
         if (hy != null) foreach (var l in hy.Lakes) lake.AddRange(l.Cells);
         rep.Totals.Add(("near.sample.ps all", Samples(c, all)));
         rep.Totals.Add(("near.sample.ps lakes", Samples(c, lake)));
+        var river = new List<int>();
+        for (int i = 0; i < n * n; i++) if (NearField.AnyPiece(c, i)) river.Add(i);
+        rep.Totals.Add(("near.sample.ps rivers", Samples(c, river)));
         rep.Totals.Add(("near.lake.ps all", Lookups(c, all)));
         rep.Totals.Add(("near.lake.ps lakes", Lookups(c, lake)));
     }

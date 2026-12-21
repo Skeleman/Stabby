@@ -53,13 +53,13 @@ namespace Stabby.Game
 
     public struct GroundData
     {
-        public int N, EditAcross;
+        public int N, EditAcross, PieceAcross;
         public uint Seed, GullySeed, RockSeed, CragSeed, RiverSeed, PartingSeed;
         public float JointAx, JointAz, JointBx, JointBz;
         public float CellMeters, Top;
         public BlobArray<float> Height, Amp, Offset;
         public BlobArray<byte> Hard, Bare;
-        public BlobArray<int> PieceStart, PieceItems;
+        public BlobArray<int> PieceBinStart, PieceBinItems;
         public BlobArray<RiverPiece> Pieces;
         public BlobArray<ushort> Dune;
         public BlobArray<DuneSpec> DuneSpecs;
@@ -121,8 +121,9 @@ namespace Stabby.Game
             public float Offset(int i) => Blob.Value.Offset[i];
             public float Hard(int i) => Blob.Value.Hard.Length == 0 ? NearField.NoHard : Blob.Value.Hard[i] * (1f / 255f);
             public float Bare(int i) => Blob.Value.Bare.Length == 0 ? 0 : Blob.Value.Bare[i] * (1f / 255f);
-            public int PieceStart(int cell) => Blob.Value.PieceStart[cell];
-            public int PieceAt(int k) => Blob.Value.PieceItems[k];
+            public int PieceBins => Blob.Value.PieceAcross;
+            public int PieceBinStart(int bin) => Blob.Value.PieceBinStart[bin];
+            public int PieceBinAt(int k) => Blob.Value.PieceBinItems[k];
             public RiverPiece Piece(int p) => Blob.Value.Pieces[p];
             public int Dune(int i) => Blob.Value.Dune.Length == 0 ? 0 : Blob.Value.Dune[i];
             public DuneSpec DuneRegion(int r) => Blob.Value.DuneSpecs[r];
@@ -169,10 +170,12 @@ namespace Stabby.Game
             for (int i = 0; i < c.HardCount; i++) hard[i] = c.HardByte(i);
             var bare = b.Allocate(ref root.Bare, c.BareCount);
             for (int i = 0; i < c.BareCount; i++) bare[i] = c.BareByte(i);
-            var start = b.Allocate(ref root.PieceStart, nn + 1);
-            for (int i = 0; i <= nn; i++) start[i] = c.PieceStart(i);
-            var items = b.Allocate(ref root.PieceItems, c.IndexLength);
-            for (int k = 0; k < c.IndexLength; k++) items[k] = c.PieceAt(k);
+            int bins = c.PieceBins * c.PieceBins;
+            root.PieceAcross = c.PieceBins;
+            var start = b.Allocate(ref root.PieceBinStart, bins + 1);
+            for (int i = 0; i <= bins; i++) start[i] = c.PieceBinStart(i);
+            var items = b.Allocate(ref root.PieceBinItems, start[bins]);
+            for (int k = 0; k < start[bins]; k++) items[k] = c.PieceBinAt(k);
             var pieces = b.Allocate(ref root.Pieces, c.PieceCount);
             for (int p = 0; p < c.PieceCount; p++) pieces[p] = c.Piece(p);
             var dune = b.Allocate(ref root.Dune, c.DuneCount);
