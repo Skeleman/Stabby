@@ -13,7 +13,7 @@ namespace Stabby.Game.Editor
         {
             string path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../out/sb-poses-seed" + GameSettings.ActiveSeed + ".txt"));
             var have = File.Exists(path) ? File.ReadAllText(path) : "";
-            if (!have.Contains("sb-river-mouth "))
+            if (!have.Contains("sb-stone-flat "))
             {
                 Ground ground = default;
                 GeneratedWorld map = null;
@@ -120,6 +120,39 @@ namespace Stabby.Game.Editor
                 var look = kv.Key == "sb-riverbed" ? b : mid;
                 look.y = ground.HeightAt(look.x, look.z);
                 lines.Add(PoseLine(kv.Key, eye, Quaternion.LookRotation(look - eye)));
+            }
+            int sf = -1, ss = -1, sfd = int.MaxValue, ssd = int.MaxValue;
+            for (int z = 8; z < n - 8; z++)
+                for (int x = 8; x < n - 8; x++)
+                {
+                    int i = z * n + x, gi = map.Ground[i], d = Mathf.Max(Mathf.Abs(x - hx), Mathf.Abs(z - hz));
+                    if (d >= BlendReach || Wet(i) || gi >= table.Count || table[gi].Ground?.Stones == null) continue;
+                    bool ring = true;
+                    for (int k = -2; k <= 2 && ring; k++) ring = map.Ground[i + k] == gi && map.Ground[i + k * n] == gi && !Wet(i + 3 * k) && !Wet(i + 3 * k * n);
+                    if (!ring) continue;
+                    float sl = Slope(i);
+                    if (sl < 0.15f && d < sfd) { sfd = d; sf = i; }
+                    if (sl > 0.7f && sl < 1.1f && d < ssd) { ssd = d; ss = i; }
+                }
+            if (sf >= 0)
+            {
+                var c = new Vector3(sf % n * cm + 0.5f * cm, 0, sf / n * cm + 0.5f * cm);
+                c.y = ground.HeightAt(c.x, c.z);
+                foreach (var (nm, back) in new[] { ("sb-stone-flat", 3f), ("sb-stone-graze", 14f) })
+                {
+                    var e = c + new Vector3(0.6f, 0, -0.8f) * back;
+                    e.y = ground.HeightAt(e.x, e.z) + 1.7f;
+                    lines.Add(PoseLine(nm, e, Quaternion.LookRotation(c - e)));
+                }
+            }
+            if (ss >= 0)
+            {
+                var c = new Vector3(ss % n * cm + 0.5f * cm, 0, ss / n * cm + 0.5f * cm);
+                c.y = ground.HeightAt(c.x, c.z);
+                var dn = new Vector3(-(map.HeightOf(ss + 1) - map.HeightOf(ss - 1)), 0, -(map.HeightOf(ss + n) - map.HeightOf(ss - n))).normalized;
+                var e = c + dn * 5f;
+                e.y = ground.HeightAt(e.x, e.z) + 1.7f;
+                lines.Add(PoseLine("sb-stone-slope", e, Quaternion.LookRotation(c - e)));
             }
             ref var g = ref ground.Blob.Value;
             int pick = -1;

@@ -26,7 +26,6 @@ SAMPLER(sampler_StabbyRockPat);
 float4 _StabbyRockPatT0, _StabbyRockPatT1, _StabbyRockPatS0, _StabbyMassKey, _StabbyTmForce, _StabbyTmForceCol, _StabbyRockMat[8], _StabbyRockMatB[8], _StabbyRockMatC[8], _StabbyRockLichen, _StabbyRockLichenB;
 float _StabbySurfaceBaked;
 TEXTURE2D(_StabbyPlume);
-SAMPLER(sampler_StabbyPlume);
 TEXTURE2D(_StabbyWallDetail);
 SAMPLER(sampler_StabbyWallDetail);
 float4 _StabbyWall[3];
@@ -119,7 +118,7 @@ float TmChip(float c, float w, float r, out float dp)
 
 int TmSide(float3 n, float jitter)
 {
-    if (n.y > 0.6 + 0.12 * jitter) return 0;
+    if (n.y > 0.707 + 0.12 * jitter) return 0;
     return abs(n.x) + 0.12 * jitter > abs(n.z) ? 1 : 2;
 }
 
@@ -987,7 +986,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
 float TmSwash(float2 p, float hw, float fp, inout float2 g)
 {
     float rel = tmShore.w * smoothstep(-0.35, 0.05, hw) * smoothstep(1.45, 0.65, hw), r = 0;
-    [branch] if (rel > 0.01) rel *= 1 - SAMPLE_TEXTURE2D_LOD(_StabbyPlume, sampler_StabbyPlume, (p + orgO.xz) * _StabbyFieldUV.z + _StabbyFieldUV.w, 0).b;
+    [branch] if (rel > 0.01) rel *= 1 - SAMPLE_TEXTURE2D_LOD(_StabbyPlume, sampler_StabbyWaterLevel, (p + orgO.xz) * _StabbyFieldUV.z + _StabbyFieldUV.w, 0).b;
     [branch] if (rel > 0.01)
     {
         float d = hw / tmShore.z, dp = max(d, 0);
