@@ -24,10 +24,12 @@ Three records. Templates and contents are baked. Activation is derived each fram
 
 | Part | Fields | Bytes |
 |---|---|---|
-| `Room` | box min and max in variant space (6 floats), floor index, openness (share of the wall area that is opening, quantised to a byte) | 28 |
+| `Room` | box min and max on the template's room axes (6 floats), floor index, openness (share of the wall area that is opening, quantised to a byte) | 28 |
 | `Portal` | centre (3 floats), half width and half height (2 halves), facing (byte, 16 directions), kind (door, window, arch, stair), room A, room B (255 means outside) | 24 |
 | `Slot` | position (3 halves), yaw (byte), role (bar, shelf, table, bed, hearth, chest, hook ...), room, flags | 12 |
 | `RoomLight` | position (3 halves), light kind (byte), room | 8 |
+
+The template header holds the room axes (cosine and sine of the first room's yaw), so a yawed building such as the hermitage hut keeps tight room boxes. Portals and slots stay in variant space; `Structures.ToRoom` turns a point onto the room axes. Every shape in `Structures.InteriorShapes` gets a template when its layout records a room; open buildings (smithy shed, shrine court, market square) record none.
 
 An inn template has about 3 rooms, 8 portals, 60 slots and 3 lights, so about 0.9 KB. About 100 variants (house 16, inn 3, town building 30, plus room for growth) make about 90 KB in total, whatever the number of buildings.
 
@@ -119,7 +121,7 @@ No per-feature exception is needed.
    - Touches: `Lights.cs`, `LightPresenter.cs`, `RoofSource.cs`.
    - Verify: `GameCapture.LightBudget` street view (indoor lights drop out of the street ranking) and a doorway view.
    - Depends on: 4.
-6. **`house-interiors`**: templates and contents for houses and town buildings.
+6. **`house-interiors`**: templates and contents for houses and town buildings. Templates done (houses, town buildings, upper storeys, annexes, adobe walls, hermit huts and the hermitage); contents still to come.
    - Touches: `BuildingStyles.cs`, the kit walls.
    - Verify: GeneratorVersion bump, 1 seed shots.
    - Depends on: 5.

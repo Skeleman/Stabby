@@ -392,7 +392,8 @@ namespace Stabby.World
             l.DoorX = f0.U * dx;
             l.DoorZ = f0.U * hz;
             var f = lift > 0 ? f0.Child(0, lift, 0) : f0;
-            Room(l, f, hx - WallInner, hz - WallInner, Fy, Plate + dy, 0);
+            bool adobe = style == StyleAdobe && lift == 0;
+            Room(l, f, hx - WallInner, hz - WallInner, Fy, plan == 2 && !adobe ? Plate : Plate + dy, 0);
 
             var front = f.Child(0, 0, hz, 1, 0);
             var back = f.Child(0, 0, -hz, -1, 0);
@@ -432,7 +433,6 @@ namespace Stabby.World
             float pt = Plate + 0.02f - dy - (pm < 0 ? 0 : RoofDepth(pm));
             float tx = pm >= 0 && ph ? hx + 0.15f - Under(hx + 0.15f, pt, hx, rr) : 0, cx = pm >= 0 ? hz + 0.14f - Under(hz + 0.14f, pt, hr, rr) : 0;
             float tz = pm >= 0 ? hz + 0.15f - Under(hz + 0.15f, pt, hr, rr) : 0, cz = pm >= 0 && ph ? hx + 0.14f - Under(hx + 0.14f, pt, hx, rr) : 0;
-            bool adobe = style == StyleAdobe && lift == 0;
             float wt = Plate + dy;
             if (adobe)
             {
@@ -493,12 +493,19 @@ namespace Stabby.World
                 Hearth(l, key, ref rng, f, sc, hx);
                 var r = f.Child(0, 0, 0, 1, 0, 0, 0);
                 Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
-                Crate(l, rng.NextU64(), r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f));
+                var cf = r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f);
+                Crate(l, rng.NextU64(), cf);
+                Slot(l, cf, SlotCrate);
             }
             else
             {
                 var r = f.Child(0, 0, 0, 1, 0, 0, 0);
-                for (int i = 0; i < 4; i++) Crate(l, sr.NextU64(), r.Child(-hx + 0.6f + i * 0.75f, Fy, -hz + 0.55f));
+                for (int i = 0; i < 4; i++)
+                {
+                    var cf = r.Child(-hx + 0.6f + i * 0.75f, Fy, -hz + 0.55f);
+                    Crate(l, sr.NextU64(), cf);
+                    Slot(l, cf, SlotCrate);
+                }
             }
             l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             if (lift > 0)

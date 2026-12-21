@@ -22,7 +22,7 @@ namespace Stabby.World
         public readonly List<(int Start, int End, int Kind)> Inside = new List<(int Start, int End, int Kind)>();
         public readonly List<InteriorPortal> Portals = new List<InteriorPortal>();
         public readonly List<InteriorSlot> Slots = new List<InteriorSlot>();
-        public float DoorX, DoorZ, RoomUnit;
+        public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
         public float[] Seat;
         public RoofTemplate Roof;
     }
@@ -51,12 +51,12 @@ namespace Stabby.World
     {
         public const byte Outside = 255;
         public ulong Key;
-        public float Unit;
+        public float Unit, C = 1, S;
         public StructureRoom[] Rooms;
         public InteriorPortal[] Portals;
         public InteriorSlot[] Slots;
 
-        public int Bytes => 12 + 12 + Rooms.Length * System.Runtime.InteropServices.Marshal.SizeOf<StructureRoom>() + Portals.Length * System.Runtime.InteropServices.Marshal.SizeOf<InteriorPortal>() + Slots.Length * System.Runtime.InteropServices.Marshal.SizeOf<InteriorSlot>();
+        public int Bytes => 20 + 12 + Rooms.Length * System.Runtime.InteropServices.Marshal.SizeOf<StructureRoom>() + Portals.Length * System.Runtime.InteropServices.Marshal.SizeOf<InteriorPortal>() + Slots.Length * System.Runtime.InteropServices.Marshal.SizeOf<InteriorSlot>();
     }
 
     public struct StructureLight
@@ -96,9 +96,11 @@ namespace Stabby.World
 
         static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, InteriorTemplate> TemplateCache = new System.Collections.Concurrent.ConcurrentDictionary<ulong, InteriorTemplate>();
 
-        public static bool HasTemplate(int shape) => shape == ObjectPart.Inn;
+        public static readonly int[] InteriorShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.HermitHut, ObjectPart.Hermitage };
 
-        public static InteriorTemplate Template(int shape, ulong key) => HasTemplate(shape) ? TemplateCache.GetOrAdd(key, k => Template(Layout(shape, k), k)) : null;
+        public static bool HasTemplate(int shape) => Array.IndexOf(InteriorShapes, shape) >= 0;
+
+        public static InteriorTemplate Template(int shape, ulong key) => HasTemplate(shape) ? TemplateCache.GetOrAdd(key, k => { var l = Layout(shape, k); return l.Rooms.Count == 0 ? null : Template(l, k); }) : null;
 
         public static InteriorTemplate[] Templates(ObjectLibrary lib)
         {
@@ -106,29 +108,42 @@ namespace Stabby.World
             foreach (var d in lib.Objects)
                 for (int p = 0; p < d.Parts.Count; p++)
                     if (HasTemplate(d.Parts[p].Shape))
-                        for (int v = 0; v < d.Variants; v++) list.Add(Template(d.Parts[p].Shape, ObjectMeshes.Key(d.Id, p, v)));
+                        for (int v = 0; v < d.Variants; v++)
+                        {
+                            var t = Template(d.Parts[p].Shape, ObjectMeshes.Key(d.Id, p, v));
+                            if (t != null) list.Add(t);
+                        }
             return list.ToArray();
         }
 
         public static InteriorTemplate Template(StructureLayout l, ulong key)
         {
-            var t = new InteriorTemplate { Key = key, Unit = l.RoomUnit, Rooms = l.Rooms.ToArray(), Portals = l.Portals.ToArray(), Slots = l.Slots.ToArray() };
+            var t = new InteriorTemplate { Key = key, Unit = l.RoomUnit, C = l.RoomCos, S = l.RoomSin, Rooms = l.Rooms.ToArray(), Portals = l.Portals.ToArray(), Slots = l.Slots.ToArray() };
             var open = new float[t.Rooms.Length];
             for (int i = 0; i < t.Portals.Length; i++)
             {
                 ref var p = ref t.Portals[i];
-                int best = -1;
-                float near = float.MaxValue;
-                for (int r = 0; r < t.Rooms.Length; r++)
-                {
-                    ref var m = ref t.Rooms[r];
-                    if (p.Y < m.Y0 || p.Y > m.Y1) continue;
-                    float dx = Math.Max(0, Math.Max(m.X0 - p.X, p.X - m.X1)), dz = Math.Max(0, Math.Max(m.Z0 - p.Z, p.Z - m.Z1)), d = dx * dx + dz * dz;
-                    if (d < near) { near = d; best = r; }
-                }
+                ToRoom(t.C, t.S, p.X, p.Z, out float px, out float pz);
+                ToRoom(t.C, t.S, Cos16(p.Facing), Sin16(p.Facing), out float fx, out float fz);
+                int best = -1, inner = -1;
+                float near = float.MaxValue, reach = (WallInner + WorldChecks.RoomEdge) * t.Unit;
+                for (int pass = 0; pass < 2 && best < 0; pass++)
+                    for (int r = 0; r < t.Rooms.Length; r++)
+                    {
+                        ref var m = ref t.Rooms[r];
+                        if (p.Y < m.Y0 || p.Y > m.Y1) continue;
+                        float dx = Math.Max(0, Math.Max(m.X0 - px, px - m.X1)), dz = Math.Max(0, Math.Max(m.Z0 - pz, pz - m.Z1)), d = dx * dx + dz * dz;
+                        bool front = (px - 0.5f * (m.X0 + m.X1)) * fx + (pz - 0.5f * (m.Z0 + m.Z1)) * fz > 0;
+                        if (pass == 0 && !front) { if (d <= reach * reach) inner = r; continue; }
+                        if (d < near) { near = d; best = r; }
+                    }
                 if (best < 0) continue;
                 p.RoomA = (byte)best;
-                open[best] += 4 * NoiseTextures.FromHalf(p.HalfW) * NoiseTextures.FromHalf(p.HalfH);
+                float area = 4 * NoiseTextures.FromHalf(p.HalfW) * NoiseTextures.FromHalf(p.HalfH);
+                open[best] += area;
+                if (inner < 0 || inner == best) continue;
+                p.RoomB = (byte)inner;
+                open[inner] += area;
             }
             for (int r = 0; r < t.Rooms.Length; r++)
             {
@@ -139,11 +154,22 @@ namespace Stabby.World
             for (int i = 0; i < t.Slots.Length; i++)
             {
                 ref var s = ref t.Slots[i];
-                float x = NoiseTextures.FromHalf(s.X), y = NoiseTextures.FromHalf(s.Y), z = NoiseTextures.FromHalf(s.Z);
                 for (int r = 0; r < t.Rooms.Length; r++)
-                    if (InRoom(t.Rooms[r], x, y, z)) { s.Room = (byte)r; break; }
+                    if (InRoom(t, r, s)) { s.Room = (byte)r; break; }
             }
             return t;
+        }
+
+        public static void ToRoom(float c, float s, float x, float z, out float lx, out float lz)
+        {
+            lx = c * x + s * z;
+            lz = c * z - s * x;
+        }
+
+        public static bool InRoom(InteriorTemplate t, int r, in InteriorSlot s)
+        {
+            ToRoom(t.C, t.S, NoiseTextures.FromHalf(s.X), NoiseTextures.FromHalf(s.Z), out float x, out float z);
+            return InRoom(t.Rooms[r], x, NoiseTextures.FromHalf(s.Y), z);
         }
 
         public static bool InRoom(in StructureRoom m, float x, float y, float z)
