@@ -34,7 +34,7 @@ The top two bits choose the space, so ids from two spaces can never be equal.
 
 | level | source | measured max (seeds 3 and 13; sizes 256, 512, 2048) | bits (cap) |
 |---|---|---|---|
-| town | `TownPlan.Landmark` (sketch landmark index) | 3 (4 towns) | 10 (1023) |
+| town | `TownPlan.Landmark` (sketch landmark index) | 3 (4 towns) | 10 (1022; 1023 is lone) |
 | district | `MemberDistricts[i]`, an index into `TownDef.Districts`; 31 means none | 5 district defs | 5 (30 + none) |
 | plot | ordinal of the plot among this plan's plots of the same district; 2047 means none | 60 plots in one district, 68 in one town | 11 (2046 + none) |
 | key | the def key | 125 defs | 14 (16383) |
@@ -44,6 +44,21 @@ The top two bits choose the space, so ids from two spaces can never be equal.
 The Novigrad target is about 1000 buildings in a capital. If they spread over
 about 10 districts, that is about 100 plots per district, which is 20x under
 the plot cap.
+
+Lone anchors are objects that belong to a site but to no town: bridges, toll
+houses and their barrier poles, the lone inn and the mine kit. They use town
+1023, district none and slot 0. The plot field holds the site and item counts
+pieces within it:
+
+| kind | site | item |
+|---|---|---|
+| bridge | ordinal of the valid bridge segment in road order | piece along the span |
+| toll house, barrier pole | toll ordinal (a pair shares it; keys differ) | 0 |
+| lone inn | ordinal among that def's discoveries | 0 |
+| mine kit (timber, rail, cart) | mine, numbered by first tile in carve order | candidate spot along that mine's edges, counted before chance and fault filters |
+
+Each tuple is unique by construction, so ids never collide and never hash.
+Overflow leaves a scatter id, which the check fails.
 
 Plots get their own anchor: `key 0, item 0, slot 0`. Def keys start at 1, so a
 plot anchor can never equal an object anchor.
@@ -100,10 +115,13 @@ Measured (seed 3, ground bake): at 2048 the 1024 chunk packs hold 7,910 table by
   - The ground bake stores Members and Works with their ids, so a loaded bake keeps them.
   - `EmitTown` reads the member's anchor. It still advances the chunk ordinal, so the scatter ids around it do not change.
   - If any level overflows, the member keeps a scatter id. The WorldChecks invariant then fails the world.
-- WorldChecks `town anchors` recomputes every path and fails when:
+- WorldChecks `anchors` recomputes every town path and every lone anchor and fails when:
   - a level overflows its bits;
   - a stored id differs from its recomputed path;
-  - two anchors are equal.
+  - two anchors are equal;
+  - a lone anchor names a district or slot, or decodes to another def;
+  - an anchor resolves to a chunk other than the one that emits it.
+- WorldChecks `object ids` also fails a lone-kind object that holds no lone anchor.
 - What still moves an anchor today. None of these causes a collision; they move ids within the anchor space.
   - town: the sketch's landmark list. A sketch generator change can renumber the landmarks.
   - district: the order of `districts` in that town def. Reordering it in content moves the district field. Keying districts like defs would fix this.
@@ -112,11 +130,12 @@ Measured (seed 3, ground bake): at 2048 the 1024 chunk packs hold 7,910 table by
     - They are not stable against a change in this town's layout rules.
     - `PlanTown` also sees the plans sited before it (`used` tiers, overlap), so a change that re-tiers an earlier town can re-plan this one.
   - A member's plot is found by geometry (the pad under it), not carried from the blueprint step. Plans do not yet keep an explicit building-to-plot link.
-- Still scatter ids, not yet anchors: the lone inn, toll houses, bridges, discoveries, mines and field crops (owners hold the plot, not each plant). They move with their chunk's placement order, as before.
+- Still scatter ids, not yet anchors: discoveries other than the lone inn, and field crops (owners hold the plot, not each plant). They move with their chunk's placement order, as before.
+- Lone anchors move only when their own site order changes: road order for bridges and tolls, discovery order for the lone inn, carve order for mines.
 
 ## 6. Generator version, deltas and host sync
 
-- `GeneratorVersion` is 454. Ids are part of the placed packs and the ground bake, so old bakes are rebuilt. Placement output (defs, positions, sizes) does not change.
+- `GeneratorVersion` is 459 (lone anchors; 454 brought town anchors). Ids are part of the placed packs and the ground bake, so old bakes are rebuilt. Placement output (defs, positions, sizes) does not change.
 - `ObjectDeltas` still keys removals by id, binned per chunk:
   - Scatter ids carry their chunk.
   - For anchors, `ObjectField.ChunkOf(id)` looks the chunk up in an anchor-to-chunk map built from the town bins.

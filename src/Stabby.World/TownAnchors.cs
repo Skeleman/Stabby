@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public int Town, District, Plot, Key, Item, Slot;
 
-        public bool Fits => ObjectIds.AnchorFits(Town, District, Plot, Key, Item, Slot);
+        public bool Fits => Town < ObjectIds.LoneTown && ObjectIds.AnchorFits(Town, District, Plot, Key, Item, Slot);
         public ulong Id => ObjectIds.Anchor(Town, District, Plot, Key, Item, Slot);
         public override string ToString() => $"{Town}/{District}/{Plot}/{Key}/{Item}/{Slot}";
     }
@@ -72,9 +72,9 @@ namespace Stabby.World
             }
         }
 
-        public static string Fault(TownPlan[] plans, ObjectLibrary lib)
+        public static string Fault(TownPlan[] plans, ObjectLibrary lib, Dictionary<ulong, string> seen = null)
         {
-            var seen = new Dictionary<ulong, string>();
+            seen ??= new Dictionary<ulong, string>();
             foreach (var p in plans)
             {
                 string Check(AnchorPath a, ulong stored, string what)

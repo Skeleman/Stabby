@@ -17,7 +17,7 @@ namespace Stabby.World
         public const int ChunkBits = 16, KeyBits = 14, OrdinalBits = 32;
         public const int TownBits = 10, DistrictBits = 5, PlotBits = 11, ItemBits = 12, SlotBits = 8;
         public const int MaxKey = (1 << KeyBits) - 1;
-        public const int NoDistrict = (1 << DistrictBits) - 1, NoPlot = (1 << PlotBits) - 1;
+        public const int NoDistrict = (1 << DistrictBits) - 1, NoPlot = (1 << PlotBits) - 1, LoneTown = (1 << TownBits) - 1;
         public const ulong RuntimeBit = 1UL << 63, AnchorBit = 1UL << 62;
         const int KeyAt = OrdinalBits, ChunkAt = KeyAt + KeyBits;
         const int ItemAt = SlotBits, AnchorKeyAt = ItemAt + ItemBits, PlotAt = AnchorKeyAt + KeyBits, DistrictAt = PlotAt + PlotBits, TownAt = DistrictAt + DistrictBits;
@@ -41,6 +41,12 @@ namespace Stabby.World
             ulong d = (uint)(district < 0 ? NoDistrict : district), p = (uint)(plot < 0 ? NoPlot : plot);
             return AnchorBit | (ulong)(uint)town << TownAt | d << DistrictAt | p << PlotAt | (ulong)(uint)key << AnchorKeyAt | (ulong)(uint)item << ItemAt | (uint)slot;
         }
+
+        public static bool LoneFits(int site, int key, int item) => AnchorFits(LoneTown, -1, site, key, item, 0) && site >= 0;
+
+        public static ulong Lone(int site, int key, int item) => LoneFits(site, key, item) ? Anchor(LoneTown, -1, site, key, item, 0) : 0;
+
+        public static bool IsLone(ulong id) => IsAnchor(id) && Town(id) == LoneTown;
 
         public static ulong Runtime(ulong counter) => counter == 0 || counter >= RuntimeBit ? throw new ArgumentOutOfRangeException(nameof(counter)) : RuntimeBit | counter;
 
