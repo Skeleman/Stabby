@@ -129,7 +129,7 @@ namespace Stabby.World
         public struct SlabCut
         {
             public bool Ok, HasUp, HasDown, OpenUp, OpenDown, Shut;
-            public float T, U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, FaceDown, Len, Chip, ChipU, ChipY;
+            public float T, U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, Len, Chip, ChipU, ChipY;
             public int Corner;
             public float StrikeA, StrikeB, SpanA, SpanB, SpanChip;
         }
@@ -310,9 +310,10 @@ namespace Stabby.World
             return k;
         }
 
-        void SlabBed(ref SlabCut c, float share)
+        void SlabBed(ref SlabCut c, float share) => SlabBed(ref c, SlabIndex(share), true);
+
+        void SlabBed(ref SlabCut c, int k, bool open)
         {
-            int k = SlabIndex(share);
             int top = SlabByte(TopLo, TopHi, k);
             c.HasUp = top < 255 && k < SlabMax - 1;
             c.HasDown = k > 0;
@@ -326,9 +327,8 @@ namespace Stabby.World
             c.Shut = c.HasUp && c.HasDown && (c.A + Math.Min(SlabJoint(c.JointA, c.RiseA, c.LimitA, 0f), SlabJoint(c.JointA, c.RiseA, c.LimitA, thick)) >= HoleSpan + SlabSlackM
                 || c.B - Math.Max(SlabJoint(c.JointB, c.RiseB, c.LimitB, 0f), SlabJoint(c.JointB, c.RiseB, c.LimitB, thick)) >= HoleSpan + SlabSlackM);
             if (c.HasUp) c.FaceUp = SlabFace(k + 1, c.U, c.Up);
-            if (c.HasDown) c.FaceDown = SlabFace(k - 1, c.U, c.Down);
-            c.OpenUp = c.HasUp && c.Q < c.FaceUp && SlabBetween(ref c, k + 1, 0f);
-            c.OpenDown = c.HasDown && c.Q < c.FaceDown && SlabBetween(ref c, k - 1, c.Down - (k > 1 ? SlabTop(k - 2) : S));
+            c.OpenUp = open && c.HasUp && SlabAir(c, k + 1, c.Up);
+            c.OpenDown = open && c.HasDown && SlabAir(c, k - 1, c.Down);
             if (c.Shut &= !c.OpenUp && !c.OpenDown) return;
             c.Face = SlabFace(k, c.U, out c.Lean, out c.Mid);
             c.SpanA = (float)Math.Sqrt(1f + c.RiseA * c.RiseA);
@@ -346,11 +346,30 @@ namespace Stabby.World
             c.EndB = (ends & 8) != 0 ? edge : 0f;
         }
 
-        bool SlabBetween(ref SlabCut c, int k, float up)
+        bool SlabAir(SlabCut c, int k, float y)
         {
-            SlabJoint(c.StrikeA, JointNear, RiseNear, c.LimitA, k, out float a, out float riseA);
-            SlabJoint(c.StrikeB, JointFar, RiseFar, c.LimitB, k, out float b, out float riseB);
-            return c.A + SlabJoint(a, riseA, c.LimitA, up) < 0f && c.B - SlabJoint(b, riseB, c.LimitB, up) < 0f;
+            SlabBed(ref c, k, false);
+            if (c.Shut) return false;
+            SlabPlanes(ref c, y, out float a, out float b, out float face);
+            return SlabSolid(ref c, y, a, b, face) < 0f;
+        }
+
+        static void SlabPlanes(ref SlabCut c, float y, out float a, out float b, out float face)
+        {
+            a = (c.A + SlabJoint(c.JointA, c.RiseA, c.LimitA, y - c.Down)) / c.SpanA;
+            b = (c.B - SlabJoint(c.JointB, c.RiseB, c.LimitB, y - c.Down)) / c.SpanB;
+            face = c.Face + c.Lean * (y - c.Mid);
+        }
+
+        static float SlabSolid(ref SlabCut c, float y, float a, float b, float face)
+        {
+            float chip = c.Chip == 0f ? 0f : Math.Max(0f, 1f - c.ChipU * Math.Max(0f, ((c.Corner & 1) == 0 ? -a : -b) - SlabLapM) - c.ChipY * Math.Max(0f, c.Corner > 1 ? c.Up - y : y - c.Down));
+            float wear = Math.Max(0f, c.Chip * chip);
+            if (c.Top > 0f) wear = Math.Max(wear, CutWear(c.Top, Math.Max(0f, c.Up - y)));
+            if (c.EndA > 0f) wear = Math.Max(wear, CutWear(c.EndA, Math.Max(0f, -a - SlabLapM)));
+            if (c.EndB > 0f) wear = Math.Max(wear, CutWear(c.EndB, Math.Max(0f, -b - SlabLapM)));
+            face += wear + Math.Min(0f, c.Chip * chip);
+            return Math.Max((c.Q - face) / (chip > 0f ? c.SpanChip : 1f), Math.Max(Math.Max(a, b), 0.5f * (a + b + SlabGapM)));
         }
 
         public bool SlabReach(ref SlabCut c, float y, out float dist)
@@ -362,15 +381,9 @@ namespace Stabby.World
             float share = 255f * (y - S) / H;
             if (!(share >= c.From && share < c.To)) SlabBed(ref c, share);
             if (c.Shut) return false;
-            float a = (c.A + SlabJoint(c.JointA, c.RiseA, c.LimitA, y - c.Down)) / c.SpanA, b = (c.B - SlabJoint(c.JointB, c.RiseB, c.LimitB, y - c.Down)) / c.SpanB, face = c.Face + c.Lean * (y - c.Mid);
+            SlabPlanes(ref c, y, out float a, out float b, out float face);
             if ((Math.Max(a, b) >= HoleSpan || c.Q >= face + HoleSpan + SlabRoundM + Math.Max(0f, c.Chip)) && !(c.OpenUp && c.Up - y < HoleSpan) && !(c.OpenDown && y - c.Down < HoleSpan)) return false;
-            float chip = c.Chip == 0f ? 0f : Math.Max(0f, 1f - c.ChipU * Math.Max(0f, ((c.Corner & 1) == 0 ? -a : -b) - SlabLapM) - c.ChipY * Math.Max(0f, c.Corner > 1 ? c.Up - y : y - c.Down));
-            float wear = Math.Max(0f, c.Chip * chip);
-            if (c.Top > 0f) wear = Math.Max(wear, CutWear(c.Top, Math.Max(0f, c.Up - y)));
-            if (c.EndA > 0f) wear = Math.Max(wear, CutWear(c.EndA, Math.Max(0f, -a - SlabLapM)));
-            if (c.EndB > 0f) wear = Math.Max(wear, CutWear(c.EndB, Math.Max(0f, -b - SlabLapM)));
-            face += wear + Math.Min(0f, c.Chip * chip);
-            float s = Math.Max((c.Q - face) / (chip > 0f ? c.SpanChip : 1f), Math.Max(Math.Max(a, b), 0.5f * (a + b + SlabGapM)));
+            float s = SlabSolid(ref c, y, a, b, face);
             bool air = s < 0f;
             float near = Math.Abs(s);
             if (c.HasUp && c.Up - y < near && c.OpenUp != air) near = c.Up - y;
