@@ -231,7 +231,7 @@ namespace Stabby.World
                         deep = Math.Max(deep, Lerp(knot[p], knot[p + 1], (t - ta) / piece) - SpanFloor(run, half, ox, oz, cut, t));
                     float rise = knot[p + 1] - knot[p], chord = (float)Math.Sqrt(piece * piece + rise * rise);
                     size[p] = chord / PadWallWide;
-                    float want = (deep + PadWallBuryM) * piece / chord;
+                    float want = (deep + PadWallBuryM) * chord / piece;
                     if (size[p] < want) { if (count > 1) fits = false; else size[p] = want; }
                 }
                 if (fits) break;
