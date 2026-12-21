@@ -77,6 +77,8 @@ public static class Linter
             if (!file.StartsWith("tests/", StringComparison.Ordinal))
                 foreach (var p in SiteFitProblems(file, root, allow, used)) problems.Add(p);
         }
+        foreach (var file in ShaderSources(repo))
+            problems.AddRange(ShaderCommentProblems(file, File.ReadAllText(Path.Combine(repo, file))));
         foreach (var file in ShaderFiles(repo))
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
         problems.AddRange(SharedShaderProblems(ShaderSources(repo).Select(f => (f, File.ReadAllText(Path.Combine(repo, f)))), allow, used));
@@ -451,6 +453,31 @@ public static class Linter
             .Where(f => ShaderExtensions.Any(e => f.EndsWith(e, StringComparison.Ordinal)))
             .Select(f => Path.GetRelativePath(repo, f).Replace(Path.DirectorySeparatorChar, '/'))
             .OrderBy(f => f, StringComparer.Ordinal);
+    }
+
+    public static List<string> ShaderCommentProblems(string file, string text)
+    {
+        var problems = new List<string>();
+        int Line(int at) => text.AsSpan(0, at).Count('\n') + 1;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '"')
+            {
+                for (i++; i < text.Length && text[i] != '"' && text[i] != '\n'; i++)
+                    if (text[i] == '\\') i++;
+                continue;
+            }
+            if (c != '/' || i + 1 >= text.Length || (text[i + 1] != '/' && text[i + 1] != '*')) continue;
+            problems.Add($"{file}:{Line(i)}: comment (put reasons in the commit message)");
+            if (text[i + 1] == '/') { while (i < text.Length && text[i] != '\n') i++; }
+            else
+            {
+                int end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = end < 0 ? text.Length : end + 1;
+            }
+        }
+        return problems;
     }
 
     public const string SharedShader = "Common.hlsl";

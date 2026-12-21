@@ -8,6 +8,18 @@ public class LintTests
     [Fact]
     public void RepoPassesLint() => Assert.Empty(Linter.Check(Linter.FindRepo(AppContext.BaseDirectory)));
 
+    [Theory]
+    [InlineData("float F() { return 1; } // why\n")]
+    [InlineData("// why\nfloat F() { return 1; }\n")]
+    [InlineData("float F() { return 1 /* why */; }\n")]
+    [InlineData("Shader \"A/B\" { }\n/* a\n b */\n")]
+    public void FlagsShaderComments(string text) => Assert.Single(Linter.ShaderCommentProblems("S.hlsl", text));
+
+    [Theory]
+    [InlineData("Shader \"Stabby/Clouds\" { }\n")]
+    [InlineData("#include \"Packages/a//b.hlsl\"\nfloat F(float a) { return a / 2; }\n")]
+    public void IgnoresShaderDivisionAndStrings(string text) => Assert.Empty(Linter.ShaderCommentProblems("S.shader", text));
+
     const string GameFile = "unity/Assets/Game/Sample.cs";
 
     static List<string> Metres(string body, Dictionary<string, string>? allow = null) =>
