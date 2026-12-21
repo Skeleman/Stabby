@@ -72,6 +72,7 @@ src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
 src/Stabby.World/TownAnchors.cs objects,sites,roads
 src/Stabby.World/LoneAnchors.cs objects,sites,roads,caves
+src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/HouseRows.cs objects,sites,roads
 src/Stabby.World/Peoples.cs objects,sites,roads
 src/Stabby.World/Households.cs objects,sites,roads
@@ -186,3 +187,5 @@ src/Stabby.World/RockPatterns.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin
+src/Stabby.World/GenerationOnly.cs work
+src/Stabby.World/AreaGrid.cs core

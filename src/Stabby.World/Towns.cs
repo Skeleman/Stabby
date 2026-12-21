@@ -186,6 +186,7 @@ namespace Stabby.World
         TownPlan[] townPlans;
         Dictionary<int, List<ObjectInstance>> townChunks;
         Dictionary<ulong, int> anchorChunks;
+        AreaStatic areaIndex;
         List<(float x, float z, float ux, float uz)> townMines;
         bool[] townMember;
         int[] townWall, townFence;
@@ -209,6 +210,8 @@ namespace Stabby.World
             }
             return map.TryGetValue(id, out int c) ? c : -1;
         }
+
+        public AreaStatic AreaIndex() => areaIndex ??= AreaStatic.Build(TownPlans());
 
         public TownPlan[] TownPlans()
         {

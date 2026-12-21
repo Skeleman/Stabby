@@ -18,6 +18,7 @@ namespace Stabby.World
 
         public TerrainDetail(GeneratedWorld w)
         {
+            GenerationOnly.Ran("TerrainDetail.new/1");
             n = w.Config.Size;
             cm = w.Config.CellMeters;
             var h = w.Height;
