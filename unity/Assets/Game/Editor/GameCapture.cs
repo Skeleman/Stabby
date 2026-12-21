@@ -2807,8 +2807,6 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        public static float Sedimentary(float off) => MaterialLibrary.Sedimentary(off);
-
         static System.Collections.IEnumerator RiverTour(Camera cam, string dir)
         {
             ClientMapSystem sys = null;
@@ -3038,6 +3036,7 @@ namespace Stabby.Game.Editor
             int n = map.Config.Size;
             float cm = map.Config.CellMeters;
             var picks = new int[] { -1, -1 };
+            float sed = sys.Materials.Geology?.Layering ?? 0;
             var downs = new Vector2[2];
             var dist = new float[] { float.MaxValue, float.MaxValue };
             for (int z = 2; z < n - 2; z++)
@@ -3047,7 +3046,6 @@ namespace Stabby.Game.Editor
                     if (map.Sea[i] || map.HeightOf(i) < 3) continue;
                     float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
                     if (s < 1.1f) continue;
-                    float sed = Sedimentary(offs[i]);
                     int k = sed > 0.9f ? 0 : sed < 0.1f ? 1 : -1;
                     if (k < 0) continue;
                     float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;

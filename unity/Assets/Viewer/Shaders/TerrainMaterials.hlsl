@@ -383,35 +383,19 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, f
     }
 }
 
-float TmStrataWarp(float2 xz, float h, out float3 dw)
-{
-    float3 n0 = OrgNoise2(xz * (1.0 / 420) + 3.1);
-    float3 n1 = OrgNoise2(float2(h * (1.0 / 23), dot(xz, float2(0.8, 0.6)) * (1.0 / 900)) + 11.7);
-    float3 n2 = OrgNoise2(float2(h * (1.0 / 61), dot(xz, float2(0.3, -0.95)) * (1.0 / 1300)) + 47.9);
-    float3 n3 = OrgNoise2(float2(h * (1.0 / 9), dot(xz, float2(-0.6, 0.8)) * (1.0 / 500)) + 29.3);
-    float3 n4 = OrgNoise2(xz * (1.0 / 2300) + 8.3), n5 = OrgNoise2(xz * (1.0 / 900) + 21.7);
-    float3 n6 = OrgNoise2(float2(h * (1.0 / 15), dot(xz, float2(0.6, -0.8)) * (1.0 / 380)) + 63.1);
-    float3 n7 = OrgNoise2(xz * (1.0 / 3100) + 37.5);
-    float2 gxz = n0.yz * (7.0 / 420) + n4.yz * (45.0 / 2300) + n5.yz * (22.0 / 900) + n7.yz * (0.18 * h / 3100)
-        + n1.z * (3.5 / 900) * float2(0.8, 0.6) + n2.z * (5.0 / 1300) * float2(0.3, -0.95) + n3.z * (0.6 / 500) * float2(-0.6, 0.8) + n6.z * (4.5 / 380) * float2(0.6, -0.8);
-    dw = float3(gxz.x, n1.y * (3.5 / 23) + n2.y * (5.0 / 61) + n3.y * (0.6 / 9) + n6.y * (4.5 / 15) + 0.18 * n7.x, gxz.y);
-    return 45 * n4.x + 22 * n5.x + 0.18 * h * n7.x + 7 * n0.x + 5 * n2.x + 3.5 * n1.x + 4.5 * n6.x + 0.6 * n3.x;
-}
-
 TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, float2 duy, float stone)
 {
     ntFp = fp;
     float4 ra = _StabbyRockA, sw = _StabbyStrataWobble;
     float period = max(_StabbyStrataPeriod, 1);
     float layered = 1 - stone;
-    float sed = smoothstep(0.3, 0.7, abs(frac(off * _StabbyRockC.y) - 0.5) * 2);
-    float3 dw;
-    off += TmStrataWarp(wp.xz + orgO.xz, wp.y + off, dw);
     [branch] if (_StabbyTmForce.w > 0) off = _StabbyTmForce.y;
     float fw = OrgFade(sw.y, fp) * layered;
     float3 wb = sw.x * fw * NtN2((wp.xz + orgO.xz) * sw.y + 17.3, fw) * float3(1, sw.y, sw.y);
     float level = wp.y + off + wb.x;
     float4 st = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(level / period, 0.5), dux, duy);
+    float4 rp = SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2(level / period, 0.5), 0);
+    float sed = rp.g;
     [branch] if (TmP(524288)) { TmOut fo; fo.albedo = st.rgb; fo.grad = 0; return fo; }
     float2 cq = wp.xz + orgO.xz;
     float bt = NtNoise2(float2(level * (1.0 / 13), dot(cq, float2(0.45, 0.89)) * (1.0 / 1500)) + 83.9).x;
@@ -464,7 +448,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float rag = fh * (1.1 * drift2.x + 0.5 * drift.x) + 0.5 * gw * grain.x + 0.3 * fw2 * fine.x;
     float bdk = 0.2 + 0.5 * OrgFade(2, fp) + 0.3 * OrgFade(1, fp);
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
-    float3 lg = dw + float3(wb.y, 0, wb.z) + fh * (1.1 * 0.31 * drift2.yzw + 0.5 * 0.12 * drift.yzw);
+    float3 lg = float3(wb.y, 0, wb.z) + fh * (1.1 * 0.31 * drift2.yzw + 0.5 * 0.12 * drift.yzw);
     float lx = fp * length(lg.xz) / period, ly = abs(1 + lg.y);
     float2 lux = float2(abs(dux.x) * ly + lx, 0), luy = float2(abs(duy.x) * ly + lx, 0);
     float3 sr = lerp(sm * (1 + 0.1 * bh * float3(1.1, 1, 0.85)), SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2((level + rag) / period, 0.5), lux, luy).rgb, bdk);
@@ -497,8 +481,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     c *= 1 + fh * (0.1 * drift2.x + 0.05 * drift.x * float3(1, 0.15, -0.85) + 0.025 * drift2.x * float3(-0.3, 0.6, -0.3));
     float pn = TmNearK() * _StabbySurfaceBaked * OrgFade(OrgF(1), fp) * (TmP(16) || TmP(1048576) ? 0 : 1);
     float patL = 0, patS = 0, rlic = 0, rlh = 0, pcr = 0, pgr = 1;
-    float lvm = q.y + off + wb.x;
-    int mi = (int)(SAMPLE_TEXTURE2D_LOD(_StabbyRockPat, sampler_StabbyRockPat, float2((lvm + rag) / period, 0.5), 0).r * 255 + 0.5) - 1;
+    int mi = (int)(rp.r * 255 + 0.5) - 1;
     float2 rkm = SAMPLE_TEXTURE2D_LOD(_StabbyRockMass, sampler_StabbyRockTone, cq * _StabbyCoatUV.x, 0).rg;
     [branch] if (_StabbyTmForce.x > 0) mi = (int)_StabbyTmForce.z - 1;
     else if (rkm.x + rkm.y > 0.55 + 0.1 * drift2.x + 0.06 * gw * grain.x + 0.04 * fw2 * fine.x) mi = (int)(rkm.y > rkm.x + 0.3 * drift.x * (rkm.x + rkm.y) ? _StabbyMassKey.y : _StabbyMassKey.x) - 1;

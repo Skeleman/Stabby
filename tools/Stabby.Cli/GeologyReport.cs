@@ -17,26 +17,28 @@ static class GeologyReport
         float cm = c.CellMeters;
         var m = RockMass.Of(w);
         var lib = w.Materials;
-        float period = lib.PeriodM;
-        var bands = lib.Bands(ScanStepM);
+        var geo = lib.Geology;
+        float span = geo?.SpanM ?? 0;
         var off = Field<float[]>(m, "off");
-        var expose = typeof(RockMass).GetField("expose", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(m) as float[];
         var lift = Field<float[]>(m, "lift");
         var fold = Field<float[]>(m, "fold");
         float rate = Field<float>(m, "rate"), years = m.Years;
         var up = w.Sketch.Uplift;
-        say($"seed {c.Seed} size {n} cell {cm:F1} m, period {period:F1} m over {lib.Strata.Count} strata, years {years:F0}, plate rate {rate:G3}");
+        say($"seed {c.Seed} size {n} cell {cm:F1} m, column {span:F0} m in {geo?.Beds.Count ?? 0} beds over {lib.Strata.Count} strata, years {years:F0}, plate rate {rate:G3}");
 
-        int Stratum(float u) => bands[Math.Min(bands.Length - 1, (int)((u - MathF.Floor(u)) * bands.Length))];
-        float Wrap(float d) => d - period * MathF.Round(d / period);
-
-        int steep = 0, country = 0, idMiss = 0, kindMiss = 0;
-        var phase = new List<float>();
-        var hardGap = new List<float>();
-        var reliefs = new List<float>();
+        int steep = 0, country = 0;
+        var gradNew = new List<float>(); var gradOld = new List<float>();
+                var reliefs = new List<float>();
         var changes = new List<int>();
+        var repeats = new List<float>();
+        var units = new List<float>();
+        var forms = new List<float>();
+        var cut = new List<float>();
+        var cutBeds = new List<float>();
         var diff = new List<float>();
         var diffHigh = new List<float>();
+        var surfZ = new List<float>();
+        var faceZ = new List<float>();
         float top = 0;
         int reach = Math.Max(1, (int)MathF.Ceiling(FaceReachM / cm));
         for (int y = 1; y < n - 1; y++)
@@ -46,6 +48,7 @@ static class GeologyReport
                 if (w.Sea[i]) continue;
                 float h = w.HeightOf(i);
                 top = Math.Max(top, h);
+                if (m.MassRock(i, h) < 0) surfZ.Add(m.RockZ(i, h));
                 if (lift != null && up != null)
                 {
                     float d = (up[i] - lift[i]) * rate * years;
@@ -55,17 +58,22 @@ static class GeologyReport
                 float gx = (w.HeightOf(i + 1) - w.HeightOf(i - 1)) / (2 * cm), gy = (w.HeightOf(i + n) - w.HeightOf(i - n)) / (2 * cm);
                 if (gx * gx + gy * gy < SteepSlope * SteepSlope) continue;
                 steep++;
-                float lo = h, hi = h;
+                float lo = h, hi = h, zlo = float.MaxValue, zhi = float.MinValue;
                 for (int dy = -reach; dy <= reach; dy++)
                     for (int dx = -reach; dx <= reach; dx++)
                     {
                         int xx = Math.Clamp(x + dx, 0, n - 1), yy = Math.Clamp(y + dy, 0, n - 1);
                         float v = w.HeightOf(yy * n + xx);
                         lo = Math.Min(lo, v); hi = Math.Max(hi, v);
+                        float rz = m.RockZ(yy * n + xx, v);
+                        zlo = Math.Min(zlo, rz); zhi = Math.Max(zhi, rz);
                     }
                 if (hi - lo >= HighFaceM)
                 {
-                    reliefs.Add((hi - lo) / period);
+                    faceZ.Add(m.RockZ(i, h));
+                    reliefs.Add(hi - lo);
+                    cut.Add((zhi - zlo) / (hi - lo));
+                    if (geo != null && geo.Beds.Count > 0) cutBeds.Add(BedOf(geo, zhi) - BedOf(geo, zlo) + 1);
                     int k = 0;
                     var last = m.RockAt(i, lo);
                     for (float z = lo + ScanStepM; z <= hi; z += ScanStepM)
@@ -75,30 +83,54 @@ static class GeologyReport
                         last = r;
                     }
                     changes.Add(k);
+                    var seen = new HashSet<int>();
+                    var fs = new HashSet<int>();
+                    var g = new GeoSample();
+                    int entries = 0, prev = -1;
+                    for (float z = lo; z <= hi; z += ScanStepM)
+                    {
+                        m.Geology.At(i, m.RockZ(i, z), ref g);
+                        int key = g.Formation * 64 + g.Member;
+                        if (key != prev) { entries++; seen.Add(key); prev = key; }
+                        fs.Add(g.Formation);
+                    }
+                    units.Add(entries);
+                    repeats.Add(entries - seen.Count);
+                    forms.Add(fs.Count);
                 }
                 if (m.MassRock(i, h) >= 0 || lift == null) continue;
                 country++;
-                float ut = (h + off[i] + (expose == null ? 0 : expose[i])) / period;
-                float us = (h - lift[i] * rate * years + fold[i] + off[i]) / period;
-                int a = Stratum(ut), b = Stratum(us);
-                if (a != b) idMiss++;
-                if (MaterialLibrary.RockOf(lib.Strata[a]) != MaterialLibrary.RockOf(lib.Strata[b])) kindMiss++;
-                phase.Add(MathF.Abs(Wrap((ut - us) * period)));
-                hardGap.Add(MathF.Abs(lib.Strata[a].Hardness * c.StrataContrast - m.Hardness(i, h)));
+                if (i + n + 1 < n * n)
+                {
+                    float cmv = w.Config.CellMeters;
+                    gradNew.Add(MathF.Max(MathF.Abs(m.Offset(i + 1) - m.Offset(i)), MathF.Abs(m.Offset(i + n) - m.Offset(i))) / cmv);
+                    gradOld.Add(MathF.Max(MathF.Abs(off[i + 1] - off[i]), MathF.Abs(off[i + n] - off[i])) / cmv);
+                }
             }
         say($"steep land cells (slope >= {SteepSlope}): {steep}; plain strata country among them: {country} ({Pct(country, steep)})");
-        say($"  drawn stratum (RockAt) != strength stratum (Lithology): {idMiss} ({Pct(idMiss, country)}); rock kind differs: {kindMiss} ({Pct(kindMiss, country)})");
-        say($"  phase gap m: {Q(phase)}; |drawn hardness - used hardness|: {Q(hardGap)}");
+        say($"  bed dip as offset change per metre across a cell, steep faces: now {Q(gradNew)}; old offset only {Q(gradOld)}");
         say($"high faces (steep, relief >= {HighFaceM} m within {FaceReachM} m): {reliefs.Count}");
-        say($"  sequence repeats (relief / period): {Q(reliefs)}");
+        say($"  relief m: {Q(reliefs)}; column metres cut along the ground per metre of relief: {Q(cut)}; beds cut along the ground: {Q(cutBeds)}");
+        say($"  beds crossed (formation member entries): {Q(units)}; member repeats (entries - distinct members): {Q(repeats)}; formations: {Q(forms)}");
         say($"  rock-kind changes up the face (RockAt column): {Q(changes.Select(v => (float)v).ToList())}");
-        say($"highest land {top:F0} m = {top / period:F1} periods");
+        say($"rock coordinate at the land surface outside granite and bodies: {Q(surfZ)}; p1 {P(surfZ, 0.01f):F0} p99 {P(surfZ, 0.99f):F0}");
+        say($"  on high faces: {Q(faceZ)}");
+        say($"highest land {top:F0} m");
         if (diff.Count > 0)
         {
-            say($"uplift used by terrain (sketch) - uplift used by RockMass (plates), metres over {years:F0} y, land: {Q(diff)}; |.| {Q(diff.Select(MathF.Abs).ToList())}");
+            say($"raw sketch uplift - smoothed structure uplift used by RockMass, metres over {years:F0} y, land: {Q(diff)}; |.| {Q(diff.Select(MathF.Abs).ToList())}");
             say($"  where plate uplift > 300 m ({diffHigh.Count} cells): {Q(diffHigh)}; |.| {Q(diffHigh.Select(MathF.Abs).ToList())}");
         }
     }
+
+    static int BedOf(GeologyLibrary g, float z)
+    {
+        int b = 0;
+        while (b < g.Beds.Count - 1 && z >= g.Beds[b].TopM) b++;
+        return b;
+    }
+
+    static float P(List<float> v, float q) => v.Count == 0 ? 0 : v[Math.Min(v.Count - 1, (int)(q * v.Count))];
 
     static string Pct(int a, int b) => b == 0 ? "-" : $"{100.0 * a / b:F1}%";
 

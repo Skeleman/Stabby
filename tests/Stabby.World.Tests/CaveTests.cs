@@ -570,7 +570,9 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void StalagmiteInAPassageFails()
     {
-        var (s, field, o) = FindCave(ObjectField.CaveStalagmite);
+        var s = TestSeeds.Pin(TestSeeds.CaveDripstone);
+        var field = s.Field;
+        var o = TestSeeds.CaveObjects(s.Edits, field).First(x => s.W.Objects.Objects[x.Def].Placement.Cave == ObjectField.CaveStalagmite);
         var p = s.Edits.Where(x => x.Kind == FeatureEdit.Carve && x.Shape == FeatureEdit.Cave && Underground.Dissolves(x, 0.5f * (x.Ax + x.Bx), 0.5f * (x.Ay + x.By), 0.5f * (x.Az + x.Bz))).OrderBy(x => (0.5f * (x.Ax + x.Bx) - o.X) * (0.5f * (x.Ax + x.Bx) - o.X) + (0.5f * (x.Az + x.Bz) - o.Z) * (0.5f * (x.Az + x.Bz) - o.Z)).First();
         o.X = 0.5f * (p.Ax + p.Bx); o.Z = 0.5f * (p.Az + p.Bz);
         var rock = new EditArray { Items = s.Edits };

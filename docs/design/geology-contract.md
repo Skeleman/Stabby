@@ -158,12 +158,21 @@ It replaces `RockAt`, `MassRock`, `KindAt`, `Hardness`, `Bulk`, `Bed`, `Litholog
 `Cliffs`, `Landforms`, `Overhangs`, `RockSlabs`, `CaveRock`, `Mines`, `GeoFields`,
 `Detail` (bake), `NearField` (ledges from bed boundaries) and `WorldChecks`.
 
-The shader reads the same answer, baked: per cell the column id (1 byte) and the
-rock-coordinate offset `S - U` (today's float offset channel, reused), plus one
-small column atlas texture (row per column, depth along x: colour, layering,
-strength for relief). The level is `wp.y + offset`, as now; `TmStrataWarp` goes.
-A sub-metre organic wobble on boundaries may stay as surface detail, bounded by
-the bed fade (2.5 m), so drawn and shaped boundaries agree within it.
+The shader reads the same answer: per cell the column id and the rock-coordinate
+offset `S - U`, plus one small column atlas texture (row per column, depth along
+x: colour, layering, strength for relief). The level is `wp.y + offset`, as now;
+`TmStrataWarp` goes (card 1). A small organic wobble on boundaries stays as
+surface detail, bounded by the bed fade (2.5 m), so drawn and shaped boundaries
+agree within it.
+
+Neither the offset nor the column id is saved with the world. Both are derived
+on load from the stored terrain and the seed (rule 16: generation-only data is
+never saved, prefer deriving on load). Today the offset is derived in
+`TerrainLook` and `Detail` and cached float32 in the ground bake for fast start
+(16 MiB at 2048, unchanged since before this design); the column id is a
+province lookup and is not stored at all. Card 1 widened the GPU biome texture
+from RG16F to RG32F because a half float loses metres at offsets near -10 km
+(+16 MiB GPU at 2048, scales with cell count, streams with the terrain).
 
 ## Deleted when this lands
 
@@ -196,12 +205,28 @@ the bed fade (2.5 m), so drawn and shaped boundaries agree within it.
   the 100 m count there, so `Blocks` keeps a floor at the grid cell (11 m at
   2048) and finer joints act only through `RockSlabs` and channel starts.
   Estimate +2-5 s at 2048; the 60 s budget holds.
-- Memory: 1 byte per cell for column id (4 MB at 2048, compresses to little since
-  provinces are large); the offset float already ships. Atlas: under 64 KB.
+- Memory: the column id is derived per province on load, so no per-cell field;
+  the offset is derived on load and cached in the ground bake as before. Atlas:
+  under 64 KB. Saved-world delta at 2048 for the whole design: 0 bytes.
 - Per frame: removes 7 noise evaluations (`TmStrataWarp`) and the band noises used
   for hardness; adds one atlas fetch and one column-id fetch (the id can share
   the existing `_StabbyRockMass` texture's spare channel). Net cheaper; card 6
   benches it under `slot.sh --alone`.
+
+## Footprint against rule 16
+
+| Card | Saved world (2048) | Memory | Why it fits |
+|---|---|---|---|
+| 1 | 0 | GPU +16 MiB (biome texture RG16F to RG32F) | precision fix on a derived field; no new fact |
+| 2 | 0 | 16 KB, any size | `Sketch.Structure`: 64x64 float, a 1.5 km blur of the sketch uplift; derived from the sketch on load, never saved |
+| 3 | 0 (geology.json is content, under 4 KB) | under 64 KB managed | authored data, not a field |
+| 4 | 0 | per-formation numbers only | fracture comes from formation data, sampled on demand |
+| 5 | 0 | 0 beyond slope-process's regolith field | weathering rate is formation data |
+| 6 | 0 | atlas under 64 KB GPU; province map at regional resolution if it must be cached | column id derived per province, stored coarse if at all |
+| 7 | 0, possibly negative | fewer body records | sheets and basins fold into formations |
+
+Any card that finds it must store a per-cell field reports its size on disk and
+in memory at 2048 and how it scales, as rule 16 asks.
 
 ## Cards
 
@@ -209,12 +234,13 @@ Each card bumps GeneratorVersion unless it says identical output.
 
 | # | Card | Check in WorldChecks | Seed impact | Waits for slope-process |
 |---|---|---|---|---|
-| 1 | **One rock coordinate.** `RockAt`, partings, NearField ledges and the baked shader offset read the strength coordinate (`h - lift * rate * Years + fold + off`); delete `expose`, `Sedimentary`, `TmStrataWarp`. Strength is unchanged, so terrain heights are identical; drawn bands move. | `CheckRockAgrees`: drawn rock kind equals strength rock kind on exposed faces (today it fails, see 2 above) | every seed, look only; 1 seed shots | no (touches RockMass, NearField, shader, Materials) |
-| 2 | **One uplift.** RockMass reads the terrain's uplift field instead of re-sampling plates | `CheckUpliftOne`: RockMass uplift equals `Sketch.Uplift` | every seed, terrain changes (strength coordinate moves) | yes (re-pins every erosion number) |
+| 1 | **One rock coordinate** (done, GV 452). `RockAt`, NearField ledges and the shader offset read the strength coordinate (`h - lift * rate * Years + fold + off`); deleted `expose`, the sheet warp, `Sedimentary`, `RockTypePeriodM`, `TmStrataWarp`; banding visibility is the formation's `layering`. Strength is unchanged. | `CheckRockAgrees`: drawn rock kind equals strength rock kind on steep faces (seed 3 at 512: 206 of 287 differed before, 0 after) | every seed, look only; seed 3 shots | no |
+| 2 | **One uplift.** RockMass reads `Sketch.Structure`, a coarse 1.5 km blur of the terrain's uplift field, instead of re-sampling plates; the blur keeps bed dips coherent (no fault-like jumps between cells) | `CheckRockAgrees` plus the geology report (bed dip, repeats); the structure is the only uplift RockMass holds | every seed, terrain changes (strength coordinate moves) | yes (re-pins every erosion number) |
 | 3 | **Geology data and sample.** `geology.json` with one column that reproduces today's sequence (8 members, `cycles` unbounded), `GeologyLibrary`, `Geology.At`; RockMass delegates | none new; fingerprints identical | none | no |
 | 4 | **Fracture spacing and direction** (property 1) | `CheckBlocksFollowRock`: median fall volume per formation tracks its spacing | every seed, terrain | yes (Blocks feeds BlockFailure) |
 | 5 | **Weathering rate** (property 2) | `CheckWeatheringCover`: regolith depth on mid slopes orders by formation weathering | every seed, terrain and ground | yes (Regolith only exists there) |
-| 6 | **Regional columns.** Province columns, thickness and member fields, no global period; shader column atlas and id | `CheckFaceRepeats`: on faces over 300 m relief, a member appears no more often than its formation's authored `cycles` | every seed, terrain and look; multi-seed | yes |
+| 6a | **Finite column, no world period** (done, with card 2). The repeating 59 m sequence becomes one authored column of seven formations (7.2 km, 108 beds), clamped at both ends; repetition comes only from a formation's `cycles`; layering is per formation in the shader pattern texture and NearField ledges; variant slope is read relative to its biome, like height | `CheckFaceRepeats` | every seed, terrain, look and pins | no (landed with card 2) |
+| 6 | **Regional columns.** Province columns (several columns, one per province), thickness and member fields, no global period; shader column atlas and id | `CheckFaceRepeats`: on faces over 300 m relief, a member appears no more often than its formation's authored `cycles` | every seed, terrain and look; multi-seed | yes |
 | 7 | **Retire sheets, basins, partings.** Sheet and basin bodies become formations in columns; NearField ledges read bed boundaries | existing cliff and ledge checks | every seed | after 6 |
 
 Cards 1 and 3 can merge now, in either order. 2, 4, 5 and 6 merge after

@@ -111,6 +111,8 @@ namespace Stabby.World
                 float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size;
                 if (dx * dx + dz * dz < g * g) return false;
             }
+            foreach (var (ox, oz, keep) in OasisKeeps())
+                if ((ox - x) * (ox - x) + (oz - z) * (oz - z) < (keep + r) * (keep + r)) return false;
             return PlotsClear(plan, x, z, r);
         }
 

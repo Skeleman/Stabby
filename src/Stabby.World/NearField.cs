@@ -44,6 +44,7 @@ namespace Stabby.World
         uint CragSeed { get; }
         uint RiverSeed { get; }
         uint PartingSeed { get; }
+        float Layering(float z);
         float JointAx { get; }
         float JointAz { get; }
         float JointBx { get; }
@@ -964,7 +965,7 @@ namespace Stabby.World
                 if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
                 float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open * (1 - Grid.Smoothstep(LedgeGradeLo, LedgeGradeHi, local));
                 if (la > 0) la *= 1 - Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, Lerp2(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz));
-                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, MaterialLibrary.Sedimentary(off));
+                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, c.Layering(b + off));
             }
             if (oa > OutcropFloorM)
             {

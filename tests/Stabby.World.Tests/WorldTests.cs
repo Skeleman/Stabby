@@ -87,7 +87,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Gen(14);
+        var w = TestSeeds.World(TestSeeds.SplitFalls);
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -101,7 +101,7 @@ public class WorldTests
                 bent = f;
                 bentRiver = s;
             }
-        Assert.True(split > 0, "seed 14 has no split falls");
+        Assert.True(split > 0, "the pinned world has no split falls");
         Assert.Empty(e);
         var p = (float[])bent.LipPts!.Clone();
         for (int k = 0; k < p.Length / 2; k += 2)
@@ -325,7 +325,7 @@ public class WorldTests
         }
         foreach (var c in data.RootElement.GetProperty("columns").EnumerateArray()) Same(top.GetProperty("properties").GetProperty("columns").GetProperty("items"), c);
         var json = File.ReadAllText(Path.Combine(root, "geology.json"));
-        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"cycles\": 0", "\"cycles\": 2"), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"cycles\": 16", "\"cycles\": 99"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"strength\": 0.85", "\"strength\": 1.5"), "test"));
         var w = TestWorlds.World(TestWorlds.DefaultSeed);
         var lib = ContentLoader.LoadMaterials(root);
@@ -334,7 +334,7 @@ public class WorldTests
         for (int i = 0; i < w.Height.Length; i += 97)
         {
             geo.At(i, w.Height[i], ref g);
-            Assert.True(g.BedBelowM + g.BedAboveM <= lib.Strata[g.Member].ThicknessM + 0.5f && g.Strength >= 0);
+            Assert.True(g.BedBelowM + g.BedAboveM <= lib.Geology.Beds.Max(b => b.TopM - b.BottomM) + 0.5f && g.Strength >= 0);
         }
     }
 
@@ -342,10 +342,13 @@ public class WorldTests
     public void StrataBandsFollowThickness()
     {
         var lib = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
-        var bands = lib.Bands(0.5f);
-        Assert.Equal((int)Math.Round(lib.PeriodM / 0.5f), bands.Length);
+        var geo = lib.Geology;
+        var bands = geo.BedBands(0.5f);
+        Assert.Equal((int)Math.Ceiling(geo.SpanM / 0.5f), bands.Length);
         for (int s = 0; s < lib.Strata.Count; s++)
-            Assert.Equal((int)Math.Round(lib.Strata[s].ThicknessM / 0.5f), bands.Count(b => b == s));
+            Assert.Equal(lib.Strata[s].ThicknessM / 0.5f, bands.Count(b => geo.Beds[b].Stratum == s), 2f * geo.Beds.Count);
+        foreach (var f in geo.Formations)
+            Assert.Equal(Math.Max(1, f.Cycles) * f.Members.Count, geo.Beds.Count(b => geo.Formations[b.Formation] == f));
         var w = TestWorlds.World(TestWorlds.DefaultSeed);
         var a = lib.Offsets(w);
         Assert.Equal(a, lib.Offsets(w));

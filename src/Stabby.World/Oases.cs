@@ -22,6 +22,8 @@ namespace Stabby.World
 
         public static float OasisMargin(float r) => r + OasisRingM;
 
+        public static float OasisFootM(float[] b, int k) => OasisMargin(OasisReach(b[k + 2], b[k + 3], b[k + 5] + OasisHeadM));
+
         bool OasisBiome(int c, bool[] oasis)
         {
             int b = w.Biome[c];
@@ -133,7 +135,7 @@ namespace Stabby.World
             var b = OasisPools();
             for (int k = 0; k < b.Length; k += OasisStride)
             {
-                float reach = OasisMargin(OasisReach(b[k + 2], b[k + 3], b[k + 5] + OasisHeadM));
+                float reach = OasisFootM(b, k);
                 if (e.MinX < b[k] + reach && e.MaxX > b[k] - reach && e.MinZ < b[k + 1] + reach && e.MaxZ > b[k + 1] - reach) return true;
             }
             return false;
@@ -165,7 +167,7 @@ namespace Stabby.World
             var b = OasisPools();
             for (int k = 0; k < b.Length; k += OasisStride)
             {
-                float dx = x - b[k], dz = z - b[k + 1], reach = OasisMargin(OasisReach(b[k + 2], b[k + 3], b[k + 5] + OasisHeadM)) + pad;
+                float dx = x - b[k], dz = z - b[k + 1], reach = OasisFootM(b, k) + pad;
                 if (dx * dx + dz * dz < reach * reach) return true;
             }
             return false;
@@ -176,7 +178,7 @@ namespace Stabby.World
             var b = OasisPools();
             for (int k = 0; k < b.Length; k += OasisStride)
             {
-                float dx = x - b[k], dz = z - b[k + 1], reach = OasisMargin(OasisReach(b[k + 2], b[k + 3], b[k + 5] + OasisHeadM));
+                float dx = x - b[k], dz = z - b[k + 1], reach = OasisFootM(b, k);
                 if (dx * dx + dz * dz < reach * reach) return OasisGround(OasisEdit(b[k], b[k + 1], b[k + 2], b[k + 3], b[k + 4], b[k + 5] + OasisHeadM), x, z);
             }
             return GroundAt(detail, cm, x, z);
@@ -197,7 +199,7 @@ namespace Stabby.World
             for (int k = 0, idx = 0; k < b.Length; k += OasisStride, idx++)
             {
                 float ox = b[k], oz = b[k + 1], r = b[k + 2], level = b[k + 3], top = b[k + 5] + OasisHeadM;
-                float outer = OasisMargin(OasisReach(r, level, top)) + 4f;
+                float outer = OasisFootM(b, k) + 4f;
                 if (ox + outer < x0 || ox - outer >= x0 + sx || oz + outer < z0 || oz - outer >= z0 + sz) continue;
                 var e = OasisEdit(ox, oz, r, level, b[k + 4], top);
                 var rng = new Rng(Rng.Mix(oasisStream ^ (ulong)(idx + 1) * 0x9E3779B97F4A7C15UL ^ key[d]));

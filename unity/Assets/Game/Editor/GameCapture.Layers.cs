@@ -261,7 +261,8 @@ namespace Stabby.Game.Editor
             int kind = name == null ? -1 : System.Array.IndexOf(MaterialLibrary.RockKindIds, name);
             Shader.SetGlobalFloat("_StabbyTmProbe", kind < 0 ? 0 : 4);
             if (kind < 0) { Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero); return; }
-            var bands = lib.Bands(Stabby.Viewer.TerrainLook.BandStepM);
+            var beds = lib.Geology.BedBands(Stabby.Viewer.TerrainLook.BandStepM);
+            var bands = System.Array.ConvertAll(beds, b => lib.Geology.Beds[b].Stratum);
             int best = -1, bestLen = 0;
             for (int k = 0; k < bands.Length; k++)
             {

@@ -21,6 +21,7 @@ namespace Stabby.Game.Editor
             if (sys == null) { GameStatus.Lines["~rockbeds"] = "rockbeds: no map"; yield break; }
             var map = sys.Map;
             var offs = sys.Materials.Offsets(map.Config);
+            float layered = sys.Materials.Geology?.Layering ?? 0;
             int n = map.Config.Size;
             float cm = map.Config.CellMeters;
             int pick = -1;
@@ -30,7 +31,7 @@ namespace Stabby.Game.Editor
                 for (int x = 2; x < n - 2; x++)
                 {
                     int i = z * n + x;
-                    if (map.Sea[i] || map.HeightOf(i) < 3 || Sedimentary(offs[i]) < 0.9f) continue;
+                    if (map.Sea[i] || map.HeightOf(i) < 3 || layered <= 0) continue;
                     float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
                     if (s < 1.2f) continue;
                     var p = new Vector2(x * cm, z * cm);

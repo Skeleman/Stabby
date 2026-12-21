@@ -339,6 +339,12 @@ namespace Stabby.World
             return cut;
         }
 
+        static bool Split(WorldConfig c, bool[] sea, Hydrology hy, float[] inflow, int j)
+        {
+            int r = hy.Receiver[j];
+            return r != j && !sea[r] && hy.DischargeM3s[r] - inflow[r] < -c.RiverMinDischarge;
+        }
+
         public static void Find(WorldConfig c, bool[] sea, Hydrology hy, int[] apexOf)
         {
             int n = c.Size;
@@ -361,7 +367,9 @@ namespace Stabby.World
                     int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
                     if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
                     int j = ny * n + nx;
-                    if (hy.IsRiver[j] && hy.Receiver[j] != i && (apex < 0 || q[j] > q[apex] || (q[j] == q[apex] && hy.Receiver[apex] == j))) apex = j;
+                    if (!hy.IsRiver[j] || hy.Receiver[j] == i) continue;
+                    bool split = Split(c, sea, hy, inflow, j), best = apex >= 0 && Split(c, sea, hy, inflow, apex);
+                    if (apex < 0 || (split && !best) || (split == best && (q[j] > q[apex] || (q[j] == q[apex] && hy.Receiver[apex] == j)))) apex = j;
                 }
                 if (apex < 0) continue;
                 if (!byApex.TryGetValue(apex, out var d))

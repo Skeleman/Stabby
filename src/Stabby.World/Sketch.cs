@@ -89,7 +89,8 @@ namespace Stabby.World
         public List<CaveSketch> Caves = new List<CaveSketch>();
 
         public bool[] Land;
-        public float[] Uplift;
+        public float[] Uplift, Structure;
+        public const float StructureCellM = 360f, StructureBlurM = 1500f;
         public bool[] Landmark;
         public float[] Valley, Coast;
         public float[] ValleyRun;
@@ -207,6 +208,35 @@ namespace Stabby.World
             BuildShores();
             BuildPlateaus(c);
             BuildUplift(c);
+            BuildStructure(c);
+        }
+
+        void BuildStructure(WorldConfig c)
+        {
+            int n = Size, m = Math.Max(2, (int)Math.Round(n * c.CellMeters / StructureCellM));
+            var sum = new float[m * m];
+            var count = new int[m * m];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int k = Math.Min(m - 1, y * m / n) * m + Math.Min(m - 1, x * m / n);
+                    sum[k] += Uplift[y * n + x];
+                    count[k]++;
+                }
+            for (int k = 0; k < m * m; k++) sum[k] /= Math.Max(1, count[k]);
+            int r = Math.Max(1, (int)Math.Round(StructureBlurM / (n * c.CellMeters / m)));
+            Structure = ClimateField.Blur(ClimateField.Blur(sum, m, r), m, r);
+        }
+
+        public static float StructureAt(float[] s, float u, float v)
+        {
+            int m = (int)Math.Round(Math.Sqrt(s.Length));
+            float fx = Math.Max(0, Math.Min(m - 1, u * m - 0.5f)), fy = Math.Max(0, Math.Min(m - 1, v * m - 0.5f));
+            int x0 = Math.Min(m - 2, (int)fx), y0 = Math.Min(m - 2, (int)fy);
+            float tx = fx - x0, ty = fy - y0;
+            float a = s[y0 * m + x0] + (s[y0 * m + x0 + 1] - s[y0 * m + x0]) * tx;
+            float b = s[(y0 + 1) * m + x0] + (s[(y0 + 1) * m + x0 + 1] - s[(y0 + 1) * m + x0]) * tx;
+            return a + (b - a) * ty;
         }
 
         void BuildShores()

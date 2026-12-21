@@ -529,7 +529,7 @@ namespace Stabby.World
                 int layout = t.Layouts.Count > 0 ? t.Layouts[(int)(draw % (uint)t.Layouts.Count)] : free;
                 var at = new List<(float x, float z)>();
                 foreach (var o in offsets) at.Add((lx + o.x * t.SeekM, lz + o.z * t.SeekM));
-                foreach (var (sx, sz, sr) in Wells())
+                foreach (var (sx, sz, sr, _) in Wells())
                 {
                     float dx = lx - sx, dz = lz - sz, reach = sr + TownCoreM(t) + 2 * FootClearM;
                     if (dx * dx + dz * dz > t.SeekM * t.SeekM || reach >= radius) continue;
@@ -906,6 +906,18 @@ namespace Stabby.World
                     good = q * stepM; prev = g;
                 }
             }
+            foreach (var (sx, sz, keep) in OasisKeeps())
+            {
+                float dx = sx - plan.X, dz = sz - plan.Z, a = dx * plan.Ux + dz * plan.Uz, b = dz * plan.Ux - dx * plan.Uz;
+                if (a * a + b * b >= (r + keep) * (r + keep)) continue;
+                float clear = (float)Math.Sqrt(a * a + b * b) - keep;
+                for (int k = 0; k < rays; k++)
+                {
+                    if (!WedgeHits(k, a, b, keep) || edge[k] <= clear) continue;
+                    edge[k] = Math.Max(0f, clear);
+                    plan.Stops |= 1 << k;
+                }
+            }
             plan.Edge = edge;
             if (plan.Natural(0) || plan.Natural(TownPlan.Rays / 2)) return false;
             for (int k = 0; k < TownPlan.Rays; k++) if (plan.Natural(k) && edge[k] < inner) return false;
@@ -917,11 +929,22 @@ namespace Stabby.World
             return true;
         }
 
+        static bool WedgeHits(int k, float a, float b, float r)
+        {
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float c = Structures.Cos16(k + s), n = Structures.Sin16(k + s), along = Math.Max(0f, a * c + b * n), qa = a - along * c, qb = b - along * n;
+                if (qa * qa + qb * qb < r * r) return true;
+            }
+            float c0 = Structures.Cos16(k - 1), s0 = Structures.Sin16(k - 1), c1 = Structures.Cos16(k + 1), s1 = Structures.Sin16(k + 1);
+            return c0 * b - s0 * a >= 0 && c1 * b - s1 * a <= 0;
+        }
+
         public List<(float x, float z, float r)> TownItems(TownPlan plan, float ringSlackM)
         {
             var items = new List<(float x, float z, float r)> { (plan.X, plan.Z, plan.PlazaM) };
-            foreach (var (sx, sz, sr) in Wells())
-                if ((sx - plan.X) * (sx - plan.X) + (sz - plan.Z) * (sz - plan.Z) < plan.Radius * plan.Radius) items.Add((sx, sz, sr + FootClearM));
+            foreach (var (sx, sz, sr, oasis) in Wells())
+                if (!oasis && (sx - plan.X) * (sx - plan.X) + (sz - plan.Z) * (sz - plan.Z) < plan.Radius * plan.Radius) items.Add((sx, sz, sr + FootClearM));
             foreach (var m in plan.Members)
                 if (ringSlackM < 0 || !IsTownWall(m.Def) || Math.Abs(plan.InsideGap(m.X, m.Z)) > ringSlackM) items.Add((m.X, m.Z, footprint[m.Def] * m.Size));
             float side = 0.5f * plan.LaneWidthM + lib.Towns[plan.Town].SetbackM;
@@ -1823,12 +1846,12 @@ namespace Stabby.World
         float WellGap(float x, float z)
         {
             float best = float.MaxValue;
-            foreach (var (sx, sz, sr) in Wells())
+            foreach (var (sx, sz, sr, _) in Wells())
                 best = Math.Min(best, Math.Max(0, (float)Math.Sqrt((sx - x) * (sx - x) + (sz - z) * (sz - z)) - sr));
             return best;
         }
 
-        (float x, float z, float r)[] wells;
+        (float x, float z, float r, bool oasis)[] wells;
 
         float KeepGap(float x, float z)
         {
@@ -1845,20 +1868,26 @@ namespace Stabby.World
             return best;
         }
 
-        (float x, float z, float r)[] Wells()
+        IEnumerable<(float x, float z, float r)> OasisKeeps()
+        {
+            foreach (var (sx, sz, sr, oasis) in Wells())
+                if (oasis) yield return (sx, sz, sr + FootClearM);
+        }
+
+        (float x, float z, float r, bool oasis)[] Wells()
         {
             if (wells != null) return wells;
-            var list = new List<(float x, float z, float r)>();
+            var list = new List<(float x, float z, float r, bool oasis)>();
             foreach (var o in vents ?? SharedFinds() ?? discoveries ?? Array.Empty<ObjectInstance>())
             {
                 if (!IsSpring(o)) continue;
                 float r = SiteRadius(o);
                 foreach (var f in edits)
                     if (f.Shape == FeatureEdit.Spring && f.FootGap(o.X, o.Z) <= 0f) r = Math.Max(r, f.FootReach + (float)Math.Sqrt((f.Ax - o.X) * (f.Ax - o.X) + (f.Az - o.Z) * (f.Az - o.Z)));
-                list.Add((o.X, o.Z, r));
+                list.Add((o.X, o.Z, r, false));
             }
             var b = oasisPools ?? (discoveries != null || !natural ? OasisPools() : Array.Empty<float>());
-            for (int k = 0; k < b.Length; k += OasisStride) list.Add((b[k], b[k + 1], b[k + 2]));
+            for (int k = 0; k < b.Length; k += OasisStride) list.Add((b[k], b[k + 1], OasisFootM(b, k), true));
             return wells = list.ToArray();
         }
 

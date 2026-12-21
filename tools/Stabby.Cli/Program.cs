@@ -262,6 +262,7 @@ int RunScenarios()
         Directory.CreateDirectory(dir);
         Save(Path.Combine(dir, s.Name + ".png"), Render.Sheet(Render.SketchMap(w, biomes, 3), map, Render.BiomeMap(w, biomes, 3)));
         Console.WriteLine($"{(ok ? "pass" : "FAIL")} {s.Name}: seed {s.Seed}{(s.Sketch == null ? "" : " + " + s.Sketch)}, witness {(at < 0 ? "none" : $"{at % n},{at / n}")}, {violations.Count} violations");
+        foreach (var v in violations.Take(3)) Console.WriteLine("  " + v);
     }
     Console.WriteLine($"sheets -> {dir}");
     return failed == 0 ? 0 : 1;

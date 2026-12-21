@@ -817,10 +817,10 @@ half4 frag(Varyings i) : SV_Target
         float h1 = OrgHash(cell), h2 = OrgHash(cell + int3(7, 3, 5));
         float3 tilt = normalize(float3(h1 - 0.5, 1.1, h2 - 0.5));
         bool own = base.a > 0.006, keep = base.a > 0.016, rust = base.a > 0.0205;
-        off += i.tone.x > 0.25 || !own ? 0 : (0.15 + 0.7 * h2) * period + dot(wp - i.origin, tilt) - (wp.y - i.origin.y);
+        off += i.tone.x > 0.25 || !own ? 0 : (0.15 + 0.7 * h2) * 60 + dot(wp - i.origin, tilt) - (wp.y - i.origin.y);
         float u0 = (wp.y + off) / period;
         float3 band = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), 0).rgb, mean = 0;
-        [unroll] for (int k = 1; k < 6; k++) mean += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + k * 0.1667, 0.5), 0).rgb;
+        [unroll] for (int k = 1; k < 6; k++) mean += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + k * 10 / period, 0.5), 0).rgb;
         mean = (mean + band) * 0.1667;
         float3 pull = own ? lerp(1, clamp((mean + 0.02) / (band + 0.02), 0.6, 1.6), 0.6) : 1;
         float2 dux = float2(ddx(u0), 0), duy = float2(ddy(u0), 0);
@@ -856,9 +856,9 @@ half4 frag(Varyings i) : SV_Target
                 }
                 int3 sk = int3(floor(tone.yzw * 977 + cid * 13)) + int3((int)(i.seed.y * 65536), 0, 0);
                 float hj = OrgHash(sk), hk = OrgHash(sk + int3(3, 1, 7));
-                float us = (i.origin.y + off) / period + (hj - 0.5) * 0.25 * (1 - calm);
+                float us = (i.origin.y + off) / period + (hj - 0.5) * 15 / period * (1 - calm);
                 float3 sb = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us, 0.5), 0).rgb, sm = sb;
-                [unroll] for (int k = 1; k < 6; k++) sm += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us + k * 0.1667, 0.5), 0).rgb;
+                [unroll] for (int k = 1; k < 6; k++) sm += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us + k * 10 / period, 0.5), 0).rgb;
                 float3 sc = own ? base.rgb * clamp((dot(sb, 1) + 0.02) / (dot(sm, 0.1667) + 0.02), 0.88, 1.12) : lerp(sb, sm * 0.1667, 0.5);
                 TmOut m = KitStone(wp - i.origin + float3(hj, hk, hj * hk) * 37 + cid * float3(5.3, 2.9, 7.1), n, sc, tone, fp, keep ? 0.12 : 0.45);
                 TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
