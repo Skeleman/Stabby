@@ -356,11 +356,12 @@ namespace Stabby.Game.Editor
                             continue;
                         }
                         spots.Add(("ground-" + name, p, Vector3.up));
+                        Debug.Log($"layers ground-{name} at {p.x:F0},{p.y:F1},{p.z:F0}");
                         picked.Add(i);
                     }
                     if (bestI >= 0) { spots.Add(("ground-" + name, bestP, bestN)); picked.Add(bestI); }
                 }
-                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ")");
+                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ", cells " + (gi < 0 || map.Ground == null ? 0 : System.Array.FindAll(map.Ground, g => g == gi).Length) + ")");
             }
             return spots;
         }

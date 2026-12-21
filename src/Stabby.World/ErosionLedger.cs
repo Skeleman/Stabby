@@ -6,8 +6,8 @@ namespace Stabby.World
 {
     public sealed class ErosionLedger
     {
-        public const int Uplift = 0, Waves = 1, River = 2, SoftTrim = 3, Carry = 4, Breach = 5, Falls = 6, Exposure = 7, Transport = 8, Diffuse = 9, Clamp = 10, Edges = 11, Upsample = 12, Kinds = 13;
-        public static readonly string[] Names = { "uplift", "waves", "river", "soft trim", "block carry", "breach", "block falls", "exposure", "transport", "diffuse", "clamp", "block edges", "upsample" };
+        public const int Uplift = 0, Waves = 1, River = 2, SoftTrim = 3, Carry = 4, Breach = 5, Falls = 6, Exposure = 7, Transport = 8, Diffuse = 9, Clamp = 10, Edges = 11, Upsample = 12, Regolith = 13, Kinds = 14;
+        public static readonly string[] Names = { "uplift", "waves", "river", "soft trim", "block carry", "breach", "block falls", "exposure", "transport", "diffuse", "clamp", "block edges", "upsample", "regolith" };
 
         public sealed class Stage
         {
