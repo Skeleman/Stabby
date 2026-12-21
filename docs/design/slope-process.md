@@ -370,10 +370,12 @@ the lack of fine-scale hillslope transport, which is D's work, not B's.
 
 Bake, seed 3 at 2048: erosion 35.1 s against 40.8 s for the same tree without B
 (load noise; B adds no pass). Baked checks: the trail violation is gone. Two new
-ones appear only after the mound and ground step: a 1.2 m cave-path step at
-16385,18423 and a rock bridge at 5995,9500 with no roof. Generation validates
-cave paths and bridges against the cave's own edits; the baked check uses every
-edit in the tile on the baked ground, so the new terrain exposes that gap.
+ones: a 1.2 m cave-path step at 16385,18423 and a rock bridge at 5995,9500 with no
+roof (it also fails `CaveTests.HallsBuildAtFullSize`, whose pin moved to seed 3).
+The bridge fails `Underground.BridgeFault` against its own cave's edits on the
+final detail, yet placement runs the same test before keeping a bridge, so
+placement and the final check see different ground or edits. That gap predates B;
+B's terrain gave seed 3 the hall that exposes it.
 
 ## Shots (seed 3 at 2048, main c431c89f)
 
