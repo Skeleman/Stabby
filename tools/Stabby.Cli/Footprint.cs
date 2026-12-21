@@ -235,8 +235,53 @@ static class Footprint
         load.Visit(kept, "Ground");
         rep.Rows.AddRange(load.Rows);
         Edits(rep, edits);
+        Near(rep, detail.Cells, back.Water);
         GC.KeepAlive(detail);
         return rep;
+    }
+
+    static void Near(Report rep, NearArrays c, Hydrology? hy)
+    {
+        int n = c.N;
+        var all = new List<int>();
+        for (int i = 0; i < n * n; i += 7) all.Add(i);
+        var lake = new List<int>();
+        if (hy != null) foreach (var l in hy.Lakes) lake.AddRange(l.Cells);
+        rep.Totals.Add(("near.sample.ps all", Samples(c, all)));
+        rep.Totals.Add(("near.sample.ps lakes", Samples(c, lake)));
+        rep.Totals.Add(("near.lake.ps all", Lookups(c, all)));
+        rep.Totals.Add(("near.lake.ps lakes", Lookups(c, lake)));
+    }
+
+    static long Samples(NearArrays c, List<int> cells)
+    {
+        if (cells.Count == 0) return 0;
+        int n = c.N;
+        float cm = c.CellMeters, sum = 0;
+        long best = long.MaxValue;
+        for (int r = 0; r < 4; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            foreach (int i in cells) sum += NearField.Sample(c, (Math.Min(i % n, n - 2) + 0.37f) * cm, (Math.Min(i / n, n - 2) + 0.61f) * cm);
+            if (r > 0) best = Math.Min(best, sw.Elapsed.Ticks);
+        }
+        GC.KeepAlive(sum);
+        return best * 100_000 / cells.Count;
+    }
+
+    static long Lookups(NearArrays c, List<int> cells)
+    {
+        if (cells.Count == 0) return 0;
+        float sum = 0;
+        long best = long.MaxValue;
+        for (int r = 0; r < 11; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            foreach (int i in cells) sum += NearField.LakeLevel(c, i);
+            if (r > 0) best = Math.Min(best, sw.Elapsed.Ticks);
+        }
+        GC.KeepAlive(sum);
+        return best * 100_000 / cells.Count;
     }
 
     static void Disk(Report rep, byte[] file, byte[] ground)

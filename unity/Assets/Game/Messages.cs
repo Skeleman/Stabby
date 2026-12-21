@@ -64,6 +64,8 @@ namespace Stabby.Game
         public BlobArray<ushort> Dune;
         public BlobArray<DuneSpec> DuneSpecs;
         public BlobArray<uint> Relief;
+        public BlobArray<int> LakeStart;
+        public BlobArray<byte> LakeLocal;
         public BlobArray<float> LakeLevel;
         public BlobArray<FeatureEdit> Edits;
         public BlobArray<int> EditStart, EditItems;
@@ -125,7 +127,10 @@ namespace Stabby.Game
             public int Dune(int i) => Blob.Value.Dune.Length == 0 ? 0 : Blob.Value.Dune[i];
             public DuneSpec DuneRegion(int r) => Blob.Value.DuneSpecs[r];
             public uint Relief(int i) => Blob.Value.Relief.Length == 0 ? 0u : Blob.Value.Relief[i];
-            public float LakeLevel(int i) => Blob.Value.LakeLevel.Length == 0 ? NearField.NoLake : Blob.Value.LakeLevel[i];
+            public int LakeBins => Blob.Value.LakeStart.Length;
+            public int LakeStart(int b) => Blob.Value.LakeStart[b];
+            public byte LakeLocal(int k) => Blob.Value.LakeLocal[k];
+            public float LakeValue(int k) => Blob.Value.LakeLevel[k];
             public int PieceCount => Blob.Value.Pieces.Length;
             public int DuneCount => Blob.Value.Dune.Length;
         }
@@ -176,8 +181,11 @@ namespace Stabby.Game
             for (int r = 0; r < c.SpecCount; r++) specs[r] = c.DuneRegion(r);
             var relief = b.Allocate(ref root.Relief, c.ReliefCount);
             for (int i = 0; i < c.ReliefCount; i++) relief[i] = c.Relief(i);
+            var lakeStart = b.Allocate(ref root.LakeStart, c.LakeBins);
+            for (int i = 0; i < c.LakeBins; i++) lakeStart[i] = c.LakeStart(i);
+            var lakeLocal = b.Allocate(ref root.LakeLocal, c.LakeCount);
             var lake = b.Allocate(ref root.LakeLevel, c.LakeCount);
-            for (int i = 0; i < c.LakeCount; i++) lake[i] = c.LakeLevel(i);
+            for (int k = 0; k < c.LakeCount; k++) { lakeLocal[k] = c.LakeLocal(k); lake[k] = c.LakeValue(k); }
             var e = b.Allocate(ref root.Edits, edits.Length);
             for (int i = 0; i < edits.Length; i++) e[i] = edits[i];
             EditGrid.Build(edits, n * c.CellMeters, out root.EditAcross, out var cellStart, out var cellItems);
