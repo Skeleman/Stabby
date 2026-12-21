@@ -144,8 +144,10 @@ namespace Stabby.Game
 
         public static NativeArray<byte> Interactive(ObjectField field)
         {
-            var flags = new NativeArray<byte>(field.Library.Objects.Count, Allocator.Persistent);
-            for (int d = 0; d < flags.Length; d++) flags[d] = (byte)(field.Library.IsInteractive(d) ? 1 : 0);
+            int top = 0;
+            foreach (var o in field.Library.Objects) top = math.max(top, o.Key);
+            var flags = new NativeArray<byte>(top + 1, Allocator.Persistent);
+            for (int d = 0; d < field.Library.Objects.Count; d++) flags[field.Library.Objects[d].Key] = (byte)(field.Library.IsInteractive(d) ? 2 : 1);
             return flags;
         }
     }
@@ -264,10 +266,10 @@ namespace Stabby.Game
 
         RemoveResult Check(RemoveAsk a)
         {
-            int chunk = ObjectIds.Chunk(a.Id), def = ObjectIds.Def(a.Id);
+            int chunk = ObjectIds.Chunk(a.Id), key = ObjectIds.Key(a.Id);
             if (chunk >= Across * Across) return RemoveResult.NoChunk;
-            if (def >= Interactive.Length) return RemoveResult.NoObject;
-            if (Interactive[def] == 0) return RemoveResult.NotInteractive;
+            if (key >= Interactive.Length || Interactive[key] == 0) return RemoveResult.NoObject;
+            if (Interactive[key] == 1) return RemoveResult.NotInteractive;
             if (!ReachLookup.Find(Chunks, Across, a.Id, out var found)) return RemoveResult.NoObject;
             if (Removed.Contains(a.Id)) return RemoveResult.AlreadyRemoved;
             float dx = found.Object.X - a.At.x, dy = found.Object.Y - a.At.y, dz = found.Object.Z - a.At.z;

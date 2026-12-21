@@ -2844,7 +2844,7 @@ namespace Stabby.World
             if (w.Biome == null || w.BiomeIds == null) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var table = Relief.KindTable(w.Zones);
+            var table = Relief.KindTable(w);
             var adj = new bool[Relief.Kinds * Relief.Kinds];
             int Z(int i) => w.Biome[i] < 0 ? -1 : BiomeBorder.ZoneAt(w, i);
             for (int y = 0; y < n - 1; y++)

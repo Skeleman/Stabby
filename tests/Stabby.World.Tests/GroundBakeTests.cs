@@ -28,7 +28,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var (g, detail, file) = Baked.Value;
         var p = TestWorlds.Default;
-        var loaded = WorldFile.Read(file, p.W.Materials);
+        var loaded = WorldFile.Read(file, TestWorlds.Biomes, p.W.Materials);
         var back = loaded.Bake.Ground;
         Assert.Equal(5, loaded.Bake.Mound);
         Assert.Equal(WorldChunks.Checksums(p.W), loaded.Bake.Sums);
@@ -129,13 +129,13 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var file = Baked.Value.File;
         var materials = TestWorlds.World(TestWorlds.DefaultSeed).Materials;
-        var table = WorldFile.Read(file, materials).Bake;
+        var table = WorldFile.Read(file, TestWorlds.Biomes, materials).Bake;
         var chunk = (byte[])file.Clone();
         chunk[table.At[0] + table.Len[0] / 2] ^= 0x5a;
-        Assert.Throws<FormatException>(() => WorldFile.Read(chunk, materials));
+        Assert.Throws<FormatException>(() => WorldFile.Read(chunk, TestWorlds.Biomes, materials));
         var ground = (byte[])file.Clone();
         ground[^9] ^= 0x5a;
-        Assert.Throws<FormatException>(() => WorldFile.Read(ground, materials));
-        Assert.Throws<FormatException>(() => WorldFile.Read(file[..^1], materials));
+        Assert.Throws<FormatException>(() => WorldFile.Read(ground, TestWorlds.Biomes, materials));
+        Assert.Throws<FormatException>(() => WorldFile.Read(file[..^1], TestWorlds.Biomes, materials));
     }
 }

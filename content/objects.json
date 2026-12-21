@@ -85,55 +85,56 @@
     ],
     "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square", "tilled": "tilled-bed" }
   },
+  "retiredKeys": [],
   "objects": [
     {
-      "id": "small-rock", "name": "Small rock", "kind": "static", "surface": "host", "variants": 6,
+      "id": "small-rock", "key": 1, "name": "Small rock", "kind": "static", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.8, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 18, "slopeMax": 1.2, "sizeMinM": 0.25, "sizeMaxM": 0.7, "sink": 0.2, "alignToSlope": 0.8,
         "biomeDensity": [ { "biome": "desert", "scale": 0.15 }, { "biome": "cold-desert", "scale": 0.3 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.05 }, { "biome": "desert/reg", "scale": 0.8 }, { "biome": "desert/hamada", "scale": 1 } ] }
     },
     {
-      "id": "scree", "name": "Scree", "kind": "static", "surface": "host", "variants": 6,
+      "id": "scree", "key": 2, "name": "Scree", "kind": "static", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.6, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 240, "slopeMax": 0.8, "hardnessMin": 0.3, "sizeMinM": 0.3, "sizeMaxM": 1.2, "clusterCount": 14, "clusterRadiusM": 6, "sink": 0.25, "alignToSlope": 0.9, "footRiseM": 6, "footReachM": 12, "fanM": 14,
         "biomeDensity": [ { "biome": "desert", "scale": 0.4 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/reg", "scale": 0.15 }, { "biome": "desert/hamada", "scale": 1 }, { "biome": "alpine/heath", "scale": 0.15 }, { "biome": "alpine/scree", "scale": 1.8 } ] }
     },
     {
-      "id": "talus", "name": "Talus", "kind": "static", "surface": "host", "variants": 8,
+      "id": "talus", "key": 3, "name": "Talus", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.7, 1] } ],
       "placement": { "perHectare": 360, "slopeMax": 1.1, "sizeMinM": 0.3, "sizeMaxM": 1.4, "clusterCount": 24, "clusterRadiusM": 10, "sink": 0.25, "alignToSlope": 0.7, "footRiseM": 5, "footReachM": 10, "perCenote": 10,
         "biomeDensity": [ { "biome": "desert", "scale": 0.4 }, { "biome": "wetland", "scale": 0.15 }, { "biome": "mangrove", "scale": 0.15 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/hamada", "scale": 1 }, { "biome": "alpine/heath", "scale": 0.15 }, { "biome": "alpine/scree", "scale": 1.8 } ] }
     },
     {
-      "id": "cliff-scree", "name": "Cliff scree", "kind": "static", "surface": "host", "variants": 8,
+      "id": "cliff-scree", "key": 4, "name": "Cliff scree", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.55, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 220, "slopeMax": 0.9, "sizeMinM": 0.15, "sizeMaxM": 0.5, "clusterCount": 16, "clusterRadiusM": 5, "sink": 0.3, "alignToSlope": 0.9, "footRiseM": 8, "footReachM": 14, "fanM": 10,
         "biomeDensity": [ { "biome": "desert", "scale": 0.5 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.2 }, { "biome": "desert/hamada", "scale": 1 } ] }
     },
     {
-      "id": "field-stone", "name": "Field stone", "kind": "static", "surface": "host", "variants": 6,
+      "id": "field-stone", "key": 5, "name": "Field stone", "kind": "static", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.55, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "biomeDensity": [ { "biome": "temperate-forest/meadow", "scale": 0.4 }, { "biome": "alpine/heath", "scale": 0.5 }, { "biome": "alpine/scree", "scale": 2 } ], "biomes": ["steppe", "savanna", "shrubland", "tundra", "temperate-forest", "boreal", "alpine"], "perHectare": 48, "slopeMax": 0.9, "sizeMinM": 0.12, "sizeMaxM": 0.4, "clusterCount": 4, "clusterRadiusM": 3, "sink": 0.25, "alignToSlope": 0.9 }
     },
     {
-      "id": "boulder", "name": "Boulder", "kind": "static", "surface": "host", "variants": 8,
+      "id": "boulder", "key": 6, "name": "Boulder", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock" } ],
       "placement": { "perHectare": 1.2, "slopeMax": 1.4, "hardnessMin": 0.2, "sizeMinM": 1.4, "sizeMaxM": 3.6, "sink": 0.15, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "desert", "scale": 0.5 }, { "biome": "wetland", "scale": 0.15 }, { "biome": "mangrove", "scale": 0.15 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/hamada", "scale": 1.5 }, { "biome": "alpine/scree", "scale": 2 } ] }
     },
     {
-      "id": "large-boulder", "name": "Large boulder", "kind": "static", "surface": "host", "variants": 8,
+      "id": "large-boulder", "key": 7, "name": "Large boulder", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock" } ],
       "placement": { "perHectare": 0.12, "slopeMax": 0.7, "hardnessMin": 0.2, "sizeMinM": 3, "sizeMaxM": 8, "editMinSizeM": 3.6, "sink": 0.1, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "desert", "scale": 0.6 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.2 }, { "biome": "desert/hamada", "scale": 1.2 } ] }
     },
     {
-      "id": "erratic", "name": "Erratic boulder", "kind": "static", "material": "lichen-grey", "surface": "own", "variants": 8,
+      "id": "erratic", "key": 8, "name": "Erratic boulder", "kind": "static", "material": "lichen-grey", "surface": "own", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.8, 1] } ],
       "placement": { "biomes": ["tundra", "boreal", "alpine"], "perHectare": 0.004, "slopeMax": 0.35, "hardnessMin": 0.2, "sizeMinM": 8, "sizeMaxM": 14, "editMinSizeM": 8, "sink": 0.12, "alignToSlope": 0.1 }
     },
     {
-      "id": "boulder-cluster", "name": "Boulder cluster", "kind": "static", "surface": "host", "variants": 4,
+      "id": "boulder-cluster", "key": 9, "name": "Boulder cluster", "kind": "static", "surface": "host", "variants": 4,
       "parts": [
         { "id": "big", "shape": "rock", "scale": [1, 0.9, 1] },
         { "id": "mid", "shape": "rock", "offset": [0.75, 0, 0.35], "scale": [0.6, 0.55, 0.6] },
@@ -143,35 +144,35 @@
         "biomeDensity": [ { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 } ] }
     },
     {
-      "id": "basalt-columns", "name": "Basalt columns", "kind": "static", "material": "columnar-basalt", "surface": "own", "variants": 6,
+      "id": "basalt-columns", "key": 10, "name": "Basalt columns", "kind": "static", "material": "columnar-basalt", "surface": "own", "variants": 6,
       "parts": [ { "id": "body", "shape": "basalt-columns", "scale": [1, 1.3, 1] } ],
       "placement": { "biomes": ["steppe", "shrubland", "cold-desert", "tundra", "alpine"], "perHectare": 0.15, "slopeMax": 0.9, "hardnessMin": 0.5, "sizeMinM": 2.5, "sizeMaxM": 6, "sink": 0.08, "alignToSlope": 0.1 }
     },
     {
-      "id": "crystal-cluster", "name": "Crystal cluster", "kind": "static", "material": "rock-crystal", "surface": "own", "variants": 6,
+      "id": "crystal-cluster", "key": 11, "name": "Crystal cluster", "kind": "static", "material": "rock-crystal", "surface": "own", "variants": 6,
       "parts": [ { "id": "body", "shape": "crystal-cluster", "scale": [1, 1.2, 1], "solid": "off" } ],
       "placement": { "biomes": ["desert", "cold-desert", "alpine"], "perHectare": 0.12, "slopeMax": 1, "hardnessMin": 0.4, "sizeMinM": 0.5, "sizeMaxM": 1.4, "clusterCount": 3, "clusterRadiusM": 4, "sink": 0.1, "alignToSlope": 0.4 }
     },
     {
-      "id": "fallen-log", "name": "Fallen log", "kind": "static", "material": "dark-bark", "variants": 6,
+      "id": "fallen-log", "key": 12, "name": "Fallen log", "kind": "static", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "trunk", "shape": "log", "scale": [1, 0.11, 0.11] } ],
       "placement": { "biomes": ["boreal", "temperate-forest", "temperate-rain", "tropical-forest", "wetland", "savanna", "alpine"], "perHectare": 12, "soilNeed": 0.6, "slopeMax": 0.6, "sizeMinM": 3, "sizeMaxM": 8, "clusterCount": 2, "clusterRadiusM": 6, "sink": 0.02, "alignToSlope": 1,
         "biomeDensity": [ { "biome": "tropical-forest", "scale": 0.8 }, { "biome": "wetland", "scale": 0.3 }, { "biome": "savanna", "scale": 0.08 }, { "biome": "alpine", "scale": 0.1 }, { "biome": "boreal/bog", "scale": 0.3 }, { "biome": "temperate-forest/meadow", "scale": 0.1 }, { "biome": "savanna/parkland", "scale": 0.15 }, { "biome": "savanna/open", "scale": 0.01 }, { "biome": "alpine/scree", "scale": 0 } ] }
     },
     {
-      "id": "stump", "name": "Stump", "kind": "static", "material": "grey-bark", "variants": 6,
+      "id": "stump", "key": 13, "name": "Stump", "kind": "static", "material": "grey-bark", "variants": 6,
       "parts": [ { "id": "stump", "shape": "stump", "scale": [1, 0.9, 1] } ],
       "placement": { "biomes": ["boreal", "temperate-forest", "temperate-rain", "tropical-forest", "wetland", "savanna"], "perHectare": 8, "soilNeed": 0.6, "slopeMax": 0.8, "sizeMinM": 0.4, "sizeMaxM": 1.1, "sink": 0.05, "alignToSlope": 0.5,
         "biomeDensity": [ { "biome": "tropical-forest", "scale": 0.8 }, { "biome": "wetland", "scale": 0.3 }, { "biome": "savanna", "scale": 0.1 }, { "biome": "boreal/bog", "scale": 0.3 }, { "biome": "temperate-forest/meadow", "scale": 0.1 }, { "biome": "savanna/parkland", "scale": 0.2 }, { "biome": "savanna/open", "scale": 0.01 } ] }
     },
     {
-      "id": "windthrow", "name": "Windthrown tree", "kind": "static", "material": "dark-bark", "variants": 6,
+      "id": "windthrow", "key": 14, "name": "Windthrown tree", "kind": "static", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "trunk", "shape": "log", "scale": [1, 0.12, 0.12], "ends": "rooted" } ],
       "placement": { "biomes": ["boreal", "temperate-forest", "temperate-rain", "tropical-forest"], "perHectare": 2, "soilNeed": 0.6, "slopeMax": 0.5, "sizeMinM": 5, "sizeMaxM": 10, "sink": 0.02, "alignToSlope": 1,
         "biomeDensity": [ { "biome": "tropical-forest", "scale": 0.6 }, { "biome": "boreal/bog", "scale": 0 }, { "biome": "temperate-forest/meadow", "scale": 0 } ] }
     },
     {
-      "id": "snapped-tree", "name": "Snapped tree", "kind": "static", "material": "snag-bark", "variants": 6,
+      "id": "snapped-tree", "key": 15, "name": "Snapped tree", "kind": "static", "material": "snag-bark", "variants": 6,
       "parts": [
         { "id": "stump", "shape": "stump", "scale": [0.16, 0.32, 0.16], "ends": "snapped" },
         { "id": "trunk", "shape": "log", "offset": [0.56, 0, 0.1], "scale": [1, 0.11, 0.11] }
@@ -180,55 +181,55 @@
         "biomeDensity": [ { "biome": "tropical-forest", "scale": 0.6 }, { "biome": "boreal/bog", "scale": 0 }, { "biome": "temperate-forest/meadow", "scale": 0 } ] }
     },
     {
-      "id": "bush", "name": "Bush", "kind": "animated", "material": "twig-brown", "variants": 6,
+      "id": "bush", "key": 16, "name": "Bush", "kind": "animated", "material": "twig-brown", "variants": 6,
       "parts": [ { "id": "body", "shape": "shrub", "leafMaterial": "bush-leaf" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "shrubland", "savanna", "tropical-forest", "boreal", "wetland"], "perHectare": 200, "soilNeed": 0.35, "slopeMax": 0.8, "sizeMinM": 0.7, "sizeMaxM": 2.2, "clusterCount": 5, "clusterRadiusM": 3.5, "patchM": 24, "patchCover": 0.5, "sink": 0.04, "alignToSlope": 0.2,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.5 }, { "biome": "temperate-rain", "scale": 0.5 }, { "biome": "tropical-forest", "scale": 0.9 }, { "biome": "boreal", "scale": 0.2 }, { "biome": "savanna", "scale": 0.15 }, { "biome": "wetland", "scale": 0.25 }, { "biome": "boreal/bog", "scale": 0.2 }, { "biome": "temperate-forest/beech", "scale": 0.1 }, { "biome": "temperate-forest/meadow", "scale": 0.15 }, { "biome": "savanna/parkland", "scale": 0.4 }, { "biome": "savanna/open", "scale": 0.04 }, { "biome": "temperate-forest/oak", "scale": 0.8 }, { "biome": "temperate-forest/conifer", "scale": 0.2 } ] }
     },
     {
-      "id": "fern", "name": "Fern", "kind": "undergrowth", "material": "twig-brown", "variants": 8,
+      "id": "fern", "key": 17, "name": "Fern", "kind": "undergrowth", "material": "twig-brown", "variants": 8,
       "parts": [ { "id": "body", "shape": "fern", "leafMaterial": "fern-leaf" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest", "wetland"], "perHectare": 4500, "soilNeed": 0.45, "slopeMax": 0.6, "sizeMinM": 0.8, "sizeMaxM": 1.4, "clusterCount": 12, "clusterRadiusM": 2.4, "patchM": 22, "patchCover": 0.4, "rainMinMm": 900, "sink": 0.03, "alignToSlope": 0.35,
         "biomeDensity": [ { "biome": "boreal", "scale": 0.6 }, { "biome": "wetland", "scale": 0.5 }, { "biome": "boreal/bog", "scale": 0.35 }, { "biome": "temperate-forest/meadow", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.15 }, { "biome": "temperate-forest/oak", "scale": 0.4 }, { "biome": "boreal/fir", "scale": 0.9 }, { "biome": "boreal/spruce", "scale": 0.45 }, { "biome": "temperate-forest/conifer", "scale": 0.35 } ] }
     },
     {
-      "id": "wildflowers-yellow", "name": "Yellow wildflowers", "kind": "undergrowth", "material": "petal-yellow", "variants": 6,
+      "id": "wildflowers-yellow", "key": 18, "name": "Yellow wildflowers", "kind": "undergrowth", "material": "petal-yellow", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
       "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 5500, "soilNeed": 0.45, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 14, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.2 }, { "biome": "alpine", "scale": 0.7 }, { "biome": "temperate-forest/meadow", "scale": 1.3 }, { "biome": "savanna/open", "scale": 0.6 }, { "biome": "alpine/heath", "scale": 1 }, { "biome": "alpine/scree", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.05 }, { "biome": "temperate-forest/oak", "scale": 0.45 }, { "biome": "temperate-forest/conifer", "scale": 0.1 } ] }
     },
     {
-      "id": "wildflowers-white", "name": "White wildflowers", "kind": "undergrowth", "material": "petal-white", "variants": 6,
+      "id": "wildflowers-white", "key": 19, "name": "White wildflowers", "kind": "undergrowth", "material": "petal-white", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
       "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 3500, "soilNeed": 0.45, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 11, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.5 }, { "biome": "alpine", "scale": 0.7 }, { "biome": "temperate-forest/meadow", "scale": 1 }, { "biome": "savanna/open", "scale": 0.6 }, { "biome": "alpine/heath", "scale": 1 }, { "biome": "alpine/scree", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.05 }, { "biome": "temperate-forest/oak", "scale": 0.45 }, { "biome": "temperate-forest/conifer", "scale": 0.1 } ] }
     },
     {
-      "id": "wildflowers-violet", "name": "Violet wildflowers", "kind": "undergrowth", "material": "petal-violet", "variants": 6,
+      "id": "wildflowers-violet", "key": 20, "name": "Violet wildflowers", "kind": "undergrowth", "material": "petal-violet", "variants": 6,
       "parts": [ { "id": "body", "shape": "wildflowers", "leafMaterial": "meadow-leaf" } ],
       "placement": { "biomes": ["steppe", "shrubland", "temperate-forest", "temperate-rain", "alpine", "savanna", "tundra", "boreal"], "perHectare": 3000, "soilNeed": 0.45, "slopeMax": 0.8, "sizeMinM": 0.55, "sizeMaxM": 0.9, "clusterCount": 20, "clusterRadiusM": 1.8, "patchM": 13, "patchCover": 0.38, "sink": 0.08, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.3 }, { "biome": "temperate-rain", "scale": 0.25 }, { "biome": "boreal", "scale": 0.15 }, { "biome": "savanna", "scale": 0.3 }, { "biome": "tundra", "scale": 0.3 }, { "biome": "alpine", "scale": 0.7 }, { "biome": "temperate-forest/meadow", "scale": 1.2 }, { "biome": "savanna/open", "scale": 0.6 }, { "biome": "alpine/heath", "scale": 1 }, { "biome": "alpine/scree", "scale": 0.1 }, { "biome": "temperate-forest/beech", "scale": 0.05 }, { "biome": "temperate-forest/oak", "scale": 0.45 }, { "biome": "temperate-forest/conifer", "scale": 0.1 } ] }
     },
     {
-      "id": "sagebrush", "name": "Sagebrush", "kind": "animated", "material": "sage-wood", "variants": 6,
+      "id": "sagebrush", "key": 21, "name": "Sagebrush", "kind": "animated", "material": "sage-wood", "variants": 6,
       "parts": [ { "id": "body", "shape": "shrub", "scale": [1.3, 1, 1.3], "leafMaterial": "sage-leaf" } ],
       "placement": { "biomes": ["steppe", "cold-desert", "desert", "shrubland"], "perHectare": 60, "soilNeed": 0.35, "slopeMax": 0.7, "sizeMinM": 0.4, "sizeMaxM": 1.2, "clusterCount": 4, "clusterRadiusM": 5, "sink": 0.05, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "steppe", "scale": 0.25 }, { "biome": "desert", "scale": 0.3 }, { "biome": "shrubland", "scale": 0.6 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/reg", "scale": 0.03 }, { "biome": "desert/hamada", "scale": 0.5 } ] }
     },
     {
-      "id": "dwarf-willow", "name": "Dwarf willow", "kind": "animated", "material": "willow-wood", "variants": 6,
+      "id": "dwarf-willow", "key": 22, "name": "Dwarf willow", "kind": "animated", "material": "willow-wood", "variants": 6,
       "parts": [ { "id": "body", "shape": "shrub", "scale": [1.5, 1, 1.5], "leafMaterial": "willow-leaf" } ],
       "placement": { "biomes": ["tundra", "alpine", "boreal"], "perHectare": 52, "soilNeed": 0.35, "slopeMax": 0.9, "sizeMinM": 0.25, "sizeMaxM": 0.7, "clusterCount": 6, "clusterRadiusM": 4, "sink": 0.09, "alignToSlope": 0.5,
         "biomeDensity": [ { "biome": "boreal", "scale": 0.15 }, { "biome": "boreal/bog", "scale": 1.4 }, { "biome": "alpine/heath", "scale": 2.5 }, { "biome": "alpine/scree", "scale": 0.2 } ] }
     },
     {
-      "id": "loose-stone", "name": "Loose stone", "kind": "interactive", "material": "pale-stone", "surface": "own", "variants": 6,
+      "id": "loose-stone", "key": 23, "name": "Loose stone", "kind": "interactive", "material": "pale-stone", "surface": "own", "variants": 6,
       "interact": { "verb": "take", "reachM": 2.5 },
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.7, 1], "solid": "off" } ],
       "placement": { "biomeDensity": [ { "biome": "desert/dunes", "scale": 0.2 }, { "biome": "desert/reg", "scale": 4 } ], "biomes": ["steppe", "savanna", "shrubland", "tundra", "temperate-forest", "boreal", "alpine", "desert"], "perHectare": 4, "slopeMax": 0.8, "sizeMinM": 0.25, "sizeMaxM": 0.4, "sink": 0.15, "alignToSlope": 0.9 }
     },
     {
-      "id": "brushwood", "name": "Brushwood", "kind": "interactive", "material": "dry-wood", "variants": 4,
+      "id": "brushwood", "key": 24, "name": "Brushwood", "kind": "interactive", "material": "dry-wood", "variants": 4,
       "interact": { "verb": "cut", "reachM": 3 },
       "parts": [
         { "id": "a", "shape": "log", "offset": [0, 0, 0], "scale": [1, 0.08, 0.08] },
@@ -238,495 +239,495 @@
       "placement": { "biomes": ["boreal", "temperate-forest", "temperate-rain", "tropical-forest", "shrubland"], "perHectare": 3, "soilNeed": 0.5, "slopeMax": 0.7, "sizeMinM": 1.4, "sizeMaxM": 2.2, "sink": 0.02, "alignToSlope": 1 }
     },
     {
-      "id": "oak", "name": "Oak", "kind": "animated", "material": "oak-bark", "variants": 8,
+      "id": "oak", "key": 25, "name": "Oak", "kind": "animated", "material": "oak-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "broadleaf", "solid": "on", "leafMaterial": "oak-leaf" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "wetland", "savanna"], "perHectare": 60, "soilNeed": 0.6, "slopeMax": 0.6, "sizeMinM": 7, "sizeMaxM": 16, "clusterCount": 4, "clusterRadiusM": 10, "sink": 0.02,
         "biomeDensity": [ { "biome": "temperate-rain", "scale": 0.15 }, { "biome": "wetland", "scale": 0.25 }, { "biome": "savanna", "scale": 0.08 }, { "biome": "temperate-forest/beech", "scale": 0.25 }, { "biome": "temperate-forest/meadow", "scale": 0.04 }, { "biome": "savanna/parkland", "scale": 0.3 }, { "biome": "savanna/open", "scale": 0.01 }, { "biome": "temperate-forest/oak", "scale": 0.8 }, { "biome": "temperate-forest/conifer", "scale": 0.1 } ] }
     },
     {
-      "id": "beech", "name": "Beech", "kind": "animated", "material": "beech-bark", "variants": 8,
+      "id": "beech", "key": 26, "name": "Beech", "kind": "animated", "material": "beech-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "canopy", "solid": "on", "leafMaterial": "beech-leaf" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 15, "soilNeed": 0.6, "slopeMax": 0.45, "sizeMinM": 20, "sizeMaxM": 32, "clusterCount": 3, "clusterRadiusM": 22, "sink": 0.02,
         "biomeDensity": [ { "biome": "temperate-rain", "scale": 0.24 }, { "biome": "temperate-forest/beech", "scale": 4 }, { "biome": "temperate-forest/meadow", "scale": 0 }, { "biome": "temperate-forest/oak", "scale": 0.12 }, { "biome": "temperate-forest/conifer", "scale": 0 } ] }
     },
     {
-      "id": "rainforest-tree", "name": "Rainforest tree", "kind": "animated", "material": "pale-bark", "variants": 8,
+      "id": "rainforest-tree", "key": 27, "name": "Rainforest tree", "kind": "animated", "material": "pale-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "broadleaf", "solid": "on", "scale": [1.15, 1, 1.15], "leafMaterial": "rainforest-leaf" } ],
       "placement": { "biomes": ["tropical-forest", "mangrove"], "perHectare": 70, "soilNeed": 0.6, "slopeMax": 0.7, "sizeMinM": 10, "sizeMaxM": 20, "clusterCount": 3, "clusterRadiusM": 10, "sink": 0.02,
         "biomeDensity": [ { "biome": "mangrove", "scale": 0.3 } ] }
     },
     {
-      "id": "spruce", "name": "Spruce", "kind": "animated", "material": "spruce-bark", "variants": 8,
+      "id": "spruce", "key": 28, "name": "Spruce", "kind": "animated", "material": "spruce-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "conifer", "solid": "on", "leafMaterial": "spruce-needle" } ],
       "placement": { "biomes": ["boreal", "temperate-rain", "temperate-forest", "alpine"], "perHectare": 80, "soilNeed": 0.6, "slopeMax": 0.8, "sizeMinM": 6, "sizeMaxM": 19, "clusterCount": 5, "clusterRadiusM": 8, "sink": 0.02,
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.05 }, { "biome": "alpine", "scale": 0.08 }, { "biome": "boreal/spruce", "scale": 1.3 }, { "biome": "boreal/fir", "scale": 0.35 }, { "biome": "boreal/bog", "scale": 0.12 }, { "biome": "temperate-forest/meadow", "scale": 0 }, { "biome": "alpine/scree", "scale": 0 }, { "biome": "temperate-forest/conifer", "scale": 0.9 } ] }
     },
     {
-      "id": "fir", "name": "Douglas fir", "kind": "animated", "material": "fir-bark", "variants": 8,
+      "id": "fir", "key": 29, "name": "Douglas fir", "kind": "animated", "material": "fir-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "conifer", "form": "tall", "solid": "on", "leafMaterial": "fir-needle" } ],
       "placement": { "biomes": ["temperate-rain", "boreal"], "perHectare": 14, "soilNeed": 0.6, "slopeMax": 0.6, "sizeMinM": 25, "sizeMaxM": 35, "clusterCount": 4, "clusterRadiusM": 16, "sink": 0.02,
         "biomeDensity": [ { "biome": "boreal", "scale": 0.5 }, { "biome": "boreal/fir", "scale": 2 }, { "biome": "boreal/bog", "scale": 0 }, { "biome": "boreal/spruce", "scale": 0.15 } ] }
     },
     {
-      "id": "dry-stone-wall", "name": "Dry-stone wall", "kind": "structure", "material": "limestone", "variants": 6,
+      "id": "dry-stone-wall", "key": 30, "name": "Dry-stone wall", "kind": "structure", "material": "limestone", "variants": 6,
       "parts": [ { "id": "wall", "shape": "dry-stone-wall" } ],
       "placement": { "biomes": ["steppe", "shrubland", "tundra", "temperate-forest", "alpine", "boreal", "cold-desert"], "perHectare": 0.1, "slopeMax": 0.25, "hardnessMin": 0.1, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005,
         "chainMin": 3, "chainMax": 10, "chainCorner": 0.14, "chainGate": 0.07, "chainHead": "wall-head",
         "biomeDensity": [ { "biome": "temperate-forest", "scale": 0.4 }, { "biome": "boreal", "scale": 0.3 }, { "biome": "cold-desert", "scale": 0.5 } ] }
     },
     {
-      "id": "cairn", "name": "Cairn", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "cairn", "key": 31, "name": "Cairn", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "cairn", "shape": "cairn" } ],
       "placement": { "biomes": ["alpine", "tundra", "cold-desert", "steppe"], "perHectare": 0.25, "slopeMax": 0.45, "hardnessMin": 0.1, "sizeMinM": 1.4, "sizeMaxM": 2.4, "sink": 0.01,
         "biomeDensity": [ { "biome": "steppe", "scale": 0.3 } ] }
     },
     {
-      "id": "inn", "name": "Inn", "kind": "structure", "material": "fieldstone-grey", "variants": 15,
+      "id": "inn", "key": 32, "name": "Inn", "kind": "structure", "material": "fieldstone-grey", "variants": 15,
       "parts": [ { "id": "inn", "shape": "inn", "offset": [0, 0, -0.12], "scale": [0.63, 0.63, 0.63] }, { "id": "yard", "shape": "inn-yard" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0.02, "slopeMax": 0.06, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "house", "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 60,
+      "id": "house", "key": 33, "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 60,
       "parts": [ { "id": "house", "shape": "house" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "town-building", "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
+      "id": "town-building", "key": 34, "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
       "parts": [ { "id": "building", "shape": "town-building" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "town-landmark", "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
+      "id": "town-landmark", "key": 35, "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
       "parts": [ { "id": "landmark", "shape": "town-landmark" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 8, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "water-mill", "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "id": "water-mill", "key": 36, "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
       "parts": [ { "id": "mill", "shape": "water-mill" } ],
       "placement": { "perHectare": 0, "sizeMinM": 10, "sizeMaxM": 10, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "quay", "name": "Quay", "kind": "structure", "material": "hewn-timber", "variants": 5,
+      "id": "quay", "key": 37, "name": "Quay", "kind": "structure", "material": "hewn-timber", "variants": 5,
       "parts": [ { "id": "deck", "shape": "quay" } ],
       "placement": { "perHectare": 0, "sizeMinM": 24, "sizeMaxM": 24, "alignToSlope": 0 }
     },
     {
-      "id": "windmill", "name": "Windmill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "id": "windmill", "key": 38, "name": "Windmill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
       "parts": [ { "id": "mill", "shape": "windmill" } ],
       "placement": { "perHectare": 0, "sizeMinM": 12, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "animal-gin", "name": "Animal gin", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "id": "animal-gin", "key": 39, "name": "Animal gin", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
       "parts": [ { "id": "gin", "shape": "animal-gin" } ],
       "placement": { "perHectare": 0, "sizeMinM": 14, "sizeMaxM": 14, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "toll-house", "name": "Toll house", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "id": "toll-house", "key": 40, "name": "Toll house", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
       "parts": [ { "id": "toll", "shape": "toll-house" } ],
       "placement": { "perHectare": 0, "sizeMinM": 7, "sizeMaxM": 7, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "barrier-pole", "name": "Barrier pole", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "barrier-pole", "key": 41, "name": "Barrier pole", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "pole", "shape": "barrier-pole" } ],
       "placement": { "perHectare": 0, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "table", "name": "Table", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "table", "key": 42, "name": "Table", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "table", "shape": "table" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.6, "sizeMaxM": 1.6 }
     },
     {
-      "id": "bench", "name": "Bench", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "bench", "key": 43, "name": "Bench", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "bench", "shape": "bench" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.4, "sizeMaxM": 1.4 }
     },
     {
-      "id": "barrel", "name": "Barrel", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "barrel", "key": 44, "name": "Barrel", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "barrel", "shape": "barrel" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.85, "sizeMaxM": 0.85 }
     },
     {
-      "id": "crate", "name": "Crate", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "crate", "key": 45, "name": "Crate", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "crate", "shape": "crate" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.7, "sizeMaxM": 0.7 }
     },
     {
-      "id": "market-stall", "name": "Market stall", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "market-stall", "key": 46, "name": "Market stall", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "stall", "shape": "market-stall" } ],
       "placement": { "perHectare": 0, "sizeMinM": 3, "sizeMaxM": 3 }
     },
     {
-      "id": "well", "name": "Well", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "well", "key": 47, "name": "Well", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "well", "shape": "well" } ],
       "placement": { "perHectare": 0, "sizeMinM": 2.6, "sizeMaxM": 2.6 }
     },
     {
-      "id": "stone-ring", "name": "Standing stones", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "stone-ring", "key": 48, "name": "Standing stones", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "ring", "shape": "stone-ring" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "shrubland", "boreal", "tundra", "alpine", "savanna"], "perHectare": 0, "discovery": "hilltop", "needs": { "summit": 1 }, "spacingM": 2000, "chance": 0.7, "slopeMax": 0.5, "sizeMinM": 14, "sizeMaxM": 18, "sink": 0.004 }
     },
     {
-      "id": "reeds", "name": "Reeds and cattails", "kind": "animated", "material": "reed-brown", "variants": 8,
+      "id": "reeds", "key": 49, "name": "Reeds and cattails", "kind": "animated", "material": "reed-brown", "variants": 8,
       "parts": [ { "id": "body", "shape": "reed", "leafMaterial": "reed-leaf" } ],
       "placement": { "perHectare": 0, "bank": "reed", "perHundredM": 220, "slopeMax": 1.3, "sizeMinM": 1.1, "sizeMaxM": 2.2, "clusterCount": 12, "clusterRadiusM": 2.2, "sink": 0.04,
         "biomeDensity": [ { "biome": "tundra", "scale": 0 }, { "biome": "desert", "scale": 0 }, { "biome": "cold-desert", "scale": 0 }, { "biome": "alpine", "scale": 0 }, { "biome": "steppe", "scale": 0.4 }, { "biome": "shrubland", "scale": 0.5 } ] }
     },
     {
-      "id": "driftwood", "name": "Driftwood", "kind": "static", "material": "bleached-wood", "variants": 6,
+      "id": "driftwood", "key": 50, "name": "Driftwood", "kind": "static", "material": "bleached-wood", "variants": 6,
       "parts": [ { "id": "trunk", "shape": "log", "scale": [1, 0.09, 0.09], "ends": "worn" } ],
       "placement": { "perHectare": 0, "bank": "drift", "perHundredM": 7, "slopeMax": 1.2, "sizeMinM": 1.2, "sizeMaxM": 4.5, "clusterCount": 2, "clusterRadiusM": 2.5, "sink": 0.05, "alignToSlope": 1 }
     },
     {
-      "id": "drift-root", "name": "Snagged root", "kind": "static", "material": "weathered-root", "variants": 6,
+      "id": "drift-root", "key": 51, "name": "Snagged root", "kind": "static", "material": "weathered-root", "variants": 6,
       "parts": [ { "id": "trunk", "shape": "log", "scale": [1, 0.11, 0.11], "ends": "rooted" } ],
       "placement": { "perHectare": 0, "bank": "drift", "perHundredM": 1.2, "slopeMax": 1.2, "sizeMinM": 3, "sizeMaxM": 6.5, "sink": 0.08, "alignToSlope": 1 }
     },
     {
-      "id": "river-gravel", "name": "River gravel", "kind": "static", "material": "wet-gravel", "surface": "own", "variants": 6,
+      "id": "river-gravel", "key": 52, "name": "River gravel", "kind": "static", "material": "wet-gravel", "surface": "own", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.6, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "bank": "bar", "perHundredM": 640, "slopeMax": 1.4, "sizeMinM": 0.08, "sizeMaxM": 0.26, "clusterCount": 20, "clusterRadiusM": 3, "sink": 0.08, "alignToSlope": 0.95 }
     },
     {
-      "id": "river-cobble", "name": "River cobble", "kind": "static", "material": "river-cobble", "surface": "own", "variants": 6,
+      "id": "river-cobble", "key": 53, "name": "River cobble", "kind": "static", "material": "river-cobble", "surface": "own", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.55, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "bank": "bar", "perHundredM": 140, "slopeMax": 1.4, "sizeMinM": 0.2, "sizeMaxM": 0.5, "clusterCount": 7, "clusterRadiusM": 2.5, "sink": 0.12, "alignToSlope": 0.9 }
     },
     {
-      "id": "wet-stone", "name": "Mossy wet stone", "kind": "static", "material": "mossy-stone", "surface": "own", "variants": 8,
+      "id": "wet-stone", "key": 54, "name": "Mossy wet stone", "kind": "static", "material": "mossy-stone", "surface": "own", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.7, 1] } ],
       "placement": { "perHectare": 0, "bank": "rapid", "perHundredM": 60, "slopeMax": 1.5, "sizeMinM": 0.35, "sizeMaxM": 1.3, "clusterCount": 5, "clusterRadiusM": 2, "sink": 0.2, "alignToSlope": 0.6 }
     },
     {
-      "id": "tent", "name": "Tent", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "tent", "key": 55, "name": "Tent", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "tent", "shape": "tent" } ],
       "placement": { "perHectare": 0, "sizeMinM": 4.4, "sizeMaxM": 4.4 }
     },
     {
-      "id": "fire-pit", "name": "Fire pit", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "fire-pit", "key": 56, "name": "Fire pit", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "light": { "category": "fire", "material": "ember-core", "intensity": 6, "radiusM": 7, "importance": 1.6, "flicker": 0.22, "flickerHz": 2.4 },
       "parts": [ { "id": "pit", "shape": "fire-pit" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.8, "sizeMaxM": 1.8 }
     },
     {
-      "id": "wall-torch", "name": "Wall torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "wall-torch", "key": 57, "name": "Wall torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "light": { "category": "fire", "material": "ember-core", "intensity": 3.5, "radiusM": 6, "importance": 1.2, "flicker": 0.3, "flickerHz": 3.1 },
       "parts": [ { "id": "torch", "shape": "wall-torch" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.7, "sizeMaxM": 0.7 }
     },
     {
-      "id": "hanging-lantern", "name": "Hanging lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0.5, 0],
+      "id": "hanging-lantern", "key": 58, "name": "Hanging lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0.5, 0],
       "light": { "category": "fire", "material": "ember-core", "intensity": 2.8, "radiusM": 5.5, "importance": 1.0, "flicker": 0.12, "flickerHz": 1.7 },
       "parts": [ { "id": "lantern", "shape": "hanging-lantern" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.5, "sizeMaxM": 0.5 }
     },
     {
-      "id": "post-lantern", "name": "Post lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "post-lantern", "key": 59, "name": "Post lantern", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "post", "shape": "post-lantern" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
     },
     {
-      "id": "hand-torch", "name": "Hand torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0, 0],
+      "id": "hand-torch", "key": 60, "name": "Hand torch", "kind": "structure", "material": "fieldstone-grey", "variants": 3, "grip": [0, 0, 0],
       "light": { "category": "fire", "material": "ember-core", "intensity": 2.6, "radiusM": 5, "importance": 1.0, "flicker": 0.35, "flickerHz": 3.4 },
       "parts": [ { "id": "torch", "shape": "hand-torch" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 0.6 }
     },
     {
-      "id": "log-seat", "name": "Log seat", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "log-seat", "key": 61, "name": "Log seat", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "seat", "shape": "log-seat" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1.6, "sizeMaxM": 1.6 }
     },
     {
-      "id": "campsite", "name": "Campsite", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "campsite", "key": 62, "name": "Campsite", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "camp", "shape": "campsite" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "discovery": "camp", "needs": { "water": 1, "fertile": 0.3 }, "spacingM": 750, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002, "stampFoot": 0.04 }
     },
     {
-      "id": "burnt-camp", "name": "Burnt camp", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "burnt-camp", "key": 63, "name": "Burnt camp", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "camp", "shape": "burnt-camp" } ],
       "placement": { "biomes": ["temperate-forest", "boreal", "steppe", "shrubland", "savanna"], "perHectare": 0, "discovery": "burnt-camp", "needs": { "woods": 0.5, "remote": 0.5 }, "spacingM": 1300, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
     },
     {
-      "id": "lost-camp", "name": "Lost camp", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "lost-camp", "key": 64, "name": "Lost camp", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "camp", "shape": "lost-camp" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine", "tropical-forest"], "perHectare": 0, "discovery": "lost-camp", "needs": { "remote": 1 }, "spacingM": 1700, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 10, "sizeMaxM": 11, "sink": 0.002 }
     },
     {
-      "id": "ranger-hut", "name": "Ranger hut", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "ranger-hut", "key": 65, "name": "Ranger hut", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "ranger-hut" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest"], "perHectare": 0, "discovery": "ranger-hut", "needs": { "remote": 1 }, "spacingM": 1500, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
-      "id": "summit-cairn", "name": "Summit cairn", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "summit-cairn", "key": 66, "name": "Summit cairn", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "summit-cairn" } ],
       "placement": { "biomes": ["alpine", "tundra", "steppe", "cold-desert", "boreal", "shrubland", "temperate-forest", "temperate-rain", "desert", "savanna"], "perHectare": 0, "discovery": "summit-cairn", "needs": { "highPoint": 1 }, "spacingM": 1500, "chance": 0.5, "slopeMax": 0.35, "sizeMinM": 9, "sizeMaxM": 10, "sink": 0.002 }
     },
     {
-      "id": "castaway-wreck", "name": "Castaway wreck", "kind": "structure", "material": "wet-timber", "variants": 6,
+      "id": "castaway-wreck", "key": 67, "name": "Castaway wreck", "kind": "structure", "material": "wet-timber", "variants": 6,
       "parts": [ { "id": "site", "shape": "castaway-wreck" } ],
       "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "castaway-wreck", "needs": { "farShore": 1 }, "spacingM": 1500, "chance": 0.5, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 21, "sink": 0.002, "siteFit": { "probeM": 8, "reliefM": 1.2 } }
     },
     {
-      "id": "hermit-hut", "name": "Hermit hut", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "hermit-hut", "key": 68, "name": "Hermit hut", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "hut", "shape": "hermit-hut" } ],
       "placement": { "perHectare": 0, "sizeMinM": 6.75, "sizeMaxM": 6.75 }
     },
     {
-      "id": "hermitage", "name": "Hermit's hut", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "hermitage", "key": 69, "name": "Hermit's hut", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "hermitage" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tropical-forest"], "perHectare": 0, "discovery": "hermit", "needs": { "remote": 1, "water": 1 }, "spacingM": 900, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
-      "id": "road-shrine", "name": "Road shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "road-shrine", "key": 70, "name": "Road shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "shrine", "shape": "road-shrine" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
     },
     {
-      "id": "wayside-shrine", "name": "Wayside shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "wayside-shrine", "key": 71, "name": "Wayside shrine", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "wayside" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "shrine", "needs": { "water": 1, "summit": 1 }, "spacingM": 550, "chance": 0.8, "slopeMax": 0.5, "sizeMinM": 7, "sizeMaxM": 7.5, "sink": 0.002 }
     },
     {
-      "id": "ruin", "name": "Ruin", "kind": "structure", "material": "ruin-stone", "variants": 6,
+      "id": "ruin", "key": 72, "name": "Ruin", "kind": "structure", "material": "ruin-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "ruin" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "desert", "wetland", "alpine"], "perHectare": 0, "discovery": "ruin", "needs": { "oldSite": 1 }, "spacingM": 900, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
-      "id": "hot-spring", "name": "Hot spring", "kind": "structure", "material": "sinter-crust", "variants": 8,
+      "id": "hot-spring", "key": 73, "name": "Hot spring", "kind": "structure", "material": "sinter-crust", "variants": 8,
       "parts": [ { "id": "site", "shape": "hot-spring" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra", "cold-desert", "alpine"], "perHectare": 0, "discovery": "spring", "liquid": "spring", "spacingM": 3000, "chance": 0.7, "slopeMin": 0.04, "slopeMax": 0.25, "sizeMinM": 16, "sizeMaxM": 20, "sink": 0.15 }
     },
     {
-      "id": "mushroom", "name": "Mushroom", "kind": "structure", "material": "mushroom-cap", "variants": 6,
+      "id": "mushroom", "key": 74, "name": "Mushroom", "kind": "structure", "material": "mushroom-cap", "variants": 6,
       "parts": [ { "id": "clump", "shape": "mushroom" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.3, "sizeMaxM": 0.3 }
     },
     {
-      "id": "fairy-ring", "name": "Fairy ring", "kind": "structure", "material": "lush-turf", "variants": 6,
+      "id": "fairy-ring", "key": 75, "name": "Fairy ring", "kind": "structure", "material": "lush-turf", "variants": 6,
       "parts": [ { "id": "site", "shape": "fairy-ring" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "discovery": "fairy-ring", "needs": { "woods": 1, "fertile": 0.5, "remote": 0.5 }, "spacingM": 700, "chance": 0.6, "slopeMax": 0.25, "sizeMinM": 14, "sizeMaxM": 14.5, "sink": 0.002 }
     },
     {
-      "id": "geyser", "name": "Geyser", "kind": "structure", "material": "sinter-crust", "variants": 8,
+      "id": "geyser", "key": 76, "name": "Geyser", "kind": "structure", "material": "sinter-crust", "variants": 8,
       "parts": [ { "id": "site", "shape": "geyser" } ],
       "placement": { "biomes": ["steppe", "shrubland", "boreal", "tundra", "alpine", "cold-desert"], "perHectare": 0, "discovery": "geyser", "liquid": "spring", "spacingM": 3500, "chance": 0.6, "slopeMax": 0.12, "sizeMinM": 16, "sizeMaxM": 20, "sink": 0.02 }
     },
     {
-      "id": "mud-pot", "name": "Mud pot", "kind": "structure", "material": "vent-mud", "variants": 8,
+      "id": "mud-pot", "key": 77, "name": "Mud pot", "kind": "structure", "material": "vent-mud", "variants": 8,
       "parts": [ { "id": "site", "shape": "mud-pot" } ],
       "placement": { "biomes": ["steppe", "shrubland", "boreal", "tundra", "alpine", "cold-desert"], "perHectare": 0, "discovery": "mud-pot", "liquid": "mud", "spacingM": 2500, "chance": 0.6, "slopeMax": 0.12, "sizeMinM": 14, "sizeMaxM": 18, "sink": 0.02 }
     },
     {
-      "id": "wolf-den", "name": "Wolf den", "kind": "structure", "material": "lichen-grey", "variants": 6,
+      "id": "wolf-den", "key": 78, "name": "Wolf den", "kind": "structure", "material": "lichen-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "wolf-den" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tundra"], "perHectare": 0, "discovery": "wolf-den", "needs": { "woods": 1, "stone": 0.5 }, "spacingM": 1250, "chance": 0.6, "slopeMax": 0.3, "sizeMinM": 12, "sizeMaxM": 12.5, "sink": 0.002 }
     },
     {
-      "id": "overlook", "name": "Overlook", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "overlook", "key": 79, "name": "Overlook", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "site", "shape": "overlook" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "tundra", "steppe", "shrubland", "savanna", "tropical-forest", "alpine", "cold-desert", "desert"], "perHectare": 0, "discovery": "overlook", "needs": { "ridge": 1, "summit": 0.5 }, "spacingM": 1000, "chance": 0.6, "slopeMax": 0.35, "sizeMinM": 8, "sizeMaxM": 9, "sink": 0.002 }
     },
     {
-      "id": "salt-tower", "name": "Salt tower", "kind": "structure", "material": "salt-crust", "variants": 6,
+      "id": "salt-tower", "key": 80, "name": "Salt tower", "kind": "structure", "material": "salt-crust", "variants": 6,
       "parts": [ { "id": "site", "shape": "salt-tower", "material": "salt-crust" } ],
       "placement": { "biomes": ["steppe", "cold-desert", "desert"], "perHectare": 0, "discovery": "salt-tower", "needs": { "barren": 1, "remote": 0.3 }, "spacingM": 1300, "chance": 0.6, "slopeMax": 0.3, "sizeMinM": 11, "sizeMaxM": 13, "sink": 0.002 }
     },
     {
-      "id": "road-bridge", "name": "Road bridge", "kind": "structure", "material": "hewn-timber", "variants": 4,
+      "id": "road-bridge", "key": 81, "name": "Road bridge", "kind": "structure", "material": "hewn-timber", "variants": 4,
       "parts": [ { "id": "span", "shape": "road-bridge" } ],
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "pad-work", "name": "Pad retaining wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
+      "id": "pad-work", "key": 82, "name": "Pad retaining wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
       "parts": [ { "id": "work", "shape": "pad-work" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 3 }
     },
     {
-      "id": "road-stair", "name": "Stair tread", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
+      "id": "road-stair", "key": 83, "name": "Stair tread", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
       "parts": [ { "id": "tread", "shape": "road-stair" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 5 }
     },
     {
-      "id": "grade-step", "name": "Grade step", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
+      "id": "grade-step", "key": 84, "name": "Grade step", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
       "parts": [ { "id": "slab", "shape": "grade-step" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 1.3 }
     },
     {
-      "id": "fallen-tree", "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
+      "id": "fallen-tree", "key": 85, "name": "Fallen tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "fallen-tree" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "fallen-tree", "needs": { "woods": 1, "fertile": 0.5 }, "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 17, "sizeMaxM": 19, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 6, "floatM": 0.2 } }
     },
     {
-      "id": "stalactite", "name": "Stalactite", "kind": "static", "surface": "host", "variants": 8,
+      "id": "stalactite", "key": 86, "name": "Stalactite", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.18, 1, 0.18], "solid": "off" } ],
       "placement": { "perHectare": 0, "cave": "stalactite", "perHundredM": 35, "sizeMinM": 0.4, "sizeMaxM": 2, "clusterCount": 6, "clusterRadiusM": 1.4, "sink": 0.1 }
     },
     {
-      "id": "soda-straw", "name": "Soda straw", "kind": "static", "surface": "host", "variants": 6,
+      "id": "soda-straw", "key": 87, "name": "Soda straw", "kind": "static", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.07, 1, 0.07], "solid": "off" } ],
       "placement": { "perHectare": 0, "cave": "stalactite", "perHundredM": 16, "sizeMinM": 0.3, "sizeMaxM": 1.2, "clusterCount": 9, "clusterRadiusM": 0.6, "sink": 0.05 }
     },
     {
-      "id": "icicle", "name": "Icicle", "kind": "static", "material": "ice", "variants": 8,
+      "id": "icicle", "key": 88, "name": "Icicle", "kind": "static", "material": "ice", "variants": 8,
       "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.22, 1, 0.22], "solid": "off" } ],
       "placement": { "perHectare": 0, "cave": "stalactite", "caveIce": true, "perHundredM": 70, "sizeMinM": 0.4, "sizeMaxM": 6, "clusterCount": 3, "clusterRadiusM": 0.8, "sink": 0.1 }
     },
     {
-      "id": "stalagmite", "name": "Stalagmite", "kind": "static", "surface": "host", "variants": 8,
+      "id": "stalagmite", "key": 89, "name": "Stalagmite", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.55, 1, 0.55] } ],
       "placement": { "perHectare": 0, "cave": "stalagmite", "perHundredM": 26, "sizeMinM": 0.5, "sizeMaxM": 2, "clusterCount": 3, "clusterRadiusM": 0.9, "sink": 0.1 }
     },
     {
-      "id": "ice-mite", "name": "Ice stalagmite", "kind": "static", "material": "ice", "variants": 8,
+      "id": "ice-mite", "key": 90, "name": "Ice stalagmite", "kind": "static", "material": "ice", "variants": 8,
       "parts": [ { "id": "body", "shape": "dripstone", "scale": [0.45, 1, 0.45] } ],
       "placement": { "perHectare": 0, "cave": "stalagmite", "caveIce": true, "perHundredM": 20, "sizeMinM": 0.4, "sizeMaxM": 2.6, "clusterCount": 3, "clusterRadiusM": 0.8, "sink": 0.1 }
     },
     {
-      "id": "cave-rubble", "name": "Cave rubble", "kind": "static", "surface": "host", "variants": 8,
+      "id": "cave-rubble", "key": 91, "name": "Cave rubble", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.6, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "cave": "rubble", "perHundredM": 40, "sizeMinM": 0.25, "sizeMaxM": 0.9, "clusterCount": 3, "clusterRadiusM": 1.2, "sink": 0.25 }
     },
     {
-      "id": "dripstone-column", "name": "Dripstone column", "kind": "static", "surface": "host", "variants": 8,
+      "id": "dripstone-column", "key": 92, "name": "Dripstone column", "kind": "static", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "dripstone-column", "scale": [0.45, 1, 0.45] } ],
       "placement": { "perHectare": 0, "cave": "column", "perHundredM": 15, "sizeMinM": 2.4, "sizeMaxM": 8.8, "sink": 0 }
     },
     {
-      "id": "cave-crystal", "name": "Cave crystal", "kind": "static", "material": "cave-crystal", "variants": 8,
+      "id": "cave-crystal", "key": 93, "name": "Cave crystal", "kind": "static", "material": "cave-crystal", "variants": 8,
       "parts": [ { "id": "body", "shape": "crystal-cluster", "scale": [0.8, 1.3, 0.8], "solid": "off" } ],
       "placement": { "perHectare": 0, "cave": "crystal", "perHundredM": 140, "sizeMinM": 0.4, "sizeMaxM": 2.2, "clusterCount": 5, "clusterRadiusM": 1.4, "sink": 0.15 }
     },
     {
-      "id": "glow-fungus", "name": "Glow fungus", "kind": "static", "material": "glow-fungus", "variants": 8,
+      "id": "glow-fungus", "key": 94, "name": "Glow fungus", "kind": "static", "material": "glow-fungus", "variants": 8,
       "parts": [ { "id": "patch", "shape": "rock", "scale": [1.3, 0.25, 1.3], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "cave": "fungus", "perHundredM": 1, "sizeMinM": 0.5, "sizeMaxM": 1.1, "sink": 0.1 },
       "light": { "category": "cave-glow", "material": "fungus-light", "intensity": 1.6, "radiusM": 4.5, "importance": 0.8, "liftM": 0.35, "core": false }
     },
     {
-      "id": "crystal-light", "name": "Light crystal", "kind": "static", "material": "cave-crystal", "variants": 8,
+      "id": "crystal-light", "key": 95, "name": "Light crystal", "kind": "static", "material": "cave-crystal", "variants": 8,
       "parts": [ { "id": "body", "shape": "crystal-cluster", "scale": [0.8, 1.3, 0.8], "solid": "off" } ],
       "placement": { "perHectare": 0, "cave": "crystal-light", "perHundredM": 1, "sizeMinM": 0.9, "sizeMaxM": 1.6, "sink": 0.15 },
       "light": { "category": "cave-glow", "material": "crystal-light", "intensity": 2.2, "radiusM": 5.5, "importance": 0.8, "liftM": 0.7, "core": false }
     },
     {
-      "id": "skylight-moss", "name": "Skylight moss", "kind": "static", "material": "lush-turf", "surface": "own", "variants": 8,
+      "id": "skylight-moss", "key": 96, "name": "Skylight moss", "kind": "static", "material": "lush-turf", "surface": "own", "variants": 8,
       "parts": [ { "id": "bed", "shape": "rock", "scale": [1.6, 0.12, 1.6], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "cave": "skylight", "perHundredM": 1, "sizeMinM": 1.2, "sizeMaxM": 1.8, "sink": 0.3 },
       "light": { "category": "cave-glow", "material": "skylight", "intensity": 30, "radiusM": 12, "importance": 1, "liftM": 6, "coneDeg": 70, "daylight": true, "core": false }
     },
     {
-      "id": "lava-glow", "name": "Lava glow", "kind": "static", "material": "obsidian", "surface": "own", "variants": 4,
+      "id": "lava-glow", "key": 97, "name": "Lava glow", "kind": "static", "material": "obsidian", "surface": "own", "variants": 4,
       "parts": [ { "id": "crust", "shape": "rock", "scale": [1.2, 0.3, 1.2], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "cave": "lava-glow", "perHundredM": 1, "sizeMinM": 0.6, "sizeMaxM": 0.9, "sink": 0.1 },
       "light": { "category": "cave-glow", "material": "lava-light", "intensity": 40, "radiusM": 8, "importance": 0.8, "liftM": 1.1, "core": false }
     }
 ,
     {
-      "id": "crypt-corridor", "name": "Crypt corridor", "kind": "structure", "style": "crypt", "variants": 2,
+      "id": "crypt-corridor", "key": 98, "name": "Crypt corridor", "kind": "structure", "style": "crypt", "variants": 2,
       "parts": [ { "id": "module", "shape": "dungeon-corridor" } ],
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "crypt-room", "name": "Crypt room", "kind": "structure", "style": "crypt", "variants": 2,
+      "id": "crypt-room", "key": 99, "name": "Crypt room", "kind": "structure", "style": "crypt", "variants": 2,
       "parts": [ { "id": "module", "shape": "dungeon-room" } ],
       "placement": { "perHectare": 0, "sizeMinM": 12, "sizeMaxM": 12 }
     },
     {
-      "id": "crypt-stairs", "name": "Crypt stairs", "kind": "structure", "style": "crypt", "variants": 2,
+      "id": "crypt-stairs", "key": 100, "name": "Crypt stairs", "kind": "structure", "style": "crypt", "variants": 2,
       "parts": [ { "id": "module", "shape": "dungeon-stairs" } ],
       "placement": { "perHectare": 0, "sizeMinM": 8, "sizeMaxM": 8 }
     },
     {
-      "id": "crypt-door", "name": "Crypt door", "kind": "structure", "style": "crypt", "variants": 2,
+      "id": "crypt-door", "key": 101, "name": "Crypt door", "kind": "structure", "style": "crypt", "variants": 2,
       "parts": [ { "id": "module", "shape": "dungeon-door" } ],
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "crypt-pillar", "name": "Crypt pillar", "kind": "structure", "style": "crypt", "variants": 2,
+      "id": "crypt-pillar", "key": 102, "name": "Crypt pillar", "kind": "structure", "style": "crypt", "variants": 2,
       "parts": [ { "id": "module", "shape": "dungeon-pillar" } ],
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "crypt-collapse", "name": "Crypt collapse", "kind": "structure", "style": "crypt", "variants": 2,
+      "id": "crypt-collapse", "key": 103, "name": "Crypt collapse", "kind": "structure", "style": "crypt", "variants": 2,
       "parts": [ { "id": "module", "shape": "dungeon-collapse" } ],
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "mine-timber", "name": "Mine timber set", "kind": "structure", "material": "wet-timber", "variants": 3,
+      "id": "mine-timber", "key": 104, "name": "Mine timber set", "kind": "structure", "material": "wet-timber", "variants": 3,
       "parts": [ { "id": "module", "shape": "mine-timber" } ],
       "placement": { "perHectare": 0, "cave": "mine-timber", "perHundredM": 18, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "mine-rail", "name": "Mine rails", "kind": "structure", "material": "wrought-iron", "variants": 2,
+      "id": "mine-rail", "key": 105, "name": "Mine rails", "kind": "structure", "material": "wrought-iron", "variants": 2,
       "parts": [ { "id": "module", "shape": "mine-rail" } ],
       "placement": { "perHectare": 0, "cave": "mine-rail", "perHundredM": 25, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "mine-cart", "name": "Mine cart", "kind": "structure", "material": "wrought-iron", "variants": 2,
+      "id": "mine-cart", "key": 106, "name": "Mine cart", "kind": "structure", "material": "wrought-iron", "variants": 2,
       "parts": [ { "id": "module", "shape": "mine-cart" } ],
       "placement": { "perHectare": 0, "cave": "mine-cart", "perHundredM": 25, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "crypt-dungeon", "name": "Crypt dungeon", "kind": "structure", "style": "crypt", "variants": 4,
+      "id": "crypt-dungeon", "key": 107, "name": "Crypt dungeon", "kind": "structure", "style": "crypt", "variants": 4,
       "parts": [ { "id": "site", "shape": "dungeon" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland"], "perHectare": 0, "discovery": "dungeon", "needs": { "stone": 1, "remote": 0.5 }, "spacingM": 1200, "chance": 0.6, "slopeMax": 0.25, "sizeMinM": 16, "sizeMaxM": 16, "sink": 0 }
     },
     {
-      "id": "wall-head", "name": "Wall head", "kind": "structure", "material": "fieldstone-grey", "variants": 4,
+      "id": "wall-head", "key": 108, "name": "Wall head", "kind": "structure", "material": "fieldstone-grey", "variants": 4,
       "parts": [ { "id": "head", "shape": "wall-head" } ],
       "placement": { "perHectare": 0, "slopeMax": 0.4, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
     },
     {
-      "id": "date-palm", "name": "Date palm", "kind": "animated", "material": "palm-bark", "variants": 8,
+      "id": "date-palm", "key": 109, "name": "Date palm", "kind": "animated", "material": "palm-bark", "variants": 8,
       "parts": [ { "id": "body", "shape": "date-palm", "solid": "on", "leafMaterial": "palm-frond" } ],
       "placement": { "biomes": ["desert", "cold-desert", "steppe"], "perHectare": 0, "oasis": "palm", "slopeMax": 0.6, "sizeMinM": 7, "sizeMaxM": 13, "sink": 0.02 }
     },
     {
-      "id": "oasis-reeds", "name": "Oasis reeds", "kind": "animated", "material": "reed-brown", "variants": 8,
+      "id": "oasis-reeds", "key": 110, "name": "Oasis reeds", "kind": "animated", "material": "reed-brown", "variants": 8,
       "parts": [ { "id": "body", "shape": "reed", "leafMaterial": "reed-leaf" } ],
       "placement": { "biomes": ["desert", "cold-desert", "steppe"], "perHectare": 0, "oasis": "reeds", "slopeMax": 1.3, "sizeMinM": 1.1, "sizeMaxM": 2.2, "sink": 0.04 }
     },
     {
-      "id": "oasis-grass", "name": "Oasis grass", "kind": "animated", "material": "reed-brown", "variants": 8,
+      "id": "oasis-grass", "key": 111, "name": "Oasis grass", "kind": "animated", "material": "reed-brown", "variants": 8,
       "parts": [ { "id": "body", "shape": "reed", "scale": [1.4, 1, 1.4], "leafMaterial": "oasis-grass" } ],
       "placement": { "biomes": ["desert", "cold-desert", "steppe"], "perHectare": 0, "oasis": "grass", "slopeMax": 1.2, "sizeMinM": 0.35, "sizeMaxM": 0.8, "sink": 0.08 }
     },
     {
-      "id": "oasis-shrub", "name": "Oasis shrub", "kind": "animated", "material": "twig-brown", "variants": 6,
+      "id": "oasis-shrub", "key": 112, "name": "Oasis shrub", "kind": "animated", "material": "twig-brown", "variants": 6,
       "parts": [ { "id": "body", "shape": "shrub", "leafMaterial": "bush-leaf" } ],
       "placement": { "biomes": ["desert", "cold-desert", "steppe"], "perHectare": 0, "oasis": "shrub", "slopeMax": 0.8, "sizeMinM": 0.8, "sizeMaxM": 1.8, "sink": 0.04, "alignToSlope": 0.2 }
     },
     {
-      "id": "bones", "name": "Giant bones", "kind": "structure", "material": "aged-bone", "variants": 6,
+      "id": "bones", "key": 113, "name": "Giant bones", "kind": "structure", "material": "aged-bone", "variants": 6,
       "parts": [ { "id": "site", "shape": "bones" } ],
       "placement": { "biomes": ["steppe", "savanna", "shrubland", "desert", "cold-desert"], "perHectare": 0, "discovery": "bones", "needs": { "barren": 1, "remote": 0.5 }, "spacingM": 650, "chance": 1, "slopeMax": 0.25, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 16, "reliefM": 1, "floatM": 0.15, "buryM": 0.1 } }
     },
     {
-      "id": "lone-inn", "name": "Roadside inn", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "id": "lone-inn", "key": 114, "name": "Roadside inn", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
       "parts": [ { "id": "inn", "shape": "inn", "offset": [0, 0, -0.12], "scale": [0.63, 0.63, 0.63] }, { "id": "yard", "shape": "inn-yard" }, { "id": "roadside", "shape": "inn-roadside" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna"], "perHectare": 0, "discovery": "lone-inn", "spacingM": 300, "chance": 1, "slopeMax": 0.06, "sizeMinM": 18, "sizeMaxM": 20, "sink": 0.005, "alignToSlope": 0 }
     },
     {
-      "id": "monument", "name": "Monument", "kind": "structure", "material": "pale-stone", "variants": 6,
+      "id": "monument", "key": 115, "name": "Monument", "kind": "structure", "material": "pale-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "monument" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine"], "perHectare": 0, "discovery": "monument", "needs": { "road": 1, "ridge": 1 }, "spacingM": 1200, "chance": 0.8, "slopeMax": 0.15, "sizeMinM": 11, "sizeMaxM": 13, "sink": 0.002 }
     },
     {
-      "id": "shipwreck", "name": "Shipwreck", "kind": "structure", "material": "wet-timber", "variants": 6,
+      "id": "shipwreck", "key": 116, "name": "Shipwreck", "kind": "structure", "material": "wet-timber", "variants": 6,
       "parts": [ { "id": "site", "shape": "shipwreck" } ],
       "placement": { "biomes": ["tundra", "boreal", "steppe", "temperate-forest", "temperate-rain", "shrubland", "desert", "savanna", "tropical-forest", "cold-desert", "alpine", "wetland", "mangrove"], "perHectare": 0, "discovery": "shipwreck", "needs": { "coast": 1, "remote": 0.3 }, "spacingM": 1450, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 14, "sizeMaxM": 16, "sink": 0.002, "siteFit": { "probeM": 8, "reliefM": 1.2 } }
     },
     {
-      "id": "watchtower", "name": "Watchtower", "kind": "structure", "material": "ruin-stone", "variants": 6,
+      "id": "watchtower", "key": 117, "name": "Watchtower", "kind": "structure", "material": "ruin-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "watchtower" } ],
       "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tundra", "cold-desert", "desert", "alpine"], "perHectare": 0, "discovery": "watchtower", "needs": { "pass": 1, "ridge": 1, "road": 0.5 }, "spacingM": 1080, "chance": 0.85, "slopeMax": 0.2, "sizeMinM": 12, "sizeMaxM": 13, "sink": 0.002 }
     },
     {
-      "id": "sunken-temple", "name": "Sunken temple", "kind": "structure", "material": "ruin-stone", "variants": 6,
+      "id": "sunken-temple", "key": 118, "name": "Sunken temple", "kind": "structure", "material": "ruin-stone", "variants": 6,
       "parts": [ { "id": "site", "shape": "sunken-temple" } ],
       "placement": { "biomes": ["wetland", "temperate-forest", "temperate-rain", "boreal", "steppe", "shrubland", "savanna", "tropical-forest", "tundra"], "perHectare": 0, "discovery": "sunken-temple", "needs": { "water": 1, "remote": 0.5 }, "spacingM": 800, "chance": 0.9, "slopeMax": 0.3, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002 }
     },
     {
-      "id": "ancient-tree", "name": "Ancient tree", "kind": "structure", "material": "dark-bark", "variants": 6,
+      "id": "ancient-tree", "key": 119, "name": "Ancient tree", "kind": "structure", "material": "dark-bark", "variants": 6,
       "parts": [
         { "id": "site", "shape": "ancient-tree", "scale": [1.4, 1.4, 1.4] },
         { "id": "crown", "shape": "broadleaf", "scale": [1.9, 1.4, 1.9], "solid": "off", "leafMaterial": "oak-leaf" }
@@ -734,32 +735,32 @@
       "placement": { "biomes": ["temperate-forest", "temperate-rain"], "perHectare": 0, "discovery": "ancient-tree", "needs": { "woods": 1, "fertile": 1, "remote": 0.5 }, "spacingM": 1000, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 40, "reliefM": 5, "floatM": 0.45, "buryM": 1.2 } }
     },
     {
-      "id": "fumarole-field", "name": "Fumarole field", "kind": "structure", "material": "sulphur-crust", "variants": 6,
+      "id": "fumarole-field", "key": 120, "name": "Fumarole field", "kind": "structure", "material": "sulphur-crust", "variants": 6,
       "parts": [ { "id": "site", "shape": "fumarole-field", "material": "sulphur-crust" } ],
       "placement": { "biomes": ["steppe", "shrubland", "boreal", "tundra", "alpine", "cold-desert"], "perHectare": 0, "discovery": "fumarole-field", "needs": { "heat": 1 }, "spacingM": 2500, "chance": 0.7, "slopeMax": 0.15, "sizeMinM": 16, "sizeMaxM": 18, "sink": 0.02, "stampFoot": 0 }
     },
     {
-      "id": "great-mushroom", "name": "Great mushroom", "kind": "structure", "material": "mushroom-cap", "variants": 6,
+      "id": "great-mushroom", "key": 121, "name": "Great mushroom", "kind": "structure", "material": "mushroom-cap", "variants": 6,
       "parts": [ { "id": "site", "shape": "great-mushroom" } ],
       "placement": { "biomes": ["temperate-forest", "temperate-rain", "tropical-forest", "boreal"], "perHectare": 0, "discovery": "great-mushroom", "needs": { "woods": 1, "water": 0.5, "fertile": 0.5 }, "spacingM": 2000, "chance": 0.8, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002 }
     },
     {
-      "id": "lodestone", "name": "Lodestone outcrop", "kind": "structure", "material": "lodestone", "variants": 6,
+      "id": "lodestone", "key": 122, "name": "Lodestone outcrop", "kind": "structure", "material": "lodestone", "variants": 6,
       "parts": [ { "id": "site", "shape": "lodestone", "material": "lodestone" } ],
       "placement": { "biomes": ["boreal", "tundra", "alpine", "steppe", "shrubland", "cold-desert", "temperate-forest"], "perHectare": 0, "discovery": "lodestone", "needs": { "ore": 1, "summit": 0.3 }, "spacingM": 2900, "chance": 0.7, "slopeMax": 0.25, "sizeMinM": 13, "sizeMaxM": 15, "sink": 0.01, "stampFoot": 0 }
     },
     {
-      "id": "petrified-forest", "name": "Petrified forest", "kind": "structure", "material": "petrified-bark", "variants": 6,
+      "id": "petrified-forest", "key": 123, "name": "Petrified forest", "kind": "structure", "material": "petrified-bark", "variants": 6,
       "parts": [ { "id": "site", "shape": "petrified-forest" } ],
       "placement": { "biomes": ["desert", "savanna", "cold-desert", "steppe", "shrubland"], "perHectare": 0, "discovery": "petrified-forest", "needs": { "barren": 1, "stone": 0.5 }, "spacingM": 2000, "chance": 0.6, "slopeMax": 0.15, "sizeMinM": 19, "sizeMaxM": 20, "sink": 0.002, "siteFit": { "probeM": 10, "reliefM": 1.2, "floatM": 0.12, "buryM": 0.15 } }
     },
     {
-      "id": "town-wall", "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 10,
+      "id": "town-wall", "key": 124, "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 10,
       "parts": [ { "id": "wall", "shape": "town-wall", "scale": [1, 1.5, 1.2] } ],
       "placement": { "perHectare": 0, "slopeMax": 0.4, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
     },
     {
-      "id": "fallen-slab", "name": "Fallen slab", "kind": "static", "surface": "host", "variants": 16,
+      "id": "fallen-slab", "key": 125, "name": "Fallen slab", "kind": "static", "surface": "host", "variants": 16,
       "parts": [ { "id": "body", "shape": "rock-slab" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 14, "sink": 0.2 }
     }

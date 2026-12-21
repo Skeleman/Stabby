@@ -12,7 +12,6 @@ namespace Stabby.World
 
     public static class Volcanoes
     {
-        public static readonly string[] Biomes = { "tundra", "steppe", "shrubland", "desert", "cold-desert", "alpine" };
         public const float MinRoM = 235f, MaxRoM = 250f, MinCrater = 0.26f, MaxCrater = 0.31f, FloorShare = 0.62f, ApronShare = 0.3f, A0 = 0.8f, Slope = 0.62f;
         public const float OutlineShare = 0.04f, CraterNoise = 0.04f, RimNoiseM = 1.5f, ReliefShare = 1f, RimSlackM = 0.3f;
         public const float MinDrop = 0.12f, MaxDrop = 0.2f, MinBreachDrop = 0.3f, MaxBreachDrop = 0.4f, BreachChance = 0.35f, ActiveChance = 0.5f;
@@ -169,7 +168,7 @@ namespace Stabby.World
             return open;
         }
 
-        static bool Listed(IReadOnlyList<BiomeDef> biomes, int b) => b >= 0 && Array.IndexOf(Biomes, biomes[b].Id) >= 0;
+        static bool Listed(IReadOnlyList<BiomeDef> biomes, int b) => b >= 0 && Biomes.Has(biomes[b], Biomes.Volcano);
 
         static bool OpenAt(WorldConfig c, bool[] open, float x, float z)
         {
