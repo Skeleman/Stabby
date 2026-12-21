@@ -1705,7 +1705,7 @@ namespace Stabby.World
         static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
         {
             if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f));
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f));
         }
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock)
