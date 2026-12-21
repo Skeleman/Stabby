@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 32, Sections = 6, Stored = 3;
+        public const int Format = 33, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -33,6 +33,7 @@ namespace Stabby.World
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
         public NpcSite[] NpcSites;
+        public InteriorTemplate[] Interiors;
         public FieldCaches Field;
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out _, every, spawnX, spawnZ);
@@ -49,6 +50,7 @@ namespace Stabby.World
                 Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
                 NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
+                Interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>(),
             };
             if (caches && w.Objects != null && w.Biome != null) bake.Field = live.Fresh(edits, discoveries).Caches(every, spawnX, spawnZ);
             return bake;
@@ -160,7 +162,7 @@ namespace Stabby.World
                 || (placedAt == null) != (placedFine == null) || placedAt != null && (bake.Field == null || !Increasing(placedFine) || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
                 throw new FormatException("ground bake placed objects do not fit their chunk table");
             if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; bake.Field.PlacedFine = placedFine; }
-            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Hard == null || d.Bare == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null)
+            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Hard == null || d.Bare == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null || bake.Interiors == null)
                 throw new FormatException("ground bake is missing a section");
             return bake;
         }
@@ -188,6 +190,8 @@ namespace Stabby.World
             }
             o.Int(NpcSites.Length);
             foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
+            o.Int(Interiors.Length);
+            foreach (var t in Interiors) { o.Long(t.Key); o.Float(t.Unit); o.Raw(t.Rooms); o.Raw(t.Portals); o.Raw(t.Slots); }
             var f = Field;
             o.Bool(f != null);
             if (f == null) return;
@@ -229,6 +233,12 @@ namespace Stabby.World
             NpcSites = new NpcSite[i.Count(28)];
             for (int k = 0; k < NpcSites.Length; k++)
                 NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };
+            Interiors = new InteriorTemplate[i.Count(24)];
+            for (int k = 0; k < Interiors.Length; k++)
+            {
+                Interiors[k] = new InteriorTemplate { Key = i.Long(), Unit = i.Float(), Rooms = i.Raw<StructureRoom>(), Portals = i.Raw<InteriorPortal>(), Slots = i.Raw<InteriorSlot>() };
+                if (Interiors[k].Rooms == null || Interiors[k].Portals == null || Interiors[k].Slots == null) throw new FormatException("ground bake interior template is missing a part");
+            }
             if (!i.Bool()) return;
             var f = Field = new FieldCaches { BogPools = i.Raw<float>(), QuicksandPools = i.Raw<float>(), Roads = i.Raw<RoadSegment>(), Sites = i.Raw<ObjectInstance>(), SiteChunks = i.Raw<int>() };
             f.Plans = new TownPlan[i.Count(64)];

@@ -136,6 +136,8 @@ namespace Stabby.World
                         if (!TollAt(d, ends[k], size, r, off, front, TownStyle(p), sites, list, out var o)) continue;
                         if (!BarrierAt(o, ends[k], segs, out var g)) continue;
                         used[k] = true;
+                        o.Id = LoneId(d, list.Count, 0);
+                        g.Id = LoneId(g.Def, list.Count, 0);
                         list.Add(o);
                         gates.Add(g);
                         break;
@@ -288,7 +290,8 @@ namespace Stabby.World
             {
                 if (m.Def != d) continue;
                 var o = m;
-                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
+                ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
+                if (o.Id == 0) o.Id = scatter;
                 if (d == TollDef() && OnPlot(o.X, o.Z, out float top)) o.Y = top - sink * o.Size;
                 list.Add(o);
             }

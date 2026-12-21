@@ -186,6 +186,7 @@ namespace Stabby.World
         TownPlan[] townPlans;
         Dictionary<int, List<ObjectInstance>> townChunks;
         Dictionary<ulong, int> anchorChunks;
+        AreaStatic areaIndex;
         List<(float x, float z, float ux, float uz)> townMines;
         bool[] townMember;
         int[] townWall, townFence;
@@ -203,10 +204,14 @@ namespace Stabby.World
                 foreach (var bin in townChunks)
                     foreach (var o in bin.Value)
                         if (ObjectIds.IsAnchor(o.Id)) map[o.Id] = bin.Key;
-                anchorChunks = map;
+                foreach (var a in LoneAnchors())
+                    if (ObjectIds.IsLone(a.Id)) map[a.Id] = a.Chunk;
+                if (loneAnchors != null) anchorChunks = map;
             }
             return map.TryGetValue(id, out int c) ? c : -1;
         }
+
+        public AreaStatic AreaIndex() => areaIndex ??= AreaStatic.Build(TownPlans());
 
         public TownPlan[] TownPlans()
         {
