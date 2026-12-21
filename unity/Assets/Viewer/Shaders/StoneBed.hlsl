@@ -21,15 +21,16 @@ void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout
         float4 s = _StabbyStoneSlot[gi];
         float sl = 2 * (s.x - 1);
         float2 uv = p * s.y;
-        float lod = log2(max(fp * s.y * _StabbyStoneSize, 1)) + 0.5;
+        float lod = max(log2(fp * s.y * _StabbyStoneSize) + 0.5, 0);
         float pk = saturate(1 - lod) * smoothstep(0.55, 0.92, n.y);
         [branch] if (pk > 0)
         {
             float h0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl + 1, lod).b;
-            uv += v.xz * ((h0 - 1) * s.z * pk * s.y / max(dot(v, n), 0.3));
+            uv += v.xz * ((h0 - 1) * s.z * pk * s.y);
         }
         float4 a = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl, lod);
         float4 r = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl + 1, lod);
+        w = saturate((w - 0.5 + 2.4 * w * (1 - w) * (r.b - 0.5)) * lerp(8, 2, saturate(lod * 0.25)) + 0.5);
         float3 gc = tmGA * _StabbyGroundC[gi].rgb, lw = float3(0.3, 0.55, 0.15);
         float3 tint = clamp(lerp(dot(tmGC, lw) / max(dot(gc, lw), 1e-3), tmGC / max(gc, 1e-3), 0.3), 0.6, 1.5);
         c = lerp(c, a.rgb * a.rgb * r.a * tint, w);
