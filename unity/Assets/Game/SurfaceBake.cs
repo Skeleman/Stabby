@@ -11,7 +11,6 @@ namespace Stabby.Game
     {
         public delegate void Fill(Pixels pixels, int size);
 
-        // Reason: unmanaged so the ~90 MB of bake output never lands on the GC heap and triggers a collection.
         public readonly unsafe struct Pixels
         {
             readonly uint* data;
@@ -68,7 +67,6 @@ namespace Stabby.Game
 
         public static void RegisterArray(string global, int size, int slices, Fill fill) => entries.Add(new Entry { Global = global, Size = size, Slices = slices, Fill = fill });
 
-        // Reason: below-normal threads outside the job system, so the bake never queues ahead of ECS jobs or stalls a main-thread Complete.
         public static void For(int count, System.Action<int> body)
         {
             int next = -1;
@@ -159,7 +157,6 @@ namespace Stabby.Game
             return true;
         }
 
-        // Reason: one mip of one slice per staged copy under the frame budget, so no single frame or render-thread call carries the whole array.
         static bool UploadArray(Entry e, ref FrameBudget budget)
         {
             const GraphicsFormat format = GraphicsFormat.R8G8B8A8_UNorm;
