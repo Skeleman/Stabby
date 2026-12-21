@@ -105,6 +105,10 @@ namespace Stabby.World
                 }
             if (RiverGap(x, z) <= OasisRiverM || high - low > OasisSteadyM) return false;
             float level = low - OasisDipM, top = high + OasisTopM, rout = OasisReach(r, level, top + OasisHeadM), clear = OasisMargin(rout);
+            float wet = clear + 4f + cm;
+            for (int gz = Math.Max(0, Cell(z - wet)); gz <= Math.Min(n - 1, Cell(z + wet)); gz++)
+                for (int gx = Math.Max(0, Cell(x - wet)); gx <= Math.Min(n - 1, Cell(x + wet)); gx++)
+                    if (w.Water.Lake(gz * n + gx) >= 0) return false;
             foreach (var f in edits)
                 if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && x + clear >= f.MinX && x - clear <= f.MaxX && z + clear >= f.MinZ && z - clear <= f.MaxZ) return false;
             for (int k = 0; k < keep.Count; k += 3)

@@ -1189,6 +1189,7 @@ namespace Stabby.World
         static bool Sound(TerrainDetail detail, FeatureEdit[] edits, CaveGraph g)
         {
             foreach (var p in edits) if (p.Shape == FeatureEdit.Cave && PathFault(detail, edits, p) != null) return false;
+            foreach (var p in edits) if (p.Shape == FeatureEdit.Bridge && BridgeFault(detail, edits, p) != null) return false;
             foreach (var edge in g.Edges) if (Cramped(detail, edits, g, edge) != null) return false;
             return Unreached(detail, edits, g) == null;
         }

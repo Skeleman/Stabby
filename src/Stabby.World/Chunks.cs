@@ -8,8 +8,8 @@ namespace Stabby.World
     public static class WorldChunks
     {
         public const int Size = 64;
-        public const int Version = 8;
-        public const int HeadBytes = 8, CellBytes = 4, NodeBytes = 2;
+        public const int Version = 9;
+        public const int HeadBytes = 8, CellBytes = 5, NodeBytes = 2;
         public const int MaxBytes = HeadBytes + Size * Size * (CellBytes + 2 * NodeBytes);
 
         public static int Across(int n) => (n + Size - 1) / Size;
@@ -194,7 +194,7 @@ namespace Stabby.World
             if (low < int.MinValue || low > int.MaxValue) throw new InvalidOperationException($"chunk {cx},{cy} heights are out of range");
             PutInt(data, at, (int)low);
             PutInt(data, at + 4, scale);
-            int hp = at + HeadBytes, rp = hp + 2 * cells, gp = rp + cells, np = gp + cells;
+            int hp = at + HeadBytes, rp = hp + 2 * cells, gp = rp + cells, lp = gp + cells, np = lp + cells;
             int ph = 0, j = 0;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++, j++)
@@ -204,6 +204,7 @@ namespace Stabby.World
                     ph = hc;
                     data[rp + j] = w.Rest != null ? w.Rest[i] : (byte)0;
                     data[gp + j] = w.Ground != null ? w.Ground[i] : SurfaceDetail.NoGround;
+                    data[lp + j] = w.Loose != null ? w.Loose[i] : (byte)0;
                 }
             var cl = c.ClimateLayout;
             Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
@@ -247,7 +248,7 @@ namespace Stabby.World
             w.HeightScale = scale;
             double step = ChunkCodes.Step(scale);
             int x0 = cx * Size, y0 = cy * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size), cells = (x1 - x0) * (y1 - y0);
-            int hp = at + HeadBytes, rp = hp + 2 * cells, gp = rp + cells, np = gp + cells;
+            int hp = at + HeadBytes, rp = hp + 2 * cells, gp = rp + cells, lp = gp + cells, np = lp + cells;
             int ph = 0, j = 0;
             for (int y = y0; y < y1; y++)
                 for (int i = y * n + x0, e = y * n + x1; i < e; i++, j++)
@@ -256,6 +257,7 @@ namespace Stabby.World
                     w.Height[i] = (float)((low + ph) * step);
                     if (w.Rest != null) w.Rest[i] = data[rp + j];
                     if (w.Ground != null) w.Ground[i] = data[gp + j];
+                    if (w.Loose != null) w.Loose.Set(i, data[lp + j]);
                 }
             var cl = c.ClimateLayout;
             Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
@@ -313,7 +315,7 @@ namespace Stabby.World
         {
             int length = HeadBytes + cells * CellBytes + (cn + zn) * NodeBytes;
             Array.Clear(d, 0, length);
-            int gp = HeadBytes + 3 * cells, np = gp + cells, zp = np + 2 * cn;
+            int gp = HeadBytes + 3 * cells, np = gp + 2 * cells, zp = np + 2 * cn;
             for (int j = 0; j < cells; j++) d[gp + j] = SurfaceDetail.NoGround;
             byte t = (byte)ChunkCodes.Nearest(ChunkCodes.Temperature, 0), r = (byte)ChunkCodes.Nearest(ChunkCodes.Precipitation, 0);
             for (int k = 0; k < cn; k++) { d[np + k] = t; d[np + cn + k] = r; }

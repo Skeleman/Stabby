@@ -565,7 +565,7 @@ namespace Stabby.World
             float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
             float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f))) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
             k -= CutFloorM;
-            if (k <= 0) return b;
+            if (k <= 0 || grad <= 0) return b;
             float inv = k / (cm * grad);
             return Base(c, gx - sx * inv, gz - sz * inv);
         }
