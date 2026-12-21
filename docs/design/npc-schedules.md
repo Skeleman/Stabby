@@ -51,7 +51,7 @@ The NPC id is its index in this table, which is sorted by town, household and me
 
 ## Flow
 
-1. **Asleep, on host and client.** `Schedule.At(record, clock)` is engine-free and closed-form. It returns the current entry, its place anchor and, between entries, the travel leg. Leg timing comes from the route length in the town graph (`town-graph.md`) at the NPC's walk speed. Nothing runs per tick. Anything that needs to know where an NPC is calls the function. Interiors use it to place sleepers and barkeeps, and shops use it to know whether they are open.
+1. **Asleep, on host and client.** `Schedule.At(record, clock)` is engine-free and closed-form. It returns the current entry, its place anchor and, between entries, the travel leg. Leg timing is the straight distance times the town's baked detour factor (`town-graph.md`) at the NPC's walk speed, so asleep NPCs need no path search. Nothing runs per tick. Anything that needs to know where an NPC is calls the function. Interiors use it to place sleepers and barkeeps, and shops use it to know whether they are open.
 2. **Waking (host).** An NPC wakes when its current position (from step 1, or its deviation) lies in an area key that some connection's interest set holds (`area-grid.md`). The host spawns it as a brain-job body within the per-frame budget, at the schedule position, and fades it in through the shared crossfade on clients.
 3. **Awake.** The brain job drives it like any creature. Its want is the schedule target: walk the route, go to the slot, do the activity. Senses and reactions (fear, anger) are the brain's own.
 4. **Sleeping again (host).** When its key leaves every interest set, the host compares the NPC with its schedule. If the NPC is where its schedule puts it, give or take one sub-cell, it is dropped with no record. Otherwise a deviation is written, with `until` set by the cause.
@@ -90,9 +90,9 @@ The NPC id is its index in this table, which is sorted by town, household and me
    - Touches: `CreatureHost.cs`, `CreatureData.cs`, `content/` creature defs.
    - Verify: the creatures bench with a market full of NPCs (no frame over budget), and an in-game capture at the inn at two hours.
    - Depends on: 2, and area-grid card 5.
-4. **`npc-routes`**: travel legs along town-graph routes.
-   - Touches: `Schedule.cs`.
-   - Verify: world tests (leg length matches the route).
+4. **`npc-routes`**: awake NPCs walk town-graph routes and scale their pace to arrive on schedule.
+   - Touches: `Schedule.cs`, `CreatureHost.cs` wants.
+   - Verify: world tests (awake NPCs walk the route and arrive within one quarter hour of the schedule).
    - Depends on: 2, and town-graph card 3.
 5. **`npc-deviation`**: deviation records, lapse and the save block.
    - Touches: `CreatureHost.cs`, the host save path.
