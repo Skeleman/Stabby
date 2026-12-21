@@ -1,10 +1,13 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Creatures")]
 [Trait("Area", "Objects")]
+[Trait("Area", "Towns")]
 public class AreaGridTests
 {
     [Fact]
@@ -93,6 +96,38 @@ public class AreaGridTests
         var got = Collect(AreaGrid.Disc(10f, 10f, 100f, 0));
         Assert.Equal(new HashSet<AreaKey> { new(0, 0), new(1, 0), new(0, 1) }, got);
         Assert.Single(Collect(AreaGrid.Disc(45f, 45f, 0f, 0)));
+    }
+
+    [Fact]
+    public void StaticLayerFilesEveryTownAnchorUnderItsCell()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var plans = field.TownPlans();
+        var area = field.AreaIndex();
+        Assert.Null(AreaStatic.Fault(area, plans));
+        Assert.True(area.Entries > 0);
+        foreach (var p in plans)
+            foreach (var o in p.Members.Concat(p.Works))
+            {
+                Assert.True(area.Range(AreaGrid.KeyOf(o.X, o.Z), out int from, out int to));
+                Assert.Contains(o.Id, area.Ids[from..to]);
+            }
+        Assert.False(area.Range(new AreaKey(0, 0), out _, out _));
+    }
+
+    [Fact]
+    public void StaticLayerFaultCatchesAMisfiledAnchor()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var plans = field.TownPlans();
+        var a = AreaStatic.Build(plans);
+        int i = Enumerable.Range(1, a.Cells - 1).First(k => a.Start[k + 1] - a.Start[k] >= 2);
+        var moved = new AreaStatic { Keys = a.Keys, Start = (int[])a.Start.Clone(), Ids = a.Ids };
+        moved.Start[i]++;
+        Assert.Contains("filed under", AreaStatic.Fault(moved, plans));
+        var dup = new AreaStatic { Keys = a.Keys, Start = a.Start, Ids = (ulong[])a.Ids.Clone() };
+        dup.Ids[1] = dup.Ids[0];
+        Assert.NotNull(AreaStatic.Fault(dup, plans));
     }
 
     static HashSet<AreaKey> Collect(AreaDisc d)

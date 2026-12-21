@@ -592,6 +592,8 @@ namespace Stabby.World
             if (rank != null) e.Add("town ranks: " + rank);
             string anchors = TownAnchors.Fault(plans, w.Objects);
             if (anchors != null) e.Add("town anchors: " + anchors);
+            string area = AreaStatic.Fault(field.AreaIndex(), plans);
+            if (area != null) e.Add("area index: " + area);
             int tolls = field.TollHouses().Length, gates = field.TollBarriers().Length;
             if (tolls != gates) e.Add($"toll houses: {tolls} tolls but {gates} barriers");
             var under = new SortedSet<int>();
