@@ -106,6 +106,7 @@ namespace Stabby.World
 
         public static WorldSketch Generate(WorldConfig c)
         {
+            GenerationOnly.Ran("WorldSketch.Generate");
             int n = c.Size;
             var s = new WorldSketch { Size = n };
             var layout = Rng.Stream(c.Seed, "landmasses");
@@ -880,6 +881,7 @@ namespace Stabby.World
 
         public static float[] CoastDistance(int n, bool[] land)
         {
+            GenerationOnly.Ran("WorldSketch.CoastDistance");
             var d = new float[n * n];
             for (int i = 0; i < d.Length; i++) d[i] = land[i] ? 1e9f : 0;
             for (int pass = 0; pass < 2; pass++)
