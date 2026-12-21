@@ -130,7 +130,7 @@ namespace Stabby.World
         {
             public bool Ok, HasUp, HasDown, OpenUp, OpenDown, Shut;
             public float T, U, Q, A, B, Front, Floor, Dip, From, To, Down, Up, Mid, JointA, RiseA, JointB, RiseB, LimitA, LimitB, Face, Lean, Top, EndA, EndB, FaceUp, Len, Chip, ChipU, ChipY;
-            public int Corner;
+            public int Corner, Bed;
             public float StrikeA, StrikeB, SpanA, SpanB, SpanChip;
         }
 
@@ -315,6 +315,7 @@ namespace Stabby.World
         void SlabBed(ref SlabCut c, int k, bool open)
         {
             int top = SlabByte(TopLo, TopHi, k);
+            c.Bed = k;
             c.HasUp = top < 255 && k < SlabMax - 1;
             c.HasDown = k > 0;
             c.From = k > 0 ? SlabByte(TopLo, TopHi, k - 1) : float.MinValue;
@@ -380,17 +381,34 @@ namespace Stabby.World
             y -= c.Dip;
             float share = 255f * (y - S) / H;
             if (!(share >= c.From && share < c.To)) SlabBed(ref c, share);
-            if (c.Shut) return false;
-            SlabPlanes(ref c, y, out float a, out float b, out float face);
-            if ((Math.Max(a, b) >= HoleSpan || c.Q >= face + HoleSpan + SlabRoundM + Math.Max(0f, c.Chip)) && !(c.OpenUp && c.Up - y < HoleSpan) && !(c.OpenDown && y - c.Down < HoleSpan)) return false;
-            float s = SlabSolid(ref c, y, a, b, face);
-            bool air = s < 0f;
-            float near = Math.Abs(s);
-            if (c.HasUp && c.Up - y < near && c.OpenUp != air) near = c.Up - y;
-            if (c.HasDown && y - c.Down < near && c.OpenDown != air) near = y - c.Down;
-            s = Math.Max(air ? -near : near, bound);
+            float s = HoleSpan;
+            if (!c.Shut)
+            {
+                SlabPlanes(ref c, y, out float a, out float b, out float face);
+                if ((Math.Max(a, b) < HoleSpan && c.Q < face + HoleSpan + SlabRoundM + Math.Max(0f, c.Chip)) || (c.OpenUp && c.Up - y < HoleSpan) || (c.OpenDown && y - c.Down < HoleSpan))
+                {
+                    s = SlabSolid(ref c, y, a, b, face);
+                    bool air = s < 0f;
+                    float near = Math.Abs(s);
+                    if (c.HasUp && c.Up - y < near && c.OpenUp != air) near = c.Up - y;
+                    if (c.HasDown && y - c.Down < near && c.OpenDown != air) near = y - c.Down;
+                    s = air ? -near : near;
+                }
+            }
+            if (c.HasUp && c.Up - y < s) s = Math.Min(s, SlabBeside(c, c.Bed + 1, c.Up, c.Up - y));
+            if (c.HasDown && y - c.Down < s) s = Math.Min(s, SlabBeside(c, c.Bed - 1, c.Down, y - c.Down));
+            s = Math.Max(s, bound);
             dist = s + R - HoleSpan;
             return dist < R;
+        }
+
+        float SlabBeside(SlabCut c, int k, float y, float gap)
+        {
+            SlabBed(ref c, k, false);
+            if (c.Shut) return HoleSpan;
+            SlabPlanes(ref c, y, out float a, out float b, out float face);
+            float s = SlabSolid(ref c, y, a, b, face);
+            return s > 0f ? (float)Math.Sqrt(s * s + gap * gap) : gap;
         }
 
         public float SlabGround(float x, float z, float h)
