@@ -13,7 +13,7 @@ namespace Stabby.Game.Editor
         {
             string path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../out/sb-poses-seed" + GameSettings.ActiveSeed + ".txt"));
             var have = File.Exists(path) ? File.ReadAllText(path) : "";
-            if (!have.Contains("sb-gravel-bare "))
+            if (!have.Contains("sb-river-mouth "))
             {
                 Ground ground = default;
                 GeneratedWorld map = null;
@@ -170,6 +170,18 @@ namespace Stabby.Game.Editor
             me = new Vector3(Mathf.Clamp(me.x, 50, size - 50), 0, Mathf.Clamp(me.z, 50, size - 50));
             me.y = ground.HeightAt(me.x, me.z) + 120f;
             lines.Add(PoseLine("sb-mountain-far", me, Quaternion.LookRotation(new Vector3(peak.x, peak.y * 0.6f, peak.z) - me)));
+            var mouths = WaterQuery.Mouths(map);
+            if (mouths.Count > 0)
+            {
+                var m = mouths[0];
+                foreach (var o in mouths) if (o.HalfW > m.HalfW) m = o;
+                var at = new Vector3(m.X, 0, m.Z);
+                var side = new Vector3(-m.DirZ, 0, m.DirX);
+                var eye = at + side * (m.HalfW + 30f) - new Vector3(m.DirX, 0, m.DirZ) * 6f;
+                eye.y = ground.HeightAt(eye.x, eye.z) + 3f;
+                at.y = ground.HeightAt(at.x, at.z);
+                lines.Add(PoseLine("sb-river-mouth", eye, Quaternion.LookRotation(at - eye)));
+            }
             return lines;
         }
     }
