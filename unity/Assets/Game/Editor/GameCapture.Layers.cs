@@ -16,6 +16,7 @@ namespace Stabby.Game.Editor
         static readonly (string name, int mode, bool srgb)[] LayerModes = { ("albedo", System.Environment.GetEnvironmentVariable("STABBY_LAYERS_UNGRADED") == "1" ? 57 : 59, true), ("normal", 25, false), ("roughness", 60, false), ("ao", 61, false) };
         static readonly string[] LayerOrder = { "albedo", "normal", "height", "roughness", "ao" };
         static readonly string LayersSet = System.Environment.GetEnvironmentVariable("STABBY_LAYERS_SET");
+        static readonly float LayersMinY = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_LAYERS_MIN_Y"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ly) ? ly : 6f;
 
         [MenuItem("Stabby/Export material layers")]
         static void ExportLayersMenu()
@@ -310,7 +311,7 @@ namespace Stabby.Game.Editor
                     foreach (int i in order)
                     {
                         if (picked.Count >= (kind >= 0 ? 3 : 1)) break;
-                        if (map.Sea[i] || map.HeightOf(i) < 6f) continue;
+                        if (map.Sea[i] || map.HeightOf(i) < LayersMinY) continue;
                         int x = i % n, z = i / n;
                         bool near = false;
                         foreach (int q in picked) near |= Mathf.Abs(q % n - x) < 64 && Mathf.Abs(q / n - z) < 64;
