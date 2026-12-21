@@ -543,7 +543,32 @@ namespace Stabby.World
         static void Room(StructureLayout l, in Frame f, float hx, float hz, float y0, float y1, int floor)
         {
             float ax = f.U * (Math.Abs(f.C) * hx + Math.Abs(f.S) * hz), az = f.U * (Math.Abs(f.S) * hx + Math.Abs(f.C) * hz);
-            l.Rooms.Add(new StructureRoom { X0 = f.X - ax, X1 = f.X + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = f.Z - az, Z1 = f.Z + az, Floor = floor });
+            l.RoomUnit = f.U;
+            l.Rooms.Add(new StructureRoom { X0 = f.X - ax, X1 = f.X + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = f.Z - az, Z1 = f.Z + az, Floor = (byte)floor });
+        }
+
+        public const int PortalDoor = 0, PortalWindow = 1;
+        public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8;
+
+        static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind)
+        {
+            var p = w.Child(x, y, 0);
+            int facing = (int)Math.Round(Math.Atan2(w.C, -w.S) * 8 / Math.PI) & 15;
+            l.Portals.Add(new InteriorPortal
+            {
+                X = p.X, Y = p.Y, Z = p.Z, HalfW = NoiseTextures.ToHalf(w.U * hw), HalfH = NoiseTextures.ToHalf(w.U * hh),
+                Facing = (byte)facing, Kind = (byte)kind, RoomA = InteriorTemplate.Outside, RoomB = InteriorTemplate.Outside,
+            });
+        }
+
+        static void Slot(StructureLayout l, in Frame f, int role)
+        {
+            int yaw = (int)Math.Round(Math.Atan2(f.S, f.C) * 128 / Math.PI) & 255;
+            l.Slots.Add(new InteriorSlot
+            {
+                X = NoiseTextures.ToHalf(f.X), Y = NoiseTextures.ToHalf(f.Y), Z = NoiseTextures.ToHalf(f.Z),
+                Yaw = (byte)yaw, Role = (byte)role, Room = InteriorTemplate.Outside,
+            });
         }
 
         static void Col(StructureLayout l, in Frame f, float x, float z, float r, float bottom, float top)

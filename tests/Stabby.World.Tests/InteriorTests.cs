@@ -29,7 +29,7 @@ public class InteriorTests
             }
         Assert.True(rooms > 0, "no building records a room");
         Assert.True(faults.Count == 0, string.Join("\n", faults.Take(20)) + $"\n{faults.Count} faults");
-        }
+    }
 
     [Fact]
     public void TheCheckSeesTheInnFurnishingOnceItIsNoLongerAllowed()
@@ -38,5 +38,45 @@ public class InteriorTests
         Assert.Null(WorldChecks.InteriorFreezeFault(ObjectPart.Inn, l));
         l.Inside.RemoveAll(a => a.Kind == Structures.InsideFurnish);
         Assert.NotNull(WorldChecks.InteriorFreezeFault(ObjectPart.Inn, l));
+    }
+
+    [Fact]
+    public void EveryInnVariantHasAValidTemplate()
+    {
+        var e = new List<string>();
+        WorldChecks.CheckInteriors(Objects, e);
+        Assert.Empty(e);
+        var all = Structures.Templates(Objects);
+        Assert.NotEmpty(all);
+        int bytes = 0;
+        foreach (var t in all)
+        {
+            bytes += t.Bytes;
+            Assert.Single(t.Rooms);
+            Assert.InRange(t.Rooms[0].Openness, 1, 254);
+            Assert.Equal(1, t.Portals.Count(p => p.Kind == Structures.PortalDoor));
+            Assert.Contains(t.Portals, p => p.Kind == Structures.PortalWindow);
+            foreach (int role in new[] { Structures.SlotHearth, Structures.SlotBar, Structures.SlotShelf, Structures.SlotBarrel, Structures.SlotTable, Structures.SlotBench, Structures.SlotCrate })
+                Assert.Contains(t.Slots, s => s.Role == role);
+        }
+        Console.WriteLine($"{all.Length} inn templates, {bytes} bytes, {all.Average(t => t.Slots.Length):F0} slots and {all.Average(t => t.Portals.Length):F0} portals each");
+    }
+
+    [Fact]
+    public void TheInvariantCatchesAMovedPortalOrSlot()
+    {
+        ulong key = ObjectMeshes.Key("inn", 0, 0);
+        var l = Structures.Layout(ObjectPart.Inn, key);
+        Assert.Null(WorldChecks.InteriorTemplateFault(l, Structures.Template(l, key)));
+        var t = Structures.Template(l, key);
+        t.Portals[0].X *= 0.5f;
+        t.Portals[0].Z *= 0.5f;
+        Assert.NotNull(WorldChecks.InteriorTemplateFault(l, t));
+        t = Structures.Template(l, key);
+        t.Slots[0].Y = NoiseTextures.ToHalf(1f);
+        Assert.NotNull(WorldChecks.InteriorTemplateFault(l, t));
+        t = Structures.Template(l, key);
+        for (int i = 0; i < t.Portals.Length; i++) t.Portals[i].Kind = (byte)Structures.PortalWindow;
+        Assert.NotNull(WorldChecks.InteriorTemplateFault(l, t));
     }
 }

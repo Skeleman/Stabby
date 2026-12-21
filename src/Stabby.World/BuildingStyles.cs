@@ -192,7 +192,7 @@ namespace Stabby.World
 
         static void Fit(StructureLayout l, Frame f, Action<Frame> build, float maxReach = FitReach, float maxTop = FitTop)
         {
-            int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count, m0 = l.Rooms.Count, x0 = l.Inside.Count;
+            int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count, m0 = l.Rooms.Count, x0 = l.Inside.Count, q0 = l.Portals.Count, s0 = l.Slots.Count;
             var r0 = l.Roof;
             for (int pass = 0; pass < 3; pass++)
             {
@@ -214,6 +214,8 @@ namespace Stabby.World
                 l.Lights.RemoveRange(g0, l.Lights.Count - g0);
                 l.Rooms.RemoveRange(m0, l.Rooms.Count - m0);
                 l.Inside.RemoveRange(x0, l.Inside.Count - x0);
+                l.Portals.RemoveRange(q0, l.Portals.Count - q0);
+                l.Slots.RemoveRange(s0, l.Slots.Count - s0);
                 l.Roof = r0;
                 f = new Frame(f.X, f.Y, f.Z, f.C, f.S, f.U * k * 0.99f, f.Lo, f.Hi);
             }
