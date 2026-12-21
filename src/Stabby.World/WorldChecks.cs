@@ -128,6 +128,7 @@ namespace Stabby.World
 
             CheckRills(w, e);
             CheckRockMass(w, e);
+            CheckRockAgrees(w, e);
             CheckRest(w, e);
             CheckGround(w, e);
 
@@ -170,6 +171,27 @@ namespace Stabby.World
                     float hd = rock.Hardness(x, y, w.Height[i]);
                     if (!(hd >= 0 && hd <= 1)) { e.Add($"rock hardness {hd} at cell {i} is outside 0..1"); return; }
                 }
+        }
+
+        public const float RockAgreeSlope = 1f, RockAgreeMaxShare = 0.01f;
+
+        static void CheckRockAgrees(GeneratedWorld w, List<string> e)
+        {
+            if (w.Materials == null || w.Materials.Strata.Count == 0) return;
+            var rock = RockMass.Of(w);
+            int n = w.Config.Size, step = Math.Max(1, n / RockCheckGrid), steep = 0, differ = 0;
+            float cm = w.Config.CellMeters;
+            for (int y = 1; y < n - 1; y += step)
+                for (int x = 1; x < n - 1; x += step)
+                {
+                    int i = y * n + x;
+                    if (w.Sea[i]) continue;
+                    float h = w.Height[i], s = Math.Max(Math.Max(Math.Abs(w.Height[i + 1] - h), Math.Abs(w.Height[i - 1] - h)), Math.Max(Math.Abs(w.Height[i + n] - h), Math.Abs(w.Height[i - n] - h))) / cm;
+                    if (s < RockAgreeSlope || rock.MassRock(i, h) >= 0) continue;
+                    steep++;
+                    if (rock.RockAt(i, h) != rock.StrataRock(i, h)) differ++;
+                }
+            if (steep > 0 && differ > RockAgreeMaxShare * steep) e.Add($"drawn rock differs from strength rock on {differ} of {steep} steep faces");
         }
 
         static void CheckRest(GeneratedWorld w, List<string> e)

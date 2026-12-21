@@ -478,6 +478,15 @@ namespace Stabby.World
             lock (w.FieldGate) return w.Rock ?? (w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted });
         }
 
+        public float RockZ(int i, float h) => lift == null ? h + off[i] : h - lift[i] * rate * Years + fold[i] + off[i];
+
+        public RockKind StrataRock(int i, float h)
+        {
+            var g = new GeoSample();
+            Geology.At(i, RockZ(i, h), ref g);
+            return g.Rock;
+        }
+
         float Bed(int i, float h)
         {
             var g = new GeoSample();
