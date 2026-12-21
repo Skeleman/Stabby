@@ -388,7 +388,28 @@
               "under": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "biomeTone": { "type": "boolean" },
               "repose": { "type": "number", "minimum": 0.5, "maximum": 1 },
-              "far": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 }
+              "far": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 },
+              "stones": {
+                "type": "object",
+                "description": "Loose stones drawn once at startup into a shared stone-bed texture: distinct stones on fine grit, each stone coloured from the palette",
+                "required": ["sizeCm", "palette", "finesColor"],
+                "additionalProperties": false,
+                "properties": {
+                  "tileM": { "type": "number", "minimum": 0.5, "maximum": 4 },
+                  "sizeCm": { "type": "array", "items": { "type": "number", "minimum": 0.3, "maximum": 60 }, "minItems": 2, "maxItems": 2 },
+                  "round": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 sharp angular fragments, 1 smooth water-worn stones" },
+                  "fines": { "type": "number", "minimum": 0, "maximum": 0.9, "description": "How much grit shows between stones" },
+                  "relief": { "type": "number", "minimum": 0.2, "maximum": 2 },
+                  "gap": { "type": "number", "minimum": 0, "maximum": 1.5, "description": "Darkening in the gaps between stones" },
+                  "finesColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                  "roughness": { "type": "array", "items": { "type": "number", "minimum": 0.05, "maximum": 1 }, "minItems": 2, "maxItems": 2 },
+                  "finesRoughness": { "type": "number", "minimum": 0.05, "maximum": 1 },
+                  "palette": {
+                    "type": "array", "minItems": 1, "maxItems": 8,
+                    "items": { "type": "object", "required": ["color"], "additionalProperties": false, "properties": { "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "share": { "type": "number", "minimum": 0, "maximum": 10 } } }
+                  }
+                }
+              }
             }
           }
         }

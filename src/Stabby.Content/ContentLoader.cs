@@ -476,8 +476,30 @@ namespace Stabby.Content
                 LeafShare = g.Float("leafShare", 0), OwnStone = g.Float("ownStone", 0), Clods = g.Float("clods", 1), Blocks = g.Float("blocks", 0), Warp = g.Float("warp", 0), Under = g.String("under", null), BiomeTone = g.Bool("biomeTone", false) };
             var far = g.Floats("far", null);
             if (far != null && far.Length == 2) { p.FarStreak = far[0]; p.FarPatch = far[1]; }
+            p.Stones = StoneBedOf(g.Object("stones"));
             g.End();
             return p;
+        }
+
+        static StoneBed StoneBedOf(Json s)
+        {
+            if (s == null) return null;
+            var b = new StoneBed { TileM = s.Float("tileM", 1), Round = s.Float("round", 0), Fines = s.Float("fines", 0.3f), Relief = s.Float("relief", 1), Gap = s.Float("gap", 1), FinesColor = Hex(s.String("finesColor", "#807060")), FinesRough = s.Float("finesRoughness", 0.85f) };
+            var size = s.Floats("sizeCm", null);
+            if (size != null && size.Length == 2) { b.SizeMin = size[0] / 100f; b.SizeMax = size[1] / 100f; }
+            var rough = s.Floats("roughness", null);
+            if (rough != null && rough.Length == 2) { b.RoughLo = rough[0]; b.RoughHi = rough[1]; }
+            var pal = s.Objects("palette");
+            b.Colors = new uint[pal.Count];
+            b.Shares = new float[pal.Count];
+            for (int i = 0; i < pal.Count; i++)
+            {
+                b.Colors[i] = Hex(pal[i].String("color", "#808080"));
+                b.Shares[i] = pal[i].Float("share", 1);
+                pal[i].End();
+            }
+            s.End();
+            return b;
         }
 
         static LiquidDef Liquid(Json e, string path)

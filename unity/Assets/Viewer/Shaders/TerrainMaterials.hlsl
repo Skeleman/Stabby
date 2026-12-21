@@ -892,6 +892,8 @@ void TmBrokenAt(float2 p, float fp)
     }
 }
 
+#include "Assets/Viewer/Shaders/StoneBed.hlsl"
+
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
 {
     float2 p = wp.xz;
@@ -901,6 +903,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float gx = G.x + 1 - tmGA, dn = 1 - 0.7 * gx - 0.8 * G.z;
     float bx = B.x * (1 - 0.75 * gx + 0.7 * G.y - 0.75 * G.z - G.w) * rel.x * saturate(1 - 2 * rel.y);
     [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
+    bx *= 1 - StoneBedW();
     float big = 0;
     [branch] if (tmCave > 0)
     {
@@ -953,6 +956,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     stone = lerp(stone, base * (1.15 + 0.7 * t), own);
     c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave) * (1 - 0.6 * gx));
     c *= 1 - 0.35 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
+    StoneBedApply(wp.xz, v, n, fp, c, g);
     c *= tmBroken.x;
     g += tmBroken.yz;
     [branch] if (cold > 0.01)
@@ -1655,7 +1659,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     [branch] if (sn > 0) TmStoneCover(o, wp, n, cw, fp, sn, m);
     o.albedo = o.albedo * (1 - pt) + pa;
     o.grad += pg;
-    tmRough = m * tmRough + cRough;
+    tmRough = m * tmRough + cRough + c * up * cw.y * tmStoneR;
     float lum = dot(o.albedo, Luma);
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)
