@@ -19,7 +19,7 @@ stale() {
   was=$(head -1 "$pf" 2> /dev/null)
   [ "$was" = "generator $gv" ] || { echo "${was:-no pins} -> generator $gv"; return; }
   while read -r n s; do grep -q "^$n $s " "$pf" || miss="$miss $n"; done < <(sed -n -E 's/.*static readonly Want ([A-Za-z0-9]+) = new\("[^"]*", ([0-9]+).*/\1 \2/p' tests/Stabby.World.Tests/TestSeeds.cs)
-  grep -q "^output " "$pf" || miss="$miss output"
+  grep -q "^output $gv " "$pf" || miss="$miss output"
   [ -n "$miss" ] && echo "unpinned:$miss"
 }
 why=$(stale)

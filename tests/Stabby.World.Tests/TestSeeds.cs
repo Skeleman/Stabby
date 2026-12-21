@@ -219,7 +219,7 @@ static class TestSeeds
         foreach (var line in lines.Skip(1))
         {
             var t = line.Split(' ');
-            if (t.Length == 4 && t[0] == "output") { if (current) output = (int.Parse(t[1], Inv), ulong.Parse(t[2], Inv), ulong.Parse(t[3], System.Globalization.NumberStyles.HexNumber, Inv)); }
+            if (t.Length == 5 && t[0] == "output") { if (t[1] == $"{WorldConfig.GeneratorVersion}") output = (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv), ulong.Parse(t[4], System.Globalization.NumberStyles.HexNumber, Inv)); }
             else if (t.Length == 4 && t[0] == "old") { old.TryAdd(t[1], (int.Parse(t[2], Inv), ulong.Parse(t[3], Inv))); Older.Add(t[1]); }
             else if (t.Length == 3) (current ? pins : old)[t[0]] = (int.Parse(t[1], Inv), ulong.Parse(t[2], Inv));
         }
@@ -230,7 +230,7 @@ static class TestSeeds
         var names = Names.Value.Values.ToHashSet();
         var (now, was) = (pins!, old!);
         var lines = now.Where(e => names.Contains(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key} {e.Value.Size} {e.Value.Seed}")
-            .Concat(output is var (os, oseed, oh) ? [$"output {os} {oseed} {oh:x16}"] : Array.Empty<string>())
+            .Concat(output is var (os, oseed, oh) ? [$"output {WorldConfig.GeneratorVersion} {os} {oseed} {oh:x16}"] : Array.Empty<string>())
             .Concat(was.Where(e => names.Contains(e.Key) && !now.ContainsKey(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"old {e.Key} {e.Value.Size} {e.Value.Seed}"));
         var tmp = PinFile + $".{Environment.ProcessId}.tmp";
         File.WriteAllText(tmp, string.Join("\n", lines.Prepend($"generator {WorldConfig.GeneratorVersion}")) + "\n");

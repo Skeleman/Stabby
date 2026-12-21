@@ -61,4 +61,4 @@ Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 11
 Windmill 256 6
-output 256 13 51ec70ad29180513
+output 454 256 13 f26b577e64b5b526
