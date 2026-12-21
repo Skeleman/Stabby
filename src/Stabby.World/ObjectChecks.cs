@@ -42,6 +42,10 @@ namespace Stabby.World
             string fault = RegionFault(field, alone, a0, c0);
             if (fault != null) fresh[2] = $"collision region {cx0},{cz0} {fault}";
             foreach (var f in fresh) if (f != null) { e.Add(f); return; }
+            var anchored = new Dictionary<ulong, int>();
+            for (int k = 0; k < placed.Length; k++)
+                foreach (var o in placed[k])
+                    if (ObjectIds.IsAnchor(o.Id) && !anchored.TryAdd(o.Id, picked[k]) && anchored[o.Id] != picked[k]) { e.Add($"anchor {o.Id:x} appears in chunks {anchored[o.Id]} and {picked[k]}"); return; }
             var seen = new HashSet<int>();
             foreach (var list in found)
                 foreach (var f in list)
@@ -590,8 +594,8 @@ namespace Stabby.World
             var plans = field.TownPlans();
             string rank = ObjectField.PeopleRankFault(plans, w.Objects.Peoples.Count);
             if (rank != null) e.Add("town ranks: " + rank);
-            string anchors = TownAnchors.Fault(plans, w.Objects);
-            if (anchors != null) e.Add("town anchors: " + anchors);
+            string anchors = field.AnchorFault();
+            if (anchors != null) e.Add("anchors: " + anchors);
             string area = AreaStatic.Fault(field.AreaIndex(), plans);
             if (area != null) e.Add("area index: " + area);
             int tolls = field.TollHouses().Length, gates = field.TollBarriers().Length;
@@ -1360,6 +1364,7 @@ namespace Stabby.World
             foreach (var o in a)
             {
                 if (!ids.Add(o.Id)) { e.Add($"object id {o.Id:x} repeats in chunk {chunk}"); return; }
+                if (field.IsLoneKind(o.Def) && !ObjectIds.IsLone(o.Id)) { e.Add($"lone {lib.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0} holds id {o.Id:x}, not a lone anchor"); return; }
                 if (field.ChunkOf(o.Id) != chunk || ObjectIds.Key(o.Id) != lib.Objects[o.Def].Key) { e.Add($"object id {o.Id:x} does not name chunk {chunk} key {lib.Objects[o.Def].Key}"); return; }
             }
         }

@@ -80,27 +80,41 @@ namespace Stabby.World
     {
         const float MineFlatM = 0.15f;
 
-        void EmitMine(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal)
+        List<(FeatureEdit c, int mine)> mineRuns;
+
+        List<(FeatureEdit c, int mine)> MineRuns()
         {
-            var def = lib.Objects[d];
-            var pl = def.Placement;
-            int kind = pl.Cave;
-            var ground = new DetailGround { Detail = detail };
-            float s = Features.LatticeStepM, cell = Structures.KitCellM, chance = pl.PerHundredM * cell / 100f;
-            var mine = new List<FeatureEdit>();
+            var found = mineRuns;
+            if (found != null) return found;
+            var list = new List<(FeatureEdit, int)>();
+            var tiles = new List<int>();
             foreach (int e in caveCarves)
-                if (solid[e].Shape == FeatureEdit.Mine && !Mines.Vertical(solid[e])) mine.Add(solid[e]);
-            foreach (var c in mine)
             {
-                if (c.MaxX < x0 || c.MinX >= x0 + sx || c.MaxZ < z0 || c.MinZ >= z0 + sz) continue;
+                var c = solid[e];
+                if (c.Shape != FeatureEdit.Mine || Mines.Vertical(c)) continue;
+                int t = Features.TileOf(c, cm), m = tiles.IndexOf(t);
+                if (m < 0) { m = tiles.Count; tiles.Add(t); }
+                list.Add((c, m));
+            }
+            return mineRuns = list;
+        }
+
+        void MineSpots(int kind, Action<FeatureEdit, float, float, int, int> visit)
+        {
+            float cell = Structures.KitCellM;
+            var runs = MineRuns();
+            var next = new int[runs.Count];
+            var spots = new List<float>();
+            foreach (var (c, m) in runs)
+            {
                 float ex = c.Bx - c.Ax, ez = c.Bz - c.Az;
                 float dx = Math.Abs(ex) >= Math.Abs(ez) ? Math.Sign(ex) : 0f, dz = dx == 0f ? Math.Sign(ez) : 0f;
                 float a0 = dx != 0f ? c.Ax : c.Az, a1 = dx != 0f ? c.Bx : c.Bz, sign = dx + dz;
-                var spots = new List<float>();
+                spots.Clear();
                 if (kind == CaveMineCart)
                 {
                     bool dead = true;
-                    foreach (var o in mine) if (Underground.Same(o.Ax, o.Az, c.Bx, c.Bz)) dead = false;
+                    foreach (var (o, _) in runs) if (Underground.Same(o.Ax, o.Az, c.Bx, c.Bz)) dead = false;
                     if (dead) spots.Add(a1 - sign * 0.5f * cell);
                 }
                 else
@@ -109,30 +123,43 @@ namespace Stabby.World
                     int k = sign > 0 ? (int)Math.Ceiling((a0 - shift) / cell - 1e-3f) : (int)Math.Floor((a0 - shift) / cell + 1e-3f);
                     for (; sign > 0 ? k * cell + shift < a1 - 1e-3f : k * cell + shift > a1 + 1e-3f; k += (int)sign) spots.Add(k * cell + shift);
                 }
-                foreach (float at in spots)
-                {
-                    float x = dx != 0f ? at : c.Ax, z = dx != 0f ? c.Az : at;
-                    if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz) continue;
-                    var rng = new Rng(Rng.Mix(caveStream ^ key[d] ^ SpotKey(x, z)));
-                    if (rng.NextFloat() >= chance) continue;
-                    int variant = (int)(rng.NextU32() % (uint)def.Variants);
-                    float top = c.Ay, bottom = c.Ay - c.R - 2f;
-                    float floor = Walk.Surface(ground, RockAt(x, z), s, x, z, top, bottom);
-                    if (floor <= bottom) continue;
-                    if (kind == CaveMineRail)
-                    {
-                        float half = 0.45f * cell;
-                        float fa = Walk.Surface(ground, RockAt(x - dx * half, z - dz * half), s, x - dx * half, z - dz * half, top, bottom);
-                        float fb = Walk.Surface(ground, RockAt(x + dx * half, z + dz * half), s, x + dx * half, z + dz * half, top, bottom);
-                        if (Math.Max(floor, Math.Max(fa, fb)) - Math.Min(floor, Math.Min(fa, fb)) > MineFlatM) continue;
-                    }
-                    var inst = new ObjectInstance { Def = d, Variant = variant, X = x, Y = floor, Z = z, Size = pl.SizeMinM };
-                    Yaw((float)Math.Sqrt(0.5f * (1f + dz)), (dx < 0f ? -1f : 1f) * (float)Math.Sqrt(0.5f * (1f - dz)), false, ref inst);
-                    if (MineFault(kind, inst) != null) continue;
-                    inst.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
-                    list.Add(inst);
-                }
+                foreach (float at in spots) visit(c, dx != 0f ? at : c.Ax, dx != 0f ? c.Az : at, m, next[m]++);
             }
+        }
+
+        void EmitMine(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal)
+        {
+            var def = lib.Objects[d];
+            var pl = def.Placement;
+            int kind = pl.Cave, ord = ordinal;
+            var ground = new DetailGround { Detail = detail };
+            float s = Features.LatticeStepM, cell = Structures.KitCellM, chance = pl.PerHundredM * cell / 100f;
+            MineSpots(kind, (c, x, z, mine, item) =>
+            {
+                if (x < x0 || z < z0 || x >= x0 + sx || z >= z0 + sz) return;
+                float ex = c.Bx - c.Ax, ez = c.Bz - c.Az;
+                float dx = Math.Abs(ex) >= Math.Abs(ez) ? Math.Sign(ex) : 0f, dz = dx == 0f ? Math.Sign(ez) : 0f;
+                var rng = new Rng(Rng.Mix(caveStream ^ key[d] ^ SpotKey(x, z)));
+                if (rng.NextFloat() >= chance) return;
+                int variant = (int)(rng.NextU32() % (uint)def.Variants);
+                float top = c.Ay, bottom = c.Ay - c.R - 2f;
+                float floor = Walk.Surface(ground, RockAt(x, z), s, x, z, top, bottom);
+                if (floor <= bottom) return;
+                if (kind == CaveMineRail)
+                {
+                    float half = 0.45f * cell;
+                    float fa = Walk.Surface(ground, RockAt(x - dx * half, z - dz * half), s, x - dx * half, z - dz * half, top, bottom);
+                    float fb = Walk.Surface(ground, RockAt(x + dx * half, z + dz * half), s, x + dx * half, z + dz * half, top, bottom);
+                    if (Math.Max(floor, Math.Max(fa, fb)) - Math.Min(floor, Math.Min(fa, fb)) > MineFlatM) return;
+                }
+                var inst = new ObjectInstance { Def = d, Variant = variant, X = x, Y = floor, Z = z, Size = pl.SizeMinM };
+                Yaw((float)Math.Sqrt(0.5f * (1f + dz)), (dx < 0f ? -1f : 1f) * (float)Math.Sqrt(0.5f * (1f - dz)), false, ref inst);
+                if (MineFault(kind, inst) != null) return;
+                ulong scatter = ObjectIds.Make(chunk, def.Key, ord++), id = LoneId(d, mine, item);
+                inst.Id = id != 0 ? id : scatter;
+                list.Add(inst);
+            });
+            ordinal = ord;
         }
 
         static ulong SpotKey(float x, float z) => Rng.Mix((ulong)(uint)(int)Math.Floor(x * 2f) ^ ((ulong)(uint)(int)Math.Floor(z * 2f) << 32) ^ 0x111E5A17UL);
