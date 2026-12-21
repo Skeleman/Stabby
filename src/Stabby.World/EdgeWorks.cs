@@ -65,7 +65,9 @@ namespace Stabby.World
             return k + ease * (PadRock ? CutWornShare * Math.Min(CutBedM, y - top) : CutLipSoilM) * (0.5f + Value(PadFaceSeed + 4u, x / CutWearRunM, y / CutWearRunM, z / CutWearRunM));
         }
 
-        public float CutJoin(float k, float kc) => Shape == Pad ? Math.Max(0f, Math.Min(k, kc) - (1f - Features.JoinBlend) * R * Blend) : Features.JoinBlend * Math.Min(k, kc);
+        public float CutJoin(float k, float kc) => Math.Max(FinJoinM, Shape == Pad ? Math.Max(0f, Math.Min(k, kc) - (1f - Features.JoinBlend) * R * Blend) : Features.JoinBlend * Math.Min(k, kc));
+
+        public const float FinJoinM = 2f * CaveBrooks.FineStepM;
 
         public float CutBlend(float hole, float cut, float k, float kc)
         {
