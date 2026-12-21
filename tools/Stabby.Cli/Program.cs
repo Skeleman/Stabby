@@ -239,7 +239,7 @@ void Poi(GeneratedWorld w, string path, int scale)
 List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    return GroundBake.KeyBytes(root);
+    return GroundBake.KeyFiles.Select(f => File.ReadAllBytes(Path.Combine(root, f))).ToList();
 }
 
 int RunScenarios()
