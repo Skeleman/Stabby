@@ -1396,6 +1396,7 @@ namespace Stabby.World
         public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false) where TEdits : struct, IEditList
         {
             float hole = float.MaxValue, low = float.MaxValue, k = 0f, sink = 0f;
+            int owner = 0;
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
@@ -1418,7 +1419,8 @@ namespace Stabby.World
                 else
                 {
                     float c = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole;
-                    hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, c, e.CutJoin(k, kc)) : c;
+                    hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, c, e.CutJoin(k, kc)) - e.FinClose(edits.At(owner), was, c, x, y, z) : c;
+                    if (c < was) owner = q;
                     low = Math.Min(low, floor < float.MaxValue ? e.Hole(floor) : c);
                     k = e.CutBlend(was, c, k, kc);
                 }
@@ -1445,6 +1447,7 @@ namespace Stabby.World
                 hole[t] = low[t] = float.MaxValue;
                 k[t] = sink[t] = 0f;
             }
+            Span<int> owner = stackalloc int[n];
             var wave = new FeatureEdit.SlabWave();
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
@@ -1474,7 +1477,8 @@ namespace Stabby.World
                     else
                     {
                         float cut = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole[t];
-                        hole[t] = hole[t] < float.MaxValue ? FeatureEdit.Cut(hole[t], cut, e.CutJoin(k[t], kc)) : cut;
+                        hole[t] = hole[t] < float.MaxValue ? FeatureEdit.Cut(hole[t], cut, e.CutJoin(k[t], kc)) - e.FinClose(edits.At(owner[t]), was, cut, x, y, z) : cut;
+                        if (cut < was) owner[t] = q;
                         low[t] = Math.Min(low[t], floor < float.MaxValue ? e.Hole(floor) : cut);
                         k[t] = e.CutBlend(was, cut, k[t], kc);
                     }

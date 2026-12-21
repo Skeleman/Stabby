@@ -65,9 +65,30 @@ namespace Stabby.World
             return k + ease * (PadRock ? CutWornShare * Math.Min(CutBedM, y - top) : CutLipSoilM) * (0.5f + Value(PadFaceSeed + 4u, x / CutWearRunM, y / CutWearRunM, z / CutWearRunM));
         }
 
-        public float CutJoin(float k, float kc) => Math.Max(FinJoinM, Shape == Pad ? Math.Max(0f, Math.Min(k, kc) - (1f - Features.JoinBlend) * R * Blend) : Features.JoinBlend * Math.Min(k, kc));
+        public float CutJoin(float k, float kc) => Shape == Pad ? Math.Max(0f, Math.Min(k, kc) - (1f - Features.JoinBlend) * R * Blend) : Features.JoinBlend * Math.Min(k, kc);
 
-        public const float FinJoinM = 2f * CaveBrooks.FineStepM;
+        public const float FinM = 2f * CaveBrooks.FineStepM, FinProbeM = 0.1f, FinFacing = 0.2f, FinFacingRun = 0.3f;
+
+        public float FinClose(FeatureEdit other, float held, float cut, float x, float y, float z)
+        {
+            float thick = held + cut;
+            if (!(held > 0f && cut > 0f && thick < FinM)) return 0f;
+            if (!Pull(x, y, z, out float ax, out float ay, out float az) || !other.Pull(x, y, z, out float bx, out float by, out float bz)) return 0f;
+            float la = ax * ax + ay * ay + az * az, lb = bx * bx + by * by + bz * bz;
+            if (!(la > 0f && lb > 0f)) return 0f;
+            float facing = -(ax * bx + ay * by + az * bz) / (float)Math.Sqrt(la * lb);
+            return Ramp(FinFacing, FinFacing + FinFacingRun, facing) * (FinM - thick);
+        }
+
+        bool Pull(float x, float y, float z, out float gx, out float gy, out float gz)
+        {
+            float e = FinProbeM;
+            bool ok = Reach(x + e, y, z, out float xp) & Reach(x - e, y, z, out float xm) & Reach(x, y + e, z, out float yp) & Reach(x, y - e, z, out float ym) & Reach(x, y, z + e, out float zp) & Reach(x, y, z - e, out float zm);
+            gx = xp - xm;
+            gy = yp - ym;
+            gz = zp - zm;
+            return ok;
+        }
 
         public float CutBlend(float hole, float cut, float k, float kc)
         {
