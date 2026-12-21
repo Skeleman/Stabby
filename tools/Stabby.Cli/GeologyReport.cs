@@ -102,7 +102,7 @@ static class GeologyReport
         say($"highest land {top:F0} m = {top / period:F1} periods");
         if (diff.Count > 0)
         {
-            say($"uplift used by terrain (sketch) - uplift used by RockMass (plates), metres over {years:F0} y, land: {Q(diff)}; |.| {Q(diff.Select(MathF.Abs).ToList())}");
+            say($"raw sketch uplift - smoothed structure uplift used by RockMass, metres over {years:F0} y, land: {Q(diff)}; |.| {Q(diff.Select(MathF.Abs).ToList())}");
             say($"  where plate uplift > 300 m ({diffHigh.Count} cells): {Q(diffHigh)}; |.| {Q(diffHigh.Select(MathF.Abs).ToList())}");
         }
     }

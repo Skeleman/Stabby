@@ -218,7 +218,7 @@ from RG16F to RG32F because a half float loses metres at offsets near -10 km
 | Card | Saved world (2048) | Memory | Why it fits |
 |---|---|---|---|
 | 1 | 0 | GPU +16 MiB (biome texture RG16F to RG32F) | precision fix on a derived field; no new fact |
-| 2 | 0 | 0 | reads the existing uplift field instead of a second copy |
+| 2 | 0 | 16 KB, any size | `Sketch.Structure`: 64x64 float, a 1.5 km blur of the sketch uplift; derived from the sketch on load, never saved |
 | 3 | 0 (geology.json is content, under 4 KB) | under 64 KB managed | authored data, not a field |
 | 4 | 0 | per-formation numbers only | fracture comes from formation data, sampled on demand |
 | 5 | 0 | 0 beyond slope-process's regolith field | weathering rate is formation data |
@@ -235,7 +235,7 @@ Each card bumps GeneratorVersion unless it says identical output.
 | # | Card | Check in WorldChecks | Seed impact | Waits for slope-process |
 |---|---|---|---|---|
 | 1 | **One rock coordinate** (done, GV 452). `RockAt`, NearField ledges and the shader offset read the strength coordinate (`h - lift * rate * Years + fold + off`); deleted `expose`, the sheet warp, `Sedimentary`, `RockTypePeriodM`, `TmStrataWarp`; banding visibility is the formation's `layering`. Strength is unchanged. | `CheckRockAgrees`: drawn rock kind equals strength rock kind on steep faces (seed 3 at 512: 206 of 287 differed before, 0 after) | every seed, look only; seed 3 shots | no |
-| 2 | **One uplift.** RockMass reads the terrain's uplift field instead of re-sampling plates | `CheckUpliftOne`: RockMass uplift equals `Sketch.Uplift` | every seed, terrain changes (strength coordinate moves) | yes (re-pins every erosion number) |
+| 2 | **One uplift.** RockMass reads `Sketch.Structure`, a coarse 1.5 km blur of the terrain's uplift field, instead of re-sampling plates; the blur keeps bed dips coherent (no fault-like jumps between cells) | `CheckRockAgrees` plus the geology report (bed dip, repeats); the structure is the only uplift RockMass holds | every seed, terrain changes (strength coordinate moves) | yes (re-pins every erosion number) |
 | 3 | **Geology data and sample.** `geology.json` with one column that reproduces today's sequence (8 members, `cycles` unbounded), `GeologyLibrary`, `Geology.At`; RockMass delegates | none new; fingerprints identical | none | no |
 | 4 | **Fracture spacing and direction** (property 1) | `CheckBlocksFollowRock`: median fall volume per formation tracks its spacing | every seed, terrain | yes (Blocks feeds BlockFailure) |
 | 5 | **Weathering rate** (property 2) | `CheckWeatheringCover`: regolith depth on mid slopes orders by formation weathering | every seed, terrain and ground | yes (Regolith only exists there) |

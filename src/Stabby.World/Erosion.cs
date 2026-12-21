@@ -114,7 +114,7 @@ namespace Stabby.World
             var cl = climate(cc, hc, SeaOf(cs.Land));
             float[] pc = cl.PrecipitationMm, tc = cl.TemperatureC;
             var start = (float[])hc.Clone();
-            var coarseRock = new RockMass(cc, f, bodies, lib, rock.Blocks);
+            var coarseRock = new RockMass(cc, f, bodies, lib, rock.Structure, rock.Blocks);
             var coarseSea = SeaOf(cs.Land);
             var wet = (bool[])coarseSea.Clone();
             var early = new Eruptions(cc, f, s.Volcanoes, coarseRock, coarseSea);

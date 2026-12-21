@@ -104,6 +104,7 @@ namespace Stabby.World
         readonly float rate, plutonHard, plutonFade;
 
         public float Years { get; set; }
+        public readonly float[] Structure;
         public Eruptions Eruptions { get; set; }
         public List<EruptionLayers> Erupted { get; set; }
 
@@ -241,7 +242,7 @@ namespace Stabby.World
             return h[yi * n + xi];
         }
 
-        public RockMass(WorldConfig grid, int factor, List<RockBody> list, MaterialLibrary lib, Blocks shared = null)
+        public RockMass(WorldConfig grid, int factor, List<RockBody> list, MaterialLibrary lib, float[] structure, Blocks shared = null)
         {
             n = grid.Size; f = factor; bodies = list;
             fineCm = grid.CellMeters / f;
@@ -338,6 +339,7 @@ namespace Stabby.World
             }
             start[n * n] = at;
             Years = grid.ErosionSteps * grid.TimeStepYears;
+            Structure = structure;
             if (!grid.PlateUplift) return;
             var plates = Plates.Generate(grid);
             uint deep = Rng.Stream(grid.Seed, "geology-pluton").NextU32(), wobble = Rng.Stream(grid.Seed, "geology-fold").NextU32();
@@ -350,8 +352,8 @@ namespace Stabby.World
                 {
                     int i = y * n + x;
                     float u = (x * f + half + 0.5f) / span, v = (y * f + half + 0.5f) / span;
-                    plates.Sample(u, v, out float up, out float squeeze, out float across);
-                    lift[i] = up;
+                    plates.Sample(u, v, out _, out float squeeze, out float across);
+                    lift[i] = structure == null ? 0 : WorldSketch.StructureAt(structure, u, v);
                     float s = across / grid.FoldWavelength + 0.3f * Noise.Fbm(wobble, u * 10f, v * 10f, 3);
                     float tri = 1 - Math.Abs(2 * (s - (float)Math.Floor(s)) - 1);
                     fold[i] = squeeze * (grid.FoldAmplitudeM * (2 * Grid.Smoothstep(0, 1, tri) - 1) + grid.ThrustThrowM * (float)Math.Floor(across / grid.ThrustSpacing));
@@ -472,7 +474,7 @@ namespace Stabby.World
             {
                 if (w.Rock != null) return w.Rock;
                 GenerationOnly.Ran("RockMass.Of");
-                return w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials) { Erupted = w.Erupted };
+                return w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials, (w.Sketch?.Structure ?? (w.Config.PlateUplift ? WorldSketch.Generate(w.Config).Structure : null))) { Erupted = w.Erupted };
             }
         }
 

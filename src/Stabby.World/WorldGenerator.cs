@@ -209,7 +209,7 @@ namespace Stabby.World
             var h = Erosion.InitialHeight(c, sketch);
             bool terrainOnly = c.UniformRainMm > 0;
             var rocks = RockMass.Place(c, materials, sketch, h, biomes);
-            var rock = new RockMass(c, 1, rocks, materials);
+            var rock = new RockMass(c, 1, rocks, materials, sketch.Structure);
             var sed = new Sediment(h.Length);
             Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs);
             Volcanoes.Place(c, sketch, sea, h, weather(c, h, sea), biomes);
@@ -233,7 +233,7 @@ namespace Stabby.World
             if (regions != null) sketch.Regions.AddRange(regions);
             var h = (float[])height.Clone();
             var rocks = new List<RockBody>();
-            var rock = new RockMass(c, 1, rocks, materials);
+            var rock = new RockMass(c, 1, rocks, materials, sketch.Structure);
             rock.Eruptions = new Eruptions(c, 1, sketch.Volcanoes, rock, sea);
             var sed = new Sediment(cells) { Top = (float[])h.Clone() };
             int id = -1;
