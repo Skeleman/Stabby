@@ -1,4 +1,4 @@
-generator 466
+generator 467
 BogPool 256 13
 Bones 256 13
 BridgedHall 1024 3
@@ -27,8 +27,7 @@ HarbourAndDryTown 256 35
 HighPeaks 256 3
 HillsideRows 256 13
 IceCave 512 4
-Labyrinth 256 43
-LavaCave 1024 14
+Labyrinth 256 20
 LitCave 512 3
 Lodestone 256 13
 LoneInn 256 26
@@ -52,7 +51,7 @@ ShrineAndMarket 256 26
 Slabs 512 1
 SlotCanyon 256 28
 SplitFalls 256 43
-StairWalls 256 28
+StairWalls 256 13
 SteppedTown 48 2
 SunkenTemple 2048 1
 TollHouse 256 20
@@ -62,4 +61,5 @@ Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 12
 Windmill 256 6
-output 466 256 13 889907e2e755315d
+output 467 256 13 59ac6afe2642c299
+old LavaCave 1024 14
