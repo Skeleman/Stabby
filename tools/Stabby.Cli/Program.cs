@@ -89,7 +89,7 @@ int GeologyRun()
     var sw = Stopwatch.StartNew();
     var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);
     Console.WriteLine($"generated in {sw.ElapsedMilliseconds} ms");
-    GeologyReport.Print(w, Console.WriteLine);
+    GeologyReport.Print(w, Console.WriteLine, opts.GetValueOrDefault("at"));
     return 0;
 }
 

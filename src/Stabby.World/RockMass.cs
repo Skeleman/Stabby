@@ -78,7 +78,7 @@ namespace Stabby.World
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
         public const float JointContrast = 0.18f;
         public const float StocksPerAge = 3f, AgeStrength = 0.4f, CoreShare = 0.25f, DikesNearHotspot = 4f, DikeChance = 0.6f, DikeReachM = 9000f, SwarmReach = 1.2f;
-        public const int SwarmMin = 2, SwarmMax = 6, SeaTries = 5;
+        public const int SwarmMin = 2, SwarmMax = 6;
         public const int MaxBodies = 512;
         const int GrainFields = 4, GrainLevels = 32, SheetSets = 2, SheetTraits = 4;
         const float StrataParted = 0.8f;
@@ -125,17 +125,6 @@ namespace Stabby.World
                     list.Add(new RockBody { Kind = RockBody.Clear, X = sh.X, Y = sh.Y, X2 = sh.X, Y2 = sh.Y, R = sh.Radius, Inner = 0.6f });
 
             var rl = Rng.Stream(c.Seed, "rock-sheets");
-            foreach (var m in s.Landmasses)
-            {
-                list.Add(Pile(RockKind.Sandstone, m.X + m.Radius * rl.Range(-0.5f, 0.5f), m.Y + m.Radius * rl.Range(-0.5f, 0.5f), m.Radius * rl.Range(0.6f, 0.9f), ref rl));
-                float sx = m.X, sy = m.Y, low = float.MaxValue;
-                for (int t = 0; t < SeaTries; t++)
-                {
-                    float x = m.X + m.Radius * rl.Range(-0.7f, 0.7f), y = m.Y + m.Radius * rl.Range(-0.7f, 0.7f), at = At(n, h, x, y);
-                    if (at > 0 && at < low) { low = at; sx = x; sy = y; }
-                }
-                list.Add(Pile(RockKind.Limestone, sx, sy, m.Radius * rl.Range(0.6f, 0.9f), ref rl));
-            }
             foreach (var hl in s.Highlands)
                 if (hl.Plateau) list.Add(Pile(RockKind.Sandstone, hl.X, hl.Y, hl.Radius * 1.3f, ref rl));
             foreach (var g in s.Regions)

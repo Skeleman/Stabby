@@ -10,7 +10,7 @@ static class GeologyReport
     static T Field<T>(RockMass m, string name) =>
         (T)typeof(RockMass).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(m)!;
 
-    public static void Print(GeneratedWorld w, Action<string> say)
+    public static void Print(GeneratedWorld w, Action<string> say, string? at = null)
     {
         var c = w.Config;
         int n = c.Size;
@@ -40,6 +40,9 @@ static class GeologyReport
         var surfZ = new List<float>();
         var faceZ = new List<float>();
         float top = 0;
+        var faceForm = new Dictionary<string, int>();
+        var faceTiles = new Dictionary<string, HashSet<int>>();
+        int tileCells = Math.Max(1, (int)(2000f / cm));
         int reach = Math.Max(1, (int)MathF.Ceiling(FaceReachM / cm));
         for (int y = 1; y < n - 1; y++)
             for (int x = 1; x < n - 1; x++)
@@ -71,6 +74,12 @@ static class GeologyReport
                 if (hi - lo >= HighFaceM)
                 {
                     faceZ.Add(m.RockZ(i, h));
+                    var gs = new GeoSample();
+                    m.Geology.At(i, m.RockZ(i, h), ref gs);
+                    string fk = m.MassRock(i, h) >= 0 ? BodyName(m, i, h) : geo!.Formations[gs.Formation].Id;
+                    faceForm[fk] = faceForm.GetValueOrDefault(fk) + 1;
+                    if (!faceTiles.TryGetValue(fk, out var ts)) faceTiles[fk] = ts = new HashSet<int>();
+                    ts.Add(y / tileCells * 4096 + x / tileCells);
                     reliefs.Add(hi - lo);
                     cut.Add((zhi - zlo) / (hi - lo));
                     if (geo != null && geo.Beds.Count > 0) cutBeds.Add(BedOf(geo, zhi) - BedOf(geo, zlo) + 1);
@@ -116,11 +125,47 @@ static class GeologyReport
         say($"rock coordinate at the land surface outside granite and bodies: {Q(surfZ)}; p1 {P(surfZ, 0.01f):F0} p99 {P(surfZ, 0.99f):F0}");
         say($"  on high faces: {Q(faceZ)}");
         say($"highest land {top:F0} m");
+        say("  surface formation on high faces (share, 2 km tiles): " + string.Join(", ", faceForm.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {Pct(kv.Value, reliefs.Count)} {faceTiles[kv.Key].Count}")));
+        if (at != null)
+            foreach (var pt in at.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var xz = pt.Split(',');
+                int px = Math.Clamp((int)(float.Parse(xz[0], System.Globalization.CultureInfo.InvariantCulture) / cm), 0, n - 1);
+                int pz = Math.Clamp((int)(float.Parse(xz[1], System.Globalization.CultureInfo.InvariantCulture) / cm), 0, n - 1);
+                int pi = pz * n + px;
+                float ph = w.HeightOf(pi), plo = ph, phi = ph;
+                for (int dy = -reach; dy <= reach; dy++)
+                    for (int dx = -reach; dx <= reach; dx++)
+                    {
+                        float v = w.HeightOf(Math.Clamp(pz + dy, 0, n - 1) * n + Math.Clamp(px + dx, 0, n - 1));
+                        plo = Math.Min(plo, v); phi = Math.Max(phi, v);
+                    }
+                var ps = new GeoSample();
+                var seq = new List<string>();
+                string? prevF = null;
+                for (float z = plo; z <= phi; z += 5f)
+                {
+                    m.Geology.At(pi, m.RockZ(pi, z), ref ps);
+                    string f = m.MassRock(pi, z) >= 0 ? BodyName(m, pi, z) : geo!.Formations[ps.Formation].Id;
+                    if (f != prevF) seq.Add($"{f}@{z:F0}");
+                    prevF = f;
+                }
+                m.Geology.At(pi, m.RockZ(pi, ph), ref ps);
+                say($"at {pt}: cell {px},{pz} h {ph:F0} (local {plo:F0}..{phi:F0}) rockZ {m.RockZ(pi, ph):F0} {geo!.Formations[ps.Formation].Id} member {ps.Member} rock {m.RockAt(pi, ph)} mass {m.MassRock(pi, ph)}; up the face: {string.Join(" ", seq)}");
+            }
         if (diff.Count > 0)
         {
             say($"raw sketch uplift - smoothed structure uplift used by RockMass, metres over {years:F0} y, land: {Q(diff)}; |.| {Q(diff.Select(MathF.Abs).ToList())}");
             say($"  where plate uplift > 300 m ({diffHigh.Count} cells): {Q(diffHigh)}; |.| {Q(diffHigh.Select(MathF.Abs).ToList())}");
         }
+    }
+
+    static string BodyName(RockMass m, int i, float h)
+    {
+        int b = m.Strongest(i, h);
+        if (b < 0) return "pluton";
+        var body = Field<List<RockBody>>(m, "bodies")[b];
+        return RockBody.KindNames[body.Kind] + "-" + body.Rock.ToString().ToLowerInvariant();
     }
 
     static int BedOf(GeologyLibrary g, float z)
