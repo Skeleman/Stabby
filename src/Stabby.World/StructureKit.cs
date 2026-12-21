@@ -542,13 +542,16 @@ namespace Stabby.World
 
         static void Room(StructureLayout l, in Frame f, float hx, float hz, float y0, float y1, int floor)
         {
-            float ax = f.U * (Math.Abs(f.C) * hx + Math.Abs(f.S) * hz), az = f.U * (Math.Abs(f.S) * hx + Math.Abs(f.C) * hz);
+            if (l.Rooms.Count == 0) { l.RoomCos = f.C; l.RoomSin = f.S; }
+            float c = l.RoomCos * f.C + l.RoomSin * f.S, s = l.RoomCos * f.S - l.RoomSin * f.C;
+            float ax = f.U * (Math.Abs(c) * hx + Math.Abs(s) * hz), az = f.U * (Math.Abs(s) * hx + Math.Abs(c) * hz);
+            ToRoom(l.RoomCos, l.RoomSin, f.X, f.Z, out float x, out float z);
             l.RoomUnit = f.U;
-            l.Rooms.Add(new StructureRoom { X0 = f.X - ax, X1 = f.X + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = f.Z - az, Z1 = f.Z + az, Floor = (byte)floor });
+            l.Rooms.Add(new StructureRoom { X0 = x - ax, X1 = x + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = z - az, Z1 = z + az, Floor = (byte)floor });
         }
 
         public const int PortalDoor = 0, PortalWindow = 1;
-        public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8;
+        public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8, SlotBed = 9, SlotStool = 10;
 
         static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind)
         {

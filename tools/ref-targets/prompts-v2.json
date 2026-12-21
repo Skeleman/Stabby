@@ -1,0 +1,132 @@
+[
+  {
+    "id": "sandstone-face",
+    "material": "weathered sandstone",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of weathered layered sandstone cliff face in warm buff, ochre and rust bands 3 to 8 cm thick, with low-angle cross-bedding lines, dark iron-oxide staining in drifts and blotches, fine sand grain of about 0.3 mm that rubs off the surface, and shallow joints a few millimetres wide running at right angles to the bedding, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "limestone-face",
+    "material": "limestone",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a natural weathered limestone cliff face, rough unpolished matte surface, pale cream, warm grey and light ochre stone with irregular darker grey weathering streaks and patchy rain staining, small solution pits and pockets of uneven size eroded into the surface, faint uneven wavy bedding lines, fine sugary grain, a few embedded fossil shell fragments, wandering hairline fractures and one or two wider irregular joints, scattered patches of grey and black crustose lichen, fine grit settled in the hollows, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "granite-face",
+    "material": "granite",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a natural weathered granite outcrop face, rough unpolished matte surface, coarse crystals of pink feldspar, grey quartz and black biotite dulled and muted under a grey-buff weathering patina, grains standing slightly proud with small pits where crystals have crumbled out, scattered patches of pale grey and yellow-green crustose lichen, a few dark irregular hairline fractures, fine grit and dust settled in the hollows, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "basalt-face",
+    "material": "basalt",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a natural weathered basalt outcrop face, rough unpolished matte surface, dark charcoal and blue-grey fine-grained stone with a dull grey-brown weathering patina, sparse pinprick-sized gas vesicles clustered unevenly in a few areas, dark thin hairline cooling cracks forming large irregular polygons, slightly crumbly edges along the cracks, scattered patches of pale grey crustose lichen, fine grit settled in the hollows, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "shale-face",
+    "material": "shale",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of thin dark grey and blue-grey fissile shale in beds 2 to 5 mm thick, with flaking and curling edges, small fallen flakes 1 to 3 cm across, faint rusty brown tints along the bedding, and a slightly silty matte surface, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "river-gravel",
+    "material": "river gravel",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of wet rounded river gravel and cobbles 1 to 8 cm across in grey, tan and rust-brown with occasional white quartz pebbles, lying tightly packed with darker wet surfaces and sandy tan gaps between the stones, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "forest-floor",
+    "material": "temperate forest floor",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural temperate broadleaf forest floor, a loose uneven layer of fallen brown, tan and russet oak and beech leaves 3 to 10 cm long, some curled, some half-decayed and dark, scattered thin twigs and small sticks, a few beech nut husks, dark crumbly humus showing in gaps between the leaves, a few small tufts of green moss, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "meadow-soil",
+    "material": "grazed meadow turf",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of short grazed meadow turf of fine green grass blades 1 to 3 cm tall in dense tufts 3 to 10 cm wide, with dull brown soil showing between the tufts in irregular bare patches and a few tiny pale clover leaves, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "dry-steppe",
+    "material": "dry steppe ground",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry pale steppe ground of cracked silty soil in beige and light khaki, polygonal cracks 1 to 5 mm wide forming plates 3 to 10 cm across, scattered tufts of dry bunchgrass in faded gold, grey-green and pale olive, clearly distinct from the soil, 3 to 8 cm wide, and small stones 1 to 4 cm in grey and tan, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "tundra-ground",
+    "material": "tundra ground",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of tundra ground of low olive and brown mosses, pale grey-green and orange lichens in crusty patches 2 to 8 cm wide, dwarf shrubs with tiny reddish leaves 5 to 15 cm tall, and small angular frost-shattered stones 1 to 6 cm across in grey and rust, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "tundra-grass",
+    "material": "tundra",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of low tundra grassland, short dense sedges and tussock grasses in muted olive, sage green and faded straw, an even spread with soft clumps and a little dark peaty soil showing between them, no lichen, no stones, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "tundra-soil",
+    "material": "tundra",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of bare tundra ground of dark grey-brown frost-churned silty soil and fine gravel, gently uneven frost-heave hummocks, a few small angular grey stones, sparse thin grass blades, no lichen, no moss, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "lichen-moss",
+    "material": "overlay",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of a mat of crustose and leafy lichens in pale grey-green with a few orange patches, mixed with low cushion moss in olive and dark green, covering the whole surface edge to edge, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "dry-gravel",
+    "material": "gravel",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry natural ground gravel, small angular and sub-rounded stones of mixed sizes from grit to walnut-sized in grey, buff and brown with a few pale quartz chips, loosely scattered over compacted dusty tan soil that shows through between them, uneven density with some bare patches, a few dry grass stems, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "river-cobble",
+    "material": "river cobble",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry rounded river cobbles, smooth water-worn stones from egg-sized to fist-sized with a few larger ones, in mixed grey, blue-grey, tan and rust-brown with occasional white-veined stones, tightly packed and overlapping with coarse sand and small pebbles filling the gaps, dull matte surfaces, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "cliff-scree",
+    "material": "scree",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of loose scree of sharp angular broken rock fragments, mixed sizes from gravel chips to hand-sized shards of grey and brown-grey stone with fresh paler broken faces and darker weathered faces, jumbled and overlapping with deep dark gaps and a little grit and dust between them, no plants, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+  },
+  {
+    "id": "needle-litter",
+    "material": "conifer needle litter",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural conifer forest floor under spruce and pine, a dense mat of fallen rusty brown and grey-brown needles 1 to 5 cm long lying in random directions, a few small cone scales and one or two small cones, thin twigs, patches of dark crumbly humus and a little green moss showing through, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "bare-soil",
+    "material": "bare dirt soil",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of bare natural dry-to-damp brown dirt soil, fine crumbly loam with small crumbs and clods 0.5 to 3 cm across, a few small pebbles 0.5 to 2 cm, tiny root fibres and specks of dead plant matter, slightly uneven but mostly flat surface, soft footprint-free ground, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "wet-mud",
+    "material": "wet mud and peat",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural wet dark brown muddy ground and peaty soil, soft smooth damp mud with shallow puddle-free hollows, fine silty texture, small bits of dead grass, reed fragments and dark organic fibres pressed into the surface, slight sheen on the wettest parts, a few faint shallow animal prints, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "clay-pan",
+    "material": "cracked clay pan",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of dry cracked clay pan, pale cream and buff smooth hardened clay, a network of irregular polygonal desiccation cracks 2 to 8 mm wide forming plates 5 to 20 cm across, some plate edges slightly curled up, a thin dusting of fine silt in the cracks, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "sand",
+    "material": "dry sand",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural dry sand ground, fine to medium warm beige and tan sand grains with faint shallow wind ripples a few centimetres apart, a few scattered small darker grains and tiny shell or grit fragments, gently uneven surface, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "snow",
+    "material": "old snow",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural old wind-packed snow surface, white with faint blue-grey shading, fine crystalline granular texture, shallow wind-scoured sastrugi ridges and soft hollows, a few tiny bits of windblown grit and plant debris, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "desert-pavement",
+    "material": "desert pavement",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural desert pavement, a tightly packed layer of small flat angular and sub-rounded pebbles 0.5 to 4 cm across in dark brown, rust and grey with a dark varnish sheen, set into pale fine sandy silt between them, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "sphagnum",
+    "material": "sphagnum bog moss",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural sphagnum bog moss carpet, dense soft cushions of yellow-green, olive and patchy russet-red peat moss with tiny star-shaped heads, a few thin sedge blades and cranberry runners, damp dark gaps between the cushions, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "volcanic-ash",
+    "material": "volcanic ash ground",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural volcanic ash ground, fine dark charcoal-grey to grey-brown ash and cinder sand, slightly crusted surface with faint shallow rills, scattered small dark porous cinders and lapilli 0.3 to 2 cm across, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  },
+  {
+    "id": "lava-scoria",
+    "material": "weathered lava and scoria",
+    "prompt": "Seamless tileable texture, flat top-down orthographic view of a one-metre square patch of natural weathered lava ground, rough dark grey-brown and rusty red-brown porous scoria and broken lava clinker fragments 1 to 8 cm across with sharp vesicular surfaces, packed with finer dark cinder grit between them, a few pale grey lichen spots, natural and untidy, not manicured, even soft lighting, no vignette, no perspective, photorealistic, highly detailed, full close detail, seamless."
+  }
+]

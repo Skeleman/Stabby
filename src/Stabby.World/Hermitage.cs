@@ -19,6 +19,10 @@ namespace Stabby.World
 
             var front = f.Child(0, 0, hz, 1, 0);
             var back = f.Child(0, 0, -hz, -1, 0);
+            var dp = front.Child(dx, 0, 0);
+            l.DoorX = dp.X;
+            l.DoorZ = dp.Z;
+            Room(l, f, hx - WallInner, hz - WallInner, Fy, Plate, 0);
             var east = f.Child(hx, 0, 0, 0, -1);
             var west = f.Child(-hx, 0, 0, 0, 1);
 
@@ -58,6 +62,7 @@ namespace Stabby.World
 
             Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
             Gables(l, key, f, hx, hz, rr, sc);
+            int fixtures = l.Pieces.Count;
             if (stone)
             {
                 Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
@@ -71,17 +76,23 @@ namespace Stabby.World
                 Box(l, key, f, px, py + 1.1f, pz, 0.3f, 0.05f, 0.3f, Iron, GX, 0, 0);
                 Box(l, key, f, px, py, pz, 0.36f, 0.12f, 0.36f, Iron, GX, 0, 0);
                 Col(l, f, px, pz, 0.4f, -0.35f, Fy + 0.7f);
+                Slot(l, f.Child(px, Fy, pz, -sc, 0), SlotHearth);
             }
 
             var r = f.Child(0, 0, 0, 1, 0, 0, 0);
             float bx = -sc * (hx - 0.55f), bz = -hz + 1.1f;
+            Slot(l, r.Child(bx, Fy, bz, 0, 1), SlotBed);
             Box(l, key, r, bx, Fy, bz, 0.8f, 0.4f, 1.9f, Plank, GZ);
             Box(l, key, r, bx, Fy + 0.4f, bz + 0.1f, 0.72f, 0.1f, 1.6f, Cloth, GZ);
             Box(l, key, r, bx, Fy + 0.4f, bz - 0.75f, 0.5f, 0.14f, 0.3f, Cloth, GX);
             Col(l, f, bx, bz, 0.5f, -0.35f, Fy + 0.5f);
             Yaw(ref rng, 0.3f, out float c, out float s);
             Box(l, key, r, -sc * (hx - 1.6f), Fy, -hz + 0.6f, 0.35f, 0.45f, 0.35f, Timber, GV, 0, 0, c, s);
-            Crate(l, rng.NextU64(), r.Child((dx > 0 ? -1 : 1) * (hx - 0.6f), Fy, hz - 0.5f, c, s, 0, 0));
+            Slot(l, r.Child(-sc * (hx - 1.6f), Fy, -hz + 0.6f, c, s), SlotStool);
+            var cf = r.Child((dx > 0 ? -1 : 1) * (hx - 0.6f), Fy, hz - 0.5f, c, s, 0, 0);
+            Crate(l, rng.NextU64(), cf);
+            Slot(l, cf, SlotCrate);
+            l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
 
             for (int wl = 0; wl < 4; wl++)
             {

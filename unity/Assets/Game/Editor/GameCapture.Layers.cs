@@ -301,7 +301,7 @@ namespace Stabby.Game.Editor
                 int kind = System.Array.IndexOf(MaterialLibrary.RockKindIds, name), gi = kind >= 0 ? -1 : table.FindIndex(m => m.Id == name);
                 var picked = new List<int>();
                 int cSteep = 0, cKind = 0, cStrata = 0;
-                for (int pass = 0; pass < (kind >= 0 ? 3 : 1) && picked.Count < (kind >= 0 ? 3 : 1) && (pass < 2 || picked.Count == 0); pass++)
+                for (int pass = 0; pass < (kind >= 0 ? 3 : 2) && picked.Count < (kind >= 0 ? 3 : 1) && (pass < 2 || picked.Count == 0); pass++)
                 {
                     float maxY = pass == 0 ? 0.4f : pass == 1 ? 0.5f : 0.7f, minDot = pass == 0 ? 0.95f : pass == 1 ? 0.85f : 0.5f;
                     foreach (int i in order)
@@ -340,16 +340,18 @@ namespace Stabby.Game.Editor
                             picked.Add(i);
                             continue;
                         }
-                        if (gi < 0 || map.Ground == null || s > 0.12f) continue;
+                        int r = 2 - pass;
+                        if (gi < 0 || map.Ground == null || s > 0.12f + 0.1f * pass) continue;
                         bool all = true;
-                        for (int dz = -2; dz <= 2 && all; dz++)
-                            for (int dx = -2; dx <= 2 && all; dx++) all = map.Ground[i + dz * n + dx] == gi;
+                        for (int dz = -r; dz <= r && all; dz++)
+                            for (int dx = -r; dx <= r && all; dx++) all = map.Ground[i + dz * n + dx] == gi;
                         if (!all) continue;
                         spots.Add(("ground-" + name, p, Vector3.up));
+                        Debug.Log($"layers ground-{name} at {p.x:F0},{p.y:F1},{p.z:F0}");
                         picked.Add(i);
                     }
                 }
-                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ")");
+                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ", cells " + (gi < 0 || map.Ground == null ? 0 : System.Array.FindAll(map.Ground, g => g == gi).Length) + ")");
             }
             return spots;
         }
