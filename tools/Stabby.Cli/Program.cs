@@ -22,10 +22,21 @@ switch (args.FirstOrDefault())
     case "compose": return Compose();
     case "ledger": return LedgerRun();
     case "sections": return SectionsRun();
+    case "footprint": return FootprintRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int FootprintRun()
+{
+    ulong seed = ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture);
+    var reps = Opt("sizes", Opt("size", "512")).Split(',').Select(z => Footprint.Measure(Config(seed, int.Parse(z, CultureInfo.InvariantCulture)), biomes, materials, objects, caves)).ToList();
+    var lines = new List<string>();
+    Footprint.Print(reps, s => { Console.WriteLine(s); lines.Add(s); }, int.Parse(Opt("top", "40"), CultureInfo.InvariantCulture));
+    if (opts.TryGetValue("out", out var outPath)) File.WriteAllLines(outPath, lines);
+    return 0;
 }
 
 int Compose()
