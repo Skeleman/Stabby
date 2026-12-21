@@ -423,7 +423,7 @@ Goals (Zach 11-24): caves from a single chamber to labyrinths; special caves wit
 | City occlusion (Zach 12-20): CPU occluder pass in the existing cull job, fed by per-variant occluder boxes | not started |
 | Town nav graph (Zach 12-20): baked graph of roads, doors, gates and portals plus a structure footprint mask | not started |
 | Unity ground bake key left out geology.json, so Unity rejected every fresh bake since ae159528 | merged abcd1e0a |
-| Daily check red since 12-07 (audit 12-20): last pass 2b9b718a; 12-20 run fails the 256 sweep on a hamlet with no quay (seed 1) and a river flowing uphill (seed 209072); CI is 92 of 100 runs cancelled at its time limit | two sweep violations fixed on b/daily-red (GV 453), merge check running; CI fix or retirement not started |
+| Daily check red since 12-07 (audit 12-20): last pass 2b9b718a; 12-20 run fails the 256 sweep on a hamlet with no quay (seed 1) and a river flowing uphill (seed 209072); CI is 92 of 100 runs cancelled at its time limit | two sweep violations fixed, merged efcbddec (GV 453); next daily shows whether it is green; CI fix or retirement not started |
 | Game-scale world test repeated the sweep's world checks (38-66 s against a 36 s budget) | merged 1c85a68d (about 3 s warm) |
 | Warp arrival frame 12-20: after a debug warp, ObjectView.LoadChunks takes one frame of 122-167 ms, plus a 91 ms frame elsewhere; already on main before the hitch fix. Zach 12-20: warps and other drastic reloads need not match normal movement and may sit behind a loading screen later; improve only if cheap. | low priority |
 | Moraines lost on world load (found by b/rock-tone 12-19): loaded worlds rebuilt the sketch without moraines, so towns could differ after a load | merged 8a73f810 12-19 (world file v20) |
