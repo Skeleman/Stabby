@@ -127,6 +127,7 @@ namespace Stabby.World
             for (int k = 0; k < stacks + stumps; k++)
             {
                 bool stump = k >= stacks, hole = arch && k == 0;
+                int before = output.Count;
                 for (int t = 0; t < Tries; t++)
                 {
                     float d = stump ? r.Range(MinD, 4f) : hole ? r.Range(ArchMinD, ArchMaxD) : r.Range(k == 0 ? 6f : MinD + 1f, k == 0 ? MaxD : 9f);
@@ -152,6 +153,7 @@ namespace Stabby.World
                     output.Add(e);
                     break;
                 }
+                if (output.Count == before) Fallbacks.Add(Fallbacks.SeaStackGiveUp);
                 if (hole && output.Count == 0) hole = false;
             }
         }

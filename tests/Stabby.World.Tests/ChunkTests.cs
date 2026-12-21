@@ -20,7 +20,7 @@ public class ChunkTests
 
     static GeneratedWorld Decoded(GeneratedWorld g)
     {
-        var d = WorldFile.Read(WorldFile.Write(g), Materials);
+        var d = WorldFile.Read(WorldFile.Write(g), TestWorlds.Biomes, Materials);
         d.Sketch = g.Sketch;
         return d;
     }
@@ -65,7 +65,7 @@ public class ChunkTests
         Assert.Equal(host.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), peer.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
         Assert.Empty(WorldChecks.Run(peer));
 
-        var empty = WorldFile.Empty(new WorldConfig { Seed = host.Config.Seed, Size = host.Config.Size, CellMeters = host.Config.CellMeters }, host.BiomeIds, Materials);
+        var empty = WorldFile.Empty(new WorldConfig { Seed = host.Config.Seed, Size = host.Config.Size, CellMeters = host.Config.CellMeters }, host.BiomeIds, TestWorlds.Biomes, Materials);
         empty.ZoneIds = host.Zones;
         for (int k = 0; k < WorldChunks.Count(host.Config.Size); k++) Stream(host, empty, k);
         WorldChunks.DeriveSea(empty);
@@ -79,7 +79,7 @@ public class ChunkTests
         var c = new WorldConfig { Seed = 1, Size = 100, CellMeters = 11.25f };
         int n = c.Size, f = c.ClimateStride, a = WorldChunks.Across(n);
         Assert.Equal(4, f);
-        var w = WorldFile.Empty(c, null, Materials);
+        var w = WorldFile.Empty(c, null, TestWorlds.Biomes, Materials);
         int m = w.Climate.TemperatureC.Layout.M;
         for (int jy = 0; jy < m; jy++)
             for (int jx = 0; jx < m; jx++)
@@ -87,7 +87,7 @@ public class ChunkTests
                 w.Climate.TemperatureC.Nodes[jy * m + jx] = -20 + 0.2f * jx * f + 0.3f * jy * f;
                 w.Climate.PrecipitationMm.Nodes[jy * m + jx] = 400 + 10 * jx * f;
             }
-        var d = WorldFile.Empty(c, null, Materials);
+        var d = WorldFile.Empty(c, null, TestWorlds.Biomes, Materials);
         for (int k = 0; k < a * a; k++) WorldChunks.Unpack(d, k % a, k / a, WorldChunks.Pack(w, k % a, k / a));
         for (int i = 0; i < n * n; i++)
         {

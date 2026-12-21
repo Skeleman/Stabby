@@ -270,7 +270,7 @@ namespace Stabby.Game
                 if (!p.Fill.IsCompleted) return;
                 if (p.Fill.IsFaulted) { Enabled = false; prepared = null; WorldStore.Fail(entry); GameStatus.Failure = p.Fill.Exception.ToString(); return; }
                 filled = p.Fill.Result;
-                GameStatus.Mark("fill");
+                GameStatus.Mark(filled.Rebuilt ? "fill (ground rebuilt)" : "fill");
                 groundBake = BlobBake<GroundData>.Start(filled.Blob);
             }
             if (!groundBake.IsCompleted) return;
@@ -494,7 +494,7 @@ namespace Stabby.Game
                     if (hostWorld != null) return (0, null, hostWorld, null);
                     var ids = new string[defs.Count];
                     for (int b = 0; b < ids.Length; b++) ids[b] = defs[b].Id;
-                    w = WorldFile.Empty(new WorldConfig { Seed = hs, Size = n, CellMeters = WorldConfig.CellMetersFor(n) }, ids, lib);
+                    w = WorldFile.Empty(new WorldConfig { Seed = hs, Size = n, CellMeters = WorldConfig.CellMetersFor(n) }, ids, defs, lib);
                     w.ZoneIds = Biomes.ZoneIds(ids, defs);
                     w.SketchInBackground(true);
                     w.Objects = objects;

@@ -182,7 +182,7 @@ int Bake()
     sw.Restart();
     var files = ContentBytes();
     ulong hash = WorldFile.ContentHash(files[0], files[1], files[5]);
-    var raised = WorldFile.Read(WorldFile.Write(w), materials);
+    var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials);
     long decodeMs = sw.ElapsedMilliseconds;
     if (opts.ContainsKey("errors")) Errors(w, raised);
     raised.Objects = objects;
@@ -190,7 +190,7 @@ int Bake()
     raised.SketchInBackground();
     sw.Restart();
     int mound = Mound.Raise(raised);
-    var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), materials);
+    var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), biomes, materials);
     played.Objects = objects;
     played.Caves = caves;
     played.SketchInBackground();
@@ -212,7 +212,7 @@ int Bake()
     File.WriteAllBytes(meshPath, meshBytes);
     long meshMs = sw.ElapsedMilliseconds;
     sw.Restart();
-    var back = WorldFile.Read(File.ReadAllBytes(path), materials);
+    var back = WorldFile.Read(File.ReadAllBytes(path), biomes, materials);
     long readMs = sw.ElapsedMilliseconds;
     bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
@@ -239,9 +239,7 @@ void Poi(GeneratedWorld w, string path, int scale)
 List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    var files = new List<byte[]>();
-    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json geology.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
-    return files;
+    return GroundBake.KeyFiles.Select(f => File.ReadAllBytes(Path.Combine(root, f))).ToList();
 }
 
 int RunScenarios()
@@ -384,7 +382,7 @@ int Sweep()
         times.Add((genMs, c.Seed, string.Join(" ", mine.Select(m => $"{m.Item1} {m.Item2:F0}"))));
         if (decoded)
         {
-            w = WorldFile.Read(WorldFile.Write(w), materials);
+            w = WorldFile.Read(WorldFile.Write(w), biomes, materials);
             w.Objects = objects;
             w.Caves = caves;
             w.Biomes = biomes;

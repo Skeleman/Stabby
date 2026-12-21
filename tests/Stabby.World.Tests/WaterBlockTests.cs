@@ -25,7 +25,7 @@ public class WaterBlockTests
         Assert.Empty(bad);
 
         var block = WaterBlock.Write(w);
-        var peer = WorldFile.Read(WorldFile.Write(w), TestWorlds.Materials);
+        var peer = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, TestWorlds.Materials);
         Assert.Equal(block, WaterBlock.Write(peer));
         for (int i = 0; i < n * n; i++)
             if (peer.Water.Lake(i) != hy.Lake(i) || peer.Water.River(i) != hy.River(i) || peer.Water.FlowEnd(i) != hy.FlowEnd(i) || BitConverter.SingleToInt32Bits(peer.Surface(i)) != BitConverter.SingleToInt32Bits(w.Surface(i)))

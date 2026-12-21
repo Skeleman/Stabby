@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Stabby world objects",
   "type": "object",
-  "required": ["schemaVersion", "lightBudget", "lights", "kinds", "objects", "terrain", "foliage"],
+  "required": ["schemaVersion", "lightBudget", "lights", "kinds", "retiredKeys", "objects", "terrain", "foliage"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": { "const": 7 },
@@ -307,14 +307,16 @@
         }
       }
     },
+    "retiredKeys": { "type": "array", "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 16383 } },
     "objects": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "name", "kind", "parts", "placement"],
+        "required": ["id", "key", "name", "kind", "parts", "placement"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "key": { "type": "integer", "minimum": 1, "maximum": 16383 },
           "name": { "type": "string" },
           "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
