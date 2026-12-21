@@ -63,6 +63,13 @@ public class ShedTests
         Assert.Equal(a.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)), b.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)));
         GeoFields ga = new(p.W), gb = new(w);
         int n = w.Config.Size;
+        var coast = WorldSketch.CoastDistance(n, p.W.Sea.Select(s => !s).ToArray());
+        float[] beachA = WaterQuery.BeachGrid(p.W), beachB = WaterQuery.BeachGrid(w);
+        for (int i = 0; i < n * n; i++)
+        {
+            Assert.Equal(WaterQuery.Beach(coast[i] * w.Config.CellMeters), beachA[i]);
+            Assert.Equal(beachA[i], beachB[i]);
+        }
         for (int y = 0; y < n; y += 3)
             for (int x = 0; x < n; x += 3)
             {

@@ -404,11 +404,8 @@ namespace Stabby.World
 
         public static float[] BeachGrid(GeneratedWorld w)
         {
-            int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var land = new bool[n * n];
-            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
-            var d = WorldSketch.CoastDistance(n, land);
+            var d = w.SeaCells();
             var b = new float[d.Length];
             for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm);
             return b;
