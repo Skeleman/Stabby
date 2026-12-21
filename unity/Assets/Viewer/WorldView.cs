@@ -367,7 +367,7 @@ namespace Stabby.Viewer
                     var nrm = new Vector3(hs[c - 1] - hs[c + 1], 2 * step * cm, hs[c - g] - hs[c + g]).normalized;
                     verts[v] = new Vector3(gx * cm, h, gy * cm);
                     norms[v] = nrm;
-                    (cols[v], uvs[v]) = ColorAt(s, gx, gy, h, nrm);
+                    (cols[v], uvs[v]) = ColorAt(s, gx, gy, h);
                 }
             int t = 0;
             for (int j = 0; j < m; j++)
@@ -405,7 +405,7 @@ namespace Stabby.Viewer
             return new MeshParts { Name = $"Terrain {cx},{cy} x{step}", Verts = verts, Norms = norms, Cols = cols, Uvs = uvs, Tris = tris };
         }
 
-        static (Color, Vector2) ColorAt(Source s, float gx, float gy, float h, Vector3 nrm)
+        static (Color, Vector2) ColorAt(Source s, float gx, float gy, float h)
         {
             int n = s.Size, x0 = Mathf.Min((int)gx, n - 2), y0 = Mathf.Min((int)gy, n - 2), a = y0 * n + x0, m = s.LookM;
             TerrainLook.NodeCell(gx, s.LookStride, m, out int cx, out float tx);
@@ -414,7 +414,9 @@ namespace Stabby.Viewer
             var bc = s.Colors;
             var off = s.Strata.Offsets;
             var be = s.Strata.Beach;
-            var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[k], bc[k + 1], bc[k + m], bc[k + m + 1], tx, ty), h, nrm.y, TerrainLook.Bilinear(be[a], be[a + 1], be[a + n], be[a + n + 1], gx - x0, gy - y0));
+            var bb = s.Detail.Arrays?.Bare;
+            float bare = bb == null || bb.Length == 0 ? 1 : TerrainLook.BareAt(bb[a], bb[a + 1], bb[a + n], bb[a + n + 1], gx - x0, gy - y0);
+            var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[k], bc[k + 1], bc[k + m], bc[k + m + 1], tx, ty), h, TerrainLook.Bilinear(be[a], be[a + 1], be[a + n], be[a + n + 1], gx - x0, gy - y0), bare);
             return (new Color(c.x, c.y, c.z), new Vector2(TerrainLook.Bilinear(off[a], off[a + 1], off[a + n], off[a + n + 1], gx - x0, gy - y0), c.w));
         }
 
