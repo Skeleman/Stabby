@@ -13,10 +13,32 @@ PAIRS = [
     ("shale-face", "rock-shale"),
     ("river-gravel", "ground-gravel"),
     ("meadow-soil", "ground-herb-floor"),
+    ("meadow-soil", "ground-coat-grass"),
     ("dry-steppe", "ground-dry-grass"),
     ("tundra-grass", "ground-sedge-turf"),
     ("tundra-soil", "ground-silt"),
     ("lichen-moss", "ground-moss"),
+    ("tundra-ground", "ground-lichen-mat"),
+    ("forest-floor", "ground-leaf-litter"),
+    ("needle-litter", "ground-needle-litter"),
+    ("bare-soil", "ground-dry-earth"),
+    ("bare-soil", "ground-forest-soil"),
+    ("bare-soil", "ground-red-earth"),
+    ("bare-soil", "ground-stony-soil"),
+    ("bare-soil", "ground-coat-soil"),
+    ("wet-mud", "ground-wet-loam"),
+    ("wet-mud", "ground-peat-ground"),
+    ("wet-mud", "ground-tidal-mud"),
+    ("clay-pan", "ground-clay-pan"),
+    ("sand", "ground-sand"),
+    ("sand", "ground-coat-sand"),
+    ("snow", "ground-snow"),
+    ("snow", "ground-coat-snow"),
+    ("desert-pavement", "ground-desert-pavement"),
+    ("sphagnum", "ground-sphagnum"),
+    ("volcanic-ash", "ground-volcanic-ash"),
+    ("lava-scoria", "ground-weathered-lava"),
+    ("lava-scoria", "ground-scoria"),
 ]
 LUM = np.array([0.2126, 0.7152, 0.0722])
 
@@ -202,6 +224,9 @@ def pattern(prefix, px, metres):
          "n_fine": ne[0], "n_mid": ne[1], "n_coarse": ne[2]}
     tot = max(sum(ne), 1e-9)
     m["n_share"] = (ne[0] / tot, ne[1] / tot, ne[2] / tot)
+    m["n_band"] = ne
+    t = n[..., :2] - n[..., :2].mean((0, 1))
+    m["tilt"] = float(np.sqrt((t * t).sum(2).mean()))
     mid = ab[1] + ab[2]
     m["aniso_a"] = coherence(ndi.sobel(mid, 1, mode="wrap"), ndi.sobel(mid, 0, mode="wrap"))
     m["aniso_n"] = coherence(bx[1] + bx[2], by[1] + by[2])
@@ -241,23 +266,28 @@ def ptable(ref_dir, our_dir, px, metres):
     head = "| ref | " + " | ".join(PKEYS) + " | n fine/mid/coarse share | pattern dist |"
     rows = ["## Pattern", "", "Each cell: ref / ours.", "", head, "|" + "---|" * (len(PKEYS) + 3)]
     out = {}
+    rel = ["## Relief", "", "Each cell: ref / ours. tilt: rms tangent normal tilt about the patch mean; bands as below.", "",
+           "| ref | ours | tilt | n_fine | n_mid | n_coarse | tilt ratio |", "|---|---|---|---|---|---|---|"]
     for rid, oid in PAIRS:
         got = pick(our_dir, oid)
         if got is None:
             continue
         r, o = pattern(os.path.join(ref_dir, rid), px, metres), pattern(os.path.join(our_dir, got), px, metres)
         out[rid] = pdist(r, o)
+        rel.append(f"| {rid} | {got} | {r['tilt']:.3f} / {o['tilt']:.3f} | " + " | ".join(f"{a:.3f} / {b:.3f}" for a, b in zip(r["n_band"], o["n_band"]))
+                   + f" | {o['tilt'] / max(r['tilt'], 1e-6):.2f} |")
         sh = lambda s: "/".join(f"{x:.2f}" for x in s)
         rows.append(f"| {rid} | " + " | ".join(f"{r[k]:.3g} / {o[k]:.3g}" for k in PKEYS) + f" | {sh(r['n_share'])} / {sh(o['n_share'])} | {out[rid]:.2f} |")
     rows += ["", "a_*: luminance contrast band-pass rms at 0.25-1, 1-4, 4-16 cm. n share: normal band-pass energy split over the same bands (relief depth left out). "
              "aniso: orientation coherence of albedo (1-16 cm) and normals (0 isotropic, 1 one direction). lines: share of thin dark valley pixels (cracks, joints, laminae). "
              "pits: dark blobs per dm2 at 0.6 and 2.4 cm. chroma: opponent colour spread. clusters: weighted k-means(4) centre spread. "
              "pattern dist: mean |ln(ours/ref)| over all of them (0 = same).", ""]
-    return "\n".join(rows), out
+    return "\n".join(rows + [""] + rel + [""]), out
 
 
 def sheet(ref_dir, before_dir, after_dir, out_dir, cell=336):
     os.makedirs(out_dir, exist_ok=True)
+    shared = {rid for rid, _ in PAIRS if sum(r == rid for r, _ in PAIRS) > 1}
     for rid, oid in PAIRS:
         b, a = pick(before_dir, oid), pick(after_dir, oid)
         if b is None or a is None:
@@ -270,7 +300,7 @@ def sheet(ref_dir, before_dir, after_dir, out_dir, cell=336):
             can.paste(Image.fromarray((load(p + "-albedo.png", cell) * 255).astype(np.uint8)), (x, 16))
             can.paste(lit(p, cell), (x, 16 + cell + 8))
             dr.text((x + 2, 2), f"{label} {rid if i == 0 else oid}", fill=(0, 0, 0))
-        can.save(os.path.join(out_dir, rid + ".png"))
+        can.save(os.path.join(out_dir, (rid + "--" + oid if rid in shared else rid) + ".png"))
 
 
 def main():
