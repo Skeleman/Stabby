@@ -80,6 +80,7 @@ namespace Stabby.World
                     bin.Add(o);
                 }
             townChunks = byChunk;
+            anchorChunks = null;
             townPlans = c.Plans;
             lock (bogLock) bogPools = c.BogPools;
             if (c.QuicksandPools != null) lock (quicksandLock) quicksandPools = c.QuicksandPools;

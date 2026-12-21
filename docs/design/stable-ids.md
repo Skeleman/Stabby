@@ -113,7 +113,7 @@ Measured (seed 3, ground bake): at 2048 the 1024 chunk packs hold 7,910 table by
     - They are not stable against a change in this town's layout rules.
     - `PlanTown` also sees the plans sited before it (`used` tiers, overlap), so a change that re-tiers an earlier town can re-plan this one.
   - A member's plot is found by geometry (the pad under it), not carried from the blueprint step. Plans do not yet keep an explicit building-to-plot link.
-- Still scatter ids, not yet anchors: the lone inn, toll houses, bridges, discoveries and mines. They move with their chunk's placement order, as before.
+- Still scatter ids, not yet anchors: the lone inn, toll houses, bridges, discoveries, mines and field crops (owners hold the plot, not each plant). They move with their chunk's placement order, as before.
 
 ## 6. Generator version, deltas and host sync
 

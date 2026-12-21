@@ -83,7 +83,7 @@ namespace Stabby.World
             var found = new List<KeyValuePair<int, string>>();
             var seen = new bool[13];
             var idFaults = new List<string>();
-            CheckObjectIds(field.Library, a, c, idFaults);
+            CheckObjectIds(field, a, c, idFaults);
             foreach (var m in idFaults) found.Add(new KeyValuePair<int, string>(-1, m));
             var contacts = new List<ObjectColumn>();
             foreach (var o in a)
@@ -590,6 +590,8 @@ namespace Stabby.World
             var plans = field.TownPlans();
             string rank = ObjectField.PeopleRankFault(plans, w.Objects.Peoples.Count);
             if (rank != null) e.Add("town ranks: " + rank);
+            string anchors = TownAnchors.Fault(plans, w.Objects);
+            if (anchors != null) e.Add("town anchors: " + anchors);
             int tolls = field.TollHouses().Length, gates = field.TollBarriers().Length;
             if (tolls != gates) e.Add($"toll houses: {tolls} tolls but {gates} barriers");
             var under = new SortedSet<int>();
@@ -988,7 +990,7 @@ namespace Stabby.World
             {
                 var x = want.Items[k]; var y = got.Items[k];
                 if (want.Owners[k] != got.Owners[k] || x.X != y.X || x.Z != y.Z || x.R != y.R || x.Bottom != y.Bottom || x.Top != y.Top) return $"column {k} differs from its chunk placements";
-                if (ObjectIds.Chunk(got.Owners[k]) != c) return $"column {k} belongs to chunk {ObjectIds.Chunk(got.Owners[k])}";
+                if (full.ChunkOf(got.Owners[k]) != c) return $"column {k} belongs to chunk {full.ChunkOf(got.Owners[k])}";
             }
             for (int b = 0; b <= got.Grid.Cells; b++)
                 if (want.Starts[b] != got.Starts[b]) return "cell starts differ from its chunk placements";
@@ -1021,7 +1023,7 @@ namespace Stabby.World
                 {
                     if (ObjectField.Seats(w.Objects.Objects[o.Def]) == null) continue;
                     found++;
-                    int own = ObjectIds.Chunk(o.Id), ox = (int)Math.Floor(o.X / field.ChunkMeters), oz = (int)Math.Floor(o.Z / field.ChunkMeters);
+                    int own = field.ChunkOf(o.Id), ox = (int)Math.Floor(o.X / field.ChunkMeters), oz = (int)Math.Floor(o.Z / field.ChunkMeters);
                     if (own != c || ox != c % across || oz != c / across) { e.Add($"{w.Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0} leaves its object chunk"); return; }
                     string seat = SeatFault(w, detail, field, o);
                     if (seat != null) { e.Add($"{w.Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0}" + seat); return; }
@@ -1349,13 +1351,14 @@ namespace Stabby.World
             return false;
         }
 
-        static void CheckObjectIds(ObjectLibrary lib, ObjectInstance[] a, int chunk, List<string> e)
+        static void CheckObjectIds(ObjectField field, ObjectInstance[] a, int chunk, List<string> e)
         {
+            var lib = field.Library;
             var ids = new HashSet<ulong>();
             foreach (var o in a)
             {
                 if (!ids.Add(o.Id)) { e.Add($"object id {o.Id:x} repeats in chunk {chunk}"); return; }
-                if (ObjectIds.Chunk(o.Id) != chunk || ObjectIds.Key(o.Id) != lib.Objects[o.Def].Key) { e.Add($"object id {o.Id:x} does not name chunk {chunk} key {lib.Objects[o.Def].Key}"); return; }
+                if (field.ChunkOf(o.Id) != chunk || ObjectIds.Key(o.Id) != lib.Objects[o.Def].Key) { e.Add($"object id {o.Id:x} does not name chunk {chunk} key {lib.Objects[o.Def].Key}"); return; }
             }
         }
 

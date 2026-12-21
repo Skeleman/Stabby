@@ -974,4 +974,28 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var moved = new ObjectPart { Shape = parts[0].part.Shape, ScaleX = parts[0].part.ScaleX + 1, ScaleY = parts[0].part.ScaleY, ScaleZ = parts[0].part.ScaleZ };
         Assert.False(back.TryGet(moved, parts[0].key, out _));
     }
+
+    [Fact]
+    public void IdSpacesNeverOverlapAndAnchorsRoundTrip()
+    {
+        ulong a = ObjectIds.Anchor(3, -1, 7, 25, 2, 0);
+        Assert.True(ObjectIds.IsAnchor(a));
+        Assert.False(ObjectIds.IsScatter(a));
+        Assert.Equal((3, -1, 7, 25, 2, 0), (ObjectIds.Town(a), ObjectIds.District(a), ObjectIds.Plot(a), ObjectIds.Key(a), ObjectIds.Item(a), ObjectIds.Slot(a)));
+        Assert.Equal(-1, ObjectIds.Chunk(a));
+        Assert.Equal(-1, ObjectIds.Ordinal(a));
+        Assert.NotEqual(a, ObjectIds.Anchor(3, ObjectIds.NoDistrict - 1, 7, 25, 2, 0));
+        ulong s = ObjectIds.Make((1 << ObjectIds.ChunkBits) - 1, ObjectIds.MaxKey, (1 << ObjectIds.OrdinalBits) - 1);
+        Assert.True(ObjectIds.IsScatter(s));
+        Assert.Equal(ObjectIds.MaxKey, ObjectIds.Key(s));
+        Assert.False(ObjectIds.AnchorFits(0, ObjectIds.NoDistrict, 0, 1, 0, 0));
+        Assert.False(ObjectIds.AnchorFits(0, 0, ObjectIds.NoPlot, 1, 0, 0));
+        Assert.False(ObjectIds.AnchorFits(1 << ObjectIds.TownBits, 0, 0, 1, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Anchor(0, 0, 0, 1, 1 << ObjectIds.ItemBits, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Make(0, 1, 1 << ObjectIds.OrdinalBits));
+        Assert.Throws<ArgumentException>(() => new ObjectDeltas().Apply(a));
+        var deltas = new ObjectDeltas();
+        Assert.True(deltas.Apply(a, 5));
+        Assert.Equal(new[] { a }, deltas.InChunk(5));
+    }
 }

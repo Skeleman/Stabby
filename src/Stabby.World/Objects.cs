@@ -15,10 +15,16 @@ namespace Stabby.World
     public static class ObjectIds
     {
         public const int ChunkBits = 20, KeyBits = 16, OrdinalBits = 26;
+        public const int TownBits = 10, DistrictBits = 5, PlotBits = 11, ItemBits = 12, SlotBits = 8;
         public const int MaxKey = (1 << KeyBits) - 1;
+        public const int NoDistrict = (1 << DistrictBits) - 1, NoPlot = (1 << PlotBits) - 1;
+        public const ulong AnchorBit = 1UL << 62;
         const int KeyAt = OrdinalBits, ChunkAt = KeyAt + KeyBits;
+        const int ItemAt = SlotBits, AnchorKeyAt = ItemAt + ItemBits, PlotAt = AnchorKeyAt + KeyBits, DistrictAt = PlotAt + PlotBits, TownAt = DistrictAt + DistrictBits;
 
         static bool Fits(int v, int bits) => v >= 0 && v < 1 << bits;
+        static bool Level(int v, int none) => v >= -1 && v < none;
+        static int Field(ulong id, int at, int bits) => (int)(id >> at) & ((1 << bits) - 1);
 
         public static ulong Make(int chunk, int key, int ordinal)
         {
@@ -26,9 +32,28 @@ namespace Stabby.World
             return (ulong)(uint)chunk << ChunkAt | (ulong)(uint)key << KeyAt | (uint)ordinal;
         }
 
-        public static int Chunk(ulong id) => (int)(id >> ChunkAt);
-        public static int Key(ulong id) => (int)(id >> KeyAt) & ((1 << KeyBits) - 1);
-        public static int Ordinal(ulong id) => (int)(id & ((1UL << OrdinalBits) - 1));
+        public static bool AnchorFits(int town, int district, int plot, int key, int item, int slot) =>
+            Fits(town, TownBits) && Level(district, NoDistrict) && Level(plot, NoPlot) && Fits(key, KeyBits) && Fits(item, ItemBits) && Fits(slot, SlotBits);
+
+        public static ulong Anchor(int town, int district, int plot, int key, int item, int slot)
+        {
+            if (!AnchorFits(town, district, plot, key, item, slot)) throw new ArgumentOutOfRangeException(nameof(town), $"anchor {town}/{district}/{plot}/{key}/{item}/{slot} overflows its fields");
+            ulong d = (uint)(district < 0 ? NoDistrict : district), p = (uint)(plot < 0 ? NoPlot : plot);
+            return AnchorBit | (ulong)(uint)town << TownAt | d << DistrictAt | p << PlotAt | (ulong)(uint)key << AnchorKeyAt | (ulong)(uint)item << ItemAt | (uint)slot;
+        }
+
+        public static bool IsAnchor(ulong id) => id >> 62 == 1;
+        public static bool IsScatter(ulong id) => id >> 62 == 0;
+
+        public static int Chunk(ulong id) => IsScatter(id) ? (int)(id >> ChunkAt) : -1;
+        public static int Key(ulong id) => IsScatter(id) ? Field(id, KeyAt, KeyBits) : IsAnchor(id) ? Field(id, AnchorKeyAt, KeyBits) : 0;
+        public static int Ordinal(ulong id) => IsScatter(id) ? Field(id, 0, OrdinalBits) : -1;
+
+        public static int Town(ulong id) => Field(id, TownAt, TownBits);
+        public static int District(ulong id) { int d = Field(id, DistrictAt, DistrictBits); return d == NoDistrict ? -1 : d; }
+        public static int Plot(ulong id) { int p = Field(id, PlotAt, PlotBits); return p == NoPlot ? -1 : p; }
+        public static int Item(ulong id) => Field(id, ItemAt, ItemBits);
+        public static int Slot(ulong id) => Field(id, 0, SlotBits);
     }
 
     sealed class PackedObjects
