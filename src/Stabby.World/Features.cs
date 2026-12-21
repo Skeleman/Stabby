@@ -23,6 +23,8 @@ namespace Stabby.World
 
         public readonly bool Flank(float dist) => Flanks && dist > R;
 
+        public readonly float FlankPad => Flanks ? FlankPadM : 0f;
+
         public const float Blend = 0.5f;
 
         public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f, StencilSteps = 1.1f, NearSteps = StencilSteps + GrowSteps;
