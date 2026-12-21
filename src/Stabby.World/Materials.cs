@@ -570,6 +570,7 @@ namespace Stabby.World
         public List<SurfaceVariant> Variants = new List<SurfaceVariant>();
         public SurfaceVariant Variant(int use) => Variants.Find(v => v.Id == SurfaceVariant.Uses[use]);
         public List<StratumDef> Strata = new List<StratumDef>();
+        public GeologyLibrary Geology;
         public List<LibraryMaterial> Materials = new List<LibraryMaterial>();
         public static readonly string[] KitNames = { "timber", "plank", "plaster", "thatch", "iron", "cloth", "ash", "fungus", "turf", "ember", "soil", "petrified", "char", "adobe", "glass" };
         public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3, 2 };

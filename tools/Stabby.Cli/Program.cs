@@ -22,10 +22,23 @@ switch (args.FirstOrDefault())
     case "compose": return Compose();
     case "ledger": return LedgerRun();
     case "sections": return SectionsRun();
+    case "footprint": return FootprintRun();
+    case "geology": return GeologyRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file] [--rows file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int FootprintRun()
+{
+    ulong seed = ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture);
+    var reps = Opt("sizes", Opt("size", "512")).Split(',').Select(z => Footprint.Measure(Config(seed, int.Parse(z, CultureInfo.InvariantCulture)), biomes, materials, objects, caves)).ToList();
+    var lines = new List<string>();
+    Footprint.Print(reps, s => { Console.WriteLine(s); lines.Add(s); }, int.Parse(Opt("top", "40"), CultureInfo.InvariantCulture));
+    if (opts.TryGetValue("out", out var outPath)) File.WriteAllLines(outPath, lines);
+    if (opts.TryGetValue("rows", out var rowsPath)) File.WriteAllLines(rowsPath, reps.SelectMany(r => Footprint.Lines(r).Select(l => $"{r.Size}\t{l}")));
+    return 0;
 }
 
 int Compose()
@@ -67,6 +80,16 @@ int LedgerRun()
     }
     File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
     Console.WriteLine($"-> {dir}");
+    return 0;
+}
+
+int GeologyRun()
+{
+    var c = Config(ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture));
+    var sw = Stopwatch.StartNew();
+    var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);
+    Console.WriteLine($"generated in {sw.ElapsedMilliseconds} ms");
+    GeologyReport.Print(w, Console.WriteLine);
     return 0;
 }
 
@@ -159,8 +182,8 @@ int Bake()
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();
-    ulong hash = WorldFile.ContentHash(files[0], files[1]);
-    var raised = WorldFile.Read(WorldFile.Write(w), materials);
+    ulong hash = WorldFile.ContentHash(files[0], files[1], files[5]);
+    var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials);
     long decodeMs = sw.ElapsedMilliseconds;
     if (opts.ContainsKey("errors")) Errors(w, raised);
     raised.Objects = objects;
@@ -168,7 +191,7 @@ int Bake()
     raised.SketchInBackground();
     sw.Restart();
     int mound = Mound.Raise(raised);
-    var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), materials);
+    var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), biomes, materials);
     played.Objects = objects;
     played.Caves = caves;
     played.SketchInBackground();
@@ -190,7 +213,7 @@ int Bake()
     File.WriteAllBytes(meshPath, meshBytes);
     long meshMs = sw.ElapsedMilliseconds;
     sw.Restart();
-    var back = WorldFile.Read(File.ReadAllBytes(path), materials);
+    var back = WorldFile.Read(File.ReadAllBytes(path), biomes, materials);
     long readMs = sw.ElapsedMilliseconds;
     bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
@@ -217,9 +240,7 @@ void Poi(GeneratedWorld w, string path, int scale)
 List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    var files = new List<byte[]>();
-    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
-    return files;
+    return GroundBake.KeyFiles.Select(f => File.ReadAllBytes(Path.Combine(root, f))).ToList();
 }
 
 int RunScenarios()
@@ -362,7 +383,7 @@ int Sweep()
         times.Add((genMs, c.Seed, string.Join(" ", mine.Select(m => $"{m.Item1} {m.Item2:F0}"))));
         if (decoded)
         {
-            w = WorldFile.Read(WorldFile.Write(w), materials);
+            w = WorldFile.Read(WorldFile.Write(w), biomes, materials);
             w.Objects = objects;
             w.Caves = caves;
             w.Biomes = biomes;

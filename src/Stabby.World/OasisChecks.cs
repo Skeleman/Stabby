@@ -20,7 +20,8 @@ namespace Stabby.World
             if (b.Length == 0) return null;
             foreach (var x in field.OasisEdits())
                 if (!x.MeshedIn(NearStepM, x.MinX, x.MinZ, x.MaxX, x.MaxZ)) return $"oasis pool at {x.Ax:F0},{x.Az:F0} is too thin to mesh near the player";
-            int n = w.Config.Size, hot = Array.IndexOf(w.BiomeIds, "desert"), cold = Array.IndexOf(w.BiomeIds, "cold-desert"), steppe = Array.IndexOf(w.BiomeIds, "steppe");
+            int n = w.Config.Size;
+            var oasis = Biomes.Mask(w, Biomes.Oasis);
             float cm = w.Config.CellMeters;
             var pools = field.OasisLiquidPools();
             int across = field.ChunksAcross;
@@ -41,7 +42,7 @@ namespace Stabby.World
                 float x = b[k], z = b[k + 1], r = b[k + 2], level = b[k + 3];
                 string at = $"oasis at {x:F0},{z:F0}";
                 int c = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f)), biome = w.Biome[c];
-                if (biome < 0 || (biome != hot && biome != cold && biome != steppe)) return at + $" lies in {(biome < 0 ? "no biome" : w.BiomeIds[biome])}, not desert or steppe";
+                if (!Biomes.In(oasis, biome)) return at + $" lies in {(biome < 0 ? "no biome" : w.BiomeIds[biome])}, not an oasis biome";
                 if (!(b[k + 4] < level && level < b[k + 5])) return at + " has its floor, surface and bank out of order";
                 LiquidPool pool = null;
                 foreach (var p in pools) if (Math.Abs(p.X - x) < 0.01f && Math.Abs(p.Z - z) < 0.01f) pool = p;

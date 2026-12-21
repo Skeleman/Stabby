@@ -9,7 +9,8 @@ namespace Stabby.Content
     public static class ContentLoader
     {
         public const int BiomeSchemaVersion = 1;
-        public const int MaterialSchemaVersion = 7;
+        public const int MaterialSchemaVersion = 8;
+        public const int GeologySchemaVersion = 1;
         public const int ObjectSchemaVersion = 7;
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
@@ -33,7 +34,43 @@ namespace Stabby.Content
         public static MaterialLibrary LoadMaterials(string contentRoot)
         {
             var path = Path.Combine(contentRoot, "materials.json");
-            return ParseMaterials(File.ReadAllText(path), path);
+            return ParseMaterials(File.ReadAllText(path), path, LoadGeology(contentRoot));
+        }
+
+        public static GeologyLibrary LoadGeology(string contentRoot)
+        {
+            var path = Path.Combine(contentRoot, "geology.json");
+            return ParseGeology(File.ReadAllText(path), path);
+        }
+
+        public static GeologyLibrary ParseGeology(string json, string source)
+        {
+            var root = Root(json, source, GeologySchemaVersion);
+            var g = new GeologyLibrary();
+            foreach (var f in root.Objects("formations", true))
+            {
+                var d = new FormationDef
+                {
+                    Id = f.String("id", ""), Name = f.String("name", ""), Cycles = f.Int("cycles", 0), CycleVary = f.Float("cycleVary", 0), Layering = f.Float("layering", 0),
+                    FractureSpacingM = f.Float("fractureSpacingM", 0), FractureStrikeDeg = f.Float("fractureStrikeDeg", 0), FractureSpread = f.Float("fractureSpread", 0),
+                    Weathering = f.Float("weathering", 0), Permeability = f.Float("permeability", 0), WeathersTo = f.String("weathersTo", null),
+                };
+                foreach (var m in f.Objects("members", true))
+                {
+                    d.Members.Add(new MemberDef { Stratum = m.String("stratum", ""), ThicknessM = m.Float("thicknessM", 0), Strength = m.Float("strength", 0) });
+                    m.End();
+                }
+                g.Formations.Add(d);
+                f.End();
+            }
+            foreach (var c in root.Objects("columns", true))
+            {
+                g.Columns.Add(new ColumnDef { Id = c.String("id", ""), Formations = c.Strings("formations", new List<string>()) });
+                c.End();
+            }
+            root.End();
+            Check(GeologyLibrary.Validate(g), source);
+            return g;
         }
 
         public static ObjectLibrary LoadObjects(string contentRoot, IReadOnlyList<string> biomeIds = null)
@@ -285,6 +322,7 @@ namespace Stabby.Content
                     Color = Hex(b.String("color", "#ff00ff")),
                     HeightMinM = Nan(b, "heightMinM"), HeightMaxM = Nan(b, "heightMaxM"),
                     WaterWithinM = Nan(b, "waterWithinM"), WaterRiseM = Nan(b, "waterRiseM"), CoastWithinM = Nan(b, "coastWithinM"),
+                    ReliefKind = Array.IndexOf(Relief.Names, b.String("relief", "")), Tags = b.Strings("tags", new List<string>()),
                 });
                 foreach (var v in b.Objects("variants"))
                 {
@@ -293,6 +331,7 @@ namespace Stabby.Content
                         Id = v.String("id", ""), Name = v.String("name", ""), Weight = v.Float("weight", 0),
                         Wet = v.Float("wet", 0), Slope = v.Float("slope", 0), High = v.Float("high", 0),
                         Fertile = v.Float("fertile", 0), Soil = v.Float("soil", 0), Flood = v.Float("flood", 0),
+                        ReliefKind = v.Has("relief") ? Array.IndexOf(Relief.Names, v.String("relief", "")) is int r && r >= 0 ? r : -2 : -1,
                     };
                     var rock = v.Object("rock");
                     if (rock != null)
@@ -311,7 +350,7 @@ namespace Stabby.Content
             return defs;
         }
 
-        public static MaterialLibrary ParseMaterials(string json, string source)
+        public static MaterialLibrary ParseMaterials(string json, string source, GeologyLibrary geology)
         {
             var root = Root(json, source, MaterialSchemaVersion);
             var lib = new MaterialLibrary
@@ -400,7 +439,6 @@ namespace Stabby.Content
                 {
                     Id = s.String("id", ""), Name = s.String("name", ""),
                     Color = s.Has("color") || !s.Has("rock") ? Hex(s.String("color", "#ff00ff")) : 0u,
-                    ThicknessM = s.Float("thicknessM", 0), Hardness = s.Float("hardness", 0),
                     Rock = s.Has("rock") ? s.String("rock", "") : null,
                 });
                 s.End();
@@ -419,6 +457,9 @@ namespace Stabby.Content
                 kit.End();
             }
             root.End();
+            var errors = new List<string>();
+            geology.ApplyTo(lib, errors);
+            Check(errors, source);
             lib.StrataAroundRocks();
             lib.FillCoats();
             Check(MaterialLibrary.Validate(lib), source);
@@ -627,6 +668,11 @@ namespace Stabby.Content
                     Family = st.String("family", ""), Biomes = st.Strings("biomes", new List<string>()), Default = st.Bool("default", false),
                 });
                 st.End();
+            }
+            foreach (float k in root.Floats("retiredKeys", Array.Empty<float>()))
+            {
+                if (k != Math.Floor(k)) errors.Add("retiredKeys: " + k + " is not a whole number");
+                lib.RetiredKeys.Add((int)k);
             }
             foreach (var o in root.Objects("objects"))
             {
@@ -990,7 +1036,7 @@ namespace Stabby.Content
             string styleId = o.String("style", null);
             var style = styleId == null ? null : styles.Find(s => s.Id == styleId);
             if (styleId != null && o.String("material", null) != null) errors.Add(id + ": give \"material\" or \"style\", not both");
-            var def = new ObjectDef { Id = id, Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
+            var def = new ObjectDef { Id = id, Key = o.Int("key", 0), Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
             string surface = o.String("surface", "");
             def.Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, surface));
             if (def.Surface == 0 && surface.Length > 0) errors.Add(id + ": unknown surface \"" + surface + "\"");

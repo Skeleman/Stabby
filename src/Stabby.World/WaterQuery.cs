@@ -286,6 +286,74 @@ namespace Stabby.World
 
         public static float Current(float depth, float slope) => Math.Min(CurrentPerManning * (float)FMath.Pow(Math.Max(depth, 0.05f), 2.0 / 3.0) * (float)Math.Sqrt(Math.Max(slope, CurrentMinSlope)), CurrentMax);
 
+        public const float PlumeMinM = 90f, PlumeWidths = 6f, PlumeInlandWidths = 3f, PlumeEntry = 1.2f, PlumeFlare = 1.5f, PlumeTail = 0.25f, PlumeSpeedMax = 3f, PlumeRibbonMinHalfM = 6f;
+        public const int PlumeDirCells = 4;
+
+        public struct Mouth
+        {
+            public float X, Z, DirX, DirZ, HalfW, Speed;
+        }
+
+        public static List<Mouth> Mouths(GeneratedWorld w)
+        {
+            var list = new List<Mouth>();
+            if (w.Water == null || w.Sea == null) return list;
+            float cm = w.Config.CellMeters;
+            foreach (var r in w.Water.Rivers)
+            {
+                if (r.End != RiverEnd.Sea || r.Cells.Count < 2) continue;
+                int k = 0;
+                while (k < r.Cells.Count - 1 && !w.Sea[r.Cells[k]]) k++;
+                if (k == 0) continue;
+                int j = Math.Max(0, k - PlumeDirCells), u = k - 1;
+                float dx = (r.X[k] - r.X[j]) * cm, dz = (r.Y[k] - r.Y[j]) * cm, len = Len(dx, dz);
+                if (len < 1e-3f) continue;
+                float slope = Math.Max(0, r.Surface[j] - r.Surface[k]) / len;
+                list.Add(new Mouth { X = r.X[k] * cm, Z = r.Y[k] * cm, DirX = dx / len, DirZ = dz / len, HalfW = 0.5f * r.Width[u], Speed = Current(r.Depth[u], slope) });
+            }
+            return list;
+        }
+
+        public static byte[] Plume(GeneratedWorld w, List<Mouth> mouths)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var px = new byte[n * n * 4];
+            for (int q = 0; q < n * n; q++) { px[4 * q] = 128; px[4 * q + 1] = 128; }
+            foreach (var m in mouths)
+            {
+                float rib = Math.Max(m.HalfW, PlumeRibbonMinHalfM), reach = Math.Max(PlumeMinM, PlumeWidths * 2 * rib), inland = PlumeInlandWidths * 2 * rib + cm;
+                float sx = -m.DirZ, sz = m.DirX, wide = rib * (PlumeEntry + PlumeFlare) + cm;
+                float r = Math.Max(reach, inland) + wide;
+                int x0 = Math.Max(0, (int)((m.X - r) / cm)), x1 = Math.Min(n - 1, (int)((m.X + r) / cm) + 1);
+                int z0 = Math.Max(0, (int)((m.Z - r) / cm)), z1 = Math.Min(n - 1, (int)((m.Z + r) / cm) + 1);
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float ox = x * cm - m.X, oz = z * cm - m.Z, a = ox * m.DirX + oz * m.DirZ, c = Math.Abs(ox * sx + oz * sz);
+                        if (a < -inland || a > reach) continue;
+                        float t = Math.Max(a, 0) / reach, hw = rib * (PlumeEntry + PlumeFlare * t) + cm;
+                        if (c >= hw) continue;
+                        int q = z * n + x;
+                        if (!w.Sea[q] && a <= 0)
+                        {
+                            float cover = 1 - Grid.Smoothstep(rib, rib + cm, c);
+                            px[4 * q + 3] = Math.Max(px[4 * q + 3], ToByte(cover));
+                        }
+                        float wgt = (1 - Grid.Smoothstep(0.6f, 1f, c / hw)) * (1 - Grid.Smoothstep(0.4f * reach, reach, a));
+                        byte b = ToByte(wgt);
+                        if (b <= px[4 * q + 2]) continue;
+                        float sp = m.Speed * Lerp(1, PlumeTail, t) / PlumeSpeedMax;
+                        px[4 * q] = ToByte(0.5f + 0.5f * Math.Max(-1, Math.Min(1, m.DirX * sp)));
+                        px[4 * q + 1] = ToByte(0.5f + 0.5f * Math.Max(-1, Math.Min(1, m.DirZ * sp)));
+                        px[4 * q + 2] = b;
+                    }
+            }
+            return px;
+        }
+
+        static byte ToByte(float v) => (byte)Math.Max(0, Math.Min(255, (int)(v * 255 + 0.5f)));
+
         public static int LakeOf(Hydrology hy, int i) => hy.Lake(i) >= 0 ? hy.Lake(i) : hy.Cover(i);
 
         public static int LakeAt(GeneratedWorld world, int x, int y)
@@ -336,11 +404,9 @@ namespace Stabby.World
 
         public static float[] BeachGrid(GeneratedWorld w)
         {
-            int n = w.Config.Size;
+            GenerationOnly.Ran("WaterQuery.BeachGrid");
             float cm = w.Config.CellMeters;
-            var land = new bool[n * n];
-            for (int i = 0; i < land.Length; i++) land[i] = !w.Sea[i];
-            var d = WorldSketch.CoastDistance(n, land);
+            var d = w.SeaCells();
             var b = new float[d.Length];
             for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm);
             return b;

@@ -1,5 +1,5 @@
 test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
-test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 checks the cached seed 3 world at game scale and its placed features
+test WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks 36 asserts the pinned placed seed holds every edit kind at game scale; its WorldChecks run in sweep 512, whose seeds hold the same kinds
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along all rivers of a world
 test DiscoveryTests.RuinsAppearOnSteadyGround 15 runs discovery placement on full worlds
@@ -35,6 +35,7 @@ test ObjectTests.PlaceIntoMatchesCachedAndFreshPlacement 18 places a world fresh
 test WorldFileTests.BakedWorldLoadsBackStable 14 bakes the cached default world, loads it back, re-encodes it stable and matches every field
 test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every fifth chunk of a world fresh and unpacks it from adopted caches
 test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 runs the ground stage packing every fifth chunk, writes a world file and loads it back
+test GroundBakeTests.PlayLoadRunsNoGenerationStage 5 reads the shared baked file back and records the generation-only stages that ran
 test GroundBakeTests.CorruptPackedChunkFallsBackToLivePlacement 5 corrupts one packed chunk and places it live from a fresh field
 test ChunkTests.StreamedChunksRebuildTheHostWorld 14 streams every chunk of an island sandbox to stale and empty peers and rebuilds it
 test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run; runs the terrain check groups only
@@ -128,6 +129,7 @@ test WorldTests.DrySeedsGrowRimLips 25 places the pinned rim-lip world and the d
 test ObjectTests.ChunkOfMatchesChunkFilteredByDef 10 compares per-def placement with the full chunk on every seventh default-world chunk
 test WaterQueryTests.SamplesEachLiquidKind 6 builds cave brooks, river lines and pools on the pinned sea-and-lake world and samples each liquid kind
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
+test WaterQueryTests.SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon 3 builds the plume texture from the sea mouths of the cached default world
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds seed 6 at 256, the default seed has no steep town, and checks its lane grades
 test TollHouseTests.RiverTownBridgesGetATollHouseBesideTheRoad 30 builds and places cached seed 5, whose river town has a road bridge the default world lacks
 test TownTests.SlopingTownsLevelTheirFieldsAndGardens 57 builds and places seed 46 at 256 for its towns and crops; one world build is about 46 s alone on main
@@ -136,3 +138,5 @@ test DiscoveryTests.SeedOneToFourWorldsPlaceTheirDiscoveries 75 places discoveri
 test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds households on the cached default world and decodes town chunks once for the consistency and name checks
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
 test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 bakes each stone bed twice at 128 px and checks variety, gap darkening and the material colour
+test CapCountTests.FullLandformTileCountsItsRefusal 1 fills one landform tile in memory and checks the cap counter
+daily footprint 90 runs stabby footprint on seed 3 at 512 (generate, bake, load) after the daily check and compares it with the last record

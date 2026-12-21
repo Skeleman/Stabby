@@ -11,7 +11,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "tempMinC", "tempMaxC", "precipMinMm", "precipMaxMm", "color"],
+        "required": ["id", "name", "tempMinC", "tempMaxC", "precipMinMm", "precipMaxMm", "color", "relief"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -21,6 +21,8 @@
           "precipMinMm": { "type": "number", "minimum": 0 },
           "precipMaxMm": { "type": "number", "minimum": 0 },
           "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "relief": { "enum": ["rolling", "hummock", "rugged", "terrace", "pan", "plain"] },
+          "tags": { "type": "array", "uniqueItems": true, "items": { "enum": ["sandstone-sheet", "granite-stock", "shale-basin", "mesa", "slot-canyon", "volcano", "oasis", "hoodoo", "tor", "cenote", "dune-field", "bog-pool"] } },
           "heightMinM": { "type": "number" },
           "heightMaxM": { "type": "number" },
           "waterWithinM": { "type": "number", "exclusiveMinimum": 0 },
@@ -37,6 +39,7 @@
               "properties": {
                 "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "name": { "type": "string" },
+                "relief": { "enum": ["rolling", "hummock", "rugged", "terrace", "pan", "plain"] },
                 "weight": { "type": "number" },
                 "wet": { "type": "number" },
                 "slope": { "type": "number" },

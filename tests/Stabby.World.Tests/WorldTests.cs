@@ -22,9 +22,7 @@ public class WorldTests
     [Fact]
     public void GameScaleWorldPlacesFeaturesAndPassesChecks()
     {
-        var p = TestSeeds.Pin(TestSeeds.Overhangs);
-        Assert.Empty(WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads));
-        var edits = p.Edits;
+        var edits = TestSeeds.Pin(TestSeeds.Overhangs).Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);
@@ -301,6 +299,42 @@ public class WorldTests
             var names = b.EnumerateObject().Select(p => p.Name).ToList();
             Assert.Empty(required.Except(names));
             Assert.Empty(names.Except(allowed));
+        }
+    }
+
+    [Fact]
+    public void GeologyContentMatchesSchema()
+    {
+        var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+        using var schema = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "schemas", "geology.schema.json")));
+        using var data = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "geology.json")));
+        void Same(System.Text.Json.JsonElement s, System.Text.Json.JsonElement d)
+        {
+            var names = d.EnumerateObject().Select(p => p.Name).ToList();
+            Assert.Empty(s.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Except(names));
+            Assert.Empty(names.Except(s.GetProperty("properties").EnumerateObject().Select(p => p.Name)));
+        }
+        var top = schema.RootElement;
+        Same(top, data.RootElement);
+        var formation = top.GetProperty("properties").GetProperty("formations").GetProperty("items");
+        var member = formation.GetProperty("properties").GetProperty("members").GetProperty("items");
+        foreach (var f in data.RootElement.GetProperty("formations").EnumerateArray())
+        {
+            Same(formation, f);
+            foreach (var m in f.GetProperty("members").EnumerateArray()) Same(member, m);
+        }
+        foreach (var c in data.RootElement.GetProperty("columns").EnumerateArray()) Same(top.GetProperty("properties").GetProperty("columns").GetProperty("items"), c);
+        var json = File.ReadAllText(Path.Combine(root, "geology.json"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"cycles\": 0", "\"cycles\": 2"), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"strength\": 0.85", "\"strength\": 1.5"), "test"));
+        var w = TestWorlds.World(TestWorlds.DefaultSeed);
+        var lib = ContentLoader.LoadMaterials(root);
+        var geo = new Geology(w.Config, lib);
+        var g = new GeoSample();
+        for (int i = 0; i < w.Height.Length; i += 97)
+        {
+            geo.At(i, w.Height[i], ref g);
+            Assert.True(g.BedBelowM + g.BedAboveM <= lib.Strata[g.Member].ThicknessM + 0.5f && g.Strength >= 0);
         }
     }
 

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Stabby geology: formations and regional columns",
+  "type": "object",
+  "required": ["schemaVersion", "formations", "columns"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "formations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "cycles", "cycleVary", "layering", "fractureSpacingM", "fractureStrikeDeg", "fractureSpread", "weathering", "permeability", "members"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "name": { "type": "string" },
+          "cycles": { "type": "integer", "minimum": 0, "maximum": 6 },
+          "cycleVary": { "type": "number", "minimum": 0, "maximum": 1 },
+          "layering": { "type": "number", "minimum": 0, "maximum": 1 },
+          "fractureSpacingM": { "type": "number", "minimum": 3, "maximum": 150 },
+          "fractureStrikeDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 180 },
+          "fractureSpread": { "type": "number", "minimum": 0, "maximum": 1 },
+          "weathering": { "type": "number", "minimum": 0.2, "maximum": 3 },
+          "permeability": { "type": "number", "minimum": 0, "maximum": 1 },
+          "weathersTo": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "members": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "required": ["stratum", "thicknessM", "strength"],
+              "additionalProperties": false,
+              "properties": {
+                "stratum": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+                "thicknessM": { "type": "number", "minimum": 0.5, "maximum": 500 },
+                "strength": { "type": "number", "minimum": 0, "maximum": 0.99 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "formations"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "formations": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z][a-z-]*$" } }
+        }
+      }
+    }
+  }
+}

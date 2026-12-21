@@ -42,6 +42,10 @@ namespace Stabby.World
             string fault = RegionFault(field, alone, a0, c0);
             if (fault != null) fresh[2] = $"collision region {cx0},{cz0} {fault}";
             foreach (var f in fresh) if (f != null) { e.Add(f); return; }
+            var anchored = new Dictionary<ulong, int>();
+            for (int k = 0; k < placed.Length; k++)
+                foreach (var o in placed[k])
+                    if (ObjectIds.IsAnchor(o.Id) && !anchored.TryAdd(o.Id, picked[k]) && anchored[o.Id] != picked[k]) { e.Add($"anchor {o.Id:x} appears in chunks {anchored[o.Id]} and {picked[k]}"); return; }
             var seen = new HashSet<int>();
             foreach (var list in found)
                 foreach (var f in list)
@@ -83,7 +87,7 @@ namespace Stabby.World
             var found = new List<KeyValuePair<int, string>>();
             var seen = new bool[13];
             var idFaults = new List<string>();
-            CheckObjectIds(a, c, idFaults);
+            CheckObjectIds(field, a, c, idFaults);
             foreach (var m in idFaults) found.Add(new KeyValuePair<int, string>(-1, m));
             var contacts = new List<ObjectColumn>();
             foreach (var o in a)
@@ -286,7 +290,7 @@ namespace Stabby.World
             tally.TryGetValue("mines cut off", out int co); tally["mines cut off"] = co + cut;
         }
 
-        public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f;
+        public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f, TrailJoinM = 0.05f;
 
         internal static float Alongside(in RoadSegment a, in RoadSegment b)
         {
@@ -301,7 +305,7 @@ namespace Stabby.World
 
         public static void CheckTrails(GeneratedWorld w, ObjectField field, List<string> e)
         {
-            const float tol = 0.05f;
+            const float tol = TrailJoinM;
             var segs = field.Roads();
             var trail = new List<int>();
             for (int k = 0; k < segs.Length; k++) if (ObjectField.IsTrail(segs[k])) trail.Add(k);
@@ -590,6 +594,10 @@ namespace Stabby.World
             var plans = field.TownPlans();
             string rank = ObjectField.PeopleRankFault(plans, w.Objects.Peoples.Count);
             if (rank != null) e.Add("town ranks: " + rank);
+            string anchors = field.AnchorFault();
+            if (anchors != null) e.Add("anchors: " + anchors);
+            string area = AreaStatic.Fault(field.AreaIndex(), plans);
+            if (area != null) e.Add("area index: " + area);
             int tolls = field.TollHouses().Length, gates = field.TollBarriers().Length;
             if (tolls != gates) e.Add($"toll houses: {tolls} tolls but {gates} barriers");
             var under = new SortedSet<int>();
@@ -988,7 +996,7 @@ namespace Stabby.World
             {
                 var x = want.Items[k]; var y = got.Items[k];
                 if (want.Owners[k] != got.Owners[k] || x.X != y.X || x.Z != y.Z || x.R != y.R || x.Bottom != y.Bottom || x.Top != y.Top) return $"column {k} differs from its chunk placements";
-                if (ObjectIds.Chunk(got.Owners[k]) != c) return $"column {k} belongs to chunk {ObjectIds.Chunk(got.Owners[k])}";
+                if (full.ChunkOf(got.Owners[k]) != c) return $"column {k} belongs to chunk {full.ChunkOf(got.Owners[k])}";
             }
             for (int b = 0; b <= got.Grid.Cells; b++)
                 if (want.Starts[b] != got.Starts[b]) return "cell starts differ from its chunk placements";
@@ -1021,7 +1029,7 @@ namespace Stabby.World
                 {
                     if (ObjectField.Seats(w.Objects.Objects[o.Def]) == null) continue;
                     found++;
-                    int own = ObjectIds.Chunk(o.Id), ox = (int)Math.Floor(o.X / field.ChunkMeters), oz = (int)Math.Floor(o.Z / field.ChunkMeters);
+                    int own = field.ChunkOf(o.Id), ox = (int)Math.Floor(o.X / field.ChunkMeters), oz = (int)Math.Floor(o.Z / field.ChunkMeters);
                     if (own != c || ox != c % across || oz != c / across) { e.Add($"{w.Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0} leaves its object chunk"); return; }
                     string seat = SeatFault(w, detail, field, o);
                     if (seat != null) { e.Add($"{w.Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0}" + seat); return; }
@@ -1096,7 +1104,7 @@ namespace Stabby.World
             {
                 var b = edits[q];
                 if (b.Shape != FeatureEdit.Boulder) continue;
-                float x = 0.5f * (b.MinX + b.MaxX), z = 0.5f * (b.MinZ + b.MaxZ), r = 0.5f * Math.Max(b.MaxX - b.MinX, b.MaxZ - b.MinZ);
+                float x = 0.5f * (b.MinX + b.MaxX), z = 0.5f * (b.MinZ + b.MaxZ), r = 0.5f * Math.Max(b.MaxX - b.MinX, b.MaxZ - b.MinZ) - b.FlankPad;
                 string at = $"boulder at {x:F0},{z:F0}";
                 if (b.Kind != FeatureEdit.Add) { e.Add(at + " carves solid"); return; }
                 float cx0 = (float)Math.Floor(x / span) * span, cz0 = (float)Math.Floor(z / span) * span;
@@ -1107,10 +1115,12 @@ namespace Stabby.World
                 int lake = w.Water.Lake(i);
                 if (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0) { e.Add(at + $" stands in lake {lake}"); return; }
                 if (OnBed(bed, segs, i, x, z, r)) { e.Add(at + " lies on a river bed"); return; }
-                grid.Near(b.MinX, b.MinZ, b.MaxX, b.MaxZ, ids);
+                grid.Near(x - r, z - r, x + r, z + r, ids);
                 bool chock = false;
                 foreach (int f in ids)
                 {
+                    float p = edits[f].FlankPad;
+                    if (edits[f].MaxX - p <= x - r || edits[f].MinX + p >= x + r || edits[f].MaxZ - p <= z - r || edits[f].MinZ + p >= z + r) continue;
                     if (edits[f].Shape == FeatureEdit.SlotCanyon) chock = true;
                     else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Tread && !edits[f].PadRoad && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
                 }
@@ -1347,13 +1357,15 @@ namespace Stabby.World
             return false;
         }
 
-        static void CheckObjectIds(ObjectInstance[] a, int chunk, List<string> e)
+        static void CheckObjectIds(ObjectField field, ObjectInstance[] a, int chunk, List<string> e)
         {
+            var lib = field.Library;
             var ids = new HashSet<ulong>();
             foreach (var o in a)
             {
                 if (!ids.Add(o.Id)) { e.Add($"object id {o.Id:x} repeats in chunk {chunk}"); return; }
-                if (ObjectIds.Chunk(o.Id) != chunk || ObjectIds.Def(o.Id) != o.Def) { e.Add($"object id {o.Id:x} does not name chunk {chunk} def {o.Def}"); return; }
+                if (field.IsLoneKind(o.Def) && !ObjectIds.IsLone(o.Id)) { e.Add($"lone {lib.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0} holds id {o.Id:x}, not a lone anchor"); return; }
+                if (field.ChunkOf(o.Id) != chunk || ObjectIds.Key(o.Id) != lib.Objects[o.Def].Key) { e.Add($"object id {o.Id:x} does not name chunk {chunk} key {lib.Objects[o.Def].Key}"); return; }
             }
         }
 
@@ -1375,6 +1387,87 @@ namespace Stabby.World
                 if (p.Id != q.Id || p.Def != q.Def || p.Variant != q.Variant || p.X != q.X || p.Y != q.Y || p.Z != q.Z || p.Size != q.Size || p.Qx != q.Qx || p.Qy != q.Qy || p.Qz != q.Qz || p.Qw != q.Qw) return false;
             }
             return true;
+        }
+
+        public const float RoomEdge = 0.01f;
+        static readonly int[] FixtureShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding };
+
+        public static string InteriorFreezeFault(int shape, ulong key) => InteriorFreezeFault(shape, Structures.Layout(shape, key));
+
+        public static string InteriorFreezeFault(int shape, StructureLayout l)
+        {
+            var allowed = new bool[l.Pieces.Count];
+            foreach (var a in l.Inside)
+            {
+                if (a.Kind == Structures.InsideFurnish && Array.IndexOf(FixtureShapes, shape) < 0) return $"shape {shape} adds interior furnishing; interiors are templates now";
+                for (int i = a.Start; i < a.End; i++) allowed[i] = true;
+            }
+            for (int i = 0; i < l.Pieces.Count; i++)
+            {
+                if (allowed[i]) continue;
+                var p = l.Pieces[i];
+                float c = Math.Abs(p.C), s = Math.Abs(p.S), ax = 0.5f * (c * p.Sx + s * p.Sz), az = 0.5f * (s * p.Sx + c * p.Sz);
+                foreach (var r in l.Rooms)
+                    if (p.X - ax > r.X0 + RoomEdge * p.Unit && p.X + ax < r.X1 - RoomEdge * p.Unit && p.Z - az > r.Z0 + RoomEdge * p.Unit && p.Z + az < r.Z1 - RoomEdge * p.Unit
+                        && p.Y > r.Y0 + RoomEdge * p.Unit && p.Y + p.Sy < r.Y1 - RoomEdge * p.Unit)
+                        return $"shape {shape} piece {i} (material {p.M}) at {p.X / p.Unit:F2},{p.Y / p.Unit:F2},{p.Z / p.Unit:F2} m lies inside room {r.Floor}";
+            }
+            return null;
+        }
+
+        public static string InteriorTemplateFault(StructureLayout l, InteriorTemplate t)
+        {
+            float u = t.Unit, edge = RoomEdge * u, inset = Structures.WallInner * u;
+            if (t.Rooms.Length == 0 || u <= 0) return "template has no rooms";
+            if (t.Slots.Length > InteriorTemplate.Outside) return $"template has {t.Slots.Length} slots, more than {InteriorTemplate.Outside - 1}";
+            if (l.Columns.Count == 0) return "building has no footprint columns";
+            float fx0 = float.MaxValue, fx1 = float.MinValue, fz0 = float.MaxValue, fz1 = float.MinValue;
+            foreach (var c in l.Columns) { fx0 = Math.Min(fx0, c.X - c.R); fx1 = Math.Max(fx1, c.X + c.R); fz0 = Math.Min(fz0, c.Z - c.R); fz1 = Math.Max(fz1, c.Z + c.R); }
+            for (int r = 0; r < t.Rooms.Length; r++)
+            {
+                var m = t.Rooms[r];
+                if (m.X0 < fx0 - edge || m.X1 > fx1 + edge || m.Z0 < fz0 - edge || m.Z1 > fz1 + edge) return $"room {r} leaves the footprint";
+            }
+            bool door = false;
+            for (int i = 0; i < t.Portals.Length; i++)
+            {
+                var p = t.Portals[i];
+                if (p.RoomA >= t.Rooms.Length) return $"portal {i} has no room";
+                if ((p.Facing & 3) != 0) return $"portal {i} faces off the room axes";
+                var m = t.Rooms[p.RoomA];
+                float nx = Structures.Cos16(p.Facing), nz = Structures.Sin16(p.Facing), cx = 0.5f * (m.X0 + m.X1), cz = 0.5f * (m.Z0 + m.Z1);
+                float hn = Math.Abs(nx) * 0.5f * (m.X1 - m.X0) + Math.Abs(nz) * 0.5f * (m.Z1 - m.Z0), ht = Math.Abs(nz) * 0.5f * (m.X1 - m.X0) + Math.Abs(nx) * 0.5f * (m.Z1 - m.Z0);
+                float off = (p.X - cx) * nx + (p.Z - cz) * nz - hn, side = Math.Abs((p.X - cx) * nz - (p.Z - cz) * nx) + NoiseTextures.FromHalf(p.HalfW);
+                if (Math.Abs(off - inset) > edge || side > ht + inset + edge) return $"portal {i} at {p.X:F3},{p.Z:F3} is not on a wall of room {p.RoomA}";
+                if (p.Y - NoiseTextures.FromHalf(p.HalfH) < m.Y0 - edge || p.Y + NoiseTextures.FromHalf(p.HalfH) > m.Y1 + edge) return $"portal {i} leaves the height of room {p.RoomA}";
+                if (p.Kind == Structures.PortalDoor && Math.Abs(p.X - l.DoorX) <= edge && Math.Abs(p.Z - l.DoorZ) <= edge) door = true;
+            }
+            if (!door) return $"no door portal at the door {l.DoorX:F3},{l.DoorZ:F3}";
+            for (int i = 0; i < t.Slots.Length; i++)
+            {
+                var s = t.Slots[i];
+                if (s.Room >= t.Rooms.Length || !Structures.InRoom(t.Rooms[s.Room], NoiseTextures.FromHalf(s.X), NoiseTextures.FromHalf(s.Y), NoiseTextures.FromHalf(s.Z)))
+                    return $"slot {i} (role {s.Role}) lies outside its room";
+            }
+            return null;
+        }
+
+        public static void CheckInteriors(ObjectLibrary lib, List<string> e)
+        {
+            foreach (var d in lib.Objects)
+                for (int p = 0; p < d.Parts.Count; p++)
+                {
+                    int shape = d.Parts[p].Shape;
+                    if (Array.IndexOf(FixtureShapes, shape) < 0) continue;
+                    for (int v = 0; v < d.Variants; v++)
+                    {
+                        ulong key = ObjectMeshes.Key(d.Id, p, v);
+                        var l = Structures.Layout(shape, key);
+                        string f = InteriorFreezeFault(shape, l);
+                        if (f == null && Structures.HasTemplate(shape)) f = InteriorTemplateFault(l, Structures.Template(shape, key));
+                        if (f != null) { e.Add($"interiors: {d.Id} variant {v}: {f}"); return; }
+                    }
+                }
         }
 
         public static string SiteFitFault(ObjectField field, ObjectInstance o)

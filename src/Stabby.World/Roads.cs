@@ -370,7 +370,7 @@ namespace Stabby.World
             {
                 if (m.Def != d) continue;
                 var o = m;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
         }
@@ -619,17 +619,17 @@ namespace Stabby.World
             {
                 var a = list[i];
                 if (!IsTrail(a)) continue;
-                float first = float.MaxValue;
+                float first = float.MaxValue, jx = 0, jz = 0;
                 for (int k = 0; k < i0; k++)
                 {
                     if (!IsTrail(list[k])) continue;
-                    float t = Contact(a, list[k]);
-                    if (t >= 0 && t < first && (i > i0 || t > 0)) first = t;
+                    float t = Contact(a, list[k], out float px, out float pz);
+                    if (t >= 0 && t < first && (i > i0 || t > 0)) { first = t; jx = px; jz = pz; }
                 }
                 if (first == float.MaxValue) continue;
-                if (first <= 0) return i;
-                a.X1 = a.X0 + first * (a.X1 - a.X0);
-                a.Z1 = a.Z0 + first * (a.Z1 - a.Z0);
+                if ((jx - a.X0) * (jx - a.X0) + (jz - a.Z0) * (jz - a.Z0) < WorldChecks.TrailJoinM * WorldChecks.TrailJoinM) return i;
+                a.X1 = jx;
+                a.Z1 = jz;
                 if (RoadFault(a.X0, a.Z0, a.X1, a.Z1, out bool ford) != null) return i0;
                 if (a.Kind == RoadSegment.Dirt || a.Kind == RoadSegment.Ford) a.Kind = ford ? RoadSegment.Ford : RoadSegment.Dirt;
                 list[i] = a;
@@ -638,20 +638,34 @@ namespace Stabby.World
             return list.Count;
         }
 
-        static float Contact(in RoadSegment a, in RoadSegment b)
+        static float Contact(in RoadSegment a, in RoadSegment b, out float px, out float pz)
         {
             const float eps2 = WorldChecks.TrailAlongM * WorldChecks.TrailAlongM;
-            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, l2 = dx * dx + dz * dz, ex = b.X1 - b.X0, ez = b.Z1 - b.Z0;
+            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, l2 = dx * dx + dz * dz, ex = b.X1 - b.X0, ez = b.Z1 - b.Z0, m2 = ex * ex + ez * ez;
+            px = pz = 0;
             if (l2 < 1e-9f) return -1;
-            if (PointSegment2(a.X0, a.Z0, b.X0, b.Z0, b.X1, b.Z1) <= eps2) return 0;
+            if (PointSegment2(a.X0, a.Z0, b.X0, b.Z0, b.X1, b.Z1) <= eps2)
+            {
+                float u = m2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((a.X0 - b.X0) * ex + (a.Z0 - b.Z0) * ez) / m2)) : 0f;
+                px = b.X0 + u * ex; pz = b.Z0 + u * ez;
+                return 0;
+            }
             float t = float.MaxValue, den = dx * ez - dz * ex;
             if (Math.Abs(den) > 1e-9f)
             {
                 float ta = ((b.X0 - a.X0) * ez - (b.Z0 - a.Z0) * ex) / den, ub = ((b.X0 - a.X0) * dz - (b.Z0 - a.Z0) * dx) / den;
-                if (ta >= 0 && ta <= 1 && ub >= 0 && ub <= 1) t = ta;
+                if (ta >= 0 && ta <= 1 && ub >= 0 && ub <= 1) { t = ta; px = a.X0 + ta * dx; pz = a.Z0 + ta * dz; }
             }
-            if (PointSegment2(b.X0, b.Z0, a.X0, a.Z0, a.X1, a.Z1) <= eps2) t = Math.Min(t, Math.Max(0f, ((b.X0 - a.X0) * dx + (b.Z0 - a.Z0) * dz) / l2));
-            if (PointSegment2(b.X1, b.Z1, a.X0, a.Z0, a.X1, a.Z1) <= eps2) t = Math.Min(t, Math.Max(0f, ((b.X1 - a.X0) * dx + (b.Z1 - a.Z0) * dz) / l2));
+            if (PointSegment2(b.X0, b.Z0, a.X0, a.Z0, a.X1, a.Z1) <= eps2)
+            {
+                float s = Math.Max(0f, ((b.X0 - a.X0) * dx + (b.Z0 - a.Z0) * dz) / l2);
+                if (s < t) { t = s; px = b.X0; pz = b.Z0; }
+            }
+            if (PointSegment2(b.X1, b.Z1, a.X0, a.Z0, a.X1, a.Z1) <= eps2)
+            {
+                float s = Math.Max(0f, ((b.X1 - a.X0) * dx + (b.Z1 - a.Z0) * dz) / l2);
+                if (s < t) { t = s; px = b.X1; pz = b.Z1; }
+            }
             return t == float.MaxValue ? -1 : Math.Min(1f, t);
         }
 

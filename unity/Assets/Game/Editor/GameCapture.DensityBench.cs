@@ -13,9 +13,9 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const int DensityW = 1920, DensityH = 1080, DensityFrames = 120, DensityRounds = 100;
-        static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far", "foresthigh", "cityhigh", "river", "landscape", "landscapehigh" };
+        static readonly string[] DensityViews = { "forest", "settlement", "town", "canyon", "nearcliff", "mixed", "far", "foresthigh", "cityhigh", "river", "landscape", "landscapehigh", "sea" };
         static readonly string[] DensityNightViews = { "settlement", "town" };
-        const float DensityNightHour = 23f, DensityStreetEyeM = 2.2f;
+        const float DensityNightHour = 23f, DensityStreetEyeM = 2.2f, DensitySeaUpM = 30f;
         const string DensityHeader = "seed,density,view,quality,width,height,aimed,eye_x,eye_y,eye_z,yaw,pitch,frame_ms,cpu_main_ms,gpu_frame_ms,ftm_cpu_ms,ftm_gpu_ms,render_ms,render_submit_ms,render_gpu_wait_ms,draw_calls,batches,setpass,triangles,shadow_draws,shadow_triangles,shadow_casters,eg_instances,eg_draw_commands,eg_batches,frustum_objects,resident_objects,object_entities,object_chunks,placed_objects,ecs_entities,managed_mb,native_mb,gfx_mb,system_mb,working_set_mb,playable_s,spawn_ready_s,eg_chunks,eg_gpu_mb,eg_upload_kb,eg_upload_max_kb,object_recollects,objsys_lod_ms,objsys_load_ms,eg_shadow_instances,eg_shadow_draw_commands,object_instances,instance_draws,instances_visible,instance_upload_max_kb,light_emitters,light_shadowed,light_unshadowed,light_glow,light_emissive,light_real,light_cores,light_job_ms,light_present_ms,travel_m,travel_frame_p50_ms,travel_frame_p99_ms,travel_frame_max_ms,travel_load_p99_ms,travel_load_max_ms,travel_hitches,travel_native_rise_mb,travel_cache_mb,travel_cache_rise_mb,frame_p99_ms,frame_max_ms,cpu_main_p99_ms,cpu_main_max_ms,render_p99_ms,render_max_ms,render_submit_p99_ms,render_submit_max_ms,render_gpu_wait_p99_ms,render_gpu_wait_max_ms,travel_unload_p99_ms,travel_unload_max_ms,travel_released_max,travel_chunks_unloaded,leave_m,leave_frame_p99_ms,leave_frame_max_ms,leave_load_max_ms,leave_unload_p99_ms,leave_unload_max_ms,leave_released_max,leave_released,leave_chunks_unloaded";
 
         static System.Collections.IEnumerator DensityBenchTour(Camera cam, string dir)
@@ -291,6 +291,10 @@ namespace Stabby.Game.Editor
                         if (name == "landscapehigh") DensityHigh(cam, ground, behind, ld, 85f, 10f);
                         else DensityHigh(cam, ground, behind, ld, TownEyeUp, 3f);
                     }
+                    break;
+                case "sea":
+                    aimed = AimBeach(cam, 0, false);
+                    if (aimed) DensityHigh(cam, ground, cam.transform.position, cam.transform.forward, DensitySeaUpM, 6f);
                     break;
                 case "canyon":
                     aimed = AimValleyCanyon(cam, ground, map);

@@ -15,6 +15,7 @@ namespace Stabby.Viewer
         public static string CreaturesPath => Path.Combine(Root, "creatures.json");
         public static string SkyPath => Path.Combine(Root, "sky.json");
         public static string CavesPath => Path.Combine(Root, "caves.json");
+        public static string GeologyPath => Path.Combine(Root, "geology.json");
         public static string PeoplesPath => Path.Combine(Root, "peoples.json");
 
         public static List<BiomeDef> Biomes() => ContentLoader.ParseBiomes(File.ReadAllText(BiomesPath), BiomesPath);
@@ -23,7 +24,7 @@ namespace Stabby.Viewer
 
         public static CaveLibrary Caves() => ContentLoader.ParseCaves(File.ReadAllText(CavesPath), CavesPath);
 
-        public static MaterialLibrary Materials(string path) => ContentLoader.ParseMaterials(File.ReadAllText(path), path);
+        public static MaterialLibrary Materials(string path) => ContentLoader.ParseMaterials(File.ReadAllText(path), path, ContentLoader.ParseGeology(File.ReadAllText(GeologyPath), GeologyPath));
 
         public static ObjectLibrary Objects(IReadOnlyList<BiomeDef> defs)
         {
@@ -43,7 +44,7 @@ namespace Stabby.Viewer
 
         static ulong? bakeKey;
 
-        public static ulong BakeKey() => bakeKey ??= GroundBake.KeyOf(new[] { File.ReadAllBytes(BiomesPath), File.ReadAllBytes(MaterialsPath), File.ReadAllBytes(ObjectsPath), File.ReadAllBytes(CavesPath), File.ReadAllBytes(PeoplesPath) }, ObjectDensity);
+        public static ulong BakeKey() => bakeKey ??= GroundBake.KeyOf(System.Array.ConvertAll(GroundBake.KeyFiles, f => File.ReadAllBytes(Path.Combine(Root, f))), ObjectDensity);
 
         public static readonly float ObjectDensity = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_OBJECT_DENSITY"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var k) && k > 0 ? k : 1f;
     }
