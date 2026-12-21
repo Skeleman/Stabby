@@ -3,7 +3,7 @@ using Stabby.World;
 
 namespace Stabby.Cli;
 
-static class Geology
+static class GeologyReport
 {
     const float SteepSlope = 1f, HighFaceM = 100f, FaceReachM = 150f, ScanStepM = 0.5f;
 

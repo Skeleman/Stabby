@@ -77,7 +77,7 @@ int GeologyRun()
     var sw = Stopwatch.StartNew();
     var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);
     Console.WriteLine($"generated in {sw.ElapsedMilliseconds} ms");
-    Geology.Print(w, Console.WriteLine);
+    GeologyReport.Print(w, Console.WriteLine);
     return 0;
 }
 
@@ -170,7 +170,7 @@ int Bake()
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();
-    ulong hash = WorldFile.ContentHash(files[0], files[1]);
+    ulong hash = WorldFile.ContentHash(files[0], files[1], files[5]);
     var raised = WorldFile.Read(WorldFile.Write(w), materials);
     long decodeMs = sw.ElapsedMilliseconds;
     if (opts.ContainsKey("errors")) Errors(w, raised);
@@ -229,7 +229,7 @@ List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     var files = new List<byte[]>();
-    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
+    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json geology.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
     return files;
 }
 
