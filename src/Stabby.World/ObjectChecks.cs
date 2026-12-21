@@ -286,7 +286,7 @@ namespace Stabby.World
             tally.TryGetValue("mines cut off", out int co); tally["mines cut off"] = co + cut;
         }
 
-        public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f;
+        public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f, TrailJoinM = 0.05f;
 
         internal static float Alongside(in RoadSegment a, in RoadSegment b)
         {
@@ -301,7 +301,7 @@ namespace Stabby.World
 
         public static void CheckTrails(GeneratedWorld w, ObjectField field, List<string> e)
         {
-            const float tol = 0.05f;
+            const float tol = TrailJoinM;
             var segs = field.Roads();
             var trail = new List<int>();
             for (int k = 0; k < segs.Length; k++) if (ObjectField.IsTrail(segs[k])) trail.Add(k);
