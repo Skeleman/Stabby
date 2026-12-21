@@ -34,6 +34,15 @@ public class LintTests
         Assert.Empty(Metres("if (math.distance(a, b) < 80f) return;", new Dictionary<string, string> { ["Grass.Draw"] = "reason" }));
 
     [Fact]
+    public void FlagsBiomeIdStringsInWorldCode()
+    {
+        const string src = "class F { static readonly string[] Hot = { \"desert\", \"steppe\" }; string s = Rng.Stream(1, \"dunes-x\"); bool B(string id) => id == \"hamada\"; }";
+        var ids = new HashSet<string>(StringComparer.Ordinal) { "desert", "steppe", "hamada" };
+        Assert.Equal(3, Linter.BiomeIdProblems("src/Stabby.World/F.cs", src, ids, new Dictionary<string, string>()).Count);
+        Assert.Equal(2, Linter.BiomeIdProblems("src/Stabby.World/F.cs", src, ids, new Dictionary<string, string> { ["F.cs:desert"] = "reason" }).Count);
+    }
+
+    [Fact]
     public void FlagsSiteFitConstantsOutsideContent()
     {
         const string src = "class F { public const float BonesReliefM = 1f, BonesRiverM = 40f; const float HullBuryM = 0.1f, LegFloatM = 0.2f; float WetFloatM = 1f; }";

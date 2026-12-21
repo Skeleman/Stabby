@@ -752,7 +752,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             buttes++;
             Assert.Equal(FeatureEdit.Add, e.Kind);
             int i = (int)(e.Az / cm) * n + (int)(e.Ax / cm);
-            Assert.Contains(w.BiomeIds[w.Biome[i]], Mesas.Biomes);
+            Assert.True(Stabby.World.Biomes.Has(Stabby.World.Biomes.Def(w, w.Biome[i]), Stabby.World.Biomes.Mesa), w.BiomeIds[w.Biome[i]]);
             Assert.False(w.Sea[i] || w.Water.River(i) || w.Water.Lake(i) >= 0);
             float rise = e.By - e.Ay;
             Assert.InRange(rise, Landforms.ButteMinRise, Landforms.ButteMaxRise);
@@ -795,7 +795,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         }
         Assert.True(tall >= SeaStacks.MinStacks, $"{tall} tall stacks on the default world");
         Assert.True(arches > 0, "the default world holds a sea arch");
-        var loaded = WorldFile.Read(WorldFile.Write(w), Materials);
+        var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);
         string Stacks(FeatureEdit[] list) => string.Join(" ", list.Where(e => e.Shape == FeatureEdit.SeaStack).Select(e => $"{e.Ax},{e.Az},{e.By}"));
         Assert.Equal(Stacks(edits), Stacks(Features.Rock(loaded, new TerrainDetail(loaded)).Edits));
     }

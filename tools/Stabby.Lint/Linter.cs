@@ -60,6 +60,7 @@ public static class Linter
         var trees = SourceFiles(repo).Select(f => (File: f, Root: Parse(File.ReadAllText(Path.Combine(repo, f))).GetRoot())).ToList();
         var classes = ClassNames(trees.Select(t => t.Root));
         var handles = HandleTypes(trees.Where(t => IsRuntime(t.File)).Select(t => t.Root));
+        var biomeIds = BiomeIds(repo);
         foreach (var (file, root) in trees)
         {
             foreach (var c in Comments(root))
@@ -76,6 +77,8 @@ public static class Linter
                 foreach (var p in MetreProblems(file, root, allow, used)) problems.Add(p);
             if (!file.StartsWith("tests/", StringComparison.Ordinal))
                 foreach (var p in SiteFitProblems(file, root, allow, used)) problems.Add(p);
+            if (file.StartsWith(WorldDir, StringComparison.Ordinal))
+                foreach (var p in BiomeIdProblems(file, root, biomeIds, allow, used)) problems.Add(p);
         }
         foreach (var file in ShaderFiles(repo))
             problems.AddRange(ShaderProblems(file, File.ReadAllText(Path.Combine(repo, file)), allow, used));
@@ -609,6 +612,35 @@ public static class Linter
 
     public static List<string> MetreProblems(string file, string text, Dictionary<string, string> allow) =>
         MetreProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    const string WorldDir = "src/Stabby.World/";
+
+    public static HashSet<string> BiomeIds(string repo)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var b in Stabby.Content.ContentLoader.LoadBiomes(Path.Combine(repo, "content")))
+        {
+            ids.Add(b.Id);
+            foreach (var v in b.Variants) ids.Add(v.Id);
+        }
+        return ids;
+    }
+
+    public static List<string> BiomeIdProblems(string file, string text, HashSet<string> ids, Dictionary<string, string> allow) =>
+        BiomeIdProblems(file, Parse(text).GetRoot(), ids, allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    static IEnumerable<string> BiomeIdProblems(string file, SyntaxNode root, HashSet<string> ids, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        foreach (var lit in root.DescendantNodes().OfType<LiteralExpressionSyntax>().Where(l => l.IsKind(SyntaxKind.StringLiteralExpression)))
+        {
+            string value = lit.Token.ValueText;
+            if (!ids.Contains(value)) continue;
+            string key = Path.GetFileName(file) + ":" + value;
+            if (allow.ContainsKey(key)) { used.Add(key); continue; }
+            int line = lit.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{file}:{line}: \"{value}\" is a biome id; give the biome a tag in content/biomes.json and ask Biomes.Has, or list {key} in {AllowFile} with a reason";
+        }
+    }
 
     static readonly Regex SiteFitName = new(@".(ReliefM|BuryM|FloatM)$");
 

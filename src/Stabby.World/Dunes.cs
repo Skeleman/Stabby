@@ -12,7 +12,6 @@ namespace Stabby.World
 
     public static class Dunes
     {
-        public const string Biome = "desert";
         public const float EdgeM = 60f, FadeM = 1500f, SlipSlope = 0.58f, WindwardSlope = 0.25f, FlatHi = 0.06f, VeerMax = 0.35f;
         public const float SpacingMin = 100f, SpacingMax = 400f, HeightPerSpacingLo = 0.09f, HeightPerSpacingHi = 0.11f, HeightMin = 5f, HeightMax = 40f, LinearShare = 0.45f;
         public const float MaxSlope = 0.7002075f, ClearM = 0.01f, SlopeMargin = 0.012f;
@@ -28,8 +27,8 @@ namespace Stabby.World
             pack = Array.Empty<ushort>();
             specs = Array.Empty<DuneSpec>();
             if (w.Biome == null || w.BiomeIds == null) return;
-            int desert = Array.IndexOf(w.BiomeIds, Biome);
-            if (desert < 0) return;
+            var desert = Biomes.Mask(w, Biomes.DuneField);
+            if (!Biomes.Any(desert)) return;
             int n = w.Config.Size, nn = n * n;
             float cm = w.Config.CellMeters;
             var h = w.Height;
@@ -114,11 +113,11 @@ namespace Stabby.World
             }
         }
 
-        static bool Blocked(GeneratedWorld w, int[] pieceStart, int desert, int n, float cm, float[] h, int x, int y)
+        static bool Blocked(GeneratedWorld w, int[] pieceStart, bool[] desert, int n, float cm, float[] h, int x, int y)
         {
             if (x == 0 || y == 0 || x == n - 1 || y == n - 1) return true;
             int i = y * n + x;
-            if (w.Biome[i] != desert || w.Sea[i] || h[i] <= 1f) return true;
+            if (!Biomes.In(desert, w.Biome[i]) || w.Sea[i] || h[i] <= 1f) return true;
             if (w.Water != null && w.Water.Lake(i) >= 0) return true;
             if (pieceStart != null && pieceStart[i + 1] > pieceStart[i]) return true;
             for (int k = 0; k < 8; k++)

@@ -11,8 +11,6 @@ namespace Stabby.World
         public const float HoodooFoot = 1f / (1f - FeatureEdit.Flare);
         public const int TorLayers = 5, HoodooCount = 6;
         public const float MaxRiseM = 110f;
-        public static readonly string[] TorBiomes = { "tundra", "boreal", "shrubland", "alpine" };
-        public static readonly string[] HoodooBiomes = { "desert", "steppe" };
 
         public const float ButteChance = 0.4f, ButteMinCap = 28f, ButteMaxCap = 40f, ButteMinRise = 50f, ButteMaxRise = 80f, ButteMinSlope = 0.35f, ButteMaxSlope = 0.45f, ButteApron = 0.9f, ButteSink = 4f, ButteReliefM = 14f, ButteClearM = 600f, ButteGrooveGap = 8f;
 
@@ -36,13 +34,6 @@ namespace Stabby.World
             int tile = Features.TileOf(e, cm), used = 0;
             foreach (var x in list) if (Of(x.Shape) && Features.TileOf(x, cm) == tile) used++;
             return used >= TileBudget;
-        }
-
-        public static bool[] BiomeMask(GeneratedWorld w, string[] ids)
-        {
-            var mask = new bool[w.BiomeIds == null ? 0 : w.BiomeIds.Length];
-            for (int b = 0; b < mask.Length; b++) mask[b] = Array.IndexOf(ids, w.BiomeIds[b]) >= 0;
-            return mask;
         }
 
         internal static int Pad(GeneratedWorld w, float reachM) => Features.MarginCells + (int)Math.Ceiling(reachM / w.Config.CellMeters);
