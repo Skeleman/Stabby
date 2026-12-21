@@ -23,10 +23,10 @@ namespace Stabby.World
         public const int BigTries = 400, MaxClosed = 2, Tries = 1500, RingDirs = 48, ReachPasses = 4;
         const ulong CraterTag = 0xC4A7E5D1B3F29A61UL;
 
-        public static void Place(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, IReadOnlyList<BiomeDef> biomes)
+        public static void Place(WorldConfig c, WorldSketch s, bool[] sea, float[] h, Func<float[], ClimateField> weather, IReadOnlyList<BiomeDef> biomes)
         {
             PlaceBig(c, s, sea, h);
-            PlaceSmall(c, s, sea, h, climate, biomes);
+            PlaceSmall(c, s, sea, h, weather, biomes);
         }
 
         static void PlaceBig(WorldConfig c, WorldSketch s, bool[] sea, float[] h)
@@ -63,7 +63,7 @@ namespace Stabby.World
             }
         }
 
-        static void PlaceSmall(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, IReadOnlyList<BiomeDef> biomes)
+        static void PlaceSmall(WorldConfig c, WorldSketch s, bool[] sea, float[] h, Func<float[], ClimateField> weather, IReadOnlyList<BiomeDef> biomes)
         {
             var root = Rng.Stream(c.Seed, "volcanoes");
             ulong baseSeed = root.NextU64();
@@ -73,7 +73,8 @@ namespace Stabby.World
             int n = c.Size;
             float cm = c.CellMeters;
             var v = new float[12];
-            var open = OpenCells(c, s, sea, h, climate, biomes);
+            var open = OpenCells(c, s, sea, h, weather(h), biomes);
+            var coned = new float[h.Length];
             int edge = (int)Math.Ceiling((MaxRoM + CoastPadM) / cm) + 1;
             float near = CinderReachM / cm;
             var cells = new List<int>();
@@ -93,7 +94,7 @@ namespace Stabby.World
                     for (int q = 0; q < v.Length; q++) v[q] = r.NextFloat();
                     int cell = cells[Math.Min(cells.Count - 1, (int)(v[0] * cells.Count))];
                     var b = Shape((cell % n + v[1] - 0.5f) * cm, (cell / n + v[11] - 0.5f) * cm, v, MinRoM, MaxRoM);
-                    if (!Site(c, s, sea, h, open, b, CoastPadM)) continue;
+                    if (!Site(c, s, sea, h, open, b, CoastPadM) || !StaysOpen(c, s, sea, h, coned, weather, biomes, b)) continue;
                     s.Volcanoes.Add(b);
                     break;
                 }
@@ -166,6 +167,28 @@ namespace Stabby.World
             var open = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) open[i] = Listed(biomes, biome[i]);
             return open;
+        }
+
+        static bool StaysOpen(WorldConfig c, WorldSketch s, bool[] sea, float[] h, float[] coned, Func<float[], ClimateField> weather, IReadOnlyList<BiomeDef> biomes, VolcanoSketch b)
+        {
+            int n = c.Size, cx = (int)Math.Round(b.X / c.CellMeters), cy = (int)Math.Round(b.Z / c.CellMeters), rr = (int)Math.Ceiling(b.Ro / c.CellMeters), cells = 0, kept = 0;
+            float pile = Eruptions.SmallVolume * b.H;
+            Array.Copy(h, coned, h.Length);
+            for (int dy = -rr; dy <= rr; dy++)
+                for (int dx = -rr; dx <= rr; dx++)
+                {
+                    float d = (float)Math.Sqrt(dx * dx + dy * dy) * c.CellMeters;
+                    if (d < b.Ro) coned[(cy + dy) * n + cx + dx] += pile * (1f - d / b.Ro);
+                }
+            var open = OpenCells(c, s, sea, coned, weather(coned), biomes);
+            for (int dy = -rr; dy <= rr; dy++)
+                for (int dx = -rr; dx <= rr; dx++)
+                {
+                    if ((dx * dx + dy * dy) * c.CellMeters * c.CellMeters > b.Ro * b.Ro) continue;
+                    cells++;
+                    if (open[(cy + dy) * n + cx + dx]) kept++;
+                }
+            return kept >= WorldChecks.VolcanoBiomeShare * cells;
         }
 
         static bool Listed(IReadOnlyList<BiomeDef> biomes, int b) => b >= 0 && Biomes.Has(biomes[b], Biomes.Volcano);
