@@ -132,19 +132,23 @@
     runs. Each major system reports its work as counts (items checked per
     result), by kind of content. Each also reports its
     footprint (bytes on disk, managed, native and GPU). The daily check warns
-    when a count or footprint jumps.
+    when a count jumps or a footprint grows more than 10%.
     Counters are compiled out of play builds.
 16. Local features have local cost. Adding a feature must not add memory or
     processing to areas or feature kinds it does not touch. Local data lives
     in sparse tiles or compact records found through one shared fixed-metre
-    spatial index. A dense world-wide field is allowed only when most cells
-    hold real data, or when measured lookup or render speed justifies it,
-    and the commit says which. Feature records stay compact and shared;
-    kind-specific data is an optional payload, never a field every record
-    carries. A field's resolution matches the fact it holds: regional facts
-    are stored coarse. Each fact has one copy: GPU data is derived from it,
-    has bounded residency, and streams and evicts with its chunks.
-    Generation-only data is never saved, referenced or rebuilt during play;
-    a check enforces it. A change that adds a field or widens a shared
-    structure reports its size on disk and in memory (managed, native, GPU)
-    at 2048, and how it scales with world size.
+    spatial index. A dense world-wide field is allowed only when at least
+    half its cells at 2048 hold real data (a value that differs from what
+    the sampler returns without the field), or when measured lookup or
+    render speed justifies it, and the commit says which. Feature records
+    stay compact and shared; kind-specific data that fewer than half the
+    records use is an optional payload, never a field every record carries.
+    A field's resolution matches the fact it holds: regional facts are
+    stored coarse. Each fact has one copy; GPU data is derived from it, and
+    a transient copy while converting at load is allowed. Once 8192 worlds
+    are a target, world-sized GPU data has bounded residency and streams
+    and evicts with its chunks. Generation-only data is never saved,
+    referenced or rebuilt during play; a check enforces it. A change that
+    adds a field or widens a shared structure reports its size on disk and
+    in memory (managed, native, GPU) at 2048, its occupancy, and its
+    measured growth per 4x world side.
