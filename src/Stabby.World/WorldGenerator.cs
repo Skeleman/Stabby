@@ -25,7 +25,7 @@ namespace Stabby.World
         public NodeGrid<int> Biome;
         public string[] BiomeIds;
         public NodeGrid<byte> Variant;
-        public byte[] Rest, Ground;
+        public byte[] Rest, Ground, Loose;
         public string[] ZoneIds;
         public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
@@ -145,6 +145,7 @@ namespace Stabby.World
             else { f.Mix((ulong)BiomeIds.Length); foreach (var id in BiomeIds) f.S(id); }
             f.Is(Variant?.Nodes);
             f.Is(Rest);
+            f.Is(Loose);
             f.Is(Ground);
             if (ZoneIds == null) f.Mix(0);
             else { f.Mix((ulong)ZoneIds.Length); foreach (var id in ZoneIds) f.S(id); }
@@ -226,7 +227,7 @@ namespace Stabby.World
             rock.Eruptions = null;
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls, Ledger = ledger };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), Loose = Regolith.Codes(sed, sea), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls, Ledger = ledger };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;

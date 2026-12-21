@@ -235,6 +235,61 @@ are the before state.
 Before: seed 3 at 2048 erosion 24-27 s, terrain stage 30-33 s; seed 3 at 512 erosion 9 s.
 Plan A-E together: estimated +15-25 s at 2048, inside the 60 s budget.
 
+## Plan A result (generator 451)
+
+What runs now, at the end of every erosion step on the one loose field
+(`Sediment` depth and grain; the coarse `loose` field at 45 m, `sed` at 11 m):
+
+- `Regolith.Produce`: rock turns to regolith at `RegolithRate * exp(-depth / RegolithDepthM)`,
+  scaled by erodibility of the rock under the cover, climate, and the face area per
+  cell (`sqrt(1 + S^2)`, up to 4), so faces weather back instead of standing.
+- `Regolith.Creep`: nonlinear creep `K S / (1 - (S / Sc)^2)` over 8 neighbours, regolith
+  only, with `Sc = ReposeSlope` (0.72, 36 degrees).
+- `Regolith.Cascade`: one pass down the drainage stack moves loose above repose to the
+  receiver, so faces do not hold debris in transit.
+- Block falls pour their whole volume as a repose cone at the foot (`Pour`), less held
+  boulders; soft trim turns rock above the stable line into regolith; rivers take
+  loose of any stage at `LooseHardness`.
+- The loose depth is stored per cell (`GeneratedWorld.Loose`, chunk v9) and
+  `GeoFields.SoilM` reads it, so bare rock vs soil and scree follows the field.
+
+Mountain numbers (grid slope bins 0-10/10-25/25-40/40-60/60-90 %, then near field at 1 m):
+
+| world | before grid | after grid | before near | after near |
+|---|---|---|---|---|
+| seed 3 at 2048 | 10.7/18.9/20.9/24.8/24.8 | 5.2/16.6/31.6/31.8/14.8 | 13.1/23.5/16.1/18.7/28.6 | 6.7/21.7/27.3/24.7/19.6 |
+| seed 5 at 512 | 8.8/19.5/18.2/24.9/28.6 | 7.5/19.2/23.0/29.8/20.5 | 9.3/23.2/16.4/19.1/32.0 | 8.5/21.8/20.1/23.6/26.0 |
+| seed 13 at 512 | 8.5/17.9/19.4/27.5/26.8 | 6.0/17.2/26.4/33.0/17.5 | 8.8/22.0/17.4/21.4/30.4 | 6.7/19.9/22.8/26.9/23.8 |
+
+| world | bare 25-40 before/after | bare 60-90 after | walls > 20 m: foot covered >= 1 m | apron 25-42 deg | stepped near profiles |
+|---|---|---|---|---|---|
+| seed 3 at 2048 | 79% / 13% | 55% | 25% -> 80% | 9% -> 43% | 42% -> 22% |
+| seed 5 at 512 | 73% / 42% | 88% | 6% -> 83% | 1% -> 26% | 22% -> 17% |
+| seed 13 at 512 | 75% / 39% | 85% | 16% -> 82% | 3% -> 26% | 23% -> 16% |
+
+Faces over 60 degrees drop by a third but stay at 15-20%, short of the 5-10% goal:
+the rest is block failure's flat treads and level beds (B and C). Creep softens
+small channels a little (channel share at 25 m on flanks, seed 3 near field
+30.8% -> 27.4%), which D has to win back. Bake time at 2048: erosion 24.6 s -> 30.0 s,
+whole world 30.0 s -> 35.7 s; at 512 erosion +0.5-1 s.
+
+Seed 3 at 2048 baked checks: the coast's low-beach share rises from 30% to 36%
+(still under the check's floor, as on main). One new violation: a trail whose ends
+no longer touch the road net on the new terrain (`ObjectChecks` trail links); the
+trail layout should own that, not the erosion pass.
+
+Shots after plan A (same distant pose; the close poses are re-picked as the tallest
+wall over 40 m in the window whose foot carries an apron, because the old foot
+moved with the new drainage):
+
+- distant: strata bands and level benches still dominate; no gullies yet (B, C, D).
+- cliff: faces still stepped on beds with vertical joint slots; a boulder pile sits
+  at the foot.
+- below: a scree apron with fall blocks fills the foot of the wall and draws as
+  debris; the beds above still end in square notches.
+- apron: the debris cone runs from the wall foot down to the sea cliff, with
+  soil-mantled ramps beside it where creep has smoothed the slope.
+
 ## Shots (seed 3 at 2048, main c431c89f)
 
 - Distant mountain from the sea: level strata bands wrap every face, walls near
