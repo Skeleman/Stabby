@@ -154,8 +154,8 @@ namespace Stabby.World
 
             hy.IsRiver = new bool[n * n];
             for (int i = 0; i < n * n; i++)
-                hy.IsRiver[i] = !sea[i] && hy.LakeId[i] < 0 && hy.DischargeM3s[i] >= c.RiverMinDischarge;
-            RiverDeltas.Carve(c, h, sea, hy, runoff, keepDry);
+                hy.IsRiver[i] = Runs(c, sea, keepOpen, hy, hy.DischargeM3s[i], i);
+            RiverDeltas.Carve(c, h, sea, hy, runoff, keepDry, keepOpen);
             foreach (var lake in hy.Lakes) if (lake.Outlet >= 0) lake.Outflow = hy.DischargeM3s[lake.Outlet];
             BuildSegments(c, sea, hy);
             CarveBeds(c, h, sea, hy, rock);
@@ -163,6 +163,9 @@ namespace Stabby.World
             Cover(c, h, sea, hy);
             return hy;
         }
+
+        internal static bool Runs(WorldConfig c, bool[] sea, bool[] keepOpen, Hydrology hy, float q, int i) =>
+            !sea[i] && hy.LakeId[i] < 0 && (keepOpen == null || !keepOpen[i]) && q >= c.RiverMinDischarge;
 
         static void RouteToOutlet(int n, Lake lake, Hydrology hy, float[] surface)
         {
