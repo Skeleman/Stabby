@@ -19,6 +19,8 @@ namespace Stabby.Game.Editor
         const double TimeoutSeconds = 900;
         static int settle = -1, phase, wait, smooth, chaseWait, impStep, firstStep;
         static readonly string only = System.Environment.GetEnvironmentVariable("STABBY_CAPTURE_ONLY") ?? (SessionState.GetBool("StabbyLayersExport", false) ? "layers" : null);
+        static readonly float StartupIdleSeconds = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_STARTUP_IDLE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float idle) ? idle : 0f;
+        static double startupIdleUntil = -1;
         static readonly string variantOnly = System.Environment.GetEnvironmentVariable("STABBY_CAPTURE_VARIANT");
         static bool bank, lake;
         static double playAt = -1;
@@ -145,7 +147,7 @@ namespace Stabby.Game.Editor
 
         static void PollBody()
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() > (only == "creaturefar" || only == "detail" || only == "detailspike" || only == "framebudget" || only == "clouds" || only == "density" || only == "farcity" || only == "gradesteps" ? 2 * TimeoutSeconds : TimeoutSeconds))
+            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() > (only == "creaturefar" || only == "detail" || only == "detailspike" || only == "framebudget" || only == "clouds" || only == "density" || only == "farcity" || only == "gradesteps" ? 2 * TimeoutSeconds : only == "fastwalk" && System.Environment.GetEnvironmentVariable("STABBY_TRAVEL") == "1" ? 10 * TimeoutSeconds : TimeoutSeconds))
             {
                 Debug.LogError("GameCapture: timed out\n" + Status());
                 Finish(2);
@@ -167,6 +169,9 @@ namespace Stabby.Game.Editor
             if (only == "startup")
             {
                 if (!GameStatus.WorldReady || StartupOccupancy.Running) return;
+                if (startupIdleUntil < 0) startupIdleUntil = EditorApplication.timeSinceStartup + StartupIdleSeconds;
+                if (EditorApplication.timeSinceStartup < startupIdleUntil) return;
+                if (SpikeProbe.On) GameStatus.Lines["~spikes"] = SpikeProbe.Report();
                 GameStatus.Lines["~startup marks"] = $"startup marks: {GameStatus.Startup}; occupancy {StartupOccupancy.Written ?? "not written"}";
                 dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "out", "unity", "game"));
                 Directory.CreateDirectory(dir);
@@ -669,7 +674,7 @@ namespace Stabby.Game.Editor
                 Finish(0);
                 return;
             }
-            if (phase == 290) { if (job == null) job = FastWalkTour(cam); if (job.MoveNext()) return; File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
+            if (phase == 290) { if (job == null) job = FastWalkTour(cam); if (job.MoveNext()) return; GameStatus.Lines["~spikes"] = SpikeProbe.Report(); File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); Finish(0); return; }
             if (phase == 220)
             {
                 if (job == null) job = LandformTour(cam, dir);

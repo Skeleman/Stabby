@@ -321,7 +321,8 @@ namespace Stabby.World
             foreach (var m in bin)
             {
                 var o = m;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
+                if (o.Id == 0) o.Id = scatter;
                 list.Add(o);
             }
         }
@@ -340,9 +341,11 @@ namespace Stabby.World
                 float span = WorldChunks.Size * cm, size = def.Placement.SizeMinM;
                 var rng = Rng.Stream(w.Config.Seed, "road-bridges");
                 var lists = new List<ObjectInstance>[across * across];
+                int site = 0;
                 foreach (var s in segs)
                 {
                     if (s.Kind != RoadSegment.Bridge || BridgeFault(s.X0, s.Z0, s.X1, s.Z1, out float h0, out float h1, out float arch) != null) continue;
+                    int bridge = site++;
                     float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), ux = dx / len, uz = dz / len;
                     float cy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + ux))), sy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - ux)));
                     if (uz > 0) sy = -sy;
@@ -358,6 +361,7 @@ namespace Stabby.World
                             Def = d, Variant = (int)(rng.NextU32() % (uint)def.Variants), Size = size,
                             X = x, Y = Deck(h0, h1, arch, t), Z = z,
                             Qx = sy * sz, Qy = cz * sy, Qz = cy * sz, Qw = cy * cz,
+                            Id = LoneId(d, bridge, k),
                         };
                         int c = Math.Min(across - 1, (int)(z / span)) * across + Math.Min(across - 1, (int)(x / span));
                         (lists[c] ?? (lists[c] = new List<ObjectInstance>())).Add(o);

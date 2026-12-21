@@ -19,6 +19,7 @@ src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
 src/Stabby.World/Materials.cs all
 src/Stabby.World/RockMass.cs all
+src/Stabby.World/Geology.cs all
 src/Stabby.World/Plates.cs all
 src/Stabby.World/WorldGenerator.cs all
 src/Stabby.World/WorldConfig.cs all
@@ -31,6 +32,7 @@ src/Stabby.World/package.json all
 src/Stabby.Content/* all
 content/biomes.json all
 content/materials.json all
+content/geology.json all
 content/schemas/* all
 tools/Stabby.Cli/* all
 tools/Stabby.Cache/* all
@@ -68,6 +70,9 @@ src/Stabby.World/FallBoulders.cs objects,sites,surface,roads
 src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
+src/Stabby.World/TownAnchors.cs objects,sites,roads
+src/Stabby.World/LoneAnchors.cs objects,sites,roads,caves
+src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/HouseRows.cs objects,sites,roads
 src/Stabby.World/Peoples.cs objects,sites,roads
 src/Stabby.World/Households.cs objects,sites,roads
@@ -182,3 +187,5 @@ src/Stabby.World/RockPatterns.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin
+src/Stabby.World/GenerationOnly.cs work
+src/Stabby.World/AreaGrid.cs core

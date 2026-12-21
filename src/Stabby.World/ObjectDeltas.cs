@@ -18,8 +18,14 @@ namespace Stabby.World
 
         public bool Apply(ulong id)
         {
+            if (!ObjectIds.IsScatter(id)) throw new ArgumentException($"object id {id:x} carries no chunk; pass it to Apply(id, chunk)", nameof(id));
+            return Apply(id, ObjectIds.Chunk(id));
+        }
+
+        public bool Apply(ulong id, int c)
+        {
+            if (c < 0) throw new ArgumentOutOfRangeException(nameof(c));
             if (!removed.Add(id)) return false;
-            int c = ObjectIds.Chunk(id);
             if (!byChunk.TryGetValue(c, out var list)) byChunk[c] = list = new List<ulong>();
             list.Add(id);
             return true;
@@ -28,9 +34,9 @@ namespace Stabby.World
         public RemoveResult Check(ObjectField field, ulong id, float px, float py, float pz, out ObjectInstance found)
         {
             found = default;
-            int chunk = ObjectIds.Chunk(id), def = ObjectIds.Def(id), across = field.ChunksAcross;
-            if (chunk >= across * across) return RemoveResult.NoChunk;
-            if (def >= field.Library.Objects.Count) return RemoveResult.NoObject;
+            int chunk = field.ChunkOf(id), def = field.Library.DefOf(id), across = field.ChunksAcross;
+            if (chunk < 0 || chunk >= across * across) return RemoveResult.NoChunk;
+            if (def < 0) return RemoveResult.NoObject;
             if (!field.Library.IsInteractive(def)) return RemoveResult.NotInteractive;
             if (!TryFind(field, id, out found)) return RemoveResult.NoObject;
             if (removed.Contains(id)) return RemoveResult.AlreadyRemoved;
@@ -42,15 +48,15 @@ namespace Stabby.World
         public RemoveResult TryRemove(ObjectField field, ulong id, float px, float py, float pz, out ObjectInstance found)
         {
             var r = Check(field, id, px, py, pz, out found);
-            if (r == RemoveResult.Ok) Apply(id);
+            if (r == RemoveResult.Ok) Apply(id, field.ChunkOf(id));
             return r;
         }
 
         public static bool TryFind(ObjectField field, ulong id, out ObjectInstance found)
         {
-            int chunk = ObjectIds.Chunk(id), across = field.ChunksAcross;
+            int chunk = field.ChunkOf(id), across = field.ChunksAcross;
             found = default;
-            if (chunk >= across * across) return false;
+            if (chunk < 0 || chunk >= across * across) return false;
             foreach (var o in field.Chunk(chunk % across, chunk / across))
                 if (o.Id == id) { found = o; return true; }
             return false;

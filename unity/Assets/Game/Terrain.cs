@@ -1086,6 +1086,15 @@ namespace Stabby.Game
             Verts.Resize(kept, NativeArrayOptions.UninitializedMemory);
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
+            var onRim = new NativeArray<byte>(kept, Allocator.Temp);
+            for (int r = 0; r < ringCount; r++) onRim[rim[r]] = 1;
+            var rimEdges = new NativeHashSet<int2>(2 * ringCount, Allocator.Temp);
+            for (int t = 0; t + 2 < Tris.Length; t += 3)
+                for (int q = 0; q < 3; q++)
+                {
+                    int a = Tris[t + q], b = Tris[t + (q + 1) % 3];
+                    if (onRim[a] != 0 && onRim[b] != 0) rimEdges.Add(new int2(math.min(a, b), math.max(a, b)));
+                }
 
             int room = math.min(near.Count, EditRow.Most), band = int.MinValue;
             Span<int> pick = stackalloc int[room];
@@ -1196,6 +1205,7 @@ namespace Stabby.Game
             {
                 if (math.max(rimGap[r], rimGap[(r + 1) % ringCount]) > drop) continue;
                 int a = rim[r], b = rim[(r + 1) % ringCount];
+                if (!rimEdges.Contains(new int2(math.min(a, b), math.max(a, b))) && math.abs(Verts[a].Pos.y - Verts[b].Pos.y) > s) continue;
                 int a2 = first + r, b2 = first + (r + 1) % ringCount;
                 Tris.Add(a); Tris.Add(b); Tris.Add(a2);
                 Tris.Add(b); Tris.Add(b2); Tris.Add(a2);
@@ -2062,8 +2072,7 @@ namespace Stabby.Game
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
             bool same = SameOffsets(world.Materials, lib);
-            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.Beach, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
-            if (detail.Arrays != null) detail.Arrays.Beach = null;
+            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
             t.Mark("strata");
             var strataOffsets = p.Strata.Offsets;
             p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets);

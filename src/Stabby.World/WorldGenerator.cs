@@ -21,6 +21,8 @@ namespace Stabby.World
         public ClimateNodes Climate;
         [NonSerialized] public byte[] Weather;
         [NonSerialized] public GeoFields Geo;
+        [NonSerialized] object fieldGate;
+        [NonSerialized] float[] seaCells;
         public Hydrology Water;
         public NodeGrid<int> Biome;
         public string[] BiomeIds;
@@ -58,9 +60,27 @@ namespace Stabby.World
 
         public float Surface(int i) => Water.Surface(i, Sea[i], HeightOf(i));
 
+        internal object FieldGate => Volatile.Read(ref fieldGate) ?? Interlocked.CompareExchange(ref fieldGate, new object(), null) ?? fieldGate;
+
+        public float SeaDistanceM(int i) => SeaCells()[i] * Config.CellMeters;
+
+        internal float[] SeaCells()
+        {
+            var d = Volatile.Read(ref seaCells);
+            if (d != null) return d;
+            lock (FieldGate)
+            {
+                if (seaCells != null) return seaCells;
+                var land = new bool[Sea.Length];
+                for (int i = 0; i < land.Length; i++) land[i] = !Sea[i];
+                return seaCells = WorldSketch.CoastDistance(Config.Size, land);
+            }
+        }
+
         public void Shed()
         {
             IsShed = true;
+            SeaCells();
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
             if (Climate != null) Climate = new ClimateNodes { PrecipitationMm = Climate.PrecipitationMm };
             if (Water != null) Water.ShedGrids();
@@ -69,6 +89,7 @@ namespace Stabby.World
 
         public void SketchInBackground(bool runtime = false)
         {
+            GenerationOnly.Ran("GeneratedWorld.SketchInBackground");
             var c = Config;
             var cones = Cones;
             var mesas = MesaShapes;
@@ -179,12 +200,13 @@ namespace Stabby.World
     {
         public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch sketch = null, Action<string> stage = null, ObjectLibrary objects = null, CaveLibrary caves = null, ErosionLedger ledger = null)
         {
+            GenerationOnly.Ran("WorldGenerator.Generate");
             sketch = sketch ?? WorldSketch.Generate(c);
             stage?.Invoke("sketch");
             var sea = Erosion.SeaOf(sketch.Land);
             var h = Erosion.InitialHeight(c, sketch);
             bool terrainOnly = c.UniformRainMm > 0;
-            var rocks = RockMass.Place(c, materials, sketch, h);
+            var rocks = RockMass.Place(c, materials, sketch, h, biomes);
             var rock = new RockMass(c, 1, rocks, materials);
             var sed = new Sediment(h.Length);
             Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs);

@@ -14,7 +14,7 @@ public class WorldFileTests
     {
         var host = TestSeeds.World(TestSeeds.ColdMoraines);
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
-        var loaded = WorldFile.Read(bytes, Materials);
+        var loaded = WorldFile.Read(bytes, TestWorlds.Biomes, Materials);
 
         Assert.Equal(WorldConfig.GeneratorVersion, WorldFile.GeneratorVersionOf(bytes));
         Assert.Equal(0x0123456789ABCDEFUL, WorldFile.ContentHashOf(bytes));
@@ -37,7 +37,7 @@ public class WorldFileTests
         Assert.Equal(host.Water.Rivers.Count, loaded.Water.Rivers.Count);
         Assert.Equal(host.OutputFingerprint(), loaded.OutputFingerprint());
         Assert.Empty(WorldChecks.Run(loaded));
-        Assert.Equal(loaded.OutputFingerprint(), WorldFile.Read(WorldFile.Write(loaded), Materials).OutputFingerprint());
+        Assert.Equal(loaded.OutputFingerprint(), WorldFile.Read(WorldFile.Write(loaded), TestWorlds.Biomes, Materials).OutputFingerprint());
         loaded.SketchInBackground();
         Assert.NotEmpty(host.Sketch.Moraines);
         Assert.Empty(WorldChecks.LoadedMoraines(host, loaded));
@@ -49,7 +49,7 @@ public class WorldFileTests
         var p = TestSeeds.Rock(TestSeeds.Overhangs);
         GeneratedWorld Back(GeneratedWorld w)
         {
-            var r = WorldFile.Read(WorldFile.Write(w), Materials);
+            var r = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);
             (r.Objects, r.Caves) = (p.W.Objects, p.W.Caves);
             return r;
         }
@@ -72,21 +72,21 @@ public class WorldFileTests
             var bytes = (byte[])good.Clone();
             BitConverter.GetBytes(WorldFile.Version - 1).CopyTo(bytes, 4);
             Assert.Equal(WorldFile.Version - 1, WorldFile.VersionOf(bytes));
-            Assert.Contains("stabby bake --seed 3 --size 128", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials)).Message);
+            Assert.Contains("stabby bake --seed 3 --size 128", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, TestWorlds.Biomes, Materials)).Message);
         });
         MergedChecks.Step("StaleOrTruncatedFilesAreRejected", () =>
         {
             var bytes = (byte[])good.Clone();
-            Assert.Throws<FormatException>(() => WorldFile.Read(bytes[..^1], Materials));
+            Assert.Throws<FormatException>(() => WorldFile.Read(bytes[..^1], TestWorlds.Biomes, Materials));
             bytes[8] ^= 1;
-            Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
+            Assert.Throws<FormatException>(() => WorldFile.Read(bytes, TestWorlds.Biomes, Materials));
         });
         foreach (var (offset, value) in new[] { (32, int.MaxValue), (32, -5), (36, 0), (40, int.MaxValue), (44, int.MaxValue), (32, 129) })
             MergedChecks.Step($"MalformedHeadersAreRejectedBeforeAllocating at {offset} value {value}", () =>
             {
                 var bytes = (byte[])good.Clone();
                 BitConverter.GetBytes(value).CopyTo(bytes, offset);
-                Assert.Throws<FormatException>(() => WorldFile.Read(bytes, Materials));
+                Assert.Throws<FormatException>(() => WorldFile.Read(bytes, TestWorlds.Biomes, Materials));
             });
     }
 
@@ -104,7 +104,7 @@ public class WorldFileTests
     public void EmptyChecksumsMatchAnEmptyWorld(int size)
     {
         var ids = Biomes.Select(b => b.Id).ToArray();
-        var empty = WorldFile.Empty(new WorldConfig { Seed = 7, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, ids, Materials);
+        var empty = WorldFile.Empty(new WorldConfig { Seed = 7, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, ids, TestWorlds.Biomes, Materials);
         Assert.Equal(WorldChunks.Checksums(empty), WorldChunks.EmptyChecksums(size, WorldConfig.CellMetersFor(size), true));
     }
 }

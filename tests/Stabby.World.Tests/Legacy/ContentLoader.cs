@@ -7,7 +7,7 @@ namespace Stabby.World.Tests.Legacy;
 public static class ContentLoader
 {
     public const int BiomeSchemaVersion = 1;
-    public const int MaterialSchemaVersion = 7;
+    public const int MaterialSchemaVersion = 8;
 
     sealed class MaterialFile
     {
@@ -343,6 +343,8 @@ public static class ContentLoader
         public float? WaterWithinM { get; set; }
         public float? WaterRiseM { get; set; }
         public float? CoastWithinM { get; set; }
+        public string? Relief { get; set; }
+        public List<string> Tags { get; set; } = new();
         public List<VariantEntry> Variants { get; set; } = new();
     }
 
@@ -357,6 +359,7 @@ public static class ContentLoader
         public float Fertile { get; set; }
         public float Soil { get; set; }
         public float Flood { get; set; }
+        public string? Relief { get; set; }
         public Dictionary<string, float>? Rock { get; set; }
     }
 
@@ -389,7 +392,8 @@ public static class ContentLoader
             HeightMinM = b.HeightMinM ?? float.NaN, HeightMaxM = b.HeightMaxM ?? float.NaN,
             WaterWithinM = b.WaterWithinM ?? float.NaN, WaterRiseM = b.WaterRiseM ?? float.NaN, CoastWithinM = b.CoastWithinM ?? float.NaN,
             Color = uint.Parse(b.Color.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
-            Variants = b.Variants.Select(v => new BiomeVariant { Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High, Fertile = v.Fertile, Soil = v.Soil, Flood = v.Flood, Rock = v.Rock == null ? null : GeoFields.KindNames.Select(k => v.Rock.TryGetValue(k, out var r) ? r : 0f).ToArray() }).ToList(),
+            ReliefKind = Array.IndexOf(Relief.Names, b.Relief ?? ""), Tags = b.Tags,
+            Variants = b.Variants.Select(v => new BiomeVariant { ReliefKind = v.Relief == null ? -1 : Array.IndexOf(Relief.Names, v.Relief) is int r && r >= 0 ? r : -2, Id = v.Id, Name = v.Name, Weight = v.Weight, Wet = v.Wet, Slope = v.Slope, High = v.High, Fertile = v.Fertile, Soil = v.Soil, Flood = v.Flood, Rock = v.Rock == null ? null : GeoFields.KindNames.Select(k => v.Rock.TryGetValue(k, out var r) ? r : 0f).ToArray() }).ToList(),
         }).ToList();
         var errors = Biomes.Validate(defs);
         if (errors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", errors));
@@ -454,6 +458,9 @@ public static class ContentLoader
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
         foreach (var name in file.Kit.Keys)
             if (!lib.Kit.ContainsKey(name)) lib.Kit[name] = file.Kit[name];
+        var geologyErrors = new List<string>();
+        Stabby.Content.ContentLoader.LoadGeology(contentRoot).ApplyTo(lib, geologyErrors);
+        if (geologyErrors.Count > 0) throw new InvalidDataException(path + ": " + string.Join("; ", geologyErrors));
         lib.StrataAroundRocks();
         lib.FillCoats();
         var errors = MaterialLibrary.Validate(lib);
@@ -540,6 +547,7 @@ public static class ContentLoader
         public BudgetEntry LightBudget { get; set; } = new();
         public List<KindEntry> Kinds { get; set; } = new();
         public List<StyleEntry> Styles { get; set; } = new();
+        public List<int> RetiredKeys { get; set; } = new();
         public List<ObjectEntry> Objects { get; set; } = new();
         public TerrainEntry? Terrain { get; set; }
         public FoliageEntry? Foliage { get; set; }
@@ -778,6 +786,7 @@ public static class ContentLoader
         public string? Style { get; set; }
         public string Surface { get; set; } = "";
         public int Variants { get; set; } = 1;
+        public int Key { get; set; }
         public InteractEntry? Interact { get; set; }
         public ObjectLightEntry? Light { get; set; }
         public float[]? Grip { get; set; }
@@ -906,10 +915,11 @@ public static class ContentLoader
             });
         foreach (var st in file.Styles)
             lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone), Family = st.Family, Biomes = st.Biomes, Default = st.Default });
+        lib.RetiredKeys.AddRange(file.RetiredKeys);
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
-            var def = new ObjectDef { Id = o.Id, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
+            var def = new ObjectDef { Id = o.Id, Key = o.Key, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
             if (o.Light != null)
                 def.Light = new ObjectLight { Category = o.Light.Category, Color = Mat(o.Light.Material), Intensity = o.Light.Intensity, RangeM = o.Light.RadiusM, Importance = o.Light.Importance, Flicker = o.Light.Flicker, FlickerHz = o.Light.FlickerHz, LiftM = o.Light.LiftM, ConeDeg = o.Light.ConeDeg, Daylight = o.Light.Daylight, Core = o.Light.Core };

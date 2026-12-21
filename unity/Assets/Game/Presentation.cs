@@ -166,7 +166,19 @@ namespace Stabby.Game
                 if (ms > 33f) GameStatus.SlowFrames++;
                 if (!GameStatus.WorldReady) { GameStatus.LoadFrames++; if (ms > 33f) GameStatus.LoadSlow++; if (ms > 100f) GameStatus.LoadStalls++; }
                 if (GameStatus.TerrainBuilt && ms > GameStatus.WorstPlayMs) GameStatus.WorstPlayMs = ms;
+                int gc = System.GC.CollectionCount(0);
+                if (GameStatus.WorldReady && ms > 250f) Hitch(ms, gc - lastGc);
+                lastGc = gc;
             }
+        }
+
+        int lastGc;
+
+        void Hitch(float ms, int gcs)
+        {
+            var cam = Camera.main;
+            var at = cam != null ? cam.transform.position : Vector3.zero;
+            Debug.Log($"Hitch {ms:F0} ms at frame {frames - 10}, t {UnityEngine.Time.realtimeSinceStartup:F1} s, pos ({at.x:F0}, {at.y:F0}, {at.z:F0}), gc {gcs}, heap {System.GC.GetTotalMemory(false) >> 20} MB, terrain {GameStatus.TerrainMs:F1} ms {GameStatus.TerrainStage}");
         }
     }
 }

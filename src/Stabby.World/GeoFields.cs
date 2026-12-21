@@ -32,6 +32,7 @@ namespace Stabby.World
 
         public static byte[] RockBlocks(GeneratedWorld w)
         {
+            GenerationOnly.Ran("GeoFields.RockBlocks");
             var c = w.Config;
             int n = c.Size, f = ToneBlock(n), m = n / f;
             var mass = RockMass.Of(w);
@@ -52,7 +53,12 @@ namespace Stabby.World
             return counts;
         }
 
-        public static GeoFields Of(GeneratedWorld w) => w.Geo ?? (w.Geo = new GeoFields(w));
+        public static GeoFields Of(GeneratedWorld w)
+        {
+            var g = System.Threading.Volatile.Read(ref w.Geo);
+            if (g != null) return g;
+            lock (w.FieldGate) return w.Geo ?? (w.Geo = new GeoFields(w));
+        }
 
         public GeoFields(GeneratedWorld w)
         {
@@ -66,9 +72,7 @@ namespace Stabby.World
             for (int i = 0; i < cells; i++)
                 dry[i] = !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
             toWater = WorldSketch.CoastDistance(n, dry);
-            var land = new bool[cells];
-            for (int i = 0; i < cells; i++) land[i] = !w.Sea[i];
-            toSea = WorldSketch.CoastDistance(n, land);
+            toSea = w.SeaCells();
             Parallel.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
@@ -119,6 +123,7 @@ namespace Stabby.World
         public RockKind CaveSite(List<int> mouths, out float affinity)
         {
             int step = Math.Max(1, (int)(mouths.Count / CaveSampleCap)), seen = 0;
+            if (step > 1) Fallbacks.Add(Fallbacks.CaveSampleStep);
             var share = new float[KindCount];
             float sum = 0f;
             for (int k = 0; k < mouths.Count; k += step)

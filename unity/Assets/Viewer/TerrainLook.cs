@@ -39,6 +39,7 @@ namespace Stabby.Viewer
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
         public NativeArray<ushort> Biome;
+        public NativeArray<byte> Plume;
         public Vector4[] Palette, GroundC, GroundP, GroundR, GroundF;
         public Vector4 CaveGround;
 
@@ -47,6 +48,7 @@ namespace Stabby.Viewer
             if (Slopes != null) foreach (var m in Slopes) if (m.IsCreated) m.Dispose();
             if (Bed != null) foreach (var m in Bed) if (m.IsCreated) m.Dispose();
             if (Biome.IsCreated) Biome.Dispose();
+            if (Plume.IsCreated) Plume.Dispose();
             Slopes = null;
             Bed = null;
         }
@@ -312,6 +314,7 @@ namespace Stabby.Viewer
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
             var biome = default(NativeArray<ushort>);
+            var plume = default(NativeArray<byte>);
             try
             {
                 level = Native<float2>(res * res);
@@ -376,12 +379,14 @@ namespace Stabby.Viewer
                     }
                 });
                 Mips(bed, res);
-                return new FieldLook { Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
+                plume = Native<byte>(n * n * 4);
+                plume.CopyFrom(WaterQuery.Plume(w, WaterQuery.Mouths(w)));
+                return new FieldLook { Plume = plume, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
             }
             catch
             {
                 if (level.IsCreated) level.Dispose();
-                new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome }.Dispose();
+                new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Plume = plume }.Dispose();
                 throw;
             }
         }
@@ -414,12 +419,15 @@ namespace Stabby.Viewer
             if (slopeField != null) UnityEngine.Object.Destroy(slopeField);
             if (bedField != null) UnityEngine.Object.Destroy(bedField);
             if (biomeField != null) UnityEngine.Object.Destroy(biomeField);
+            if (plumeField != null) UnityEngine.Object.Destroy(plumeField);
             slopeField = Field("Slopes", f.Res, GraphicsFormat.R16G16_SFloat, f.Slopes.Length, FilterMode.Trilinear, 4);
             bedField = Field("Bed", f.Res, GraphicsFormat.R32_SFloat, f.Bed.Length, FilterMode.Trilinear, 1);
             biomeField = Field("Biomes", f.N, GraphicsFormat.R16G16_SFloat, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbySlope", slopeField);
             Shader.SetGlobalTexture("_StabbyBed", bedField);
             Shader.SetGlobalTexture("_StabbyBiome", biomeField);
+            plumeField = Field("Plume", f.N, GraphicsFormat.R8G8B8A8_UNorm, 1, FilterMode.Bilinear, 1);
+            Shader.SetGlobalTexture("_StabbyPlume", plumeField);
         }
 
         public static void FieldGlobals(FieldLook f)
@@ -457,11 +465,12 @@ namespace Stabby.Viewer
                 }
                 if (part == 1 && mip == 0 && row == 0) FieldGlobals(f);
                 int spent = 0;
-                while (part <= 3)
+                while (part <= 4)
                 {
                     int bytes = part == 1 ? Slice(f.Biome, 2, biomeField, 1)
                         : part == 2 ? Slice(f.Slopes[mip], 2, slopeField, f.Slopes.Length)
-                        : Slice(f.Bed[mip], 1, bedField, f.Bed.Length);
+                        : part == 3 ? Slice(f.Bed[mip], 1, bedField, f.Bed.Length)
+                        : Slice(f.Plume, 4, plumeField, 1);
                     if ((spent += bytes) >= budget) return false;
                 }
                 Dispose();
@@ -495,7 +504,7 @@ namespace Stabby.Viewer
             }
         }
 
-        static RenderTexture slopeField, bedField, biomeField;
+        static RenderTexture slopeField, bedField, biomeField, plumeField;
 
         static RenderTexture Field(string name, int res, GraphicsFormat format, int mips, FilterMode filter, int aniso)
         {
@@ -544,7 +553,7 @@ namespace Stabby.Viewer
             return px;
         }
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, float[] beach = null, byte[] rockBlocks = null, byte[] wallField = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
             var ids = lib.Bands(BandStepM);
             var bands = new float3[ids.Length];
@@ -572,7 +581,7 @@ namespace Stabby.Viewer
                 coatB[k] = new Vector4(c.FeatureAmp, 1f / c.FeatureWavelengthM, c.Parallax, c.AlbedoVar);
                 coatR[k] = c.Roughness;
             }
-            float[] off = offsets, water = null;
+            float[] off = offsets, water = null, beach = null;
             byte[] forest = null, tone = null, rockTone = null, rockMass = null, wall = null;
             int rockN = 0, wallN = 0;
             ushort[] ng = null, nv = null;
@@ -583,7 +592,7 @@ namespace Stabby.Viewer
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
                 () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
                 () => water = WaterQuery.LevelGrid(w),
-                () => beach ??= WaterQuery.BeachGrid(w),
+                () => beach = WaterQuery.BeachGrid(w),
                 () => { ng = NoiseTextures.GradientHalf(); nv = NoiseTextures.ValueHalf(); });
             SurfaceDetail.StackGround(w, edits, forest);
             var mips = new List<byte[]>();
