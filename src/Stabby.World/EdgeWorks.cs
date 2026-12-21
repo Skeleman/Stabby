@@ -765,7 +765,7 @@ namespace Stabby.World
             {
                 var o = m;
                 if (o.Def != d || o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz || (nearRoads && !OnRoad(o.X, o.Z, footprint[d] * o.Size))) continue;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
         }

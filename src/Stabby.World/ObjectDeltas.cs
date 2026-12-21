@@ -28,9 +28,9 @@ namespace Stabby.World
         public RemoveResult Check(ObjectField field, ulong id, float px, float py, float pz, out ObjectInstance found)
         {
             found = default;
-            int chunk = ObjectIds.Chunk(id), def = ObjectIds.Def(id), across = field.ChunksAcross;
+            int chunk = ObjectIds.Chunk(id), def = field.Library.DefOf(id), across = field.ChunksAcross;
             if (chunk >= across * across) return RemoveResult.NoChunk;
-            if (def >= field.Library.Objects.Count) return RemoveResult.NoObject;
+            if (def < 0) return RemoveResult.NoObject;
             if (!field.Library.IsInteractive(def)) return RemoveResult.NotInteractive;
             if (!TryFind(field, id, out found)) return RemoveResult.NoObject;
             if (removed.Contains(id)) return RemoveResult.AlreadyRemoved;

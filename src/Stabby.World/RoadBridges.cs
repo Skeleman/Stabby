@@ -321,7 +321,7 @@ namespace Stabby.World
             foreach (var m in bin)
             {
                 var o = m;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
         }

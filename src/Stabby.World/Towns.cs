@@ -1887,7 +1887,7 @@ namespace Stabby.World
                 if (m.Def != d) continue;
                 var o = m;
                 if (Unpadded(o)) continue;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 if ((seats[d] != null && Plotted(d) || IsTownWall(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 list.Add(o);
             }

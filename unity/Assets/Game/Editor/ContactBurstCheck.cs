@@ -213,10 +213,11 @@ namespace Stabby.Game.Editor
             if (interactive.Count > 0)
             {
                 var o = interactive[0];
-                asks.Add(new RemoveAsk { Id = ObjectIds.Make(n * n, o.Def, 0), At = p });
-                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), 255, 0), At = p });
-                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), o.Def, int.MaxValue), At = p });
-                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), o.Def, ObjectIds.Ordinal(o.Id)) ^ 0x1000000UL, At = p });
+                int key = field.Library.Objects[o.Def].Key;
+                asks.Add(new RemoveAsk { Id = ObjectIds.Make(n * n, key, 0), At = p });
+                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), ObjectIds.MaxKey, 0), At = p });
+                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), key, (1 << ObjectIds.OrdinalBits) - 1), At = p });
+                asks.Add(new RemoveAsk { Id = ObjectIds.Make(ObjectIds.Chunk(o.Id), key, ObjectIds.Ordinal(o.Id)) ^ 0x1000000UL, At = p });
             }
             if (still != 0) asks.Add(new RemoveAsk { Id = still, At = p });
 
@@ -256,7 +257,8 @@ namespace Stabby.Game.Editor
             int resolveDiff = 0, skipped = 0;
             for (int k = 0; k < asks.Count; k++)
             {
-                bool interactiveId = ObjectIds.Def(asks[k].Id) < field.Library.Objects.Count && field.Library.IsInteractive(ObjectIds.Def(asks[k].Id));
+                int askDef = field.Library.DefOf(asks[k].Id);
+                bool interactiveId = askDef >= 0 && field.Library.IsInteractive(askDef);
                 if (!interactiveId) { skipped++; if (ok[k] != 0) resolveDiff++; continue; }
                 if ((ok[k] != 0) != oldFound[k] || oldFound[k] && !found[k].Equals(oldObjects[k])) resolveDiff++;
             }

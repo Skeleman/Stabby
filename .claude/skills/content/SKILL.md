@@ -23,6 +23,12 @@ Every change touches four places in one go:
    every property in the data is allowed by the schema, required fields exist,
    counts match (`BiomeContentLoads`). New file = new schema test.
 
+## Object keys
+
+Every object def in `content/objects.json` has a numeric `key`. A new def takes
+one above the largest current or retired key. Never change or reuse a key; when
+a def is removed, add its key to `retiredKeys`. See `docs/design/stable-ids.md`.
+
 ## Adding a town type
 
 A town type is one entry in `towns` of `content/objects.json`; no code change

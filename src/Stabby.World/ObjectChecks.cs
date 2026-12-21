@@ -83,7 +83,7 @@ namespace Stabby.World
             var found = new List<KeyValuePair<int, string>>();
             var seen = new bool[13];
             var idFaults = new List<string>();
-            CheckObjectIds(a, c, idFaults);
+            CheckObjectIds(field.Library, a, c, idFaults);
             foreach (var m in idFaults) found.Add(new KeyValuePair<int, string>(-1, m));
             var contacts = new List<ObjectColumn>();
             foreach (var o in a)
@@ -1349,13 +1349,13 @@ namespace Stabby.World
             return false;
         }
 
-        static void CheckObjectIds(ObjectInstance[] a, int chunk, List<string> e)
+        static void CheckObjectIds(ObjectLibrary lib, ObjectInstance[] a, int chunk, List<string> e)
         {
             var ids = new HashSet<ulong>();
             foreach (var o in a)
             {
                 if (!ids.Add(o.Id)) { e.Add($"object id {o.Id:x} repeats in chunk {chunk}"); return; }
-                if (ObjectIds.Chunk(o.Id) != chunk || ObjectIds.Def(o.Id) != o.Def) { e.Add($"object id {o.Id:x} does not name chunk {chunk} def {o.Def}"); return; }
+                if (ObjectIds.Chunk(o.Id) != chunk || ObjectIds.Key(o.Id) != lib.Objects[o.Def].Key) { e.Add($"object id {o.Id:x} does not name chunk {chunk} key {lib.Objects[o.Def].Key}"); return; }
             }
         }
 

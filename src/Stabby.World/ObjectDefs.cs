@@ -150,6 +150,7 @@ namespace Stabby.World
     public sealed class ObjectDef
     {
         public string Id, Name, Kind;
+        public int Key;
         public uint Color;
         public float Glow, Translucency;
         public int GlowPattern;
@@ -272,6 +273,9 @@ namespace Stabby.World
         public LightBudget.Caps LightCaps = new LightBudget.Caps(2, 12, 48);
         public List<ObjectKind> Kinds = new List<ObjectKind>();
         public List<ObjectDef> Objects = new List<ObjectDef>();
+        public List<int> RetiredKeys = new List<int>();
+        int[] byKey;
+        int keyed = -1;
         public TerrainViewDef Terrain = new TerrainViewDef();
         public FoliageDef Foliage = new FoliageDef();
         public QualityDef Quality = new QualityDef();
@@ -395,6 +399,24 @@ namespace Stabby.World
 
         public bool IsInteractive(int def) => Objects[def].Kind == Interactive;
 
+        public int IndexOfKey(int key)
+        {
+            var map = byKey;
+            if (map == null || keyed != Objects.Count)
+            {
+                int top = 0;
+                foreach (var o in Objects) top = Math.Max(top, o.Key);
+                map = new int[top + 1];
+                for (int i = 0; i < map.Length; i++) map[i] = -1;
+                for (int i = Objects.Count - 1; i >= 0; i--) if (Objects[i].Key >= 0) map[Objects[i].Key] = i;
+                byKey = map;
+                keyed = Objects.Count;
+            }
+            return key >= 0 && key < map.Length ? map[key] : -1;
+        }
+
+        public int DefOf(ulong id) => IndexOfKey(ObjectIds.Key(id));
+
         public static List<string> Validate(ObjectLibrary lib, IReadOnlyList<string> biomeIds = null)
         {
             var errors = new List<string>();
@@ -462,10 +484,21 @@ namespace Stabby.World
                 if (Array.IndexOf(Structures.StyleIds, st.Id) < 0 && (st.Default || st.Biomes.Count > 0)) errors.Add("style " + st.Id + ": only building kit styles take biomes or default");
             if (lib.Styles.Count > 0 && defaults != 1) errors.Add("exactly one building style must be the default");
             var ids = new HashSet<string>();
+            var retired = new HashSet<int>();
+            foreach (int k in lib.RetiredKeys)
+            {
+                if (k < 1 || k > ObjectIds.MaxKey) errors.Add("retired key " + k + " must be 1-" + ObjectIds.MaxKey);
+                if (!retired.Add(k)) errors.Add("retired key " + k + " is listed twice");
+            }
+            var keys = new Dictionary<int, string>();
             foreach (var d in lib.Objects)
             {
                 if (string.IsNullOrEmpty(d.Id)) { errors.Add("object without id"); continue; }
                 if (!ids.Add(d.Id)) errors.Add("duplicate object id " + d.Id);
+                if (d.Key < 1 || d.Key > ObjectIds.MaxKey) errors.Add(d.Id + ": key " + d.Key + " must be 1-" + ObjectIds.MaxKey);
+                else if (retired.Contains(d.Key)) errors.Add(d.Id + ": key " + d.Key + " is retired");
+                else if (keys.TryGetValue(d.Key, out var had)) errors.Add(d.Id + ": key " + d.Key + " is also " + had);
+                else keys[d.Key] = d.Id;
                 if (!kinds.Contains(d.Kind ?? "")) errors.Add(d.Id + ": kind " + d.Kind + " is not defined");
                 if (d.Variants < 1 || d.Variants > 64) errors.Add(d.Id + ": variants must be 1-64");
                 if (d.Parts.Count == 0) errors.Add(d.Id + ": needs at least one part");

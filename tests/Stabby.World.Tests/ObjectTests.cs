@@ -186,6 +186,28 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void ObjectKeysAreRequiredUniqueAndNeverReused()
+    {
+        var path = Path.Combine(Root, "objects.json");
+        var json = File.ReadAllText(path);
+        var ids = Biomes.Select(b => b.Id).ToList();
+        string Fault(string from, string to)
+        {
+            Assert.Contains(from, json);
+            return Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace(from, to), ids, path, Materials)).Message;
+        }
+        var oak = Objects.Objects.First(o => o.Id == "oak");
+        var other = Objects.Objects.First(o => o.Id != "oak");
+        string key = $"\"id\": \"oak\", \"key\": {oak.Key},";
+        Assert.Contains("oak: key 0 must be 1-65535", Fault(key, "\"id\": \"oak\","));
+        Assert.Contains($"oak: key {other.Key} is also {other.Id}", Fault(key, $"\"id\": \"oak\", \"key\": {other.Key},"));
+        Assert.Contains($"oak: key {oak.Key} is retired", Fault("\"retiredKeys\": [],", $"\"retiredKeys\": [{oak.Key}],"));
+        Assert.Equal(Objects.Objects.Count, Objects.Objects.Select(o => o.Key).Distinct().Count());
+        for (int d = 0; d < Objects.Objects.Count; d++) Assert.Equal(d, Objects.IndexOfKey(Objects.Objects[d].Key));
+        Assert.Equal(-1, Objects.IndexOfKey(ObjectIds.MaxKey));
+    }
+
+    [Fact]
     public void ObjectColorsComeFromTheMaterialLibrary()
     {
         var path = Path.Combine(Root, "objects.json");
@@ -638,13 +660,13 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(RemoveResult.OutOfReach, deltas.TryRemove(host, stone.Id, stone.X + 20, stone.Y, stone.Z, out _));
         Assert.Equal(RemoveResult.NotInteractive, deltas.TryRemove(host, plain.Id, plain.X, plain.Y, plain.Z, out _));
         int across = host.ChunksAcross;
-        Assert.Equal(RemoveResult.NoChunk, deltas.TryRemove(host, ObjectIds.Make(across * across, stoneDef, 0), 0, 0, 0, out _));
-        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(ObjectIds.Chunk(stone.Id), stoneDef, 1 << 20), stone.X, stone.Y, stone.Z, out _));
-        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(0, 255, 0), 0, 0, 0, out _));
+        Assert.Equal(RemoveResult.NoChunk, deltas.TryRemove(host, ObjectIds.Make(across * across, Objects.Objects[stoneDef].Key, 0), 0, 0, 0, out _));
+        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(ObjectIds.Chunk(stone.Id), Objects.Objects[stoneDef].Key, 1 << 20), stone.X, stone.Y, stone.Z, out _));
+        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(0, ObjectIds.MaxKey, 0), 0, 0, 0, out _));
         Assert.Equal(0, deltas.Count);
 
         Assert.True(deltas.Nearest(host, stone.X + 0.5f, stone.Y, stone.Z, out ulong near));
-        Assert.True(Objects.IsInteractive(ObjectIds.Def(near)));
+        Assert.True(Objects.IsInteractive(Objects.DefOf(near)));
         Assert.Equal(RemoveResult.Ok, deltas.TryRemove(host, stone.Id, stone.X + 1, stone.Y, stone.Z, out var got));
         Assert.Equal(stone, got);
         Assert.Equal(RemoveResult.AlreadyRemoved, deltas.TryRemove(host, stone.Id, stone.X, stone.Y, stone.Z, out _));
