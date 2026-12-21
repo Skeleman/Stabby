@@ -26,7 +26,7 @@ namespace Stabby.World
             public List<int> Heads = new List<int>();
         }
 
-        public static void Carve(WorldConfig c, float[] h, bool[] sea, Hydrology hy, float[] runoff, bool[] keepDry)
+        public static void Carve(WorldConfig c, float[] h, bool[] sea, Hydrology hy, float[] runoff, bool[] keepDry, bool[] keepOpen)
         {
             int n = c.Size;
             float cm = c.CellMeters;
@@ -245,7 +245,7 @@ namespace Stabby.World
                 for (int i = fan.Next; !sea[i]; i = hy.Receiver[i]) q[i] -= each * fan.Heads.Count;
             }
             for (int i = 0; i < n * n; i++)
-                hy.IsRiver[i] = !sea[i] && hy.LakeId[i] < 0 && q[i] >= c.RiverMinDischarge;
+                hy.IsRiver[i] = Hydrology.Runs(c, sea, keepOpen, hy, q[i], i);
         }
 
         static int Seaward(int n, bool[] sea, int i)
