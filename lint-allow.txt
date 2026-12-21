@@ -146,3 +146,7 @@ rule5:ObjectField.StairSpan:trig pending rule 5 clean-up
 rule5:ObjectField.TownQuayAt:trig pending rule 5 clean-up
 rule5:Structures.ArrisGrid:trig pending rule 5 clean-up
 rule5:Structures.Spoil:trig pending rule 5 clean-up
+BuildingStyles.cs:alpine names the alpine building style, not the alpine biome
+DiscoveryChecks.cs:bog labels bog pools in check messages, not the bog variant
+Dunes.cs:dunes is the dune field's Rng stream name; renaming it would shift every dune
+ObjectDefs.cs:conifer names the conifer tree shape, not the conifer variant

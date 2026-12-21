@@ -63,7 +63,7 @@ namespace Stabby.Viewer
                 if (f != WorldFile.Version) return $"map file format v{f}, this build reads v{WorldFile.Version}";
                 if (v != WorldConfig.GeneratorVersion) return $"map file from generator {v}, this build runs {WorldConfig.GeneratorVersion}";
                 if (WorldFile.ContentHashOf(bytes) != ContentHash()) return "map file baked from other biomes.json, materials.json or geology.json";
-                var w = WorldFile.Read(bytes, ContentFiles.Materials(ContentFiles.MaterialsPath));
+                var w = WorldFile.Read(bytes, ContentFiles.Biomes(), ContentFiles.Materials(ContentFiles.MaterialsPath));
                 if (w.Config.Seed != c.Seed || w.Config.Size != c.Size) return "map file has another seed or size";
                 if (w.Bake == null || !w.Bake.Raised) return "map file has no baked mound";
                 if (w.Bake.Ground == null || w.Bake.Ground.Key != ContentFiles.BakeKey()) return "map file has no current ground bake";
@@ -92,7 +92,7 @@ namespace Stabby.Viewer
                     else
                     {
                         times.Mark("version and hash checks");
-                        var w = WorldFile.Read(bytes, materials, times);
+                        var w = WorldFile.Read(bytes, defs, materials, times);
                         if (w.Config.Seed == c.Seed && w.Config.Size == c.Size)
                         {
                             w.SketchInBackground(true);
@@ -106,7 +106,7 @@ namespace Stabby.Viewer
             if (!UnityEngine.Application.isEditor) throw new MapFileException($"{why}: {path}. Bake it with: {BakeCommand(c, path)}");
             var raw = WorldGenerator.Generate(c, defs, materials);
             var file = WorldFile.Write(raw, hash);
-            var g = WorldFile.Read(file, materials);
+            var g = WorldFile.Read(file, defs, materials);
             g.Objects = raw.Objects;
             g.Caves = raw.Caves;
             g.SketchInBackground(true);

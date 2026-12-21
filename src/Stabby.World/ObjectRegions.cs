@@ -157,7 +157,7 @@ namespace Stabby.World
         public int Kill(ulong id)
         {
             int r = ObjectIds.Chunk(id);
-            return r < Slots.Length && Slots[r] != null ? Slots[r].Kill(id) : 0;
+            return r >= 0 && r < Slots.Length && Slots[r] != null ? Slots[r].Kill(id) : 0;
         }
     }
 

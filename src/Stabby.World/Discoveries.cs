@@ -1188,7 +1188,7 @@ namespace Stabby.World
             {
                 if (o.Def != d || o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz) continue;
                 var s = o;
-                s.Id = ObjectIds.Make(chunk, d, ordinal++);
+                s.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(s);
             }
         }

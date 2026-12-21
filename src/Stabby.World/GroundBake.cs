@@ -53,6 +53,8 @@ namespace Stabby.World
             return bake;
         }
 
+        public static readonly string[] KeyFiles = { "biomes.json", "materials.json", "objects.json", "caves.json", "peoples.json", "geology.json" };
+
         public static ulong KeyOf(IReadOnlyList<byte[]> files, float density)
         {
             var all = new byte[files.Count + 1][];

@@ -85,9 +85,6 @@ namespace Stabby.World
         static readonly float[] KindParted = { 0.3f, 1f, 0.9f, 0.6f, 0.7f };
         readonly uint partings;
         const float GrainScale = 32767f;
-        static readonly string[] AridBiomes = { "reg", "hamada", "cold-desert", "shrubland", "steppe", "savanna" };
-        static readonly string[] MountainBiomes = { "alpine", "scree", "tundra" };
-        static readonly string[] BasinBiomes = { "wetland", "bog", "mangrove", "meadow" };
 
         readonly int n, f;
         readonly float fineCm;
@@ -119,7 +116,7 @@ namespace Stabby.World
             return f == 1 ? EruptionLayers.At(Erupted, i % n, i / n, h) : EruptionLayers.None;
         }
 
-        public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h)
+        public static List<RockBody> Place(WorldConfig c, MaterialLibrary lib, WorldSketch s, float[] h, IReadOnlyList<BiomeDef> biomes)
         {
             int n = c.Size;
             float cm = c.CellMeters;
@@ -143,7 +140,7 @@ namespace Stabby.World
             foreach (var hl in s.Highlands)
                 if (hl.Plateau) list.Add(Pile(RockKind.Sandstone, hl.X, hl.Y, hl.Radius * 1.3f, ref rl));
             foreach (var g in s.Regions)
-                if (Array.IndexOf(AridBiomes, g.Biome) >= 0) list.Add(Pile(RockKind.Sandstone, g.X, g.Y, g.Radius, ref rl));
+                if (Biomes.Has(biomes, g.Biome, Biomes.SandstoneSheet)) list.Add(Pile(RockKind.Sandstone, g.X, g.Y, g.Radius, ref rl));
             foreach (var sh in s.Shores)
                 if (sh.Cliff) list.Add(Pile(RockKind.Limestone, sh.X, sh.Y, sh.Radius, ref rl));
             foreach (var hs in s.Hotspots)
@@ -170,7 +167,7 @@ namespace Stabby.World
                 }
             }
             foreach (var g in s.Regions)
-                if (Array.IndexOf(MountainBiomes, g.Biome) >= 0) list.Add(Stock(g.X, g.Y, g.Radius * ri.Range(0.3f, 0.5f), ref ri));
+                if (Biomes.Has(biomes, g.Biome, Biomes.GraniteStock)) list.Add(Stock(g.X, g.Y, g.Radius * ri.Range(0.3f, 0.5f), ref ri));
 
             var rh = Rng.Stream(c.Seed, "rock-shore");
             foreach (var sh in s.Shores)
@@ -214,8 +211,9 @@ namespace Stabby.World
                 }
             foreach (var l in s.Lakes) list.Add(Basin(l.X, l.Y, l.Radius * rs.Range(1.4f, 2f), ref rs));
             foreach (var g in s.Regions)
-                if (Array.IndexOf(BasinBiomes, g.Biome) >= 0) list.Add(Basin(g.X, g.Y, g.Radius, ref rs));
+                if (Biomes.Has(biomes, g.Biome, Biomes.ShaleBasin)) list.Add(Basin(g.X, g.Y, g.Radius, ref rs));
 
+            if (list.Count > MaxBodies) Fallbacks.Add(Fallbacks.BodiesDropped, list.Count - MaxBodies);
             if (list.Count > MaxBodies) list.RemoveRange(MaxBodies, list.Count - MaxBodies);
             return list;
         }

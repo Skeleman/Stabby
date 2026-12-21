@@ -204,7 +204,7 @@ namespace Stabby.World
                 var p = caveLights[i];
                 if (p.Kind != kind || !CaveLightAt(i, out var o)) continue;
                 if (o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz) continue;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
         }
@@ -410,7 +410,7 @@ namespace Stabby.World
                         if (kind != CaveStalactite && (Walk.Solid(ground, rock, s, mx, o.Y, mz) < 0 || Walk.Solid(ground, rock, s, mx, o.Y + 0.5f * o.Size + 0.3f, mz) >= 0)) continue;
                         if (kind == CaveStalactite && Walk.Solid(ground, rock, s, mx, o.Y - o.Size, mz) >= 0) continue;
                         if (Loose(kind) && Perched(ground, rock, s, mx, floor, mz, foot * o.Size)) continue;
-                        o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                        o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                         list.Add(o);
                     }
                 }
@@ -550,7 +550,7 @@ namespace Stabby.World
                         if (-dy > 0.7f && Math.Abs((o.X - c.Ax) * px + (o.Z - c.Az) * pz) < CaveWalkLineM + reach) continue;
                         CrystalTurn(-dx, -dy, -dz, qa, qb, ref o);
                         if (CrystalFault(o, reach) != null) continue;
-                        o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                        o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                         list.Add(o);
                     }
                 }

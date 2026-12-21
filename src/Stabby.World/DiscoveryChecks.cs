@@ -11,13 +11,14 @@ namespace Stabby.World
             var bogs = field.BogPools();
             foreach (var b in field.BogEdits())
                 if (!b.MeshedIn(NearStepM, b.MinX, b.MinZ, b.MaxX, b.MaxZ)) { e.Add($"bog pool at {b.Ax:F0},{b.Az:F0} is too thin to mesh near the player"); return; }
-            int n = w.Config.Size, wet = Array.IndexOf(w.BiomeIds, "wetland");
+            int n = w.Config.Size;
+            var wet = Biomes.Mask(w, Biomes.BogPool);
             float cm = w.Config.CellMeters, worldM = n * cm;
             for (int k = 0; k < bogs.Length; k += ObjectField.BogStride)
             {
                 float x = bogs[k], z = bogs[k + 1], r = bogs[k + 2];
                 string at = $"bog pool at {x:F0},{z:F0}";
-                if (w.Biome[Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f))] != wet) { e.Add(at + " lies outside wetland"); return; }
+                if (!Biomes.In(wet, w.Biome[Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f))])) { e.Add(at + " lies outside a bog biome"); return; }
                 if (!(bogs[k + 4] < bogs[k + 3] && bogs[k + 3] < bogs[k + 5])) { e.Add(at + " has its floor, surface and bank out of order"); return; }
                 for (int p = 0; p < 9; p++)
                 {
