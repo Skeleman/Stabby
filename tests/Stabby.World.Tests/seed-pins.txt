@@ -1,4 +1,4 @@
-generator 450
+generator 451
 BogPool 256 13
 Bones 256 13
 BridgedHall 1024 4
@@ -10,7 +10,7 @@ CaveDripstone 512 12
 CaveFall 512 15
 CaveLabyrinth 512 3
 CaveRocks 256 13
-CaveSink 512 3
+CaveSink 512 12
 CaveTunnels 512 3
 Cenotes 1024 2
 ColdMoraines 256 13
@@ -39,7 +39,7 @@ OldLava 256 1
 Overhangs 512 40
 Overlook 256 14
 PetrifiedForest 256 6
-PoolAndBrook 256 26
+PoolAndBrook 256 2
 Quicksand 256 14
 RimLip 256 3
 RiverAndCoastTown 256 26
