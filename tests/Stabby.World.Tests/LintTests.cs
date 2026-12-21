@@ -418,6 +418,23 @@ public class LintTests
     }
 
     [Fact]
+    public void GenerationOnlyCallsInPlayCodeAreFlagged()
+    {
+        const string list = "class GenerationOnly { static string[] Types = { \"Erosion\" }; static string[] Members = { \"RockMass.Of\", \"World.Sketch\", \"Detail.new/1\" }; }";
+        const string world = "class Erosion { } class RockMass { static RockMass Of(int w) { GenerationOnly.Ran(\"RockMass.Of\"); return null; } } " +
+            "class World { void Sketch() { GenerationOnly.Ran(\"World.Sketch\"); } } class Detail { Detail(int w) { GenerationOnly.Ran(\"Detail.new/1\"); } Detail(int w, int s) { } }";
+        const string play = "class Look { void Strata(World w) { RockMass.Of(1); w.Sketch(); new Detail(1, 2); } void Tones() { new Detail(1); Erosion.Run(); } }";
+        var files = new[] { (Linter.GenOnlyFile, list), ("src/Stabby.World/X.cs", world), ("unity/Assets/Viewer/Look.cs", play), ("unity/Assets/Viewer/Editor/Tool.cs", play) };
+        var problems = Linter.GenOnlyProblems(files, new Dictionary<string, string> { ["Look.Strata->World.Sketch"] = "reason" });
+        Assert.Equal(3, problems.Count);
+        Assert.Contains(problems, p => p.Contains("Look.Strata->RockMass.Of"));
+        Assert.Contains(problems, p => p.Contains("Look.Tones->Detail.new/1"));
+        Assert.Contains(problems, p => p.Contains("Look.Tones->Erosion"));
+        var untripped = Linter.GenOnlyProblems(new[] { (Linter.GenOnlyFile, list), ("src/Stabby.World/X.cs", world.Replace("GenerationOnly.Ran(\"World.Sketch\");", "")) }, new Dictionary<string, string>());
+        Assert.Equal([$"{Linter.GenOnlyFile}: World.Sketch has no GenerationOnly.Ran(\"World.Sketch\") tripwire, so the load test cannot see it run"], untripped);
+    }
+
+    [Fact]
     public void SweepImpactCoversEveryWorldFile()
     {
         var repo = Linter.FindRepo(AppContext.BaseDirectory);

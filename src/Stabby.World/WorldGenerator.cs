@@ -90,6 +90,7 @@ namespace Stabby.World
 
         public void SketchInBackground(bool runtime = false)
         {
+            GenerationOnly.Ran("GeneratedWorld.SketchInBackground");
             var c = Config;
             var cones = Cones;
             var mesas = MesaShapes;
@@ -201,6 +202,7 @@ namespace Stabby.World
     {
         public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch sketch = null, Action<string> stage = null, ObjectLibrary objects = null, CaveLibrary caves = null, ErosionLedger ledger = null)
         {
+            GenerationOnly.Ran("WorldGenerator.Generate");
             sketch = sketch ?? WorldSketch.Generate(c);
             stage?.Invoke("sketch");
             var sea = Erosion.SeaOf(sketch.Land);
