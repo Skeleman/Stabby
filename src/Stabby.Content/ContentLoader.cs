@@ -65,7 +65,7 @@ namespace Stabby.Content
             }
             foreach (var c in root.Objects("columns", true))
             {
-                g.Columns.Add(new ColumnDef { Id = c.String("id", ""), Formations = c.Strings("formations", new List<string>()) });
+                g.Columns.Add(new ColumnDef { Id = c.String("id", ""), BaseM = c.Float("baseM", 0), Formations = c.Strings("formations", new List<string>()) });
                 c.End();
             }
             root.End();

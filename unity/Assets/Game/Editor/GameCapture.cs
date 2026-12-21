@@ -3034,7 +3034,7 @@ namespace Stabby.Game.Editor
             int n = map.Config.Size;
             float cm = map.Config.CellMeters;
             var picks = new int[] { -1, -1 };
-            float sed = sys.Materials.Geology?.Layered?.Layering ?? 0;
+            float sed = sys.Materials.Geology?.Layering ?? 0;
             var downs = new Vector2[2];
             var dist = new float[] { float.MaxValue, float.MaxValue };
             for (int z = 2; z < n - 2; z++)

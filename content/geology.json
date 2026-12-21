@@ -2,30 +2,160 @@
   "schemaVersion": 1,
   "formations": [
     {
-      "id": "layered-series",
-      "name": "Layered series",
+      "id": "greenstone",
+      "name": "Greenstone",
       "cycles": 0,
-      "cycleVary": 0.4,
-      "layering": 0.5,
-      "fractureSpacingM": 100,
-      "fractureStrikeDeg": 0,
-      "fractureSpread": 1,
-      "weathering": 1,
+      "cycleVary": 0,
+      "layering": 0.05,
+      "fractureSpacingM": 25,
+      "fractureStrikeDeg": 60,
+      "fractureSpread": 0.7,
+      "weathering": 0.7,
+      "permeability": 0.05,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "basalt", "thicknessM": 1800, "strength": 0.9 }
+      ]
+    },
+    {
+      "id": "marble",
+      "name": "Marble",
+      "cycles": 0,
+      "cycleVary": 0,
+      "layering": 0.1,
+      "fractureSpacingM": 40,
+      "fractureStrikeDeg": 150,
+      "fractureSpread": 0.3,
+      "weathering": 0.5,
       "permeability": 0.3,
       "weathersTo": "stony-soil",
       "members": [
-        { "stratum": "grey-limestone", "thicknessM": 14, "strength": 0.85 },
-        { "stratum": "red-sandstone", "thicknessM": 6, "strength": 0.5 },
-        { "stratum": "buff-sandstone", "thicknessM": 9, "strength": 0.55 },
-        { "stratum": "dark-shale", "thicknessM": 3, "strength": 0.05 },
-        { "stratum": "ochre-siltstone", "thicknessM": 7, "strength": 0.3 },
-        { "stratum": "pale-chalk", "thicknessM": 4, "strength": 0.4 },
-        { "stratum": "basalt", "thicknessM": 11, "strength": 0.92 },
-        { "stratum": "rust-mudstone", "thicknessM": 5, "strength": 0.1 }
+        { "stratum": "grey-limestone", "thicknessM": 1200, "strength": 0.85 }
+      ]
+    },
+    {
+      "id": "slate-basement",
+      "name": "Slate basement",
+      "cycles": 0,
+      "cycleVary": 0,
+      "layering": 0.3,
+      "fractureSpacingM": 15,
+      "fractureStrikeDeg": 35,
+      "fractureSpread": 0.4,
+      "weathering": 1.2,
+      "permeability": 0.1,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "dark-shale", "thicknessM": 900, "strength": 0.6 }
+      ]
+    },
+    {
+      "id": "platform-limestone",
+      "name": "Platform limestone",
+      "cycles": 0,
+      "cycleVary": 0,
+      "layering": 0.15,
+      "fractureSpacingM": 30,
+      "fractureStrikeDeg": 120,
+      "fractureSpread": 0.3,
+      "weathering": 0.6,
+      "permeability": 0.8,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "grey-limestone", "thicknessM": 900, "strength": 0.85 }
+      ]
+    },
+    {
+      "id": "red-beds",
+      "name": "Red beds",
+      "cycles": 16,
+      "cycleVary": 0.6,
+      "layering": 0.9,
+      "fractureSpacingM": 20,
+      "fractureStrikeDeg": 80,
+      "fractureSpread": 0.6,
+      "weathering": 1,
+      "permeability": 0.4,
+      "weathersTo": "red-earth",
+      "members": [
+        { "stratum": "red-sandstone", "thicknessM": 20, "strength": 0.55 },
+        { "stratum": "rust-mudstone", "thicknessM": 6, "strength": 0.12 },
+        { "stratum": "buff-sandstone", "thicknessM": 12, "strength": 0.6 }
+      ]
+    },
+    {
+      "id": "flood-basalt",
+      "name": "Flood basalts",
+      "cycles": 10,
+      "cycleVary": 0.5,
+      "layering": 0.4,
+      "fractureSpacingM": 8,
+      "fractureStrikeDeg": 0,
+      "fractureSpread": 1,
+      "weathering": 0.8,
+      "permeability": 0.2,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "basalt", "thicknessM": 40, "strength": 0.9 },
+        { "stratum": "rust-mudstone", "thicknessM": 4, "strength": 0.15 }
+      ]
+    },
+    {
+      "id": "upland-siltstone",
+      "name": "Upland siltstone",
+      "cycles": 0,
+      "cycleVary": 0,
+      "layering": 0.1,
+      "fractureSpacingM": 60,
+      "fractureStrikeDeg": 150,
+      "fractureSpread": 0.8,
+      "weathering": 2.2,
+      "permeability": 0.3,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "ochre-siltstone", "thicknessM": 950, "strength": 0.3 }
+      ]
+    },
+    {
+      "id": "chalk",
+      "name": "Chalk",
+      "cycles": 0,
+      "cycleVary": 0,
+      "layering": 0.2,
+      "fractureSpacingM": 40,
+      "fractureStrikeDeg": 60,
+      "fractureSpread": 0.5,
+      "weathering": 1.5,
+      "permeability": 0.9,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "pale-chalk", "thicknessM": 600, "strength": 0.45 }
+      ]
+    },
+    {
+      "id": "cover-series",
+      "name": "Cover series",
+      "cycles": 12,
+      "cycleVary": 0.5,
+      "layering": 0.6,
+      "fractureSpacingM": 25,
+      "fractureStrikeDeg": 100,
+      "fractureSpread": 0.5,
+      "weathering": 1,
+      "permeability": 0.5,
+      "weathersTo": "stony-soil",
+      "members": [
+        { "stratum": "buff-sandstone", "thicknessM": 140, "strength": 0.6 },
+        { "stratum": "dark-shale", "thicknessM": 10, "strength": 0.08 },
+        { "stratum": "grey-limestone", "thicknessM": 50, "strength": 0.8 }
       ]
     }
   ],
   "columns": [
-    { "id": "everywhere", "formations": ["layered-series"] }
+    {
+      "id": "everywhere",
+      "baseM": -8500,
+      "formations": ["greenstone", "marble", "slate-basement", "platform-limestone", "red-beds", "flood-basalt", "upland-siltstone", "chalk", "cover-series"]
+    }
   ]
 }

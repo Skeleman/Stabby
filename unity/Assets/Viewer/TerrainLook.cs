@@ -56,7 +56,7 @@ namespace Stabby.Viewer
 
     public static class TerrainLook
     {
-        public const float BandStepM = 0.25f;
+        public const float BandStepM = 1f;
 
         public const int FieldTexelsPerCell = 4, FieldMax = 2048;
 
@@ -108,7 +108,7 @@ namespace Stabby.Viewer
 
         public static IEnumerable<string> StrataSteps(StrataLook s)
         {
-            if (strataTexture == null) strataTexture = new Texture2D(s.Bands.Length, 1, TextureFormat.RGBA32, true, true) { name = "Strata", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            if (strataTexture == null) strataTexture = new Texture2D(s.Bands.Length, 1, TextureFormat.RGBA32, true, true) { name = "Strata", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
             else strataTexture.Reinitialize(s.Bands.Length, 1);
             var px = new Color32[s.Bands.Length];
             for (int k = 0; k < px.Length; k++)
@@ -118,7 +118,7 @@ namespace Stabby.Viewer
             }
             strataTexture.SetPixels32(px);
             strataTexture.Apply(true);
-            if (patternTexture == null) patternTexture = new Texture2D(s.Bands.Length, 1, TextureFormat.RGBA32, false, true) { name = "RockPattern", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+            if (patternTexture == null) patternTexture = new Texture2D(s.Bands.Length, 1, TextureFormat.RGBA32, false, true) { name = "RockPattern", wrapModeU = TextureWrapMode.Clamp, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
             else patternTexture.Reinitialize(s.Bands.Length, 1);
             var pp = new Color32[s.Pattern.Length];
             for (int k = 0; k < pp.Length; k++)
@@ -520,7 +520,7 @@ namespace Stabby.Viewer
             return new[] { new Vector4(v.x, v.y, v.z, d.VeinWidthM), new Vector4(o.x, o.y, o.z, d.SeepDark), new Vector4(c.x, c.y, c.z, d.CrackDepth) };
         }
 
-        static Vector4 PatternSlot(int[] slots, RockKind kind) => new Vector4((slots[(int)kind] + 1) / 255f, 0, 0, 0);
+        static Vector4 PatternSlot(int[] slots, int kind, float layering) => new Vector4(kind < 0 ? 0 : (slots[kind] + 1) / 255f, layering, 0, 0);
 
         static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, byte[] blocks, out int m, out byte[] mass)
         {
@@ -555,18 +555,19 @@ namespace Stabby.Viewer
 
         public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
-            var ids = lib.Bands(BandStepM);
+            var geo = lib.Geology;
+            var ids = geo.BedBands(BandStepM);
             var bands = new float3[ids.Length];
             var hard = new float[ids.Length];
             var pattern = new Vector4[ids.Length];
             var slots = RockPatterns.Slots(lib);
             for (int k = 0; k < ids.Length; k++)
             {
-                var st = lib.Strata[ids[k]];
+                var bed = geo.Beds[ids[k]];
+                var st = lib.Strata[bed.Stratum];
                 bands[k] = Unpack(st.Color);
-                hard[k] = st.Hardness;
-                if (st.Rock == null) continue;
-                pattern[k] = PatternSlot(slots, MaterialLibrary.RockOf(st));
+                hard[k] = bed.Strength;
+                pattern[k] = PatternSlot(slots, st.Rock == null ? -1 : (int)MaterialLibrary.RockOf(st), geo.Formations[bed.Formation].Layering);
             }
             var d = lib.Surface;
             var r = d.Rock;
@@ -599,7 +600,7 @@ namespace Stabby.Viewer
             for (int k = 0, m = w.Config.Size; k < GroundMips && m > 1; k++, m /= 2) mips.Add(SurfaceDetail.GroundMip(k == 0 ? forest : mips[k - 1], m));
             var look = new StrataLook
             {
-                Offsets = off, Bands = bands, Hardness = hard, PeriodM = lib.PeriodM,
+                Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
                 Forest = forest, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
@@ -607,7 +608,7 @@ namespace Stabby.Viewer
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
                 RockA = new Vector4(r.GrainAmp, 0, r.BumpAmp, 1f / r.BumpWavelengthM),
                 RockB = new Vector4(1f / r.BedSpacingM, r.BedDepthM, 1f / r.JointSpacingM, r.JointDepthM),
-                RockC = new Vector4(r.Parallax, lib.Geology?.Layered?.Layering ?? 0, float.IsNaN(r.Roughness) ? lib.Look.Roughness : r.Roughness, 0),
+                RockC = new Vector4(r.Parallax, geo.Layering, float.IsNaN(r.Roughness) ? lib.Look.Roughness : r.Roughness, 0),
                 Look = new Vector4(lib.Look.Saturation, lib.Look.Roughness, lib.Look.Specular, lib.Look.RoughnessVar),
                 CoatRough = coatR,
                 CoatA = coatA, CoatB = coatB,

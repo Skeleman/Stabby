@@ -96,7 +96,7 @@ namespace Stabby.World
         static NearArrays Near(GeneratedWorld w, DetailArrays a)
         {
             var j = new Joints(w.Config.Seed);
-            return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed), w.Materials?.Geology?.Layered?.Layering ?? 0,
+            return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed), w.Materials?.Geology?.LayeringBands(NearArrays.LayerStepM) ?? new float[1],
                 j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, a.Start, a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
         }
 
@@ -336,9 +336,11 @@ namespace Stabby.World
         readonly int n;
         readonly float cm;
         readonly uint seed, gully, rock, crag, river, parting;
-        readonly float jax, jaz, jbx, jbz, layering;
+        readonly float jax, jaz, jbx, jbz;
+        readonly float[] layering;
+        public const float LayerStepM = 1f;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float[] layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, int[] start, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.crag = crag; this.river = river; this.parting = parting; this.layering = layering;
             this.jax = jax; this.jaz = jaz; this.jbx = jbx; this.jbz = jbz;
@@ -357,7 +359,9 @@ namespace Stabby.World
         public uint CragSeed => crag;
         public uint RiverSeed => river;
         public uint PartingSeed => parting;
-        public float Layering => layering;
+        public float Layering(float z) => layering[Math.Clamp((int)(z / LayerStepM), 0, layering.Length - 1)];
+        public int LayerCount => layering.Length;
+        public float LayerAt(int k) => layering[k];
         public float JointAx => jax;
         public float JointAz => jaz;
         public float JointBx => jbx;

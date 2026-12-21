@@ -478,7 +478,7 @@ namespace Stabby.World
 
         public static float[] StructureOf(GeneratedWorld w) => w.Sketch?.Structure ?? (w.Config.PlateUplift ? WorldSketch.Generate(w.Config).Structure : null);
 
-        public float RockZ(int i, float h) => lift == null ? h + off[i] : h - lift[i] * rate * Years + fold[i] + off[i];
+        public float RockZ(int i, float h) => h + Offset(i);
 
         public RockKind StrataRock(int i, float h)
         {
@@ -494,12 +494,12 @@ namespace Stabby.World
             return g.Strength;
         }
 
-        public float Offset(int i) => lift == null ? off[i] : fold[i] - lift[i] * rate * Years + off[i];
+        public float Offset(int i) => (lift == null ? off[i] : fold[i] - lift[i] * rate * Years + off[i]) - Geology.BaseM;
 
         public float[] BandOffsets(float[] baseOff = null)
         {
             var o = (float[])(baseOff ?? off).Clone();
-            if (lift != null) for (int i = 0; i < o.Length; i++) o[i] += fold[i] - lift[i] * rate * Years;
+            for (int i = 0; i < o.Length; i++) o[i] += (lift == null ? 0 : fold[i] - lift[i] * rate * Years) - Geology.BaseM;
             return o;
         }
 

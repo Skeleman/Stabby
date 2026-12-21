@@ -62,7 +62,7 @@ namespace Stabby.World
         public static bool Any(bool[] mask) => Array.IndexOf(mask, true) >= 0;
 
         public static bool In(bool[] mask, int b) => b >= 0 && b < mask.Length && mask[b];
-        public const float VariantWavelengthM = 900f, VariantSlopeFull = 0.5f, VariantFertileSpread = 0.05f, VariantSoilSpreadM = 0.1f;
+        public const float VariantWavelengthM = 900f, VariantSlopeSpread = 0.05f, VariantFertileSpread = 0.05f, VariantSoilSpreadM = 0.1f;
 
         public static int[] Classify(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, bool[] sea, Hydrology hy, bool[] water)
         {
@@ -200,11 +200,22 @@ namespace Stabby.World
             var fsq = new double[nb];
             var ssum = new double[nb];
             var ssq = new double[nb];
+            var gsum = new double[nb];
+            var gsq = new double[nb];
+            float cm = c.CellMeters, f = cm / VariantWavelengthM;
+            float Grade(int x, int y)
+            {
+                float gx = (height[y * n + Math.Min(x + 1, n - 1)] - height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
+                float gz = (height[Math.Min(y + 1, n - 1) * n + x] - height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
+                return (float)Math.Sqrt(gx * gx + gz * gz);
+            }
             for (int i = 0; i < biome.Length; i++)
             {
                 int b = biome[i];
                 if (b < 0 || defs[b].Variants.Count < 2) continue;
                 sum[b] += height[i]; sq[b] += (double)height[i] * height[i]; cnt[b]++;
+                float g = Grade(i % n, i / n);
+                gsum[b] += g; gsq[b] += (double)g * g;
                 if (geo == null) continue;
                 fsum[b] += geo.Fertility[i]; fsq[b] += (double)geo.Fertility[i] * geo.Fertility[i];
                 ssum[b] += geo.SoilM[i]; ssq[b] += (double)geo.SoilM[i] * geo.SoilM[i];
@@ -215,10 +226,13 @@ namespace Stabby.World
             var fspread = new float[nb];
             var smean = new float[nb];
             var sspread = new float[nb];
+            var gmean = new float[nb];
+            var gspread = new float[nb];
             for (int b = 0; b < nb; b++)
             {
                 if (cnt[b] == 0) continue;
                 Spread(sum[b], sq[b], cnt[b], 20f, out mean[b], out spread[b]);
+                Spread(gsum[b], gsq[b], cnt[b], VariantSlopeSpread, out gmean[b], out gspread[b]);
                 Spread(fsum[b], fsq[b], cnt[b], VariantFertileSpread, out fmean[b], out fspread[b]);
                 Spread(ssum[b], ssq[b], cnt[b], VariantSoilSpreadM, out smean[b], out sspread[b]);
             }
@@ -226,7 +240,6 @@ namespace Stabby.World
             for (int b = 0; b < nb; b++)
                 for (int v = 0; v < defs[b].Variants.Count && v < MaxVariants; v++)
                     kind[b * MaxVariants + v] = Relief.KindOf(defs[b], v);
-            float cm = c.CellMeters, f = cm / VariantWavelengthM;
             System.Threading.Tasks.Parallel.For(0, n, y =>
             {
                 Span<float> score = stackalloc float[MaxVariants];
@@ -238,9 +251,7 @@ namespace Stabby.World
                     if (vs.Count < 2) continue;
                     var d = defs[b];
                     float wet = 2f * Clamp((climate.PrecipitationMm[i] - d.PrecipMinMm) / (d.PrecipMaxMm - d.PrecipMinMm)) - 1f;
-                    float gx = (height[y * n + Math.Min(x + 1, n - 1)] - height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
-                    float gz = (height[Math.Min(y + 1, n - 1) * n + x] - height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
-                    float slope = Clamp((float)Math.Sqrt(gx * gx + gz * gz) / VariantSlopeFull);
+                    float slope = Clamp(0.5f + 0.5f * (Grade(x, y) - gmean[b]) / gspread[b]);
                     float high = Math.Max(-1f, Math.Min(1f, (height[i] - mean[b]) / spread[b]));
                     float fertile = 0f, soil = 0f, flood = 0f;
                     int rock = 0;

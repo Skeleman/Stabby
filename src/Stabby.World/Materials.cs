@@ -656,31 +656,6 @@ namespace Stabby.World
                 if (c != null) Look.Fill(c);
         }
 
-        public float PeriodM
-        {
-            get
-            {
-                float p = 0;
-                foreach (var s in Strata) p += s.ThicknessM;
-                return p;
-            }
-        }
-
-        public int[] Bands(float stepM)
-        {
-            float period = PeriodM;
-            var bands = new int[Math.Max(1, (int)Math.Round(period / stepM))];
-            int layer = 0;
-            float top = Strata[0].ThicknessM;
-            for (int k = 0; k < bands.Length; k++)
-            {
-                float y = (k + 0.5f) * period / bands.Length;
-                while (y > top && layer < Strata.Count - 1) top += Strata[++layer].ThicknessM;
-                bands[k] = layer;
-            }
-            return bands;
-        }
-
         public float[] Offsets(GeneratedWorld w) => Offsets(w.Config);
 
         public float[] Offsets(WorldConfig c)
@@ -754,7 +729,7 @@ namespace Stabby.World
             foreach (var s in lib.Strata)
             {
                 if (string.IsNullOrEmpty(s.Id) || !ids.Add(s.Id)) errors.Add($"strata: id '{s.Id}' missing or repeated");
-                if (!(s.ThicknessM >= 0.5f && s.ThicknessM <= 500f)) errors.Add($"strata {s.Id}: thicknessM {s.ThicknessM} outside 0.5..500");
+                if (!(s.ThicknessM >= 0.5f && s.ThicknessM <= GeologyLibrary.MaxSpanM)) errors.Add($"strata {s.Id}: thicknessM {s.ThicknessM} outside 0.5..{GeologyLibrary.MaxSpanM}");
                 if (!(s.Hardness >= 0 && s.Hardness <= 0.99f)) errors.Add($"strata {s.Id}: hardness {s.Hardness} outside 0..0.99");
             }
             var names = new HashSet<string>();

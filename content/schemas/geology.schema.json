@@ -16,7 +16,7 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "name": { "type": "string" },
-          "cycles": { "type": "integer", "minimum": 0, "maximum": 6 },
+          "cycles": { "type": "integer", "minimum": 0, "maximum": 60 },
           "cycleVary": { "type": "number", "minimum": 0, "maximum": 1 },
           "layering": { "type": "number", "minimum": 0, "maximum": 1 },
           "fractureSpacingM": { "type": "number", "minimum": 3, "maximum": 150 },
@@ -35,7 +35,7 @@
               "additionalProperties": false,
               "properties": {
                 "stratum": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                "thicknessM": { "type": "number", "minimum": 0.5, "maximum": 500 },
+                "thicknessM": { "type": "number", "minimum": 0.5, "maximum": 3000 },
                 "strength": { "type": "number", "minimum": 0, "maximum": 0.99 }
               }
             }
@@ -48,10 +48,11 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "formations"],
+        "required": ["id", "baseM", "formations"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+          "baseM": { "type": "number", "minimum": -12000, "maximum": 0 },
           "formations": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z][a-z-]*$" } }
         }
       }

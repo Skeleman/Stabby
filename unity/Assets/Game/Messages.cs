@@ -55,9 +55,9 @@ namespace Stabby.Game
     {
         public int N, EditAcross;
         public uint Seed, GullySeed, RockSeed, CragSeed, RiverSeed, PartingSeed;
-        public float JointAx, JointAz, JointBx, JointBz, Layering;
+        public float JointAx, JointAz, JointBx, JointBz;
         public float CellMeters, Top;
-        public BlobArray<float> Height, Amp, Offset;
+        public BlobArray<float> Height, Amp, Offset, Layer;
         public BlobArray<byte> Hard, Bare;
         public BlobArray<int> PieceStart, PieceItems;
         public BlobArray<RiverPiece> Pieces;
@@ -112,7 +112,7 @@ namespace Stabby.Game
             public uint CragSeed => Blob.Value.CragSeed;
             public uint RiverSeed => Blob.Value.RiverSeed;
             public uint PartingSeed => Blob.Value.PartingSeed;
-            public float Layering => Blob.Value.Layering;
+            public float Layering(float z) { ref var l = ref Blob.Value.Layer; return l[math.clamp((int)(z / NearArrays.LayerStepM), 0, l.Length - 1)]; }
             public float JointAx => Blob.Value.JointAx;
             public float JointAz => Blob.Value.JointAz;
             public float JointBx => Blob.Value.JointBx;
@@ -161,7 +161,6 @@ namespace Stabby.Game
             root.CragSeed = c.CragSeed;
             root.RiverSeed = c.RiverSeed;
             root.PartingSeed = c.PartingSeed;
-            root.Layering = c.Layering;
             root.JointAx = c.JointAx;
             root.JointAz = c.JointAz;
             root.JointBx = c.JointBx;
@@ -172,6 +171,8 @@ namespace Stabby.Game
             var a = b.Allocate(ref root.Amp, nn);
             var o = b.Allocate(ref root.Offset, nn);
             for (int i = 0; i < nn; i++) { h[i] = c.Height(i); a[i] = c.Amp(i); o[i] = c.Offset(i); }
+            var layer = b.Allocate(ref root.Layer, c.LayerCount);
+            for (int k = 0; k < c.LayerCount; k++) layer[k] = c.LayerAt(k);
             var hard = b.Allocate(ref root.Hard, c.HardCount);
             for (int i = 0; i < c.HardCount; i++) hard[i] = c.HardByte(i);
             var bare = b.Allocate(ref root.Bare, c.BareCount);

@@ -129,6 +129,7 @@ namespace Stabby.World
             CheckRills(w, e);
             CheckRockMass(w, e);
             CheckRockAgrees(w, e);
+            CheckFaceRepeats(w, e);
             CheckRest(w, e);
             CheckGround(w, e);
 
@@ -194,6 +195,44 @@ namespace Stabby.World
                     if (g.Rock != rock.StrataRock(i, h)) differ++;
                 }
             if (steep > 0 && differ > RockAgreeMaxShare * steep) e.Add($"drawn rock differs from strength rock on {differ} of {steep} steep faces");
+        }
+
+        public const float FaceRiseM = 300f, FaceReachM = 150f, FaceScanM = 2f;
+
+        static void CheckFaceRepeats(GeneratedWorld w, List<string> e)
+        {
+            var lib = w.Materials?.Geology;
+            if (lib == null || lib.Beds.Count == 0) return;
+            var rock = RockMass.Of(w);
+            int n = w.Config.Size, step = Math.Max(1, n / RockCheckGrid), reach = Math.Max(1, (int)MathF.Ceiling(FaceReachM / w.Config.CellMeters));
+            var seen = new Dictionary<int, int>();
+            var g = new GeoSample();
+            for (int y = reach; y < n - reach; y += step)
+                for (int x = reach; x < n - reach; x += step)
+                {
+                    int i = y * n + x;
+                    if (w.Sea[i]) continue;
+                    float lo = w.Height[i], hi = lo;
+                    for (int dy = -reach; dy <= reach; dy++)
+                        for (int dx = -reach; dx <= reach; dx++)
+                        {
+                            float v = w.Height[i + dy * n + dx];
+                            lo = Math.Min(lo, v); hi = Math.Max(hi, v);
+                        }
+                    if (hi - lo < FaceRiseM) continue;
+                    seen.Clear();
+                    int prev = -1;
+                    for (float z = lo; z <= hi; z += FaceScanM)
+                    {
+                        if (rock.MassRock(i, z) >= 0) continue;
+                        rock.Geology.At(i, z + rock.Offset(i), ref g);
+                        int key = g.Formation * 64 + g.Member;
+                        if (key == prev) continue;
+                        prev = key;
+                        seen[key] = seen.TryGetValue(key, out int c) ? c + 1 : 1;
+                        if (seen[key] > Math.Max(1, lib.Formations[g.Formation].Cycles)) { e.Add($"member {g.Member} of {lib.Formations[g.Formation].Id} appears {seen[key]} times on the face at cell {i}, more than its {lib.Formations[g.Formation].Cycles} cycles"); return; }
+                    }
+                }
         }
 
         static void CheckRest(GeneratedWorld w, List<string> e)

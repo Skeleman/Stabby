@@ -21,7 +21,7 @@ namespace Stabby.Game.Editor
             if (sys == null) { GameStatus.Lines["~rockbeds"] = "rockbeds: no map"; yield break; }
             var map = sys.Map;
             var offs = sys.Materials.Offsets(map.Config);
-            float layered = sys.Materials.Geology?.Layered?.Layering ?? 0;
+            float layered = sys.Materials.Geology?.Layering ?? 0;
             int n = map.Config.Size;
             float cm = map.Config.CellMeters;
             int pick = -1;
