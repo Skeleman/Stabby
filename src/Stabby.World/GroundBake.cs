@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 33, Sections = 6, Stored = 3;
+        public const int Format = 34, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -191,7 +191,7 @@ namespace Stabby.World
             o.Int(NpcSites.Length);
             foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
             o.Int(Interiors.Length);
-            foreach (var t in Interiors) { o.Long(t.Key); o.Float(t.Unit); o.Raw(t.Rooms); o.Raw(t.Portals); o.Raw(t.Slots); }
+            foreach (var t in Interiors) { o.Long(t.Key); o.Float(t.Unit); o.Float(t.C); o.Float(t.S); o.Raw(t.Rooms); o.Raw(t.Portals); o.Raw(t.Slots); }
             var f = Field;
             o.Bool(f != null);
             if (f == null) return;
@@ -233,10 +233,10 @@ namespace Stabby.World
             NpcSites = new NpcSite[i.Count(28)];
             for (int k = 0; k < NpcSites.Length; k++)
                 NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };
-            Interiors = new InteriorTemplate[i.Count(24)];
+            Interiors = new InteriorTemplate[i.Count(32)];
             for (int k = 0; k < Interiors.Length; k++)
             {
-                Interiors[k] = new InteriorTemplate { Key = i.Long(), Unit = i.Float(), Rooms = i.Raw<StructureRoom>(), Portals = i.Raw<InteriorPortal>(), Slots = i.Raw<InteriorSlot>() };
+                Interiors[k] = new InteriorTemplate { Key = i.Long(), Unit = i.Float(), C = i.Float(), S = i.Float(), Rooms = i.Raw<StructureRoom>(), Portals = i.Raw<InteriorPortal>(), Slots = i.Raw<InteriorSlot>() };
                 if (Interiors[k].Rooms == null || Interiors[k].Portals == null || Interiors[k].Slots == null) throw new FormatException("ground bake interior template is missing a part");
             }
             if (!i.Bool()) return;
