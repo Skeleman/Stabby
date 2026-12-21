@@ -100,12 +100,13 @@ public class PadWorkTests
     public void EachUseNamesExactlyOneValidVariant()
     {
         string root = ContentLoader.FindContentRoot(AppContext.BaseDirectory), json = File.ReadAllText(Path.Combine(root, "materials.json"));
-        var cut = ContentLoader.ParseMaterials(json, "test").Variant(SurfaceVariant.Cut);
+        var geology = ContentLoader.LoadGeology(root);
+        var cut = ContentLoader.ParseMaterials(json, "test", geology).Variant(SurfaceVariant.Cut);
         Assert.True(cut.PatternIndex > 0);
         foreach (var (from, to) in new[] { ("\"id\": \"cut\"", "\"id\": \"carved\""), ("\"pattern\": \"hewn\"", "\"pattern\": \"brick\""), ("\"relief\": 0.35", "\"relief\": 2") })
         {
             Assert.Contains(from, json);
-            Assert.Throws<InvalidDataException>(() => ContentLoader.ParseMaterials(json.Replace(from, to), "test"));
+            Assert.Throws<InvalidDataException>(() => ContentLoader.ParseMaterials(json.Replace(from, to), "test", geology));
         }
     }
 }

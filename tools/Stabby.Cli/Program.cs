@@ -22,6 +22,7 @@ switch (args.FirstOrDefault())
     case "compose": return Compose();
     case "ledger": return LedgerRun();
     case "sections": return SectionsRun();
+    case "geology": return GeologyRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
         Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
@@ -67,6 +68,16 @@ int LedgerRun()
     }
     File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
     Console.WriteLine($"-> {dir}");
+    return 0;
+}
+
+int GeologyRun()
+{
+    var c = Config(ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture));
+    var sw = Stopwatch.StartNew();
+    var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves);
+    Console.WriteLine($"generated in {sw.ElapsedMilliseconds} ms");
+    GeologyReport.Print(w, Console.WriteLine);
     return 0;
 }
 
@@ -159,7 +170,7 @@ int Bake()
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();
-    ulong hash = WorldFile.ContentHash(files[0], files[1]);
+    ulong hash = WorldFile.ContentHash(files[0], files[1], files[5]);
     var raised = WorldFile.Read(WorldFile.Write(w), materials);
     long decodeMs = sw.ElapsedMilliseconds;
     if (opts.ContainsKey("errors")) Errors(w, raised);
@@ -218,7 +229,7 @@ List<byte[]> ContentBytes()
 {
     var root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     var files = new List<byte[]>();
-    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
+    foreach (var f in "biomes.json materials.json objects.json caves.json peoples.json geology.json".Split(' ')) files.Add(File.ReadAllBytes(Path.Combine(root, f)));
     return files;
 }
 
