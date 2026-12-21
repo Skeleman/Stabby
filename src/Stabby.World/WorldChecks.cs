@@ -189,7 +189,9 @@ namespace Stabby.World
                     float h = w.Height[i], s = Math.Max(Math.Max(Math.Abs(w.Height[i + 1] - h), Math.Abs(w.Height[i - 1] - h)), Math.Max(Math.Abs(w.Height[i + n] - h), Math.Abs(w.Height[i - n] - h))) / cm;
                     if (s < RockAgreeSlope || rock.MassRock(i, h) >= 0) continue;
                     steep++;
-                    if (rock.RockAt(i, h) != rock.StrataRock(i, h)) differ++;
+                    var g = new GeoSample();
+                    rock.Geology.At(i, h + rock.Offset(i), ref g);
+                    if (g.Rock != rock.StrataRock(i, h)) differ++;
                 }
             if (steep > 0 && differ > RockAgreeMaxShare * steep) e.Add($"drawn rock differs from strength rock on {differ} of {steep} steep faces");
         }

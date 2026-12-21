@@ -38,7 +38,7 @@ namespace Stabby.Viewer
         public float TexelM, CellM;
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
-        public NativeArray<ushort> Biome;
+        public NativeArray<float> Biome;
         public NativeArray<byte> Plume;
         public Vector4[] Palette, GroundC, GroundP, GroundR, GroundF;
         public Vector4 CaveGround;
@@ -313,7 +313,7 @@ namespace Stabby.Viewer
             var bed = new List<NativeArray<float>> { h };
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
-            var biome = default(NativeArray<ushort>);
+            var biome = default(NativeArray<float>);
             var plume = default(NativeArray<byte>);
             try
             {
@@ -366,7 +366,7 @@ namespace Stabby.Viewer
                 level.Dispose();
                 var palette = Palette(lib, defs);
                 Ground(lib, out var gc, out var gpr, out var grr, out var gfr);
-                biome = Native<ushort>(n * n * 2);
+                biome = Native<float>(n * n * 2);
                 var bo = biome;
                 Parallel.For(0, n, y =>
                 {
@@ -374,8 +374,8 @@ namespace Stabby.Viewer
                     for (int q = y * n, end = q + n; q < end; q++)
                     {
                         int slot = PaletteSlot(w, q);
-                        bs[2 * q] = (ushort)math.f32tof16(slot);
-                        bs[2 * q + 1] = (ushort)math.f32tof16(offsets[q]);
+                        bs[2 * q] = slot;
+                        bs[2 * q + 1] = offsets[q];
                     }
                 });
                 Mips(bed, res);
@@ -422,7 +422,7 @@ namespace Stabby.Viewer
             if (plumeField != null) UnityEngine.Object.Destroy(plumeField);
             slopeField = Field("Slopes", f.Res, GraphicsFormat.R16G16_SFloat, f.Slopes.Length, FilterMode.Trilinear, 4);
             bedField = Field("Bed", f.Res, GraphicsFormat.R32_SFloat, f.Bed.Length, FilterMode.Trilinear, 1);
-            biomeField = Field("Biomes", f.N, GraphicsFormat.R16G16_SFloat, 1, FilterMode.Bilinear, 1);
+            biomeField = Field("Biomes", f.N, GraphicsFormat.R32G32_SFloat, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbySlope", slopeField);
             Shader.SetGlobalTexture("_StabbyBed", bedField);
             Shader.SetGlobalTexture("_StabbyBiome", biomeField);
@@ -607,7 +607,7 @@ namespace Stabby.Viewer
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
                 RockA = new Vector4(r.GrainAmp, 0, r.BumpAmp, 1f / r.BumpWavelengthM),
                 RockB = new Vector4(1f / r.BedSpacingM, r.BedDepthM, 1f / r.JointSpacingM, r.JointDepthM),
-                RockC = new Vector4(r.Parallax, 1f / MaterialLibrary.RockTypePeriodM, float.IsNaN(r.Roughness) ? lib.Look.Roughness : r.Roughness, 0),
+                RockC = new Vector4(r.Parallax, lib.Geology?.Layered?.Layering ?? 0, float.IsNaN(r.Roughness) ? lib.Look.Roughness : r.Roughness, 0),
                 Look = new Vector4(lib.Look.Saturation, lib.Look.Roughness, lib.Look.Specular, lib.Look.RoughnessVar),
                 CoatRough = coatR,
                 CoatA = coatA, CoatB = coatB,

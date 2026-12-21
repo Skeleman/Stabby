@@ -20,7 +20,6 @@ static class GeologyReport
         float period = lib.PeriodM;
         var bands = lib.Bands(ScanStepM);
         var off = Field<float[]>(m, "off");
-        var expose = typeof(RockMass).GetField("expose", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(m) as float[];
         var lift = Field<float[]>(m, "lift");
         var fold = Field<float[]>(m, "fold");
         float rate = Field<float>(m, "rate"), years = m.Years;
@@ -78,7 +77,7 @@ static class GeologyReport
                 }
                 if (m.MassRock(i, h) >= 0 || lift == null) continue;
                 country++;
-                float ut = (h + off[i] + (expose == null ? 0 : expose[i])) / period;
+                float ut = (h + m.Offset(i)) / period;
                 float us = (h - lift[i] * rate * years + fold[i] + off[i]) / period;
                 int a = Stratum(ut), b = Stratum(us);
                 if (a != b) idMiss++;

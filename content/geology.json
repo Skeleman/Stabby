@@ -6,7 +6,7 @@
       "name": "Layered series",
       "cycles": 0,
       "cycleVary": 0.4,
-      "layering": 1,
+      "layering": 0.5,
       "fractureSpacingM": 100,
       "fractureStrikeDeg": 0,
       "fractureSpread": 1,
