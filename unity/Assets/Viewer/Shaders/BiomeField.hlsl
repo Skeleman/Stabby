@@ -86,11 +86,11 @@ float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
         LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
 }
 
-float TmGroundWarp(float4 s)
+float TmGroundWarp(float4 s, float2 f)
 {
     float4 k;
     [unroll] for (int t = 0; t < 4; t++) k[t] = s[t] < 254.5 ? (float)((uint)_StabbyGroundF[min((int)s[t], 63)].w >> 2 & 15) : 0;
-    return max(max(k.x, k.y), max(k.z, k.w)) / 15.0;
+    return dot(float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y), k) / 15.0;
 }
 
 void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
@@ -110,9 +110,12 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     [branch] if (!flat)
     {
         float cd = 40 * cu.x;
-        float wn = max(TmGroundWarp(s), TmGroundWarp(TmGroundTaps(p + float2(cd, cd), sh, hi, fq).xxxx));
-        wn = max(wn, max(TmGroundWarp(TmGroundTaps(p - float2(cd, cd), sh, hi, fq).xxxx), TmGroundWarp(TmGroundTaps(p + float2(cd, -cd), sh, hi, fq).xxxx)));
-        wn = max(wn, TmGroundWarp(TmGroundTaps(p + float2(-cd, cd), sh, hi, fq).xxxx));
+        float wn = TmGroundWarp(s, f);
+        [unroll] for (int o = 0; o < 4; o++)
+        {
+            float4 so = TmGroundTaps(p + cd * float2(o & 1 ? -1 : 1, o & 2 ? -1 : 1), sh, hi, fq);
+            wn = max(wn, TmGroundWarp(so, fq));
+        }
         [branch] if (wn > 0)
         {
             float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
