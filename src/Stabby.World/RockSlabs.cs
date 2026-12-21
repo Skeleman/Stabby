@@ -422,9 +422,10 @@ namespace Stabby.World
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
             var caves = list.FindAll(e => e.CaveCarve);
+            var held = list.FindAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, caves, 0));
             var keep = new List<Built>();
             foreach (var m in made)
-                if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f)) || caves.Exists(c => s.SlabMeets(c))) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
+                if (m != null && !m.Made.Exists(s => forms.Exists(f => s.SlabMeets(f)) || caves.Exists(c => s.SlabMeets(c))) && !held.Exists(h => Features.Overlaps(h, m.Made, 0)) && !SlotCanyons.Crosses(slots, m.Made)) keep.Add(m);
             Meet(keep);
             var all = new List<FeatureEdit>();
             foreach (var m in keep) all.AddRange(m.Made);

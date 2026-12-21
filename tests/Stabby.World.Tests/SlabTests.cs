@@ -220,4 +220,29 @@ public class SlabTests
             }
         Assert.True(thinnest >= 0.5f, $"a {thinnest} m sliver of air between two cracks");
     }
+
+    [Fact]
+    [Trait("Area", "Caves")]
+    public void SlabsKeepTheOverhangsACaveWasCheckedWith()
+    {
+        var p = TestSeeds.Pin(TestSeeds.Slabs);
+        var bare = p.Edits.Where(e => e.Shape != FeatureEdit.Slabs).ToList();
+        var first = new List<FeatureEdit>(bare);
+        RockSlabs.Place(p.W, p.Detail, RockMass.Of(p.W), first);
+        static bool Meet(FeatureEdit a, FeatureEdit b) => a.MinX < b.MaxX && a.MaxX > b.MinX && a.MinY < b.MaxY && a.MaxY > b.MinY && a.MinZ < b.MaxZ && a.MaxZ > b.MinZ;
+        var slabs = first.Where(e => e.Shape == FeatureEdit.Slabs).ToList();
+        FeatureEdit Hang(FeatureEdit s) => new() { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Overhang, R = 4, Ax = s.MaxX + 2, Ay = 0.5f * (s.MinY + s.MaxY), Az = 0.5f * (s.MinZ + s.MaxZ), Bx = s.MaxX + 2, By = s.MinY - 40, Bz = 0.5f * (s.MinZ + s.MaxZ) };
+        FeatureEdit Cave(FeatureEdit h) => new() { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Cave, R = 3, Ax = h.Bx, Ay = h.By, Az = h.Bz, Bx = h.Bx + 10, By = h.By, Bz = h.Bz };
+        var s = slabs.First(s => !slabs.Exists(o => Meet(Cave(Hang(s)), o)));
+        var hang = Hang(s);
+        var cave = Cave(hang);
+        Assert.True(Meet(hang, s) && Meet(hang, cave));
+        var open = new List<FeatureEdit>(bare) { hang };
+        RockSlabs.Place(p.W, p.Detail, RockMass.Of(p.W), open);
+        Assert.Contains(open, e => e.Shape == FeatureEdit.Slabs && e.Ax == s.Ax && e.Az == s.Az);
+        Assert.DoesNotContain(open, e => e.Shape == FeatureEdit.Overhang && e.Ax == hang.Ax && e.Az == hang.Az);
+        var held = new List<FeatureEdit>(bare) { hang, cave };
+        RockSlabs.Place(p.W, p.Detail, RockMass.Of(p.W), held);
+        Assert.Contains(held, e => e.Shape == FeatureEdit.Overhang && e.Ax == hang.Ax && e.Az == hang.Az);
+    }
 }
