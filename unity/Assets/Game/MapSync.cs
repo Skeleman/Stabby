@@ -270,7 +270,7 @@ namespace Stabby.Game
                 if (!p.Fill.IsCompleted) return;
                 if (p.Fill.IsFaulted) { Enabled = false; prepared = null; WorldStore.Fail(entry); GameStatus.Failure = p.Fill.Exception.ToString(); return; }
                 filled = p.Fill.Result;
-                GameStatus.Mark("fill");
+                GameStatus.Mark(filled.Rebuilt ? "fill (ground rebuilt)" : "fill");
                 groundBake = BlobBake<GroundData>.Start(filled.Blob);
             }
             if (!groundBake.IsCompleted) return;
