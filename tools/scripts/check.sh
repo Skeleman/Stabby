@@ -6,8 +6,12 @@
 # check (STABBY_SEEDS="25 5" overrides; STABBY_ROTATE="10 2" swaps that many for date-rotated seeds from sweep-seeds.sh; daily.sh uses both).
 # Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Daily tests run only with --full (daily.sh); Category=Sweep tests skip
 # when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. Two check or slot.sh jobs run at once machine-wide
-# (STABBY_CHECK_SLOTS, 1 to 3); an extra one waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
-# plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap (STABBY_TEST_HEAP_GB, default 24); the test assembly exits without it (or CI). A --merge check takes the next free slot ahead of queued lane jobs, never beside another merge or alone job, and blocks new jobs while it runs (a check already running beside it costs it 85 to 140-160 s);
+# (STABBY_CHECK_SLOTS, 1 to 3); an extra slot.sh job waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
+# plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap; the test assembly exits without it (or CI).
+# A check, alone or not, compares free RAM with that full-speed need; below it, it runs REDUCED instead of waiting: heap cap = free - growth - headroom - 2 GB
+# (STABBY_CHECK_REST_GB), at most STABBY_TEST_HEAP_GB (24), and Unity and sweeps start after the tests; it waits only while that cap is
+# under STABBY_CHECK_HEAP_FLOOR_GB (8). Reduced rows carry kind <kind>-reduced (kept out of full-speed peaks), lock/need holds the chosen
+# need for other jobs' growth, and the csv's last column is the heap cap. STABBY_CHECK_FREE_GB pretends a free amount (testing). A --merge check takes the next free slot ahead of queued lane jobs, never beside another merge or alone job, and blocks new jobs while it runs (a check already running beside it costs it 85 to 140-160 s);
 # while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC); it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each
@@ -30,12 +34,13 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabb
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { local r; r="$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv)"; echo "$r" >> "$common/stabby-checks.csv"; bash tools/scripts/check-archive.sh out/check "$r" "${failed# }" "$3"; rowed=1; }
-. "$(dirname "$0")/slot-lock.sh"
+row() { local r; r="$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv),${heapused}"; echo "$r" >> "$common/stabby-checks.csv"; bash tools/scripts/check-archive.sh out/check "$r" "${failed# }" "$3"; rowed=1; }
+. "$(dirname "$0")/slot-lock.sh"; scale=1; heapused=""
 [ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; rm -f out/check/cut out/check/hang; touch out/check/start; }
 export STABBY_SLOT=1
 export STABBY_TEST_WAITLOG="$PWD/out/check/wait.log"
-export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
+heapused=$heap
+export DOTNET_GCHeapHardLimit=$(printf 0x%x $(( heap << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5}
 [ $plan = 0 ] && trap '[ -z "$rowed" ] && { failed+=" killed"; row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1; }; free_slot; rm -rf out/check/busy' EXIT; trap 'echo "$(date +%T) this check was stopped by a signal" >> out/check/cut; exit 130' INT TERM
 t0=$SECONDS
 base=$(git merge-base HEAD origin/main); tip=""
@@ -108,6 +113,9 @@ if [ $unity = 1 ] && { [ -z "$tf" ] || [[ "$tf" == *RuntimeParity* ]]; }; then p
 [ $gen = 1 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Sweep"
 [ $full = 0 ] && [ $explicit = 0 ] && tf="${tf:+($tf)&}Category!=Daily"
 tiers="run T0-T4"; [ $mode = scoped ] && [ $gen = 0 ] && [ $explicit = 0 ] && { tf="${tf:+($tf)&}Tier!=T3"; tiers="run T0-T2 and T4, skip T3 (diff maps to no generator code)"; }
+[ $plan = 0 ] && if [ "$reduced" = 1 ]; then
+  say "memory: REDUCED, $freegb GB free < full-speed need $fullneed GB; heap cap $heap GB (full $heap_full), Unity and sweeps after the tests; earlier reduced runs: $(awk -F, '$9 ~ /^(check|merge|daily)/ { n++; if ($9 ~ /-reduced$/) r++ } END { printf "%d of the last %d checks", r, n }' <(tail -n 200 "$common/stabby-checks.csv"))"
+else say "memory: full speed, heap cap $heap GB, $freegb GB free"; fi
 say "tiers: $tiers"
 say "phases: tests${tf:+ ($tf)}$([ $gen = 1 ] && echo ", sweeps ($sg)")$([ $unity = 1 ] && echo ", unity")"
 [ $plan = 1 ] && exit 0
@@ -123,14 +131,15 @@ rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
-  rm -f out/check/tests.trx out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
-  STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" --results-directory out/check > out/check/test.log 2>&1 || rc=1
+  rm -f out/check/mem.log out/check/tests.trx out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
+  STABBY_TEST_MEMLOG="$PWD/out/check/mem.log" STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" --results-directory out/check > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
     [ $full = 1 ] && [ -f out/check/needs.txt ] && ! cmp -s out/check/needs.txt tests/Stabby.World.Tests/needs.txt && echo "needs: manifest stale, $(diff out/check/needs.txt tests/Stabby.World.Tests/needs.txt | grep -c '^<') tests differ; cp out/check/needs.txt tests/Stabby.World.Tests/needs.txt"
     [ -f out/check/pins.log ] && cat out/check/pins.log
     [ -f out/check/worlds.log ] && awk '{ k = $2 "@" $3; s[k] = 1; if ($1 != "load") t[k] += $4 } END { for (k in s) print t[k] + 0, k }' out/check/worlds.log | sort -rn | awk '{ n++; a += $1; if (NR <= 5) top = top sprintf("%s%s %d s", NR > 1 ? ", " : "", $2, $1) } END { printf "worlds: %d distinct seed@size, %d s generating and placing; largest %s\n", n, a, top }'
+    [ -f out/check/mem.log ] && echo "test memory: $(cat out/check/mem.log); job peak so far $(peak_gb) GB"
     [ -f out/check/wait.log ] && awk '{ n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
     echo "slowest: $(awk '$1 == "Passed" && $NF == "s]" { t = 0; n = $2; sub(/\(.*/, "", n); sub(/.*\./, "", n); for (i = 3; i < NF; i++) { v = $i; gsub(/\[/, "", v); if ($(i+1) == "m") t += v * 60; else if ($(i+1) == "s]") t += v } print t, n }' out/check/test.log | sort -rn | head -3 | awk '{ printf "%s%s %d s", (NR > 1 ? ", " : ""), $2, $1 }')"; } > out/check/tests.sum
   grep -q "No test matches" out/check/test.log && rc=0
@@ -194,13 +203,15 @@ rm -f out/check/hang
 hang_guard out/check/hang out/check/pins.progress out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log &
 hg=$!
 touch out/check/busy
-{ { phase_pins; phase_tests; } & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!
+if [ "$reduced" = 1 ]; then
+  phase_pins; phase_tests; rm -f out/check/busy; ph=""; [ $unity = 1 ] && { phase_unity & ph=$!; }
+else { { phase_pins; phase_tests; } & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!; fi
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
 read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
 read -r r256 r512 <<< "${STABBY_ROTATE:-0 0}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
 sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 $r256 & sp=$!; phase_sweep $n512 512 $r512 & sp="$sp $!"; }
-wait $ph $sp
+[ -n "$ph$sp" ] && wait $ph $sp
 wait $lp; kill $hg 2> /dev/null
 if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
   errs=$(grep -v -E "^lint|lint problems$|^\s*$" out/check/lint.log)
