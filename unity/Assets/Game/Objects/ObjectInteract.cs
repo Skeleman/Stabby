@@ -49,8 +49,8 @@ namespace Stabby.Game
 
         public static string Name(ObjectField field, ulong id)
         {
-            int d = ObjectIds.Def(id);
-            return field != null && d < field.Library.Objects.Count ? field.Library.Objects[d].Id : "object";
+            int d = field == null ? -1 : field.Library.DefOf(id);
+            return d >= 0 ? field.Library.Objects[d].Id : "object";
         }
 
         public static string Words(RemoveResult r) => r switch
@@ -408,7 +408,7 @@ namespace Stabby.Game
             bool has = false;
             foreach (ulong id in inReach)
                 if (!deltas.Removed(id)) { target = id; has = true; break; }
-            string want = has ? $"E: {field.Library.Objects[ObjectIds.Def(target)].Verb} {ObjectDeltaApply.Name(field, target)}" : "nothing to take in reach";
+            string want = has ? $"E: {field.Library.Objects[field.Library.DefOf(target)].Verb} {ObjectDeltaApply.Name(field, target)}" : "nothing to take in reach";
             if (want != prompt) { prompt = want; Status(); }
             if (has && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) Request(target);
             float now = (float)SystemAPI.Time.ElapsedTime;

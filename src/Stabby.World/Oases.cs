@@ -233,7 +233,7 @@ namespace Stabby.World
                             float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
                             var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                             Yaw(qa, qb, false, ref o);
-                            o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                            o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                             list.Add(o);
                         }
                         break;

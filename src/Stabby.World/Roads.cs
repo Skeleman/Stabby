@@ -370,7 +370,7 @@ namespace Stabby.World
             {
                 if (m.Def != d) continue;
                 var o = m;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
         }

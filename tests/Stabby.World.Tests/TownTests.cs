@@ -375,4 +375,26 @@ public class TownTests
         }
         Assert.True(steps > 0, "the 15 degree town should keep road steps");
     }
+
+    [Fact]
+    public void TownObjectsHoldAnchorsThatResolveToTheirChunk()
+    {
+        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var plans = field.TownPlans();
+        Assert.Null(TownAnchors.Fault(plans, Objects));
+        var ids = new HashSet<ulong>();
+        foreach (var p in plans)
+            foreach (var o in p.Members.Concat(p.Works))
+            {
+                Assert.True(ObjectIds.IsAnchor(o.Id), $"{Objects.Objects[o.Def].Id} keeps scatter id {o.Id:x}");
+                Assert.Equal(p.Landmark, ObjectIds.Town(o.Id));
+                Assert.Equal(o.Def, Objects.DefOf(o.Id));
+                Assert.True(ids.Add(o.Id));
+                Assert.True(field.ChunkOf(o.Id) >= 0);
+            }
+        Assert.NotEmpty(ids);
+        var member = plans.SelectMany(p => p.Members).First(m => ObjectDeltas.TryFind(field, m.Id, out _));
+        Assert.True(ObjectDeltas.TryFind(field, member.Id, out var found));
+        Assert.Equal((member.X, member.Z), (found.X, found.Z));
+    }
 }
