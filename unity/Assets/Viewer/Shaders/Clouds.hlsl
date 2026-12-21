@@ -89,7 +89,6 @@ float CloudShape(float2 xz, float h0, float h1, float2 churn, int octaves, float
     return CloudCap(CloudBody(xz, churn, octaves, detail, raw, fill), h0, h1);
 }
 
-// The map squeezes the plane into a disc so a texel grows with distance like a horizon pixel does.
 float2 CloudMapUV(float2 xz)
 {
     float2 o = xz - _StabbyCloudMapAt.xy;
@@ -165,7 +164,6 @@ float4 CloudMarch(float3 d, float bottom, float thick, float t0, float span, int
         float od = dens * c.sigma * dt / thick * 3;
         float a = 1 - exp(-od);
         aPrev = a;
-        // Shade at the interpolated cloud entry between this step's point and the last one, so adjacent steps meet in colour.
         float back = (1 - f) * dt;
         float hS = saturate(h - back * d.y / thick);
         float2 qS = q - d.xz * back;
@@ -209,7 +207,6 @@ float4 StabbyClouds(float3 d, float2 px, float3 horizon, float3 zenith, float3 g
     c.under = horizon * 0.55 + glow * (1.2 + 2.6 * toward * toward);
     c.over = zenith * 0.75 + horizon * 0.25;
     c.sun = _StabbyCloudLight.rgb;
-    // Low rays cross the field sideways, so four procedural steps draw stacked copies of the outline; there the march reads the prefiltered map in many cheap steps.
     float low = _StabbyCloudMapAt.w > 0 ? saturate((0.3 - d.y) / 0.1) : 0;
     float4 r;
     if (low >= 1) r = CloudMarch(d, bottom, thick, t0, span, 32, true, c);
@@ -310,12 +307,10 @@ float4 StabbySheet(int i, float3 d, float3 horizon, float3 zenith, float3 glow, 
     float3 light;
     {
         float fib = CloudNoise(float2(s.x * 4 + drift.y, s.y * 10 + warp * 6), 255u);
-        // Strands sharing one direction converge on a single horizon point and read as rays, so patches turn about 35 degrees either way.
         float2 r = float2(s.x * 0.42 - sign(warp) * s.y * 0.91, s.y * 0.42 + sign(warp) * s.x * 0.91);
         float fibB = CloudNoise(float2(r.x * 4 + drift.y, r.y * 10 + warp * 6) + 53.1, 255u);
         float turn = smoothstep(0.06, 0.2, abs(warp));
         fib = lerp(fib, fibB, turn);
-        // A strand wider than a few dozen reference pixels reads as a shaft converging on the wind's horizon point, so wide strands ease to a soft veil.
         float soft = CirrusSoft(unitPx / 15);
         float strands = CirrusStrands(fib, soft);
         [branch] if (soft > 0)

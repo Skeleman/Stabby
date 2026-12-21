@@ -6,33 +6,22 @@ namespace Stabby.World
     {
         public const int Rolling = 0, Hummock = 1, Rugged = 2, Terrace = 3, Pan = 4, Plain = 5, Kinds = 6;
         public static readonly string[] Names = { "rolling", "hummock", "rugged", "terrace", "pan", "plain" };
-        public static readonly string[][] Families =
-        {
-            new[] { "steppe", "savanna" },
-            new[] { "tundra", "boreal", "wetland", "alpine/heath" },
-            new[] { "alpine", "desert/hamada" },
-            new[] { "shrubland", "cold-desert" },
-            new[] { "desert", "mangrove" },
-            new[] { "desert/reg", "savanna/open" },
-        };
         public static readonly float[] AmpScale = { 0.55f, 0.6f, 1f, 1f, 0.35f, 1f };
         public const float BlendM = 200f;
         public const float HummockM = 20f, HummockMaxM = 1f, HummockFrac = 0.5f, ReachFrac = HummockFrac;
         const uint SaltHummock = 0x4B33Du;
 
-        public static int KindOf(string zone)
-        {
-            for (int k = 0; k < Families.Length; k++)
-                if (Array.IndexOf(Families[k], zone) >= 0) return k;
-            string biome = Biomes.BiomeOf(zone);
-            if (biome != zone) return KindOf(biome);
-            return Plain;
-        }
+        public static int KindOf(BiomeDef d, int v) => d == null ? Plain : v < d.Variants.Count && d.Variants[v].ReliefKind >= 0 ? d.Variants[v].ReliefKind : d.ReliefKind;
 
-        public static int[] KindTable(string[] biomeIds)
+        public static int[] KindTable(GeneratedWorld w)
         {
-            var t = new int[biomeIds == null ? 0 : biomeIds.Length];
-            for (int b = 0; b < t.Length; b++) t[b] = KindOf(biomeIds[b]);
+            int nb = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
+            var t = new int[nb * Biomes.MaxVariants];
+            for (int b = 0; b < nb; b++)
+            {
+                var d = Biomes.Def(w, b);
+                for (int v = 0; v < Biomes.MaxVariants; v++) t[b * Biomes.MaxVariants + v] = KindOf(d, v);
+            }
             return t;
         }
 
@@ -41,7 +30,7 @@ namespace Stabby.World
             int n = w.Config.Size, nn = n * n;
             scale = null;
             if (w.Biome == null || w.BiomeIds == null) return Array.Empty<uint>();
-            var table = KindTable(w.Zones);
+            var table = KindTable(w);
             const int Ch = 6;
             var sum = new float[nn * Ch];
             for (int i = 0; i < nn; i++)

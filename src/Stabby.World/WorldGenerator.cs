@@ -206,7 +206,7 @@ namespace Stabby.World
             var sea = Erosion.SeaOf(sketch.Land);
             var h = Erosion.InitialHeight(c, sketch);
             bool terrainOnly = c.UniformRainMm > 0;
-            var rocks = RockMass.Place(c, materials, sketch, h);
+            var rocks = RockMass.Place(c, materials, sketch, h, biomes);
             var rock = new RockMass(c, 1, rocks, materials);
             var sed = new Sediment(h.Length);
             Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs);

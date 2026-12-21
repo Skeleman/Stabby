@@ -24,8 +24,8 @@ namespace Stabby.World
         float[] PlaceBogs()
         {
             var list = new List<float>();
-            int wet = w.BiomeIds == null ? -1 : Array.IndexOf(w.BiomeIds, "wetland");
-            if (w.Biome == null || wet < 0) return list.ToArray();
+            var wet = Biomes.Mask(w, Biomes.BogPool);
+            if (w.Biome == null || !Biomes.Any(wet)) return list.ToArray();
             var keep = SoftKeep();
             ulong stream = Rng.Stream(w.Config.Seed, "bog-pools").NextU64();
             int cells = (int)Math.Ceiling(worldM / BogCellM);
@@ -35,7 +35,7 @@ namespace Stabby.World
                     var rng = new Rng(Rng.Mix(stream ^ (ulong)(cz * cells + cx + 1) * 0x9E3779B97F4A7C15UL));
                     float chance = rng.NextFloat(), ox = (cx + rng.NextFloat()) * BogCellM, oz = (cz + rng.NextFloat()) * BogCellM;
                     int count = rng.Range(1, 4);
-                    if (chance >= BogChance || ox >= worldM || oz >= worldM || w.Biome[Cell(oz) * n + Cell(ox)] != wet) continue;
+                    if (chance >= BogChance || ox >= worldM || oz >= worldM || !Biomes.In(wet, w.Biome[Cell(oz) * n + Cell(ox)])) continue;
                     for (int p = 0; p < count; p++)
                     {
                         float x = ox + rng.Range(-BogSpreadM, BogSpreadM), z = oz + rng.Range(-BogSpreadM, BogSpreadM), r = rng.Range(BogMinR, BogMaxR), depth = rng.Range(BogMinDepthM, BogMaxDepthM);
@@ -57,7 +57,7 @@ namespace Stabby.World
             return keep;
         }
 
-        void BogAt(float x, float z, float r, float depth, int wet, List<float> keep, List<float> list) => SoftAt(BogPool, x, z, r, depth, c => w.Biome[c] == wet, BogRiverM, BogSteadyM, BogDipM, false, keep, list);
+        void BogAt(float x, float z, float r, float depth, bool[] wet, List<float> keep, List<float> list) => SoftAt(BogPool, x, z, r, depth, c => Biomes.In(wet, w.Biome[c]), BogRiverM, BogSteadyM, BogDipM, false, keep, list);
 
         bool SoftAt(int kind, float x, float z, float r, float depth, Func<int, bool> fits, float riverM, float steady, float dip, bool flush, List<float> keep, List<float> list)
         {

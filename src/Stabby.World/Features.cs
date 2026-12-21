@@ -1795,10 +1795,10 @@ namespace Stabby.World
             ulong rw = Rng.Stream(w.Config.Seed, "cave-width").NextU64(), rp = Rng.Stream(w.Config.Seed, "cave-pools").NextU64(), rg = Rng.Stream(w.Config.Seed, "cave-crystal").NextU64(), ri = Rng.Stream(w.Config.Seed, "cave-ice").NextU64(), rv = Rng.Stream(w.Config.Seed, "cave-obsidian").NextU64();
             ulong rt = Rng.Stream(w.Config.Seed, "tors").NextU64(), rh = Rng.Stream(w.Config.Seed, "hoodoos").NextU64(), rb = Rng.Stream(w.Config.Seed, "buttes").NextU64();
             ulong rl = Rng.Stream(w.Config.Seed, "mesa-lips").NextU64(), rs = Rng.Stream(w.Config.Seed, "cave-skylights").NextU64();
-            var lips = Landforms.BiomeMask(w, Mesas.Biomes);
-            var tors = Landforms.BiomeMask(w, Landforms.TorBiomes);
-            var hoodoos = Landforms.BiomeMask(w, Landforms.HoodooBiomes);
-            var buttes = Landforms.BiomeMask(w, Mesas.Biomes);
+            var lips = Biomes.Mask(w, Biomes.Mesa);
+            var tors = Biomes.Mask(w, Biomes.Tor);
+            var hoodoos = Biomes.Mask(w, Biomes.Hoodoo);
+            var buttes = Biomes.Mask(w, Biomes.Mesa);
             var craters = new List<FeatureEdit>();
             if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) if (Volcanoes.HasPool(w, v)) craters.Add(Volcanoes.Crater(detail, v));
             int from = 0;

@@ -133,3 +133,31 @@ TerrainLook.Strata->WaterQuery.BeachGrid debt: beach distance computed at load f
 WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
 WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
 load->WorldSketch.CoastDistance debt: GeneratedWorld.Shed computes seaCells at load, 16 MB at 2048 and a copy of beach distance; card: store once or derive from Beach
+rule5:Detail.PixelsPerMetreAt:trig converts the camera FOV to pixels per metre for runtime screen size; not a generation path
+rule5:NoiseTextures.Gradient:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
+rule5:NoiseTextures.Value:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
+rule5:GeneratedWorld.OutputFingerprint:Config.Seed hashes the config into the output fingerprint; not an rng seed
+rule5:CaveBrooks.Build:Config.Seed pending rule 5 clean-up
+rule5:CaveBrooks.Channels:Config.Seed pending rule 5 clean-up
+rule5:CaveBrooks.Ledge:Config.Seed pending rule 5 clean-up
+rule5:CaveBrooks.Shaft:Config.Seed pending rule 5 clean-up
+rule5:CaveBrooks.Sinks:Config.Seed pending rule 5 clean-up
+rule5:EruptionLayers.Settled:Config.Seed pending rule 5 clean-up
+rule5:ObjectField.LaneLights:Config.Seed pending rule 5 clean-up
+rule5:ObjectField.NodeFeatures:Config.Seed pending rule 5 clean-up
+rule5:ObjectField.StyleTown:Config.Seed pending rule 5 clean-up
+rule5:FeatureEdit.PadFaceSeed:literal-seed pending rule 5 clean-up
+rule5:FeatureEdit.ProfileSeed:literal-seed pending rule 5 clean-up
+rule5:FeatureEdit.SlabWaveSeed:literal-seed pending rule 5 clean-up
+rule5:Landforms.Butte:trig pending rule 5 clean-up
+rule5:ObjectField.EdgeCut:trig pending rule 5 clean-up
+rule5:ObjectField.EdgeFill:trig pending rule 5 clean-up
+rule5:ObjectField.Mitres:trig pending rule 5 clean-up
+rule5:ObjectField.StairSpan:trig pending rule 5 clean-up
+rule5:ObjectField.TownQuayAt:trig pending rule 5 clean-up
+rule5:Structures.ArrisGrid:trig pending rule 5 clean-up
+rule5:Structures.Spoil:trig pending rule 5 clean-up
+BuildingStyles.cs:alpine names the alpine building style, not the alpine biome
+DiscoveryChecks.cs:bog labels bog pools in check messages, not the bog variant
+Dunes.cs:dunes is the dune field's Rng stream name; renaming it would shift every dune
+ObjectDefs.cs:conifer names the conifer tree shape, not the conifer variant

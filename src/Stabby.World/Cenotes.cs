@@ -8,7 +8,6 @@ namespace Stabby.World
         public const float MinD = 6f, MaxD = 15f, MinDrop = 8f, MaxDrop = 20f, MinPool = 8f, MaxPool = 14f, MinLean = 1.5f, MaxLean = 3f, MinGrade = 0.6f, MaxGrade = 0.7f;
         public const float ReliefM = 6f, GapM = 1500f, StepM = 48f, ClearM = 12f, DryM = 40f, HeadM = 1f, SealM = 1f, RimM = 1f, Blend = 3f;
         public const int Tries = 400;
-        public static readonly string[] Biomes = { "temperate-forest", "temperate-rain", "shrubland", "savanna", "tropical-forest" };
         static readonly float[] Cos = { 1f, 0.9238795f, 0.7071068f, 0.3826834f, 0f, -0.3826834f, -0.7071068f, -0.9238795f, -1f, -0.9238795f, -0.7071068f, -0.3826834f, 0f, 0.3826834f, 0.7071068f, 0.9238795f };
 
         public static float Reach => MaxD * (1f + FeatureEdit.CenoteLobe) + MaxLean + FeatureEdit.CenoteRoughM + FeatureEdit.CenoteGrainM + FeatureEdit.CenoteLedgeM + Blend + 1f;
@@ -20,7 +19,7 @@ namespace Stabby.World
             ulong seed = r.NextU64();
             int n = w.Config.Size, want = n >= 1024 ? r.Range(2, 5) : 1, tc = Features.TileCells, tiles = n / tc;
             float cm = w.Config.CellMeters;
-            var biomes = Landforms.BiomeMask(w, Biomes);
+            var biomes = Biomes.Mask(w, Biomes.Cenote);
             int reach = Math.Max(1, (int)Math.Ceiling(Reach / cm)), pad = Landforms.Pad(w, Reach), step = Math.Max(1, (int)Math.Round(StepM / cm));
             int dry = reach + Math.Max(2, (int)Math.Ceiling(DryM / cm));
             var picks = new List<KeyValuePair<float, int>>();
@@ -131,7 +130,7 @@ namespace Stabby.World
                     if (!(y > e.P + 0.3f) || Math.Abs(y - e.CenoteRamp(u, v)) > 1f) continue;
                     var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                     Yaw(qa, qb, false, ref o);
-                    o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                    o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                     list.Add(o);
                 }
             }

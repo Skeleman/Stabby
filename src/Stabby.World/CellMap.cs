@@ -27,9 +27,11 @@ namespace Stabby.World
 
         static int Bins(int n) { int a = (n + Mask) >> Shift; return a * a; }
 
-        int Bin(int i) { int x = i % N, y = i / N; return (y >> Shift) * Across + (x >> Shift); }
+        int Bin(int i) => BinOf(N, i);
 
-        static byte LocalOf(int n, int i) => (byte)(((i / n) & Mask) << Shift | ((i % n) & Mask));
+        public static int BinOf(int n, int i) => (i / n >> Shift) * ((n + Mask) >> Shift) + (i % n >> Shift);
+
+        public static byte LocalOf(int n, int i) => (byte)(((i / n) & Mask) << Shift | ((i % n) & Mask));
 
         public static CellMap Build(int n, IReadOnlyList<int> cells, IReadOnlyList<int> values)
         {
