@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed class Regolith
     {
-        const float CardShare = 1f / 6, DiagShare = 1f / 12, SlideShare = 0.5f, CreepMost = 20f, DeepShare = 8f, SlideReachM = 45f, ThinM = 1e-4f, FaceMost = 4f;
+        const float CardShare = 1f / 6, DiagShare = 1f / 12, SlideShare = 0.5f, CreepMost = 20f, DeepShare = 8f, SlideReachM = 45f, ThinM = 1e-4f, FaceMost = 4f, FailShare = 0.5f;
         public const float LooseMaxM = 64f;
 
         readonly WorldConfig c;
@@ -41,8 +41,10 @@ namespace Stabby.World
                     float d = g.Depth[i];
                     if (d >= deep) continue;
                     float hard = rock.Bulk(i, h[i] - d), sx = (h[i + 1] - h[i - 1]) / run, sy = (h[i + n] - h[i - n]) / run;
-                    float face = Math.Min(FaceMost, (float)Math.Sqrt(1 + sx * sx + sy * sy));
-                    g.Add(i, most * face * climate[i] * RockMass.Erodible(hard) * (float)FMath.Exp(-d / c.RegolithDepthM), Sediment.TalusGrade(hard));
+                    float s2 = sx * sx + sy * sy, face = Math.Min(FaceMost, (float)Math.Sqrt(1 + s2));
+                    float stand = c.ReposeSlope + (c.MassRockSlope - c.ReposeSlope) * RockMass.Hold(c, hard), over = (float)Math.Sqrt(s2) - stand;
+                    float fail = over > 0 ? Math.Min(c.RegolithDepthM * DeepShare - d, FailShare * over * c.CellMeters) : 0;
+                    g.Add(i, most * face * climate[i] * RockMass.Erodible(hard) * (float)FMath.Exp(-d / c.RegolithDepthM) + fail, Sediment.TalusGrade(hard));
                 }
             });
         }

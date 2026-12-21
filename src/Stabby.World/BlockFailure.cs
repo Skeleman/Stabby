@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
-        const float StandLo = 1.4f, StandHi = 3f, LedgeLo = 0.5f, LedgeHi = 0.9f, LedgeSnapM = 100f, SeatReachM = 12f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
+        const float StandLo = 1.4f, StandHi = 3f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
         const float PileHeightShare = 0.35f, PourReachM = 150f;
         const int ScanMax = 48, PourCellsLeast = 3, PourSteps = 20;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
@@ -566,26 +566,21 @@ namespace Stabby.World
             bool lone = free > TopSlender * bare * strength;
             bool tall = need > width * strength || drop > c.MassRockSlope * steep * width * strength, loose = cut[b] > c.BlockHold * width * strength;
             if (!tall && !loose && !lone) return 0;
-            float ledge, pick = rock.Blocks.Draw(b, step, 2);
-            if (lone) ledge = hold + 0.35f * pick * free;
-            else if (loose && cap - seat > 0) ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low));
-            else
-            {
-                ledge = low + drop * (LedgeLo + (LedgeHi - LedgeLo) * pick);
-            }
-            for (int k = 0; k * ScanM <= LedgeSnapM; k++)
-            {
-                float z = ledge - k * ScanM;
-                if (z <= low) break;
-                if (RockMass.Hold(c, rock.Hardness(iT, z)) < c.StandHold || RockMass.Hold(c, rock.Hardness(iT, z + ScanM)) >= c.StandHold) continue;
-                ledge = z;
-                break;
-            }
+            float ledge, grade, pick = rock.Blocks.Draw(b, step, 2), tilt = rock.Blocks.Draw(b, step, 3);
+            if (lone) { ledge = hold + 0.35f * pick * free; grade = BedGrade * tilt; }
+            else if (loose && cap - seat > 0) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low)); grade = BedGrade * tilt; }
+            else { ledge = low; grade = c.MassRockSlope * (JointLo + (JointHi - JointLo) * tilt); }
+            float mx = 0, my = 0;
+            for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
+            float fx = iF % n, fy = iF / n, ux = mx / (e - a) - fx, uy = my / (e - a) - fy, ul = (float)Math.Sqrt(ux * ux + uy * uy);
+            if (ul < 1e-3f) { ux = 1; uy = 0; ul = 1; }
+            ux *= c.CellMeters / ul; uy *= c.CellMeters / ul;
             float volume = 0;
             for (int k = a; k < e; k++)
             {
                 int i = cells[k];
-                float to = Math.Max(low + Erosion.MinLandHeight, Seat(i, ledge, low, rock.Jointing(i) >= 0));
+                float along = Math.Max(0, (i % n - fx) * ux + (i / n - fy) * uy);
+                float to = Math.Max(low + Erosion.MinLandHeight, ledge + grade * along);
                 if (h[i] <= to) continue;
                 volume += h[i] - to;
                 sed?.Strip(i, h[i] - to);
@@ -595,24 +590,6 @@ namespace Stabby.World
             foot[b] = iF;
             under[b] = Math.Max(0, top - ledge);
             return volume * c.CellMeters * c.CellMeters;
-        }
-
-        float Seat(int i, float z, float low, bool holds)
-        {
-            float below = float.NaN, above = float.NaN, y = Math.Max(low, z - SeatReachM);
-            bool firm = RockMass.Hold(c, rock.Hardness(i, y)) >= c.StandHold;
-            for (; y < z + SeatReachM; y += ScanM)
-            {
-                bool next = RockMass.Hold(c, rock.Hardness(i, y + ScanM)) >= c.StandHold;
-                if (!firm && next)
-                {
-                    if (y < z) below = y;
-                    else { above = y; break; }
-                }
-                firm = next;
-            }
-            if (holds) return float.IsNaN(above) ? float.IsNaN(below) ? z : below : above;
-            return float.IsNaN(below) ? float.IsNaN(above) ? z : above : below;
         }
 
         float Pour(int b, float[] h, int step, Sediment sed)

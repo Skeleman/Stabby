@@ -334,6 +334,47 @@ moved with the new drainage):
 - apron: the debris cone runs from the wall foot down to the sea cliff, with
   soil-mantled ramps beside it where creep has smoothed the slope.
 
+## Plan B result (generator 455)
+
+- A failing block now cuts along one plane through its foot instead of one snapped
+  height. The plane rises into the slope away from the foot: joint failure of a tall
+  block at 0.4-1.0 of `MassRockSlope` (36-61 degrees), slab sliding on an undercut
+  soft bed or a lone stack at a gentle bed grade (0-0.3). `LedgeLo/LedgeHi`,
+  `LedgeSnapM`, `SeatReachM` and the `Seat` bed snap are gone.
+- Rock steeper than its standing slope (`ReposeSlope` for soft rock up to
+  `MassRockSlope` for firm) weathers to regolith in proportion to the excess, so
+  over-steep walls shed to the cascade instead of standing.
+
+Seed 3 at 2048, mountains, against plan A at 452 (probe run before main's 453 merge; % 0-10/10-25/25-40/40-60/60-90):
+
+| measure | plan A | plan B |
+|---|---|---|
+| grid 11 m | 5.2/16.6/31.6/31.8/14.8 | 3.8/13.1/30.5/37.5/15.2 |
+| near field 1 m | 6.7/21.7/27.3/24.7/19.6 | 5.1/18.6/26.8/28.5/20.9 |
+| flats (<8 deg, not river) | 3.6% | 2.6% |
+| grid profiles stepped | 6% | 3% |
+| near profiles stepped | 22% | 20% |
+| cliff foot covered >= 1 m / apron | 80% / 43% | 84% / 47% |
+| foot loose depth median | 5.3 m | 8.0 m |
+| rockfall volume on mountains | 240 Mm3 | 155 Mm3 |
+| drainage density >= 2 ha | 3.42 km/km2 | 3.12 km/km2 |
+| incision at 100 m, median | 26.5 m | 31.9 m |
+
+Treads and flats lose ground, channels cut deeper, and cliff feet carry more
+loose cover. The share above 40 degrees grows: once blocks stop collapsing to flat
+treads, flanks keep the slope erosion gave them, and firm rock (55% of mountains)
+stands up to `MassRockSlope` (61 degrees). The joint range and the standing-slope
+failure rate barely move it (joint 0.6-1.4 vs 0.4-1.0, failure share 0.05 vs 0.5:
+under one point). So the 40-60 share is set by the firm-rock standing slope and by
+the lack of fine-scale hillslope transport, which is D's work, not B's.
+
+Bake, seed 3 at 2048: erosion 35.1 s against 40.8 s for the same tree without B
+(load noise; B adds no pass). Baked checks: the trail violation is gone. Two new
+ones appear only after the mound and ground step: a 1.2 m cave-path step at
+16385,18423 and a rock bridge at 5995,9500 with no roof. Generation validates
+cave paths and bridges against the cave's own edits; the baked check uses every
+edit in the tile on the baked ground, so the new terrain exposes that gap.
+
 ## Shots (seed 3 at 2048, main c431c89f)
 
 - Distant mountain from the sea: level strata bands wrap every face, walls near
