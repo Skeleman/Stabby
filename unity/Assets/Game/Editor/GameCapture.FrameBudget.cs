@@ -16,7 +16,7 @@ namespace Stabby.Game.Editor
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
         static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "post", "sky", "copies", "hdr", "scale75" };
-        static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2", "", "", "", "rock", "patterns" };
+        static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };

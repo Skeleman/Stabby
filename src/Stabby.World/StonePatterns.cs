@@ -13,7 +13,7 @@ namespace Stabby.World
 
     public static class StonePatterns
     {
-        public const int Size = 1024, Layers = 5, MaxColors = 8, Stride = 16 + 4 * MaxColors;
+        public const int Size = 512, Layers = 5, MaxColors = 8, Stride = 16 + 4 * MaxColors;
         public const float SlopeRange = 3f;
         const int Planes = 7;
         const float Tau = 2 * MathF.PI;
@@ -108,7 +108,7 @@ namespace Stabby.World
                     }
                 }
                 float ao = 1 - p[PGap] * 0.55f * Math.Min(occ / 16f, 1f) * 1.6f;
-                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, h / top, Math.Clamp(ao, 0.15f, 1f));
+                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, h / top, Math.Clamp(ao, 0.3f, 1f));
             }
         }
 
@@ -156,7 +156,8 @@ namespace Stabby.World
             {
                 float t = l / (float)(Layers - 1), sl = smax * (float)FMath.Pow(smin / smax, t);
                 int cells = Math.Max(1, (int)MathF.Round(1 / sl));
-                float occ = (1 - fines) * (0.72f + 0.2f * t) * (1 + 1.6f * fines * (patch - 0.5f));
+                float bare = Math.Clamp((patch - 0.58f) * 6f, 0f, 1f) * Math.Min(1f, 2f * fines);
+                float occ = (1 - fines) * (0.72f + 0.2f * t) * (1 + 1.6f * fines * (patch - 0.5f)) * (1 - 0.85f * bare * (1 - 0.5f * t));
                 float cx = u * cells, cy = v * cells;
                 int ix = (int)MathF.Floor(cx), iy = (int)MathF.Floor(cy);
                 uint ls = seed * 31u + (uint)l * 101u;
@@ -184,7 +185,7 @@ namespace Stabby.World
                         float e = poly + (ell - poly) * round;
                         if (e <= 0) continue;
                         float tn = Math.Min(e / (0.75f * rad), 1f);
-                        float prof = Math.Min(1f, 2.2f * tn) + (MathF.Sqrt(tn * (2 - tn)) - Math.Min(1f, 2.2f * tn)) * round;
+                        float facet = Math.Min(1f, 1.3f * tn), prof = facet + (MathF.Sqrt(tn * (2 - tn)) - facet) * round;
                         float tx = Next(ref s) - 0.5f, ty = Next(ref s) - 0.5f;
                         float hs = rad / cells * (0.3f + 0.35f * Next(ref s)) * p[PRelief] * prof * (1 + 0.5f * (tx * lx + ty * ly) / rad);
                         if (hs <= h) continue;
@@ -198,7 +199,7 @@ namespace Stabby.World
             int n = (int)p[PCount], c = 0;
             while (c < n - 1 && pick > p[PPalette + 4 * c + 3]) c++;
             int o = PPalette + 4 * c;
-            float val = 0.8f + 0.4f * Next(ref id), warm = 0.08f * (Next(ref id) - 0.5f);
+            float val = 0.86f + 0.28f * Next(ref id), warm = 0.08f * (Next(ref id) - 0.5f);
             float gf = 3f + 4f * Next(ref id), spk = 0.5f * Next(ref id) * Next(ref id);
             uint gs = id;
             float grain = 0.6f * Lattice(best.Lx * gf, best.Ly * gf, gs) + 0.4f * Lattice(best.Lx * gf * 2.7f, best.Ly * gf * 2.7f, gs + 1);
