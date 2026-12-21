@@ -19,6 +19,7 @@ src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
 src/Stabby.World/Materials.cs all
 src/Stabby.World/RockMass.cs all
+src/Stabby.World/Geology.cs all
 src/Stabby.World/Plates.cs all
 src/Stabby.World/WorldGenerator.cs all
 src/Stabby.World/WorldConfig.cs all
@@ -31,6 +32,7 @@ src/Stabby.World/package.json all
 src/Stabby.Content/* all
 content/biomes.json all
 content/materials.json all
+content/geology.json all
 content/schemas/* all
 tools/Stabby.Cli/* all
 tools/Stabby.Cache/* all
