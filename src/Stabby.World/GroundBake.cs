@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 34, Sections = 6, Stored = 3;
+        public const int Format = 35, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -184,8 +184,9 @@ namespace Stabby.World
             o.Int(Brooks.Length);
             foreach (var b in Brooks)
             {
-                o.Int(b.Graph); o.Int(b.End); o.Int(b.Outlet); o.Int(b.Fall);
+                o.Int(b.Graph); o.Int(b.End); o.Int(b.Outlet); o.Int(b.Fall); o.Int(b.Source);
                 o.Float(b.Flow); o.Float(b.BasinX); o.Float(b.BasinZ); o.Float(b.BasinReach); o.Float(b.PoolR);
+                o.Float(b.HeadX); o.Float(b.HeadZ); o.Float(b.HeadReach); o.Float(b.HeadLevel); o.Float(b.LipX); o.Float(b.LipY); o.Float(b.LipZ);
                 o.Raw(b.Points); o.Raw(b.Tops); o.Raw(b.Nodes);
             }
             o.Int(NpcSites.Length);
@@ -222,12 +223,13 @@ namespace Stabby.World
             }
             Discoveries = i.Raw<ObjectInstance>();
             Roads = i.Raw<RoadSegment>();
-            Brooks = new CaveBrook[i.Count(48)];
+            Brooks = new CaveBrook[i.Count(80)];
             for (int k = 0; k < Brooks.Length; k++)
                 Brooks[k] = new CaveBrook
                 {
-                    Graph = i.Int(), End = i.Int(), Outlet = i.Int(), Fall = i.Int(),
+                    Graph = i.Int(), End = i.Int(), Outlet = i.Int(), Fall = i.Int(), Source = i.Int(),
                     Flow = i.Float(), BasinX = i.Float(), BasinZ = i.Float(), BasinReach = i.Float(), PoolR = i.Float(),
+                    HeadX = i.Float(), HeadZ = i.Float(), HeadReach = i.Float(), HeadLevel = i.Float(), LipX = i.Float(), LipY = i.Float(), LipZ = i.Float(),
                     Points = i.Raw<float>(), Tops = i.Raw<float>(), Nodes = i.Raw<int>(),
                 };
             NpcSites = new NpcSite[i.Count(28)];

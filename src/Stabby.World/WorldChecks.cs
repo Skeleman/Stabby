@@ -2201,7 +2201,7 @@ namespace Stabby.World
             CheckCaveBrookBanks(w, detail, edits, caves, brooks, e);
         }
 
-        public const float StreamSlackM = 1e-3f, StreamEndM = 1f, StreamPoolM = 0.05f, MouthLipM = 0.05f;
+        public const float StreamSlackM = 1e-3f, StreamEndM = 1f, StreamPoolM = 0.05f, StreamHeadM = 0.1f, MouthLipM = 0.05f;
         public const float BankPadM = 0.3f, BankRiseM = 0.1f, BankShare = 0.95f, BankProbeM = 1.5f, BedShowM = 0.05f, BedShare = 0.9f, BedCapM = 0.5f;
         public const int BedEvery = 8, BedCells = 8;
 
@@ -2314,6 +2314,34 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
+        static string StreamHead(CaveBrook s, FeatureEdit[] edits, LiquidPool[] pools)
+        {
+            float hx = s.Points[0], hy = s.Points[1], hz = s.Points[2], dx = hx - s.HeadX, dz = hz - s.HeadZ;
+            string at = $" at {hx:F0},{hz:F0}";
+            if (s.HeadReach <= 0f) return " begins on open floor" + at;
+            if (dx * dx + dz * dz > (s.HeadReach + StreamEndM) * (s.HeadReach + StreamEndM) || Math.Abs(hy - s.HeadLevel - CaveBrooks.PoolSkimM) > StreamSlackM) return " begins away from its source pool" + at;
+            if (s.Source == CaveBrook.Inflow)
+            {
+                bool hole = false;
+                foreach (var x in edits)
+                    if (CaveBrooks.InflowHole(x) && Underground.Same(x.Ax, x.Az, s.HeadX, s.HeadZ) && s.LipY > x.Ay && s.LipY < x.By && x.Ay - s.HeadLevel >= CaveBrooks.InflowMinM - CaveBrooks.InflowInM) hole = true;
+                if (!hole) return " is fed by a roof inflow with no conduit" + at;
+            }
+            if (s.Source == CaveBrook.Wall)
+            {
+                foreach (var x in edits)
+                    if (CaveBrooks.WallHole(x) && x.Reach(s.HeadX, s.HeadLevel + 0.5f * CaveBrooks.WallHoleM, s.HeadZ, out float d) && x.Hole(d) < 0f) return null;
+                return " is fed by a wall spring with no conduit" + at;
+            }
+            if (pools == null) return null;
+            foreach (var p in pools)
+            {
+                float px = hx - p.X, pz = hz - p.Z;
+                if (p.Kind == ObjectField.CavePool && px * px + pz * pz <= (p.Reach + StreamEndM) * (p.Reach + StreamEndM) && hy >= p.Level - StreamPoolM && hy <= p.Level + StreamHeadM) return null;
+            }
+            return " has no source pool holding water" + at;
+        }
+
         public static void CheckCaveBrooks(GeneratedWorld w, CaveGraph[] caves, FeatureEdit[] edits, CaveBrook[] streams, LiquidPool[] pools, List<string> e, TerrainDetail detail = null)
         {
             var ground = new DetailGround { Detail = detail };
@@ -2326,6 +2354,8 @@ namespace Stabby.World
                 if (rows < 2 || s.Nodes.Length < 2) { e.Add(at + " has no run"); return; }
                 for (int k = 1; k < rows; k++)
                     if (s.Points[k * CaveBrook.Stride + 1] > s.Points[(k - 1) * CaveBrook.Stride + 1] + StreamSlackM) { e.Add(at + $" flows uphill at {s.Points[k * CaveBrook.Stride]:F0},{s.Points[k * CaveBrook.Stride + 2]:F0}"); return; }
+                string head = StreamHead(s, edits, pools);
+                if (head != null) { e.Add(at + head); return; }
                 float ex = s.Points[last], ey = s.Points[last + 1], ez = s.Points[last + 2];
                 var end = g.Nodes[s.Nodes[s.Nodes.Length - 1]];
                 if (s.End == CaveBrook.Spring)
@@ -2727,7 +2757,7 @@ namespace Stabby.World
                     if (!p.Wet[k]) continue;
                     float x = p.NodeX(k % p.Nx), z = p.NodeZ(k / p.Nx), head = p.Level + CavePoolHeadM;
                     if (Walk.Solid(ground, list, s, x, p.Ground[k] - CavePoolSealM, z) < 0) { e.Add($"cave pool at {p.X:F0},{p.Z:F0} drains through its floor at {x:F1},{z:F1}"); return; }
-                    if (Walk.Solid(ground, list, s, x, head, z) >= 0 || !Underground.InChamber(near, x, head, z) && !CaveBrooks.InShaft(near, x, head, z)) { e.Add($"cave pool at {p.X:F0},{p.Z:F0} spills outside its carved chamber at {x:F1},{z:F1}"); return; }
+                    if (Walk.Solid(ground, list, s, x, head, z) >= 0 || !Underground.InCave(near, x, head, z) && !CaveBrooks.InShaft(near, x, head, z)) { e.Add($"cave pool at {p.X:F0},{p.Z:F0} spills outside its carved chamber at {x:F1},{z:F1}"); return; }
                 }
             }
         }
