@@ -22,8 +22,15 @@
    the same field at 0.5 m, stitched crack-free to their neighbours. Chunks
    no feature touches
    take the heightfield fast path, which must match the general mesher vertex
-   for vertex. One material library serves every surface: rock strata by world
-   height plus a regional offset, biome coats on upward faces.
+   for vertex. Rock is one geology field, sampled by one engine-free
+   function in rock coordinates (position carried by uplift, folds, tilt and
+   faults). Formations are authored data: each region draws a column of
+   them, and a formation gives rock kind, strength, layering, fracture and
+   weathering. Erosion, block failure, soil, features and the shader all
+   read that one answer, so the rock drawn is the rock that was eroded.
+   Layering and repetition belong to a formation that authors them, never
+   to the world. One material library serves every surface: rock from the
+   geology sample, biome coats on upward faces.
 3. Authored data lives in `content/` and is read only by `Stabby.Content`.
 4. Every world invariant lives in `WorldChecks`. Tests and the CLI sweep both
    call it; add a check there before fixing the bug it catches.
