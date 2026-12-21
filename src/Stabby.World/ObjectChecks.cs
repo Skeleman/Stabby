@@ -1096,7 +1096,7 @@ namespace Stabby.World
             {
                 var b = edits[q];
                 if (b.Shape != FeatureEdit.Boulder) continue;
-                float x = 0.5f * (b.MinX + b.MaxX), z = 0.5f * (b.MinZ + b.MaxZ), r = 0.5f * Math.Max(b.MaxX - b.MinX, b.MaxZ - b.MinZ);
+                float x = 0.5f * (b.MinX + b.MaxX), z = 0.5f * (b.MinZ + b.MaxZ), r = 0.5f * Math.Max(b.MaxX - b.MinX, b.MaxZ - b.MinZ) - b.FlankPad;
                 string at = $"boulder at {x:F0},{z:F0}";
                 if (b.Kind != FeatureEdit.Add) { e.Add(at + " carves solid"); return; }
                 float cx0 = (float)Math.Floor(x / span) * span, cz0 = (float)Math.Floor(z / span) * span;
@@ -1107,10 +1107,12 @@ namespace Stabby.World
                 int lake = w.Water.Lake(i);
                 if (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0) { e.Add(at + $" stands in lake {lake}"); return; }
                 if (OnBed(bed, segs, i, x, z, r)) { e.Add(at + " lies on a river bed"); return; }
-                grid.Near(b.MinX, b.MinZ, b.MaxX, b.MaxZ, ids);
+                grid.Near(x - r, z - r, x + r, z + r, ids);
                 bool chock = false;
                 foreach (int f in ids)
                 {
+                    float p = edits[f].FlankPad;
+                    if (edits[f].MaxX - p <= x - r || edits[f].MinX + p >= x + r || edits[f].MaxZ - p <= z - r || edits[f].MinZ + p >= z + r) continue;
                     if (edits[f].Shape == FeatureEdit.SlotCanyon) chock = true;
                     else if (edits[f].Shape != FeatureEdit.Boulder && edits[f].Shape != FeatureEdit.Trail && !edits[f].Tread && !edits[f].PadRoad && !edits[f].Link) { e.Add(at + " overlaps a terrain feature"); return; }
                 }
