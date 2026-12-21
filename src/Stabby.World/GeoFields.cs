@@ -32,6 +32,7 @@ namespace Stabby.World
 
         public static byte[] RockBlocks(GeneratedWorld w)
         {
+            GenerationOnly.Ran("GeoFields.RockBlocks");
             var c = w.Config;
             int n = c.Size, f = ToneBlock(n), m = n / f;
             var mass = RockMass.Of(w);

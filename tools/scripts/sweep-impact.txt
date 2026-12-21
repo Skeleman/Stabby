@@ -185,4 +185,5 @@ src/Stabby.World/RockPatterns.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin
+src/Stabby.World/GenerationOnly.cs work
 src/Stabby.World/AreaGrid.cs core
