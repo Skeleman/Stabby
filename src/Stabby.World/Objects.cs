@@ -14,24 +14,76 @@ namespace Stabby.World
 
     public static class ObjectIds
     {
-        public static ulong Make(int chunk, int def, int ordinal) => ((ulong)(uint)chunk << 40) | ((ulong)(uint)def << 32) | (uint)ordinal;
-        public static int Chunk(ulong id) => (int)(id >> 40);
-        public static int Def(ulong id) => (int)((id >> 32) & 0xff);
-        public static int Ordinal(ulong id) => (int)(uint)id;
+        public const int ChunkBits = 16, KeyBits = 14, OrdinalBits = 32;
+        public const int TownBits = 10, DistrictBits = 5, PlotBits = 11, ItemBits = 12, SlotBits = 8;
+        public const int MaxKey = (1 << KeyBits) - 1;
+        public const int NoDistrict = (1 << DistrictBits) - 1, NoPlot = (1 << PlotBits) - 1;
+        public const ulong RuntimeBit = 1UL << 63, AnchorBit = 1UL << 62;
+        const int KeyAt = OrdinalBits, ChunkAt = KeyAt + KeyBits;
+        const int ItemAt = SlotBits, AnchorKeyAt = ItemAt + ItemBits, PlotAt = AnchorKeyAt + KeyBits, DistrictAt = PlotAt + PlotBits, TownAt = DistrictAt + DistrictBits;
+
+        static bool Fits(int v, int bits) => v >= 0 && v < 1 << bits;
+        static bool Level(int v, int none) => v >= -1 && v < none;
+        static int Field(ulong id, int at, int bits) => (int)(id >> at) & ((1 << bits) - 1);
+
+        public static ulong Make(int chunk, int key, int ordinal)
+        {
+            if (!Fits(chunk, ChunkBits) || !Fits(key, KeyBits)) throw new ArgumentOutOfRangeException(nameof(chunk), $"scatter id chunk {chunk} key {key} overflows its fields");
+            return (ulong)(uint)chunk << ChunkAt | (ulong)(uint)key << KeyAt | (uint)ordinal;
+        }
+
+        public static bool AnchorFits(int town, int district, int plot, int key, int item, int slot) =>
+            Fits(town, TownBits) && Level(district, NoDistrict) && Level(plot, NoPlot) && Fits(key, KeyBits) && Fits(item, ItemBits) && Fits(slot, SlotBits);
+
+        public static ulong Anchor(int town, int district, int plot, int key, int item, int slot)
+        {
+            if (!AnchorFits(town, district, plot, key, item, slot)) throw new ArgumentOutOfRangeException(nameof(town), $"anchor {town}/{district}/{plot}/{key}/{item}/{slot} overflows its fields");
+            ulong d = (uint)(district < 0 ? NoDistrict : district), p = (uint)(plot < 0 ? NoPlot : plot);
+            return AnchorBit | (ulong)(uint)town << TownAt | d << DistrictAt | p << PlotAt | (ulong)(uint)key << AnchorKeyAt | (ulong)(uint)item << ItemAt | (uint)slot;
+        }
+
+        public static ulong Runtime(ulong counter) => counter == 0 || counter >= RuntimeBit ? throw new ArgumentOutOfRangeException(nameof(counter)) : RuntimeBit | counter;
+
+        public static bool IsRuntime(ulong id) => (id & RuntimeBit) != 0;
+        public static bool IsAnchor(ulong id) => id >> 62 == 1;
+        public static bool IsScatter(ulong id) => id >> 62 == 0;
+
+        public static int Chunk(ulong id) => IsScatter(id) ? (int)(id >> ChunkAt) : -1;
+        public static int Key(ulong id) => IsScatter(id) ? Field(id, KeyAt, KeyBits) : IsAnchor(id) ? Field(id, AnchorKeyAt, KeyBits) : 0;
+        public static uint Ordinal(ulong id) => IsScatter(id) ? (uint)id : 0;
+
+        public static int Town(ulong id) => Field(id, TownAt, TownBits);
+        public static int District(ulong id) { int d = Field(id, DistrictAt, DistrictBits); return d == NoDistrict ? -1 : d; }
+        public static int Plot(ulong id) { int p = Field(id, PlotAt, PlotBits); return p == NoPlot ? -1 : p; }
+        public static int Item(ulong id) => Field(id, ItemAt, ItemBits);
+        public static int Slot(ulong id) => Field(id, 0, SlotBits);
+    }
+
+    public sealed class RuntimeIds
+    {
+        ulong next;
+
+        public RuntimeIds(ulong next = 1) { this.next = next == 0 ? 1 : next; }
+
+        public ulong Next => next;
+
+        public ulong Allocate() => ObjectIds.Runtime(next++);
     }
 
     sealed class PackedObjects
     {
         const int Fields = 10;
         readonly int chunk, count;
+        readonly int[] keys;
         readonly ObjectInstance[] raw;
         readonly int[] lo;
         readonly byte[] width;
         readonly byte[][] lanes;
 
-        public PackedObjects(int chunk, ObjectInstance[] o)
+        public PackedObjects(int chunk, ObjectInstance[] o, int[] keys)
         {
             this.chunk = chunk;
+            this.keys = keys;
             count = o.Length;
             lo = new int[Fields];
             width = new byte[Fields];
@@ -93,11 +145,11 @@ namespace Stabby.World
 
         bool Exact(ObjectInstance[] o)
         {
-            Span<int> ord = stackalloc int[256];
+            Span<int> ord = keys.Length <= 1024 ? stackalloc int[keys.Length] : new int[keys.Length];
             for (int i = 0; i < count; i++)
             {
                 var r = o[i];
-                if (r.Def < 0 || r.Def > 255) return false;
+                if (r.Def < 0 || r.Def >= keys.Length) return false;
                 var q = Get(i, ord);
                 if (q.Def != r.Def || q.Variant != r.Variant || q.Id != r.Id || !Same(q.X, r.X) || !Same(q.Y, r.Y) || !Same(q.Z, r.Z)
                     || !Same(q.Qx, r.Qx) || !Same(q.Qy, r.Qy) || !Same(q.Qz, r.Qz) || !Same(q.Qw, r.Qw) || !Same(q.Size, r.Size)) return false;
@@ -116,7 +168,7 @@ namespace Stabby.World
                 X = Float(2, i), Y = Float(3, i), Z = Float(4, i),
                 Qx = Float(5, i), Qy = Float(6, i), Qz = Float(7, i), Qw = Float(8, i),
                 Size = Float(9, i),
-                Id = ObjectIds.Make(chunk, d, ord[d]++),
+                Id = ObjectIds.Make(chunk, keys[d], ord[d]++),
             };
         }
 
@@ -124,7 +176,7 @@ namespace Stabby.World
         {
             if (raw != null) { list.AddRange(raw); return; }
             if (list.Capacity < list.Count + count) list.Capacity = list.Count + count;
-            Span<int> ord = stackalloc int[256];
+            Span<int> ord = keys.Length <= 1024 ? stackalloc int[keys.Length] : new int[keys.Length];
             for (int i = 0; i < count; i++) list.Add(Get(i, ord));
         }
 
@@ -141,7 +193,7 @@ namespace Stabby.World
         {
             if (raw != null) return (ObjectInstance[])raw.Clone();
             var r = new ObjectInstance[count];
-            Span<int> ord = stackalloc int[256];
+            Span<int> ord = keys.Length <= 1024 ? stackalloc int[keys.Length] : new int[keys.Length];
             for (int i = 0; i < count; i++) r[i] = Get(i, ord);
             return r;
         }
@@ -155,6 +207,7 @@ namespace Stabby.World
         readonly GeneratedWorld w;
         readonly TerrainDetail detail;
         readonly ObjectLibrary lib;
+        readonly int[] keyOf;
         readonly int n, across;
         readonly float cm, worldM, contrast;
         readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream;
@@ -226,6 +279,8 @@ namespace Stabby.World
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
             contrast = w.Config.StrataContrast > 0 ? w.Config.StrataContrast : 1f;
             int defs = lib.Objects.Count, biomes = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
+            keyOf = new int[defs];
+            for (int d = 0; d < defs; d++) keyOf[d] = lib.Objects[d].Key;
             shapes = PartShapes.Of(lib);
             seats = new float[defs][];
             rooted = new bool[defs];
@@ -437,13 +492,13 @@ namespace Stabby.World
                 s = chunks[c];
                 if (s != null) return s;
                 var packed = Volatile.Read(ref pack);
-                var baked = packed != null && packAt[c + 1] > packAt[c] ? PlacedPack.TryUnpack(packed, packAt[c], packAt[c + 1] - packAt[c], packRaw[c], packSum[c], c) : null;
-                if (baked != null) s = new PackedObjects(c, baked);
+                var baked = packed != null && packAt[c + 1] > packAt[c] ? PlacedPack.TryUnpack(packed, packAt[c], packAt[c + 1] - packAt[c], packRaw[c], packSum[c], c, keyOf, lib) : null;
+                if (baked != null) s = new PackedObjects(c, baked, keyOf);
                 else
                 {
                     var list = new List<ObjectInstance>();
                     PlaceInto(cx, cz, false, list, null, spread: Spread);
-                    s = new PackedObjects(c, list.ToArray());
+                    s = new PackedObjects(c, list.ToArray(), keyOf);
                     Interlocked.Increment(ref chunkComputes);
                 }
                 Volatile.Write(ref chunks[c], s);
@@ -503,8 +558,8 @@ namespace Stabby.World
             var packed = Volatile.Read(ref pack);
             int k = packed != null ? Array.BinarySearch(packFine, at) : -1;
             if (k >= 0) k += chunks.Length;
-            var baked = k >= 0 && packAt[k + 1] > packAt[k] ? PlacedPack.TryUnpack(packed, packAt[k], packAt[k + 1] - packAt[k], packRaw[k], packSum[k], c) : null;
-            s = new PackedObjects(c, baked ?? FineTile(cx, cz, sub));
+            var baked = k >= 0 && packAt[k + 1] > packAt[k] ? PlacedPack.TryUnpack(packed, packAt[k], packAt[k + 1] - packAt[k], packRaw[k], packSum[k], c, keyOf, lib) : null;
+            s = new PackedObjects(c, baked ?? FineTile(cx, cz, sub), keyOf);
             var had = Interlocked.CompareExchange(ref fineTiles[at], s, null);
             if (had != null) return had;
             Interlocked.Increment(ref fineHeld[c]);
@@ -712,7 +767,7 @@ namespace Stabby.World
                     if (boulders != null && NearFall(px, pz)) continue;
                     if (!Accept(d, px, pz, size, qa, qb, out var o, built: builtOnly || sitesOnly || stageDef >= 0, variant: variant, shared: builtOnly)) continue;
                     if (built && boulders == null && OnDiscovery(o, true)) continue;
-                    o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                    o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                     if (boulders == null) list.Add(o);
                     else AddBoulder(o, footprint[d] * size, qa, qb, x0, z0, sx, sz, boulders);
                     if (pl.ChainMax > 1 && boulders == null) Chain(d, o, chunk, chunkKey, x0, z0, sx, sz, ref ordinal, ref heads, list, builtOnly || sitesOnly || stageDef >= 0, builtOnly);
@@ -782,7 +837,7 @@ namespace Stabby.World
                     if (Math.Min(bx, fx) < x0 || Math.Min(bz, fz) < z0 || Math.Max(bx, fx) >= x0 + sx || Math.Max(bz, fz) >= z0 + sz) continue;
                     float qw = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + ux))), qy = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
                     if (!Accept(d, mx, mz, size, qw, qy, out var s, built: built, shared: shared, variant: variant) || OnDiscovery(s, shared)) continue;
-                    s.Id = ObjectIds.Make(chunk, d, ordinal++);
+                    s.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                     list.Add(s);
                     if (h >= 0) Head(h, chunk, chainKey, cap++, bx, bz, size, ux, uz, x0, z0, sx, sz, ref heads, list, built, shared);
                     ex = fx; ez = fz;
@@ -804,7 +859,7 @@ namespace Stabby.World
             float qw = (float)Math.Sqrt(Math.Max(0, 0.5f * (1 + ux))), qy = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
             int variant = (int)(Rng.Mix(chainKey ^ ((ulong)(cap + 1) * 0xD1B54A32D192ED03UL)) % (ulong)lib.Objects[h].Variants);
             if (!Accept(h, x, z, size, qw, qy, out var s, built: built, shared: shared, variant: variant) || OnDiscovery(s, shared)) return;
-            s.Id = ObjectIds.Make(chunk, h, heads++);
+            s.Id = ObjectIds.Make(chunk, lib.Objects[h].Key, heads++);
             list.Add(s);
         }
 

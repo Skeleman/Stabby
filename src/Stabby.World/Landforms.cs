@@ -26,7 +26,7 @@ namespace Stabby.World
         {
             int used = tile.Count;
             for (int q = from; q < list.Count; q++) if (Of(list[q].Shape)) used++;
-            if (used > TileBudget) return false;
+            if (used > TileBudget) { Fallbacks.Add(Fallbacks.TileBudgetFull); return false; }
             foreach (var e in tile) if (Features.Overlaps(e, list, from)) return false;
             return true;
         }
@@ -35,6 +35,7 @@ namespace Stabby.World
         {
             int tile = Features.TileOf(e, cm), used = 0;
             foreach (var x in list) if (Of(x.Shape) && Features.TileOf(x, cm) == tile) used++;
+            if (used >= TileBudget) Fallbacks.Add(Fallbacks.TileBudgetFull);
             return used >= TileBudget;
         }
 

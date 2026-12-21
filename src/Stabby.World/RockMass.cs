@@ -216,6 +216,7 @@ namespace Stabby.World
             foreach (var g in s.Regions)
                 if (Array.IndexOf(BasinBiomes, g.Biome) >= 0) list.Add(Basin(g.X, g.Y, g.Radius, ref rs));
 
+            if (list.Count > MaxBodies) Fallbacks.Add(Fallbacks.BodiesDropped, list.Count - MaxBodies);
             if (list.Count > MaxBodies) list.RemoveRange(MaxBodies, list.Count - MaxBodies);
             return list;
         }

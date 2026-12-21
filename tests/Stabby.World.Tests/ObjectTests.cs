@@ -186,6 +186,28 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     }
 
     [Fact]
+    public void ObjectKeysAreRequiredUniqueAndNeverReused()
+    {
+        var path = Path.Combine(Root, "objects.json");
+        var json = File.ReadAllText(path);
+        var ids = Biomes.Select(b => b.Id).ToList();
+        string Fault(string from, string to)
+        {
+            Assert.Contains(from, json);
+            return Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace(from, to), ids, path, Materials)).Message;
+        }
+        var oak = Objects.Objects.First(o => o.Id == "oak");
+        var other = Objects.Objects.First(o => o.Id != "oak");
+        string key = $"\"id\": \"oak\", \"key\": {oak.Key},";
+        Assert.Contains("oak: key 0 must be 1-" + ObjectIds.MaxKey + "", Fault(key, "\"id\": \"oak\","));
+        Assert.Contains($"oak: key {other.Key} is also {other.Id}", Fault(key, $"\"id\": \"oak\", \"key\": {other.Key},"));
+        Assert.Contains($"oak: key {oak.Key} is retired", Fault("\"retiredKeys\": [],", $"\"retiredKeys\": [{oak.Key}],"));
+        Assert.Equal(Objects.Objects.Count, Objects.Objects.Select(o => o.Key).Distinct().Count());
+        for (int d = 0; d < Objects.Objects.Count; d++) Assert.Equal(d, Objects.IndexOfKey(Objects.Objects[d].Key));
+        Assert.Equal(-1, Objects.IndexOfKey(ObjectIds.MaxKey));
+    }
+
+    [Fact]
     public void ObjectColorsComeFromTheMaterialLibrary()
     {
         var path = Path.Combine(Root, "objects.json");
@@ -227,7 +249,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "point" });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
-        bad.Objects.Add(new ObjectDef { Id = "x", Kind = "animated", Variants = 0 });
+        bad.Objects.Add(new ObjectDef { Id = "x", Key = 1, Kind = "animated", Variants = 0 });
         Assert.Equal(4, ObjectLibrary.Validate(bad).Count);
         bad.Kinds[0].Light = "torch";
         bad.Lights.Add(new LightKind { Id = "point", GlowPixels = 200f });
@@ -544,11 +566,11 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     {
         var lib = new ObjectLibrary();
         lib.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
-        lib.Objects.Add(new ObjectDef { Id = "a", Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Rock, Ends = ObjectPart.EndsTorn } } });
-        lib.Objects.Add(new ObjectDef { Id = "b", Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Stump, Ends = ObjectPart.EndsRooted } } });
-        lib.Objects.Add(new ObjectDef { Id = "c", Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Log, Ends = ObjectPart.EndsSnapped } } });
-        lib.Objects.Add(new ObjectDef { Id = "d", Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Log, Ends = 9 } } });
-        lib.Objects.Add(new ObjectDef { Id = "e", Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Log, Ends = ObjectPart.EndsRooted } } });
+        lib.Objects.Add(new ObjectDef { Id = "a", Key = 1, Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Rock, Ends = ObjectPart.EndsTorn } } });
+        lib.Objects.Add(new ObjectDef { Id = "b", Key = 2, Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Stump, Ends = ObjectPart.EndsRooted } } });
+        lib.Objects.Add(new ObjectDef { Id = "c", Key = 3, Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Log, Ends = ObjectPart.EndsSnapped } } });
+        lib.Objects.Add(new ObjectDef { Id = "d", Key = 4, Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Log, Ends = 9 } } });
+        lib.Objects.Add(new ObjectDef { Id = "e", Key = 5, Kind = "static", Parts = { new ObjectPart { Id = "p", Shape = ObjectPart.Log, Ends = ObjectPart.EndsRooted } } });
         var errors = ObjectLibrary.Validate(lib);
         Assert.Contains(errors, e => e.StartsWith("a: part p ends belong only", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.StartsWith("b: part p rooted", StringComparison.Ordinal));
@@ -638,13 +660,13 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(RemoveResult.OutOfReach, deltas.TryRemove(host, stone.Id, stone.X + 20, stone.Y, stone.Z, out _));
         Assert.Equal(RemoveResult.NotInteractive, deltas.TryRemove(host, plain.Id, plain.X, plain.Y, plain.Z, out _));
         int across = host.ChunksAcross;
-        Assert.Equal(RemoveResult.NoChunk, deltas.TryRemove(host, ObjectIds.Make(across * across, stoneDef, 0), 0, 0, 0, out _));
-        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(ObjectIds.Chunk(stone.Id), stoneDef, 1 << 20), stone.X, stone.Y, stone.Z, out _));
-        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(0, 255, 0), 0, 0, 0, out _));
+        Assert.Equal(RemoveResult.NoChunk, deltas.TryRemove(host, ObjectIds.Make(across * across, Objects.Objects[stoneDef].Key, 0), 0, 0, 0, out _));
+        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(ObjectIds.Chunk(stone.Id), Objects.Objects[stoneDef].Key, 1 << 20), stone.X, stone.Y, stone.Z, out _));
+        Assert.Equal(RemoveResult.NoObject, deltas.TryRemove(host, ObjectIds.Make(0, ObjectIds.MaxKey, 0), 0, 0, 0, out _));
         Assert.Equal(0, deltas.Count);
 
         Assert.True(deltas.Nearest(host, stone.X + 0.5f, stone.Y, stone.Z, out ulong near));
-        Assert.True(Objects.IsInteractive(ObjectIds.Def(near)));
+        Assert.True(Objects.IsInteractive(Objects.DefOf(near)));
         Assert.Equal(RemoveResult.Ok, deltas.TryRemove(host, stone.Id, stone.X + 1, stone.Y, stone.Z, out var got));
         Assert.Equal(stone, got);
         Assert.Equal(RemoveResult.AlreadyRemoved, deltas.TryRemove(host, stone.Id, stone.X, stone.Y, stone.Z, out _));
@@ -951,5 +973,48 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         }
         var moved = new ObjectPart { Shape = parts[0].part.Shape, ScaleX = parts[0].part.ScaleX + 1, ScaleY = parts[0].part.ScaleY, ScaleZ = parts[0].part.ScaleZ };
         Assert.False(back.TryGet(moved, parts[0].key, out _));
+    }
+
+    [Fact]
+    public void IdSpacesNeverOverlapAndAnchorsRoundTrip()
+    {
+        ulong a = ObjectIds.Anchor(3, -1, 7, 25, 2, 0);
+        Assert.True(ObjectIds.IsAnchor(a));
+        Assert.False(ObjectIds.IsScatter(a));
+        Assert.Equal((3, -1, 7, 25, 2, 0), (ObjectIds.Town(a), ObjectIds.District(a), ObjectIds.Plot(a), ObjectIds.Key(a), ObjectIds.Item(a), ObjectIds.Slot(a)));
+        Assert.Equal(-1, ObjectIds.Chunk(a));
+        Assert.Equal(0u, ObjectIds.Ordinal(a));
+        Assert.NotEqual(a, ObjectIds.Anchor(3, ObjectIds.NoDistrict - 1, 7, 25, 2, 0));
+        ulong s = ObjectIds.Make((1 << ObjectIds.ChunkBits) - 1, ObjectIds.MaxKey, -1);
+        Assert.True(ObjectIds.IsScatter(s));
+        Assert.Equal((ObjectIds.MaxKey, uint.MaxValue, (1 << ObjectIds.ChunkBits) - 1), (ObjectIds.Key(s), ObjectIds.Ordinal(s), ObjectIds.Chunk(s)));
+        Assert.Equal(4095u << 20 | 7, ObjectIds.Ordinal(ObjectIds.Make(9, 1, 4095 << 20 | 7)));
+        Assert.False(ObjectIds.AnchorFits(0, ObjectIds.NoDistrict, 0, 1, 0, 0));
+        Assert.False(ObjectIds.AnchorFits(0, 0, ObjectIds.NoPlot, 1, 0, 0));
+        Assert.False(ObjectIds.AnchorFits(1 << ObjectIds.TownBits, 0, 0, 1, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Anchor(0, 0, 0, 1, 1 << ObjectIds.ItemBits, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Make(1 << ObjectIds.ChunkBits, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Make(0, ObjectIds.MaxKey + 1, 0));
+        Assert.Throws<ArgumentException>(() => new ObjectDeltas().Apply(a));
+        var deltas = new ObjectDeltas();
+        Assert.True(deltas.Apply(a, 5));
+        Assert.Equal(new[] { a }, deltas.InChunk(5));
+    }
+
+    [Fact]
+    public void RuntimeIdsComeFromTheirOwnSpace()
+    {
+        var ids = new RuntimeIds();
+        ulong a = ids.Allocate(), b = ids.Allocate();
+        Assert.Equal(ObjectIds.RuntimeBit | 1, a);
+        Assert.Equal(ObjectIds.RuntimeBit | 2, b);
+        Assert.Equal(3UL, ids.Next);
+        Assert.Equal(ObjectIds.RuntimeBit | 3, new RuntimeIds(ids.Next).Allocate());
+        Assert.True(ObjectIds.IsRuntime(a));
+        Assert.False(ObjectIds.IsAnchor(a) || ObjectIds.IsScatter(a));
+        Assert.Equal(-1, ObjectIds.Chunk(a));
+        Assert.Equal(-1, Objects.DefOf(a));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Runtime(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Runtime(ObjectIds.RuntimeBit));
     }
 }

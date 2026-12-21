@@ -131,7 +131,7 @@ namespace Stabby.World
                     if (!(y > e.P + 0.3f) || Math.Abs(y - e.CenoteRamp(u, v)) > 1f) continue;
                     var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                     Yaw(qa, qb, false, ref o);
-                    o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                    o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                     list.Add(o);
                 }
             }

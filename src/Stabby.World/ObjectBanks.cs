@@ -118,7 +118,7 @@ namespace Stabby.World
                 }
                 if (Cleared(near, px, pz, footprint[d] * size)) continue;
                 if (!Accept(d, px, pz, size, qa, qb, out var o, true, variant: variant)) continue;
-                o.Id = ObjectIds.Make(chunk, d, ordinal++);
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
         }

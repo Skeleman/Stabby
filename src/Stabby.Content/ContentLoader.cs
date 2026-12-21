@@ -645,6 +645,11 @@ namespace Stabby.Content
                 });
                 st.End();
             }
+            foreach (float k in root.Floats("retiredKeys", Array.Empty<float>()))
+            {
+                if (k != Math.Floor(k)) errors.Add("retiredKeys: " + k + " is not a whole number");
+                lib.RetiredKeys.Add((int)k);
+            }
             foreach (var o in root.Objects("objects"))
             {
                 lib.Objects.Add(Object(o, errors, materials, lib.Styles));
@@ -1007,7 +1012,7 @@ namespace Stabby.Content
             string styleId = o.String("style", null);
             var style = styleId == null ? null : styles.Find(s => s.Id == styleId);
             if (styleId != null && o.String("material", null) != null) errors.Add(id + ": give \"material\" or \"style\", not both");
-            var def = new ObjectDef { Id = id, Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
+            var def = new ObjectDef { Id = id, Key = o.Int("key", 0), Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
             string surface = o.String("surface", "");
             def.Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, surface));
             if (def.Surface == 0 && surface.Length > 0) errors.Add(id + ": unknown surface \"" + surface + "\"");

@@ -129,7 +129,7 @@ namespace Stabby.World
                     var inst = new ObjectInstance { Def = d, Variant = variant, X = x, Y = floor, Z = z, Size = pl.SizeMinM };
                     Yaw((float)Math.Sqrt(0.5f * (1f + dz)), (dx < 0f ? -1f : 1f) * (float)Math.Sqrt(0.5f * (1f - dz)), false, ref inst);
                     if (MineFault(kind, inst) != null) continue;
-                    inst.Id = ObjectIds.Make(chunk, d, ordinal++);
+                    inst.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                     list.Add(inst);
                 }
             }

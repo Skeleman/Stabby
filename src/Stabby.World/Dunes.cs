@@ -100,6 +100,7 @@ namespace Stabby.World
             if (live == 0) return;
             Array.Sort(order, 0, live, Comparer<int>.Create((a, b) => sizes[a] != sizes[b] ? sizes[b].CompareTo(sizes[a]) : a.CompareTo(b)));
             int keep = Math.Min(MaxRegions, live);
+            if (live > keep) Fallbacks.Add(Fallbacks.DuneRegionsDropped, live - keep);
             Array.Sort(order, 0, keep);
             var slot = new int[sizes.Count + 1];
             specs = new DuneSpec[keep];
