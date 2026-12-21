@@ -322,6 +322,7 @@ namespace Stabby.Content
                     Color = Hex(b.String("color", "#ff00ff")),
                     HeightMinM = Nan(b, "heightMinM"), HeightMaxM = Nan(b, "heightMaxM"),
                     WaterWithinM = Nan(b, "waterWithinM"), WaterRiseM = Nan(b, "waterRiseM"), CoastWithinM = Nan(b, "coastWithinM"),
+                    ReliefKind = Array.IndexOf(Relief.Names, b.String("relief", "")), Tags = b.Strings("tags", new List<string>()),
                 });
                 foreach (var v in b.Objects("variants"))
                 {
@@ -330,6 +331,7 @@ namespace Stabby.Content
                         Id = v.String("id", ""), Name = v.String("name", ""), Weight = v.Float("weight", 0),
                         Wet = v.Float("wet", 0), Slope = v.Float("slope", 0), High = v.Float("high", 0),
                         Fertile = v.Float("fertile", 0), Soil = v.Float("soil", 0), Flood = v.Float("flood", 0),
+                        ReliefKind = v.Has("relief") ? Array.IndexOf(Relief.Names, v.String("relief", "")) is int r && r >= 0 ? r : -2 : -1,
                     };
                     var rock = v.Object("rock");
                     if (rock != null)

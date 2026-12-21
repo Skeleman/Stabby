@@ -9,7 +9,6 @@ namespace Stabby.World
         public const float StepM = 16f, ScanM = 40f, ProbeM = 4f, MinSlope = 0.1f, FlatSlope = 0.035f, MinGrade = 0.03f, MaxGrade = 0.07f, MaxRise = 0.15f, LoopM = 32f, MouthCut = 0.4f, OpenM = 24f, OpenRiseM = 1f, OpenDrop = 0.25f, SkinM = 0.6f;
         public const float Blend = 1.2f, DryM = 150f, GapM = 1500f, ClearM = 12f, RimPad = 3f, HeadRoomM = 0.6f, StoneTopM = 0.9f, ChockChance = 0.3f;
         public const int Tries = 300, Shortlist = 6, Sub = 2;
-        public static readonly string[] Biomes = { "desert", "cold-desert", "steppe", "shrubland" };
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> list)
         {
@@ -18,7 +17,7 @@ namespace Stabby.World
             ulong seed = r.NextU64();
             int n = w.Config.Size, want = n >= 1024 ? r.Range(1, 4) : 1, tc = Features.TileCells, tiles = n / tc;
             float cm = w.Config.CellMeters;
-            var biomes = Landforms.BiomeMask(w, Biomes);
+            var biomes = Biomes.Mask(w, Biomes.SlotCanyon);
             int pad = Features.MarginCells + 1, step = Math.Max(1, (int)Math.Round(ScanM / cm));
             var picks = new List<KeyValuePair<float, int>>();
             for (int ty = 0; ty < tiles; ty++)

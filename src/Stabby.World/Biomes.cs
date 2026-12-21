@@ -13,6 +13,9 @@ namespace Stabby.World
         public float HeightMinM = float.NaN, HeightMaxM = float.NaN;
         public float WaterWithinM = float.NaN, WaterRiseM = float.NaN, CoastWithinM = float.NaN;
 
+        public int ReliefKind = Relief.Plain;
+        public List<string> Tags = new List<string>();
+
         public List<BiomeVariant> Variants = new List<BiomeVariant>();
 
         public bool Conditional => !float.IsNaN(HeightMinM) || !float.IsNaN(HeightMaxM) || !float.IsNaN(WaterWithinM) || !float.IsNaN(CoastWithinM);
@@ -24,11 +27,41 @@ namespace Stabby.World
         public string Name;
         public float Weight, Wet, Slope, High, Fertile, Soil, Flood;
         public float[] Rock;
+        public int ReliefKind = -1;
     }
 
     public static class Biomes
     {
         public const int MaxVariants = 4;
+        public const string SandstoneSheet = "sandstone-sheet", GraniteStock = "granite-stock", ShaleBasin = "shale-basin";
+        public const string Mesa = "mesa", SlotCanyon = "slot-canyon", Volcano = "volcano", Oasis = "oasis", Hoodoo = "hoodoo", Tor = "tor", Cenote = "cenote", DuneField = "dune-field", BogPool = "bog-pool";
+        public static readonly string[] TagNames = { SandstoneSheet, GraniteStock, ShaleBasin, Mesa, SlotCanyon, Volcano, Oasis, Hoodoo, Tor, Cenote, DuneField, BogPool };
+
+        public static bool Has(BiomeDef d, string tag) => d != null && d.Tags.Contains(tag);
+
+        public static bool Has(IReadOnlyList<BiomeDef> defs, string id, string tag)
+        {
+            int d = defs == null ? -1 : IndexOf(defs, id);
+            return d >= 0 && Has(defs[d], tag);
+        }
+
+        public static BiomeDef Def(GeneratedWorld w, int b)
+        {
+            if (w.Biomes == null) throw new InvalidOperationException("world has biome ids but no biome definitions");
+            int d = IndexOf(w.Biomes, w.BiomeIds[b]);
+            return d < 0 ? null : w.Biomes[d];
+        }
+
+        public static bool[] Mask(GeneratedWorld w, string tag)
+        {
+            var mask = new bool[w.BiomeIds == null ? 0 : w.BiomeIds.Length];
+            for (int b = 0; b < mask.Length; b++) mask[b] = Has(Def(w, b), tag);
+            return mask;
+        }
+
+        public static bool Any(bool[] mask) => Array.IndexOf(mask, true) >= 0;
+
+        public static bool In(bool[] mask, int b) => b >= 0 && b < mask.Length && mask[b];
         public const float VariantWavelengthM = 900f, VariantSlopeFull = 0.5f, VariantFertileSpread = 0.05f, VariantSoilSpreadM = 0.1f;
 
         public static int[] Classify(WorldConfig c, IReadOnlyList<BiomeDef> defs, ClimateField climate, float[] height, bool[] sea, Hydrology hy, bool[] water)
@@ -192,7 +225,7 @@ namespace Stabby.World
             var kind = new int[nb * MaxVariants];
             for (int b = 0; b < nb; b++)
                 for (int v = 0; v < defs[b].Variants.Count && v < MaxVariants; v++)
-                    kind[b * MaxVariants + v] = Relief.KindOf(defs[b].Id + "/" + defs[b].Variants[v].Id);
+                    kind[b * MaxVariants + v] = Relief.KindOf(defs[b], v);
             float cm = c.CellMeters, f = cm / VariantWavelengthM;
             System.Threading.Tasks.Parallel.For(0, n, y =>
             {
@@ -309,9 +342,16 @@ namespace Stabby.World
                 if (d.CoastWithinM <= 0) errors.Add(d.Id + ": coastWithinM must be above 0");
                 if (d.Variants.Count > MaxVariants) errors.Add(d.Id + ": more than " + MaxVariants + " variants");
                 if (d.Variants.Count == 1) errors.Add(d.Id + ": a single variant changes nothing");
+                if (d.ReliefKind < 0 || d.ReliefKind >= Relief.Kinds) errors.Add(d.Id + ": relief must be one of " + string.Join(", ", Relief.Names));
+                var tags = new HashSet<string>();
+                foreach (var t in d.Tags)
+                    if (Array.IndexOf(TagNames, t) < 0 || !tags.Add(t)) errors.Add(d.Id + ": tag '" + t + "' is unknown or repeated; tags are " + string.Join(", ", TagNames));
                 var vids = new HashSet<string>();
                 foreach (var v in d.Variants)
+                {
                     if (string.IsNullOrEmpty(v.Id) || !vids.Add(v.Id)) errors.Add(d.Id + ": variant without id or duplicate " + v.Id);
+                    if (v.ReliefKind < -1 || v.ReliefKind >= Relief.Kinds) errors.Add(d.Id + "/" + v.Id + ": relief must be one of " + string.Join(", ", Relief.Names));
+                }
             }
             return errors;
         }

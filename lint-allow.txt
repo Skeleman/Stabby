@@ -122,3 +122,7 @@ WarpSystem.lists yields managed target lists the GC frees; nothing to release
 PoseWarpSystem debug pose key reads Input and moves the managed Camera
 ServerWarpSystem.Query handles one warp RPC per key press and matches the requesting player once
 WarpHud draws the debug lines with OnGUI, which runs once per frame and has no unmanaged form
+BuildingStyles.cs:alpine names the alpine building style, not the alpine biome
+DiscoveryChecks.cs:bog labels bog pools in check messages, not the bog variant
+Dunes.cs:dunes is the dune field's Rng stream name; renaming it would shift every dune
+ObjectDefs.cs:conifer names the conifer tree shape, not the conifer variant
