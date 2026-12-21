@@ -83,6 +83,13 @@ namespace Stabby.Game.Editor
                 d = (new Vector2(tx, tz) - start).normalized;
                 land = relief = -1;
             }
+            else if (to >= 0 && to + 1 < args.Length && args[to + 1] == "mountain")
+            {
+                var peak = NearestRise(ground, start, 200f);
+                d = (peak - start).normalized;
+                land = -1;
+                relief = Vector2.Distance(peak, start);
+            }
 
             var recs = new List<(int part, SystemMarker rec)>();
             foreach (var w in Unity.Entities.World.All)
@@ -352,6 +359,20 @@ namespace Stabby.Game.Editor
                     if (ground.Surface(p.x, p.y) > 2f) return p;
                 }
             return new Vector2(top - from.x, top - from.y);
+        }
+
+        static Vector2 NearestRise(Ground ground, Vector2 start, float rise)
+        {
+            float h0 = ground.Surface(start.x, start.y), top = ground.Top;
+            for (float r = 100f; r < 6000f; r += 25f)
+                for (int k = 0; k < 128; k++)
+                {
+                    float a = k * Mathf.PI / 64;
+                    var p = start + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
+                    if (p.x < 0 || p.y < 0 || p.x > top || p.y > top) continue;
+                    if (ground.Surface(p.x, p.y) - h0 > rise) return p;
+                }
+            return start + Vector2.up;
         }
 
         static Vector2 WalkLine(Ground ground, Vector2 start, float length, out float land, out float relief)
