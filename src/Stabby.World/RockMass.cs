@@ -104,7 +104,6 @@ namespace Stabby.World
         readonly float rate, plutonHard, plutonFade;
 
         public float Years { get; set; }
-        public readonly float[] Structure;
         public Eruptions Eruptions { get; set; }
         public List<EruptionLayers> Erupted { get; set; }
 
@@ -339,7 +338,6 @@ namespace Stabby.World
             }
             start[n * n] = at;
             Years = grid.ErosionSteps * grid.TimeStepYears;
-            Structure = structure;
             if (!grid.PlateUplift) return;
             var plates = Plates.Generate(grid);
             uint deep = Rng.Stream(grid.Seed, "geology-pluton").NextU32(), wobble = Rng.Stream(grid.Seed, "geology-fold").NextU32();
@@ -474,9 +472,11 @@ namespace Stabby.World
             {
                 if (w.Rock != null) return w.Rock;
                 GenerationOnly.Ran("RockMass.Of");
-                return w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials, (w.Sketch?.Structure ?? (w.Config.PlateUplift ? WorldSketch.Generate(w.Config).Structure : null))) { Erupted = w.Erupted };
+                return w.Rock = new RockMass(w.Config, 1, w.RockBodies ?? new List<RockBody>(), w.Materials, StructureOf(w)) { Erupted = w.Erupted };
             }
         }
+
+        public static float[] StructureOf(GeneratedWorld w) => w.Sketch?.Structure ?? (w.Config.PlateUplift ? WorldSketch.Generate(w.Config).Structure : null);
 
         public float RockZ(int i, float h) => lift == null ? h + off[i] : h - lift[i] * rate * Years + fold[i] + off[i];
 

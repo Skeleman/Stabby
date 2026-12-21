@@ -162,7 +162,7 @@ namespace Stabby.World
             int n = w.Config.Size, g = Math.Min(n, RockCheckGrid), f = n / g;
             var c = w.Config.Clone();
             c.Size = g; c.CellMeters *= f;
-            var rock = new RockMass(c, f, bodies, w.Materials, RockMass.Of(w).Structure);
+            var rock = new RockMass(c, f, bodies, w.Materials, RockMass.StructureOf(w));
             for (int y = 0; y < g; y++)
                 for (int x = 0; x < g; x++)
                 {
