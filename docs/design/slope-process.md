@@ -372,10 +372,19 @@ Bake, seed 3 at 2048: erosion 35.1 s against 40.8 s for the same tree without B
 (load noise; B adds no pass). Baked checks: the trail violation is gone. Two new
 ones: a 1.2 m cave-path step at 16385,18423 and a rock bridge at 5995,9500 with no
 roof (it also fails `CaveTests.HallsBuildAtFullSize`, whose pin moved to seed 3).
-The bridge fails `Underground.BridgeFault` against its own cave's edits on the
-final detail, yet placement runs the same test before keeping a bridge, so
-placement and the final check see different ground or edits. That gap predates B;
-B's terrain gave seed 3 the hall that exposes it.
+Cause of the bridge (measured): placement kept the bridge with a 2.75 m gap
+under the hall roof, then the cave was lined with ice. `Underground.Lined`
+re-ran `Sound` (paths, cramped edges, reach) on the lined carves, but `Sound`
+did not test bridges, and the ice-lined room carve closed the gap to 1.75 m,
+under `Walk.Height`. Fix (generator 456): `Sound` runs `BridgeFault` on every
+bridge, so a lining that breaks one is undone. Same ground, same edits; only the
+`Ice` flag on the four hall carves differed.
+
+The path step has another cause: the cave was validated with two overhang carves
+on its line, and `RockSlabs.Place`, which runs after caves, then removed those
+overhangs where B's terrain put a slab wall over them. `WorldChecks.CheckCavePaths`
+catches it in the bake; no test pins it yet. Left for a card: slab placement
+should not remove an overhang a cave path relies on.
 
 ## Shots (seed 3 at 2048, main c431c89f)
 
