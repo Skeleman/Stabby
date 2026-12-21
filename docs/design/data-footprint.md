@@ -56,7 +56,7 @@ Sizes are in MB at 2048. Waste = size x (1 - occupancy), plus any extra copies.
 
 | # | Structure | Owner, where it lives | Life | Occ. | 512 | 2048 | 8192 proj. | Waste 2048 | Why dense |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Beach (float N²) | GroundBake section 1, TerrainLookData, WaterLevel.G | saved, CPU and GPU | 24% | 1 | 16 x3 copies | 256 x3 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
+| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
 | 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, Biomes RT G | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
 | 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
 | 4 | Lake level mask (float N²) | `Detail.LakeMask`, GroundData.LakeLevel | built at load | 1.0% | 1 | 16 | 256 | 16.2 | per-cell lookup; already sparse in `Water.LakeCells` |
@@ -103,6 +103,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Saving: 32-48 MB RAM and VRAM at 2048 (512-768 MB at 8192), and 0.35 MB disk.
    - Load: nothing extra, because Shed already computes it.
    - Risk: one smoothstep per sample.
+   - Status (fp-coast): Beach left GroundBake (format 32) and BeachGrid reads seaCells. At 2048, section 1 is 16.8 MB smaller raw and 0.21 MB packed. TerrainLookData Beach (16 MB native) and WaterLevel.G stay, derived at load; dropping the blob copy needs Burst to read seaCells directly.
 2. **Sparse lake level** (World Detail, GroundData)
    - Change: replace the dense LakeMask/LakeLevel with per-lake levels plus the existing `LakeCells` CellMap, or fixed 32-cell tiles that are null when no lake is present.
    - Saving: 16 MB at 2048, 256 MB at 8192. Load also gets faster (no N² fill).
@@ -204,7 +205,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 **Current offenders (all at load, none per frame):**
 - `GeneratedWorld.SketchInBackground(true)`, called from the client map sync and map file load: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
 - TerrainLook strata: `RockMass.Of(w).BandOffsets` runs when offsets are not passed in (215 MB at 2048 if it fires).
-- TerrainLook: `WaterQuery.BeachGrid`, which repeats CoastDistance, when beach is null.
+- TerrainLook: `WaterQuery.BeachGrid` now reads the cached seaCells, so it no longer repeats CoastDistance.
 - TerrainLook.RockTones: `GeoFields.RockBlocks` when stored blocks are missing.
 - TerrainLook: `WallDetail.Field` when the stored wall field is missing.
 - `Shed()`: computes seaCells (CoastDistance) and the WeatherGrid at load. Both are kept for play.
