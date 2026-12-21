@@ -18,7 +18,7 @@ namespace Stabby.World
         public const int TownBits = 10, DistrictBits = 5, PlotBits = 11, ItemBits = 12, SlotBits = 8;
         public const int MaxKey = (1 << KeyBits) - 1;
         public const int NoDistrict = (1 << DistrictBits) - 1, NoPlot = (1 << PlotBits) - 1;
-        public const ulong AnchorBit = 1UL << 62;
+        public const ulong RuntimeBit = 1UL << 63, AnchorBit = 1UL << 62;
         const int KeyAt = OrdinalBits, ChunkAt = KeyAt + KeyBits;
         const int ItemAt = SlotBits, AnchorKeyAt = ItemAt + ItemBits, PlotAt = AnchorKeyAt + KeyBits, DistrictAt = PlotAt + PlotBits, TownAt = DistrictAt + DistrictBits;
 
@@ -42,6 +42,9 @@ namespace Stabby.World
             return AnchorBit | (ulong)(uint)town << TownAt | d << DistrictAt | p << PlotAt | (ulong)(uint)key << AnchorKeyAt | (ulong)(uint)item << ItemAt | (uint)slot;
         }
 
+        public static ulong Runtime(ulong counter) => counter == 0 || counter >= RuntimeBit ? throw new ArgumentOutOfRangeException(nameof(counter)) : RuntimeBit | counter;
+
+        public static bool IsRuntime(ulong id) => (id & RuntimeBit) != 0;
         public static bool IsAnchor(ulong id) => id >> 62 == 1;
         public static bool IsScatter(ulong id) => id >> 62 == 0;
 
@@ -54,6 +57,17 @@ namespace Stabby.World
         public static int Plot(ulong id) { int p = Field(id, PlotAt, PlotBits); return p == NoPlot ? -1 : p; }
         public static int Item(ulong id) => Field(id, ItemAt, ItemBits);
         public static int Slot(ulong id) => Field(id, 0, SlotBits);
+    }
+
+    public sealed class RuntimeIds
+    {
+        ulong next;
+
+        public RuntimeIds(ulong next = 1) { this.next = next == 0 ? 1 : next; }
+
+        public ulong Next => next;
+
+        public ulong Allocate() => ObjectIds.Runtime(next++);
     }
 
     sealed class PackedObjects

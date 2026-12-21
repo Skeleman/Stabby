@@ -998,4 +998,21 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
         Assert.True(deltas.Apply(a, 5));
         Assert.Equal(new[] { a }, deltas.InChunk(5));
     }
+
+    [Fact]
+    public void RuntimeIdsComeFromTheirOwnSpace()
+    {
+        var ids = new RuntimeIds();
+        ulong a = ids.Allocate(), b = ids.Allocate();
+        Assert.Equal(ObjectIds.RuntimeBit | 1, a);
+        Assert.Equal(ObjectIds.RuntimeBit | 2, b);
+        Assert.Equal(3UL, ids.Next);
+        Assert.Equal(ObjectIds.RuntimeBit | 3, new RuntimeIds(ids.Next).Allocate());
+        Assert.True(ObjectIds.IsRuntime(a));
+        Assert.False(ObjectIds.IsAnchor(a) || ObjectIds.IsScatter(a));
+        Assert.Equal(-1, ObjectIds.Chunk(a));
+        Assert.Equal(-1, Objects.DefOf(a));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Runtime(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectIds.Runtime(ObjectIds.RuntimeBit));
+    }
 }
