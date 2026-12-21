@@ -553,7 +553,9 @@ namespace Stabby.World
         static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind)
         {
             var p = w.Child(x, y, 0);
-            int facing = (int)Math.Round(Math.Atan2(w.C, -w.S) * 8 / Math.PI) & 15;
+            int facing = 0;
+            for (int k = 1; k < 16; k++)
+                if (-w.S * Cos16(k) + w.C * Sin16(k) > -w.S * Cos16(facing) + w.C * Sin16(facing)) facing = k;
             l.Portals.Add(new InteriorPortal
             {
                 X = p.X, Y = p.Y, Z = p.Z, HalfW = NoiseTextures.ToHalf(w.U * hw), HalfH = NoiseTextures.ToHalf(w.U * hh),
@@ -563,11 +565,10 @@ namespace Stabby.World
 
         static void Slot(StructureLayout l, in Frame f, int role)
         {
-            int yaw = (int)Math.Round(Math.Atan2(f.S, f.C) * 128 / Math.PI) & 255;
             l.Slots.Add(new InteriorSlot
             {
                 X = NoiseTextures.ToHalf(f.X), Y = NoiseTextures.ToHalf(f.Y), Z = NoiseTextures.ToHalf(f.Z),
-                Yaw = (byte)yaw, Role = (byte)role, Room = InteriorTemplate.Outside,
+                Dx = (sbyte)Math.Round(127 * f.C), Dz = (sbyte)Math.Round(127 * f.S), Role = (byte)role, Room = InteriorTemplate.Outside,
             });
         }
 

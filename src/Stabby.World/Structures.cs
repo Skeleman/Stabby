@@ -43,7 +43,8 @@ namespace Stabby.World
     public struct InteriorSlot
     {
         public ushort X, Y, Z;
-        public byte Yaw, Role, Room, Flags;
+        public sbyte Dx, Dz;
+        public byte Role, Room, Flags;
     }
 
     public sealed class InteriorTemplate
