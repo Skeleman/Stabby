@@ -57,6 +57,7 @@ namespace Stabby.Game
         static volatile System.Exception failure;
         static bool started, reported;
         static double uploadMs;
+        static int uploadFrames, copies, expected;
         static long bytes;
 
         public static bool Enabled => System.Environment.GetEnvironmentVariable("STABBY_SURFACE_BAKE") != "0";
@@ -126,12 +127,13 @@ namespace Stabby.Game
                 Debug.LogException(failure);
                 return;
             }
-            bool pending = false;
+            bool pending = false, worked = false;
             var budget = new FrameBudget(FrameBudget.SurfaceUploadBytes);
             foreach (var e in entries)
             {
                 if (e.Texture != null) continue;
                 if (!e.Ready) { pending = true; continue; }
+                if (!worked) { worked = true; uploadFrames++; }
                 var t0 = clock.Elapsed.TotalMilliseconds;
                 bool done = e.Slices > 0 ? UploadArray(e, ref budget) : Upload(e);
                 uploadMs += clock.Elapsed.TotalMilliseconds - t0;
@@ -145,7 +147,7 @@ namespace Stabby.Game
             reported = true;
             worker = null;
             Shader.SetGlobalFloat("_StabbySurfaceBaked", 1);
-            GameStatus.Lines["surface bake"] = $"surface bake {entries.Count} textures ready {clock.Elapsed.TotalMilliseconds:F1} ms after start (main-thread upload {uploadMs:F1} ms), {bytes / (1024.0 * 1024.0):F2} MB";
+            GameStatus.Lines["surface bake"] = $"surface bake {entries.Count} textures ready {clock.Elapsed.TotalMilliseconds:F1} ms after start (main-thread upload {uploadMs:F1} ms over {uploadFrames} frames, {copies}/{expected} slice mips), {bytes / (1024.0 * 1024.0):F2} MB";
         }
 
         static bool Upload(Entry e)
@@ -167,6 +169,7 @@ namespace Stabby.Game
                 var d = new RenderTextureDescriptor(e.Size, e.Size, format, GraphicsFormat.None) { dimension = UnityEngine.Rendering.TextureDimension.Tex2DArray, volumeDepth = e.Slices, useMipMap = true, autoGenerateMips = false, mipCount = mips, msaaSamples = 1 };
                 e.Target = new RenderTexture(d) { name = e.Global, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.DontSave };
                 e.Target.Create();
+                expected += e.Slices * mips;
                 return false;
             }
             var pixels = e.Pixels.View();
@@ -179,6 +182,7 @@ namespace Stabby.Game
                 e.Stage.SetPixelData(pixels, 0, e.Offset);
                 e.Stage.Apply(false, false);
                 Graphics.CopyTexture(e.Stage, 0, 0, e.Target, e.Slice, e.Mip);
+                copies++;
                 e.Offset += n * n;
                 if (++e.Mip >= mips) { e.Mip = 0; e.Slice++; }
             }
@@ -206,6 +210,7 @@ namespace Stabby.Game
             Shader.SetGlobalFloat("_StabbySurfaceBaked", 0);
             started = reported = false;
             uploadMs = 0;
+            uploadFrames = copies = expected = 0;
             bytes = 0;
         }
     }
