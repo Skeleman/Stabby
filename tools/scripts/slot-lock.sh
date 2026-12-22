@@ -33,11 +33,11 @@ kin() {
   for i in "${!in[@]}"; do out+=" ${win[$i]}"; done; echo "$out"
 }
 record() {
-  local me=$BASHPID rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog last=-1 sum=0 low=1 t=$SECONDS nap thrash=$(( ${STABBY_TEST_HEAP_GB:-24} * 966367641 )); rec=$(cat /proc/$me/winpid); prog=$(date +%s)
-  [ $merge = 1 ] && low=0
+  local me=$BASHPID rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog last=-1 sum=0 calm=1 t=$SECONDS nap thrash=$(( ${STABBY_TEST_HEAP_GB:-24} * 966367641 )); rec=$(cat /proc/$me/winpid); prog=$(date +%s)
+  [ $merge = 1 ] && calm=0
   trap 'gate_off; kill $sl 2> /dev/null; exit 0' TERM
   while [ -d "$lock" ] && read -r pp < /proc/$me/ppid && [ "$pp" = $owner ] && read -r op _ < "$lock/owner" && [ "$op" = $owner ]; do
-    out=$(procs "$ps_record" "$ROOT" "$low $rec$(kin $owner $me)"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
+    out=$(procs "$ps_record" "$ROOT" "$calm $rec$(kin $owner $me)"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
     [ -n "$v" ] && { echo "$v" > "$lock/priv"; [ "$v" -gt $vk ] && vk=$v && echo $vk > "$lock/cpeak"; }
     [ -n "$m" ] && { echo "$m" > "$lock/mem"; [ "$m" -gt $pk ] && pk=$m && echo $pk > "$lock/peak"; }
     [ -n "$c" ] && { [ $last -ge 0 ] && [ "$c" -gt $last ] && sum=$((sum + c - last)); last=$c; echo $sum $((SECONDS - t)) > "$lock/cpu"; }
