@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
-        const float StandLo = 1.4f, StandHi = 3f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
+        const float StandLo = 1.4f, StandHi = 3f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, JointPull = 0.7f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f;
         const float PileHeightShare = 0.35f, PourReachM = 150f;
         const int ScanMax = 48, PourCellsLeast = 3, PourSteps = 20;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
@@ -35,8 +35,11 @@ namespace Stabby.World
         public double HeldM3;
         readonly List<float> raised = new List<float>();
 
-        public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad)
+        readonly float[] crack;
+
+        public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad, float[] crack)
         {
+            this.crack = crack;
             this.c = c; this.rock = rock; this.sea = sea; this.slope = slope; this.pad = pad;
             n = c.Size;
             bool parents = c.CellMeters > Blocks.CoarsestCellM;
@@ -460,12 +463,18 @@ namespace Stabby.World
             Parallel.For(0, count, b =>
             {
                 int a = start[b], e = start[b + 1];
-                float sum = 0;
+                float sum = 0, sound = 0;
                 if (a == e || sea[cells[a]]) return;
-                for (int k = a; k < e; k++) sum += hard[cells[k]];
-                sum /= Math.Max(1, e - a);
+                for (int k = a; k < e; k++)
+                {
+                    float w = 1 - crack[cells[k]];
+                    sum += w * hard[cells[k]];
+                    sound += w;
+                }
+                if (sound <= 0) return;
+                sum /= sound;
                 float f = Faced(b, h);
-                for (int k = a; k < e; k++) hard[cells[k]] += (sum - hard[cells[k]]) * f;
+                for (int k = a; k < e; k++) hard[cells[k]] += (sum - hard[cells[k]]) * f * (1 - crack[cells[k]]);
             });
         }
 
@@ -482,7 +491,7 @@ namespace Stabby.World
                 if (firm <= 0) return;
                 for (int k = a; k < e; k++)
                 {
-                    float w = 1 - Grid.Smoothstep(bed, 4 * bed, q[cells[k]] / m2);
+                    float w = (1 - crack[cells[k]]) * (1 - Grid.Smoothstep(bed, 4 * bed, q[cells[k]] / m2));
                     sum += w * flux[cells[k]]; weight += w;
                 }
                 if (weight <= 0) return;
@@ -490,7 +499,7 @@ namespace Stabby.World
                 for (int k = a; k < e; k++)
                 {
                     int i = cells[k];
-                    float w = firm * (1 - Grid.Smoothstep(bed, 4 * bed, q[i] / m2));
+                    float w = firm * (1 - crack[i]) * (1 - Grid.Smoothstep(bed, 4 * bed, q[i] / m2));
                     float to = h[i] - w * (sum - flux[i]) / area;
                     if (to < h[i])
                     {
@@ -574,7 +583,14 @@ namespace Stabby.World
             for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
             float fx = iF % n, fy = iF / n, ux = mx / (e - a) - fx, uy = my / (e - a) - fy, ul = (float)Math.Sqrt(ux * ux + uy * uy);
             if (ul < 1e-3f) { ux = 1; uy = 0; ul = 1; }
-            ux *= c.CellMeters / ul; uy *= c.CellMeters / ul;
+            ux /= ul; uy /= ul;
+            if (!lone && rock.NearestJoint(iT, 0.5f * (top + low), ux, uy, out float jx, out float jy))
+            {
+                ux += JointPull * (jx - ux); uy += JointPull * (jy - uy);
+                ul = Math.Max(1e-3f, (float)Math.Sqrt(ux * ux + uy * uy));
+                ux /= ul; uy /= ul;
+            }
+            ux *= c.CellMeters; uy *= c.CellMeters;
             float volume = 0;
             for (int k = a; k < e; k++)
             {

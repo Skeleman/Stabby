@@ -88,6 +88,11 @@ int GeologyRun()
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
+        if (opts.ContainsKey("faces"))
+        {
+            FaceRelief.Print(back, Console.WriteLine);
+            return 0;
+        }
         if (opts.TryGetValue("wall", out var wallPose))
         {
             WallRelief.Print(back, wallPose, Console.WriteLine);

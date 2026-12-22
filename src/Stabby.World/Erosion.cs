@@ -10,6 +10,7 @@ namespace Stabby.World
         public const float MinLandHeight = 0.5f;
         public const float CorridorGradient = 0.003f;
         public const int OffshoreBlurPasses = 4;
+        public const float JointRun = 1.5f;
         const float MaxDiffuseRate = 0.125f, LooseHardness = 0.1f, BreachM2 = 1e5f, RubbleGrade = 0.3f;
 
         public static float[] InitialHeight(WorldConfig c, WorldSketch s)
@@ -309,6 +310,14 @@ namespace Stabby.World
             return cut * c.CellMeters * c.CellMeters;
         }
 
+        static float JointWay(float[] h, int i, int n, in FractureZone zone)
+        {
+            int x = i % n, y = i / n;
+            if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return 1;
+            float gx = h[i + 1] - h[i - 1], gy = h[i + n] - h[i - n], g = gx * gx + gy * gy, across = gx * zone.X + gy * zone.Z;
+            return (1 + (g <= 0 ? 0 : JointRun * zone.Density * (1 - across * across / g))) / (1 + 0.5f * JointRun * zone.Mean);
+        }
+
         static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
@@ -334,7 +343,9 @@ namespace Stabby.World
             });
 
             var hard = new float[n * n];
-            var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark);
+            var crack = new float[n * n];
+            var run = new float[n * n];
+            var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark, crack);
             var plucked = new float[n * n];
             if (coarse != null) blocks.Enter(coarse.Gone, coarse.Notch, h);
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
@@ -370,7 +381,9 @@ namespace Stabby.World
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
-                        hard[i] = rock.Bulk(i, h[i]);
+                        hard[i] = rock.Bulk(i, h[i], out var zone);
+                        crack[i] = zone.Density;
+                        run[i] = JointWay(filled, i, n, zone);
                         float lift = s.Land[i] ? s.Uplift[i] * rate * dt : 0;
                         pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift : float.MinValue;
                         h[i] += lift;
@@ -383,7 +396,7 @@ namespace Stabby.World
                 blocks.Share(hard, h);
                 Parallel.For(0, n * n, i =>
                 {
-                    if (!sea[i] && recv[i] != i) kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, recv[i], c.CellMeters);
+                    if (!sea[i] && recv[i] != i) kf[i] = rock.Softness(hard[i]) * run[i] * power[i] / Drainage.StepLength(n, i, recv[i], c.CellMeters);
                 });
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
 

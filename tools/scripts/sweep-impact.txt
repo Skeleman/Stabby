@@ -180,6 +180,7 @@ src/Stabby.World/MeshBake.cs objects
 src/Stabby.World/Joints.cs all
 src/Stabby.World/Blocks.cs all
 src/Stabby.World/BlockFailure.cs all
+src/Stabby.World/FractureZones.cs all
 src/Stabby.World/Regolith.cs all
 src/Stabby.World/SparseBytes.cs all
 src/Stabby.World/ExposureLoss.cs all
