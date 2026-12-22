@@ -1828,51 +1828,57 @@ namespace Stabby.World
             if (clock.Start("work") && tally != null) TallyWork(w, detail, grid, tally);
             if (!clock.Start("meshing")) return;
             var seen = new bool[FeatureEdit.Shapes];
+            var firsts = new List<Action<List<string>>>();
             foreach (var x in edits)
             {
                 if (x.Shape == FeatureEdit.Boulder || x.Shape == FeatureEdit.Spring || x.Shape == FeatureEdit.Speleothem || seen[x.Shape]) continue;
                 seen[x.Shape] = true;
-                float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
-                int tile = Features.TileOf(x, cm);
-                bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.CaveRoom || x.Shape == FeatureEdit.CrystalCell || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
-                float s = cave || x.Shape == FeatureEdit.Shaft ? (x.Fine ? 0.5f : 1f) * NearField.NodeStep(0) : LatticeStepM;
-                var group = new List<FeatureEdit>();
-                foreach (var y in edits)
-                    if (((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile || x.Shape == FeatureEdit.Fall && y.Shape == FeatureEdit.Slabs)
-                        && y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)
-                    {
-                        group.Add(y);
-                        minX = Math.Min(minX, y.MinX); maxX = Math.Max(maxX, y.MaxX);
-                        minZ = Math.Min(minZ, y.MinZ); maxZ = Math.Max(maxZ, y.MaxZ);
-                    }
-                int x0 = (int)Math.Floor(minX / s) - 3, z0 = (int)Math.Floor(minZ / s) - 3;
-                int cells = Math.Max((int)Math.Ceiling(maxX / s) + 3 - x0, (int)Math.Ceiling(maxZ / s) + 3 - z0);
-                var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = s }, x0 - 4, z0 - 4, cells + 9);
-                var c = new NetsChunk { X0 = x0, Z0 = z0, Cells = cells, StepM = s };
-                SurfaceNets.HeightRange(cols, c, out int jMin, out int jMax);
-                var list = new EditArray { Items = group.ToArray() };
-                foreach (var y in group)
+                firsts.Add(f => CheckMeshed(detail, edits, cm, x, f));
+            }
+            Together(e, firsts.ToArray());
+        }
+
+        static void CheckMeshed(TerrainDetail detail, FeatureEdit[] edits, float cm, FeatureEdit x, List<string> e)
+        {
+            float minX = x.MinX, maxX = x.MaxX, minZ = x.MinZ, maxZ = x.MaxZ;
+            int tile = Features.TileOf(x, cm);
+            bool cave = x.Shape == FeatureEdit.Cave || x.Shape == FeatureEdit.CaveRoom || x.Shape == FeatureEdit.CrystalCell || x.Shape == FeatureEdit.Sink || x.Shape == FeatureEdit.Vault || x.Shape == FeatureEdit.Mine || x.Shape == FeatureEdit.SlotCanyon || x.Shape == FeatureEdit.Pad || x.Shape == FeatureEdit.Trail;
+            float s = cave || x.Shape == FeatureEdit.Shaft ? (x.Fine ? 0.5f : 1f) * NearField.NodeStep(0) : LatticeStepM;
+            var group = new List<FeatureEdit>();
+            foreach (var y in edits)
+                if (((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile || x.Shape == FeatureEdit.Fall && y.Shape == FeatureEdit.Slabs)
+                    && y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)
                 {
-                    jMin = Math.Min(jMin, (int)Math.Floor(y.MinY / s) - 2);
-                    jMax = Math.Max(jMax, (int)Math.Floor(y.MaxY / s) + 3);
+                    group.Add(y);
+                    minX = Math.Min(minX, y.MinX); maxX = Math.Max(maxX, y.MaxX);
+                    minZ = Math.Min(minZ, y.MinZ); maxZ = Math.Max(maxZ, y.MaxZ);
                 }
-                var f = new NetsBuffers();
-                SurfaceNets.Edited(cols, list, c, ref f);
-                var g = new NetsBuffers();
-                SurfaceNets.General(new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s }, c, jMin, jMax, ref g);
-                var h = new NetsBuffers();
-                SurfaceNets.Heightfield(cols, c, ref h);
-                string kind = x.Shape == FeatureEdit.Arch ? "arch" : x.Shape == FeatureEdit.Cave ? "cave" : x.Shape == FeatureEdit.CaveRoom ? "cave room" : x.Shape == FeatureEdit.CrystalCell ? "crystal cell" : x.Shape == FeatureEdit.Lip ? "mesa lip" : x.Shape == FeatureEdit.Bridge ? "rock bridge" : x.Shape == FeatureEdit.Sink ? "brook sink" : x.Shape == FeatureEdit.Shaft ? "skylight shaft" : x.Shape == FeatureEdit.Vault ? "dungeon vault" : x.Shape == FeatureEdit.Mine ? "mine" : x.Shape == FeatureEdit.SeaStack ? "sea stack" : x.Shape == FeatureEdit.SlotCanyon ? "slot canyon" : x.Shape == FeatureEdit.Pad ? "ground pad" : x.Shape == FeatureEdit.Trail ? "trail groove" : x.Shape == FeatureEdit.Cliff ? "cliff" : Landforms.Of(x.Shape) ? Landforms.Name(x.Shape) : "overhang";
-                if (!f.SameSurfaceAs(g)) e.Add($"{kind} mesh at {x.Ax:F0},{x.Az:F0} differs from the general mesher");
-                if (f.SameSurfaceAs(h)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} leaves the ground unchanged");
-                if (!f.SameRimAs(h, cells)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} moves chunk rim vertices");
-                if (x.Shape == FeatureEdit.Cave)
-                {
-                    int bi = (int)Math.Round(x.Bx / s), bj = (int)Math.Round(x.By / s), bk = (int)Math.Round(x.Bz / s);
-                    var solid = new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s };
-                    if (solid.Density(bi, bj, bk) >= 0) e.Add($"cave at {x.Ax:F0},{x.Az:F0} is not hollow at its first bend");
-                    if (cols.Height(bi, bk) < x.By + x.R) e.Add($"cave at {x.Ax:F0},{x.Az:F0} has no roof at its first bend");
-                }
+            int x0 = (int)Math.Floor(minX / s) - 3, z0 = (int)Math.Floor(minZ / s) - 3;
+            int cells = Math.Max((int)Math.Ceiling(maxX / s) + 3 - x0, (int)Math.Ceiling(maxZ / s) + 3 - z0);
+            var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = s }, x0 - 4, z0 - 4, cells + 9);
+            var c = new NetsChunk { X0 = x0, Z0 = z0, Cells = cells, StepM = s };
+            SurfaceNets.HeightRange(cols, c, out int jMin, out int jMax);
+            var list = new EditArray { Items = group.ToArray() };
+            foreach (var y in group)
+            {
+                jMin = Math.Min(jMin, (int)Math.Floor(y.MinY / s) - 2);
+                jMax = Math.Max(jMax, (int)Math.Floor(y.MaxY / s) + 3);
+            }
+            NetsBuffers f = new NetsBuffers(), g = new NetsBuffers(), h = new NetsBuffers();
+            Parallel.Invoke(
+                () => SurfaceNets.Edited(cols, list, c, ref f),
+                () => SurfaceNets.General(new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s }, c, jMin, jMax, ref g),
+                () => SurfaceNets.Heightfield(cols, c, ref h));
+            string kind = x.Shape == FeatureEdit.Arch ? "arch" : x.Shape == FeatureEdit.Cave ? "cave" : x.Shape == FeatureEdit.CaveRoom ? "cave room" : x.Shape == FeatureEdit.CrystalCell ? "crystal cell" : x.Shape == FeatureEdit.Lip ? "mesa lip" : x.Shape == FeatureEdit.Bridge ? "rock bridge" : x.Shape == FeatureEdit.Sink ? "brook sink" : x.Shape == FeatureEdit.Shaft ? "skylight shaft" : x.Shape == FeatureEdit.Vault ? "dungeon vault" : x.Shape == FeatureEdit.Mine ? "mine" : x.Shape == FeatureEdit.SeaStack ? "sea stack" : x.Shape == FeatureEdit.SlotCanyon ? "slot canyon" : x.Shape == FeatureEdit.Pad ? "ground pad" : x.Shape == FeatureEdit.Trail ? "trail groove" : x.Shape == FeatureEdit.Cliff ? "cliff" : Landforms.Of(x.Shape) ? Landforms.Name(x.Shape) : "overhang";
+            if (!f.SameSurfaceAs(g)) e.Add($"{kind} mesh at {x.Ax:F0},{x.Az:F0} differs from the general mesher");
+            if (f.SameSurfaceAs(h)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} leaves the ground unchanged");
+            if (!f.SameRimAs(h, cells)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} moves chunk rim vertices");
+            if (x.Shape == FeatureEdit.Cave)
+            {
+                int bi = (int)Math.Round(x.Bx / s), bj = (int)Math.Round(x.By / s), bk = (int)Math.Round(x.Bz / s);
+                var solid = new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s };
+                if (solid.Density(bi, bj, bk) >= 0) e.Add($"cave at {x.Ax:F0},{x.Az:F0} is not hollow at its first bend");
+                if (cols.Height(bi, bk) < x.By + x.R) e.Add($"cave at {x.Ax:F0},{x.Az:F0} has no roof at its first bend");
             }
         }
 
