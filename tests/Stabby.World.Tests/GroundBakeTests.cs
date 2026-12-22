@@ -156,4 +156,35 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Throws<FormatException>(() => WorldFile.Read(ground, TestWorlds.Biomes, materials));
         Assert.Throws<FormatException>(() => WorldFile.Read(file[..^1], TestWorlds.Biomes, materials));
     }
+
+    [Fact]
+    public void RawStoredStructsHaveNoPadding()
+    {
+        var padded = new List<string>();
+        var seen = new HashSet<Type>();
+        static int Bytes(Type t) => (int)typeof(System.Runtime.CompilerServices.Unsafe).GetMethod("SizeOf")!.MakeGenericMethod(t).Invoke(null, null)!;
+        static System.Reflection.FieldInfo[] Fields(Type t) => t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        static bool Unmanaged(Type t) => t.IsPrimitive || t.IsEnum || t.IsValueType && Fields(t).All(f => Unmanaged(f.FieldType));
+        static int FieldBytes(Type t) => t.IsPrimitive || t.IsEnum ? Bytes(t) : Fields(t).Sum(f => FieldBytes(f.FieldType));
+        void Walk(Type t)
+        {
+            if (t.IsArray) { Walk(t.GetElementType()!); return; }
+            if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>)) { Walk(t.GetGenericArguments()[0]); return; }
+            if (t.Assembly != typeof(GroundBake).Assembly || !seen.Add(t) || t.IsEnum) return;
+            if (t.IsValueType && Unmanaged(t) && FieldBytes(t) != Bytes(t)) padded.Add($"{t.Name} {Bytes(t)} bytes, {FieldBytes(t)} in fields");
+            foreach (var f in Fields(t)) Walk(f.FieldType);
+        }
+        Walk(typeof(GroundBake));
+        Assert.Empty(padded);
+    }
+
+    [Fact]
+    public void LoadedWorldReadyToPlaceMatchesTheHost()
+    {
+        var p = TestWorlds.Default;
+        var loaded = WorldFile.Read(WorldFile.Write(p.W), TestWorlds.Biomes, p.W.Materials).ReadyToPlace(p.W.Objects, p.W.Caves);
+        Assert.Same(p.W.Objects, loaded.Objects);
+        Assert.Same(p.W.Caves, loaded.Caves);
+        Assert.Equal(p.W.Fingerprint(), loaded.Fingerprint());
+    }
 }
