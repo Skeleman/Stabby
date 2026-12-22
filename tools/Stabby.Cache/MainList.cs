@@ -162,7 +162,6 @@ public sealed class MainList(string repo, string store, Action<string> say, Acti
         {
             using var p = Process.Start(new ProcessStartInfo(exe, args) { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true })!;
             string? text = null, errors = null;
-            // own threads: under a full test run the pool has none free for async reads
             var readers = new[] { new Thread(() => text = ReadAll(p.StandardOutput)) { IsBackground = true }, new Thread(() => errors = ReadAll(p.StandardError)) { IsBackground = true } };
             foreach (var r in readers) r.Start();
             if (!p.WaitForExit(RunLimit)) p.Kill(true);
