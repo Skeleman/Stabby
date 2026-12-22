@@ -49,25 +49,6 @@ public class SlabTests
             }
     }
 
-    [Fact]
-    public void PlacedSlabsPassMeshAndRestAtTheFoot()
-    {
-        MergedChecks.Step("PlacedSlabsPassTheirCheck", PlacedSlabsPassTheirCheck);
-        MergedChecks.Step("PlacedSlabsMeshTheSameOnEveryPath", PlacedSlabsMeshTheSameOnEveryPath);
-        MergedChecks.Step("FallenBlocksRestAtTheFoot", FallenBlocksRestAtTheFoot);
-        MergedChecks.Step("NoRockHangsLooseBetweenTheCuts", NoRockHangsLooseBetweenTheCuts);
-    }
-
-    void PlacedSlabsPassTheirCheck()
-    {
-        var p = TestSeeds.Pin(TestSeeds.Slabs);
-        var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
-        Assert.NotEmpty(slabs);
-        var errors = new List<string>();
-        WorldChecks.CheckSlabs(p.Detail, p.Edits, errors);
-        Assert.Empty(errors);
-    }
-
     static bool Carved(FeatureEdit e, float x, float y, float inward) => Features.Edit(new EditArray { Items = [e] }, 200 - y, x, y, inward) <= 0;
 
     [Fact]
@@ -116,15 +97,16 @@ public class SlabTests
         Assert.InRange(Math.Abs(Edge(13) - Edge(33)), 8, 16);
     }
 
-    void PlacedSlabsMeshTheSameOnEveryPath()
+    [Fact]
+    public void PlacedBlocksMeshTheSameOnEveryPath()
     {
-        var p = TestSeeds.Pin(TestSeeds.Slabs);
-        var at = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).OrderByDescending(e => e.W).First();
+        var p = TestSeeds.Pin(TestSeeds.Blocks);
+        var at = p.Edits.Where(e => e.Shape == FeatureEdit.Block).OrderByDescending(e => e.W).First();
         for (int level = 0; level < 3; level++)
         {
             float s = NearField.NodeStep(level), size = NearField.NodeSize(level), x0 = (float)Math.Floor(at.Ax / size) * size, z0 = (float)Math.Floor(at.Az / size) * size;
             var list = new EditArray { Items = p.Edits.Where(e => e.MeshedIn(s, x0 - 2 * s, z0 - 2 * s, x0 + size + 2 * s, z0 + size + 2 * s)).Select(e => e.AtStep(s)).ToArray() };
-            Assert.Contains(list.Items, e => e.Shape == FeatureEdit.Slabs);
+            Assert.Contains(list.Items, e => e.Shape == FeatureEdit.Block);
             var cols = new DetailColumns { Detail = p.Detail, StepM = s };
             var c = new NetsChunk { X0 = (int)(x0 / s), Z0 = (int)(z0 / s), Cells = NearField.NodeQuads, StepM = s };
             var fast = new NetsBuffers();
@@ -147,37 +129,6 @@ public class SlabTests
         }
     }
 
-    void FallenBlocksRestAtTheFoot()
-    {
-        var p = TestSeeds.Pin(TestSeeds.Slabs);
-        var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
-        float span = WorldChunks.Size * p.W.Config.CellMeters;
-        var seen = new HashSet<(int, int)>();
-        int fallen = 0;
-        foreach (var e in slabs)
-        {
-            int cx = (int)(e.Ax / span), cz = (int)(e.Az / span);
-            if (!seen.Add((cx, cz))) continue;
-            foreach (var o in p.Field.Chunk(cx, cz))
-            {
-                if (!p.Field.IsEdgeScree(o) || !slabs.Any(s => Math.Abs(s.Ax - o.X) < 40 && Math.Abs(s.Az - o.Z) < 40)) continue;
-                fallen++;
-                Assert.True(new[] { 0, 0.2f, 0.4f }.Max(up => Features.Edit(new EditArray { Items = slabs }, p.Detail.Sample(o.X, o.Z) - o.Y - up * o.Size, o.X, o.Y + up * o.Size, o.Z)) > -2, $"block at {o.X:F1},{o.Z:F1} hangs in the air at {o.Y:F1}");
-            }
-        }
-        Assert.True(fallen > 0, "no fallen blocks at the foot");
-    }
-
-    void NoRockHangsLooseBetweenTheCuts()
-    {
-        var p = TestSeeds.Pin(TestSeeds.Slabs);
-        var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
-        var falls = p.Edits.Where(e => e.Shape == FeatureEdit.Fall).ToArray();
-        foreach (var wall in RockSlabs.Clusters(slabs))
-            foreach (var cell in RockSlabs.Fragments(p.Detail, wall.Select(i => slabs[i]).ToArray(), falls))
-                Assert.Fail($"{cell.Count} m3 of rock hangs loose at {cell[0].X},{cell[0].Y},{cell[0].Z}");
-    }
-
     [Fact]
     public void ConvergingCracksLeaveNoThinSliver()
     {
@@ -196,30 +147,5 @@ public class SlabTests
                 }
             }
         Assert.True(thinnest >= 0.5f, $"a {thinnest} m sliver of air between two cracks");
-    }
-
-    [Fact]
-    [Trait("Area", "Caves")]
-    public void SlabsKeepTheOverhangsACaveWasCheckedWith()
-    {
-        var p = TestSeeds.Pin(TestSeeds.Slabs);
-        var bare = p.Edits.Where(e => e.Shape != FeatureEdit.Slabs).ToList();
-        var first = new List<FeatureEdit>(bare);
-        RockSlabs.Place(p.W, p.Detail, RockMass.Of(p.W), first);
-        static bool Meet(FeatureEdit a, FeatureEdit b) => a.MinX < b.MaxX && a.MaxX > b.MinX && a.MinY < b.MaxY && a.MaxY > b.MinY && a.MinZ < b.MaxZ && a.MaxZ > b.MinZ;
-        var slabs = first.Where(e => e.Shape == FeatureEdit.Slabs).ToList();
-        FeatureEdit Hang(FeatureEdit s) => new() { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Overhang, R = 4, Ax = s.MaxX + 2, Ay = 0.5f * (s.MinY + s.MaxY), Az = 0.5f * (s.MinZ + s.MaxZ), Bx = s.MaxX + 2, By = s.MinY - 40, Bz = 0.5f * (s.MinZ + s.MaxZ) };
-        FeatureEdit Cave(FeatureEdit h) => new() { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Cave, R = 3, Ax = h.Bx, Ay = h.By, Az = h.Bz, Bx = h.Bx + 10, By = h.By, Bz = h.Bz };
-        var s = slabs.First(s => !slabs.Exists(o => Meet(Cave(Hang(s)), o)));
-        var hang = Hang(s);
-        var cave = Cave(hang);
-        Assert.True(Meet(hang, s) && Meet(hang, cave));
-        var open = new List<FeatureEdit>(bare) { hang };
-        RockSlabs.Place(p.W, p.Detail, RockMass.Of(p.W), open);
-        Assert.Contains(open, e => e.Shape == FeatureEdit.Slabs && e.Ax == s.Ax && e.Az == s.Az);
-        Assert.DoesNotContain(open, e => e.Shape == FeatureEdit.Overhang && e.Ax == hang.Ax && e.Az == hang.Az);
-        var held = new List<FeatureEdit>(bare) { hang, cave };
-        RockSlabs.Place(p.W, p.Detail, RockMass.Of(p.W), held);
-        Assert.Contains(held, e => e.Shape == FeatureEdit.Overhang && e.Ax == hang.Ax && e.Az == hang.Az);
     }
 }

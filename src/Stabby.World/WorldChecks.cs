@@ -1402,6 +1402,25 @@ namespace Stabby.World
             if (first != null) e.Add($"fallen blocks out of rest: {stand} stand on end, {steep} lie on ground steeper than repose, {hover} hover, of {all}; first at {first}");
         }
 
+        public const float FaceRingM = 12f, FaceBelowM = 6f, FaceShare = 0.25f;
+        public const int FaceLeast = 40;
+
+        static void CheckScarsDownFace(TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            int all = 0, below = 0;
+            foreach (var b in grid.Edits)
+            {
+                if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Carve) continue;
+                all++;
+                float cx = 0.5f * (b.Ax + b.Bx), cz = 0.5f * (b.Az + b.Bz), top = Math.Max(b.Ay, b.By), most = float.MinValue;
+                for (int k = 0; k < 8; k++) most = Math.Max(most, detail.Smooth(cx + FaceRingM * Ring[k].X, cz + FaceRingM * Ring[k].Z));
+                if (most > top + FaceBelowM) below++;
+            }
+            if (all >= FaceLeast && below < FaceShare * all) e.Add($"block scars sit only at wall tops: {below} of {all} lie below their face top");
+        }
+
+        static readonly (float X, float Z)[] Ring = { (1f, 0f), (0.7071f, 0.7071f), (0f, 1f), (-0.7071f, 0.7071f), (-1f, 0f), (-0.7071f, -0.7071f), (0f, -1f), (0.7071f, -0.7071f) };
+
         public const float StitchReachSteps = 3f;
         public const int StitchSampleCols = 4;
 
@@ -1808,7 +1827,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckBouldersRest(w, detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckBouldersRest(w, detail, grid, f), f => CheckScarsDownFace(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && x.Shape != FeatureEdit.Block && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }

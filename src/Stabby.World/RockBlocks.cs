@@ -135,8 +135,9 @@ namespace Stabby.World
         public const float BlockSmall = 0.08f, BlockBig = 0.52f, BlockLeanSpread = 0.21f, BlockShiftShare = 0.25f, BlockSkinM = 1f, BlockSinkShare = 0.2f, BlockWearShare = 0.4f, BlockInsideShare = 0.25f, BlockLipShare = 2f, BlockAspect = 2.5f, BlockBreak = 3f, BlockCutLo = 0.2f, BlockCutHi = 0.4f, BlockTouchShare = 0.2f, BlockWalkM = 300f, BlockTiltDeg = 8f, BlockStandShare = 1.5f, FaceEpsM = 0.01f, BlockSeated = 2, BlockSliver = 5f, BlockIdleM = 12f, BlockAlong = 0.7f, BlockSide = 0.3f, BlockScreeM = 1f, BlockThinM = 0.3f;
         public const float BlockSiteLo = 0.3f, BlockSiteHi = 0.9f, BlockTangentM = 6f, BlockStepM = 0.5f, BlockRollShare = 1f, BlockFootClearM = 1f;
         public const float BlockCapM = 2f, BlockLoose = 2f;
-        public const float BlockSteepRun = 1f;
+        public const float BlockSteepRun = 1f, BlockFaceShare = 0.6f, BlockFaceLo = 0.4f, BlockFaceHi = 1f, BlockFaceSmall = 0.3f, BlockFaceGapLo = 0.2f, BlockFaceGapHi = 0.6f, BlockDaylight = 3f, BlockDaylightLo = 0.5f, BlockSoftLo = 0.25f, BlockSoftHi = 2f;
         public const int BlockCascade = 4, BlockAcross = 6;
+        const ulong BlockFaceKey = 0x9E3779B97F4A7C15UL;
 
         struct Plane { public float X, Y, Z, O; }
 
@@ -350,7 +351,6 @@ namespace Stabby.World
             span = (float)Math.Sqrt(span);
         }
 
-        internal static bool Blocky(FormationDef f) => f != null && f.Cycles == 0;
 
         static void Turn(ref float x, ref float z, float deg)
         {
@@ -359,10 +359,12 @@ namespace Stabby.World
             x = nx;
         }
 
-        static float Draw(float spacing, ref Rng r)
+        static float Draw(float spacing, ref Rng r) => Draw(spacing, BlockSmall, ref r);
+
+        static float Draw(float spacing, float small, ref Rng r)
         {
             float u = r.NextFloat();
-            return spacing * (BlockSmall + BlockBig * u * u * u);
+            return spacing * (small + BlockBig * u * u * u);
         }
 
         sealed class Site
@@ -454,7 +456,7 @@ namespace Stabby.World
             var frame = new Frame { Mass = mass, Sets = sets, Body = mass.Blocks.Parent(mass.Block(mid)), Wx = fwx / fwl, Wz = fwz / fwl };
             float y0 = detail.Sample(face.X[last / 2], face.Z[last / 2]);
             frame.At(mid, y0, out var faceSet, out var endSet, out var bedSet);
-            float wide = Wide(mass, mid), wear = BlockWearShare * weathering / (1f + weathering);
+            float hardRef = mass.Hardness(mid, y0), wide = Wide(mass, mid), wear = BlockWearShare * weathering / (1f + weathering);
             float aM = faceSet.SpacingM * wide, bM = endSet.SpacingM * wide, cM = (bedSet.SpacingM > 0f ? bedSet.SpacingM : faceSet.SpacingM) * wide;
             float spread = Math.Max(faceSet.Spread, Math.Max(endSet.Spread, bedSet.Spread));
             var along = new float[face.X.Length];
@@ -474,14 +476,14 @@ namespace Stabby.World
                 x = face.X[k - 1] + u * (face.X[k] - face.X[k - 1]);
                 z = face.Z[k - 1] + u * (face.Z[k] - face.Z[k - 1]);
             }
-            var made = new List<List<FeatureEdit>>();
-            for (float at = r.NextFloat() * BlockSiteHi * bM; at < total; at += bM * r.Range(BlockSiteLo, BlockSiteHi))
+            Site Make(float at, out bool wet, out bool corner)
             {
+                wet = corner = false;
                 Pos(at, out float px, out float pz);
                 Pos(at - BlockTangentM, out float ax, out float az);
                 Pos(at + BlockTangentM, out float bx, out float bz);
                 float tx = bx - ax, tz = bz - az, tl = (float)Math.Sqrt(tx * tx + tz * tz);
-                if (!(tl > 0f)) continue;
+                if (!(tl > 0f)) return null;
                 tx /= tl;
                 tz /= tl;
                 float hx = tz, hz = -tx;
@@ -497,18 +499,42 @@ namespace Stabby.World
                 }
                 s.LipY = s.Height(-s.Lip, 0f);
                 Foot(detail, px, pz, hx, hz, out s.Run, out s.Foot);
-                bool wet = Wet(w, px, pz, hx, hz, s.Run, ref s.Foot);
-                if (s.LipY - s.Foot < ThinM) continue;
+                wet = Wet(w, px, pz, hx, hz, s.Run, ref s.Foot);
+                if (s.LipY - s.Foot < ThinM) return null;
                 Pos(at - BlockCornerM, out float cx0, out float cz0);
                 Pos(at + BlockCornerM, out float cx1, out float cz1);
-                bool corner = (0.5f * (cx0 + cx1) - px) * hx + (0.5f * (cz0 + cz1) - pz) * hz < -BlockCornerInM;
+                corner = (0.5f * (cx0 + cx1) - px) * hx + (0.5f * (cz0 + cz1) - pz) * hz < -BlockCornerInM;
+                return s;
+            }
+            var made = new List<List<FeatureEdit>>();
+            for (float at = r.NextFloat() * BlockSiteHi * bM; at < total; at += bM * r.Range(BlockSiteLo, BlockSiteHi))
+            {
+                var s = Make(at, out bool wet, out bool corner);
+                if (s == null) continue;
                 float round = wear * new Rng(Rng.Mix(key + ++site)).NextFloat();
                 var fall = new List<FeatureEdit>();
-                if (r.NextFloat() < (corner ? BlockCornerShare : BlockTopShare)) Cascade(w, s, faceSet, endSet, bedSet, aM, bM, cM, spread, round, fall, ref r);
+                if (r.NextFloat() < (corner ? BlockCornerShare : BlockTopShare)) Cascade(w, s, faceSet, endSet, bedSet, aM, bM, cM, spread, round, s.LipY, false, BlockSmall, fall, ref r);
                 if (fall.Count > 0) made.Add(fall);
                 var notch = new List<FeatureEdit>();
                 if (wet && r.NextFloat() < BlockWetShare) Notch(s, faceSet, endSet, bedSet, aM, bM, spread, round, notch, ref r);
                 if (notch.Count > 0) made.Add(notch);
+            }
+            var fr = new Rng(Rng.Mix(key ^ BlockFaceKey));
+            for (float at = fr.NextFloat() * BlockFaceGapHi * bM; at < total; at += bM * fr.Range(BlockFaceGapLo, BlockFaceGapHi))
+            {
+                var s = Make(at, out _, out _);
+                if (s == null) continue;
+                int cell = CellAt(w, s.Px, s.Pz);
+                if (cell < 0) continue;
+                float odds = BlockFaceShare * (1f + Math.Max(-BlockDaylightLo, Math.Min(1f, -BlockDaylight * (bedSet.SlopeX * s.Hx + bedSet.SlopeZ * s.Hz))));
+                for (float y = s.LipY - cM * fr.Range(BlockFaceLo, BlockFaceHi); y > s.Foot + ThinM; y -= cM * fr.Range(BlockFaceLo, BlockFaceHi))
+                {
+                    float soft = Math.Max(BlockSoftLo, Math.Min(BlockSoftHi, 2f - mass.Hardness(cell, y) / Math.Max(hardRef, BlockThinM)));
+                    if (fr.NextFloat() >= odds * soft) continue;
+                    var rel = new List<FeatureEdit>();
+                    Cascade(w, s, faceSet, endSet, bedSet, aM, bM, cM, spread, wear * fr.NextFloat(), y, true, BlockFaceSmall, rel, ref fr);
+                    if (rel.Count > 0) made.Add(rel);
+                }
             }
             return made.Count == 0 ? null : made;
         }
@@ -531,16 +557,16 @@ namespace Stabby.World
             return poly;
         }
 
-        static void Cascade(GeneratedWorld w, Site s, in JointSet faceSet, in JointSet endSet, in JointSet bedSet, float aM, float bM, float cM, float spread, float round, List<FeatureEdit> made, ref Rng r)
+        static void Cascade(GeneratedWorld w, Site s, in JointSet faceSet, in JointSet endSet, in JointSet bedSet, float aM, float bM, float cM, float spread, float round, float start, bool roof, float small, List<FeatureEdit> made, ref Rng r)
         {
-            float top = s.LipY, sTop = -s.Lip, odds = 1f;
+            float top = start, sTop = roof ? s.FaceAt(start) : -s.Lip, odds = 1f;
             Plane cap = default, left = default, right = default;
             float capX = 0f, capY = 0f, capZ = 0f;
             for (int k = 0; k < BlockCascade; k++)
             {
                 if (k > 0 && r.NextFloat() >= BlockDownShare * odds) return;
                 odds *= BlockDownFade;
-                float a = Draw(aM, ref r), b = Draw(bM, ref r), c = Math.Min(Draw(cM, ref r), top - s.Foot - BlockFootClearM), most = BlockAspect * Math.Min(a, Math.Min(b, c));
+                float a = Draw(aM, small, ref r), b = Draw(bM, small, ref r), c = Math.Min(Draw(cM, small, ref r), top - s.Foot - BlockFootClearM), most = BlockAspect * Math.Min(a, Math.Min(b, c));
                 if (most < BlockAspect * BlockScreeM) return;
                 float drawn = a + b + c;
                 a = Math.Min(a, most);
@@ -566,7 +592,12 @@ namespace Stabby.World
                 }
                 else block.Raw(-cap.X, -cap.Y, -cap.Z, -Moved(cap, block, capX, capY, capZ));
                 Front(poly, s, sTop, sBot, top, bottom, Reach(a, b, spread), k == 0);
-                if (k == 0) Top(poly, s, sBack, sTop, Reach(a, b, spread));
+                if (k == 0 && !roof) Top(poly, s, sBack, sTop, Reach(a, b, spread));
+                else if (k == 0)
+                {
+                    Bed(bedSet, spread, ref r, out nx, out ny, out nz);
+                    poly.Add(-nx, -ny, -nz, bx, top + Shift(c, spread, ref r), bz);
+                }
                 else
                 {
                     poly.Raw(-cap.X, -cap.Y, -cap.Z, -Moved(cap, poly, capX, capY, capZ) + BlockSkinM);

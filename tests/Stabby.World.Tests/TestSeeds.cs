@@ -77,7 +77,7 @@ static class TestSeeds
     public static readonly Want ColdMoraines = new("moraines with kettles", 256, p => p.W.Sketch.Moraines.Count > 0 && p.W.Sketch.Moraines.All(m => m.Kettles.Count > 0));
     public static readonly Want RiverDeltas = new("a river delta", 256, p => p.W.Water.Deltas.Count > 0);
     public static readonly Want HighPeaks = new("peaks above 600 m", 256, p => p.W.Height.Max() > 600);
-    public static readonly Want Slabs = new("rock slabs", 512, p => p.Edits.Any(e => e.Shape == FeatureEdit.Slabs));
+    public static readonly Want Blocks = new("rock blocks", 512, p => p.Edits.Any(e => e.Shape == FeatureEdit.Block));
     public static readonly Want Overhangs = new("overhangs, caves and cave rooms", 512, p => p.Edits.Any(e => e.Kind == FeatureEdit.Add) && p.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve) && p.Edits.Any(e => e.Shape == FeatureEdit.Cave) && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom));
     public static readonly Want HallPool = new("a cave pool in a hall", 1024, p => p.Field.CavePools().Any(q => p.Graphs.Any(g => g.Nodes.Any(n => n.Hall && (n.X - q.X) * (n.X - q.X) + (n.Z - q.Z) * (n.Z - q.Z) < 60f * 60f))));
     public static readonly Want Butte = new("a butte", 1024, p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));

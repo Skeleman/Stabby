@@ -164,7 +164,7 @@ float TmRockRelief(float2 qa, float level, float2 levelGrad, float hard, float f
     float gb = TmChip(abs(x), ws, r, dp);
     grad = depth * dp * ((x < 0 ? -1 : 1) * xg + rg);
     float hb = depth * gb;
-    float jd = layered * rb.w * (0.25 + 0.75 * beds) * smoothstep(0.35, 0.85, hard) * OrgFade(rb.z * 20, fp) * (1 + 0.5 * gb);
+    float jd = layered * rb.w * (0.6 + 0.4 * beds) * smoothstep(0.35, 0.85, hard) * OrgFade(rb.z * 20, fp) * (1 + 0.5 * gb);
     if (jd <= 0 || all(jw <= 0)) return hb;
     float2 d1 = tmJ1, d2 = tmJ2;
     float3 pw = NtNoise2(float2(b * 0.21, al * (1.0 / 30)) + 41.3);
@@ -447,7 +447,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 drift = NtLN3(q, 0.12, 37.9, fh);
     float4 drift2 = NtLN3(q, 0.31, 41.3, fh);
     float rag = fh * (1.1 * drift2.x + 0.5 * drift.x) + 0.5 * gw * grain.x + 0.3 * fw2 * fine.x;
-    float bdk = 0.2 + 0.5 * OrgFade(2, fp) + 0.3 * OrgFade(1, fp);
+    float bdk = 0.08 + 0.42 * OrgFade(2, fp) + 0.5 * OrgFade(1, fp);
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;
     float3 lg = float3(wb.y, 0, wb.z) + fh * (1.1 * 0.31 * drift2.yzw + 0.5 * 0.12 * drift.yzw);
     float lx = fp * length(lg.xz) / period, ly = abs(1 + lg.y);

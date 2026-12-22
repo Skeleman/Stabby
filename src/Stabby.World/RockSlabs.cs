@@ -431,15 +431,13 @@ namespace Stabby.World
             if (w.Sea == null || w.Water == null) return null;
             var walls = Walls(w, detail, mass, list);
             var made = new Built[walls.Count];
-            ulong root = Rng.Stream(w.Config.Seed, "rock-slabs").NextU64();
             var sets = new Joints(w.Config.Seed);
             ulong blockRoot = Rng.Stream(w.Config.Seed, "rock-blocks").NextU64();
             var blocks = new List<List<FeatureEdit>>[walls.Count];
             Parallel.For(0, made.Length, k =>
             {
                 var formation = WallFormation(w, detail, mass, walls[k]);
-                if (Blocky(formation)) blocks[k] = BlockWall(w, detail, mass, sets, walls[k], formation.Weathering, Rng.Mix(blockRoot + (ulong)walls[k].Cell));
-                else made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell)));
+                blocks[k] = BlockWall(w, detail, mass, sets, walls[k], formation.Weathering, Rng.Mix(blockRoot + (ulong)walls[k].Cell));
             });
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
@@ -458,22 +456,82 @@ namespace Stabby.World
             foreach (var m in blocks) if (m != null) groups.AddRange(m);
             var loose = new bool[groups.Count];
             float sm = NearField.NodeStep(0);
-            Parallel.For(0, groups.Count, g => loose[g] = Leaves(detail, list, groups[g], sm));
-            var cut = new List<FeatureEdit>();
-            var laid = new List<FeatureEdit>();
+            var index = new BoxIndex();
+            foreach (var e in list) index.Add(e);
+            Parallel.For(0, groups.Count, g => loose[g] = Leaves(detail, index, groups[g], sm));
+            var cut = new BoxIndex();
+            var laid = new BoxIndex();
             for (int g = 0; g < groups.Count; g++)
-                    {
-                        var group = groups[g];
-                        if (loose[g]) continue;
-                        if (group.Exists(e => forms.Exists(f => Features.Overlaps(f, group, 0)) || caves.Exists(c => Features.Overlaps(c, group, 0)) || Features.Overlaps(e, hangs, 0)) || SlotCanyons.Crosses(slots, group)) continue;
-                        if (group.Exists(e => Features.Overlaps(e, cut, 0) || e.Kind == FeatureEdit.Carve && Features.Overlaps(e, laid, 0))) continue;
-                        foreach (var e in group) (e.Kind == FeatureEdit.Carve ? cut : laid).Add(e);
-                        list.AddRange(group);
-                    }
+            {
+                var group = groups[g];
+                if (loose[g]) continue;
+                if (group.Exists(e => forms.Exists(f => Features.Overlaps(f, group, 0)) || caves.Exists(c => Features.Overlaps(c, group, 0)) || Features.Overlaps(e, hangs, 0)) || SlotCanyons.Crosses(slots, group)) continue;
+                if (group.Exists(e => cut.Hits(e) || e.Kind == FeatureEdit.Carve && laid.Hits(e))) continue;
+                foreach (var e in group) (e.Kind == FeatureEdit.Carve ? cut : laid).Add(e);
+                list.AddRange(group);
+            }
             return new Raised { Keep = keep, Forms = forms };
         }
 
-        static bool Leaves(TerrainDetail detail, List<FeatureEdit> list, List<FeatureEdit> group, float sm)
+        sealed class BoxIndex
+        {
+            const float CellM = 64f;
+            const int MostCells = 64;
+            readonly List<FeatureEdit> items = new List<FeatureEdit>();
+            readonly List<int> big = new List<int>();
+            readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
+
+            static long Key(int i, int k) => ((long)i << 32) ^ (uint)k;
+
+            public void Add(FeatureEdit e)
+            {
+                int id = items.Count;
+                items.Add(e);
+                int i0 = (int)Math.Floor(e.MinX / CellM), i1 = (int)Math.Floor(e.MaxX / CellM), k0 = (int)Math.Floor(e.MinZ / CellM), k1 = (int)Math.Floor(e.MaxZ / CellM);
+                if ((long)(i1 - i0 + 1) * (k1 - k0 + 1) > MostCells) { big.Add(id); return; }
+                for (int k = k0; k <= k1; k++)
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        if (!cells.TryGetValue(Key(i, k), out var l)) cells[Key(i, k)] = l = new List<int>();
+                        l.Add(id);
+                    }
+            }
+
+            List<int> Ids(float x0, float z0, float x1, float z1)
+            {
+                var ids = new List<int>(big);
+                int i0 = (int)Math.Floor(x0 / CellM), i1 = (int)Math.Floor(x1 / CellM), k0 = (int)Math.Floor(z0 / CellM), k1 = (int)Math.Floor(z1 / CellM);
+                for (int k = k0; k <= k1; k++)
+                    for (int i = i0; i <= i1; i++)
+                        if (cells.TryGetValue(Key(i, k), out var l)) ids.AddRange(l);
+                ids.Sort();
+                return ids;
+            }
+
+            public bool Hits(FeatureEdit e)
+            {
+                foreach (int q in Ids(e.MinX, e.MinZ, e.MaxX, e.MaxZ))
+                {
+                    var o = items[q];
+                    if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return true;
+                }
+                return false;
+            }
+
+            public void Near(float x0, float z0, float x1, float z1, List<FeatureEdit> into)
+            {
+                int last = -1;
+                foreach (int q in Ids(x0, z0, x1, z1))
+                {
+                    if (q == last) continue;
+                    last = q;
+                    var e = items[q];
+                    if (e.MaxX > x0 && e.MinX < x1 && e.MaxZ > z0 && e.MinZ < z1) into.Add(e);
+                }
+            }
+        }
+
+        static bool Leaves(TerrainDetail detail, BoxIndex list, List<FeatureEdit> group, float sm)
         {
             foreach (var br in group)
             {
@@ -481,7 +539,7 @@ namespace Stabby.World
                 FeatureEdit.FloatBox(br, sm, out float x0, out float z0, out float x1, out float z1);
                 float far = FeatureEdit.NearSteps * sm;
                 var near = new List<FeatureEdit>(group);
-                foreach (var e in list) if (e.MaxX > x0 - far && e.MinX < x1 + far && e.MaxZ > z0 - far && e.MinZ < z1 + far) near.Add(e);
+                list.Near(x0 - far, z0 - far, x1 + far, z1 + far, near);
                 if (FeatureEdit.Floats(detail, near, br, sm, out _, out _, out _)) return true;
             }
             return false;

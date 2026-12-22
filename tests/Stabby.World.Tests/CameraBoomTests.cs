@@ -94,7 +94,7 @@ public class CameraBoomTests(ITestOutputHelper output)
         var p = TestWorlds.Default;
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
         var g = new Counted { G = new DetailGround { Detail = p.Detail }, Calls = new int[1] };
-        foreach (int shape in new[] { FeatureEdit.Fall, FeatureEdit.Slabs, FeatureEdit.Pad })
+        foreach (int shape in new[] { FeatureEdit.Block, FeatureEdit.Pad })
         {
             var spots = p.Edits.Where(e => e.Shape == shape).ToArray();
             Assert.NotEmpty(spots);

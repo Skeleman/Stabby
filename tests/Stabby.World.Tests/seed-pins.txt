@@ -49,7 +49,7 @@ SaltTower 256 13
 Settled 256 43
 Shipwreck 256 13
 ShrineAndMarket 256 26
-Slabs 512 1
+Blocks 512 1
 SlotCanyon 256 28
 SplitFalls 256 43
 StairWalls 256 6

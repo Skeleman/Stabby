@@ -88,6 +88,21 @@ int GeologyRun()
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
+        if (opts.TryGetValue("wall", out var wallPose))
+        {
+            WallRelief.Print(back, wallPose, Console.WriteLine);
+            return 0;
+        }
+        if (opts.TryGetValue("find-walls", out var avoid))
+        {
+            WallRelief.Find(back, avoid, Console.WriteLine);
+            return 0;
+        }
+        if (opts.TryGetValue("clusters", out var clusterAt))
+        {
+            WallRelief.Clusters(back, clusterAt, Console.WriteLine);
+            return 0;
+        }
         if (opts.TryGetValue("line", out var line))
         {
             var p = line.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
