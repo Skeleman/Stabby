@@ -15,7 +15,7 @@ namespace Stabby.Game
     public partial class FarShadeSystem : SystemBase
     {
         public const int Across = 1024, Lead = 256;
-        public const float BiasM = 3f, SoftM = 6f, MinTan = 0.01f, MinGapS = 1f;
+        public const float BiasM = 3f, SoftM = 6f, MinTan = 0.01f, MinGapS = 1f, TurnDeg = 0.125f;
 
         sealed class Layer
         {
@@ -129,7 +129,7 @@ namespace Stabby.Game
                     continue;
                 }
                 bool moved = math.any(math.abs(p.xz - l.BuiltCentre) > range / 16) || math.abs(range - l.BuiltRange) > l.BuiltRange * 0.05f;
-                bool turned = Vector3.Angle(sun, l.BuiltSun) >= DayNightSystem.SunQuantDeg * 0.5f;
+                bool turned = Vector3.Angle(sun, l.BuiltSun) >= TurnDeg;
                 if (l.Texture != null && !moved && !turned && forestBuild == l.BuiltForest) continue;
                 if (l.Texture != null && now - l.BuiltAt < MinGapS) continue;
                 Build(l, range, sun, flat, p);

@@ -17,7 +17,7 @@ echo "commits: $(git rev-list --count origin/main..origin/$br)  files: $(printf 
 echo "new comment lines:"; git diff origin/main...origin/$br -- '*.cs' '*.shader' '*.hlsl' '*.compute' | grep -E "^\+\s*(//|/\*)" | head -15
 docs=0; [ -n "$files" ] && ! printf '%s\n' "$files" | grep -vqE '(\.md$|(^|/)ROADMAP[^/]*$)' && docs=1
 msg=$(mktemp); { echo "Merge $br"; [ -n "$sum" ] && { echo; echo "$sum"; }; echo
-  echo "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  echo "Co-Authored-By: Claude Code <noreply@anthropic.com>"
   echo "Claude-Session: https://claude.ai/code/session_01No8Ts9XNFMeBwqC9oEsoTi"; } > "$msg"
 if [ -n "$dry" ]; then rm -f "$msg"
 else git merge -q --no-ff "origin/$br" -F "$msg" || { echo "merge failed"; git merge --abort; exit 1; }; rm -f "$msg"; fi
