@@ -103,6 +103,63 @@ int GeologyRun()
             Console.WriteLine($"cell {cm} m: " + string.Join(" ", hs));
             return 0;
         }
+        if (opts.ContainsKey("boulders"))
+        {
+            var detail = new TerrainDetail(back);
+            var edits = back.Bake.Ground.Edits;
+            var scars = edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve).ToArray();
+            const float bin = 64f;
+            var grid = new Dictionary<(int, int), List<int>>();
+            for (int i = 0; i < scars.Length; i++)
+            {
+                var key = ((int)(scars[i].P / bin), (int)(scars[i].D / bin));
+                if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
+                l.Add(i);
+            }
+            var thins = new List<float>();
+            var spans = new List<float>();
+            var above = new List<float>();
+            var dist = new List<float>();
+            var per = new Dictionary<int, int>();
+            foreach (var b in edits)
+            {
+                if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Add) continue;
+                RockSlabs.Shape(b, out float thin, out float span, out float low, out float high);
+                float g = detail.Sample(b.P, b.D);
+                thins.Add(thin);
+                spans.Add(span);
+                above.Add(Math.Clamp((high - g) / Math.Max(1e-3f, high - low), 0f, 1f));
+                int best = -1;
+                float bd = float.MaxValue;
+                for (int ring = 0; ring <= 8 && best < 0; ring++)
+                    for (int gx = -ring; gx <= ring; gx++)
+                        for (int gz = -ring; gz <= ring; gz++)
+                        {
+                            if (Math.Max(Math.Abs(gx), Math.Abs(gz)) != ring) continue;
+                            if (!grid.TryGetValue(((int)(b.P / bin) + gx, (int)(b.D / bin) + gz), out var l)) continue;
+                            foreach (int i in l)
+                            {
+                                float dx = scars[i].P - b.P, dz = scars[i].D - b.D, d2 = dx * dx + dz * dz;
+                                if (d2 < bd) { bd = d2; best = i; }
+                            }
+                        }
+                dist.Add(best < 0 ? float.PositiveInfinity : (float)Math.Sqrt(bd));
+                if (best >= 0) per[best] = per.GetValueOrDefault(best) + 1;
+            }
+            string Q(List<float> v)
+            {
+                var o = v.OrderBy(x => x).ToList();
+                return string.Join(" ", Enumerable.Range(0, 6).Select(k => (Name: "p10 p25 p50 p75 p90 p99".Split(' ')[k], At: (k < 5 ? (k == 0 ? 10 : k * 25 - (k == 4 ? 10 : 0)) : 99) / 100.0)).Select(p => $"{p.Name} {o[(int)(p.At * (o.Count - 1))]:F1}"));
+            }
+            Console.WriteLine($"boulders {thins.Count}, scars {scars.Length}, scars with pieces {per.Count}");
+            Console.WriteLine($"  shortest side m: {Q(thins)}");
+            Console.WriteLine($"  longest span m: {Q(spans)}");
+            Console.WriteLine($"  share of height above ground: {Q(above)}");
+            Console.WriteLine($"  distance to nearest scar m: {Q(dist)}");
+            Console.WriteLine($"  pieces per scar with pieces: {Q(per.Values.Select(v => (float)v).ToList())}");
+            Console.WriteLine($"  longest span over 4 m: {spans.Count(v => v > 4f)}, over 8 m: {spans.Count(v => v > 8f)}");
+            return 0;
+        }
         if (opts.TryGetValue("walls", out var wallArg))
         {
             float minStep = float.Parse(wallArg, CultureInfo.InvariantCulture), cm = back.Config.CellMeters, bin = 400;

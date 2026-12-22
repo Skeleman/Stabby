@@ -297,6 +297,41 @@ namespace Stabby.World
             return seated >= BlockSeated ? RestOk : RestHovers;
         }
 
+        public static void Shape(in FeatureEdit b, out float thin, out float span, out float low, out float high)
+        {
+            int n = b.BlockPlanes;
+            var q = new Plane[n];
+            for (int k = 0; k < n; k++)
+            {
+                FeatureEdit.OctNormal(b.BlockCode(k), out q[k].X, out q[k].Y, out q[k].Z);
+                q[k].O = b.BlockOffset(k);
+            }
+            float[] vx = new float[CornerMost], vy = new float[CornerMost], vz = new float[CornerMost];
+            int m = Corners(q, n, vx, vy, vz);
+            thin = float.MaxValue;
+            span = 0f;
+            low = float.MaxValue;
+            high = float.MinValue;
+            for (int k = 0; k < n; k++)
+            {
+                float lo = float.MaxValue, hi = float.MinValue;
+                for (int v = 0; v < m; v++)
+                {
+                    float d = q[k].X * vx[v] + q[k].Y * vy[v] + q[k].Z * vz[v];
+                    lo = Math.Min(lo, d);
+                    hi = Math.Max(hi, d);
+                }
+                thin = Math.Min(thin, hi - lo);
+            }
+            for (int u = 0; u < m; u++)
+            {
+                low = Math.Min(low, b.T + vy[u]);
+                high = Math.Max(high, b.T + vy[u]);
+                for (int v = u + 1; v < m; v++) span = Math.Max(span, (vx[u] - vx[v]) * (vx[u] - vx[v]) + (vy[u] - vy[v]) * (vy[u] - vy[v]) + (vz[u] - vz[v]) * (vz[u] - vz[v]));
+            }
+            span = (float)Math.Sqrt(span);
+        }
+
         internal static bool Blocky(FormationDef f) => f != null && f.Cycles == 0;
 
         static void Turn(ref float x, ref float z, float deg)
