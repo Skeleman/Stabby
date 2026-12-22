@@ -16,8 +16,8 @@ compile, with summary lines only. Logs go to `out/check/`.
   diff with `STABBY_PLAN_RANGE=<base>..<tip>` or `STABBY_PLAN_FILES="a b"`.
 - `--full`: every phase, every test, `Category=Daily` included (daily.sh uses it).
 - `--merge`: build and Unity always; all tests and sweeps only when the diff
-  can change generation. Reads the world cache read-only. Merge checks take
-  the next free slot and never run beside another merge.
+  can change generation. Reads the world cache read-only. Goes ahead of
+  waiting lane jobs and shares the machine when memory allows.
 - `--no-unity` skips the Unity compile; `--probe` builds each kind and size
   alone to record clean memory peaks.
 
@@ -26,6 +26,32 @@ scoped check unless the diff maps to generator code. `--plan` shows which ran.
 
 Heavy jobs hold a slot: `check.sh` takes its own; run anything else heavy as
 `bash tools/scripts/slot.sh dotnet test ...`. Never start `check.sh` inside a slot.
+How many run at once follows free memory and cores, from the recorded peak, run
+time and cores of the same command in `.git/stabby-checks.csv` (column 9 is
+`kind:command detail`, 17 the mean cores). A command with no history is judged by
+its kind. `python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
+
+## Violations main already has
+
+A world violation that main has for the same seed, size, options and content
+files prints as `known on main <commit>` and does not fail `bake`, `gen`,
+`sweep` or a check. Anything else fails, a second copy of a known one included.
+Failing tests always fail.
+
+- "Main" is the commit the branch grew from (`git merge-base HEAD origin/main`;
+  in a merge check, the main being merged into). A violation main has fixed
+  since is new again once the branch has merged that main.
+- The list is written only by main's own code, in a clean checkout of main
+  under the git directory, into `.git/stabby-known/`, with its commit and a
+  checksum. An edited file is ignored. `tools/Stabby.Cache/MainList.cs` is the
+  one implementation.
+- The first job that needs a missing list runs main once for that seed and
+  size; every other branch from the same world code reads the result.
+- The daily sweeps write the list. A violation main did not have before fails
+  the daily once; known ones are listed every day until fixed
+  (`stabby known` prints them at any time).
+- A branch that edits a world content file is judged without the list.
+  `--known 0` turns the rule off; CI uses it.
 
 ## Time budgets
 

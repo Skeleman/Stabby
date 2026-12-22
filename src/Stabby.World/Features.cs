@@ -32,7 +32,7 @@ namespace Stabby.World
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f, StencilSteps = 1.1f, NearSteps = StencilSteps + GrowSteps;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f, ShapeStepM = 1f, StencilSteps = 1.1f, NearSteps = StencilSteps + GrowSteps;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
@@ -64,6 +64,7 @@ namespace Stabby.World
 
         public FeatureEdit AtStep(float stepM)
         {
+            if (Shape != Boulder) stepM = ShapeStepM;
             if (CaveCarve)
             {
                 var c = this;

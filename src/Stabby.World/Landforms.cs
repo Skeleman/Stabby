@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float TorMinR = 14f, TorMaxR = 18f, TorRound = 0.15f, TorWide = 0.62f, TorCore = 0.1f, TorDome = 0.06f, TorTaper = 0.4f, TorLump = 0.35f, TorShrink = 0.16f, TorShift = 0.26f, TorTurn = 0.3f, TorFuse = 0.3f, TorSink = 0.3f, TorJoint = 0.18f, TorDrop = 0.6f, TorShoulder = 0.3f;
         public const float HoodooMinR = 6f, HoodooMaxR = 7.5f, HoodooMinRise = 8f, HoodooMaxRise = 14f, HoodooMinPinch = 0.2f, HoodooMaxPinch = 0.38f, HoodooCap = 1.15f, HoodooSpread = 5f, HoodooGap = 2.8f, HoodooCapR = 0.78f, HoodooMinBands = 2.2f, HoodooMaxBands = 3.4f, HoodooBand = 0.32f, HoodooLump = 0.12f, HoodooCapLump = 0.3f;
         public const float HoodooFoot = 1f / (1f - FeatureEdit.Flare);
-        public const int TorLayers = 5, HoodooCount = 6;
+        public const int TorLayers = 5, HoodooCount = 6, SeatLevel = 3;
         public const float MaxRiseM = 110f;
 
         public const float ButteChance = 0.4f, ButteMinCap = 28f, ButteMaxCap = 40f, ButteMinRise = 50f, ButteMaxRise = 80f, ButteMinSlope = 0.35f, ButteMaxSlope = 0.45f, ButteApron = 0.9f, ButteSink = 4f, ButteReliefM = 14f, ButteClearM = 600f, ButteGrooveGap = 8f;
@@ -244,6 +244,12 @@ namespace Stabby.World
                 if (WorldChecks.TorOverhangs(detail, output[k], cm, out _)) { output.RemoveRange(first, output.Count - first); return; }
         }
 
+        static float Seat(float cells, float cm)
+        {
+            float step = NearField.NodeStep(SeatLevel);
+            return (float)Math.Round(cells * cm / step) * step / cm;
+        }
+
         static float Away(float s) => s < 0f ? -0.4f + 0.6f * s : 0.4f + 0.6f * s;
 
         struct Rock
@@ -273,7 +279,7 @@ namespace Stabby.World
                 float rad = HoodooMinR + (HoodooMaxR - HoodooMinR) * u;
                 float rise = Math.Min((HoodooMinRise + (HoodooMaxRise - HoodooMinRise) * v) * rad, MaxRiseM - rad);
                 float spread = q == 0 ? 0f : HoodooSpread * HoodooMaxR / cm;
-                float cx = bx + pick[o] * spread, cz = bz + pick[o + 1] * spread;
+                float cx = Seat(bx + pick[o] * spread, cm), cz = Seat(bz + pick[o + 1] * spread, cm);
                 bool clear = true;
                 for (int p = start; p < output.Count && clear; p += 2)
                 {

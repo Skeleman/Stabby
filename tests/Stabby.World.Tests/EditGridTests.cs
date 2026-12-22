@@ -90,6 +90,35 @@ public class EditGridTests
         Assert.False(cave.MeshedIn(8, 0, 0, 20, 20));
     }
 
+    [Theory]
+    [InlineData(FeatureEdit.Hoodoo)]
+    [InlineData(FeatureEdit.Cave)]
+    [InlineData(FeatureEdit.Cliff)]
+    [InlineData(FeatureEdit.Butte)]
+    public void AShapeIsTheSameAtEveryChunkStep(int shape)
+    {
+        var e = new FeatureEdit { Kind = shape == FeatureEdit.Cave ? FeatureEdit.Carve : FeatureEdit.Add, Shape = shape, R = 9f, P = 0.21f, D = 0.22f, N = 0.5f, Ay = 5, By = 25 };
+        for (float s = 0.5f; s <= 256f; s *= 2f) Assert.Equal(e.AtStep(1f), e.AtStep(s));
+    }
+
+    [Fact]
+    public void AHoodooNeckHoldsAMeshNodeAtEveryStepItIsDrawnAt()
+    {
+        int seen = 0;
+        foreach (var e in Mini.Dry.With("a hoodoo with a neck", p => p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo && e.P > 0f)).Edits)
+        {
+            if (e.Shape != FeatureEdit.Hoodoo || e.P <= 0f) continue;
+            seen++;
+            for (int l = 0; l <= Landforms.SeatLevel; l++)
+            {
+                float s = NearField.NodeStep(l), x = MathF.Round(e.Ax / s) * s, z = MathF.Round(e.Az / s) * s;
+                for (float y = MathF.Ceiling(e.Ay / s) * s; y <= e.By; y += s)
+                    Assert.True(e.Reach(x, y, z, out float d, out _) && d < e.R, $"the shaft at {e.Ax:F1},{e.Az:F1} breaks at {y:F0} m with {s:F0} m steps");
+            }
+        }
+        Assert.True(seen > 0);
+    }
+
     [Fact]
     public void ATileMeshesEveryEditItsBorderGradientsRead()
     {
