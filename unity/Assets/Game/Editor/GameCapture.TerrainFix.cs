@@ -206,7 +206,7 @@ namespace Stabby.Game.Editor
             cam.targetTexture = rt;
             cam.Render();
             RenderTexture.active = rt;
-            tex.ReadPixels(new Rect(0, 0, ProbeW, ProbeH), 0, 0);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             tex.Apply();
             RenderTexture.active = null;
             cam.targetTexture = null;

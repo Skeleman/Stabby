@@ -23,7 +23,6 @@ namespace Stabby.Game
         public static double Clock;
         public static float? PinnedHour, PinnedPhase;
         public static Quaternion? LightOverride;
-        public static float SunQuantDeg = 0.25f;
         public static float ShownHour = float.NaN;
         public static bool ShownPinned;
         public static SkyState Shown;
@@ -109,10 +108,17 @@ namespace Stabby.Game
             return (time.ServerTick.TickIndexForValidTick + (double)time.ServerTickFraction) / rate;
         }
 
+        Quaternion Facing(SkyState s)
+        {
+            var path = s.Moon ? sky.Moon : sky.Sun;
+            SkyDef.Toward(path, 12 - path.HourOffset, out float nx, out float ny, out float nz);
+            SkyDef.Toward(path, 18 - path.HourOffset, out float wx, out float wy, out float wz);
+            return Quaternion.LookRotation(new Vector3(s.DirX, s.DirY, s.DirZ), Vector3.Cross(new Vector3(nx, ny, nz), new Vector3(wx, wy, wz)));
+        }
+
         void Apply(SkyState s)
         {
-            var rotation = LightOverride ?? Quaternion.LookRotation(new Vector3(s.DirX, s.DirY, s.DirZ));
-            if (LightOverride.HasValue ? !light.transform.rotation.Equals(rotation) : Quaternion.Angle(light.transform.rotation, rotation) >= SunQuantDeg) light.transform.rotation = rotation;
+            light.transform.rotation = LightOverride ?? Facing(s);
             light.color = new Color(s.Light.R, s.Light.G, s.Light.B);
             var w = sky.Weather;
             float o = w.Overcast(PrecipSystem.Cover, PrecipSystem.Precip);
