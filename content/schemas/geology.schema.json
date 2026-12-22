@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Stabby geology: formations and regional columns",
   "type": "object",
-  "required": ["schemaVersion", "formations", "columns"],
+  "required": ["schemaVersion", "formations", "bodies", "columns"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": { "const": 1 },
@@ -11,7 +11,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "cycles", "cycleVary", "layering", "fractureSpacingM", "fractureStrikeDeg", "fractureSpread", "weathering", "permeability", "members"],
+        "required": ["id", "name", "cycles", "cycleVary", "layering", "fractures", "weathering", "permeability", "members"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -19,15 +19,28 @@
           "cycles": { "type": "integer", "minimum": 0, "maximum": 60 },
           "cycleVary": { "type": "number", "minimum": 0, "maximum": 1 },
           "layering": { "type": "number", "minimum": 0, "maximum": 1 },
-          "fractureSpacingM": { "type": "number", "minimum": 3, "maximum": 150 },
-          "fractureStrikeDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 180 },
-          "fractureSpread": { "type": "number", "minimum": 0, "maximum": 1 },
+          "fractures": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "required": ["spacingM", "strikeDeg", "dipDeg", "spread"],
+              "additionalProperties": false,
+              "properties": {
+                "spacingM": { "type": "number", "minimum": 2, "maximum": 150 },
+                "strikeDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 180 },
+                "dipDeg": { "type": "number", "minimum": 0, "maximum": 90 },
+                "spread": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          },
           "weathering": { "type": "number", "minimum": 0.2, "maximum": 3 },
           "permeability": { "type": "number", "minimum": 0, "maximum": 1 },
           "weathersTo": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "members": {
             "type": "array",
-            "minItems": 1,
+            "minItems": 0,
             "maxItems": 12,
             "items": {
               "type": "object",
@@ -41,6 +54,18 @@
             }
           }
         }
+      }
+    },
+    "bodies": {
+      "type": "object",
+      "required": ["granite", "limestone", "sandstone", "basalt", "shale"],
+      "additionalProperties": false,
+      "properties": {
+        "granite": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+        "limestone": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+        "sandstone": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+        "basalt": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+        "shale": { "type": "string", "pattern": "^[a-z][a-z-]*$" }
       }
     },
     "columns": {

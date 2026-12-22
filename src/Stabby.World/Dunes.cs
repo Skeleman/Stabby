@@ -155,24 +155,11 @@ namespace Stabby.World
         {
             float deg = w.Materials != null && w.Materials.Surface != null ? w.Materials.Surface.WindDeg : 0f;
             float t = deg * ((float)Math.PI / 180f);
-            wx = Sin(t);
-            wz = Sin(t + 0.5f * (float)Math.PI);
+            wx = FMath.Sin(t);
+            wz = FMath.Cos(t);
             float l = (float)Math.Sqrt(wx * wx + wz * wz);
             if (l < 1e-6f) { wx = 0; wz = 1; return; }
             wx /= l; wz /= l;
-        }
-
-        static float Sin(float t)
-        {
-            float tau = 2f * (float)Math.PI;
-            t -= tau * (float)Math.Floor(t / tau + 0.5f);
-            float t2 = t * t, term = t, sum = t;
-            for (int k = 1; k <= 5; k++)
-            {
-                term *= -t2 / ((2 * k) * (2 * k + 1));
-                sum += term;
-            }
-            return sum;
         }
 
         public static float Weight<T>(T c, int cell) where T : struct, INearCells => (c.Dune(cell) & 255) / 255f;

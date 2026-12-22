@@ -7,9 +7,11 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.05,
-      "fractureSpacingM": 25,
-      "fractureStrikeDeg": 60,
-      "fractureSpread": 0.7,
+      "fractures": [
+        { "spacingM": 30, "strikeDeg": 0, "dipDeg": 82, "spread": 0.6 },
+        { "spacingM": 35, "strikeDeg": 65, "dipDeg": 78, "spread": 0.6 },
+        { "spacingM": 40, "strikeDeg": 20, "dipDeg": 12, "spread": 0.5 }
+      ],
       "weathering": 0.7,
       "permeability": 0.05,
       "weathersTo": "stony-soil",
@@ -23,9 +25,11 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.1,
-      "fractureSpacingM": 40,
-      "fractureStrikeDeg": 150,
-      "fractureSpread": 0.3,
+      "fractures": [
+        { "spacingM": 40, "strikeDeg": 0, "dipDeg": 85, "spread": 0.3 },
+        { "spacingM": 45, "strikeDeg": 80, "dipDeg": 85, "spread": 0.3 },
+        { "spacingM": 14, "strikeDeg": 10, "dipDeg": 8, "spread": 0.3 }
+      ],
       "weathering": 0.5,
       "permeability": 0.3,
       "weathersTo": "stony-soil",
@@ -39,9 +43,11 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.3,
-      "fractureSpacingM": 15,
-      "fractureStrikeDeg": 35,
-      "fractureSpread": 0.4,
+      "fractures": [
+        { "spacingM": 6, "strikeDeg": 0, "dipDeg": 80, "spread": 0.4 },
+        { "spacingM": 8, "strikeDeg": 60, "dipDeg": 75, "spread": 0.4 },
+        { "spacingM": 4, "strikeDeg": 15, "dipDeg": 25, "spread": 0.4 }
+      ],
       "weathering": 1.2,
       "permeability": 0.1,
       "weathersTo": "stony-soil",
@@ -55,9 +61,11 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.15,
-      "fractureSpacingM": 30,
-      "fractureStrikeDeg": 120,
-      "fractureSpread": 0.3,
+      "fractures": [
+        { "spacingM": 13, "strikeDeg": 0, "dipDeg": 86, "spread": 0.3 },
+        { "spacingM": 15, "strikeDeg": 85, "dipDeg": 86, "spread": 0.3 },
+        { "spacingM": 12, "strikeDeg": 0, "dipDeg": 4, "spread": 0.2 }
+      ],
       "weathering": 0.6,
       "permeability": 0.8,
       "weathersTo": "stony-soil",
@@ -71,9 +79,11 @@
       "cycles": 16,
       "cycleVary": 0.6,
       "layering": 0.9,
-      "fractureSpacingM": 20,
-      "fractureStrikeDeg": 80,
-      "fractureSpread": 0.6,
+      "fractures": [
+        { "spacingM": 17, "strikeDeg": 0, "dipDeg": 84, "spread": 0.5 },
+        { "spacingM": 20, "strikeDeg": 75, "dipDeg": 82, "spread": 0.5 },
+        { "spacingM": 9, "strikeDeg": 0, "dipDeg": 5, "spread": 0.3 }
+      ],
       "weathering": 1,
       "permeability": 0.4,
       "weathersTo": "red-earth",
@@ -89,9 +99,11 @@
       "cycles": 10,
       "cycleVary": 0.5,
       "layering": 0.4,
-      "fractureSpacingM": 8,
-      "fractureStrikeDeg": 0,
-      "fractureSpread": 1,
+      "fractures": [
+        { "spacingM": 7, "strikeDeg": 0, "dipDeg": 88, "spread": 0.8 },
+        { "spacingM": 7, "strikeDeg": 60, "dipDeg": 88, "spread": 0.8 },
+        { "spacingM": 20, "strikeDeg": 0, "dipDeg": 3, "spread": 0.3 }
+      ],
       "weathering": 0.8,
       "permeability": 0.2,
       "weathersTo": "stony-soil",
@@ -106,9 +118,11 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.1,
-      "fractureSpacingM": 60,
-      "fractureStrikeDeg": 150,
-      "fractureSpread": 0.8,
+      "fractures": [
+        { "spacingM": 6, "strikeDeg": 0, "dipDeg": 80, "spread": 0.6 },
+        { "spacingM": 9, "strikeDeg": 70, "dipDeg": 78, "spread": 0.6 },
+        { "spacingM": 4, "strikeDeg": 0, "dipDeg": 6, "spread": 0.4 }
+      ],
       "weathering": 2.2,
       "permeability": 0.3,
       "weathersTo": "stony-soil",
@@ -122,9 +136,11 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.2,
-      "fractureSpacingM": 40,
-      "fractureStrikeDeg": 60,
-      "fractureSpread": 0.5,
+      "fractures": [
+        { "spacingM": 13, "strikeDeg": 0, "dipDeg": 85, "spread": 0.4 },
+        { "spacingM": 16, "strikeDeg": 90, "dipDeg": 85, "spread": 0.4 },
+        { "spacingM": 12, "strikeDeg": 0, "dipDeg": 3, "spread": 0.3 }
+      ],
       "weathering": 1.5,
       "permeability": 0.9,
       "weathersTo": "stony-soil",
@@ -138,9 +154,11 @@
       "cycles": 12,
       "cycleVary": 0.5,
       "layering": 0.6,
-      "fractureSpacingM": 25,
-      "fractureStrikeDeg": 100,
-      "fractureSpread": 0.5,
+      "fractures": [
+        { "spacingM": 17, "strikeDeg": 0, "dipDeg": 84, "spread": 0.4 },
+        { "spacingM": 20, "strikeDeg": 80, "dipDeg": 84, "spread": 0.4 },
+        { "spacingM": 9, "strikeDeg": 0, "dipDeg": 4, "spread": 0.3 }
+      ],
       "weathering": 1,
       "permeability": 0.5,
       "weathersTo": "stony-soil",
@@ -149,8 +167,31 @@
         { "stratum": "dark-shale", "thicknessM": 10, "strength": 0.08 },
         { "stratum": "grey-limestone", "thicknessM": 50, "strength": 0.8 }
       ]
+    },
+    {
+      "id": "granite-pluton",
+      "name": "Granite pluton",
+      "cycles": 0,
+      "cycleVary": 0,
+      "layering": 0,
+      "fractures": [
+        { "spacingM": 24, "strikeDeg": 0, "dipDeg": 78, "spread": 0.9 },
+        { "spacingM": 30, "strikeDeg": 70, "dipDeg": 72, "spread": 0.9 },
+        { "spacingM": 26, "strikeDeg": 0, "dipDeg": 18, "spread": 0.7 }
+      ],
+      "weathering": 0.6,
+      "permeability": 0.05,
+      "weathersTo": "stony-soil",
+      "members": []
     }
   ],
+  "bodies": {
+    "granite": "granite-pluton",
+    "basalt": "flood-basalt",
+    "limestone": "platform-limestone",
+    "sandstone": "red-beds",
+    "shale": "upland-siltstone"
+  },
   "columns": [
     {
       "id": "everywhere",

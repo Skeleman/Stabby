@@ -501,6 +501,15 @@ namespace Stabby.World
             return -1;
         }
 
+        public FormationDef FormationAt(int i, float h)
+        {
+            int m = MassRock(i, h);
+            if (m >= 0) return Geology.Body((RockKind)m);
+            var g = new GeoSample();
+            Geology.At(i, RockZ(i, h), ref g);
+            return Geology.Formation(g.Formation);
+        }
+
         public RockKind RockAt(int i, float h)
         {
             int m = MassRock(i, h);

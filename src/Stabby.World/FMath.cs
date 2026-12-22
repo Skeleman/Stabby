@@ -84,6 +84,23 @@ namespace Stabby.World
             return Exp(y * Log(x));
         }
 
+        public static float Sin(float t)
+        {
+            float tau = 2f * (float)Math.PI;
+            t -= tau * (float)Math.Floor(t / tau + 0.5f);
+            float t2 = t * t, term = t, sum = t;
+            for (int k = 1; k <= 5; k++)
+            {
+                term *= -t2 / ((2 * k) * (2 * k + 1));
+                sum += term;
+            }
+            return sum;
+        }
+
+        public static float Cos(float t) => Sin(t + 0.5f * (float)Math.PI);
+
+        public static float Radians(float deg) => deg * ((float)Math.PI / 180f);
+
         static double Scale(double p, long k)
         {
             if (k > 1023) { p *= TwoTo(1023); k -= 1023; }

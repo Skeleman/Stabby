@@ -27,7 +27,7 @@ HarbourAndDryTown 256 35
 HighPeaks 256 3
 HillsideRows 256 32
 IceCave 512 3
-Labyrinth 256 13
+Labyrinth 256 43
 LavaCave 512 27
 LitCave 512 3
 Lodestone 256 13

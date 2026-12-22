@@ -322,11 +322,17 @@ public class WorldTests
         {
             Same(formation, f);
             foreach (var m in f.GetProperty("members").EnumerateArray()) Same(member, m);
+            foreach (var x in f.GetProperty("fractures").EnumerateArray()) Same(formation.GetProperty("properties").GetProperty("fractures").GetProperty("items"), x);
         }
+        Same(top.GetProperty("properties").GetProperty("bodies"), data.RootElement.GetProperty("bodies"));
         foreach (var c in data.RootElement.GetProperty("columns").EnumerateArray()) Same(top.GetProperty("properties").GetProperty("columns").GetProperty("items"), c);
         var json = File.ReadAllText(Path.Combine(root, "geology.json"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"cycles\": 16", "\"cycles\": 99"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"strength\": 0.85", "\"strength\": 1.5"), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"dipDeg\": 18", "\"dipDeg\": 70"), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"granite\": \"granite-pluton\"", "\"granite\": \"no-such\""), "test"));
+        var parsed = ContentLoader.ParseGeology(json, "test");
+        Assert.All(parsed.Formations, f => Assert.Equal(1, f.Fractures.Count(x => x.Gentle)));
         var w = TestWorlds.World(TestWorlds.DefaultSeed);
         var lib = ContentLoader.LoadMaterials(root);
         var geo = new Geology(w.Config, lib);

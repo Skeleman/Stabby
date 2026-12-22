@@ -117,26 +117,17 @@ public class SlabTests
     }
 
     [Fact]
-    public void BrokenCornersOnlyMoveTheirOwnCorner()
+    public void TiltedBedsSlopeAndPinchWithoutCrossing()
     {
-        var whole = Stack(0, 30, 6);
-        whole.SetSlab(2, 44, 8, 0, 0);
-        var broken = whole;
-        broken.SetSlabChip(2, 3, false, 0, 7);
-        var held = whole;
-        held.SetSlabChip(2, 3, true, 0, 7);
-        int Count(FeatureEdit e, float x0, float x1)
-        {
-            int n = 0;
-            for (float x = x0; x < x1; x += 0.5f)
-                for (float y = 25; y < 44; y += 0.5f)
-                    for (float z = 0.25f; z < 24; z += 0.5f)
-                        if (Carved(e, x, y, z)) n++;
-            return n;
-        }
-        Assert.Equal(Count(whole, 0, 8), Count(broken, 0, 8));
-        Assert.True(Count(broken, 8, 30) > Count(whole, 8, 30), "a broken corner takes no rock");
-        Assert.True(Count(held, 8, 30) < Count(whole, 8, 30), "a held corner leaves no rock");
+        var e = Stack(0, 30, 6);
+        e.SetSlabTilt(2, 0.49f, 0f);
+        Assert.True(e.SlabBound(2, 10, 0) - e.SlabBound(2, -10, 0) > 8, "a tilted bed stays level");
+        e.SetSlabTilt(0, 0.49f, 0f);
+        e.SetSlabTilt(1, -0.49f, 0f);
+        for (float u = -15; u <= 15; u += 0.5f)
+            for (int k = 0; k < e.SlabCount; k++)
+                Assert.True(e.SlabBound(k, u, 0) >= e.SlabBound(k - 1, u, 0), $"bed {k} crosses the one below at {u}");
+        Assert.Equal(e.SlabBound(0, 12, 0), e.SlabBound(1, 12, 0));
     }
 
     void PlacedSlabsMeshTheSameOnEveryPath()

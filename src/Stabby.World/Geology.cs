@@ -10,6 +10,15 @@ namespace Stabby.World
         public float Strength;
     }
 
+    public sealed class FractureDef
+    {
+        public float SpacingM, StrikeDeg, DipDeg, Spread;
+
+        public const float GentleDeg = 45f;
+
+        public bool Gentle => DipDeg < GentleDeg;
+    }
+
     public sealed class FormationDef
     {
         public string Id;
@@ -18,9 +27,7 @@ namespace Stabby.World
         public int Cycles;
         public float CycleVary;
         public float Layering;
-        public float FractureSpacingM;
-        public float FractureStrikeDeg;
-        public float FractureSpread;
+        public List<FractureDef> Fractures = new List<FractureDef>();
         public float Weathering;
         public float Permeability;
         public string WeathersTo;
@@ -55,6 +62,7 @@ namespace Stabby.World
 
         public List<FormationDef> Formations = new List<FormationDef>();
         public List<ColumnDef> Columns = new List<ColumnDef>();
+        public string[] Bodies = new string[5];
         public List<BedDef> Beds = new List<BedDef>();
 
         public FormationDef Find(string id) => Formations.Find(f => f.Id == id);
@@ -83,7 +91,7 @@ namespace Stabby.World
             foreach (var f in g.Formations)
             {
                 if (string.IsNullOrEmpty(f.Id) || !ids.Add(f.Id)) errors.Add($"formations: id '{f.Id}' missing or repeated");
-                if (f.Members.Count == 0 || f.Members.Count > 12) errors.Add($"formation {f.Id}: members {f.Members.Count} outside 1..12");
+                if (f.Members.Count > 12) errors.Add($"formation {f.Id}: members {f.Members.Count} over 12");
                 var strata = new HashSet<string>();
                 foreach (var m in f.Members)
                 {
@@ -94,12 +102,22 @@ namespace Stabby.World
                 if (f.Cycles < 0 || f.Cycles > 60) errors.Add($"formation {f.Id}: cycles {f.Cycles} outside 0..60");
                 if (!(f.CycleVary >= 0 && f.CycleVary <= 1)) errors.Add($"formation {f.Id}: cycleVary {f.CycleVary} outside 0..1");
                 if (!(f.Layering >= 0 && f.Layering <= 1)) errors.Add($"formation {f.Id}: layering {f.Layering} outside 0..1");
-                if (!(f.FractureSpacingM >= 3 && f.FractureSpacingM <= 150)) errors.Add($"formation {f.Id}: fractureSpacingM {f.FractureSpacingM} outside 3..150");
-                if (!(f.FractureStrikeDeg >= 0 && f.FractureStrikeDeg < 180)) errors.Add($"formation {f.Id}: fractureStrikeDeg {f.FractureStrikeDeg} outside 0..180");
-                if (!(f.FractureSpread >= 0 && f.FractureSpread <= 1)) errors.Add($"formation {f.Id}: fractureSpread {f.FractureSpread} outside 0..1");
+                if (f.Fractures.Count < 2 || f.Fractures.Count > 3) errors.Add($"formation {f.Id}: fracture sets {f.Fractures.Count} outside 2..3");
+                int gentle = 0;
+                foreach (var x in f.Fractures)
+                {
+                    if (!(x.SpacingM >= 2 && x.SpacingM <= 150)) errors.Add($"formation {f.Id}: fracture spacingM {x.SpacingM} outside 2..150");
+                    if (!(x.StrikeDeg >= 0 && x.StrikeDeg < 180)) errors.Add($"formation {f.Id}: fracture strikeDeg {x.StrikeDeg} outside 0..180");
+                    if (!(x.DipDeg >= 0 && x.DipDeg <= 90)) errors.Add($"formation {f.Id}: fracture dipDeg {x.DipDeg} outside 0..90");
+                    if (!(x.Spread >= 0 && x.Spread <= 1)) errors.Add($"formation {f.Id}: fracture spread {x.Spread} outside 0..1");
+                    if (x.Gentle) gentle++;
+                }
+                if (gentle != 1) errors.Add($"formation {f.Id}: {gentle} gentle fracture sets (dip under {FractureDef.GentleDeg}), exactly one required");
                 if (!(f.Weathering >= 0.2f && f.Weathering <= 3)) errors.Add($"formation {f.Id}: weathering {f.Weathering} outside 0.2..3");
                 if (!(f.Permeability >= 0 && f.Permeability <= 1)) errors.Add($"formation {f.Id}: permeability {f.Permeability} outside 0..1");
             }
+            for (int k = 0; k < g.Bodies.Length; k++)
+                if (g.Bodies[k] == null || g.Find(g.Bodies[k]) == null) errors.Add($"bodies {(RockKind)k}: unknown formation '{g.Bodies[k]}'");
             if (g.Columns.Count != 1) errors.Add($"columns: {g.Columns.Count}, exactly one until the terrain shader reads a column id");
             foreach (var c in g.Columns)
             {
@@ -110,6 +128,7 @@ namespace Stabby.World
                 {
                     var f = g.Find(id);
                     if (f == null) errors.Add($"column {c.Id}: unknown formation '{id}'");
+                    else if (f.Members.Count == 0) errors.Add($"column {c.Id}: formation {id} has no members");
                     else span += f.ThicknessM * Math.Max(1, f.Cycles) * (1 + 0.5f * f.CycleVary);
                 }
                 if (span > MaxSpanM) errors.Add($"column {c.Id}: up to {span:F0} m thick, over {MaxSpanM} m");
@@ -192,7 +211,7 @@ namespace Stabby.World
     {
         public int Formation, Member;
         public RockKind Rock;
-        public float Strength, Layering, FractureSpacingM, FractureStrikeDeg, FractureSpread, Weathering, Permeability;
+        public float Strength, Layering, Weathering, Permeability;
         public float BedBelowM, BedAboveM;
         public int WeathersTo;
     }
@@ -202,6 +221,7 @@ namespace Stabby.World
         public const float BandStepM = 0.5f, BandBlendM = 4f;
 
         readonly List<FormationDef> formations;
+        readonly FormationDef[] body;
         readonly List<BedDef> beds;
         readonly int[] weathersTo;
         readonly int[] bed;
@@ -214,6 +234,7 @@ namespace Stabby.World
             var g = lib.Geology ?? throw new InvalidOperationException("material library has no geology");
             if (g.Beds.Count == 0) throw new InvalidOperationException("geology column has no beds");
             formations = g.Formations;
+            body = Array.ConvertAll(g.Bodies, id => g.Find(id) ?? throw new InvalidOperationException($"geology body formation '{id}' missing"));
             beds = g.Beds;
             BaseM = g.BaseM;
             SpanM = g.SpanM;
@@ -233,6 +254,10 @@ namespace Stabby.World
             Norm = (float)(total / soft);
         }
 
+        public FormationDef Formation(int index) => formations[index];
+
+        public FormationDef Body(RockKind rock) => body[(int)rock];
+
         public void At(int i, float z, ref GeoSample s)
         {
             float u = z / BandStepM;
@@ -248,9 +273,6 @@ namespace Stabby.World
             s.BedBelowM = zc - b.BottomM;
             s.BedAboveM = b.TopM - zc;
             s.Layering = f.Layering;
-            s.FractureSpacingM = f.FractureSpacingM;
-            s.FractureStrikeDeg = f.FractureStrikeDeg;
-            s.FractureSpread = f.FractureSpread;
             s.Weathering = f.Weathering;
             s.Permeability = f.Permeability;
             s.WeathersTo = weathersTo[b.Formation];

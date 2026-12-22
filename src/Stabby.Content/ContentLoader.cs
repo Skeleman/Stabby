@@ -52,9 +52,13 @@ namespace Stabby.Content
                 var d = new FormationDef
                 {
                     Id = f.String("id", ""), Name = f.String("name", ""), Cycles = f.Int("cycles", 0), CycleVary = f.Float("cycleVary", 0), Layering = f.Float("layering", 0),
-                    FractureSpacingM = f.Float("fractureSpacingM", 0), FractureStrikeDeg = f.Float("fractureStrikeDeg", 0), FractureSpread = f.Float("fractureSpread", 0),
                     Weathering = f.Float("weathering", 0), Permeability = f.Float("permeability", 0), WeathersTo = f.String("weathersTo", null),
                 };
+                foreach (var x in f.Objects("fractures", true))
+                {
+                    d.Fractures.Add(new FractureDef { SpacingM = x.Float("spacingM", 0), StrikeDeg = x.Float("strikeDeg", 0), DipDeg = x.Float("dipDeg", 0), Spread = x.Float("spread", 0) });
+                    x.End();
+                }
                 foreach (var m in f.Objects("members", true))
                 {
                     d.Members.Add(new MemberDef { Stratum = m.String("stratum", ""), ThicknessM = m.Float("thicknessM", 0), Strength = m.Float("strength", 0) });
@@ -62,6 +66,12 @@ namespace Stabby.Content
                 }
                 g.Formations.Add(d);
                 f.End();
+            }
+            var bodies = root.Object("bodies");
+            if (bodies != null)
+            {
+                for (int k = 0; k < g.Bodies.Length; k++) g.Bodies[k] = bodies.String(((RockKind)k).ToString().ToLowerInvariant(), null);
+                bodies.End();
             }
             foreach (var c in root.Objects("columns", true))
             {
@@ -446,7 +456,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), JointSpread = m.Float("jointSpread", 0), EdgeWear = m.Float("edgeWear", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), EdgeWear = m.Float("edgeWear", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
                 m.End();
             }
             var kit = root.Object("kit");
