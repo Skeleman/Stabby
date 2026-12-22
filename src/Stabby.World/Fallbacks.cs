@@ -6,12 +6,12 @@ namespace Stabby.World
 {
     public static class Fallbacks
     {
-        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, BlocksLoose = 11, BlocksPerched = 12, FallbackKinds = 13, MeshFallbackKinds = 5;
-        public const int MeshPoints = 13, EditChecks = 14, Kinds = 15;
+        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, BlocksLoose = 11, BlocksPerched = 12, BlocksFull = 13, FallbackKinds = 14, MeshFallbackKinds = 5;
+        public const int MeshPoints = 14, EditChecks = 15, Kinds = 16;
         static readonly long[] runs = new long[Kinds];
         static readonly AsyncLocal<long[]> scope = new AsyncLocal<long[]>();
 
-        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "blocks-loose", "blocks-perched", "mesh-points", "edit-checks" };
+        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "blocks-loose", "blocks-perched", "blocks-full", "mesh-points", "edit-checks" };
 
         [Conditional("STABBY_COUNTERS")]
         public static void Add(int kind) => Add(kind, 1);

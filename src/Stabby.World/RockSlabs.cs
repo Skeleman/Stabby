@@ -437,7 +437,8 @@ namespace Stabby.World
             var blocks = new List<List<FeatureEdit>>[walls.Count];
             Parallel.For(0, made.Length, k =>
             {
-                if (Blocky(WallFormation(w, detail, mass, walls[k]))) blocks[k] = BlockWall(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(blockRoot + (ulong)walls[k].Cell)));
+                var formation = WallFormation(w, detail, mass, walls[k]);
+                if (Blocky(formation)) blocks[k] = BlockWall(w, detail, mass, sets, walls[k], formation.Weathering, Rng.Mix(blockRoot + (ulong)walls[k].Cell));
                 else made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell)));
             });
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
