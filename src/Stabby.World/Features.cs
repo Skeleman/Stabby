@@ -1365,6 +1365,26 @@ namespace Stabby.World
         }
     }
 
+    public readonly struct Lie
+    {
+        public readonly float L, X, Z;
+
+        public Lie(float l, float x, float z)
+        {
+            L = l;
+            X = x;
+            Z = z;
+        }
+
+        public static Lie Of(float xp, float xm, float zp, float zm, float s)
+        {
+            float gx = (xp - xm) / (2 * s), gz = (zp - zm) / (2 * s);
+            return new Lie((float)Math.Sqrt(1 + gx * gx + gz * gz), gx, gz);
+        }
+
+        public static Lie Mix(in Lie a, in Lie b, float t) => new Lie(a.L + (b.L - a.L) * t, a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t);
+    }
+
     public struct EditedSolid<TCols, TEdits> : ISolidField where TCols : struct, IColumnField where TEdits : struct, IEditList
     {
         public TCols Columns;
@@ -1375,7 +1395,32 @@ namespace Stabby.World
         public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public bool Rough(int i, int j, int k) => Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public float Base(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
+        public float Base(int i, int j, int k)
+        {
+            var l = LieAt(i, k);
+            float bare = Columns.Height(i, k) - j * StepM, d = Features.Level(bare, l.L);
+            if (l.L <= RockRelief.GateLo) return d;
+            for (int q = 0, n = Edits.Count; q < n; q++)
+            {
+                var e = Edits.At(q);
+                if (e.Shape == FeatureEdit.Panels) d += RockRelief.At(e, i * StepM, j * StepM, k * StepM, l, bare);
+            }
+            return d;
+        }
+
+        public bool Relieved(int i, int k)
+        {
+            bool near = false;
+            for (int q = 0, n = Edits.Count; q < n && !near; q++)
+            {
+                var e = Edits.At(q);
+                near = e.Shape == FeatureEdit.Panels && e.MinX <= (i + 1) * StepM && e.MaxX >= i * StepM && e.MinZ <= (k + 1) * StepM && e.MaxZ >= k * StepM;
+            }
+            return near && Math.Max(Math.Max(LieAt(i, k).L, LieAt(i + 1, k).L), Math.Max(LieAt(i, k + 1).L, LieAt(i + 1, k + 1).L)) > RockRelief.GateLo;
+        }
+
+        Lie LieAt(int i, int k) => Lie.Of(Columns.Height(i + 1, k), Columns.Height(i - 1, k), Columns.Height(i, k + 1), Columns.Height(i, k - 1), StepM);
+
         public float Ground(float x, float z) => Columns.At(x, z);
 
         public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true);
@@ -1393,11 +1438,11 @@ namespace Stabby.World
 
         public static float Apply<TCols, TEdits>(TCols columns, TEdits edits, float d, int i, int j, int k, float s) where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
-            float l = Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s);
-            return Edit(edits, Level(d, l), i * s, j * s, k * s, false, l);
+            var l = Lie.Of(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s);
+            return Edit(edits, Level(d, l.L), i * s, j * s, k * s, false, l, d);
         }
 
-        public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false, float slope = float.MaxValue) where TEdits : struct, IEditList
+        public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false, Lie lie = default, float drop = 0f) where TEdits : struct, IEditList
         {
             float hole = float.MaxValue, low = float.MaxValue, k = 0f, sink = 0f;
             int owner = 0;
@@ -1407,7 +1452,7 @@ namespace Stabby.World
                 var e = edits.At(q);
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    d += RockRelief.At(e, x, y, z, slope);
+                    d += RockRelief.At(e, x, y, z, lie, drop);
                     continue;
                 }
                 if (e.Shape == FeatureEdit.Trail)
@@ -1448,11 +1493,11 @@ namespace Stabby.World
 
         public const int ColumnBlock = 32;
 
-        public static void EditColumn<TEdits>(TEdits edits, float h, float l, float x, float z, float s, int j0, int n, Span<float> d, Span<float> hole, Span<float> low, Span<float> k, Span<float> sink) where TEdits : struct, IEditList
+        public static void EditColumn<TEdits>(TEdits edits, float h, in Lie l, float x, float z, float s, int j0, int n, Span<float> d, Span<float> hole, Span<float> low, Span<float> k, Span<float> sink) where TEdits : struct, IEditList
         {
             for (int t = 0; t < n; t++)
             {
-                d[t] = Level(h - (j0 + t) * s, l);
+                d[t] = Level(h - (j0 + t) * s, l.L);
                 hole[t] = low[t] = float.MaxValue;
                 k[t] = sink[t] = 0f;
             }
@@ -1465,7 +1510,7 @@ namespace Stabby.World
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    for (int t = 0; t < n; t++) d[t] += RockRelief.At(e, x, (j0 + t) * s, z, l);
+                    for (int t = 0; t < n; t++) d[t] += RockRelief.At(e, x, (j0 + t) * s, z, l, h - (j0 + t) * s);
                     continue;
                 }
                 var c = e.Shape == FeatureEdit.Cliff ? e.CliffAt(x, z) : default;
@@ -1508,11 +1553,7 @@ namespace Stabby.World
 
         public static float Level(float d, float slope) => d <= SlopeFullM ? d / slope : d / (slope + (1f - slope) * FeatureEdit.Smooth(SlopeFullM, SlopeGoneM, d));
 
-        public static float Slope(float xp, float xm, float zp, float zm, float s)
-        {
-            float gx = (xp - xm) / (2 * s), gz = (zp - zm) / (2 * s);
-            return (float)Math.Sqrt(1 + gx * gx + gz * gz);
-        }
+        public static float Slope(float xp, float xm, float zp, float zm, float s) => Lie.Of(xp, xm, zp, zm, s).L;
 
         public static bool Covers<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
         {

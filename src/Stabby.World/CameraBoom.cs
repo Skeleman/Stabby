@@ -8,13 +8,14 @@ namespace Stabby.World
 
         struct Slopes
         {
-            public float Near, Far, U, L, X, Z, Dx, Dz;
+            public Lie Near, Far;
+            public float U, L, X, Z, Dx, Dz;
         }
 
         public static float Clear<TG, TC, TE, TO>(TG g, TC edits, TO o, float s, float px, float py, float pz, float bx, float by, float bz, float boom, float min, float margin, int samples)
             where TG : struct, IGroundHeight where TC : IEditCells<TE> where TE : struct, IEditList where TO : struct, IColumnTable
         {
-            var slope = new Slopes { Near = float.NaN, X = px, Z = pz, Dx = bx * boom, Dz = bz * boom };
+            var slope = new Slopes { Near = new Lie(float.NaN, 0f, 0f), X = px, Z = pz, Dx = bx * boom, Dz = bz * boom };
             float prevT = 0, prevC = Clearance<TG, TC, TE>(g, edits, s, px, py, pz, 0f, margin, ref slope);
             if (prevC <= 0) return min;
             for (int k = 1; k <= samples; k++)
@@ -38,22 +39,23 @@ namespace Stabby.World
                 var f = e.At(q);
                 if (x >= f.MinX && x <= f.MaxX && z >= f.MinZ && z <= f.MaxZ)
                 {
-                    if (float.IsNaN(slope.Near))
+                    if (float.IsNaN(slope.Near.L))
                     {
                         slope.Near = Walk.SlopeAt(g, slope.X, slope.Z, s);
                         slope.Far = Walk.SlopeAt(g, slope.X + slope.Dx, slope.Z + slope.Dz, s);
                         slope.L = (float)Math.Sqrt(slope.Dx * slope.Dx + slope.Dz * slope.Dz);
                     }
+                    var mid = Lie.Mix(slope.Near, slope.Far, slope.U < 1f ? (u - slope.U) / (1f - slope.U) : 0f);
                     float drift = SlopeDriftPerM * slope.L * Math.Min(u - slope.U, 1f - u);
-                    var col = new Walk.Column { X = x, Z = z, H = g.HeightAt(x, z), Edited = true, Slope = Math.Max(1f, Math.Min(slope.Near, slope.Far) - drift) };
+                    var col = new Walk.Column { X = x, Z = z, H = g.HeightAt(x, z), Edited = true, Slope = new Lie(Math.Max(1f, Math.Min(slope.Near.L, slope.Far.L) - drift), mid.X, mid.Z) };
                     float flat = Walk.Density(e, col, y);
-                    col.Slope = Math.Max(slope.Near, slope.Far) + drift;
+                    col.Slope = new Lie(Math.Max(slope.Near.L, slope.Far.L) + drift, mid.X, mid.Z);
                     if (u > slope.U && u < 1f && Math.Max(flat, Walk.Density(e, col, y)) + margin >= 0)
                     {
                         col.Slope = slope.Near = Walk.SlopeAt(g, x, z, s);
                         slope.U = u;
                     }
-                    else col.Slope = slope.Near + (slope.Far - slope.Near) * (u - slope.U) / (1f - slope.U);
+                    else col.Slope = mid;
                     return -Walk.Density(e, col, y) - margin;
                 }
             }

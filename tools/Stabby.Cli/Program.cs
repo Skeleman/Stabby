@@ -93,6 +93,13 @@ int GeologyRun()
             WallRelief.Print(back, wallPose, Console.WriteLine);
             return 0;
         }
+        if (opts.TryGetValue("mesh-view", out var viewPose))
+        {
+            float stepM = float.Parse(Opt("step", "1"), CultureInfo.InvariantCulture);
+            ReliefBench.View(back, viewPose, Opt("png", Path.Combine("out", "mesh-view.png")), stepM, float.Parse(Opt("relief-step", Opt("step", "1")), CultureInfo.InvariantCulture), Opt("relief", "1") != "0", Opt("edits", "1") != "0",
+                float.Parse(Opt("radius", "120"), CultureInfo.InvariantCulture), float.Parse(Opt("fov", "60"), CultureInfo.InvariantCulture), float.Parse(Opt("aim", "0"), CultureInfo.InvariantCulture), Console.WriteLine);
+            return 0;
+        }
         if (opts.TryGetValue("relief-bench", out var benchPose))
         {
             ReliefBench.Run(back, benchPose, opts.TryGetValue("flat", out var flatAt) ? flatAt : null, float.Parse(Opt("tile", "0"), CultureInfo.InvariantCulture), Console.WriteLine);

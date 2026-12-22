@@ -10,6 +10,7 @@ namespace Stabby.World
         bool Round(int i, int j, int k);
         bool Rough(int i, int j, int k);
         float Base(int i, int j, int k);
+        bool Relieved(int i, int k);
         float Ground(float x, float z);
         float Edit(float d, float x, float y, float z);
     }
@@ -44,6 +45,7 @@ namespace Stabby.World
         public bool Round(int i, int j, int k) => false;
         public bool Rough(int i, int j, int k) => false;
         public float Base(int i, int j, int k) => Density(i, j, k);
+        public bool Relieved(int i, int k) => false;
         public float Ground(float x, float z) => Columns.At(x, z);
         public float Edit(float d, float x, float y, float z) => d;
     }
@@ -432,7 +434,7 @@ namespace Stabby.World
 
         public static void NodeSpans<TEdits, TSink>(TEdits edits, NetsChunk c, ref TSink sink) where TEdits : struct, IEditList where TSink : struct, INetsSink
         {
-            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, nodes = 3 * w * w, total = 0;
+            int w = c.Cells + 1, hw = w + 1, rw = hw + 2, bx = c.X0 - 1, bz = c.Z0 - 1, sl = rw * rw, nodes = 3 * w * w, total = 0;
             float s = c.StepM;
             int room = Math.Min(edits.Count, EditRow.Most);
             Span<int> pick = stackalloc int[room];
@@ -443,7 +445,7 @@ namespace Stabby.World
                 row.Fill(edits, (bz + k) * s, (bz + k + 1) * s, false);
                 for (int i = 0; i < w; i++)
                 {
-                    Span(new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i + 1) * s), H(ref sink, rw, i, k), H(ref sink, rw, i + 1, k), H(ref sink, rw, i, k + 1), H(ref sink, rw, i + 1, k + 1), s, bx + i, bz + k, out int j, out int end);
+                    Span(new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i + 1) * s), H(ref sink, rw, i, k), H(ref sink, rw, i + 1, k), H(ref sink, rw, i, k + 1), H(ref sink, rw, i + 1, k + 1), Math.Max(Math.Max(sink.GetFloat(sl + k * hw + i), sink.GetFloat(sl + k * hw + i + 1)), Math.Max(sink.GetFloat(sl + (k + 1) * hw + i), sink.GetFloat(sl + (k + 1) * hw + i + 1))), s, bx + i, bz + k, out int j, out int end);
                     Clip(ref sink, w, hw, nodes, i, k, j, end, 0);
                 }
             }
@@ -484,7 +486,8 @@ namespace Stabby.World
                 {
                     var near = new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i) * s);
                     int n = nodes + NodeInts * (k * hw + i), off = sink.GetInt(n + 2), start = sink.GetInt(n), end = sink.GetInt(n + 1);
-                    float h = H(ref sink, rw, i, k), l = sink.GetFloat(sl + k * hw + i), x = (bx + i) * s, z = (bz + k) * s;
+                    float h = H(ref sink, rw, i, k), x = (bx + i) * s, z = (bz + k) * s;
+                    var l = LieAt(ref sink, rw, i, k, s);
                     for (int j = start; j <= end; j += b)
                     {
                         int m = Math.Min(b, end - j + 1);
@@ -538,8 +541,7 @@ namespace Stabby.World
                     int ci = bx + i, ck = bz + k, col = 3 * (k * w + i);
                     float h00 = H(ref sink, rw, i, k), h10 = H(ref sink, rw, i + 1, k);
                     float h01 = H(ref sink, rw, i, k + 1), h11 = H(ref sink, rw, i + 1, k + 1);
-                    float l00 = sink.GetFloat(sl + k * hw + i), l10 = sink.GetFloat(sl + k * hw + i + 1);
-                    float l01 = sink.GetFloat(sl + (k + 1) * hw + i), l11 = sink.GetFloat(sl + (k + 1) * hw + i + 1);
+                    Lie l00 = LieAt(ref sink, rw, i, k, s), l10 = LieAt(ref sink, rw, i + 1, k, s), l01 = LieAt(ref sink, rw, i, k + 1, s), l11 = LieAt(ref sink, rw, i + 1, k + 1, s);
                     int n00 = nodes + NodeInts * (k * hw + i), n10 = n00 + NodeInts, n01 = n00 + NodeInts * hw, n11 = n01 + NodeInts;
                     for (int j = sink.GetInt(col), end = sink.GetInt(col + 1); j < end; j++)
                     {
@@ -565,7 +567,7 @@ namespace Stabby.World
                     int jLo = Math.Min(Math.Min(sink.GetInt(col), sink.GetInt(cx)), Math.Min(sink.GetInt(cz), sink.GetInt(cxz)));
                     int jHi = Math.Max(Math.Max(sink.GetInt(col + 1), sink.GetInt(cx + 1)), Math.Max(sink.GetInt(cz + 1), sink.GetInt(cxz + 1)));
                     float h = H(ref sink, rw, i, k), hx = H(ref sink, rw, i + 1, k), hz = H(ref sink, rw, i, k + 1);
-                    float l = sink.GetFloat(sl + k * hw + i), lx = sink.GetFloat(sl + k * hw + i + 1), lz = sink.GetFloat(sl + (k + 1) * hw + i);
+                    Lie l = LieAt(ref sink, rw, i, k, s), lx = LieAt(ref sink, rw, i + 1, k, s), lz = LieAt(ref sink, rw, i, k + 1, s);
                     float xa = ci * s, xb = (ci + 1) * s, za = ck * s, zb = (ck + 1) * s;
                     int n = nodes + NodeInts * (k * hw + i), nx = n + NodeInts, nz = n + NodeInts * hw;
                     for (int j = jLo; j < jHi; j++)
@@ -579,10 +581,10 @@ namespace Stabby.World
                             continue;
                         }
                         float yb = j * s, yt = (j + 1) * s;
-                        bool p = Features.Edit(edits, Features.Level(h - yb, l), xa, yb, za) > 0;
-                        if (p != Features.Edit(edits, Features.Level(hx - yb, lx), xb, yb, za) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
-                        if (p != Features.Edit(edits, Features.Level(h - yt, l), xa, yt, za) > 0) QuadAt(ref sink, p, cxz, j, cx, j, col, j, cz, j);
-                        if (p != Features.Edit(edits, Features.Level(hz - yb, lz), xa, yb, zb) > 0) QuadAt(ref sink, p, cx, j - 1, col, j - 1, col, j, cx, j);
+                        bool p = Features.Edit(edits, Features.Level(h - yb, l.L), xa, yb, za, false, l, h - yb) > 0;
+                        if (p != Features.Edit(edits, Features.Level(hx - yb, lx.L), xb, yb, za, false, lx, hx - yb) > 0) QuadAt(ref sink, p, cz, j - 1, cz, j, col, j, col, j - 1);
+                        if (p != Features.Edit(edits, Features.Level(h - yt, l.L), xa, yt, za, false, l, h - yt) > 0) QuadAt(ref sink, p, cxz, j, cx, j, col, j, cz, j);
+                        if (p != Features.Edit(edits, Features.Level(hz - yb, lz.L), xa, yb, zb, false, lz, hz - yb) > 0) QuadAt(ref sink, p, cx, j - 1, col, j - 1, col, j, cx, j);
                     }
                 }
         }
@@ -599,11 +601,11 @@ namespace Stabby.World
             where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             float h00 = columns.Height(ci, ck), h10 = columns.Height(ci + 1, ck), h01 = columns.Height(ci, ck + 1), h11 = columns.Height(ci + 1, ck + 1);
-            float l00 = Features.Slope(h10, columns.Height(ci - 1, ck), h01, columns.Height(ci, ck - 1), s);
-            float l10 = Features.Slope(columns.Height(ci + 2, ck), h00, h11, columns.Height(ci + 1, ck - 1), s);
-            float l01 = Features.Slope(h11, columns.Height(ci - 1, ck + 1), columns.Height(ci, ck + 2), h00, s);
-            float l11 = Features.Slope(columns.Height(ci + 2, ck + 1), h01, columns.Height(ci + 1, ck + 2), h10, s);
-            Span(edits, h00, h10, h01, h11, s, ci, ck, out int start, out int end);
+            Lie l00 = Lie.Of(h10, columns.Height(ci - 1, ck), h01, columns.Height(ci, ck - 1), s);
+            Lie l10 = Lie.Of(columns.Height(ci + 2, ck), h00, h11, columns.Height(ci + 1, ck - 1), s);
+            Lie l01 = Lie.Of(h11, columns.Height(ci - 1, ck + 1), columns.Height(ci, ck + 2), h00, s);
+            Lie l11 = Lie.Of(columns.Height(ci + 2, ck + 1), h01, columns.Height(ci + 1, ck + 2), h10, s);
+            Span(edits, h00, h10, h01, h11, Math.Max(Math.Max(l00.L, l10.L), Math.Max(l01.L, l11.L)), s, ci, ck, out int start, out int end);
             j = Math.Max(start, Math.Min(end - 1, j));
             var sink = new PointSink();
             var solid = new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s };
@@ -625,10 +627,10 @@ namespace Stabby.World
             where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             float h00 = columns.Height(ci, ck), h10 = columns.Height(ci + 1, ck), h01 = columns.Height(ci, ck + 1), h11 = columns.Height(ci + 1, ck + 1);
-            float l00 = Features.Slope(h10, columns.Height(ci - 1, ck), h01, columns.Height(ci, ck - 1), s);
-            float l10 = Features.Slope(columns.Height(ci + 2, ck), h00, h11, columns.Height(ci + 1, ck - 1), s);
-            float l01 = Features.Slope(h11, columns.Height(ci - 1, ck + 1), columns.Height(ci, ck + 2), h00, s);
-            float l11 = Features.Slope(columns.Height(ci + 2, ck + 1), h01, columns.Height(ci + 1, ck + 2), h10, s);
+            Lie l00 = Lie.Of(h10, columns.Height(ci - 1, ck), h01, columns.Height(ci, ck - 1), s);
+            Lie l10 = Lie.Of(columns.Height(ci + 2, ck), h00, h11, columns.Height(ci + 1, ck - 1), s);
+            Lie l01 = Lie.Of(h11, columns.Height(ci - 1, ck + 1), columns.Height(ci, ck + 2), h00, s);
+            Lie l11 = Lie.Of(columns.Height(ci + 2, ck + 1), h01, columns.Height(ci + 1, ck + 2), h10, s);
             var sink = new PointSink();
             bool hit = Emit(ref sink, new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, edits, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false);
             x = sink.X; y = sink.Y; z = sink.Z;
@@ -651,7 +653,7 @@ namespace Stabby.World
             public void AddTriangle(int a, int b, int c) { }
         }
 
-        static void Span<TEdits>(TEdits edits, float h00, float h10, float h01, float h11, float s, int ci, int ck, out int j, out int end) where TEdits : struct, IEditList
+        static void Span<TEdits>(TEdits edits, float h00, float h10, float h01, float h11, float l, float s, int ci, int ck, out int j, out int end) where TEdits : struct, IEditList
         {
             float lo = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11));
             j = (int)Math.Floor(lo / s) - 2;
@@ -666,8 +668,8 @@ namespace Stabby.World
                 if (e.MaxX < ci * s || e.MinX > (ci + 1) * s || e.MaxZ < ck * s || e.MinZ > (ck + 1) * s) continue;
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    float hi = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11)), l = (float)Math.Sqrt(1f + (hi - lo) * (hi - lo) / (s * s));
-                    int more = (int)Math.Ceiling(Math.Min(RockRelief.Most * l, Features.SlopeGoneM + RockRelief.Most) / s) + 1;
+                    float hi = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
+                    int more = RockRelief.Room(l, s);
                     j = Math.Min(j, (int)Math.Floor(lo / s) - more);
                     end = Math.Max(end, (int)Math.Ceiling(hi / s) + more);
                     continue;
@@ -691,7 +693,7 @@ namespace Stabby.World
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    if (l > RockRelief.GateLo) relief = (int)Math.Ceiling(Math.Min(RockRelief.Most * l, Features.SlopeGoneM + RockRelief.Most) / s) + 1;
+                    relief = RockRelief.Room(l, s);
                     continue;
                 }
                 float yLo, yHi, open = float.MinValue;
@@ -710,7 +712,7 @@ namespace Stabby.World
         }
 
         static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, int ci, int j, int ck, float s,
-            float h00, float h10, float h01, float h11, float l00, float l10, float l01, float l11, bool fill)
+            float h00, float h10, float h01, float h11, in Lie l00, in Lie l10, in Lie l01, in Lie l11, bool fill)
             where TSink : struct, INetsSink where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             float xa = ci * s, xb = (ci + 1) * s, za = ck * s, zb = (ck + 1) * s;
@@ -724,6 +726,8 @@ namespace Stabby.World
             if (v < 0 && fill) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
             return v >= 0;
         }
+
+        static Lie LieAt<TSink>(ref TSink sink, int rw, int i, int k, float s) where TSink : struct, INetsSink => Lie.Of(H(ref sink, rw, i + 1, k), H(ref sink, rw, i - 1, k), H(ref sink, rw, i, k + 1), H(ref sink, rw, i, k - 1), s);
 
         static float H<TSink>(ref TSink sink, int rw, int i, int k) where TSink : struct, INetsSink => sink.GetFloat((k + 1) * rw + i + 1);
 
@@ -799,7 +803,7 @@ namespace Stabby.World
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             float inv = len > 0 ? -1f / len : 0;
-            if (s <= SettleStepM && gy < 0)
+            if (s <= SettleStepM && gy < 0 && !field.Relieved(ci, ck))
             {
                 if (-gy < SettleWall * len) SettleAcross(field, ci, j, ck, s, gx, gy, gz, ref fx, fy, ref fz);
                 else if (-gy < SettleGrade * len || Math.Max(Math.Abs(d0 - d1 - d4 + d5), Math.Abs(d2 - d3 - d6 + d7)) > SettleTwist * len)

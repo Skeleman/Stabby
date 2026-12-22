@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using Stabby.World;
 
-static class ReliefBench
+static partial class ReliefBench
 {
     static readonly float[] RingM = { 87f, 173f, 346f };
 
@@ -179,7 +179,7 @@ static class ReliefBench
             for (int k = 0; k < calls; k++)
             {
                 float x = e.Ax + (k % 997) * (e.Bx - e.Ax) / 997f, z = e.Az + (k / 997 % 991) * (e.Bz - e.Az) / 991f;
-                acc += RockRelief.At(e, x, hy + (k & 63), z, 2.5f);
+                acc += RockRelief.At(e, x, hy + (k & 63), z, new Lie(2.5f, 2.29f, 0f), 0f);
             }
             say($"At: {sw.Elapsed.TotalMilliseconds * 1e6 / calls:F1} ns per sample ({acc:F0})");
         }

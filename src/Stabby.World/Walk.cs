@@ -20,7 +20,8 @@ namespace Stabby.World
 
         internal struct Column
         {
-            public float X, Z, H, Slope;
+            public float X, Z, H;
+            public Lie Slope;
             public bool Edited;
         }
 
@@ -35,13 +36,13 @@ namespace Stabby.World
             return c;
         }
 
-        internal static float SlopeAt<TG>(TG g, float x, float z, float s) where TG : struct, IGroundHeight
-            => Features.Slope(g.HeightAt(x + s, z), g.HeightAt(x - s, z), g.HeightAt(x, z + s), g.HeightAt(x, z - s), s);
+        internal static Lie SlopeAt<TG>(TG g, float x, float z, float s) where TG : struct, IGroundHeight
+            => Lie.Of(g.HeightAt(x + s, z), g.HeightAt(x - s, z), g.HeightAt(x, z + s), g.HeightAt(x, z - s), s);
 
         internal static float Density<TE>(TE e, Column c, float y) where TE : struct, IEditList
         {
-            float d = (c.H - y) / c.Slope;
-            return c.Edited ? Features.Edit(e, d, c.X, y, c.Z, false, c.Slope) : d;
+            float d = (c.H - y) / c.Slope.L;
+            return c.Edited ? Features.Edit(e, d, c.X, y, c.Z, false, c.Slope, c.H - y) : d;
         }
 
         public static float Solid<TG, TE>(TG g, TE e, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList

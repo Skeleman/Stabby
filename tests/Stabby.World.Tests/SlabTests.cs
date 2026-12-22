@@ -44,7 +44,7 @@ public class SlabTests
         for (float x = -3; x < 28; x += 1.7f)
             for (float z = -12; z < 26; z += 1.3f)
             {
-                Features.EditColumn(edits, 58, 1, x, z, 1, -5, rows, d, hole, low, k, sink);
+                Features.EditColumn(edits, 58, new Lie(1, 0, 0), x, z, 1, -5, rows, d, hole, low, k, sink);
                 for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(edits, 58 - (t - 5), x, t - 5, z) > 0, d[t] > 0);
             }
     }

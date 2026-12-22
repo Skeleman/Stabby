@@ -67,11 +67,13 @@ namespace Stabby.World
     {
         public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets;
         public const float GateLo = 1.3f, GateHi = 2f;
-        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 2f, CrackM = 0.6f, CrackHalfM = 1.2f;
-        public const float Jitter = 0.35f, Tilt = 0.5f, WearM = 3f, WearSteps = 1.5f, LedgeShare = 0.5f;
+        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 2f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f;
+        public const float Jitter = 0.35f, Tilt = 0.5f, EdgeGrade = 1f, WearShare = 0.5f, LedgeShare = 0.5f;
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
-        public const float Most = PanelHi + LedgeM + CrackM;
+        public const float Most = (1f + 2f * Tilt) * PanelHi + LedgeM;
         const ulong LedgeKey = 0x9E3779B97F4A7C15UL, AKey = 0xD1B54A32D192ED03UL, BKey = 0xABC98388FB8FAC03UL, CKey = 0x8CB92BA72F3D8DD7UL, TiltKey = 0xF1357AEA2E62A9C5UL;
+
+        public static int Room(float slope, float s) => slope > GateLo ? (int)Math.Ceiling(Most * slope / s) + 1 : 0;
 
         public static float Draw(uint bodySeed, int body, int use) => Noise.Hash(bodySeed, body, use) * (1f / uint.MaxValue);
 
@@ -167,7 +169,7 @@ namespace Stabby.World
                 TopHi = Pack(Offset(rw, offsets, x0, z1), Offset(rw, offsets, x1, z1)),
                 JointNear = Rng.Mix((ulong)(uint)body * 0x100000001UL ^ rw.BodySeed),
                 BackLo = Pack(bed.SlopeX, bed.SlopeZ),
-                BackHi = Pack(WearM * f[2], 0f),
+                BackHi = Pack(EdgeGrade * (1f - WearShare * f[2]), 0f),
             };
             return e;
         }
@@ -192,30 +194,38 @@ namespace Stabby.World
             return y + o0 + (o1 - o0) * v;
         }
 
-        public static float At(in FeatureEdit e, float x, float y, float z, float slope)
+        public static float At(in FeatureEdit e, float x, float y, float z, in Lie lie, float drop)
         {
+            float slope = lie.L;
             if (x < e.Ax || x >= e.Bx || z < e.Az || z >= e.Bz || slope <= GateLo) return 0f;
+            float d = drop / slope, thin = (d - Features.Level(drop, slope)) * (1f - FeatureEdit.Smooth(Most, 2f * Most, d));
+            float back = Math.Max(-Most, Math.Min(Most, d)) / slope;
+            x -= lie.X * back;
+            y += back;
+            z -= lie.Z * back;
             float g = FeatureEdit.Smooth(GateLo, GateHi, slope), r = Rock(e, x, y, z), s = e.Step;
             ulong k = e.JointNear;
             int ic = Cell((r - Lo(e.BackLo) * x - Hi(e.BackLo) * z) / e.Coarse, k ^ CKey, 0, out float fc, out float nc);
             int ia = Cell((-e.H * x + e.W * z + e.P * r) / e.T, k ^ AKey, ic, out float fa, out float na);
             int ib = Cell((-e.F * x + e.D * z + e.N * r) / e.S, k ^ BKey, ic, out float fb, out float nb);
-            float wear = Math.Max(Lo(e.BackHi), WearSteps * s);
-            float ea = FeatureEdit.Smooth(0f, wear, na * e.T), eb = FeatureEdit.Smooth(0f, wear, nb * e.S), ec = FeatureEdit.Smooth(0f, wear, nc * e.Coarse);
+            float da = na * e.T, db = nb * e.S, dc = nc * e.Coarse;
             float least = Math.Min(Math.Min(e.T, e.S), e.Coarse), fade = FeatureEdit.Smooth(FadeLo * s, FadeHi * s, least);
-            float panel = Signed(k, ia, ib, ic) + Tilt * (Signed(k ^ TiltKey, ia, ib, ic) * (2f * fa - 1f) + Signed(k ^ TiltKey, ib, ic, ia) * (2f * fc - 1f));
-            float body = e.Above * panel * Math.Min(ea, Math.Min(eb, ec));
+            float lift = e.Above * (Signed(k, ia, ib, ic) + Tilt * (Signed(k ^ TiltKey, ia, ib, ic) * (2f * fa - 1f) + Signed(k ^ TiltKey, ib, ic, ia) * (2f * fc - 1f)));
             float pick = 0.5f + 0.5f * Signed(k ^ LedgeKey, ia, 0, ic);
-            if (pick < LedgeShare * e.Bed) body += LedgeM * (0.4f + 0.6f * pick / (LedgeShare * e.Bed)) * Math.Min(ea, ec) * (1f - fc);
-            float half = Math.Max(CrackHalfM, 0.5f * wear), open = FeatureEdit.Smooth(FadeLo * s, FadeHi * s, 2f * half) * CrackM;
-            float crack = open * Math.Max(Math.Max(Open(k ^ AKey, fa < 0.5f ? ia : ia + 1, ic, na * e.T, half), Open(k ^ BKey, fb < 0.5f ? ib : ib + 1, ic, nb * e.S, half)), Open(k ^ CKey, fc < 0.5f ? ic : ic + 1, ia, nc * e.Coarse, half));
-            return g * (fade * body - crack);
+            if (pick < LedgeShare * e.Bed) lift += LedgeM * (0.4f + 0.6f * pick / (LedgeShare * e.Bed)) * (1f - fc);
+            float body = Within(lift, Lo(e.BackHi) * Math.Min(da, Math.Min(db, dc)));
+            float half = Math.Max(CrackHalfM, CrackSteps * s), open = Math.Min(CrackM, CrackGrade * half);
+            float across = Math.Max(Open(k ^ AKey, fa < 0.5f ? ia : ia + 1, ic, da, half), Open(k ^ BKey, fb < 0.5f ? ib : ib + 1, ic, db, half)) * Math.Min(1f, dc / half);
+            float crack = fade * open * Math.Max(across, Open(k ^ CKey, fc < 0.5f ? ic : ic + 1, ia, dc, half) * Math.Min(1f, da / half));
+            return thin + g * (fade * body - crack);
         }
+
+        static float Within(float v, float most) => most > 0f ? v * most / (float)Math.Sqrt(v * v + most * most) : 0f;
 
         static float Open(ulong key, int edge, int other, float distM, float half)
         {
             float depth = Signed(key ^ LedgeKey, edge, other, 1);
-            return depth <= 0f ? 0f : 2f * depth * Math.Max(0f, 1f - distM / half);
+            return depth <= 0f ? 0f : depth * Math.Max(0f, 1f - distM / half);
         }
 
         static int Cell(float u, ulong key, int other, out float frac, out float near)
