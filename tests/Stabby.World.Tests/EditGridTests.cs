@@ -102,6 +102,24 @@ public class EditGridTests
     }
 
     [Fact]
+    public void AHoodooNeckHoldsAMeshNodeAtEveryStepItIsDrawnAt()
+    {
+        int seen = 0;
+        foreach (var e in TestWorlds.RockDefault.Edits)
+        {
+            if (e.Shape != FeatureEdit.Hoodoo || e.P <= 0f) continue;
+            seen++;
+            for (int l = 0; l <= Landforms.SeatLevel; l++)
+            {
+                float s = NearField.NodeStep(l), x = MathF.Round(e.Ax / s) * s, z = MathF.Round(e.Az / s) * s;
+                for (float y = MathF.Ceiling(e.Ay / s) * s; y <= e.By; y += s)
+                    Assert.True(e.Reach(x, y, z, out float d, out _) && d < e.R, $"the shaft at {e.Ax:F1},{e.Az:F1} breaks at {y:F0} m with {s:F0} m steps");
+            }
+        }
+        Assert.True(seen > 0);
+    }
+
+    [Fact]
     public void ATileMeshesEveryEditItsBorderGradientsRead()
     {
         var trail = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Boulder, R = 3, Ay = 5, Az = 8, By = 5, Bz = 8 };
