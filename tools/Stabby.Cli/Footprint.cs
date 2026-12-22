@@ -331,12 +331,13 @@ static class Footprint
     {
         int size = Unsafe.SizeOf<FeatureEdit>();
         var fields = Payload.Select(n => typeof(FeatureEdit).GetField(n)!).ToArray();
-        int slabFall = 0, carrying = 0;
+        int slabFall = 0, block = 0, carrying = 0;
         var shapes = new SortedDictionary<int, int>();
         foreach (var e in edits)
         {
             shapes[e.Shape] = shapes.GetValueOrDefault(e.Shape) + 1;
             if (e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Fall) slabFall++;
+            if (e.Shape == FeatureEdit.Block) block++;
             object boxed = e;
             if (fields.Any(f => (ulong)f.GetValue(boxed)! != 0)) carrying++;
         }
@@ -344,6 +345,8 @@ static class Footprint
         rep.Totals.Add(("edits.sizeof", size));
         rep.Totals.Add(("edits.payload.bytes.each", 8 * Payload.Length));
         rep.Totals.Add(("edits.slab+fall", slabFall));
+        rep.Totals.Add(("edits.block", block));
+        rep.Totals.Add(("edits.block.disk.bytes", 24L * block));
         rep.Totals.Add(("edits.payload.nonzero", carrying));
         rep.Notes.Add("edit shapes: " + string.Join(" ", shapes.Select(kv => $"{kv.Key}:{kv.Value}")));
     }
