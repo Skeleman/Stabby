@@ -107,6 +107,7 @@ namespace Stabby.World
                         }
                     if (kinds < 2 || hi - lo < MinDropM) continue;
                     float total = 0, spread = shore ? ShoreSpread : EdgeSpread;
+                    int dry = 0;
                     for (int b = 0; b < EdgeSplit; b++)
                         for (int a = 0; a < EdgeSplit; a++)
                         {
@@ -130,11 +131,12 @@ namespace Stabby.World
                             }
                             while (k < kinds && lab[k] != l) k++;
                             if (k == kinds) { k = 0; while (k < kinds && lab[k] != -1) k++; }
+                            if (k < kinds && lab[k] != -1) dry++;
                             total += k == kinds || l == label[i] && !sea[i] ? from[i] : sum[k] / num[k];
                         }
                     total /= EdgeSplit * EdgeSplit;
                     if (!sea[i]) h[i] = Math.Max(Erosion.MinLandHeight, total);
-                    else if (total > RockShoreM) raise[i] = total;
+                    else if (total > RockShoreM && 2 * dry > EdgeSplit * EdgeSplit) raise[i] = total;
                 }
             });
             for (int i = 0; i < n * n; i++)
@@ -194,7 +196,7 @@ namespace Stabby.World
                 var land = new bool[n * n];
                 for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
                 Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length);
-                Shelf();
+                Shelf(h);
                 moved = false;
             }
             Array.Clear(spill, 0, count);
@@ -210,24 +212,22 @@ namespace Stabby.World
             return WaveBase(d) - (c.ShelfDepth - c.WaveBaseM) * Grid.Smoothstep(0.5f * shelf, shelf, d);
         }
 
-        void Shelf()
+        void Shelf(float[] h)
         {
             Array.Copy(Erosion.Offshore(n, sea), off, off.Length);
             float most = c.ShelfMeters / c.CellMeters;
             var near = new List<int>();
-            for (int y = 1; y < n - 1; y++)
-                for (int i = y * n + 1, end = y * n + n - 1; i < end; i++) if (sea[i] && off[i] <= most) near.Add(i);
-            order = near.ToArray();
             Array.Clear(norm, 0, norm.Length);
+            for (int y = 1; y < n - 1; y++)
+                for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
+                    if (sea[i] && (off[i] <= most || h[i] > WaveBase(off[i]))) { near.Add(i); norm[i] = 4; }
+            order = near.ToArray();
             foreach (int i in order)
-            {
-                norm[i] = 4;
                 for (int d = 0; d < 8; d++)
                 {
                     int j = i + Grid.DY[d] * n + Grid.DX[d];
-                    if (sea[j] && off[j] <= most) norm[i] += d % 2 == 0 ? 2 : 1;
+                    if (norm[j] > 0) norm[i] += d % 2 == 0 ? 2 : 1;
                 }
-            }
             var keys = new float[order.Length];
             for (int k = 0; k < order.Length; k++) keys[k] = off[order[k]];
             Array.Sort(keys, order);
