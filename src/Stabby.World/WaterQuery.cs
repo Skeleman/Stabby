@@ -414,18 +414,21 @@ namespace Stabby.World
 
         public static float Sand(GeneratedWorld w, int i)
         {
-            if (w.Sea[i]) return 1;
-            float grade = w.Rest == null ? 0 : w.Rest[i] / 255f;
-            return Grid.Smoothstep(Sediment.GravelGrade, SandLoGrade, grade) * Grid.Smoothstep(Sediment.SiltGrade, SandHiGrade, grade);
+            return w.Sea[i] ? 1 : Grid.Smoothstep(Sediment.GravelGrade, SandLoGrade, Grade(w, i)) * Washed(Grade(w, i));
         }
+
+        static float Washed(float grade) => Grid.Smoothstep(Sediment.SiltGrade, SandHiGrade, grade);
+
+        public static float Wash(float height, float seaDistanceM, float grade) => Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(seaDistanceM) * Washed(grade);
+
+        static float Grade(GeneratedWorld w, int i) => w.Rest == null ? 0 : w.Rest[i] / 255f;
 
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
             float grass = Growth(height - level, 0);
             int i = y * w.Config.Size + x;
-            if (level <= SeaLevel && height < SandTopM)
-                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(w.SeaDistanceM(i)) * Sand(w, i);
+            if (level <= SeaLevel && height < SandTopM) grass *= 1f - Wash(height, w.SeaDistanceM(i), Grade(w, i));
             return grass >= 0.5f;
         }
 

@@ -666,7 +666,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        public void Standing(float[] h, float least, out int[] at, out float[] depth)
+        public void Standing(float[] h, float least, bool[] sand, out int[] at, out float[] depth)
         {
             var found = new List<(int Cell, float Cut)>();
             for (int b = 0; b < count; b++)
@@ -679,10 +679,10 @@ namespace Stabby.World
                     {
                         int x = i % n + Grid.DX[d], y = i / n + Grid.DY[d];
                         if (x < 0 || y < 0 || x >= n || y >= n) continue;
-                        bool wet = sea[y * n + x];
+                        bool front = sea[y * n + x] || sand != null && sand[y * n + x] && !sand[i];
                         float fall = (h[i] - Level(h, y * n + x)) / Grid.Dist[d];
                         if (fall > steepest) { steepest = fall; lip = i; }
-                        if (wet && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
+                        if (front && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
                     }
                 if (shore >= 0 && Notch[b] >= least) found.Add((shore, -Notch[b]));
                 if (lip >= 0 && cut[b] >= least) found.Add((lip, cut[b]));

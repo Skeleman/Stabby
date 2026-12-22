@@ -20,4 +20,16 @@ public class ShoreDriftTests
         }
         Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
     }
+
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(Sediment.GravelGrade, false)]
+    [InlineData(Sediment.SandGrade, false)]
+    [InlineData(1f, true)]
+    public void PlantsKeepOffWashedShoresAndGrowOnSilt(float grade, bool grows)
+    {
+        Assert.Equal(grows, WaterQuery.Wash(1.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
+        Assert.True(WaterQuery.Wash(3.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
+        Assert.Equal(0, WaterQuery.Wash(1.2f, WaterQuery.BeachFarM, grade));
+    }
 }

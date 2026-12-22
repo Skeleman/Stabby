@@ -52,4 +52,8 @@ stay), and one row of bank wear.
    575 km3 of river load left the world at the coast on seed 11 at 512 and
    nothing moved along the shore. Material, growth line and the client's shore
    texture read the resting grade (`WaterQuery.Sand`) instead of height and
-   distance alone. Nothing new is stored: the deposit is `Rest` and `Loose`.
+   distance alone. Every plant that needs soil asks one growth rule
+   (`WaterQuery.Grows`): sand, gravel and bare rock near the sea stay clear up
+   to about 2 m, silt grows as before. Notches cut before the sand came stay in the cliff
+   behind the beach, seated from the beach instead of the water. Nothing new is
+   stored: the deposit is `Rest` and `Loose`.

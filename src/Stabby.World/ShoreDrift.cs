@@ -109,7 +109,7 @@ namespace Stabby.World
             var land = new bool[n * n];
             for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
             float[] inland = null, offshore = null;
-            Parallel.Invoke(() => inland = WorldSketch.CoastDistance(n, land), () => offshore = WorldSketch.CoastDistance(n, sea));
+            Parallel.Invoke(() => inland = WorldSketch.CoastDistance(n, land), () => offshore = Erosion.Offshore(n, sea));
             Parallel.For(0, cells.Length, k =>
             {
                 int i = cells[k];

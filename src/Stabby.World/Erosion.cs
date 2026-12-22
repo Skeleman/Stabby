@@ -511,7 +511,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 sed.Beach = drift?.Beach;
                 sed.Falls = blocks.Shown(sed);
-                blocks.Standing(h, Overhangs.MinCutM, out sed.UndercutCells, out sed.UndercutM);
+                blocks.Standing(h, Overhangs.MinCutM, drift?.Beach, out sed.UndercutCells, out sed.UndercutM);
             }
             if (ground != null) ledger?.Loose(ground.Depth);
             return blocks;

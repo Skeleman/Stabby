@@ -225,7 +225,7 @@ namespace Stabby.World
         readonly float[][] density, zoneDensity;
         readonly float[] peak;
         readonly float[] footprint, spawnReach;
-        readonly bool[] fine, undergrowth;
+        readonly bool[] fine, grows;
         readonly float fineReach;
         readonly int fineSubs;
         readonly PackedObjects[] fineTiles;
@@ -298,7 +298,7 @@ namespace Stabby.World
             footprint = new float[defs];
             spawnReach = new float[defs];
             fine = new bool[defs];
-            undergrowth = new bool[defs];
+            grows = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
             float maxR = 0;
@@ -325,7 +325,7 @@ namespace Stabby.World
                 var kind = lib.KindOf(def);
                 spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
                 fine[d] = kind != null && kind.Fine;
-                undergrowth[d] = def.Kind == "undergrowth";
+                grows[d] = def.Placement.SoilNeed > 0;
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
@@ -1018,7 +1018,7 @@ namespace Stabby.World
             float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
             if (!Clear(i, gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
-            if (undergrowth[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
+            if (grows[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
