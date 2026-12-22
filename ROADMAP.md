@@ -429,6 +429,7 @@ Goals (Zach 11-24): caves from a single chamber to labyrinths; special caves wit
 | Trails doubling up 12-22: on seed 3 at 2048 two trails run along each other for 16 m near 7144,7538. The creep fix moved the ground and exposed it; the fault is in trail routing, which should join a trail it runs beside | queued: routing fix in its own lane, not in the creep merge |
 | Heavy-job queue asks for too much memory 12-22: a queued job saved its whole free-memory requirement as its own peak, so each later job added it again and lanes ran one job at a time with 40 GB free | merged 0b30ce89: a queued job now records its own peak, so estimates no longer compound |
 | Check cycle time 12-22: small jobs skip the heavy queue, merges share the PC, violations main already has do not fail a job | running: 3 days of lanes waited 89.8 h to run 71.3 h |
+| Tests on small authored worlds 12-22: rule tests on sandboxes, landform tests on mini worlds run through the real stages; stricter seed searches for the rest | running: survey and a river-delta prototype first; the 13 stricter limits and 2 splits are approved |
 | Sun steps every 0.1 s without shadow shimmer 12-22 | running: the light now turns once a second because it waits for 0.25 degrees |
 | Next playable build has the debug keys working 12-22 | queued: keys are on main since a9c9eaa1; confirm them in the build when it is asked for |
 | Trees missing in some captures 12-22: same map and pose, some runs draw no trees on one slope; cause unknown | queued |
