@@ -538,7 +538,9 @@ namespace Stabby.World
 
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
-        public float Hardness(int i, float h) => Cracked(Jointed(i, Massive(i, h, true)), Fracture(i, h));
+        public float Hardness(int i, float h) => Cracked(Sound(i, h), Fracture(i, h));
+
+        public float Sound(int i, float h) => Jointed(i, Massive(i, h, true));
 
         public float Bulk(int i, float h, out FractureZone zone)
         {
