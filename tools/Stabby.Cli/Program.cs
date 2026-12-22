@@ -88,6 +88,39 @@ int GeologyRun()
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
+        if (opts.TryGetValue("line", out var line))
+        {
+            var p = line.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            float cm = back.Config.CellMeters, len = (float)Math.Sqrt((p[2] - p[0]) * (p[2] - p[0]) + (p[3] - p[1]) * (p[3] - p[1]));
+            int steps = (int)(len / cm);
+            var hs = new List<string>();
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)Math.Max(1, steps);
+                int cx = (int)Math.Round((p[0] + t * (p[2] - p[0])) / cm), cz = (int)Math.Round((p[1] + t * (p[3] - p[1])) / cm);
+                hs.Add(back.Height[cz * back.Config.Size + cx].ToString("F1", CultureInfo.InvariantCulture));
+            }
+            Console.WriteLine($"cell {cm} m: " + string.Join(" ", hs));
+            return 0;
+        }
+        if (opts.TryGetValue("walls", out var wallArg))
+        {
+            float minStep = float.Parse(wallArg, CultureInfo.InvariantCulture), cm = back.Config.CellMeters, bin = 400;
+            int n = back.Config.Size;
+            var bins = new Dictionary<(int, int), (int Count, float Top)>();
+            for (int z = 1; z < n - 1; z++)
+                for (int x = 1; x < n - 1; x++)
+                {
+                    float hc = back.Height[z * n + x], step = Math.Max(Math.Abs(hc - back.Height[z * n + x + 1]), Math.Abs(hc - back.Height[(z + 1) * n + x]));
+                    if (step < minStep) continue;
+                    var key = ((int)(x * cm / bin), (int)(z * cm / bin));
+                    bins.TryGetValue(key, out var v);
+                    bins[key] = (v.Count + 1, Math.Max(v.Top, hc));
+                }
+            foreach (var kv in bins.OrderByDescending(b => b.Value.Count).Take(12))
+                Console.WriteLine($"wall bin x {kv.Key.Item1 * bin + bin / 2} z {kv.Key.Item2 * bin + bin / 2}: {kv.Value.Count} cells, top {kv.Value.Top:F0} m");
+            return 0;
+        }
         float r = float.Parse(Opt("r", "400"), CultureInfo.InvariantCulture);
         foreach (var pt in Opt("at", "0,0").Split(';'))
         {
@@ -96,6 +129,9 @@ int GeologyRun()
             Console.WriteLine($"edits within {r:F0} m of {pt}: {near.Count}");
             foreach (var g in near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape))
                 Console.WriteLine($"  kind {g.Key.Kind} shape {g.Key.Shape}: {g.Count()}, y {g.Min(e => Math.Min(e.Ay, e.By)):F0}..{g.Max(e => Math.Max(e.Ay, e.By)):F0}, extent {g.Max(e => Math.Max(Math.Abs(e.Bx - e.Ax), Math.Abs(e.Bz - e.Az))):F0} m");
+            if (opts.ContainsKey("falls"))
+                foreach (var f in near.Where(e => e.Shape == FeatureEdit.Fall).Take(8))
+                    Console.WriteLine($"  fall at {f.Ax:F0},{f.Ay:F0},{f.Az:F0}");
         }
         return 0;
     }
