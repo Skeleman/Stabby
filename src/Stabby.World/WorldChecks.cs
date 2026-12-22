@@ -126,6 +126,7 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++)
                 if (w.Sea[i] != WorldChunks.SeaFromHeight(w, i)) { e.Add($"cell {i} at {w.Height[i]:F2} m disagrees with sea from height (sea {w.Sea[i]}, lake {hy.Lake(i)})"); break; }
 
+            CheckLeastHeight(w, e);
             CheckRills(w, e);
             CheckRockMass(w, e);
             CheckRockAgrees(w, e);
@@ -254,6 +255,19 @@ namespace Stabby.World
             for (int i = 0; i < w.Ground.Length; i++)
                 if (w.Ground[i] >= count) { bad++; at = at < 0 ? i : at; }
             if (bad > 0) e.Add($"{bad} cells carry no ground index or one outside the table, first at cell {at}");
+        }
+
+        static void CheckLeastHeight(GeneratedWorld w, List<string> e)
+        {
+            int low = 0, at = -1;
+            float least = Erosion.MinLandHeight - SurfaceTolerance - (w.HeightScale < 0 ? 0 : (float)ChunkCodes.Step(w.HeightScale));
+            for (int i = 0; i < w.Height.Length; i++)
+            {
+                if (w.Sea[i] || w.Water.Lake(i) >= 0 || w.Height[i] >= least) continue;
+                low++;
+                if (at < 0 || w.Height[i] < w.Height[at]) at = i;
+            }
+            if (low > 0) e.Add($"{low} land cells lie under {Erosion.MinLandHeight} m, lowest cell {at} at {w.Height[at]:F2} m");
         }
 
         static void CheckRills(GeneratedWorld w, List<string> e)
