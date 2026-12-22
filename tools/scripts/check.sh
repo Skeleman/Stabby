@@ -13,8 +13,8 @@
 # A check, alone or not, compares free RAM with that full-speed need; below it, it runs REDUCED instead of waiting: heap cap = free - growth - headroom - 2 GB
 # (STABBY_CHECK_REST_GB), at most STABBY_TEST_HEAP_GB (24), and Unity and sweeps start after the tests; it waits only while that cap is
 # under STABBY_CHECK_HEAP_FLOOR_GB (8). Reduced rows carry kind <kind>-reduced (kept out of full-speed peaks), lock/need holds the chosen
-# need for other jobs' growth, and csv column 16 is the heap cap. STABBY_CHECK_FREE_GB pretends a free amount (testing). A --merge check takes the next free slot ahead of queued lane jobs, never beside another merge or alone job, and blocks new jobs while it runs;
-# while it waits, no new check starts. Scripts from before extra slots see only the first two, so a third job starts only while a script that knows about it holds one of them.
+# need for other jobs' growth, and csv column 16 is the heap cap. STABBY_CHECK_FREE_GB pretends a free amount (testing). A --merge check shares when memory allows, never beside an alone job, and goes first: lane jobs run at lower CPU priority, and
+# while it waits only a job with a peak up to STABBY_CHECK_REST_GB that ends before the longest running one starts. Scripts from before extra slots see only the first two, so a third job starts only while a script that knows about it holds one of them.
 # Each holder's recorder writes lock/beat every 2 to 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC); it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each

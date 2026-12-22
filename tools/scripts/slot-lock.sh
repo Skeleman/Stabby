@@ -160,7 +160,7 @@ held() {
   [ "${kr:--}" = - ] && kr=600
   busy=$((busy + kc)); [ $((kr - age)) -gt $rest ] && rest=$((kr - age))
   if [ "${kp:--}" = - ]; then nohist=1; else grow=$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" -v v="${opriv:-0}" 'BEGIN { d = p - (m > v ? m : v) / 1073741824; printf "%.1f", g + (d > 0 ? d : 0) }'); fi
-  case "$omode" in alone) aheld+=" alone job in $otree" ;; merge) aheld+=" merge check in $otree" ;; esac
+  [ "$omode" = alone ] && aheld+=" alone job in $otree"
   return 0
 }
 mwait="$common/stabby-check.merge-wait"
@@ -196,9 +196,9 @@ gone_first() { [ "$mrun" != - ] && [ $mrun -le $rest ]; }
 must_wait() {
   local total
   if [[ "$owners " == *" $ROOT "* ]]; then why="for the check in this tree"
-  elif [ -n "$aheld" ]; then why="for the$aheld"
+  elif [ -n "$aheld" ]; then why="for the$aheld, which runs alone"
   elif [ "$mode" = alone ] && [ -n "$owners" ]; then why="for the checks in${owners} to finish, to run alone"
-  elif [ -n "$wm" ] && ! { [[ "$wm" == alone* ]] && gone_first; }; then why="for the $wm"
+  elif [ -n "$wm" ] && ! { gone_first && { [[ "$wm" == alone* ]] || awk -v p="$mine" -v r="$heap_rest" 'BEGIN { exit !(p <= r) }'; }; }; then why="for the $wm"
   elif [ $n -ge 2 ] && [ $merge = 0 ] && [ $((busy + mcores)) -gt $ncores ] && ! { [ $((mcores * 10)) -le $ncores ] && gone_first; }; then why="for $mcores of $ncores cores beside the checks in${owners} (they use $busy)"
   elif [ -z "$spot" ]; then why="for the checks in${owners}, whose scripts know two slots"
   elif [ $n -eq 0 ] && [ -z "$scale" ]; then return 1

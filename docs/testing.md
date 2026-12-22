@@ -17,7 +17,7 @@ compile, with summary lines only. Logs go to `out/check/`.
 - `--full`: every phase, every test, `Category=Daily` included (daily.sh uses it).
 - `--merge`: build and Unity always; all tests and sweeps only when the diff
   can change generation. Reads the world cache read-only. Goes ahead of
-  waiting lane jobs and never runs beside another merge.
+  waiting lane jobs and shares the machine when memory allows.
 - `--no-unity` skips the Unity compile; `--probe` builds each kind and size
   alone to record clean memory peaks.
 
