@@ -556,7 +556,7 @@ namespace Stabby.Game
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray(), Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
             }.Schedule(b.Slabs, batch, spans);
-            return new TerrainMeshJob { Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
+            return new TerrainMeshJob { ReliefStepM = ReliefSwitch.StepM, Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
         public int RowCapacity
@@ -648,7 +648,7 @@ namespace Stabby.Game
             Slabs.Clear();
             var cached = Chunk.Read(Cells);
             cached.Fill(Cells);
-            if (s <= ReliefStepM && g.RockBody.Length > 0) Relief(ref g, cached, chunk);
+            if (s <= ReliefStepM && g.RockBody.Length > 0) Relief(ref g, cached, chunk, false, Edits, Light);
             for (int f = 0; f < g.Edits.Length; f++)
             {
                 ref var e = ref g.Edits[f];
@@ -660,16 +660,18 @@ namespace Stabby.Game
             Slabs.ResizeUninitialized((w + Rows - 1) / Rows);
         }
 
-        unsafe void Relief<T>(ref GroundData g, T cols, NetsChunk chunk) where T : struct, IColumnField
+        public static unsafe void Relief<T>(ref GroundData g, T cols, NetsChunk chunk, bool coarser, NativeList<FeatureEdit> edits, NativeList<float2> light) where T : struct, IColumnField
         {
-            int tiles = (int)math.ceil((chunk.Cells + 2) * chunk.StepM / g.Rock.TileM) + 2;
+            int tiles = (int)math.ceil((chunk.Cells + 20) * chunk.StepM / g.Rock.TileM) + 2;
             var into = new NativeArray<FeatureEdit>(tiles * tiles, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var body = new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length);
             var formation = new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length);
             var offsets = new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length);
             var fractures = new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length);
-            int n = RockRelief.Chunk(cols, chunk.StepM, chunk.X0 - 1, chunk.Z0 - 1, chunk.Cells + 2, g.Rock, body, formation, offsets, fractures, new Span<FeatureEdit>(into.GetUnsafePtr(), into.Length));
-            for (int k = 0; k < n; k++) { Edits.Add(into[k]); Light.Add(default); }
+            var span = new Span<FeatureEdit>(into.GetUnsafePtr(), into.Length);
+            int n = coarser ? RockRelief.Coarser(cols, chunk, g.Rock, body, formation, offsets, fractures, span)
+                : RockRelief.Chunk(cols, chunk.StepM, chunk.X0 - 1, chunk.Z0 - 1, chunk.Cells + 2, g.Rock, body, formation, offsets, fractures, span);
+            for (int k = 0; k < n; k++) { edits.Add(into[k]); light.Add(default); }
             into.Dispose();
         }
     }
@@ -773,6 +775,7 @@ namespace Stabby.Game
     [BurstCompile]
     struct TerrainMeshJob : IJob
     {
+        public float ReliefStepM;
         public TerrainChunk Chunk;
         public BlobAssetReference<TerrainLookData> Look;
         [ReadOnly] public NativeList<FeatureEdit> Edits;
@@ -1055,9 +1058,10 @@ namespace Stabby.Game
             var fines = new NativeList<FeatureEdit>(Allocator.Temp);
             for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
                 if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
-            var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
+            var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 6, chunk.Z0 / 2 - 6, stitch ? m / 2 + 13 : 0);
             var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             var nearLight = new NativeList<float2>(Allocator.Temp);
+            if (stitch && 2 * s <= ReliefStepM && g.RockBody.Length > 0) TerrainLayoutJob.Relief(ref g, coarse, chunk, true, near.Items, nearLight);
             for (int f = 0; stitch && f < g.Edits.Length; f++)
             {
                 ref var e = ref g.Edits[f];
@@ -1137,19 +1141,29 @@ namespace Stabby.Game
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
-                var key = new int3(LodStitch.CellOf(chunk.X0 + i), j >> 1, LodStitch.CellOf(chunk.Z0 + k));
-                if (!cellIds.TryGetValue(key, out int id))
-                {
-                    var made = new StitchCell();
-                    if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
-                    made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
-                    id = cells.Length;
-                    cells.Add(made);
-                    cellIds.Add(key, id);
-                }
-                var t = cells[id].Point;
-                bool hit = LodStitch.Hits(cells[id].Cell, t, 2 * s, j, p.Pos.y);
-                cellOf[v] = hit ? id : -1;
+                int id = -1;
+                float best = float.MaxValue;
+                for (int around = 0; around <= (edge ? LodStitch.EdgeRings : 0) && id < 0; around++)
+                    for (int d = 0; d < LodStitch.RingColumns(around); d++)
+                    {
+                        LodStitch.Column(around, d, out int di, out int dk);
+                        var key = new int3(LodStitch.CellOf(chunk.X0 + i) + di, j >> 1, LodStitch.CellOf(chunk.Z0 + k) + dk);
+                        if (!cellIds.TryGetValue(key, out int q))
+                        {
+                            var made = new StitchCell();
+                            if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
+                            made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
+                            q = cells.Length;
+                            cells.Add(made);
+                            cellIds.Add(key, q);
+                        }
+                        if (!LodStitch.Hits(cells[q].Cell, cells[q].Point, 2 * s, j, p.Pos.y)) continue;
+                        float gap = LodStitch.Gap(cells[q].Point, p.Pos.x, p.Pos.y, p.Pos.z);
+                        if (gap < best) { best = gap; id = q; }
+                    }
+                bool hit = id >= 0;
+                var t = hit ? cells[id].Point : default;
+                cellOf[v] = id;
                 float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                 p.StitchNormal = new half4(new float4(tn, 0));
                 p.Stitch = new float4(tp, bits);

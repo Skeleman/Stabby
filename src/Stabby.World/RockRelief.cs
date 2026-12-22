@@ -104,6 +104,10 @@ namespace Stabby.World
             return j;
         }
 
+        public static int Coarser<TCols>(TCols coarse, in NetsChunk c, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, Span<FeatureEdit> into)
+            where TCols : struct, IColumnField
+            => Chunk(coarse, 2 * c.StepM, c.X0 / 2 - 5, c.Z0 / 2 - 5, c.Cells / 2 + 10, rw, body, formation, offsets, fractures, into);
+
         public static int Chunk<TCols>(TCols columns, float s, int x0, int z0, int cells, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, Span<FeatureEdit> into)
             where TCols : struct, IColumnField
         {

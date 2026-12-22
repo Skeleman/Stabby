@@ -26,15 +26,16 @@ public class ReliefMeshTests
         public float Height(int i, int k) => At(i * StepM, k * StepM);
     }
 
+    static readonly ReliefWorld World = new ReliefWorld { Size = 4, Side = 32, CellM = 64f, TexelM = 8f, TileM = 8f, DirX = 0.8f, DirZ = 0.6f, BodySeed = 77u };
+    static readonly ushort[] Body = Enumerable.Range(0, 32 * 32).Select(q => (ushort)(q % 32 / 8)).ToArray();
+    static readonly float[] Fractures = { 3f, 0.4f, 0.3f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f };
+
     static NetsBuffers Mesh(float grade, float s, int cx, int cz)
     {
         var columns = new Wall { Grade = grade, StepM = s };
         var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = s };
-        var rw = new ReliefWorld { Size = 4, Side = 32, CellM = 64f, TexelM = 8f, TileM = 8f, DirX = 0.8f, DirZ = 0.6f, BodySeed = 77u };
-        var body = Enumerable.Range(0, 32 * 32).Select(q => (ushort)(q % 32 / 8)).ToArray();
-        float[] fractures = { 3f, 0.4f, 0.3f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f };
         var into = new FeatureEdit[1024];
-        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, rw, body, new byte[32 * 32], new float[16], fractures, into);
+        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, World, Body, new byte[32 * 32], new float[16], Fractures, into);
         var b = new NetsBuffers();
         if (n == 0) SurfaceNets.Heightfield(columns, c, ref b);
         else SurfaceNets.Edited(columns, new EditArray { Items = into.Take(n).ToArray() }, c, ref b);
@@ -70,5 +71,41 @@ public class ReliefMeshTests
         bool In((float X, float Y, float Z) p) => p.X > lo && p.X < hi && p.Z > lo && p.Z < hi;
         var open = uses.Where(e => e.Value == 1 && In(e.Key.Item1) && In(e.Key.Item2)).Select(e => e.Key.Item1).ToList();
         Assert.True(bad == 0 && open.Count == 0, $"{bad} triangles name a missing vertex, {open.Count} open edges, first at {(open.Count > 0 ? open[0].ToString() : "-")}");
+    }
+
+    [Theory]
+    [InlineData(3f)]
+    [InlineData(9f)]
+    public void FineChunksStitchToTheReliefTheCoarseNeighbourDraws(float grade)
+    {
+        var drawn = Mesh(grade, 2f, 0, 0);
+        var at = new HashSet<(float, float, float)>();
+        for (int v = 0; v < drawn.Verts.Count; v += 6) at.Add((drawn.Verts[v], drawn.Verts[v + 1], drawn.Verts[v + 2]));
+        var columns = new Wall { Grade = grade, StepM = 2f };
+        int hits = 0, off = 0, rim = 0, lone = 0;
+        for (int cz = 0; cz < 2; cz++)
+            for (int cx = 0; cx < 2; cx++)
+            {
+                var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = 1f };
+                var into = new FeatureEdit[1024];
+                int n = RockRelief.Coarser(columns, c, World, Body, new byte[32 * 32], new float[16], Fractures, into);
+                var near = new EditArray { Items = into.Take(n).ToArray() };
+                var fine = Mesh(grade, 1f, cx, cz);
+                for (int v = 0; v < fine.Verts.Count; v += 6)
+                {
+                    float x = fine.Verts[v], y = fine.Verts[v + 1], z = fine.Verts[v + 2];
+                    if (x < 2f || z < 2f || x > 62f || z > 62f) continue;
+                    int i = (int)Math.Floor(x) + 1, j = (int)Math.Floor(y), k = (int)Math.Floor(z) + 1;
+                    bool edge = i == c.X0 || i == c.X0 + Cells || k == c.Z0 || k == c.Z0 + Cells;
+                    if (edge) rim++;
+                    bool hit = edge ? LodStitch.Edge(columns, near, 2f, LodStitch.CellOf(i), LodStitch.CellOf(k), j, x, y, z, out var p)
+                        : LodStitch.Target(columns, near, 2f, 0, 0, i, j, k, y, out p);
+                    if (!hit) { if (edge) lone++; continue; }
+                    hits++;
+                    if (!at.Contains((p.X, p.Y, p.Z))) off++;
+                }
+            }
+        Assert.True(hits > 3000 && off == 0, $"{off} of {hits} stitch targets are not on the coarse mesh");
+        Assert.True(rim > 200 && lone == 0, $"{lone} of {rim} border vertices find no coarse vertex to join");
     }
 }

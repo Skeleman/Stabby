@@ -18,6 +18,36 @@ namespace Stabby.World
             return Hits(cell, p, s2, j, y);
         }
 
+        public const int EdgeRings = 3;
+
+        public static int RingColumns(int ring) => ring == 0 ? 1 : 8 * ring;
+
+        public static void Column(int ring, int d, out int di, out int dk)
+        {
+            int side = 2 * ring, at = ring == 0 ? 0 : d % side - ring, arm = ring == 0 ? 0 : d / side;
+            di = arm == 0 ? at : arm == 1 ? ring : arm == 2 ? -at : -ring;
+            dk = arm == 0 ? -ring : arm == 1 ? at : arm == 2 ? ring : -at;
+        }
+
+        public static float Gap(in StitchPoint p, float x, float y, float z) => (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) + (p.Z - z) * (p.Z - z);
+
+        public static bool Edge<TCols, TEdits>(TCols coarse, TEdits near, float s2, int ci, int ck, int j, float x, float y, float z, out StitchPoint p)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            p = default;
+            float best = float.MaxValue;
+            for (int ring = 0; ring <= EdgeRings && best == float.MaxValue; ring++)
+                for (int d = 0; d < RingColumns(ring); d++)
+                {
+                    Column(ring, d, out int di, out int dk);
+                    int cell = Cell(coarse, near, s2, ci + di, j >> 1, ck + dk, out var q);
+                    if (!Hits(cell, q, s2, j, y)) continue;
+                    float gap = Gap(q, x, y, z);
+                    if (gap < best) { best = gap; p = q; }
+                }
+            return best < float.MaxValue;
+        }
+
         public static int CellOf(int node) => (node - 1) >> 1;
 
         public static bool Hits(int cell, in StitchPoint p, float s2, int j, float y) =>
