@@ -9,8 +9,8 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int SlabMax = 16, SlabFresh = 0, SlabWorn = 3;
-        public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.6f, SlabLean = 0.45f, SlabJointM = 8f, SlabStrike = 0.8f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f, SlabTiltStep = 0.07f;
-        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f, SlabGapM = 1f, SlabPinchM = 2f;
+        public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabJointM = 8f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f;
+        const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f, SlabGapM = 1f;
         internal const float SlabHeapShare = 0.5f, SlabHeapM = 8f;
 
         static int SlabByte(ulong lo, ulong hi, int k) => (int)((k < 8 ? lo >> (8 * k) : hi >> (8 * (k - 8))) & 255);
@@ -111,51 +111,6 @@ namespace Stabby.World
             RiseNear = SlabNibble(RiseNear, k, 7 + nearTop);
             JointFar = SlabNibble(JointFar, k, 7 + far);
             RiseFar = SlabNibble(RiseFar, k, 7 + farTop);
-        }
-
-        public void SetSlabTilt(int k, float along, float across)
-        {
-            int u = Math.Max(-7, Math.Min(7, (int)Math.Round(along / SlabTiltStep))), q = Math.Max(-7, Math.Min(7, (int)Math.Round(across / SlabTiltStep)));
-            SlabByte(ref ChipLo, ref ChipHi, k, u == 0 && q == 0 ? 0 : (u + 8) | (q + 8) << 4);
-        }
-
-        float SlabRaw(int k, int count, float u, float q)
-        {
-            float top = SlabTop(k);
-            int t = k < count - 1 ? SlabByte(ChipLo, ChipHi, k) : 0;
-            return t == 0 ? top : top + SlabTiltStep * (((t & 15) - 8) * u + ((t >> 4) - 8) * q);
-        }
-
-        float SlabBelow(float above, int j, int count, float u, float q)
-        {
-            float raw = SlabRaw(j, count, u, q);
-            return above - raw < Math.Min(SlabPinchM, SlabTop(j + 1) - SlabTop(j)) ? above : raw;
-        }
-
-        float SlabBase(float b) => b - S < Math.Min(SlabPinchM, SlabTop(0) - S) ? S : b;
-
-        public float SlabBound(int k, float u, float q)
-        {
-            if (k < 0) return S;
-            int count = SlabCount;
-            float b = SlabTop(count - 1);
-            for (int j = count - 2; j >= k; j--) b = SlabBelow(b, j, count, u, q);
-            return SlabBase(b);
-        }
-
-        internal void SlabShare(ref FeatureEdit next)
-        {
-            float near = 0.25f * H / 255f, foot = S;
-            for (int k = 0; k < SlabCount; foot = SlabTop(k++))
-            {
-                float from = next.S;
-                for (int j = 0; j < next.SlabCount; from = next.SlabTop(j++))
-                    if (Math.Abs(from - foot) < near && Math.Abs(next.SlabTop(j) - SlabTop(k)) < near)
-                    {
-                        next.JointNear = SlabNibble(next.JointNear, j, SlabNibble(JointFar, k));
-                        next.RiseNear = SlabNibble(next.RiseNear, j, SlabNibble(RiseFar, k));
-                    }
-            }
         }
 
         public static float SlabLimitOf(float most, float bend) => SlabLimitM * (float)Math.Floor(Math.Min(most, Math.Max(SlabLapM, bend)) / SlabLimitM);
@@ -276,20 +231,17 @@ namespace Stabby.World
             hi = MaxY;
             open = inside ? float.MaxValue : float.MinValue;
             int count = SlabCount;
-            float top = SlabTop(count - 1), run = top;
             for (int k = count - 1; k >= 0; k--)
             {
-                float bottom = k > 0 ? SlabBase(run = SlabBelow(run, k - 1, count, u, c.Q)) : S, mid = float.MinValue, half = 0f;
+                float bottom = k > 0 ? SlabTop(k - 1) : S, mid = float.MinValue, half = 0f;
                 if (SlabCutAt(k))
                 {
                     int tilt = SlabByte(TiltLo, TiltHi, k);
-                    float pivot = 0.5f * ((k > 0 ? SlabTop(k - 1) : S) + SlabTop(k));
                     mid = SlabBack(k) + (tilt / 16 - 7) * (SlabYaw / 7f) * u;
-                    half = Math.Abs(tilt % 16 - 7) * (SlabLean / 7f) * Math.Max(top - pivot, pivot - bottom);
+                    half = Math.Abs(tilt % 16 - 7) * (SlabLean / 7f) * 0.5f * (SlabTop(k) - bottom);
                 }
-                if (open == float.MaxValue && !(c.Q < mid - half - HoleSpan)) open = k == count - 1 ? float.MinValue : top + dip + HoleSpan;
-                if (c.Q < mid + half + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? top - bottom : SlabOpenUpM)) lo = bottom + dip + (k > 0 ? 0f : below) - HoleSpan;
-                top = bottom;
+                if (open == float.MaxValue && !(c.Q < mid - half - HoleSpan)) open = k == count - 1 ? float.MinValue : SlabTop(k) + dip + HoleSpan;
+                if (c.Q < mid + half + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - bottom : SlabOpenUpM)) lo = bottom + dip + (k > 0 ? 0f : below) - HoleSpan;
             }
             if (lo == float.MaxValue) { hi = open = float.MinValue; return true; }
             float floor = SlabFloor(c.Q, t);
@@ -343,18 +295,14 @@ namespace Stabby.World
 
         internal static float SlabEdge(int wear, float thick) => Math.Min(SlabRoundM, CutWornShare * wear / SlabWorn * thick);
 
-        int SlabIndex(float y, float u, float q)
+        int SlabIndex(float share)
         {
-            int count = SlabCount, k = count - 1;
-            float b = SlabTop(k);
-            while (k > 0)
-            {
-                b = SlabBelow(b, k - 1, count, u, q);
-                if (SlabBase(b) <= y) break;
-                k--;
-            }
+            int k = 0;
+            while (k < SlabMax - 1 && SlabByte(TopLo, TopHi, k) <= share && SlabByte(TopLo, TopHi, k) < 255) k++;
             return k;
         }
+
+        void SlabBed(ref SlabCut c, float share) => SlabBed(ref c, SlabIndex(share), true);
 
         void SlabBed(ref SlabCut c, int k, bool open)
         {
@@ -362,10 +310,10 @@ namespace Stabby.World
             c.Bed = k;
             c.HasUp = top < 255 && k < SlabMax - 1;
             c.HasDown = k > 0;
-            c.Down = SlabBound(k - 1, c.U, c.Q);
-            c.Up = SlabBound(k, c.U, c.Q);
-            c.From = k > 0 ? c.Down : float.MinValue;
-            c.To = c.HasUp ? c.Up : float.MaxValue;
+            c.From = k > 0 ? SlabByte(TopLo, TopHi, k - 1) : float.MinValue;
+            c.To = c.HasUp ? top : float.MaxValue;
+            c.Down = k > 0 ? SlabTop(k - 1) : S;
+            c.Up = SlabTop(k);
             SlabJoint(c.StrikeA, JointNear, RiseNear, c.LimitA, k, out c.JointA, out c.RiseA);
             SlabJoint(c.StrikeB, JointFar, RiseFar, c.LimitB, k, out c.JointB, out c.RiseB);
             float thick = c.Up - c.Down;
@@ -415,7 +363,8 @@ namespace Stabby.World
             float bound = Math.Max(c.Front, c.Floor - y);
             if (bound >= HoleSpan) return false;
             y -= c.Dip;
-            if (!(y >= c.From && y < c.To)) SlabBed(ref c, SlabIndex(y, c.U, c.Q), true);
+            float share = 255f * (y - S) / H;
+            if (!(share >= c.From && share < c.To)) SlabBed(ref c, share);
             float s = HoleSpan;
             if (!c.Shut)
             {
@@ -468,7 +417,7 @@ namespace Stabby.World
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
         public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, TouchM = 2f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, LidM = 2f, OffM = 30f, SwingM = 9f, FreeM = 2f;
-        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f, BreakShare = 0.6f, LooseM = 1.5f, PartShare = 0.4f, ConjugateShare = 0.3f, SpallShare = 0.7f, SpallM = 1.5f, FaceLeanShare = 0.5f, TiltMost = 0.5f, StrikeJitter = 0.35f, TipShare = 0.5f, TiltRoom = 0.3f;
+        public const float ZoneGapLoM = 35f, ZoneGapHiM = 110f, ZoneHalfLoM = 9f, ZoneHalfHiM = 30f, ZoneCalm = 0.2f, WedgeFrom = 0.6f, WedgeHalfLoM = 13f, WedgeHalfHiM = 32f, WedgeLoM = 7f, WedgeHiM = 20f, WedgeTip = 0.3f, WedgeRiseM = 45f, WedgeLean = 0.3f, CrackEndM = 3f, CrackMostM = 13f, CrackBendM = 2f, CrackZoneLoM = 35f, CrackZoneHiM = 100f, CrackJogM = 9f, CrackJogShare = 0.6f, CrackOwnM = 2.5f, KeepShare = 0.45f, HeldShare = 0.7f, CornerShare = 0.6f, CornerPush = 0.55f, CornerBreak = 0.55f, UndercutCorner = 1.3f, SeatEveryM = 85f, SeatHalfLoM = 12f, SeatHalfHiM = 30f, SeatLoM = 11f, SeatHiM = 20f, CantileverM = 4f, SpacingStepM = 4f, MergeBeds = 2.2f, SoftWear = 0.25f, FlatTurn = 1e-4f, BedSpacing = 1.2f, BreakShare = 0.6f, LooseM = 1.5f, PartShare = 0.4f, ConjugateShare = 0.3f, SpallShare = 0.7f, SpallM = 1.5f, FaceLeanShare = 0.5f, TiltMost = 0.5f;
         public const int Rounds = 6, WedgeRound = 2, SeatRound = 1, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
 
         public sealed class Raised
@@ -859,7 +808,7 @@ namespace Stabby.World
             return list;
         }
 
-        sealed class Block { public int From, To, Low, High, Last; public bool Cut; public float Back, Strength, Thick, Wide, Yaw, Lean, Firm, Mid, Level, Rise, TiltU, TiltQ;
+        sealed class Block { public int From, To, Low, High, Last; public bool Cut; public float Back, Strength, Thick, Wide, Yaw, Lean, Firm, Mid, Level, Rise;
 
             public Block Piece(Stack s, int from, int to, int low, int high)
             {
@@ -905,7 +854,7 @@ namespace Stabby.World
             public float Lean;
             public float[,,] Edge;
             public int[] From, To;
-            public float Bottom, Tall, Loose, Spread, Wear, Sheet;
+            public float Bottom, Tall, Loose, Spread, Wear;
             public int Cols, Beds;
 
             public float EdgeAt(int k, int b, float h)
@@ -1017,7 +966,7 @@ namespace Stabby.World
             {
                 var j = joints[k];
                 float l = (float)Math.Sqrt(j.Hx * j.Hx + j.Hz * j.Hz), tx = -j.Hz / l, tz = j.Hx / l, en = Math.Max(1e-3f, Math.Abs(gz * tx - gx * tz)), et = (gx * tx + gz * tz) * Math.Sign(gz * tx - gx * tz);
-                j.Strike = FeatureEdit.SlabStrikeOf(FeatureEdit.SlabStrikeCode(et / en + (scatter > 0f ? scatter * StrikeJitter * r.Range(-1f, 1f) : 0f)));
+                j.Strike = FeatureEdit.SlabStrikeOf(FeatureEdit.SlabStrikeCode(et / en + (scatter > 0f ? scatter * FeatureEdit.SlabStrike * r.Range(-1f, 1f) : 0f)));
                 j.Tilt = Math.Max(-TiltMost, Math.Min(TiltMost, dipE / en));
                 joints[k] = j;
             }
@@ -1051,7 +1000,7 @@ namespace Stabby.World
             var from = new int[cols];
             var to = new int[cols];
             float tall = Fit(w, mass, frame, cell[cols / 2], beds, bottom, low, rim, from, to, ref r);
-            var stack = new Stack { From = from, To = to, Tall = tall, Loose = loose, Spread = scatter, Wear = wear, Notch = new float[cols], At = new Block[cols, beds.Count], Skin = new float[cols, beds.Count], Ground = new float[cols, (int)FeatureEdit.SlabDeepM + 2], Reach = new float[cols, beds.Count], Limit = new float[cols + 1], Deep = deep, Turn = new float[cols], Inset = inset, Act = Activity(joints, ref r), Fallen = new float[cols], Along = new float[cols], Len = new float[cols], Bed = beds.ToArray(), Edge = new float[cols + 1, beds.Count, 2], Sheet = bedSet.Spread, Bottom = bottom, Cols = cols, Beds = beds.Count };
+            var stack = new Stack { From = from, To = to, Tall = tall, Loose = loose, Spread = scatter, Wear = wear, Notch = new float[cols], At = new Block[cols, beds.Count], Skin = new float[cols, beds.Count], Ground = new float[cols, (int)FeatureEdit.SlabDeepM + 2], Reach = new float[cols, beds.Count], Limit = new float[cols + 1], Deep = deep, Turn = new float[cols], Inset = inset, Act = Activity(joints, ref r), Fallen = new float[cols], Along = new float[cols], Len = new float[cols], Bed = beds.ToArray(), Edge = new float[cols + 1, beds.Count, 2], Bottom = bottom, Cols = cols, Beds = beds.Count };
             for (int c = 0; c < cols; c++)
             {
                 stack.Along[c] = joints[c].Along;
@@ -1069,7 +1018,6 @@ namespace Stabby.World
             Heaps(joints, stack);
             Slivers(joints, stack);
             Partings(stack, ref r);
-            Tilts(stack, ref r);
             var owner = new List<int>();
             var made = Emit(joints, stack, px0, pz0, level, owner);
             return made.Count == 0 ? null : new Built { Made = made, Owner = owner, Joints = joints, Stack = stack, Px = px0, Pz = pz0, Level = level };
@@ -1258,9 +1206,7 @@ namespace Stabby.World
                 bool any = false;
                 for (int b = s.From[c]; b < s.To[c]; b++) any |= s.Carves(c, b);
                 if (!any) continue;
-                var e = Column(joints, c, s, px0, pz0, level);
-                if (made.Count > 0 && owner[owner.Count - 1] == c - 1) made[made.Count - 1].SlabShare(ref e);
-                made.Add(e);
+                made.Add(Column(joints, c, s, px0, pz0, level));
                 owner.Add(c);
             }
             return made;
@@ -1683,7 +1629,7 @@ namespace Stabby.World
                     float most = Math.Min(20f, 4f + 0.5f * b.Thick + 0.12f * b.Wide), depth = broke || thin ? bare * (1.2f + most * size * size * size * (0.5f + act)) : bare * LooseM * (0.3f + size), lim = Math.Min(1f, SwingM / (FeatureEdit.SlabYaw * b.Wide));
                     b.Set(s, Math.Max(lid, own + (broke || thin ? Math.Max(depth, bare * Math.Min(SeatHiM, under) * (0.55f + 0.4f * size)) : depth)), round);
                     b.Yaw = Math.Max(-lim, Math.Min(lim, s.Turn[(b.From + b.To - 1) / 2] + jitter));
-                    b.Lean = Math.Max(-1f, Math.Min(1f, s.Lean + TipShare * (0.5f + s.Spread) * tip * tip * tip + 0.15f));
+                    b.Lean = Math.Max(-1f, Math.Min(1f, s.Lean + 0.5f * tip * tip * tip + 0.15f));
                     for (int c = b.From; c < b.To; c++)
                     {
                         Drop(s, c, b);
@@ -1912,19 +1858,11 @@ namespace Stabby.World
             e.SetSlabLimits(near, far, a.Strike, b.Strike);
             e.T = Math.Max(Front(s, c), Math.Max(c > 0 ? Front(s, c - 1) : 0f, c + 1 < s.Cols ? Front(s, c + 1) : 0f));
             int top = Top(s, c);
-            float below = e.S;
             for (int q = s.From[c]; q < top; q++)
             {
                 int i = q - s.From[c];
                 var k = s.At[c, q];
                 float peak = level + (q == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q] + s.Part[c, q]), thick = s.Bed[q] - s.Lo(q);
-                if (k != null && q < top - 1)
-                {
-                    float next = level + (q + 1 == top - 1 ? s.Lo(s.From[c]) + s.Tall : s.Bed[q + 1] + s.Part[c, q + 1]), gap = Math.Max(0.5f, 2f * s.Tall / 255f);
-                    peak = Math.Max(Math.Min(peak, below + gap), Math.Min(Math.Max(peak, next - gap), peak + k.TiltU * (s.Along[c] + 0.5f * s.Len[c] - s.Along[k.From] - 0.5f * k.Wide)));
-                    e.SetSlabTilt(i, k.TiltU, k.TiltQ);
-                }
-                below = peak;
                 float trim = s.Trim[c, q];
                 if (!s.Carves(c, q)) e.LeaveSlab(i, peak);
                 else
@@ -1952,22 +1890,6 @@ namespace Stabby.World
             float reach = Math.Max(e.W, e.T), m = Math.Max(Math.Abs(e.D), Math.Abs(e.F));
             e.N = reach * (float)Math.Sqrt(1f + m * m) + Math.Max(near, far);
             return e;
-        }
-
-        static void Tilts(Stack s, ref Rng r)
-        {
-            var seen = new HashSet<Block>();
-            float most = 7f * FeatureEdit.SlabTiltStep * s.Sheet;
-            for (int c = 0; c < s.Cols; c++)
-                for (int b = s.From[c]; b < s.To[c]; b++)
-                {
-                    var k = s.At[c, b];
-                    if (k == null || !seen.Add(k)) continue;
-                    float thick = s.Bed[b] - s.Lo(b), up = b + 1 < s.Beds ? s.Bed[b + 1] - s.Lo(b + 1) : thick, cap = Math.Min(most, TiltRoom * Math.Min(thick, up) / Math.Max(1f, 0.5f * k.Wide)), step = FeatureEdit.SlabTiltStep;
-                    k.TiltU = step * (float)Math.Floor(cap * r.Range(-1f, 1f) / step + 0.5f);
-                    k.TiltQ = step * (float)Math.Floor(most * r.Range(-1f, 1f) / step + 0.5f);
-                    if (Math.Abs(k.TiltU) > cap) k.TiltU -= step * Math.Sign(k.TiltU);
-                }
         }
 
         static void Partings(Stack s, ref Rng r)

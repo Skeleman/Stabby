@@ -116,20 +116,6 @@ public class SlabTests
         Assert.InRange(Math.Abs(Edge(13) - Edge(33)), 8, 16);
     }
 
-    [Fact]
-    public void TiltedBedsSlopeAndPinchWithoutCrossing()
-    {
-        var e = Stack(0, 30, 6);
-        e.SetSlabTilt(2, 0.49f, 0f);
-        Assert.True(e.SlabBound(2, 10, 0) - e.SlabBound(2, -10, 0) > 8, "a tilted bed stays level");
-        e.SetSlabTilt(0, 0.49f, 0f);
-        e.SetSlabTilt(1, -0.49f, 0f);
-        for (float u = -15; u <= 15; u += 0.5f)
-            for (int k = 0; k < e.SlabCount; k++)
-                Assert.True(e.SlabBound(k, u, 0) >= e.SlabBound(k - 1, u, 0), $"bed {k} crosses the one below at {u}");
-        Assert.Equal(e.SlabBound(0, 12, 0), e.SlabBound(1, 12, 0));
-    }
-
     void PlacedSlabsMeshTheSameOnEveryPath()
     {
         var p = TestSeeds.Pin(TestSeeds.Slabs);
