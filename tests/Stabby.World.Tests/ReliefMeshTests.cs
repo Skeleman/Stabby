@@ -69,6 +69,27 @@ public class ReliefMeshTests
         if (layering == 0f) Assert.True(bump > 1f, $"massive rock lost its blocks, at most {bump:F2} m");
     }
 
+    [Fact]
+    public void ACrackIsAsDeepOnBothSidesOfItsPlane()
+    {
+        var lie = Lie.Of(8f, 0f, 3f, 0f, 1f);
+        float most = 0f, deep = 0f;
+        for (int body = 0; body < 40; body++)
+        {
+            var e = RockRelief.Edit(World, body, Fractures, new float[16], 0f, 0f, 8f, 8f, 0.5f);
+            for (float x = 1f; x < 8f; x += 1.7f)
+                for (float y = 0f, last = RockRelief.At(e, x, 0f, 5f, lie, 0f); y < 60f; y += 0.02f)
+                {
+                    float at = RockRelief.At(e, x, y, 5f, lie, 0f);
+                    most = Math.Max(most, Math.Abs(at - last));
+                    deep = Math.Max(deep, -at);
+                    last = at;
+                }
+        }
+        Assert.True(deep > 0.5f, $"no crack was crossed, deepest {deep:F2} m");
+        Assert.True(most < 0.15f, $"the relief jumps {most:F2} m within 0.02 m of wall");
+    }
+
     [Theory]
     [InlineData(3f, 1f)]
     [InlineData(9f, 1f)]

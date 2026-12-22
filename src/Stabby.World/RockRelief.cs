@@ -67,10 +67,10 @@ namespace Stabby.World
     {
         public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets;
         public const float GateLo = 1.3f, GateHi = 2f;
-        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 2f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f;
+        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 3f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 3f, RoundSteps = 2f, CrackGrade = 0.35f;
         public const int GroupMost = 4;
         public const float ShutBase = 0.25f, ShutSpread = 0.5f;
-        public const float Jitter = 0.35f, Tilt = 0.5f, EdgeGrade = 1f, WearShare = 0.5f, LedgeShare = 0.5f;
+        public const float Jitter = 0.35f, Tilt = 0.5f, EdgeGrade = 1f, WearShare = 0.5f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
         public const float Most = (1f + 2f * Tilt) * PanelHi + LedgeM;
         const ulong LedgeKey = 0x9E3779B97F4A7C15UL, AKey = 0xD1B54A32D192ED03UL, BKey = 0xABC98388FB8FAC03UL, CKey = 0x8CB92BA72F3D8DD7UL, TiltKey = 0xF1357AEA2E62A9C5UL;
@@ -139,6 +139,7 @@ namespace Stabby.World
                     int fi = formation[ui * rw.Side + ti];
                     if (fi == 255 || (fi + 1) * FormationFloats > fractures.Length) continue;
                     var e = Edit(rw, body[ui * rw.Side + ti], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, ex0, ez0, ex1, ez1, s);
+                    e.BackHi = Pack(Lo(e.BackHi), Borders(rw, body, formation, t, u, tiles, tm));
                     e.Ay = lo - Most;
                     e.By = hi + Most;
                     into[count++] = e;
@@ -178,7 +179,68 @@ namespace Stabby.World
                 BackHi = Pack(EdgeGrade * (1f - WearShare * f[2]), 0f),
                 TiltLo = Pack(ShutBase + ShutSpread * a.Spread, ShutBase + ShutSpread * b.Spread),
             };
+            if (e.Bed > 0f)
+            {
+                Grade(rw, offsets, x0, z0, out float ax, out float az);
+                Grade(rw, offsets, x1, z0, out float bx, out float bz);
+                Grade(rw, offsets, x0, z1, out float cx, out float cz);
+                Grade(rw, offsets, x1, z1, out float dx, out float dz);
+                e.RiseNear = Pack(ax, bx);
+                e.RiseFar = Pack(cx, dx);
+                e.ChipLo = Pack(az, bz);
+                e.ChipHi = Pack(cz, dz);
+            }
             return e;
+        }
+
+        static void Grade(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z, out float gx, out float gz)
+        {
+            float c = rw.CellM;
+            gx = (Offset(rw, offsets, x + c, z) - Offset(rw, offsets, x - c, z)) / (2f * c);
+            gz = (Offset(rw, offsets, x, z + c) - Offset(rw, offsets, x, z - c)) / (2f * c);
+        }
+
+        static float Blend(ulong lo, ulong hi, float u, float v)
+        {
+            float a = Lo(lo) + (Hi(lo) - Lo(lo)) * u, b = Lo(hi) + (Hi(hi) - Lo(hi)) * u;
+            return a + (b - a) * v;
+        }
+
+        static int Borders(in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, int t, int u, int tiles, float tm)
+        {
+            int own = Texel(rw, t, u, tm), bits = 0;
+            for (int k = 0, bit = 0; k < 9; k++)
+            {
+                if (k == 4) continue;
+                int a = t + k % 3 - 1, b = u + k / 3 - 1, q = a < 0 || b < 0 || a >= tiles || b >= tiles ? own : Texel(rw, a, b, tm);
+                if (q != own && (body[q] != body[own] || formation[q] != formation[own])) bits |= 1 << bit;
+                bit++;
+            }
+            return bits;
+        }
+
+        static int Texel(in ReliefWorld rw, int t, int u, float tm)
+            => Math.Min(rw.Side - 1, (int)((u + 0.5f) * tm / rw.TexelM)) * rw.Side + Math.Min(rw.Side - 1, (int)((t + 0.5f) * tm / rw.TexelM));
+
+        static float Inland(in FeatureEdit e, float x, float z)
+        {
+            int bits = (int)Hi(e.BackHi);
+            if (bits == 0) return 1f;
+            float near = BorderM * BorderM;
+            for (int k = 0, bit = 0; k < 9; k++)
+            {
+                if (k == 4) continue;
+                if ((bits >> bit++ & 1) == 0) continue;
+                float dx = k % 3 == 0 ? x - e.Ax : k % 3 == 2 ? e.Bx - x : 0f, dz = k / 3 == 0 ? z - e.Az : k / 3 == 2 ? e.Bz - z : 0f;
+                near = Math.Min(near, dx * dx + dz * dz);
+            }
+            return FeatureEdit.Smooth(0f, BorderM, (float)Math.Sqrt(near));
+        }
+
+        static float Cut(float nx, float ny, float nz, in Lie lie)
+        {
+            float dot = ny - nx * lie.X - nz * lie.Z;
+            return FeatureEdit.Smooth(FlatLo, FlatHi, 1f - dot * dot / ((nx * nx + ny * ny + nz * nz) * lie.L * lie.L));
         }
 
         static float Offset(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z)
@@ -197,8 +259,7 @@ namespace Stabby.World
         public static float Rock(in FeatureEdit e, float x, float y, float z)
         {
             float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az);
-            float o0 = Lo(e.TopLo) + (Hi(e.TopLo) - Lo(e.TopLo)) * u, o1 = Lo(e.TopHi) + (Hi(e.TopHi) - Lo(e.TopHi)) * u;
-            return y + o0 + (o1 - o0) * v;
+            return y + Blend(e.TopLo, e.TopHi, u, v);
         }
 
         public static float At(in FeatureEdit e, float x, float y, float z, in Lie lie, float drop)
@@ -207,16 +268,17 @@ namespace Stabby.World
             if (x < e.Ax || x >= e.Bx || z < e.Az || z >= e.Bz || slope <= GateLo) return 0f;
             float d = drop / slope, thin = (d - Features.Level(drop, slope)) * (1f - FeatureEdit.Smooth(Most, 2f * Most, d));
             float back = Math.Max(-Most, Math.Min(Most, d)) / slope;
+            float inland = Inland(e, x, z);
             x -= lie.X * back;
             y += back;
             z -= lie.Z * back;
             float g = FeatureEdit.Smooth(GateLo, GateHi, slope), s = e.Step, r = y, gx = -Lo(e.BackLo), gz = -Hi(e.BackLo);
             if (e.Bed > 0f)
             {
-                float o0 = Lo(e.TopLo), o1 = Hi(e.TopLo), o2 = Lo(e.TopHi), o3 = Hi(e.TopHi), u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az);
+                float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az);
                 r = Rock(e, x, y, z);
-                gx += ((o1 - o0) * (1f - v) + (o3 - o2) * v) / (e.Bx - e.Ax);
-                gz += ((o2 - o0) * (1f - u) + (o3 - o1) * u) / (e.Bz - e.Az);
+                gx += Blend(e.RiseNear, e.RiseFar, u, v);
+                gz += Blend(e.ChipLo, e.ChipHi, u, v);
             }
             float bedM = e.Coarse / (float)Math.Sqrt(1f + gx * gx + gz * gz);
             ulong k = e.JointNear;
@@ -226,21 +288,32 @@ namespace Stabby.World
             float da = na * e.T, db = nb * e.S, dc = nc * bedM;
             float least = Math.Min(Math.Min(e.T, e.S), bedM), fade = FeatureEdit.Smooth(FadeLo * s, FadeHi * s, least);
             float lift = e.Above * (Signed(k, ia, ib, ic) + Tilt * (Signed(k ^ TiltKey, ia, ib, ic) * (2f * fa - 1f) + Signed(k ^ TiltKey, ib, ic, ia) * (2f * fc - 1f)));
-            float pick = 0.5f + 0.5f * Signed(k ^ LedgeKey, ia, 0, ic);
-            if (pick < LedgeShare * e.Bed) lift += LedgeM * (0.4f + 0.6f * pick / (LedgeShare * e.Bed)) * (1f - fc);
-            float body = Within(lift, Lo(e.BackHi) * Math.Min(da, Math.Min(db, dc)));
+            float hard = Bold(Signed(k ^ LedgeKey, 0, 0, ic));
+            float ledge = 0.5f * LedgeM * (float)Math.Sqrt(e.Bed) * hard * (hard > 0f ? 1f - fc : fc);
+            lift += ledge * Bold(Signed(k ^ LedgeKey, ia, ib, ic));
+            float body = Within(lift, Lo(e.BackHi) * Round(Math.Min(da, Math.Min(db, dc)), RoundSteps * s)) + Within(ledge, Lo(e.BackHi) * Round(dc, RoundSteps * s));
             float half = Math.Max(CrackHalfM, CrackSteps * s), open = Math.Min(CrackM, CrackGrade * half);
-            float across = Math.Max(Open(k ^ AKey, fa < 0.5f ? ia : ja, ic, da, half), Open(k ^ BKey, fb < 0.5f ? ib : jb, ic, db, half)) * Math.Min(1f, dc / half);
-            float crack = fade * open * Math.Max(across, Open(k ^ CKey, fc < 0.5f ? ic : jc, ia, dc, half) * Math.Min(1f, da / half));
-            return thin + g * (fade * body - crack);
+            float across = Math.Max(Cut(-e.H, e.P, e.W, lie) * Open(k ^ AKey, fa < 0.5f ? ia : ja, ic, da, half), Cut(-e.F, e.N, e.D, lie) * Open(k ^ BKey, fb < 0.5f ? ib : jb, ic, db, half)) * Math.Min(1f, dc / half);
+            float along = 0f;
+            if (dc < half)
+            {
+                int edge = fc < 0.5f ? ic : jc, run = Cell((-e.H * x + e.W * z + e.P * y) / e.T, k ^ AKey, edge, Lo(e.TiltLo), out _, out _, out float nr);
+                along = Cut(gx, 1f, gz, lie) * Open(k ^ CKey, edge, run, dc, half) * Math.Min(1f, nr * e.T / half);
+            }
+            float crack = fade * open * Math.Max(across, along);
+            return thin + g * inland * (fade * body - crack);
         }
+
+        static float Round(float d, float r) => d * d / (d + r);
+
+        static float Bold(float v) => v * (2f - Math.Abs(v));
 
         static float Within(float v, float most) => most > 0f ? v * most / (float)Math.Sqrt(v * v + most * most) : 0f;
 
         static float Open(ulong key, int edge, int other, float distM, float half)
         {
             float depth = Signed(key ^ LedgeKey, edge, other, 1);
-            return depth <= 0f ? 0f : depth * Math.Max(0f, 1f - distM / half);
+            return depth <= 0f ? 0f : depth * FeatureEdit.Smooth(0f, half, half - distM);
         }
 
         static int Cell(float u, ulong key, int other, float shut, out int next, out float frac, out float near)
