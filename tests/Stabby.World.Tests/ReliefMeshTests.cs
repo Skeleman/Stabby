@@ -30,12 +30,14 @@ public class ReliefMeshTests
     static readonly ushort[] Body = Enumerable.Range(0, 32 * 32).Select(q => (ushort)(q % 32 / 8)).ToArray();
     static readonly float[] Fractures = { 3f, 0.4f, 0.3f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f };
 
-    static NetsBuffers Mesh(float grade, float s, int cx, int cz)
+    static NetsBuffers Mesh(float grade, float s, int cx, int cz) => Mesh(grade, s, cx, cz, World, Fractures);
+
+    static NetsBuffers Mesh(float grade, float s, int cx, int cz, in ReliefWorld world, float[] rock)
     {
         var columns = new Wall { Grade = grade, StepM = s };
         var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = s };
         var into = new FeatureEdit[1024];
-        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, World, Body, new byte[32 * 32], new float[16], Fractures, into);
+        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, Body, new byte[32 * 32], new float[16], rock, into);
         var b = new NetsBuffers();
         if (n == 0) SurfaceNets.Heightfield(columns, c, ref b);
         else SurfaceNets.Edited(columns, new EditArray { Items = into.Take(n).ToArray() }, c, ref b);
@@ -90,6 +92,56 @@ public class ReliefMeshTests
         Assert.True(most < 0.15f, $"the relief jumps {most:F2} m within 0.02 m of wall");
     }
 
+    static float[] Banded(out ReliefWorld world)
+    {
+        var t = new float[RockRelief.FormationFloats + 6 * RockRelief.BedFloats];
+        t[0] = 3f; t[1] = 1f;
+        var sets = new[] { 200f, 20f, 85f, 0.5f, 210f, 110f, 80f, 0.5f, 220f, 0f, 0f, 0f };
+        for (int i = 0; i < sets.Length; i++) t[3 + i] = sets[i];
+        float at = 0f;
+        for (int k = 0; k < 6; k++)
+        {
+            int p = RockRelief.FormationFloats + k * RockRelief.BedFloats;
+            float thick = k % 2 == 0 ? 24f : 6f;
+            at += thick;
+            t[p] = at; t[p + 1] = k % 2 == 0 ? at + 4f : at; t[p + 2] = k % 2 == 0 ? 0.9f : 0.1f; t[p + 3] = k / 2 * 2;
+        }
+        world = new ReliefWorld { Size = 4, Side = 32, CellM = 8f, TexelM = 8f, TileM = 8f, DirX = 0.8f, DirZ = 0.6f, BodySeed = 77u, BedsAt = RockRelief.FormationFloats, FaciesSeed = 9u };
+        return t;
+    }
+
+    static FeatureEdit Tile(in ReliefWorld world, float[] rock, int body, float x0)
+    {
+        var e = RockRelief.Edit(world, body, rock.AsSpan(0, RockRelief.FormationFloats), new float[16], x0, 0f, x0 + 8f, 8f, 1f);
+        RockRelief.Contacts(ref e, world, rock.AsSpan(world.BedsAt), 0f, 90f);
+        return e;
+    }
+
+    [Fact]
+    public void AStrongBedStandsOutOverTheWeakOneUnderIt()
+    {
+        var rock = Banded(out var world);
+        var plain = world;
+        plain.BedsAt = 0;
+        var lie = Lie.Of(0f, 0f, 14f, 0f, 1f);
+        float strong = 0f, weak = 0f, seam = 0f;
+        for (int body = 0; body < 40; body++)
+            for (int t = 0; t < 3; t++)
+            {
+                var e = Tile(world, rock, body, 8f * t);
+                FeatureEdit Plain(float x0) => RockRelief.Edit(plain, body, rock.AsSpan(0, RockRelief.FormationFloats), new float[16], x0, 0f, x0 + 8f, 8f, 1f);
+                float Ledge(in FeatureEdit with, float x, float y) => RockRelief.At(with, x, y, 4f, lie, 0f) - RockRelief.At(Plain(with.Ax), x, y, 4f, lie, 0f);
+                strong += Ledge(e, 8f * t + 4f, 32f);
+                weak += Ledge(e, 8f * t + 4f, 27f);
+                if (t == 0) continue;
+                var before = Tile(world, rock, body, 8f * t - 8f);
+                for (float y = 5f; y < 85f; y += 0.5f)
+                    seam = Math.Max(seam, Math.Abs(Ledge(before, 8f * t - 0.002f, y) - Ledge(e, 8f * t, y)));
+            }
+        Assert.True(strong > 120f * 0.5f && weak < -120f * 0.2f, $"the strong bed stands out {strong / 120f:F2} m and the weak one {weak / 120f:F2} m");
+        Assert.True(seam < 0.1f, $"the ledges jump {seam:F2} m at a tile border");
+    }
+
     [Theory]
     [InlineData(3f, 1f)]
     [InlineData(9f, 1f)]
@@ -119,6 +171,28 @@ public class ReliefMeshTests
         bool In((float X, float Y, float Z) p) => p.X > lo && p.X < hi && p.Z > lo && p.Z < hi;
         var open = uses.Where(e => e.Value == 1 && In(e.Key.Item1) && In(e.Key.Item2)).Select(e => e.Key.Item1).ToList();
         Assert.True(bad == 0 && open.Count == 0, $"{bad} triangles name a missing vertex, {open.Count} open edges, first at {(open.Count > 0 ? open[0].ToString() : "-")}");
+    }
+
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    [InlineData(2f)]
+    [InlineData(4f)]
+    public void TheVertexCountCoversEveryTriangleOnTheSteepestRelief(float s)
+    {
+        var rock = Banded(out var world);
+        for (int set = 0; set < 3; set++) rock[RockRelief.HeadFloats + 4 * set] = 17f + 3f * set;
+        int bad = 0, relieved = 0;
+        foreach (float grade in new[] { 3f, 9f, 30f, 90f })
+            for (int cz = 0; cz < 2; cz++)
+                for (int cx = 0; cx < 2; cx++)
+                {
+                    var b = Mesh(grade, s, cx, cz, world, rock);
+                    int count = b.Verts.Count / 6;
+                    if (count > (Cells + 1) * (Cells + 1)) relieved++;
+                    bad += b.Tris.Count(v => (uint)v >= count);
+                }
+        Assert.True(relieved > 3 && bad == 0, $"{bad} corners name a missing vertex, {relieved} chunks carry relief");
     }
 
     [Theory]

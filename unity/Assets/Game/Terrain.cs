@@ -521,6 +521,8 @@ namespace Stabby.Game
 
         public static int MaxCells => 2 * TerrainTree.Quads;
 
+        public static bool Whole(NativeArray<float3> bounds) => !math.any(math.isnan(bounds[0]));
+
         public static TerrainBuild Make()
         {
             int m = MaxCells, w = m + 1, window = m + 6;
@@ -546,7 +548,7 @@ namespace Stabby.Game
         public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, int threads, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
         {
             int slabCount = (c.Cells + rows) / rows, batch = (slabCount + threads - 1) / threads;
-            var layout = new TerrainLayoutJob { ReliefStepM = ReliefSwitch.StepM, Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
+            var layout = new TerrainLayoutJob { ReliefStepM = ReliefSwitch.StepM, Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Slabs = b.Slabs, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(after);
             var ranges = new TerrainRangeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats }.Schedule(b.Slabs, batch, layout);
             var reach = new TerrainReachJob { Chunk = c.Nets, Edits = b.Edits, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Verts = verts, Tris = tris }.Schedule(ranges);
             var nodes = new TerrainLatticeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray() }.Schedule(b.Slabs, batch, reach);
@@ -612,12 +614,13 @@ namespace Stabby.Game
                 Bounds[0] = float.MaxValue;
                 Bounds[1] = float.MinValue;
             }
+            bool whole = TerrainBuild.Whole(FromBounds) && TerrainBuild.Whole(Bounds);
             int c = Verts.Length, n = From.Length, size = UnsafeUtility.SizeOf<TerrainPacked>();
             Verts.ResizeUninitialized(c + n);
             int vs = UnsafeUtility.SizeOf<TerrainVertex>();
             NativeArray<byte>.Copy(From.AsArray().Reinterpret<byte>(vs), 0, Verts.AsArray().Reinterpret<byte>(vs), c * size, n * size);
             for (int t = 0; t < FromTris.Length; t++) Tris.Add(FromTris[t] + c);
-            Bounds[0] = math.min(Bounds[0], FromBounds[0]);
+            Bounds[0] = whole ? math.min(Bounds[0], FromBounds[0]) : float.NaN;
             Bounds[1] = math.max(Bounds[1], FromBounds[1]);
         }
     }
@@ -635,10 +638,12 @@ namespace Stabby.Game
         public NativeList<int> Slabs;
         public NativeList<TerrainVertex> Verts;
         public NativeList<int> Tris;
+        public NativeArray<float3> Bounds;
         public float ReliefStepM;
 
         public void Execute()
         {
+            Bounds[0] = float.NaN;
             ref var g = ref Chunk.Ground.Blob.Value;
             var chunk = Chunk.Nets;
             int m = chunk.Cells, w = m + 1;
@@ -1845,6 +1850,7 @@ namespace Stabby.Game
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
+        readonly HashSet<int> aborted = new HashSet<int>();
         bool ready, rootsReady, rootsMarked, builtSmooth;
         float worstMs, worstLoadMs, worstLodsMs, worstCollectMs;
         string loadPart = "";
@@ -2343,7 +2349,7 @@ namespace Stabby.Game
             for (int r = 0; r < roots.Length; r++)
             {
                 var nd = Node(roots[r]);
-                if (nd.Built != 0) continue;
+                if (nd.Built != 0 || aborted.Contains(roots[r])) continue;
                 missing++;
                 if (nd.Pending == 0 && pending.Count < BuildBudget) Request(roots[r]);
             }
@@ -2354,6 +2360,7 @@ namespace Stabby.Game
         void Reset()
         {
             generation++;
+            aborted.Clear();
             builtSmooth = SmoothOnly;
             builtKeys.Clear();
             builtKeys.AddRange(meshes.Keys);
@@ -2366,6 +2373,7 @@ namespace Stabby.Game
 
         void Request(int key)
         {
+            if (aborted.Contains(key)) return;
             var nd = Node(key);
             int l = tree.Level(key);
             var c = tree.Cell(key, l);
@@ -2472,7 +2480,8 @@ namespace Stabby.Game
                 long built = p.Build.Bytes;
                 if (built > p.BuildBytes) { NativeAllocs++; NativeBytes += built - p.BuildBytes; }
                 long a0 = GC.GetAllocatedBytesForCurrentThread();
-                if (!stale) { Apply(p); ChunksApplied++; }
+                if (!stale && !TerrainBuild.Whole(p.Bounds)) Abandon(p);
+                else if (!stale) { Apply(p); ChunksApplied++; }
                 if (p.Big && BigBuffers() >= KeepBig) p.Trim();
                 buffers.Add(p);
                 ChunkBytes += GC.GetAllocatedBytesForCurrentThread() - a0;
@@ -2486,6 +2495,17 @@ namespace Stabby.Game
             int n = 0;
             foreach (var b in buffers) if (b.Big) n++;
             return n;
+        }
+
+        void Abandon(Pending p)
+        {
+            int l = tree.Level(p.Key);
+            if (aborted.Count == 0) UnityEngine.Debug.LogError($"terrain node L{l} {tree.Cell(p.Key, l)} mesh job aborted, its parent stays drawn");
+            aborted.Add(p.Key);
+            var nd = Node(p.Key);
+            nd.Pending = 0;
+            nodes[p.Key] = nd;
+            PoolStatus();
         }
 
         void Apply(Pending p)
@@ -2607,7 +2627,7 @@ namespace Stabby.Game
             Pool(k);
         }
 
-        void PoolStatus() => GameStatus.Lines["terrain~pool"] = $"terrain mesh pool created {string.Join("/", created)}, {poolMisses} misses, {oddBuilt} oversize";
+        void PoolStatus() => GameStatus.Lines["terrain~pool"] = $"terrain mesh pool created {string.Join("/", created)}, {poolMisses} misses, {oddBuilt} oversize, {aborted.Count} mesh jobs aborted";
 
         static List<T>[] Lists<T>()
         {
@@ -2854,7 +2874,7 @@ namespace Stabby.Game
             {
                 int key = leaves[k].Key;
                 var nd = Node(key);
-                if (nd.Built != 0) continue;
+                if (nd.Built != 0 || aborted.Contains(key)) continue;
                 behind++;
                 if (!leaves[k].Offscreen) viewBehind++;
                 if (tree.Distance(key, eye) <= NearGroundM) nearBehind++;

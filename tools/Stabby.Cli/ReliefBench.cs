@@ -53,7 +53,7 @@ static partial class ReliefBench
         {
             Detail = new TerrainDetail(w),
             Grid = new EditGrid(w.Bake.Ground.Edits, worldM),
-            Rw = new ReliefWorld { Size = w.Config.Size, Side = side, CellM = w.Config.CellMeters, TexelM = worldM / side, DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed },
+            Rw = new ReliefWorld { Size = w.Config.Size, Side = side, CellM = w.Config.CellMeters, TexelM = worldM / side, DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed, BedsAt = RockDescriptor.BedsAt(w.Materials?.Geology), FaciesSeed = Geology.FaciesSeed(w.Config.Seed) },
             Body = d.RockBody,
             Formation = d.RockFormation,
             Offsets = d.Offsets,

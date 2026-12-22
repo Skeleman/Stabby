@@ -180,7 +180,7 @@ float TmBedRun(float2 cq, float3 wp, float id)
 {
     float2 at = float2(dot(cq, float2(0.8, 0.6)) * (1.0 / 55), id * 2.3);
     float block = OrgWarp1(dot(wp.xz + orgO.xz, tmJ1), wp, 1.0 / 1.6, 0.4, 63.1);
-    return 1.3 * NtNoise2(at + 27.9).x + 0.5 * OrgHash(int2((int)floor(block * (1.0 / 9)), (int)id + 263)) - 0.45;
+    return 2 * NtNoise2(at + 27.9).x + 1.6 * OrgHash(int2((int)floor(block * (1.0 / 9)), (int)id + 263)) - 1.05;
 }
 
 float TmRockRelief(float2 qa, float level, float4 gbed, float hard, float fp, float layered, float beds, float wall, float2 jw, out float3 grad, out float bed, out float bedF)

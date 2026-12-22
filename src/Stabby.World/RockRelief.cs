@@ -34,10 +34,19 @@ namespace Stabby.World
             return d;
         }
 
+        public static int BedsAt(GeologyLibrary lib) => Math.Max(1, lib?.Formations.Count ?? 0) * RockRelief.FormationFloats;
+
         public static float[] Fractures(GeologyLibrary lib)
         {
-            int count = lib?.Formations.Count ?? 0;
-            var t = new float[Math.Max(1, count) * RockRelief.FormationFloats];
+            int count = lib?.Formations.Count ?? 0, beds = lib?.Beds.Count ?? 0, at = BedsAt(lib);
+            var t = new float[at + beds * RockRelief.BedFloats];
+            var pinched = lib?.Pinched();
+            for (int k = 0; k < beds; k++)
+            {
+                var b = lib.Beds[k];
+                int p = at + k * RockRelief.BedFloats;
+                t[p] = b.TopM; t[p + 1] = pinched[k]; t[p + 2] = b.Strength; t[p + 3] = b.Cycle;
+            }
             for (int f = 0; f < count; f++)
             {
                 var fm = lib.Formations[f];
@@ -58,20 +67,21 @@ namespace Stabby.World
 
     public struct ReliefWorld
     {
-        public int Size, Side;
+        public int Size, Side, BedsAt;
         public float CellM, TexelM, TileM, DirX, DirZ;
-        public uint BodySeed;
+        public uint BodySeed, FaciesSeed;
     }
 
     public static class RockRelief
     {
-        public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets;
+        public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
         public const float GateLo = 1.3f, GateHi = 2f;
-        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 3f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 3f, RoundSteps = 2f, CrackGrade = 0.35f;
+        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 4.5f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f;
         public const int GroupMost = 4;
         public const float ShutBase = 0.25f, ShutSpread = 0.5f;
         public const float Jitter = 0.35f, Tilt = 0.5f, EdgeGrade = 1f, WearShare = 0.5f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
+        public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
         public const float Most = (1f + 2f * Tilt) * PanelHi + LedgeM;
         const ulong LedgeKey = 0x9E3779B97F4A7C15UL, AKey = 0xD1B54A32D192ED03UL, BKey = 0xABC98388FB8FAC03UL, CKey = 0x8CB92BA72F3D8DD7UL, TiltKey = 0xF1357AEA2E62A9C5UL;
 
@@ -142,6 +152,7 @@ namespace Stabby.World
                     e.BackHi = Pack(Lo(e.BackHi), Borders(rw, body, formation, t, u, tiles, tm));
                     e.Ay = lo - Most;
                     e.By = hi + Most;
+                    if (rw.BedsAt > 0 && e.Bed > 0f) Contacts(ref e, rw, fractures.Slice(rw.BedsAt), lo, hi);
                     into[count++] = e;
                 }
             return count;
@@ -192,6 +203,89 @@ namespace Stabby.World
             }
             return e;
         }
+
+        public static int Contacts(ref FeatureEdit e, in ReliefWorld rw, ReadOnlySpan<float> beds, float lo, float hi)
+        {
+            float a = Lo(e.TopLo), b = Hi(e.TopLo), c = Lo(e.TopHi), d = Hi(e.TopHi);
+            lo += Math.Min(Math.Min(a, b), Math.Min(c, d)) - LipM - ContactM;
+            hi += Math.Max(Math.Max(a, b), Math.Max(c, d)) + LipM + ContactM;
+            int count = beds.Length / BedFloats, found = 0, k = 0;
+            float floor = Math.Max(0f, (float)Math.Floor(lo));
+            while (k < count && Math.Max(beds[k * BedFloats], beds[k * BedFloats + 1]) < floor) k++;
+            int first = k;
+            if (first >= count) return 0;
+            e.TiltLo = Pack(floor + Lo(e.TiltLo), first * 32 + Step5(beds[first * BedFloats + 2]) + Hi(e.TiltLo));
+            for (; k < count - 1; k++)
+            {
+                if (Math.Min(beds[k * BedFloats], beds[k * BedFloats + 1]) > hi) break;
+                if (found < MostContacts)
+                {
+                    int p = Contact(rw, beds, k, e.Ax, e.Az, floor), px = Contact(rw, beds, k, e.Bx, e.Az, floor) - p, pz = Contact(rw, beds, k, e.Ax, e.Bz, floor) - p, pw = Contact(rw, beds, k, e.Bx, e.Bz, floor) - p;
+                    uint slot = (uint)p | (uint)Off5(px) << 12 | (uint)Off5(pz) << 17 | (uint)Off5(pw) << 22 | (uint)Step5(beds[(k + 1) * BedFloats + 2]) << 27;
+                    ulong w = (ulong)slot << 32 * (found & 1);
+                    if (found < 2) e.TiltHi |= w;
+                    else if (found < 4) e.JointFar |= w;
+                    else e.Worn |= w;
+                }
+                else Fallbacks.Add(Fallbacks.BedContactsFull);
+                found++;
+            }
+            return found;
+        }
+
+        static int Step5(float strength) => Math.Max(1, Math.Min(31, (int)Math.Round(strength * StrengthSteps)));
+
+        static int Off5(int steps) => Math.Max(-16, Math.Min(15, steps)) + 16;
+
+        static int Contact(in ReliefWorld rw, ReadOnlySpan<float> beds, int k, float x, float z, float floor)
+        {
+            int p = k * BedFloats;
+            float top = beds[p], pinched = beds[p + 1], at = top;
+            if (top != pinched)
+            {
+                int cycle = (int)beds[p + 3], q = p;
+                float f = Geology.Facies(rw.FaciesSeed, cycle, x, z), v = pinched + f * (top - pinched);
+                while (v > top && q >= BedFloats)
+                {
+                    float under = beds[q - BedFloats + 1] + f * (beds[q - BedFloats] - beds[q - BedFloats + 1]);
+                    if (under <= top) { at = beds[q - BedFloats + 1] + (top - under) * (beds[q + 1] - beds[q - BedFloats + 1]) / Math.Max(1e-4f, v - under); break; }
+                    v = under;
+                    q -= BedFloats;
+                }
+                if (v < top)
+                    for (q = p + BedFloats; q < beds.Length; q += BedFloats)
+                    {
+                        float over = beds[q + 1] + f * (beds[q] - beds[q + 1]);
+                        if (over >= top) { at = beds[q - BedFloats + 1] + (top - v) * (beds[q + 1] - beds[q - BedFloats + 1]) / Math.Max(1e-4f, over - v); break; }
+                        v = over;
+                    }
+            }
+            return Math.Max(0, Math.Min(4095, (int)Math.Round((at - floor) * ContactStep)));
+        }
+
+        static float Ledges(in FeatureEdit e, float r, float u, float v, float along, float shut)
+        {
+            int head = (int)Math.Floor(Hi(e.TiltLo)), under = head & 31;
+            if (under == 0) return 0f;
+            float sum = 0f, t0 = r - (float)Math.Floor(Lo(e.TiltLo));
+            for (int c = 0; c < MostContacts; c++)
+            {
+                uint slot = (uint)((c < 2 ? e.TiltHi : c < 4 ? e.JointFar : e.Worn) >> 32 * (c & 1));
+                if (slot == 0u) break;
+                int over = (int)(slot >> 27), px = (int)(slot >> 12 & 31) - 16, pz = (int)(slot >> 17 & 31) - 16, pw = (int)(slot >> 22 & 31) - 16;
+                float t = t0 - ((slot & 4095) + px * u + (pz + (pw - px - pz) * u) * v) / ContactStep, step = (over - under) / StrengthSteps;
+                under = over;
+                if (step == 0f || t >= LipM || t <= -LipM) continue;
+                ulong key = e.JointNear ^ LedgeKey;
+                int bed = (head >> 5) + c, ia = Cell(along, e.JointNear ^ AKey, bed, shut, out int ja, out float fa, out _);
+                float a = Uneven(key, ia, bed), b = Uneven(key, ja, bed), side = step > 0f ? t : -t, soft = step > 0f ? ContactM : ShelfM;
+                float lip = 1f - FeatureEdit.Smooth(0f, LipM, side), recess = -RecessShare * (1f - FeatureEdit.Smooth(0f, RecessM, -side));
+                sum += Math.Abs(step) * (a + (b - a) * FeatureEdit.Smooth(0f, 1f, fa)) * (recess + (lip - recess) * FeatureEdit.Smooth(-soft, soft, side));
+            }
+            return Math.Max(-1f, Math.Min(1f, sum));
+        }
+
+        static float Uneven(ulong key, int edge, int bed) => Math.Max(0f, Math.Min(1f, UnevenLo + UnevenSpread * Signed(key, edge, bed, 3)));
 
         static void Grade(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z, out float gx, out float gz)
         {
@@ -280,33 +374,30 @@ namespace Stabby.World
                 gx += Blend(e.RiseNear, e.RiseFar, u, v);
                 gz += Blend(e.ChipLo, e.ChipHi, u, v);
             }
-            float bedM = e.Coarse / (float)Math.Sqrt(1f + gx * gx + gz * gz);
+            float level = 1f / (float)Math.Sqrt(1f + gx * gx + gz * gz), bedM = e.Coarse * level, ledge = 0f;
+            float shutA = Lo(e.TiltLo), shutB = Hi(e.TiltLo), alongA = (-e.H * x + e.W * z + e.P * y) / e.T;
+            shutA -= (float)Math.Floor(shutA);
+            shutB -= (float)Math.Floor(shutB);
+            if (e.Bed > 0f) ledge = LedgeM * (float)Math.Sqrt(e.Bed) * level * Ledges(e, r, (x - e.Ax) / (e.Bx - e.Ax), (z - e.Az) / (e.Bz - e.Az), alongA, shutA);
             ulong k = e.JointNear;
             int ic = Cell((r - Lo(e.BackLo) * x - Hi(e.BackLo) * z) / e.Coarse, k ^ CKey, 0, 0f, out int jc, out float fc, out float nc);
-            int ia = Cell((-e.H * x + e.W * z + e.P * y) / e.T, k ^ AKey, ic, Lo(e.TiltLo), out int ja, out float fa, out float na);
-            int ib = Cell((-e.F * x + e.D * z + e.N * y) / e.S, k ^ BKey, ic, Hi(e.TiltLo), out int jb, out float fb, out float nb);
+            int ia = Cell(alongA, k ^ AKey, ic, shutA, out int ja, out float fa, out float na);
+            int ib = Cell((-e.F * x + e.D * z + e.N * y) / e.S, k ^ BKey, ic, shutB, out int jb, out float fb, out float nb);
             float da = na * e.T, db = nb * e.S, dc = nc * bedM;
             float least = Math.Min(Math.Min(e.T, e.S), bedM), fade = FeatureEdit.Smooth(FadeLo * s, FadeHi * s, least);
             float lift = e.Above * (Signed(k, ia, ib, ic) + Tilt * (Signed(k ^ TiltKey, ia, ib, ic) * (2f * fa - 1f) + Signed(k ^ TiltKey, ib, ic, ia) * (2f * fc - 1f)));
-            float hard = Bold(Signed(k ^ LedgeKey, 0, 0, ic));
-            float ledge = 0.5f * LedgeM * (float)Math.Sqrt(e.Bed) * hard * (hard > 0f ? 1f - fc : fc);
-            lift += ledge * Bold(Signed(k ^ LedgeKey, ia, ib, ic));
-            float body = Within(lift, Lo(e.BackHi) * Round(Math.Min(da, Math.Min(db, dc)), RoundSteps * s)) + Within(ledge, Lo(e.BackHi) * Round(dc, RoundSteps * s));
+            float body = Within(lift, Lo(e.BackHi) * Math.Min(da, Math.Min(db, dc)));
             float half = Math.Max(CrackHalfM, CrackSteps * s), open = Math.Min(CrackM, CrackGrade * half);
             float across = Math.Max(Cut(-e.H, e.P, e.W, lie) * Open(k ^ AKey, fa < 0.5f ? ia : ja, ic, da, half), Cut(-e.F, e.N, e.D, lie) * Open(k ^ BKey, fb < 0.5f ? ib : jb, ic, db, half)) * Math.Min(1f, dc / half);
             float along = 0f;
             if (dc < half)
             {
-                int edge = fc < 0.5f ? ic : jc, run = Cell((-e.H * x + e.W * z + e.P * y) / e.T, k ^ AKey, edge, Lo(e.TiltLo), out _, out _, out float nr);
+                int edge = fc < 0.5f ? ic : jc, run = Cell(alongA, k ^ AKey, edge, shutA, out _, out _, out float nr);
                 along = Cut(gx, 1f, gz, lie) * Open(k ^ CKey, edge, run, dc, half) * Math.Min(1f, nr * e.T / half);
             }
             float crack = fade * open * Math.Max(across, along);
-            return thin + g * inland * (fade * body - crack);
+            return thin + g * inland * (fade * body + ledge - crack);
         }
-
-        static float Round(float d, float r) => d * d / (d + r);
-
-        static float Bold(float v) => v * (2f - Math.Abs(v));
 
         static float Within(float v, float most) => most > 0f ? v * most / (float)Math.Sqrt(v * v + most * most) : 0f;
 

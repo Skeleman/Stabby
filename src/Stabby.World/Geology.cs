@@ -203,10 +203,8 @@ namespace Stabby.World
             return bands;
         }
 
-        public float[] Shift(float stepM)
+        public float[] Pinched()
         {
-            int count = Math.Max(1, (int)Math.Ceiling(SpanM / stepM));
-            var shift = new float[count + 1];
             var top = new float[Beds.Count];
             for (int a = 0, b; a < Beds.Count; a = b)
             {
@@ -225,6 +223,14 @@ namespace Stabby.World
                     top[k] = y;
                 }
             }
+            return top;
+        }
+
+        public float[] Shift(float stepM)
+        {
+            int count = Math.Max(1, (int)Math.Ceiling(SpanM / stepM));
+            var shift = new float[count + 1];
+            var top = Pinched();
             for (int i = 0, k = 0; i <= count; i++)
             {
                 float z = Math.Min(SpanM, i * stepM);
