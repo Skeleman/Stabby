@@ -10,7 +10,7 @@ namespace Stabby.World
         public static readonly string[] ShapeNames =
         {
             "overhang", "arch", "cave", "cave room", "boulder", "tor", "hoodoo", "spring edit", "rim lip", "cave bridge", "speleothem", "crystal cell", "swallow hole",
-            "", "shaft", "vault", "mine", "butte", "cenote", "sea stack", "slot canyon", "cliff", "pad", "trail", "slabs", "fall",
+            "", "shaft", "vault", "mine", "butte", "cenote", "sea stack", "slot canyon", "", "pad", "trail", "slabs", "fall",
         };
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 

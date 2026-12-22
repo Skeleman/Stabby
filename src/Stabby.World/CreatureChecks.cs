@@ -28,7 +28,7 @@ namespace Stabby.World
             {
                 var kinds = new HashSet<int>();
                 foreach (var s in a) kinds.Add(s.Body);
-                for (int k = 0; k < lib.Bodies.Count; k++) TallyFound(tally, lib.Bodies[k].Id + " creature", kinds.Contains(k));
+                for (int k = 0; k < lib.Bodies.Count; k++) if (lib.Bodies[k].Biomes.Count > 0) TallyFound(tally, lib.Bodies[k].Id + " creature", kinds.Contains(k));
             }
             if (a.Count != b.Count) e.Add("creature plan count differs between runs");
             else

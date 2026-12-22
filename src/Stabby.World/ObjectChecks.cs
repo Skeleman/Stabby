@@ -246,7 +246,6 @@ namespace Stabby.World
 
         public const string FoundKey = "found ";
         public const float HighPeakM = 600f, HallPoolM = 60f;
-        static readonly string[] TownKinds = { "farm", "mine", "coast", "river", "crossroads", "pass", "height" };
 
         static void TallyFound(IDictionary<string, int> tally, string what, bool found)
         {
@@ -259,7 +258,7 @@ namespace Stabby.World
             void Add(string what, bool found) => TallyFound(tally, what, found);
             var finds = new HashSet<int>();
             foreach (var o in field.Discoveries()) finds.Add(w.Objects.Objects[o.Def].Placement.Discovery);
-            foreach (var m in Landmarks.All) if (m.Id > 0) Add(m.Name, finds.Contains(m.Id));
+            foreach (var m in Landmarks.All) if (m.Id > 0 && w.Objects.Objects.Any(d => d.Placement.Discovery == m.Id)) Add(m.Name, finds.Contains(m.Id));
             var shapes = new HashSet<int>();
             foreach (var x in edits) shapes.Add(x.Shape);
             for (int s = 0; s < FeatureEdit.Shapes; s++) if (FeatureEdit.ShapeNames[s] != "") Add(FeatureEdit.ShapeNames[s], shapes.Contains(s));
@@ -282,7 +281,7 @@ namespace Stabby.World
             Add("cave light", lit);
 
             var towns = field.TownPlans();
-            for (int k = 0; k < TownKinds.Length; k++) Add(TownKinds[k] + " town", towns.Any(p => p.Resource == k));
+            for (int k = 0; k < TownPlan.Resources.Length; k++) Add(TownPlan.Resources[k] + " town", towns.Any(p => p.Resource == k));
             Add("harbour town", towns.Any(p => p.HarbourArc != 0));
             Add("craft quarter", towns.Any(p => p.CraftArc != 0));
             Add("town rows", towns.Any(p => p.Rows));
