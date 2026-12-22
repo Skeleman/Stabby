@@ -7,8 +7,8 @@ namespace Stabby.World
     public sealed class ShoreDrift
     {
         public const float RiverSand = 0.15f, CliffSand = 0.35f;
-        const float ReachM = 90f, WidestM = 160f, SwashM = 60f, BermM = 2f, CoverM = 0.6f, LapM = 0.7f, ApronWidths = 3f;
-        const float CalmLo = 0.44f, CalmHi = 0.64f, SteepGrade = 0.05f, LossShare = 0.01f, GrindShare = 0.01f, KeepShare = 0.2f;
+        const float ReachM = 90f, WidestM = 240f, SwashM = 60f, BermM = 2f, CoverM = 0.6f, LapM = 0.7f, ApronWidths = 3f;
+        const float CalmLo = 0.45f, CalmHi = 0.6f, SteepGrade = 0.05f, LossShare = 0.01f, GrindShare = 0.01f, KeepShare = 0.2f;
         const int Passes = 400, NearReaches = 2, WideReaches = 6;
 
         readonly WorldConfig c;
@@ -99,8 +99,8 @@ namespace Stabby.World
             }
             var land = new bool[n * n];
             for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
-            var inland = WorldSketch.CoastDistance(n, land);
-            var offshore = WorldSketch.CoastDistance(n, sea);
+            float[] inland = null, offshore = null;
+            Parallel.Invoke(() => inland = WorldSketch.CoastDistance(n, land), () => offshore = WorldSketch.CoastDistance(n, sea));
             Parallel.For(0, cells.Length, k =>
             {
                 int i = cells[k];

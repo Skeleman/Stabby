@@ -45,7 +45,7 @@ stay), and one row of bank wear.
    the rock each sea block sheds. It collects in 90 m coast reaches, and waves
    pass it between neighbouring reaches: exposed reaches lose a little, gravel
    grinds toward sand. Shelter (land share around the reach at two scales) sets
-   how wide a beach a reach can hold, up to 160 m; the sand that arrives sets how
+   how wide a beach a reach can hold, up to 240 m; the sand that arrives sets how
    much of that is filled. Sand builds the shore out, forms a berm at 1.5% (sand)
    to 5% (gravel) grade and an apron offshore, and drapes low ground within reach
    of the swash. Exposed headlands hold none and stay rock. Before it, about
