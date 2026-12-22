@@ -1,0 +1,168 @@
+using System.Collections.Concurrent;
+using Stabby.Content;
+
+namespace Stabby.World.Tests;
+
+sealed class Mini
+{
+    public const int Tries = 4;
+
+    public static readonly Mini Coast = new("coast", 96, DeltaCoast);
+    public static readonly Mini Isle = new("isle", 96, CliffIsle);
+    public static readonly Mini Vents = new("vents", 128, VentIsle);
+    public static readonly Mini Dry = new("dry", 96, DryIsle);
+    public static readonly Mini Main = new("main", 96, Mainland);
+    public static readonly Mini Fords = new("fords", 96, FordCoast);
+    public static readonly Mini Cold = new("cold", 96, ColdPlain);
+    public static readonly Mini Caves = new("caves", 128, (n, seed) => CaveHills(n, seed, 1200f, 9f), 45f);
+    public static readonly Mini ColdCaves = new("cold-caves", 128, (n, seed) => CaveHills(n, seed, 1200f, -4f), 45f);
+    public static readonly Mini DryHills = new("dry-hills", 128, (n, seed) => CaveHills(n, seed, 450f, 25f), 45f);
+
+    public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
+    public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
+    public static readonly Mini HotCaves = Box("hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f));
+    public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
+
+    public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(15f, seed: s));
+    public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
+    public static readonly Mini DryFarm = Box("dry-farm", Sandbox.TownSpanM, s => Sandbox.Town(biome: "steppe", seed: s));
+
+    public readonly string Name;
+    public readonly int Cells;
+    public readonly float CellMeters;
+    readonly Func<ulong, GeneratedWorld> make;
+    readonly ConcurrentDictionary<ulong, Lazy<TestWorlds.Placed>> built = new();
+    readonly ConcurrentDictionary<ulong, Lazy<TestWorlds.Natured>> natured = new();
+
+    Mini(string name, int cells, Func<int, ulong, GeneratedWorld> recipe, float cellMeters = 90f) => (Name, Cells, CellMeters, make) = (name, cells, cellMeters, seed => recipe(cells, seed));
+
+    static Mini Box(string name, float spanM, Func<ulong, Sandbox> box) => new(name, (int)MathF.Round(spanM / Sandbox.CellMeters), (_, seed) => box(seed).W, Sandbox.CellMeters);
+
+    public float Span => Cells * CellMeters;
+
+    public GeneratedWorld Fresh(ulong seed = 1) => WorldBudget.Fresh(Cells, "mini", () => make(seed));
+
+    public TestWorlds.Natured Natural(ulong seed) => Once(natured, seed, Nature);
+
+    public TestWorlds.Placed At(ulong seed) => Once(built, seed, Place);
+
+    T Once<T>(ConcurrentDictionary<ulong, Lazy<T>> all, ulong seed, Func<ulong, T> build) where T : class =>
+        WorldBudget.Await(all.GetOrAdd(seed, s => new Lazy<T>(() => WorldBudget.Own(() => WorldBudget.Fresh(Cells, "mini", () => build(s))))));
+
+    public TestWorlds.Placed[] All
+    {
+        get
+        {
+            var all = new TestWorlds.Placed[Tries];
+            Parallel.For(0, Tries, i => all[i] = At((ulong)i + 1));
+            return all;
+        }
+    }
+
+    public TestWorlds.Placed With(string what, Func<TestWorlds.Placed, bool> has)
+    {
+        for (ulong s = 1; s <= Tries; s++)
+            if (At(s) is var p && has(p)) return p;
+        throw new PreconditionUnmet($"none of the {Tries} authored {Name} worlds has {what}");
+    }
+
+    public TestWorlds.Placed Find(string id) => With("a " + id, p => p.Field.Discoveries().Any(o => p.W.Objects.Objects[o.Def].Id == id));
+
+    TestWorlds.Natured Nature(ulong seed)
+    {
+        var w = WorldGuard.Record($"mini-{Name}-{seed}", make(seed));
+        var detail = new TerrainDetail(w);
+        return new TestWorlds.Natured { W = w, Detail = detail, Stage = Features.Natural(w, detail, Features.Rock(w, detail)), Seed = seed, Size = Cells };
+    }
+
+    TestWorlds.Placed Place(ulong seed)
+    {
+        var n = Natural(seed);
+        var (w, detail) = (n.W, n.Detail);
+        var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
+        return new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass };
+    }
+
+    static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null)
+    {
+        var c = new WorldConfig { Seed = seed, Size = n, CellMeters = cellMeters, BaseRainMm = rainMm };
+        if (!float.IsNaN(seaTempC)) c.SeaLevelTempC = seaTempC;
+        var s = new WorldSketch { Size = n };
+        author?.Invoke(s);
+        const int rim = 3;
+        var mask = new bool[n * n];
+        for (int y = rim; y < n - rim; y++)
+            for (int x = rim; x < n - rim; x++) mask[y * n + x] = land((x + 0.5f) / n, (y + 0.5f) / n);
+        s.Build(c, mask);
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                int i = y * n + x;
+                s.Uplift[i] = Math.Max(0f, lift((x + 0.5f) / n, (y + 0.5f) / n)) * (mask[i] ? Grid.Smoothstep(0f, c.CoastRampCells, s.Coast[i]) : 1f);
+            }
+        return WorldGenerator.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, s, WorldBudget.Step, TestWorlds.Objects, caves ?? TestWorlds.Caves);
+    }
+
+    static float Radius(float x, float z, float half) => MathF.Sqrt((x - 0.5f) * (x - 0.5f) + (z - 0.5f) * (z - 0.5f)) / half;
+
+    static float Dome(float r) => 1f - Grid.Smoothstep(0.2f, 0.95f, r);
+
+    static GeneratedWorld DeltaCoast(int n, ulong seed) => Valleys(n, seed, null);
+
+    static GeneratedWorld FordCoast(int n, ulong seed) => Valleys(n, seed, s =>
+    {
+        foreach (float x in stackalloc[] { 0.2f, 0.3f, 0.7f, 0.8f }) s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = 0.4f * n });
+    });
+
+    static GeneratedWorld Valleys(int n, ulong seed, Action<WorldSketch>? author) => Grow(n, seed, (_, z) => z > 0.2f, (x, z) =>
+    {
+        float up = (z - 0.2f) / 0.8f, v = 2f * x, side = 2f * MathF.Abs(v - MathF.Floor(v) - 0.5f);
+        return 0.01f + 0.7f * Grid.Smoothstep(0.5f, 1f, up) + 0.6f * side * side * Grid.Smoothstep(0.2f, 0.5f, up);
+    }, author, rainMm: 1500f);
+
+    static GeneratedWorld CliffIsle(int n, ulong seed) => Grow(n, seed, (x, z) => Radius(x, z, 0.44f) < 1f, (x, z) => 0.1f + 0.6f * Dome(Radius(x, z, 0.44f)), s =>
+    {
+        s.Hotspots.Add(new HotspotSketch { Kind = 2, X = 0.5f * n, Y = 0.5f * n, Radius = 0.08f * n });
+        s.Shores.Add(new ShoreSketch { Cliff = true, X = 0.06f * n, Y = 0.5f * n, Radius = 0.3f * n });
+    });
+
+    static GeneratedWorld VentIsle(int n, ulong seed) => Grow(n, seed, (x, z) => Radius(x, z, 0.46f) < 1f, (x, z) => 0.05f + 0.1f * Dome(Radius(x, z, 0.46f)), s =>
+    {
+        foreach (var (x, y) in new[] { (0.29f, 0.29f), (0.71f, 0.29f), (0.29f, 0.71f), (0.71f, 0.71f) })
+            s.Hotspots.Add(new HotspotSketch { Kind = 2, X = x * n, Y = y * n, Radius = 0.05f * n });
+        s.Regions.Add(new RegionSketch { Biome = "steppe", X = 0.5f * n, Y = 0.5f * n, Radius = 0.5f * n });
+    });
+
+    static GeneratedWorld DryIsle(int n, ulong seed) => Grow(n, seed, (x, z) => Radius(x, z, 0.46f) < 1f, (x, z) => 0.05f + 0.25f * Dome(Radius(x, z, 0.46f)), s =>
+    {
+        s.Regions.Add(new RegionSketch { Biome = "desert", X = 0.5f * n, Y = 0.5f * n, Radius = 0.5f * n });
+    }, rainMm: 200f);
+
+    static GeneratedWorld ColdPlain(int n, ulong seed) => Grow(n, seed, (x, z) => Radius(x, z, 0.46f) < 1f, (x, z) => 0.04f + 0.15f * Dome(Radius(x, z, 0.46f)), seaTempC: 3f);
+
+    static GeneratedWorld Mainland(int n, ulong seed)
+    {
+        static float R(float x, float z) => MathF.Sqrt((x - 0.5f) * (x - 0.5f) / (0.46f * 0.46f) + (z - 0.5f) * (z - 0.5f) / (0.42f * 0.42f)) + 0.08f * MathF.Sin(5f * MathF.Atan2(z - 0.5f, x - 0.5f));
+        return Grow(n, seed, (x, z) => R(x, z) < 1f, (x, z) =>
+        {
+            float ridge = (x - 0.62f - 0.08f * MathF.Sin(9f * z)) / 0.2f;
+            return 0.05f + (1f - Grid.Smoothstep(0.3f, 0.95f, R(x, z))) * (0.1f + 0.9f * MathF.Max(0f, 1f - ridge * ridge));
+        }, s =>
+        {
+            s.Lakes.Add(new LandmassSketch { X = 0.33f * n, Y = 0.5f * n, Radius = 0.05f * n });
+            s.Shores.Add(new ShoreSketch { Cliff = true, X = 0.9f * n, Y = 0.5f * n, Radius = 0.15f * n });
+            s.Shores.Add(new ShoreSketch { Cliff = false, X = 0.1f * n, Y = 0.5f * n, Radius = 0.15f * n });
+            s.Regions.Add(new RegionSketch { Biome = "steppe", X = 0.75f * n, Y = 0.7f * n, Radius = 0.2f * n });
+            foreach (var (x, y) in new[] { (0.2f, 0.5f), (0.4f, 0.35f), (0.4f, 0.65f), (0.55f, 0.5f), (0.7f, 0.3f), (0.75f, 0.7f), (0.8f, 0.5f), (0.5f, 0.2f) })
+                s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = y * n });
+        });
+    }
+
+    static GeneratedWorld CaveHills(int n, ulong seed, float rainMm, float seaTempC)
+    {
+        var lib = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        lib.Chance = 1f;
+        foreach (var c in lib.Classes) c.Weight = 1f;
+        return Grow(n, seed, (x, z) => Radius(x, z, 0.47f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.47f)), rainMm: rainMm, seaTempC: seaTempC, cellMeters: 45f, caves: lib);
+    }
+}
