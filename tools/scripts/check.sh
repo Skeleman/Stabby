@@ -152,11 +152,12 @@ phase_sweep() {
   local s=$SECONDS rc=0 line seeds rot
   [ $2 = 512 ] && while [ ! -f out/check/pins.rc ] && kill -0 $ph 2> /dev/null; do sleep 2; done
   seeds=$(bash tools/scripts/sweep-seeds.sh $1 ${3:-0} $dseed)
-  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --seeds $seeds --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt > out/check/sweep$2.log 2>&1 || rc=1
+  dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --seeds $seeds --size $2 --groups $sg --low-while out/check/busy --work-baseline tools/scripts/work-baseline.txt $([ "${STABBY_JOB_KIND:-}" = daily ] && echo --record 1) > out/check/sweep$2.log 2>&1 || rc=1
   line=$(grep -E "seeds at" out/check/sweep$2.log | tail -1); [[ "$line" == *" 0 violations"* ]] || rc=1
   rot=$(tr , '\n' <<< "$seeds" | tail -n "${3:-0}" | paste -sd, -)
   echo "sweep $2: $line, $((SECONDS - s)) s${rot:+, rotating seeds $rot}" > out/check/sweep$2.sum; echo $rc > out/check/sweep$2.rc
   grep -h -E "^  seed [0-9]+ size [0-9]+:" out/check/sweep$2.log | head -5 >> out/check/sweep$2.sum
+  grep -h -E "^  (known on main|main's list|nothing recorded)" out/check/sweep$2.log | head -$([ "${STABBY_JOB_KIND:-}" = daily ] && echo 1000 || echo 5) >> out/check/sweep$2.sum
   grep -h "WARN work" out/check/sweep$2.log | head -8 >> out/check/sweep$2.sum
 }
 phase_pins() { bash tools/scripts/pins.sh --if-stale --no-build > out/check/pins.sum; echo $? > out/check/pins.rc; }

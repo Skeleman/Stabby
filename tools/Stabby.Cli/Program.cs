@@ -16,18 +16,46 @@ var json = new JsonSerializerOptions { WriteIndented = true, IncludeFields = tru
 
 switch (args.FirstOrDefault())
 {
-    case "gen": return Gen();
-    case "sweep": return Sweep();
-    case "bake": return Bake();
+    case "gen": return Report(Gen());
+    case "sweep": return Report(Sweep());
+    case "bake": return Report(Bake());
     case "compose": return Compose();
     case "ledger": return LedgerRun();
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "known": return Known();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file] [--rows file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file] [--rows file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int Report(Checked? r)
+{
+    if (r == null) return 2;
+    if (r.Found.Values.Any(f => f.Count > 0)) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+    var main = MainList.Here(Console.WriteLine);
+    var job = MainList.Of(r.Command, r.Size, opts);
+    bool record = Opt("record", "0") != "0";
+    var v = Opt("known", "1") == "0" ? MainList.AllNew(r.Found, "") : record && r.AllGroups ? main.Record(job, r.Found) : main.Judge(job, r.Found);
+    string At(ulong seed) => r.Command == "sweep" ? $"seed {seed} size {r.Size}: " : "";
+    var known = v.Known.SelectMany(k => k.Value.Select(x => At(k.Key) + x)).Order().ToList();
+    var fresh = v.Fresh.SelectMany(k => k.Value.Select(x => At(k.Key) + x)).OrderBy(x => r.Command == "sweep" ? x : "").ToList();
+    if (v.Note != "") Console.WriteLine($"  {v.Note}{(fresh.Count > 0 ? "; every violation counts as new" : "")}");
+    foreach (var x in known.Take(record ? int.MaxValue : r.Show)) Console.WriteLine($"  known on main {v.Commit[..8]}: {x}");
+    Console.WriteLine(r.Summary.Replace("{violations}", $"{fresh.Count} violations{(known.Count > 0 ? $", {known.Count} known on main" : "")}"));
+    foreach (var x in fresh.Take(r.Show)) Console.WriteLine("  " + x);
+    return r.Sound && fresh.Count == 0 ? 0 : 1;
+}
+
+int Known()
+{
+    var all = MainList.Here(Console.WriteLine).Listed(Opt("refresh", "0") != "0");
+    Console.WriteLine($"known on main: {all.Sum(e => e.Violations.Length)} violations in {all.Count} worlds");
+    foreach (var e in all)
+        foreach (var x in e.Violations) Console.WriteLine($"  {e.Job.Command} seed {e.Seed} size {e.Job.Size}{string.Concat(e.Job.Options.Select(o => " " + o))} at {e.Commit[..8]}: {x}");
+    return 0;
 }
 
 int FootprintRun()
@@ -119,7 +147,7 @@ int SectionsRun()
     return 0;
 }
 
-int Gen()
+Checked Gen()
 {
     var c = Config(ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
     WorldSketch? sketch = null;
@@ -161,12 +189,10 @@ int Gen()
     WriteFloats(Path.Combine(dir, "uplift.f32"), w.Sketch.Uplift);
     var m = Metrics(w, biomes, ms, violations);
     File.WriteAllText(Path.Combine(dir, "metrics.json"), JsonSerializer.Serialize(m, json));
-    Console.WriteLine($"seed {c.Seed}: {ms} ms, {m["lakes"]} lakes, {m["riverSegments"]} river reaches, {m["deltas"]} deltas ({m["distributaries"]} distributaries), {m["riverKm"]} km of river, peak {m["peakM"]} m, {violations.Count} violations -> {dir}");
-    foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
-    return violations.Count == 0 ? 0 : 1;
+    return new("gen", c.Size, true, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed}: {ms} ms, {m["lakes"]} lakes, {m["riverSegments"]} river reaches, {m["deltas"]} deltas ({m["distributaries"]} distributaries), {m["riverKm"]} km of river, peak {m["peakM"]} m, {{violations}} -> {dir}");
 }
 
-int Bake()
+Checked Bake()
 {
     var c = Config(ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
     float density = float.Parse(Opt("density", "1"), CultureInfo.InvariantCulture);
@@ -212,9 +238,7 @@ int Bake()
     long readMs = sw.ElapsedMilliseconds;
     bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, baked world checked in {checkMs} ms, {violations.Count} violations -> {path}");
-    foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
-    return same && violations.Count == 0 ? 0 : 1;
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)
@@ -296,14 +320,13 @@ static void WriteFloats(string path, float[] v)
     File.WriteAllBytes(path, b);
 }
 
-int Sweep()
+Checked? Sweep()
 {
     string[] order = { "sketch", "erosion", "climate", "hydrology", "biomes", "checks" };
     ulong from = ulong.Parse(Opt("from", "1"), CultureInfo.InvariantCulture);
     int count = int.Parse(Opt("count", "100"), CultureInfo.InvariantCulture), size = int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture);
     var seedList = Opt("seeds", "") is { Length: > 0 } sl ? sl.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => ulong.Parse(x, CultureInfo.InvariantCulture)).ToArray() : Enumerable.Range(0, count).Select(k => from + (ulong)k).ToArray();
     count = seedList.Length;
-    var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
     var times = new System.Collections.Concurrent.ConcurrentBag<(long, ulong, string)>();
     var stages = new System.Collections.Concurrent.ConcurrentBag<(string, double, long)>();
     var checkTimes = new System.Collections.Concurrent.ConcurrentBag<long>();
@@ -315,7 +338,7 @@ int Sweep()
     if (groups != null)
     {
         var unknown = groups.Where(g => !WorldChecks.Groups.Contains(g)).ToArray();
-        if (unknown.Length > 0) { Console.WriteLine($"unknown check groups: {string.Join(",", unknown)} (known: {string.Join(",", WorldChecks.Groups)})"); return 2; }
+        if (unknown.Length > 0) { Console.WriteLine($"unknown check groups: {string.Join(",", unknown)} (known: {string.Join(",", WorldChecks.Groups)})"); return null; }
         groups.Add("core");
     }
     var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong)>();
@@ -393,7 +416,6 @@ int Sweep()
         foreach (var kv in counts) tallies.AddOrUpdate(kv.Key, kv.Value, (_, v) => v + kv.Value);
         if (counts.TryGetValue("mines", out int mn) && mn > counts["mines linked"] + counts["mines cut off"]) unlinked.Add(c.Seed);
         foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value, c.Seed));
-        foreach (var v in found) failures.Add($"seed {c.Seed} size {size}: {v}");
         perSeed[c.Seed] = found;
         Mark("checks");
         checkTimes.Add(sw.ElapsedMilliseconds - genMs);
@@ -401,7 +423,7 @@ int Sweep()
     var t = times.OrderBy(x => x.Item1).ToArray();
     var ct = checkTimes.OrderBy(x => x).ToArray();
     string checkPart = ct.Length > 0 ? $", checks median {ct[ct.Length / 2]} ms, max {ct[^1]} ms" : "";
-    Console.WriteLine($"{count} seeds at {size}x{size}: median {t[t.Length / 2].Item1} ms, max {t[^1].Item1} ms (seed {t[^1].Item2}: {t[^1].Item3}){checkPart}, {failures.Count} violations{(cacheable ? $", world cache: {rockHits} rock and {groundHits} ground loads" : "")}");
+    string summary = $"{count} seeds at {size}x{size}: median {t[t.Length / 2].Item1} ms, max {t[^1].Item1} ms (seed {t[^1].Item2}: {t[^1].Item3}){checkPart}, {{violations}}{(cacheable ? $", world cache: {rockHits} rock and {groundHits} ground loads" : "")}";
     foreach (var g in stages.GroupBy(s => s.Item1).OrderBy(g => Array.IndexOf(order, g.Key)))
     {
         var ms = g.Select(s => s.Item2).OrderBy(x => x).ToArray();
@@ -418,10 +440,9 @@ int Sweep()
     if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
     Console.WriteLine($"  fallbacks: {string.Join(", ", Enumerable.Range(0, Fallbacks.FallbackKinds).Select(k => $"{Fallbacks.Names[k]} {Fallbacks.Get(k)}"))}");
     WorkReport.Print(tallies, seedList, size, Opt("work-baseline", ""), Opt("work-out", ""), Opt("work-sets", ""));
-    foreach (var f in failures.OrderBy(x => x).Take(30)) Console.WriteLine("  " + f);
     var list = Opt("violations", "");
     if (list != "") File.WriteAllLines(list, perSeed.OrderBy(p => p.Key).SelectMany(p => p.Value.Select(v => $"seed {p.Key}: {v}")));
-    return failures.IsEmpty ? 0 : 1;
+    return new("sweep", size, true, groups == null, 30, new(perSeed), summary);
 }
 
 Dictionary<string, object> Metrics(GeneratedWorld w, List<BiomeDef> defs, long ms, List<string> violations)
@@ -497,3 +518,5 @@ static Dictionary<string, string> ParseArgs(string[] a)
 }
 
 static void Save(string path, (int w, int h, uint[] px) img) => Png.Write(path, img.w, img.h, img.px);
+
+sealed record Checked(string Command, int Size, bool Sound, bool AllGroups, int Show, Dictionary<ulong, List<string>> Found, string Summary);

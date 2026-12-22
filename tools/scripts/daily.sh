@@ -3,7 +3,8 @@
 # merge checks sweep 6 and 2). Records the last passing commit; on a failure lists the merges since it,
 # so the culprit is among them. Appends one
 # timing row to stabby-timings.csv and prints a TREND warning for any value 25% over its 7-run median. Records the footprint rows
-# (footprint-daily.sh) and prints FOOTPRINT WARN lines that never fail the daily.
+# (footprint-daily.sh) and prints FOOTPRINT WARN lines that never fail the daily. Its sweeps write main's violation list (tools/Stabby.Cache/MainList.cs):
+# a violation main did not have before fails once, and every known one is listed each day until it is fixed.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; tree="$common/stabby-daily"; last="$common/stabby-daily-pass"
 csv="$common/stabby-timings.csv"
@@ -45,6 +46,7 @@ awk -F, -v ram="$(awk '/^MemTotal/ { print $2 / 1048576 }' /proc/meminfo)" -v f=
       if (k != "merge" && k != "alone" && m > top) { top = m; tk = k } }
     printf "headroom: recent peaks %s on %.0f GB RAM\n", line ? line : "none recorded", ram
     if (2 * top + ram * f > ram) printf "HEADROOM WARN: two %s jobs (2 x %.1f GB) plus %.1f GB headroom exceed %.0f GB RAM; adjust the slot rule or test memory\n", tk, top, ram * f, ram }' "$common/stabby-checks.csv"
+[ -f "$tree/tools/Stabby.Cache/MainList.cs" ] && (cd "$tree" && bash tools/scripts/slot.sh dotnet run --project tools/Stabby.Cli -c Release --no-build -- known --refresh 1)
 [ -f "$tree/tools/scripts/footprint-daily.sh" ] && (cd "$tree" && bash tools/scripts/footprint-daily.sh "$sha")
 case "$(gh run list -b main -L 1 --json conclusion -q '.[0].conclusion' 2> /dev/null)" in cancelled) echo "ci: ci-cancelled" ;; failure) echo "ci: world-check" ;; esac
 if [ $rc = 0 ]; then echo "$sha" > "$last"; echo "DAILY PASS $sha"
