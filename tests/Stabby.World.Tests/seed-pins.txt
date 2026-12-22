@@ -1,7 +1,7 @@
-generator 482
+generator 485
 BogPool 256 13
 Bones 256 13
-BridgedHall 1024 3
+BridgedHall 1024 2
 BurntCamp 256 13
 Butte 1024 7
 CastawayWreck 256 43
@@ -17,18 +17,18 @@ ColdMoraines 256 13
 CraftQuarter 256 13
 DryStoneWall 256 13
 EveryKind 256 6
-FullSizeHall 2048 2
-FumaroleField 256 24
+FullSizeHall 2048 6
+FumaroleField 256 34
 GeyserAndMudPot 256 35
 Gin 256 13
 GreatMushroom 256 13
-HallPool 1024 3
+HallPool 1024 2
 HarbourAndDryTown 256 35
 HighPeaks 256 3
 HillsideRows 256 13
 IceCave 512 4
 Labyrinth 256 20
-LavaCave 512 12
+LavaCave 512 34
 LitCave 512 3
 Lodestone 256 13
 LoneInn 256 26
@@ -62,4 +62,4 @@ Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 12
 Windmill 256 6
-output 482 256 13 4bfc894c9b3adc84
+output 485 256 13 1750bede57a7b28b
