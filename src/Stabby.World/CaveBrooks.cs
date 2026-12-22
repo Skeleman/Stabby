@@ -147,11 +147,10 @@ namespace Stabby.World
                         float lift = Math.Max(0f, q[om + 1] - (wa + (wb - wa) * t));
                         inner = Math.Min(inner, q[om + 3] - (float)Math.Sqrt(dx * dx + dz * dz) - BankRun * lift);
                     }
-                    float own = inner;
+                    float own = inner, rise = Math.Max(s.Tops[a] - wa, s.Tops[b] - wb);
                     for (int m = 0; m < stop; m++)
-                        if ((m < a || m > b) && q[m * st + 1] > pool) inner = Math.Min(inner, Bank(q, m, rows, oa, sx, sz, sl, wa, wb));
+                        if ((m < a || m > b) && q[m * st + 1] > pool) inner = Math.Min(inner, Bank(q, m, rows, oa, sx, sz, sl, wa, wb, Tallest(rise)));
                     float half = Math.Max(EdgeInM, inner - EdgeInM);
-                    float rise = Math.Max(s.Tops[a] - wa, s.Tops[b] - wb);
                     float ex = Math.Min(Math.Abs(q[oa] - s.BasinX), Math.Abs(q[ob] - s.BasinX)), ez = Math.Min(Math.Abs(q[oa + 2] - s.BasinZ), Math.Abs(q[ob + 2] - s.BasinZ));
                     float near = s.BasinReach + ObjectField.PoolPadM + half + BankRun * Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM) + ChannelRound;
                     float dry = ex < near && ez < near ? pool : float.MinValue;
@@ -177,6 +176,8 @@ namespace Stabby.World
             return s.HeadReach > 0f && Math.Abs(x - s.HeadX) < near && Math.Abs(z - s.HeadZ) < near;
         }
 
+        static float Tallest(float rise) => Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM + MeshPadM) + ChannelLumpM;
+
         static FeatureEdit Cut(float x, float z, float wa, float half, ref float rise, float sink, float seed)
         {
             rise = Math.Max(rise, 2f * FeatureEdit.MinMeshSteps * FineStepM + MeshPadM - sink);
@@ -184,7 +185,7 @@ namespace Stabby.World
             return ObjectField.Disc(FeatureEdit.Carve, x, z, wa + rise, wa - sink - grow, half + BankRun * rise, ChannelRound, -BankRun, 0f, ChannelLumpM, seed, 0f, 0f);
         }
 
-        static float Bank(float[] q, int m, int rows, int oa, float sx, float sz, float sl, float wa, float wb)
+        static float Bank(float[] q, int m, int rows, int oa, float sx, float sz, float sl, float wa, float wb, float top)
         {
             int st = CaveBrook.Stride, om = m * st, ma = Math.Max(m - 1, 0) * st, mb = Math.Min(m + 1, rows - 1) * st;
             float nx = q[mb] - q[ma], nz = q[mb + 2] - q[ma + 2], nl = (float)Math.Sqrt(nx * nx + nz * nz), best = float.MaxValue;
@@ -194,7 +195,7 @@ namespace Stabby.World
                 float r = q[om + 3] + BankOutM, bx = q[om] - side * nz / nl * r - q[oa], bz = q[om + 2] + side * nx / nl * r - q[oa + 2];
                 float t = Math.Clamp((bx * sx + bz * sz) / sl, 0f, 1f), dx = bx - sx * t, dz = bz - sz * t;
                 float lift = Math.Max(0f, q[om + 1] - (wa + (wb - wa) * t));
-                best = Math.Min(best, (float)Math.Sqrt(dx * dx + dz * dz) - BankOutM - BankRun * lift);
+                if (lift <= top + BedM) best = Math.Min(best, (float)Math.Sqrt(dx * dx + dz * dz) - BankOutM - BankRun * Math.Min(lift, top));
             }
             return best;
         }

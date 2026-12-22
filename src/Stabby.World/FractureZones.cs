@@ -99,6 +99,15 @@ namespace Stabby.World
             return zone;
         }
 
+        public static float Spacing(FormationDef form)
+        {
+            float sum = 0f;
+            int count = 0;
+            foreach (var set in form.Fractures)
+                if (!set.Gentle) { sum += set.SpacingM; count++; }
+            return count > 0 ? sum / count : Blocks.SpacingM;
+        }
+
         public bool Nearest(FormationDef form, float ux, float uz, out float x, out float z)
         {
             x = ux; z = uz;

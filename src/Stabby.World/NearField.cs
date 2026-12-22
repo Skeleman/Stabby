@@ -142,9 +142,10 @@ namespace Stabby.World
                 var line = new RiverLine { X = px.ToArray(), Z = pz.ToArray(), S = ps.ToArray(), W = pw.ToArray(), D = pd.ToArray(), Falls = falls.ToArray(), Lip = lips.ToArray(), Liquid = r.Liquid, Mix = new WaterMix[px.Count] };
                 for (int k = 0; k < px.Count; k++) line.Mix[k] = new WaterMix { A = tint[0][k], B = tint[1][k], C = tint[2][k] };
                 Bends(line);
-                var coast = new bool[px.Count];
-                for (int k = 0; k < px.Count; k++) coast[k] = Hydrology.NearSea(w.Config, w.Sea, line.X[k], line.Z[k]);
-                Steps(line, cm, coast, ref rng);
+                var still = new bool[px.Count];
+                var run = Along(line);
+                for (int k = 0; k < px.Count; k++) still[k] = Hydrology.NearSea(w.Config, w.Sea, line.X[k], line.Z[k]) || from0 != null && run[k] <= 0.5f * cm;
+                Steps(line, cm, still, ref rng);
                 for (int k = 0; k < px.Count; k++)
                     if (!w.Sea[CellOf(line.X[k], line.Z[k], cm, w.Config.Size)]) line.S[k] = Math.Max(line.S[k], 0.5f * Erosion.MinLandHeight);
                 lines.Add(line);
@@ -247,11 +248,11 @@ namespace Stabby.World
             return along;
         }
 
-        static void Steps(RiverLine l, float cm, bool[] coast, ref Rng rng)
+        static void Steps(RiverLine l, float cm, bool[] still, ref Rng rng)
         {
             int m = l.X.Length;
             var along = Along(l);
-            var mask = (bool[])coast.Clone();
+            var mask = (bool[])still.Clone();
             for (int f = 0; f < l.Lip.Length; f++)
             {
                 int lip = l.Lip[f];
