@@ -90,6 +90,17 @@ public class EditGridTests
         Assert.False(cave.MeshedIn(8, 0, 0, 20, 20));
     }
 
+    [Theory]
+    [InlineData(FeatureEdit.Hoodoo)]
+    [InlineData(FeatureEdit.Cave)]
+    [InlineData(FeatureEdit.Cliff)]
+    [InlineData(FeatureEdit.Butte)]
+    public void AShapeIsTheSameAtEveryChunkStep(int shape)
+    {
+        var e = new FeatureEdit { Kind = shape == FeatureEdit.Cave ? FeatureEdit.Carve : FeatureEdit.Add, Shape = shape, R = 9f, P = 0.21f, D = 0.22f, N = 0.5f, Ay = 5, By = 25 };
+        for (float s = 0.5f; s <= 256f; s *= 2f) Assert.Equal(e.AtStep(1f), e.AtStep(s));
+    }
+
     [Fact]
     public void ATileMeshesEveryEditItsBorderGradientsRead()
     {
