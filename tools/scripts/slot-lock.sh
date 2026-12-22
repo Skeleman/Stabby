@@ -90,6 +90,8 @@ cut_cause() { [ -n "$otree" ] && [ -d "$otree/out/check" ] && echo "$(date +%T) 
 dead_row() {
   local k="" b="" v="" br r; read -r k 2> /dev/null < "$1/kind"; read -r b 2> /dev/null < "$1/peak"; read -r v 2> /dev/null < "$1/cpeak"; br=$(git -C "$otree" branch --show-current 2> /dev/null)
   cut_cause "$1" "its job is gone"
+  tail -n 80 "$common/stabby-checks.csv" 2> /dev/null | awk -F, -v b="$br" -v m="$omode" -v k="$k" -v t="$(date -d "-$beat_max sec" '+%F %T')" -v a="$age" '
+    $1 >= t && $2 == b && $3 == m && $9 == k && $8 ~ /killed/ && $6 <= a && $6 + 60 >= a { f = 1 } END { exit !f }' && return 0
   r="$(date '+%F %T'),$br,$omode,0,0,$age,1,killed,$k,$(gb "$b"),infra,$(gb "$v"),,,,,"
   echo "$r" >> "$common/stabby-checks.csv"
   case "$k" in check*|merge*|daily*) [ -d "$otree/out/check" ] && bash "$ROOT/tools/scripts/check-archive.sh" "$otree/out/check" "$r" killed 1;; esac
