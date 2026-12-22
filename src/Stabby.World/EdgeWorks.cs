@@ -479,12 +479,12 @@ namespace Stabby.World
             }
             if (hi - lo < 0.5f * EdgeStepM) return;
             int steps = Math.Max(1, (int)Math.Ceiling((hi - lo) / EdgeStepM));
-            float step = (hi - lo) / steps;
-            var ground = new float[steps + 1];
-            var top = new float[steps + 1];
-            for (int i = 0; i <= steps; i++)
+            float step = (hi - lo) / steps, half = 0.5f * step;
+            var ground = new float[2 * steps + 1];
+            var top = new float[2 * steps + 1];
+            for (int i = 0; i <= 2 * steps; i++)
             {
-                float t = lo + i * step, x = s.X(foot + PadWallProbeM, t), z = s.Z(foot + PadWallProbeM, t);
+                float t = lo + i * half, x = s.X(foot + PadWallProbeM, t), z = s.Z(foot + PadWallProbeM, t);
                 ground[i] = EdgeFoot(q, x, z);
                 top[i] = s.Top(e, x, z);
             }
@@ -492,13 +492,15 @@ namespace Stabby.World
             for (int i = 0; i < steps; i++)
             {
                 bool crossed = false, covered = true;
+                float cut = float.MaxValue;
                 for (int k = 0; k < 3; k++)
                 {
-                    float t = lo + (i + 0.5f * k) * step, x = s.X(foot, t), z = s.Z(foot, t);
+                    float t = lo + (2 * i + k) * half, x = s.X(foot, t), z = s.Z(foot, t);
                     crossed |= EdgeCrossed(e, x, z, EdgeGapM);
                     covered &= EdgeCovered(q, x, z, s.Top(e, x, z));
+                    cut = Math.Min(cut, ground[2 * i + k] - top[2 * i + k]);
                 }
-                kind[i] = crossed || covered ? EdgeRule.None : EdgeRule.Treat(Math.Min(ground[i] - top[i], ground[i + 1] - top[i + 1]), 0f);
+                kind[i] = crossed || covered ? EdgeRule.None : EdgeRule.Treat(cut, 0f);
             }
             var gaps = DoorFlights(e, q, s, doors, flights);
             for (int i = 0; i < steps;)
@@ -526,7 +528,7 @@ namespace Stabby.World
             void Split(float a, float b, ref Rng r, in FeatureEdit pad)
             {
                 float span = b - a, low = float.MaxValue;
-                int i0 = Math.Max(0, (int)Math.Floor((a - lo) / step)), i1 = Math.Min(steps, (int)Math.Ceiling((b - lo) / step));
+                int i0 = Math.Max(0, (int)Math.Floor((a - lo) / half)), i1 = Math.Min(2 * steps, (int)Math.Ceiling((b - lo) / half));
                 for (int i = i0; i <= i1; i++) low = Math.Min(low, ground[i]);
                 float ya = s.Top(pad, s.X(foot, a), s.Z(foot, a)), yb = s.Top(pad, s.X(foot, b), s.Z(foot, b)), deep = Math.Max(ya, yb) - low + PadWallBuryM;
                 if (span > 1.25f * PadWallWide * Math.Max(EdgePieceMinM, Math.Min(EdgePieceMaxM, deep)))
@@ -543,7 +545,7 @@ namespace Stabby.World
                     float lift = 0f;
                     for (int i = i0; i <= i1; i++)
                     {
-                        float at = (lo + i * step - a) / span;
+                        float at = (lo + i * half - a) / span;
                         if (at > 0f && at < 1f) lift = Math.Max(lift, top[i] - ya - rise * at);
                     }
                     y = 0.5f * (ya + yb) + lift;

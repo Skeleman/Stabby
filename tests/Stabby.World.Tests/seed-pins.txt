@@ -1,4 +1,4 @@
-generator 469
+generator 482
 BogPool 256 13
 Bones 256 13
 BridgedHall 1024 3
@@ -62,4 +62,4 @@ Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 12
 Windmill 256 6
-output 469 256 13 a4684d0796635f1b
+output 482 256 13 4bfc894c9b3adc84
