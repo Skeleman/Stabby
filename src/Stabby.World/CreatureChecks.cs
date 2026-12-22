@@ -11,7 +11,7 @@ namespace Stabby.World
             return Creatures(w, lib, detail, CreaturePlan.Pools(w, detail));
         }
 
-        public static List<string> Creatures(GeneratedWorld w, CreatureLibrary lib, TerrainDetail detail, float[] pools)
+        public static List<string> Creatures(GeneratedWorld w, CreatureLibrary lib, TerrainDetail detail, float[] pools, IDictionary<string, int> tally = null)
         {
             var e = new List<string>();
             var cells = detail.Cells;
@@ -24,6 +24,12 @@ namespace Stabby.World
                     DrinkSpot p = drinks.Spots[i], q = again.Spots[i];
                     if (p.X != q.X || p.Z != q.Z || p.WaterX != q.WaterX || p.WaterZ != q.WaterZ || p.Steep != q.Steep || p.Cost != q.Cost) { e.Add("drink spots differ between runs at " + i); break; }
                 }
+            if (tally != null)
+            {
+                var kinds = new HashSet<int>();
+                foreach (var s in a) kinds.Add(s.Body);
+                for (int k = 0; k < lib.Bodies.Count; k++) TallyFound(tally, lib.Bodies[k].Id + " creature", kinds.Contains(k));
+            }
             if (a.Count != b.Count) e.Add("creature plan count differs between runs");
             else
                 for (int i = 0; i < a.Count; i++)
