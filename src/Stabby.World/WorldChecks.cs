@@ -1367,7 +1367,7 @@ namespace Stabby.World
         {
             var placed = grid.Edits;
             var bricks = new List<int>();
-            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Fall || placed[q].Shape == FeatureEdit.Block && placed[q].Kind == FeatureEdit.Carve) bricks.Add(q);
+            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Fall || placed[q].Shape == FeatureEdit.Block) bricks.Add(q);
             int stride = Math.Max(1, bricks.Count / FallSamples), n = (bricks.Count + stride - 1) / stride;
             var faults = new string[n];
             float sm = NearField.NodeStep(0);
@@ -1382,6 +1382,24 @@ namespace Stabby.World
                 foreach (int q in ids) near.Add(placed[q]);
                 return FeatureEdit.Floats(detail, near, br, sm, out float fx, out float fy, out float fz) ? $"rock at {fx:F0},{fy:F0},{fz:F0} floats at the {sm:F0} m mesh step beside a fallen brick" : null;
             }
+        }
+
+        static void CheckBouldersRest(GeneratedWorld w, TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            int all = 0, stand = 0, steep = 0, hover = 0;
+            string first = null;
+            foreach (var b in grid.Edits)
+            {
+                if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Add) continue;
+                all++;
+                int rest = RockSlabs.Rests(detail, b, w.Config.ReposeSlope);
+                bool s = rest == RockSlabs.RestStands, t = rest == RockSlabs.RestSteep, h = rest == RockSlabs.RestHovers;
+                if (s) stand++;
+                if (t) steep++;
+                if (h) hover++;
+                if ((s || t || h) && first == null) first = $"{0.5f * (b.Ax + b.Bx):F0},{b.Ay:F0},{0.5f * (b.Az + b.Bz):F0}";
+            }
+            if (first != null) e.Add($"fallen blocks out of rest: {stand} stand on end, {steep} lie on ground steeper than repose, {hover} hover, of {all}; first at {first}");
         }
 
         public const float StitchReachSteps = 3f;
@@ -1790,7 +1808,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckBouldersRest(w, detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && x.Shape != FeatureEdit.Block && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }

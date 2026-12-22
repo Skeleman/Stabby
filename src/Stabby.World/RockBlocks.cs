@@ -132,7 +132,7 @@ namespace Stabby.World
     public static partial class RockSlabs
     {
         public const float BlockLipM = 40f, BlockFlat = 0.5f, BlockTopShare = 0.5f, BlockCornerShare = 0.9f, BlockCornerM = 12f, BlockCornerInM = 1f, BlockDownShare = 0.45f, BlockDownFade = 0.7f, BlockWetShare = 0.7f, BlockWetM = 3f;
-        public const float BlockSmall = 0.08f, BlockBig = 0.52f, BlockLeanSpread = 0.21f, BlockShiftShare = 0.25f, BlockSkinM = 1f, BlockSinkShare = 0.2f, BlockRoundShare = 0.5f, BlockRoundMost = 0.45f, BlockAlong = 0.7f, BlockSide = 0.3f, BlockScreeM = 1f, BlockThinM = 0.3f;
+        public const float BlockSmall = 0.08f, BlockBig = 0.52f, BlockLeanSpread = 0.21f, BlockShiftShare = 0.25f, BlockSkinM = 1f, BlockSinkShare = 0.2f, BlockWearShare = 0.2f, BlockAspect = 2.5f, BlockBreak = 3f, BlockCutLo = 0.2f, BlockCutHi = 0.4f, BlockScatter = 0.6f, BlockWalkM = 300f, BlockTiltDeg = 8f, BlockStandShare = 1.5f, BlockOctaves = 3, FaceEpsM = 0.01f, BlockSeated = 2, BlockSliver = 5f, BlockIdleM = 12f, BlockAlong = 0.7f, BlockSide = 0.3f, BlockScreeM = 1f, BlockThinM = 0.3f;
         public const float BlockSiteLo = 0.3f, BlockSiteHi = 0.9f, BlockTangentM = 6f, BlockStepM = 0.5f, BlockRollShare = 1f, BlockFootClearM = 1f;
         public const float BlockCapM = 2f, BlockLoose = 2f;
         public const float BlockSteepRun = 1f;
@@ -156,6 +156,13 @@ namespace Stabby.World
             }
 
             public void Raw(float nx, float ny, float nz, float o) => P[N++] = new Plane { X = nx, Y = ny, Z = nz, O = o };
+
+            public Poly Copy()
+            {
+                var c = new Poly { N = N, Cx = Cx, Cy = Cy, Cz = Cz };
+                Array.Copy(P, c.P, N);
+                return c;
+            }
         }
 
         static int Corners(Plane[] p, int n, float[] vx, float[] vy, float[] vz)
@@ -231,14 +238,17 @@ namespace Stabby.World
                 }
                 thin = Math.Min(thin, hi - lo);
             }
-            if (thin < BlockThinM) return false;
+            float span = 0f;
+            for (int u = 0; u < m; u++)
+                for (int v = u + 1; v < m; v++) span = Math.Max(span, (vx[u] - vx[v]) * (vx[u] - vx[v]) + (vy[u] - vy[v]) * (vy[u] - vy[v]) + (vz[u] - vz[v]) * (vz[u] - vz[v]));
+            if (thin < BlockThinM || (float)Math.Sqrt(span) > BlockSliver * thin) return false;
             if (Math.Max(x1 - x0, Math.Max(y1 - y0, z1 - z0)) > BlockLoose * loose)
             {
                 Fallbacks.Add(Fallbacks.BlocksLoose, 1);
                 return false;
             }
             float cx = poly.Cx + mx, cy = poly.Cy + my, cz = poly.Cz + mz;
-            e = new FeatureEdit { Kind = kind, Shape = FeatureEdit.Block, R = 0.5f, P = cx, T = cy, D = cz, S = scale, N = n, F = Math.Min(round, BlockRoundMost * thin), W = thin, H = thin, Ax = cx + x0, Ay = cy + y0, Az = cz + z0, Bx = cx + x1, By = cy + y1, Bz = cz + z1 };
+            e = new FeatureEdit { Kind = kind, Shape = FeatureEdit.Block, R = 0.5f, P = cx, T = cy, D = cz, S = scale, N = n, F = round * thin, W = thin, H = thin, Ax = cx + x0, Ay = cy + y0, Az = cz + z0, Bx = cx + x1, By = cy + y1, Bz = cz + z1 };
             for (int k = 0; k < n; k++) e.SetBlockPlane(k, codes[k], offs[k]);
             return true;
         }
@@ -253,6 +263,38 @@ namespace Stabby.World
                 y0 = Math.Min(y0, vy[v]); y1 = Math.Max(y1, vy[v]);
                 z0 = Math.Min(z0, vz[v]); z1 = Math.Max(z1, vz[v]);
             }
+        }
+
+        public static bool Gentle(TerrainDetail d, float x, float z, float half, float repose)
+        {
+            for (int o = 0; o < BlockOctaves; o++)
+            {
+                float h = Math.Max(1f, half / (1 << o));
+                Slope(d, x, z, h, out float gx, out float gz);
+                if (gx * gx + gz * gz > repose * repose) return false;
+            }
+            return true;
+        }
+
+        public const int RestOk = 0, RestStands = 1, RestSteep = 2, RestHovers = 3;
+
+        public static int Rests(TerrainDetail d, in FeatureEdit b, float repose)
+        {
+            int n = b.BlockPlanes;
+            var q = new Plane[n];
+            for (int k = 0; k < n; k++)
+            {
+                FeatureEdit.OctNormal(b.BlockCode(k), out q[k].X, out q[k].Y, out q[k].Z);
+                q[k].O = b.BlockOffset(k);
+            }
+            float[] vx = new float[CornerMost], vy = new float[CornerMost], vz = new float[CornerMost];
+            int m = Corners(q, n, vx, vy, vz);
+            float wx = b.Bx - b.Ax, wz = b.Bz - b.Az;
+            if (b.By - b.Ay > BlockStandShare * Math.Max(wx, wz)) return RestStands;
+            if (!Gentle(d, 0.5f * (b.Ax + b.Bx), 0.5f * (b.Az + b.Bz), 0.5f * Math.Max(wx, wz), repose)) return RestSteep;
+            int seated = 0;
+            for (int v = 0; v < m; v++) if (b.T + vy[v] < d.Sample(b.P + vx[v], b.D + vz[v]) - b.F) seated++;
+            return seated >= BlockSeated ? RestOk : RestHovers;
         }
 
         internal static bool Blocky(FormationDef f) => f != null && f.Cycles == 0;
@@ -442,8 +484,12 @@ namespace Stabby.World
             {
                 if (k > 0 && r.NextFloat() >= BlockDownShare * odds) return;
                 odds *= BlockDownFade;
-                float a = Draw(aM, ref r), b = Draw(bM, ref r), c = Math.Min(Draw(cM, ref r), top - s.Foot - BlockFootClearM);
-                if (Math.Min(a, Math.Min(b, c)) < BlockScreeM) return;
+                float a = Draw(aM, ref r), b = Draw(bM, ref r), c = Math.Min(Draw(cM, ref r), top - s.Foot - BlockFootClearM), most = BlockAspect * Math.Min(a, Math.Min(b, c));
+                if (most < BlockAspect * BlockScreeM) return;
+                float drawn = a + b + c;
+                a = Math.Min(a, most);
+                b = Math.Min(b, most);
+                c = Math.Min(c, most);
                 float bottom = top - c, sBot = s.FaceAt(bottom), sBack = Math.Min(sTop, sBot) - a, run = Math.Max(0f, sBot - sTop);
                 if (k > 0 && run > c * BlockSteepRun) return;
                 var poly = Sides(s, faceSet, endSet, spread, a, b, sBack, bottom + 0.5f * c, ref r);
@@ -453,6 +499,16 @@ namespace Stabby.World
                 poly.Add(nx, ny, nz, bx, bottom + Shift(c, spread, ref r), bz);
                 var floor = poly.P[poly.N - 1];
                 float fx = poly.Cx, fy = poly.Cy, fz = poly.Cz;
+                var block = poly.Copy();
+                Steep(faceSet, spread, s.Hx, s.Hz, 1f, ref r, out nx, out ny, out nz);
+                float lx = s.Px + (sBack + a + Shift(a, spread, ref r)) * s.Hx, lz = s.Pz + (sBack + a) * s.Hz;
+                block.Add(nx, ny, nz, lx, block.Cy, lz);
+                if (k == 0)
+                {
+                    Bed(bedSet, spread, ref r, out nx, out ny, out nz);
+                    block.Add(-nx, -ny, -nz, bx, top + Shift(c, spread, ref r), bz);
+                }
+                else block.Raw(-cap.X, -cap.Y, -cap.Z, -Moved(cap, block, capX, capY, capZ));
                 Front(poly, s, sTop, sBot, top, bottom, Reach(a, b, spread), k == 0);
                 if (k == 0) Top(poly, s, sBack, sTop, Reach(a, b, spread));
                 else
@@ -461,9 +517,9 @@ namespace Stabby.World
                     poly.Raw(left.X, left.Y, left.Z, Moved(left, poly, capX, capY, capZ));
                     poly.Raw(right.X, right.Y, right.Z, Moved(right, poly, capX, capY, capZ));
                 }
-                if (!Emit(poly, FeatureEdit.Carve, 0f, a + b + c + Math.Abs(sBot - sTop) + BlockCapM, out var scar)) return;
+                if (!Emit(poly, FeatureEdit.Carve, 0f, drawn + Math.Abs(sBot - sTop) + BlockCapM, out var scar)) return;
                 made.Add(scar);
-                Boulder(w, s, scar, wear, b, ref r, made);
+                Fallen(w, s, block, faceSet, endSet, bedSet, spread, wear, b, ref r, made);
                 cap = floor;
                 left = ownLeft;
                 right = ownRight;
@@ -490,37 +546,280 @@ namespace Stabby.World
             if (Emit(poly, FeatureEdit.Carve, 0f, a + b + c + Math.Abs(sBot - sTop) + BlockCapM, out var scar)) made.Add(scar);
         }
 
-        static void Boulder(GeneratedWorld w, Site s, in FeatureEdit scar, float wear, float b, ref Rng r, List<FeatureEdit> made)
+        static bool Centre(Poly p, float[] vx, float[] vy, float[] vz, out float size, out float diag, out float thin)
         {
-            if (scar.W < BlockScreeM) return;
-            float qw, qx, qy, qz, ql;
-            do
+            size = diag = thin = 0f;
+            int m = Corners(p.P, p.N, vx, vy, vz);
+            if (m < 4) return false;
+            Box(vx, vy, vz, m, out float x0, out float y0, out float z0, out float x1, out float y1, out float z1);
+            float mx = 0.5f * (x0 + x1), my = 0.5f * (y0 + y1), mz = 0.5f * (z0 + z1);
+            p.Cx += mx;
+            p.Cy += my;
+            p.Cz += mz;
+            for (int k = 0; k < p.N; k++) p.P[k].O -= p.P[k].X * mx + p.P[k].Y * my + p.P[k].Z * mz;
+            for (int v = 0; v < m; v++)
             {
-                qw = r.Range(-1f, 1f); qx = r.Range(-1f, 1f); qy = r.Range(-1f, 1f); qz = r.Range(-1f, 1f);
-                ql = qw * qw + qx * qx + qy * qy + qz * qz;
-            } while (ql < 0.05f || ql > 1f);
-            ql = (float)Math.Sqrt(ql);
-            qw /= ql; qx /= ql; qy /= ql; qz /= ql;
-            float run = s.Run + r.Range(0f, BlockRollShare * scar.W), t = r.Range(-0.5f, 0.5f) * b;
-            float x = s.Px + run * s.Hx + t * s.Tx, z = s.Pz + run * s.Hz + t * s.Tz;
-            if (CellAt(w, x, z) < 0) return;
-            var poly = new Poly { Cx = x, Cy = 0f, Cz = z };
-            for (int k = 0; k < scar.BlockPlanes; k++)
-            {
-                FeatureEdit.OctNormal(scar.BlockCode(k), out float vx, out float vy, out float vz);
-                float cx = qy * vz - qz * vy, cy = qz * vx - qx * vz, cz = qx * vy - qy * vx;
-                cx *= 2f; cy *= 2f; cz *= 2f;
-                float rx = vx + qw * cx + (qy * cz - qz * cy), ry = vy + qw * cy + (qz * cx - qx * cz), rz = vz + qw * cz + (qx * cy - qy * cx);
-                poly.Raw(rx, ry, rz, scar.BlockOffset(k));
+                vx[v] -= mx;
+                vy[v] -= my;
+                vz[v] -= mz;
             }
-            float[] px = new float[CornerMost], py = new float[CornerMost], pz = new float[CornerMost];
-            int m = Corners(poly.P, poly.N, px, py, pz);
-            if (m < 4) return;
-            Box(px, py, pz, m, out _, out float lo, out _, out _, out float hi, out _);
-            float rest = float.MinValue;
-            for (int v = 0; v < m; v++) rest = Math.Max(rest, s.Detail.Sample(x + px[v], z + pz[v]) - py[v]);
-            poly.Cy = rest - BlockSinkShare * (hi - lo);
-            if (Emit(poly, FeatureEdit.Add, BlockRoundShare * wear * scar.W, float.MaxValue, out var rock)) made.Add(rock);
+            size = Math.Max(x1 - x0, Math.Max(y1 - y0, z1 - z0));
+            for (int u = 0; u < m; u++)
+                for (int v = u + 1; v < m; v++) diag = Math.Max(diag, (vx[u] - vx[v]) * (vx[u] - vx[v]) + (vy[u] - vy[v]) * (vy[u] - vy[v]) + (vz[u] - vz[v]) * (vz[u] - vz[v]));
+            diag = (float)Math.Sqrt(diag);
+            thin = float.MaxValue;
+            for (int k = 0; k < p.N; k++)
+            {
+                Width(p.P[k].X, p.P[k].Y, p.P[k].Z, vx, vy, vz, m, out float lo, out float hi);
+                thin = Math.Min(thin, hi - lo);
+            }
+            return true;
+        }
+
+        static void Width(float nx, float ny, float nz, float[] vx, float[] vy, float[] vz, int m, out float lo, out float hi)
+        {
+            lo = float.MaxValue;
+            hi = float.MinValue;
+            for (int v = 0; v < m; v++)
+            {
+                float d = nx * vx[v] + ny * vy[v] + nz * vz[v];
+                lo = Math.Min(lo, d);
+                hi = Math.Max(hi, d);
+            }
+        }
+
+        static bool Settle(GeneratedWorld w, TerrainDetail d, float x, float z, float half, float extra, float repose, List<FeatureEdit> laid, Func<float, float, FeatureEdit?> place, out FeatureEdit e)
+        {
+            e = default;
+            float h = Math.Max(1f, half), step = 2f * BlockStepM, past = 0f, low = float.MaxValue, idle = 0f, cm = w.Config.CellMeters;
+            var down = w.Water?.Receiver;
+            int jumps = 0;
+            for (float went = 0f; went < BlockWalkM; went += step)
+            {
+                int c = CellAt(w, x, z);
+                if (c < 0) return false;
+                float l = Slope(d, x, z, h, out float gx, out float gz), g = d.Sample(x, z);
+                bool gentle = Gentle(d, x, z, half, repose);
+                if (gentle && (past >= extra || l < 1e-4f) && place(x, z) is FeatureEdit f && Rests(d, f, repose) == RestOk && !FeatureEdit.Floats(d, new List<FeatureEdit> { f }, f, NearField.NodeStep(0), out _, out _, out _))
+                {
+                    int hit = laid.FindIndex(q => q.Ax < f.Bx && f.Ax < q.Bx && q.Az < f.Bz && f.Az < q.Bz);
+                    if (hit < 0)
+                    {
+                        e = f;
+                        return true;
+                    }
+                    float ax = x - 0.5f * (laid[hit].Ax + laid[hit].Bx), az = z - 0.5f * (laid[hit].Az + laid[hit].Bz), al = (float)Math.Sqrt(ax * ax + az * az);
+                    if (al > 1e-4f)
+                    {
+                        x += step * ax / al;
+                        z += step * az / al;
+                        continue;
+                    }
+                }
+                if (gentle) past += step;
+                if (g < low - BlockStepM)
+                {
+                    low = g;
+                    idle = 0f;
+                }
+                else idle += step;
+                if (l < 1e-4f || idle > BlockIdleM)
+                {
+                    int n = w.Config.Size;
+                    if (down != null && (down[c] == c || w.Sea[down[c]])) return false;
+                    if (down == null || jumps++ > n) break;
+                    x = down[c] % n * cm;
+                    z = down[c] / n * cm;
+                    went = 0f;
+                    idle = 0f;
+                    low = float.MaxValue;
+                    continue;
+                }
+                x -= step * gx / l;
+                z -= step * gz / l;
+            }
+            Fallbacks.Add(Fallbacks.BlocksPerched, 1);
+            return false;
+        }
+
+        static void Fallen(GeneratedWorld w, Site s, Poly block, in JointSet faceSet, in JointSet endSet, in JointSet bedSet, float spread, float wear, float b, ref Rng r, List<FeatureEdit> made)
+        {
+            float[] vx = new float[CornerMost], vy = new float[CornerMost], vz = new float[CornerMost];
+            if (!Centre(block, vx, vy, vz, out float size, out float diag, out float thin) || thin < BlockScreeM || diag > BlockSliver * thin) return;
+            int m = Corners(block.P, block.N, vx, vy, vz);
+            float t = r.Range(-0.5f, 0.5f) * b, x = s.Px + s.Run * s.Hx + t * s.Tx, z = s.Pz + s.Run * s.Hz + t * s.Tz, repose = w.Config.ReposeSlope, round = BlockWearShare * wear;
+            float yaw = r.Range(0f, 360f), az = r.Range(0f, 360f), lean = BlockTiltDeg * r.Range(-1f, 1f);
+            var d = s.Detail;
+            var laid = new List<FeatureEdit>();
+            if (!Settle(w, d, x, z, 0.5f * diag, 0f, repose, laid, (px, pz) => Place(block, d, px, pz, yaw, az, lean, round), out var whole)) return;
+            float drop = block.Cy - d.Sample(0.5f * (whole.Ax + whole.Bx), 0.5f * (whole.Az + whole.Bz));
+            int cuts = drop > 2f * BlockBreak * size ? 2 : drop > BlockBreak * size ? 1 : 0;
+            if (cuts == 0)
+            {
+                made.Add(whole);
+                return;
+            }
+            var pieces = new List<Poly> { block };
+            for (int c = 0; c < cuts; c++)
+            {
+                int set = r.Range(0, 3);
+                float nx, ny, nz;
+                if (set == 2) Bed(bedSet, spread, ref r, out nx, out ny, out nz);
+                else Steep(set == 0 ? faceSet : endSet, spread, set == 0 ? s.Hx : s.Tx, set == 0 ? s.Hz : s.Tz, 1f, ref r, out nx, out ny, out nz);
+                float l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                nx /= l;
+                ny /= l;
+                nz /= l;
+                Width(nx, ny, nz, vx, vy, vz, m, out float lo, out float hi);
+                float u = r.Range(BlockCutLo, BlockCutHi), o = lo + (r.NextFloat() < 0.5f ? u : 1f - u) * (hi - lo);
+                var next = new List<Poly>();
+                foreach (var p in pieces)
+                {
+                    var one = p.Copy();
+                    one.Raw(nx, ny, nz, o);
+                    var two = p.Copy();
+                    two.Raw(-nx, -ny, -nz, -o);
+                    if (p.N < FeatureEdit.BlockMost && Corners(one.P, one.N, vx, vy, vz) >= 4 && Corners(two.P, two.N, vx, vy, vz) >= 4)
+                    {
+                        next.Add(one);
+                        next.Add(two);
+                    }
+                    else next.Add(p);
+                }
+                pieces = next;
+            }
+            var sized = new List<(float Volume, float Diag, Poly Poly)>();
+            foreach (var p in pieces)
+                if (Centre(p, vx, vy, vz, out float ps, out float pd, out float pt) && pt >= BlockScreeM && pd <= BlockSliver * pt) sized.Add((ps * pd * pt, pd, p));
+            sized.Sort((p, q) => q.Volume.CompareTo(p.Volume));
+            float rx = 0.5f * (whole.Ax + whole.Bx), rz = 0.5f * (whole.Az + whole.Bz);
+            for (int i = 0; i < sized.Count; i++)
+            {
+                var p = sized[i].Poly;
+                float jx = rx + r.Range(-0.5f, 0.5f) * sized[i].Diag * s.Tx, jz = rz + r.Range(-0.5f, 0.5f) * sized[i].Diag * s.Tz;
+                float py = r.Range(0f, 360f), pa = r.Range(0f, 360f), pl = BlockTiltDeg * r.Range(-1f, 1f);
+                if (Settle(w, d, jx, jz, 0.5f * sized[i].Diag, i * BlockScatter * size, repose, laid, (px, pz) => Place(p, d, px, pz, py, pa, pl, round), out var rock))
+                {
+                    made.Add(rock);
+                    laid.Add(rock);
+                }
+            }
+        }
+
+        static FeatureEdit? Place(Poly src, TerrainDetail d, float px, float pz, float yaw, float az, float lean, float round)
+        {
+            var p = src.Copy();
+            float[] vx = new float[CornerMost], vy = new float[CornerMost], vz = new float[CornerMost];
+            float half = 0f;
+            int m = Corners(p.P, p.N, vx, vy, vz);
+            for (int v = 0; v < m; v++) half = Math.Max(half, (float)Math.Sqrt(vx[v] * vx[v] + vy[v] * vy[v] + vz[v] * vz[v]));
+            Slope(d, px, pz, Math.Max(1f, half), out float gx, out float gz);
+            int flat = Lay(p, vx, vy, vz, gx, gz, yaw, az, lean);
+            m = Corners(p.P, p.N, vx, vy, vz);
+            if (m < 4) return null;
+            Box(vx, vy, vz, m, out float x0, out float y0, out float z0, out float x1, out float y1, out float z1);
+            float mx = 0.5f * (x0 + x1), mz = 0.5f * (z0 + z1), rest = float.MinValue, under = (p.P[flat].O - p.P[flat].X * mx - p.P[flat].Z * mz) / p.P[flat].Y;
+            p.Cx = px - mx;
+            p.Cz = pz - mz;
+            for (int v = 0; v < m; v++) rest = Math.Max(rest, d.Sample(p.Cx + vx[v], p.Cz + vz[v]) - vy[v]);
+            p.Cy = Math.Min(rest, d.Sample(px, pz) - under) - BlockSinkShare * (y1 - y0);
+            return Emit(p, FeatureEdit.Add, round, float.MaxValue, out var e) ? e : (FeatureEdit?)null;
+        }
+
+        static float Area(in Plane f, float[] vx, float[] vy, float[] vz, int m)
+        {
+            float ax = Math.Abs(f.X) < 0.9f ? 1f : 0f, ay = 1f - ax, ux = f.Y * 0f - f.Z * ay, uy = f.Z * ax, uz = f.X * ay - f.Y * ax, ul = (float)Math.Sqrt(ux * ux + uy * uy + uz * uz);
+            ux /= ul;
+            uy /= ul;
+            uz /= ul;
+            float wx = f.Y * uz - f.Z * uy, wy = f.Z * ux - f.X * uz, wz = f.X * uy - f.Y * ux;
+            var pts = new List<(float A, float U, float W)>();
+            float cu = 0f, cw = 0f;
+            for (int v = 0; v < m; v++)
+                if (Math.Abs(f.X * vx[v] + f.Y * vy[v] + f.Z * vz[v] - f.O) < FaceEpsM)
+                {
+                    float u = ux * vx[v] + uy * vy[v] + uz * vz[v], w = wx * vx[v] + wy * vy[v] + wz * vz[v];
+                    pts.Add((0f, u, w));
+                    cu += u;
+                    cw += w;
+                }
+            if (pts.Count < 3) return 0f;
+            cu /= pts.Count;
+            cw /= pts.Count;
+            for (int i = 0; i < pts.Count; i++) pts[i] = (Turn(pts[i].U - cu, pts[i].W - cw), pts[i].U, pts[i].W);
+            pts.Sort((a, b) => a.A.CompareTo(b.A));
+            float area = 0f;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var a = pts[i];
+                var b = pts[(i + 1) % pts.Count];
+                area += a.U * b.W - b.U * a.W;
+            }
+            return 0.5f * Math.Abs(area);
+        }
+
+        static float Turn(float x, float y)
+        {
+            float p = y / (Math.Abs(x) + Math.Abs(y) + 1e-12f);
+            return x < 0f ? 2f - p : y < 0f ? 4f + p : p;
+        }
+
+        static int Lay(Poly p, float[] vx, float[] vy, float[] vz, float gx, float gz, float yawDeg, float az, float leanDeg)
+        {
+            int m = Corners(p.P, p.N, vx, vy, vz), flat = 0;
+            float most = 0f;
+            for (int k = 0; k < p.N; k++)
+            {
+                float a = Area(p.P[k], vx, vy, vz, m);
+                if (a > most) { most = a; flat = k; }
+            }
+            float ux = gx, uy = -1f, uz = gz, ul = (float)Math.Sqrt(ux * ux + uy * uy + uz * uz);
+            ux /= ul;
+            uy /= ul;
+            uz /= ul;
+            Arc(p.P[flat].X, p.P[flat].Y, p.P[flat].Z, ux, uy, uz, out var q);
+            float tilt = FMath.Radians(az);
+            q = Mul(Axis(FMath.Cos(tilt), 0f, FMath.Sin(tilt), leanDeg), Mul(Axis(-ux, -uy, -uz, yawDeg), q));
+            for (int k = 0; k < p.N; k++) Rot(q, ref p.P[k].X, ref p.P[k].Y, ref p.P[k].Z);
+            return flat;
+        }
+
+        struct Quat { public float W, X, Y, Z; }
+
+        static Quat Axis(float x, float y, float z, float deg)
+        {
+            float h = 0.5f * FMath.Radians(deg), s = FMath.Sin(h), l = (float)Math.Sqrt(x * x + y * y + z * z);
+            return new Quat { W = FMath.Cos(h), X = s * x / l, Y = s * y / l, Z = s * z / l };
+        }
+
+        static Quat Mul(Quat a, Quat b) => new Quat
+        {
+            W = a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z,
+            X = a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
+            Y = a.W * b.Y - a.X * b.Z + a.Y * b.W + a.Z * b.X,
+            Z = a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W
+        };
+
+        static void Arc(float ax, float ay, float az, float bx, float by, float bz, out Quat q)
+        {
+            float d = ax * bx + ay * by + az * bz;
+            if (d < -0.9999f)
+            {
+                float px = Math.Abs(ax) < 0.9f ? 1f : 0f, pz = 1f - px, cx = ay * pz, cy = az * px - ax * pz, cz = -ay * px, cl = (float)Math.Sqrt(cx * cx + cy * cy + cz * cz);
+                q = new Quat { W = 0f, X = cx / cl, Y = cy / cl, Z = cz / cl };
+                return;
+            }
+            float qx = ay * bz - az * by, qy = az * bx - ax * bz, qz = ax * by - ay * bx, qw = 1f + d, l = (float)Math.Sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
+            q = new Quat { W = qw / l, X = qx / l, Y = qy / l, Z = qz / l };
+        }
+
+        static void Rot(Quat q, ref float x, ref float y, ref float z)
+        {
+            float cx = 2f * (q.Y * z - q.Z * y), cy = 2f * (q.Z * x - q.X * z), cz = 2f * (q.X * y - q.Y * x);
+            float rx = x + q.W * cx + (q.Y * cz - q.Z * cy), ry = y + q.W * cy + (q.Z * cx - q.X * cz), rz = z + q.W * cz + (q.X * cy - q.Y * cx);
+            x = rx;
+            y = ry;
+            z = rz;
         }
     }
 }
