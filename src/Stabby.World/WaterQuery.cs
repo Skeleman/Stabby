@@ -426,10 +426,14 @@ namespace Stabby.World
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
-            float grass = Growth(height - level, 0);
+            return Growth(height - level, 0) * (1f - Wash(w, x, y, height)) >= 0.5f;
+        }
+
+        public static float Wash(GeneratedWorld w, int x, int y, float height)
+        {
             int i = y * w.Config.Size + x;
-            if (level <= SeaLevel && height < SandTopM) grass *= 1f - Wash(height, w.SeaDistanceM(i), Grade(w, i));
-            return grass >= 0.5f;
+            float wash = height < SandTopM ? Wash(height, w.SeaDistanceM(i), Grade(w, i)) : 0;
+            return wash > 0 && LakeHeight(w, x, y) <= SeaLevel ? wash : 0;
         }
 
         public static float[] LevelGrid(GeneratedWorld w)

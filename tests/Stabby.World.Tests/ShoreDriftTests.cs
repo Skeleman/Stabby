@@ -22,6 +22,21 @@ public class ShoreDriftTests
         Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
     }
 
+    [Fact]
+    public void TurfOnAWashedShoreIsCaught()
+    {
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var table = w.Materials.GroundTable();
+        int n = w.Config.Size, turf = table.IndexOf(w.Materials.Find("herb-floor"));
+        var e = new List<string>();
+        WorldChecks.CheckShoreGround(w, w.Ground, e);
+        Assert.Empty(e);
+        var ground = (byte[])w.Ground.Clone();
+        for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
+        WorldChecks.CheckShoreGround(w, ground, e);
+        Assert.Single(e);
+    }
+
     [Theory]
     [InlineData(0f, false)]
     [InlineData(Sediment.GravelGrade, false)]

@@ -105,7 +105,7 @@ namespace Stabby.World
             if (clock.Start("erosion")) CheckErosion(w, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
-            if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
+            if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
             CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock);
             clock.Stop();
             return e;
@@ -731,6 +731,22 @@ namespace Stabby.World
         {
             int cx = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(x / cm + 0.5f))), cz = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(z / cm + 0.5f)));
             return cz * n + cx;
+        }
+
+        public static void CheckShoreGround(GeneratedWorld w, byte[] ground, List<string> e)
+        {
+            var s = w.Materials?.Surface;
+            if (s == null || ground == null || w.Biome == null || w.BiomeIds == null) return;
+            var table = w.Materials.GroundTable();
+            int n = w.Config.Size, bad = 0, first = 0;
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (w.Sea[i] || w.Biome[i] < 0 || WaterQuery.Wash(w, i % n, i / n, w.Height[i] + SurfaceDetail.ShoreJitterM) <= 0.5f) continue;
+                string id = ground[i] < table.Count ? table[ground[i]].Id : "";
+                if (id == s.ShoreMaterial || id == s.ShoreGravel || EruptionLayers.At(w.Erupted, i % n, i / n, w.Height[i]) != EruptionLayers.None) continue;
+                if (bad++ == 0) first = i;
+            }
+            if (bad > 0) e.Add($"{bad} washed shore cells wear ground that is neither sand nor gravel, first {first % n},{first / n}");
         }
 
         static void CheckNearField(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)

@@ -56,6 +56,8 @@ stay), and one row of bank wear.
    texture read the resting grade (`WaterQuery.Sand`) instead of height and
    distance alone. Every plant that needs soil asks one growth rule
    (`WaterQuery.Grows`): sand, gravel and bare rock near the sea stay clear up
-   to about 2 m, silt grows as before. Notches cut before the sand came stay in the cliff
+   to about 2 m, silt grows as before. The ground under them follows the same
+   answer (`WaterQuery.Wash`): sand where the deposit is sand, `shore.gravel`
+   elsewhere, so no turf is drawn at the water. Notches cut before the sand came stay in the cliff
    behind the beach, seated from the beach instead of the water. Nothing new is
    stored: the deposit is `Rest` and `Loose`.
