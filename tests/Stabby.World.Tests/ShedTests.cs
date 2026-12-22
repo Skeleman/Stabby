@@ -86,7 +86,7 @@ public class ShedTests
         float[] beachA = WaterQuery.BeachGrid(p.W), beachB = WaterQuery.BeachGrid(w);
         for (int i = 0; i < n * n; i++)
         {
-            Assert.Equal(WaterQuery.Beach(coast[i] * w.Config.CellMeters), beachA[i]);
+            Assert.Equal(WaterQuery.Beach(coast[i] * w.Config.CellMeters) * WaterQuery.Sand(p.W, i), beachA[i]);
             Assert.Equal(beachA[i], beachB[i]);
         }
         for (int y = 0; y < n; y += 3)

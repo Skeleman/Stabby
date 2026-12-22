@@ -15,7 +15,7 @@ namespace Stabby.World
     public sealed class WaterQuery
     {
         public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f, SandLoGrade = 0.68f, SandHiGrade = 0.87f;
         public const int SlopeReach = 8;
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         public const float LakeSwellFullCells = 600f;
@@ -408,16 +408,24 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var d = w.SeaCells();
             var b = new float[d.Length];
-            for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm);
+            for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm) * Sand(w, i);
             return b;
+        }
+
+        public static float Sand(GeneratedWorld w, int i)
+        {
+            if (w.Sea[i]) return 1;
+            float grade = w.Rest == null ? 0 : w.Rest[i] / 255f;
+            return Grid.Smoothstep(Sediment.GravelGrade, SandLoGrade, grade) * Grid.Smoothstep(Sediment.SiltGrade, SandHiGrade, grade);
         }
 
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
             float grass = Growth(height - level, 0);
+            int i = y * w.Config.Size + x;
             if (level <= SeaLevel && height < SandTopM)
-                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(w.SeaDistanceM(y * w.Config.Size + x));
+                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(w.SeaDistanceM(i)) * Sand(w, i);
             return grass >= 0.5f;
         }
 

@@ -1,0 +1,23 @@
+using Stabby.World;
+using Xunit;
+
+namespace Stabby.World.Tests;
+
+[Trait("Area", "Terrain")]
+public class ShoreDriftTests
+{
+    [Fact]
+    public void LowShoresHoldSandAndCliffsDoNot()
+    {
+        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var beach = WaterQuery.BeachGrid(w);
+        int n = w.Config.Size, low = 0, sand = 0;
+        for (int i = n; i < n * n - n; i++)
+        {
+            if (w.Sea[i] || !Enumerable.Range(0, 8).Any(d => w.Sea[i + Grid.DY[d] * n + Grid.DX[d]])) continue;
+            if (w.Height[i] <= Erosion.MinLandHeight + 2) { low++; if (beach[i] > 0.5f) sand++; }
+            if (w.Height[i] >= 30) Assert.Equal(0, beach[i]);
+        }
+        Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
+    }
+}

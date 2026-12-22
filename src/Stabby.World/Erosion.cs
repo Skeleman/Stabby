@@ -352,6 +352,7 @@ namespace Stabby.World
             var regolith = ground != null ? new Regolith(c, rock, sea) : null;
             float area = c.CellMeters * c.CellMeters;
             var face = new float[n * n];
+            var drift = sed != null && done + steps > c.ErosionSteps - c.FineSteps ? new ShoreDrift(c, blocks, sea, s.Landmark) : null;
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
@@ -442,7 +443,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
-                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger);
+                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger, rec ? drift : null);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 blocks.Faces(face);
@@ -490,17 +491,25 @@ namespace Stabby.World
                 }
                 rock.Eruptions?.Erupt(done + step, h);
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
+                if (rec)
+                {
+                    blocks.Shed(drift);
+                    double sand = drift.Lay(h, sed, q);
+                    ledger?.Note(ErosionLedger.Drift, h, sea, flux);
+                    ledger?.Out(ErosionLedger.Drift, true, -sand);
+                }
             }
             if (sed != null)
             {
                 Array.Copy(h, open, h.Length);
                 var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
                 var order = Drainage.Stack(down, n, scratch);
-                blocks.Edges(h);
+                blocks.Edges(h, drift?.Beach);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
                 double breached = Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
                 ledger?.Drop(ErosionLedger.Breach, breached);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
+                sed.Beach = drift?.Beach;
                 sed.Falls = blocks.Shown(sed);
                 blocks.Standing(h, Overhangs.MinCutM, out sed.UndercutCells, out sed.UndercutM);
             }

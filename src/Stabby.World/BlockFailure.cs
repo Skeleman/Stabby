@@ -81,7 +81,7 @@ namespace Stabby.World
             });
         }
 
-        public void Edges(float[] h)
+        public void Edges(float[] h, bool[] sand = null)
         {
             var from = (float[])h.Clone();
             var raise = new float[n * n];
@@ -93,7 +93,7 @@ namespace Stabby.World
                     int i = y * n + x, kinds = 0;
                     bool wash = false, shore = sea[i];
                     for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; shore |= sea[j]; }
-                    if (sea[i] && wash) continue;
+                    if (sea[i] && wash || sand != null && sand[i]) continue;
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
@@ -202,6 +202,13 @@ namespace Stabby.World
             Array.Clear(spill, 0, count);
             Parallel.For(0, count, b => Wave(b, h, sed, step));
             Floor(h, sed);
+        }
+
+        public void Shift() => moved = true;
+
+        public void Shed(ShoreDrift drift)
+        {
+            for (int b = 0; b < count; b++) if (spill[b] > 0) drift.Supply(front[b], ShoreDrift.CliffSand * spill[b] * c.CellMeters * c.CellMeters, Sediment.GravelGrade);
         }
 
         float WaveBase(float d) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-d * c.CellMeters / c.WaveBaseMeters));
