@@ -249,7 +249,7 @@ namespace Stabby.World
                 int i = order[k];
                 float to = WaveBase(off[i]);
                 if (h[i] <= to) return;
-                float cut = Math.Min(h[i] - to, c.FloorWearM * RockMass.Erodible(rock.Hardness(i, h[i])));
+                float cut = Math.Min(h[i] - to, c.FloorWearM * RockMass.Erodible(rock.Bulk(i, h[i])));
                 sed?.Strip(i, cut);
                 h[i] -= cut;
                 carry[i] += ShelfSandShare * cut;
