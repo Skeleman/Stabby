@@ -1115,6 +1115,8 @@ namespace Stabby.Game
             var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
             var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
             var cellOf = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var from = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            bool missed = false;
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
@@ -1138,7 +1140,20 @@ namespace Stabby.Game
                 float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                 p.StitchNormal = new half4(new float4(tn, 0));
                 p.Stitch = new float4(tp, bits);
-                if (edge && Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
+                Verts[v] = p;
+                from[v] = edge && !hit ? -1 : v;
+                missed |= edge && !hit;
+            }
+            if (missed) LodStitch.Follow(Tris.AsArray(), meta.AsArray().Reinterpret<int>(12), m, from, new NativeArray<int>(4 * kept, Allocator.Temp), new NativeArray<int>(kept, Allocator.Temp));
+            for (int v = 0; stitch && v < kept; v++)
+            {
+                int i = meta[v].x, k = meta[v].z;
+                if (!LodStitch.OnEdge(i, k, m)) continue;
+                var p = Verts[v];
+                p.Stitch.xyz = Verts[from[v]].Stitch.xyz;
+                p.StitchNormal = Verts[from[v]].StitchNormal;
+                cellOf[v] = cellOf[from[v]];
+                if (Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = p.Stitch.xyz; p.Normal = cellOf[v] < 0 ? Verts[from[v]].Normal : new float3(cells[cellOf[v]].Point.NX, cells[cellOf[v]].Point.NY, cells[cellOf[v]].Point.NZ); }
                 Verts[v] = p;
             }
 
