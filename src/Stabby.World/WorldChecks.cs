@@ -1328,7 +1328,7 @@ namespace Stabby.World
         }
 
         public const int FlankSamples = 6, FlankRays = 4, FallSamples = 24;
-        public const float FlankMarchM = 0.25f, FlankReachM = 4f, FlankJumpM = 0.1f, FlankNearShare = 0.75f, FallMarginM = 3f;
+        public const float FlankMarchM = 0.25f, FlankReachM = 4f, FlankJumpM = 0.1f, FlankNearShare = 0.75f;
 
         static void CheckEditFlanks(TerrainDetail detail, EditGrid grid, List<string> e)
         {
@@ -1367,7 +1367,7 @@ namespace Stabby.World
         {
             var placed = grid.Edits;
             var bricks = new List<int>();
-            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Fall) bricks.Add(q);
+            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Fall || placed[q].Shape == FeatureEdit.Block && placed[q].Kind == FeatureEdit.Carve) bricks.Add(q);
             int stride = Math.Max(1, bricks.Count / FallSamples), n = (bricks.Count + stride - 1) / stride;
             var faults = new string[n];
             float sm = NearField.NodeStep(0);
@@ -1375,43 +1375,12 @@ namespace Stabby.World
             foreach (var fault in faults) if (fault != null) e.Add(fault);
             string Fault(FeatureEdit br)
             {
-                float m = FallMarginM, x0 = (float)Math.Floor(br.MinX - m), y0 = br.Ay - m, z0 = (float)Math.Floor(br.MinZ - m);
-                int nx = (int)((br.MaxX - br.MinX + 2 * m) / sm) + 1, ny = (int)((br.By - br.Ay + 2 * m) / sm) + 1, nz = (int)((br.MaxZ - br.MinZ + 2 * m) / sm) + 1;
-                float x1 = x0 + nx * sm, z1 = z0 + nz * sm;
+                FeatureEdit.FloatBox(br, sm, out float x0, out float z0, out float x1, out float z1);
                 var ids = new List<int>();
                 grid.Near(x0, z0, x1, z1, ids);
-                var meshed = new List<FeatureEdit>();
-                foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x1, z1)) meshed.Add(placed[q].AtStep(sm));
-                var list = new EditArray { Items = meshed.ToArray() };
-                var solid = new bool[nx * ny * nz];
-                for (int k = 0; k < nz; k++)
-                    for (int i = 0; i < nx; i++)
-                    {
-                        float x = x0 + i * sm, z = z0 + k * sm, g = detail.Sample(x, z);
-                        for (int j = 0; j < ny; j++) solid[(k * ny + j) * nx + i] = Features.Edit(list, g - (y0 + j * sm), x, y0 + j * sm, z, true) > 0;
-                    }
-                var seen = new bool[solid.Length];
-                var stack = new Stack<int>();
-                for (int c = 0; c < solid.Length; c++)
-                {
-                    int i = c % nx, j = c / nx % ny, k = c / nx / ny;
-                    if (solid[c] && (i == 0 || j == 0 || k == 0 || i == nx - 1 || j == ny - 1 || k == nz - 1)) { seen[c] = true; stack.Push(c); }
-                }
-                while (stack.Count > 0)
-                {
-                    int c = stack.Pop(), i = c % nx, j = c / nx % ny, k = c / nx / ny;
-                    for (int d = 0; d < 6; d++)
-                    {
-                        int ii = i + (d == 0 ? -1 : d == 1 ? 1 : 0), jj = j + (d == 2 ? -1 : d == 3 ? 1 : 0), kk = k + (d == 4 ? -1 : d == 5 ? 1 : 0);
-                        if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
-                        int o = (kk * ny + jj) * nx + ii;
-                        if (solid[o] && !seen[o]) { seen[o] = true; stack.Push(o); }
-                    }
-                }
-                for (int c = 0; c < solid.Length; c++)
-                    if (solid[c] && !seen[c])
-                        return $"rock at {x0 + c % nx * sm:F0},{y0 + c / nx % ny * sm:F0},{z0 + c / nx / ny * sm:F0} floats at the {sm:F0} m mesh step beside a fallen brick";
-                return null;
+                var near = new List<FeatureEdit>();
+                foreach (int q in ids) near.Add(placed[q]);
+                return FeatureEdit.Floats(detail, near, br, sm, out float fx, out float fy, out float fz) ? $"rock at {fx:F0},{fy:F0},{fz:F0} floats at the {sm:F0} m mesh step beside a fallen brick" : null;
             }
         }
 
@@ -1823,7 +1792,7 @@ namespace Stabby.World
             {
                 Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
-                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && x.Shape != FeatureEdit.Block && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
             if (clock.Start("work") && tally != null) TallyWork(w, detail, grid, tally);
             if (!clock.Start("meshing")) return;

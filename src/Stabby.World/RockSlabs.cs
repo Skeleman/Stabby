@@ -413,7 +413,7 @@ namespace Stabby.World
         bool Open(ref SlabCut c, float y) => SlabReach(ref c, y, out float dist) && dist < R - HoleSpan;
     }
 
-    public static class RockSlabs
+    public static partial class RockSlabs
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f, ChamferM = 14f;
         public const float WidthLoM = 6f, WidthHiM = 30f, SlabWideM = 64f, ThinM = 3f, SliverM = 2f, SliverStepM = 0.5f, JointRise = 0.8f, WideShare = 1.1f, WeakRockCost = 4f, ThickM = 40f, MergeM = 46f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, WetHeapM = 1.5f, TouchM = 2f, WetNotchM = 3f, DryNotchM = 2f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, ShelterM = 24f, LeanShare = 1.5f, OpenM = 60f, LidM = 2f, OffM = 30f, SwingM = 9f, FreeM = 2f;
@@ -433,7 +433,13 @@ namespace Stabby.World
             var made = new Built[walls.Count];
             ulong root = Rng.Stream(w.Config.Seed, "rock-slabs").NextU64();
             var sets = new Joints(w.Config.Seed);
-            Parallel.For(0, made.Length, k => made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell))));
+            ulong blockRoot = Rng.Stream(w.Config.Seed, "rock-blocks").NextU64();
+            var blocks = new List<List<FeatureEdit>>[walls.Count];
+            Parallel.For(0, made.Length, k =>
+            {
+                if (Blocky(WallFormation(w, detail, mass, walls[k]))) blocks[k] = BlockWall(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(blockRoot + (ulong)walls[k].Cell)));
+                else made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell)));
+            });
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
             var caves = list.FindAll(e => e.CaveCarve);
@@ -446,7 +452,38 @@ namespace Stabby.World
             foreach (var m in keep) all.AddRange(m.Made);
             list.RemoveAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, all, 0));
             list.AddRange(all);
+            var hangs = list.FindAll(e => e.Shape == FeatureEdit.Overhang);
+            var groups = new List<List<FeatureEdit>>();
+            foreach (var m in blocks) if (m != null) groups.AddRange(m);
+            var loose = new bool[groups.Count];
+            float sm = NearField.NodeStep(0);
+            Parallel.For(0, groups.Count, g => loose[g] = Leaves(detail, list, groups[g], sm));
+            var cut = new List<FeatureEdit>();
+            var laid = new List<FeatureEdit>();
+            for (int g = 0; g < groups.Count; g++)
+                    {
+                        var group = groups[g];
+                        if (loose[g]) continue;
+                        if (group.Exists(e => forms.Exists(f => Features.Overlaps(f, group, 0)) || caves.Exists(c => Features.Overlaps(c, group, 0)) || Features.Overlaps(e, hangs, 0)) || SlotCanyons.Crosses(slots, group)) continue;
+                        if (group.Exists(e => Features.Overlaps(e, cut, 0) || e.Kind == FeatureEdit.Carve && Features.Overlaps(e, laid, 0))) continue;
+                        foreach (var e in group) (e.Kind == FeatureEdit.Carve ? cut : laid).Add(e);
+                        list.AddRange(group);
+                    }
             return new Raised { Keep = keep, Forms = forms };
+        }
+
+        static bool Leaves(TerrainDetail detail, List<FeatureEdit> list, List<FeatureEdit> group, float sm)
+        {
+            foreach (var br in group)
+            {
+                if (br.Kind != FeatureEdit.Carve) continue;
+                FeatureEdit.FloatBox(br, sm, out float x0, out float z0, out float x1, out float z1);
+                float far = FeatureEdit.NearSteps * sm;
+                var near = new List<FeatureEdit>(group);
+                foreach (var e in list) if (e.MaxX > x0 - far && e.MinX < x1 + far && e.MaxZ > z0 - far && e.MinZ < z1 + far) near.Add(e);
+                if (FeatureEdit.Floats(detail, near, br, sm, out _, out _, out _)) return true;
+            }
+            return false;
         }
 
         public static FeatureEdit[] Support(GeneratedWorld w, TerrainDetail detail, Raised raised, FeatureEdit[] terrain, Func<FeatureEdit, bool> gone)
@@ -497,6 +534,12 @@ namespace Stabby.World
             }
             list.AddRange(bricks);
             return list.ToArray();
+        }
+
+        static FormationDef WallFormation(GeneratedWorld w, TerrainDetail detail, RockMass mass, Wall face)
+        {
+            int k = face.X.Length / 2, cell = CellAt(w, face.X[k], face.Z[k]);
+            return cell < 0 ? null : mass.FormationAt(cell, detail.Sample(face.X[k], face.Z[k]));
         }
 
         sealed class Wall
