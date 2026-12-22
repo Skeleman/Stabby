@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replays recorded job arrivals through a slot rule: python -I slot-replay.py [--since YYYY-MM-DD[ HH:MM]] [--csv file] [--rules a,b].
+"""Replays recorded job arrivals through a slot rule: python -I slot-replay.py [--since YYYY-MM-DD[ HH:MM]] [--csv file] [--rules a,b] [--count YYYY-MM-DD[ HH:MM]] [--each 1].
 
 Reads stabby-checks.csv (time, branch, mode, gen, wait s, run s, fail, why, kind, peak GB, class, commit peak, ..., cores)
 and steps second by second: each job arrives when it did, polls like slot-lock.sh, starts when the rule lets it and runs its recorded
@@ -8,7 +8,10 @@ median and p90 wait per rule and per size, the stretched run time, and how many 
 Rules: fault (before b/slot-need: a queued job's whole requirement counted as its growth), two (two slots, a merge check or --alone job
 alone, a waiting one holds all others), fit (slot-lock.sh now: memory and cores decide, merges share). --predict picks what the fit rule
 knows of a job beforehand: kind (last 5 of its kind), branch (last 5 of its kind on its branch, standing in for the command detail that
-older rows lack), key (the full kind when it has a detail, like bake:2048, else branch), own (its true peak, the best any history can do)."""
+older rows lack), key (the full kind when it has a detail, like bake:2048, else branch), own (its true peak, the best any history can do).
+The recorder before b/cycle-time lost the children of jobs started through a script and wrote about 0.1 GB for them. fault and two saw
+that number, so they still decide by it here, but the memory such a job really takes is estimated with --blind; fit skips such rows.
+--count counts only jobs that arrived from a time on (--since still warms up the queue), and --each 1 lists every counted job."""
 import argparse
 import collections
 import datetime
@@ -21,14 +24,14 @@ FULL_REST, FLOOR, LIGHT = 2.0, 8.0, 0.1
 
 
 class Job:
-    __slots__ = ("arrive", "branch", "mode", "kind", "run", "wait", "peak", "own", "mean", "cores", "key", "start", "left", "need", "phase", "end", "prev", "gap", "told", "warm", "fail", "cut")
+    __slots__ = ("arrive", "branch", "mode", "kind", "run", "wait", "peak", "own", "mean", "cores", "key", "start", "left", "need", "phase", "end", "prev", "gap", "warm", "cut", "seen", "blind", "waited")
 
 
 def cores_of(kind):
     return next((c for k, c in CORES.items() if k in kind), 2)
 
 
-def load(path, since, until):
+def load(path, until, ncores, blind):
     jobs, seen = [], set()
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -49,19 +52,29 @@ def load(path, since, until):
             j.key, j.kind = (p[8] if ":" in p[8] else ""), p[8].split(":")[0] or p[2]
             j.peak = max(float(p[9] or 0), float((p[11] if len(p) > 11 else "") or 0))
             j.cores = float(p[16]) if len(p) > 16 and p[16] else cores_of(j.kind)
-            j.end, j.fail = end, p[6] != "0"
+            j.seen, j.waited = j.peak, wait
+            j.blind = j.peak < 0.3 and j.run >= 30 and not (len(p) > 16 and p[16])
             jobs.append(j)
+    known = collections.defaultdict(list)
+    for j in jobs:
+        if j.run >= 30 and not j.blind:
+            known[j.kind].append(j.peak)
+    everything = [x for v in known.values() for x in v]
+    for j in jobs:
+        if j.blind:
+            j.peak, j.cores = pct(known[j.kind] or everything, blind), max(j.cores, ncores / 4)
     jobs.sort(key=lambda j: j.arrive)
-    return [j for j in jobs if j.arrive < until], since
+    return [j for j in jobs if j.arrive < until]
 
 
 class History:
-    def __init__(self):
+    def __init__(self, raw):
+        self.raw = raw
         self.rows = collections.defaultdict(lambda: collections.deque(maxlen=5))
 
     def add(self, j):
         for k in (("kind", j.kind), ("branch", j.kind, j.branch), ("key", j.key)):
-            self.rows[k].append((j.peak, j.run, j.cores))
+            self.rows[k].append((j.seen if self.raw else j.peak, j.run, j.cores))
 
     def ask(self, j, how):
         if how == "own":
@@ -79,9 +92,9 @@ class Machine:
         self.ram, self.other, self.ncores, self.head = ram, other, ncores, headroom
 
 
-def used(j):
+def used(j, raw=False):
     ramp = max(1.0, 0.5 * j.run)
-    return j.peak * min(1.0, (j.run - j.left) / ramp)
+    return (j.seen if raw else j.peak) * min(1.0, (j.run - j.left) / ramp)
 
 
 def scaled(j):
@@ -95,7 +108,7 @@ def decide(rule, how, j, running, waiting, hist, m, now):
     if any(r.mode == "alone" for r in running) or (j.mode == "alone" and running):
         return None
     free = m.ram - m.other - sum(used(r) for r in running)
-    grow = sum(max(0.0, r.need - used(r)) for r in running)
+    grow = sum(max(0.0, r.need - used(r, hist.raw)) for r in running)
     if rule in ("two", "fault"):
         if any(r.mode == "merge" for r in running) or len(running) >= 2:
             return None
@@ -135,11 +148,12 @@ def decide(rule, how, j, running, waiting, hist, m, now):
 
 def replay(jobs, since, rule, how, m, loop, seed=1):
     rnd = random.Random(seed)
-    hist = History()
+    hist = History(rule in ("two", "fault"))
     todo = []
     for j in jobs:
         if j.arrive < since:
-            hist.add(j)
+            if not j.blind or hist.raw:
+                hist.add(j)
         else:
             todo.append(j)
     last = {}
@@ -242,6 +256,9 @@ def main():
     ap.add_argument("--rules", default="fault,two,fit")
     ap.add_argument("--predict", default="branch", choices=["kind", "branch", "key", "own"])
     ap.add_argument("--loop", default="open", choices=["open", "closed"], help="open: recorded arrival times; closed: a branch submits its next job the recorded pause after its last one ended")
+    ap.add_argument("--blind", type=float, default=0.9, help="a job over 30 s recorded under 0.3 GB by the old recorder, which lost the children of a script, takes this quantile of its kind's measured peaks")
+    ap.add_argument("--count", default="", help="count only jobs that arrived from this time on")
+    ap.add_argument("--each", type=int, default=0, help="1 lists every counted job with its recorded wait and its wait under each rule")
     ap.add_argument("--other", type=float, default=16.0, help="GB used by everything that is not a job")
     ap.add_argument("--ram", type=float, default=63.3)
     ap.add_argument("--cores", type=int, default=os.cpu_count())
@@ -254,14 +271,24 @@ def main():
     parse = lambda s: datetime.datetime.strptime(s, "%Y-%m-%d %H:%M" if " " in s else "%Y-%m-%d").timestamp()
     since = parse(a.since) if a.since else datetime.datetime.now().timestamp() - 3 * 86400
     m = Machine(a.ram, a.other, a.cores, a.ram * a.headroom)
-    jobs, _ = load(path, since, parse(a.until) if a.until else float("inf"))
-    show("recorded", [(g, j.wait, j.run) for j in jobs if j.arrive >= since for g in groups(j)])
+    until, first = parse(a.until) if a.until else float("inf"), max(since, parse(a.count) if a.count else 0)
+    counted = lambda jobs: [j for j in jobs if j.arrive >= first]
+    jobs = counted(load(path, until, a.cores, a.blind))
+    lost = [j for j in jobs if j.blind]
+    print(f"{len(jobs)} jobs; {len(lost)} of them ({sum(j.run for j in lost) / 3600:.1f} h of {sum(j.run for j in jobs) / 3600:.1f} h) have no measured memory and are given their kind's {a.blind:.0%} quantile")
+    show("recorded", [(g, j.wait, j.run) for j in jobs for g in groups(j)])
+    waits = collections.defaultdict(list)
     for rule in a.rules.split(","):
-        jobs, _ = load(path, since, parse(a.until) if a.until else float("inf"))
-        done, top = replay(jobs, since, rule, a.predict, m, a.loop)
+        done, top = replay(load(path, until, a.cores, a.blind), since, rule, a.predict, m, a.loop)
         show(f"rule {rule}{', predict ' + a.predict if rule == 'fit' else ''}, {a.loop} loop, at most {top} at once, {sum(bool(j.cut) for j in done)} checks reduced",
-             [(g, j.start - j.arrive, j.end - j.start) for j in done for g in groups(j)])
-
+             [(g, j.start - j.arrive, j.end - j.start) for j in counted(done) for g in groups(j)])
+        for j in counted(done):
+            waits[(j.branch, j.kind, j.waited, j.run, j.arrive if a.loop == "open" else 0)].append(j.start - j.arrive)
+    if a.each:
+        print(f"\n  {'arrived':<9}{'branch':<22}{'kind':<20}{'run':>6}{'waited':>8}" + "".join(f"{r:>8}" for r in a.rules.split(",")))
+        for j in jobs:
+            w = waits[(j.branch, j.kind, j.waited, j.run, j.arrive if a.loop == "open" else 0)]
+            print(f"  {datetime.datetime.fromtimestamp(j.arrive):%H:%M:%S} {j.branch:<22}{j.kind:<20}{j.run:>5.0f}s{j.waited:>7.0f}s" + "".join(f"{x:>7.0f}s" for x in w))
 
 if __name__ == "__main__":
     main()
