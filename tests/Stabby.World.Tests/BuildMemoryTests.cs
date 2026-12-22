@@ -18,7 +18,7 @@ public class BuildMemoryTests
     [Fact]
     public void FragilePinsAreTheLateOrOnlyHits()
     {
-        var (late, lone, safe) = (TestSeeds.Labyrinth, TestSeeds.CaveRocks, TestSeeds.MineTown);
+        var (late, lone, safe) = (TestSeeds.Cenotes, TestSeeds.RoadTunnel, new Want("a common feature", 256, _ => true));
         var found = new Dictionary<Want, ulong>(ReferenceEqualityComparer.Instance) { [late] = 50, [lone] = 3, [safe] = 4 };
         var hits = Enumerable.Range(1, 64).ToDictionary(i => (ulong)i, i => new HashSet<Want>(ReferenceEqualityComparer.Instance));
         hits[50].Add(late);
@@ -28,8 +28,8 @@ public class BuildMemoryTests
         var all = hits.Keys.ToHashSet();
         var lines = TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64).ToList();
         Assert.Equal(2, lines.Count);
-        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin CaveRocks: seed 3 is the only one", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin Labyrinth: seed 50 is in the last quarter of 1-64 at 256", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin RoadTunnel: seed 3 is the only one", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin Cenotes: seed 50 is in the last quarter of 1-64 at 256", StringComparison.Ordinal));
         all.Remove(40);
         Assert.Single(TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64));
     }

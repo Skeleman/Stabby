@@ -25,7 +25,7 @@ public class StairTests(ITestOutputHelper output)
     [Fact]
     public void SteppedSegmentsGetTreadsThatSitOnTheGround()
     {
-        var box = TestSeeds.Pin(TestSeeds.SteppedTown);
+        var box = Mini.Steps.With("a stair run", p => p.Field.Roads().Any(s => ObjectField.IsStepped(s) && p.Field.StairOf(s).Tops != null));
         var (w, detail, field) = (box.W, box.Detail, box.Field);
         int d = field.StairDef(), runs = 0;
         Assert.True(d >= 0);
@@ -55,8 +55,8 @@ public class StairTests(ITestOutputHelper output)
     [Fact]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat()
     {
-        var pin = TestSeeds.Pin(TestSeeds.StairWalls);
-        var (w, detail, field, seed) = (pin.W, pin.Detail, pin.Field, TestSeeds.StairWalls.Seed);
+        var pin = Mini.Main.With("a stair with walls along deep treads", p => DeepTreads(p).Count > 0);
+        var (w, detail, field, seed) = (pin.W, pin.Detail, pin.Field, pin.Seed);
         float cm = w.Config.CellMeters, tol = 0.05f;
         var segs = field.Roads();
         int pieces = 0;

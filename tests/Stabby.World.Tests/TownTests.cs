@@ -18,7 +18,7 @@ public class TownTests
     [Fact]
     public void TownsPlaceTheirSitesAndPassTheCheck()
     {
-        var (w, _, edits, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, _, edits, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         Assert.True(plans.Length <= field.Towns.Count, $"{plans.Length} towns from {field.Towns.Count} landmarks");
         var errors = new List<string>();
@@ -53,7 +53,7 @@ public class TownTests
     [Fact]
     public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
-        var (w, detail, _, field) = TestWorlds.Get(3);
+        var (w, detail, _, field) = Mini.Main.At(1);
         int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
         foreach (var p in field.TownPlans())
         {
@@ -95,10 +95,27 @@ public class TownTests
         Assert.True(pairs >= 8, $"{pairs} neighbour pairs");
     }
 
+    internal static bool PoorSite(TestWorlds.Placed p, out int poor)
+    {
+        poor = 0;
+        var mouths = p.Field.MineMouths();
+        if (mouths.Count == 0) return false;
+        int mine = p.Field.SiteQuality(mouths[0].x, mouths[0].z, 0, out int at, out _, out _);
+        if (at != TownPlan.Mine) return false;
+        float worldM = p.W.Config.Size * p.W.Config.CellMeters;
+        for (float x = 250; x < worldM; x += 500)
+            for (float z = 250; z < worldM; z += 500)
+            {
+                poor = p.Field.SiteQuality(x, z, 0, out int r, out _, out _);
+                if (r != TownPlan.Mine && poor == mine - ObjectField.TownMineQ) return true;
+            }
+        return false;
+    }
+
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var at = TestSeeds.Pin(TestSeeds.MineTown);
+        var at = Mini.Main.With("a mine town and a poor site of the same quality", p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine) && PoorSite(p, out _));
         var (w, field) = (at.W, at.Field);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
@@ -106,14 +123,7 @@ public class TownTests
         int mine = field.SiteQuality(mx, mz, 0, out int res, out float ax, out float az);
         Assert.Equal(TownPlan.Mine, res);
         Assert.True(ax == mx && az == mz, $"mine site recorded adit {ax:F0},{az:F0}, not {mx:F0},{mz:F0}");
-        float worldM = w.Config.Size * w.Config.CellMeters, poor = float.NaN;
-        for (float x = 250; x < worldM && float.IsNaN(poor); x += 500)
-            for (float z = 250; z < worldM; z += 500)
-            {
-                int q = field.SiteQuality(x, z, 0, out int r, out _, out _);
-                if (r != TownPlan.Mine && q == mine - ObjectField.TownMineQ) { poor = q; break; }
-            }
-        Assert.False(float.IsNaN(poor), "no resource-poor site of otherwise equal quality");
+        Assert.True(PoorSite(at, out int poor), "no resource-poor site of otherwise equal quality");
         Assert.True(mine > poor, $"mine site {mine} vs poor site {poor}");
         var plans = field.TownPlans();
         Assert.All(plans, p => Assert.InRange(p.Resource, 0, TownPlan.Resources.Length - 1));
@@ -145,7 +155,7 @@ public class TownTests
     [Fact]
     public void HighGroundAndFertileSoilBecomeTownReasons()
     {
-        var seen = Reasons(TestSeeds.Pin(TestSeeds.TownReasons));
+        var seen = Reasons(Mini.Main.With("high-ground and farmland town sites", p => Reasons(p) is var r && r[TownPlan.Pass] + r[TownPlan.Height] > 0 && r[TownPlan.Farm] > 0));
         Assert.True(seen[TownPlan.Pass] + seen[TownPlan.Height] > 0, "no pass or high-ground site");
         Assert.True(seen[TownPlan.Farm] > 0, "no farmland site");
         Assert.Equal(Structures.LandmarkKind(1), Structures.LandmarkKindFor(TownPlan.Height, 1));
@@ -185,10 +195,16 @@ public class TownTests
         }
     }
 
+    static bool ShrineAndMarket(TestWorlds.Placed p)
+    {
+        var roles = p.Field.TownPlans().Where(t => t.Members.Count(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding) >= 2).SelectMany(CivicRoles).ToHashSet();
+        return roles.Contains(Structures.Shrine) && roles.Contains(Structures.Market);
+    }
+
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var at = TestSeeds.Pin(TestSeeds.ShrineAndMarket);
+        var at = Mini.Main.With("towns of two or more civic buildings that hold a shrine and a market", ShrineAndMarket);
         var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
@@ -230,7 +246,7 @@ public class TownTests
     [Fact]
     public void CraftQuarterTakesTheSmithyAndAWedgeOfPlots()
     {
-        var at = TestSeeds.Pin(TestSeeds.CraftQuarter);
+        var at = Mini.Main.With("a craft quarter", p => p.Field.TownPlans().Any(t => t.CraftArc != 0));
         var field = at.Field;
         int quarters = 0;
         foreach (var p in field.TownPlans())
@@ -263,7 +279,7 @@ public class TownTests
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var at = TestSeeds.Pin(TestSeeds.HarbourAndDryTown);
+        var at = Mini.Main.With("a harbour town and a dry town", p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => Dry(p.Field, t)));
         var field = at.Field;
         int harbours = 0, dry = 0;
         foreach (var p in field.TownPlans())
@@ -308,7 +324,7 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var pin = TestSeeds.Pin(TestSeeds.HillsideRows);
+        var pin = Mini.Main.With("linked rows beside towns without rows", p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
         var field = pin.Field;
         var plans = field.TownPlans();
         var rows = plans.Where(p => p.Rows).ToList();
@@ -363,7 +379,7 @@ public class TownTests
     [Fact]
     public void RoadStepsAreNotLevelPlots()
     {
-        var p = TestSeeds.Pin(TestSeeds.SteppedTown);
+        var p = Mini.Steps.With("a road step off every level plot", p => p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList() is var plots && plots.Any(e => e.Tread && e.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f && !plots.Any(o => !o.Tread && o.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f)));
         var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
         int steps = 0;
         foreach (var e in plots.Where(e => e.Tread))
@@ -379,7 +395,7 @@ public class TownTests
     [Fact]
     public void TownObjectsHoldAnchorsThatResolveToTheirChunk()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         Assert.Null(TownAnchors.Fault(plans, Objects));
         var ids = new HashSet<ulong>();

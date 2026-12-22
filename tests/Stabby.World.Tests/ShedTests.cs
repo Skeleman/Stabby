@@ -11,15 +11,15 @@ public class ShedTests
     [Fact]
     public void ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         var w = Released(p, out var detail);
         MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
-        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
+        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(Sandbox.FedPond()));
     }
 
-    static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)
+    static void SparseLakeLevelMatchesDenseMask(Sandbox p)
     {
         var hy = p.W.Water;
         int n = p.W.Config.Size;

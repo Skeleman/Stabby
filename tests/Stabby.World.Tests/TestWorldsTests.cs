@@ -7,10 +7,9 @@ namespace Stabby.World.Tests;
 public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
 {
     [Fact]
-    public void PinnedWorldHasCavesRiversTownInnDungeonAndMine()
+    public void MainlandHasCavesRiversTownInnDungeonAndMine()
     {
-        var p = TestSeeds.Pin(TestSeeds.Settled);
-        Assert.True(Settled(p), $"seed {p.Seed} lost a cave, river, town, inn, dungeon, mine or dungeon link");
+        Mini.Main.With("caves, rivers, a town, an inn, a dungeon, a mine and a dungeon link", Settled);
     }
 
     internal static bool Settled(TestWorlds.Placed p)

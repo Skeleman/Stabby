@@ -86,15 +86,17 @@ public class CameraBoomTests(ITestOutputHelper output)
         return boom;
     }
 
+    static readonly int[] Edited = [FeatureEdit.Fall, FeatureEdit.Slabs, FeatureEdit.Pad];
+
     [Fact]
     public void EditedGroundReadsHeightOncePerSample()
     {
         const float boom = 5.5f, min = 1.2f, margin = 0.5f, pitch = 20f * MathF.PI / 180f;
         const int samples = 48;
-        var p = TestWorlds.Default;
+        var p = Mini.Main.With("fall, slab and pad edits", q => Edited.All(s => q.Edits.Any(e => e.Shape == s)));
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
         var g = new Counted { G = new DetailGround { Detail = p.Detail }, Calls = new int[1] };
-        foreach (int shape in new[] { FeatureEdit.Fall, FeatureEdit.Slabs, FeatureEdit.Pad })
+        foreach (int shape in Edited)
         {
             var spots = p.Edits.Where(e => e.Shape == shape).ToArray();
             Assert.NotEmpty(spots);

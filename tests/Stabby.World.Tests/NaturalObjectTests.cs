@@ -10,7 +10,7 @@ public class NaturalObjectTests
     [Fact]
     public void LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects()
     {
-        var n = TestWorlds.NaturalDefault;
+        var n = Mini.Main.Natural(1);
         var (w, detail, edits) = (n.W, n.Detail, n.Edits);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Boulder && e.Kind == FeatureEdit.Add);
         var field = new ObjectField(w, detail, edits, Objects);
@@ -26,7 +26,7 @@ public class NaturalObjectTests
     [Fact]
     public void FallBouldersLieBelowTheirFallsAndThinTheScatter()
     {
-        var n = TestWorlds.NaturalDefault;
+        var n = Mini.Main.Natural(Mini.Main.With("a fall that drops boulders", p => p.W.Falls.Any(f => f.BoulderM3 > 0)).Seed);
         var w = n.W;
         float cm = w.Config.CellMeters;
         var falls = w.Falls.Where(f => f.BoulderM3 > 0).ToArray();

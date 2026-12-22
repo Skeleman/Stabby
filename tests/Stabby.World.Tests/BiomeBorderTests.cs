@@ -79,7 +79,7 @@ public class BiomeBorderTests
     [Fact]
     public void ColourAndPlacementAgree()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.At(1).W;
         int n = w.Config.Size, kinds = w.BiomeIds.Length, checkedQuads = 0;
         float cm = w.Config.CellMeters, scale = 1f / (n * cm), offset = 0.5f / n;
         var rng = Rng.Stream(TestWorlds.DefaultSeed, "biome-border-test");
@@ -123,7 +123,7 @@ public class BiomeBorderTests
     [Fact]
     public void VariantsVaryAndSurviveTheWorldFile()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.At(1).W;
         var zones = Enumerable.Range(0, w.Biome.Length).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
         Assert.True(zones.Count(z => z.Contains('/')) >= 2, string.Join(",", zones));
         var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);

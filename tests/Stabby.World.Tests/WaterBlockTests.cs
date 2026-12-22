@@ -8,7 +8,7 @@ public class WaterBlockTests
     [Fact]
     public void FeatureIndexAnswersEveryCellLikeTheGrids()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.At(1).W;
         var hy = w.Water;
         int n = w.Config.Size;
         float share = Features.DryBedShare * w.Config.RiverMinDischarge;

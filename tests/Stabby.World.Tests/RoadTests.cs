@@ -8,7 +8,7 @@ public class RoadTests
     [Fact]
     public void RoadsLinkTownsAndPassTheCheck()
     {
-        var (w, _, edits, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, _, edits, field) = Mini.Main.At(1);
         int links = field.Roads().Count(s => s.Kind != RoadSegment.Lane);
         var errors = new List<string>();
         WorldChecks.CheckRoads(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
@@ -40,7 +40,7 @@ public class RoadTests
     [Fact]
     public void RoadsAreDeterministicAndMatchThePlacedWorld()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.Roads(), p.Roads);
@@ -49,8 +49,8 @@ public class RoadTests
     [Fact]
     public void RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects()
     {
-        var full = TestWorlds.Default.Field;
-        var near = full.Fresh(TestWorlds.Default.Edits, full.Discoveries());
+        var full = Mini.Main.At(1).Field;
+        var near = full.Fresh(Mini.Main.At(1).Edits, full.Discoveries());
         int all = 0, kept = 0, across = full.ChunksAcross;
         float span = full.ChunkMeters;
         var roadside = new bool[across * across];
@@ -92,7 +92,7 @@ public class RoadTests
 
     void BridgesRefuseDryAndOverlongSpans()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var dry = field.Roads().Where(s => s.Kind == RoadSegment.Dirt).OrderByDescending(s => (s.X1 - s.X0) * (s.X1 - s.X0) + (s.Z1 - s.Z0) * (s.Z1 - s.Z0)).First();
         Assert.NotNull(field.BridgeFault(dry.X0, dry.Z0, dry.X1, dry.Z1, out _, out _, out _));
         float far = TestWorlds.Objects.Roads.SpanM + 10f;
@@ -101,7 +101,7 @@ public class RoadTests
 
     void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var segs = field.Roads();
         Assert.Null(ObjectField.CrowdedBridges(segs, ObjectField.BridgeCheckM));
         var a = new RoadSegment { X0 = 1000f, Z0 = 1000f, X1 = 1040f, Z1 = 1000f, Kind = RoadSegment.Bridge };
@@ -115,7 +115,7 @@ public class RoadTests
     [Fact]
     public void SteepPathsGetGradeStepsWithinRiseAndSpacingLimits()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var segs = field.Roads();
         int steps = 0;
         for (int k = 0; k < segs.Length; k++)
