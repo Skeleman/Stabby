@@ -156,7 +156,7 @@ held() {
     read -r kp kr kc <<< "$(past "$okind")"; read -r q 2> /dev/null < "$1/need"
     [ -n "$q" ] && kp=$(awk -v q="$q" -v p="${kp:-$q}" 'BEGIN { print q < p ? q : p }')
   fi
-  [ "${kc:--}" = - ] && kc=$(awk -v u="${bc:-0}" -v s="$age" -v c=$ncores 'BEGIN { print u > 0 && s > 30 ? int(u / 1000 / s + 0.95) : int(c / 4) }')
+  [ "${kc:--}" = - ] && kc=$(awk -v u="${bc:-0}" -v s="$age" -v c=$ncores 'BEGIN { print (u > 0 && s > 30 ? int(u / 1000 / s + 0.95) : int(c / 4)) }')
   [ "${kr:--}" = - ] && kr=600
   busy=$((busy + kc)); [ $((kr - age)) -gt $rest ] && rest=$((kr - age))
   if [ "${kp:--}" = - ]; then nohist=1; else grow=$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" -v v="${opriv:-0}" 'BEGIN { d = p - (m > v ? m : v) / 1073741824; printf "%.1f", g + (d > 0 ? d : 0) }'); fi
