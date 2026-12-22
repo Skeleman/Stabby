@@ -1576,7 +1576,6 @@ namespace Stabby.World
         {
             public FeatureEdit[] Edits;
             public CaveGraph[] Caves;
-            public RockSlabs.Raised Raised;
         }
 
         public static RockStage Rock(GeneratedWorld w, TerrainDetail detail)
@@ -1586,11 +1585,11 @@ namespace Stabby.World
             try
             {
                 var graphs = new List<CaveGraph>();
-                var terrain = Terrain(w, detail, graphs, out var raised);
+                var terrain = Terrain(w, detail, graphs);
                 var caves = graphs.ToArray();
                 var heads = CaveBrooks.Heads(w, detail, terrain, caves);
                 var sinks = CaveBrooks.Sinks(w, detail, Sunk(terrain, heads), caves);
-                return new RockStage { Edits = Sunk(Sunk(terrain, sinks), heads), Caves = caves, Raised = raised };
+                return new RockStage { Edits = Sunk(Sunk(terrain, sinks), heads), Caves = caves };
             }
             finally
             {
@@ -1618,11 +1617,10 @@ namespace Stabby.World
             {
                 if (w.Objects == null || w.Biome == null)
                 {
-                    var bare = RockSlabs.Support(w, detail, rock.Raised, rock.Edits, e => false);
-                    return new NaturalStage { Edits = bare, Caves = rock.Caves, Terrain = bare.Length };
+                    return new NaturalStage { Edits = rock.Edits, Caves = rock.Caves, Terrain = rock.Edits.Length };
                 }
                 var terrain = rock.Edits;
-                var nature = Nature(w, detail, ref terrain, rock.Raised);
+                var nature = ObjectField.Natural(w, detail, terrain, w.Objects);
                 nature.QuicksandPools();
                 var natural = Concat(terrain, nature.Boulders(), nature.VentSpringEdits(), nature.BogEdits(), nature.QuicksandEdits(), nature.OasisEdits());
                 return nature.Stage(natural, rock.Caves, terrain.Length);
@@ -1723,17 +1721,6 @@ namespace Stabby.World
             return Brooked(w, detail, all, caves);
         }
 
-        static ObjectField Nature(GeneratedWorld w, TerrainDetail detail, ref FeatureEdit[] terrain, RockSlabs.Raised raised)
-        {
-            var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
-            var field = ObjectField.Natural(w, detail, bare, w.Objects);
-            if (bare.Length == terrain.Length) return field;
-            var vents = field.CalmVentSites();
-            float g = ObjectField.VentFieldRadiusM;
-            terrain = RockSlabs.Support(w, detail, raised, terrain, e => vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
-            return ObjectField.Natural(w, detail, terrain, w.Objects, field);
-        }
-
         static FeatureEdit[] Concat(params FeatureEdit[][] parts)
         {
             int count = 0;
@@ -1788,9 +1775,8 @@ namespace Stabby.World
             return kept.ToArray();
         }
 
-        static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves, out RockSlabs.Raised raised)
+        static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves)
         {
-            raised = null;
             var list = new List<FeatureEdit>();
             if (w.Biome == null || 16f < MinRadiusSteps * LatticeStepM) return list.ToArray();
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
@@ -1862,7 +1848,7 @@ namespace Stabby.World
             Cenotes.Place(w, detail, list);
             SeaStacks.Place(w, detail, list);
             SlotCanyons.Place(w, detail, list);
-            raised = RockSlabs.Place(w, detail, mass, list);
+            RockSlabs.Place(w, detail, mass, list);
             return list.ToArray();
         }
 

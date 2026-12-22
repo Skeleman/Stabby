@@ -48,7 +48,6 @@ namespace Stabby.World
         public Fall[] Falls;
         public ErosionLedger Ledger;
         [NonSerialized] public int SlabFalls, SlabFallM3;
-        [NonSerialized] internal System.Collections.Concurrent.ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)> SlabPieces;
 
         [NonSerialized] public bool IsShed;
         [NonSerialized] public NearView Near;

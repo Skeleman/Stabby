@@ -93,6 +93,11 @@ int GeologyRun()
             WallRelief.Print(back, wallPose, Console.WriteLine);
             return 0;
         }
+        if (opts.TryGetValue("steep-chunks", out var steepArg))
+        {
+            WallRelief.Steep(back, steepArg, Console.WriteLine);
+            return 0;
+        }
         if (opts.TryGetValue("find-walls", out var avoid))
         {
             WallRelief.Find(back, avoid, Console.WriteLine);

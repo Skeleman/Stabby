@@ -135,7 +135,7 @@ namespace Stabby.World
         public const float BlockSmall = 0.08f, BlockBig = 0.52f, BlockLeanSpread = 0.21f, BlockShiftShare = 0.25f, BlockSkinM = 1f, BlockSinkShare = 0.2f, BlockWearShare = 0.4f, BlockInsideShare = 0.25f, BlockLipShare = 2f, BlockAspect = 2.5f, BlockBreak = 3f, BlockCutLo = 0.2f, BlockCutHi = 0.4f, BlockTouchShare = 0.2f, BlockWalkM = 300f, BlockTiltDeg = 8f, BlockStandShare = 1.5f, FaceEpsM = 0.01f, BlockSeated = 2, BlockSliver = 5f, BlockIdleM = 12f, BlockAlong = 0.7f, BlockSide = 0.3f, BlockScreeM = 1f, BlockThinM = 0.3f;
         public const float BlockSiteLo = 0.3f, BlockSiteHi = 0.9f, BlockTangentM = 6f, BlockStepM = 0.5f, BlockRollShare = 1f, BlockFootClearM = 1f;
         public const float BlockCapM = 2f, BlockLoose = 2f;
-        public const float BlockSteepRun = 1f, BlockFaceShare = 0.6f, BlockFaceLo = 0.4f, BlockFaceHi = 1f, BlockFaceSmall = 0.3f, BlockFaceGapLo = 0.2f, BlockFaceGapHi = 0.6f, BlockDaylight = 3f, BlockDaylightLo = 0.5f, BlockSoftLo = 0.25f, BlockSoftHi = 2f;
+        public const float BlockSteepRun = 1f, BlockFaceShare = 0.6f, BlockFaceLo = 0.2f, BlockFaceHi = 0.8f, BlockFaceSmall = 0.5f, BlockFaceGapLo = 3f, BlockFaceGapHi = 8f, BlockDaylight = 3f, BlockDaylightLo = 0.2f, BlockSoftLo = 0.25f, BlockSoftHi = 2f;
         public const int BlockCascade = 4, BlockAcross = 6;
         const ulong BlockFaceKey = 0x9E3779B97F4A7C15UL;
 
@@ -526,15 +526,13 @@ namespace Stabby.World
                 if (s == null) continue;
                 int cell = CellAt(w, s.Px, s.Pz);
                 if (cell < 0) continue;
-                float odds = BlockFaceShare * (1f + Math.Max(-BlockDaylightLo, Math.Min(1f, -BlockDaylight * (bedSet.SlopeX * s.Hx + bedSet.SlopeZ * s.Hz))));
-                for (float y = s.LipY - cM * fr.Range(BlockFaceLo, BlockFaceHi); y > s.Foot + ThinM; y -= cM * fr.Range(BlockFaceLo, BlockFaceHi))
-                {
-                    float soft = Math.Max(BlockSoftLo, Math.Min(BlockSoftHi, 2f - mass.Hardness(cell, y) / Math.Max(hardRef, BlockThinM)));
-                    if (fr.NextFloat() >= odds * soft) continue;
-                    var rel = new List<FeatureEdit>();
-                    Cascade(w, s, faceSet, endSet, bedSet, aM, bM, cM, spread, wear * fr.NextFloat(), y, true, BlockFaceSmall, rel, ref fr);
-                    if (rel.Count > 0) made.Add(rel);
-                }
+                float day = Math.Max(BlockDaylightLo, Math.Min(1f, -BlockDaylight * (bedSet.SlopeX * s.Hx + bedSet.SlopeZ * s.Hz)));
+                float y = s.Foot + ThinM + (s.LipY - s.Foot - ThinM) * fr.Range(BlockFaceLo, BlockFaceHi);
+                float soft = Math.Max(BlockSoftLo, Math.Min(BlockSoftHi, 2f - mass.Hardness(cell, y) / Math.Max(hardRef, BlockThinM)));
+                if (fr.NextFloat() >= BlockFaceShare * day * soft) continue;
+                var rel = new List<FeatureEdit>();
+                Cascade(w, s, faceSet, endSet, bedSet, aM, bM, cM, spread, wear * fr.NextFloat(), y, true, BlockFaceSmall, rel, ref fr);
+                if (rel.Count > 0) made.Add(rel);
             }
             return made.Count == 0 ? null : made;
         }

@@ -1797,7 +1797,6 @@ namespace Stabby.World
                 Together(e,
                     f => { if (field != null) CheckObjects(w, detail, grid, field, f); },
                     f => CheckLandforms(w, detail, edits, f),
-                    f => CheckSlabs(detail, edits, f),
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
                     f => CheckCliffs(w, detail, edits, field, f),
@@ -1895,31 +1894,6 @@ namespace Stabby.World
                         && (FeatureEdit.SlabNibble(x.JointFar, k) != FeatureEdit.SlabNibble(y.JointNear, j) || FeatureEdit.SlabNibble(x.RiseFar, k) != FeatureEdit.SlabNibble(y.RiseNear, j))) return false;
             }
             return true;
-        }
-
-        public static void CheckSlabs(TerrainDetail detail, FeatureEdit[] edits, List<string> e)
-        {
-            for (int q = 0; q < edits.Length; q++)
-            {
-                var x = edits[q];
-                if (x.Shape != FeatureEdit.Slabs) continue;
-                string at = $"slab stack at {x.Ax:F0},{x.Az:F0}";
-                if (x.Kind != FeatureEdit.Carve) { e.Add(at + " adds solid"); return; }
-                if (Math.Max(Math.Abs(x.D), Math.Abs(x.F)) > FeatureEdit.SlabMaxMitre) { e.Add(at + " has a joint too sharp to mitre"); return; }
-                if (Math.Min(x.Ay, x.By) < 1f) { e.Add(at + " cuts its foot below the sea"); return; }
-                if (q + 1 < edits.Length && edits[q + 1].Shape == FeatureEdit.Slabs && edits[q + 1].Ax == x.Bx && edits[q + 1].Az == x.Bz && edits[q + 1].P == x.P && edits[q + 1].Coarse == x.Coarse && !SharesJoint(x, edits[q + 1])) { e.Add(at + " does not share its joint with the next stack"); return; }
-                float was = x.S, ex = x.Bx - x.Ax, ez = x.Bz - x.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
-                for (int k = 0; k < x.SlabCount; k++)
-                {
-                    float top = x.SlabTop(k);
-                    if (top <= was) { e.Add($"{at} has an empty slab {k}"); return; }
-                    was = top;
-                    if (x.SlabBack(k) > FeatureEdit.SlabDeepM) { e.Add($"{at} sets slab {k} back {x.SlabBack(k):F1} m"); return; }
-                }
-                if (!x.SlabTopped) { e.Add(at + " leaves rock over its top slab"); return; }
-                float mx = 0.5f * (x.Ax + x.Bx) - ez / len * x.W, mz = 0.5f * (x.Az + x.Bz) + ex / len * x.W;
-                if (detail.Sample(mx, mz) > x.MaxY) { e.Add(at + " stops below the rim"); return; }
-            }
         }
 
         public static void CheckLandforms(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)

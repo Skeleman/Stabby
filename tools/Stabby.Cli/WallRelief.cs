@@ -181,4 +181,46 @@ static class WallRelief
             }
         }
     }
+
+    public static void Steep(GeneratedWorld w, string arg, Action<string> say)
+    {
+        float steep = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture), chunk = NearField.NodeSize(0), step = 2f;
+        var detail = new TerrainDetail(w);
+        float worldM = w.Config.Size * w.Config.CellMeters;
+        int n = (int)(worldM / chunk), per = (int)(chunk / step);
+        var edits = w.Bake.Ground.Edits;
+        var hasEdit = new bool[n * n];
+        foreach (var e in edits)
+        {
+            int i0 = Math.Max(0, (int)(e.MinX / chunk)), i1 = Math.Min(n - 1, (int)(e.MaxX / chunk)), k0 = Math.Max(0, (int)(e.MinZ / chunk)), k1 = Math.Min(n - 1, (int)(e.MaxZ / chunk));
+            for (int k = k0; k <= k1; k++) for (int i = i0; i <= i1; i++) hasEdit[k * n + i] = true;
+        }
+        var steepAt = new int[n * n];
+        System.Threading.Tasks.Parallel.For(0, n, k =>
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int c = 0;
+                for (int b = 0; b < per; b++)
+                    for (int a = 0; a < per; a++)
+                    {
+                        float x = i * chunk + (a + 0.5f) * step, z = k * chunk + (b + 0.5f) * step;
+                        float gx = (detail.Sample(x + 1f, z) - detail.Sample(x - 1f, z)) * 0.5f, gz = (detail.Sample(x, z + 1f) - detail.Sample(x, z - 1f)) * 0.5f;
+                        if (gx * gx + gz * gz >= steep * steep) c++;
+                    }
+                steepAt[k * n + i] = c;
+            }
+        });
+        int land = n * n, any = 0, edited = 0, steepEdited = 0, steepFresh = 0;
+        for (int q = 0; q < n * n; q++)
+        {
+            if (hasEdit[q]) edited++;
+            if (steepAt[q] == 0) continue;
+            any++;
+            if (hasEdit[q]) steepEdited++; else steepFresh++;
+        }
+        say("edits by shape: " + string.Join(" ", edits.GroupBy(e => e.Shape).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")));
+        say($"level-0 chunks {land} ({chunk:F0} m), with edits {edited}, with slope >= {steep:F2} {any}: already general {steepEdited}, would leave the fast path {steepFresh}");
+    }
 }
+
