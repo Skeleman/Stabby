@@ -1194,23 +1194,24 @@ namespace Stabby.World
             float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, acc = 0;
             for (int j = 0; j < 4; j++)
             {
-                float dz = j - 1 - tz, bz = Bump(0.5f * dz);
+                float dz = j - 1 - tz, bz = Edge(dz);
                 if (bz <= 0) continue;
                 for (int i = 0; i < 4; i++)
                 {
                     float dx = i - 1 - tx, s = dx * ux + dz * uz, t = dz * ux - dx * uz;
-                    float k = bz * Bump(0.5f * dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
+                    float k = bz * Edge(dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
                     sum += k;
                     acc += k * h[j * 4 + i];
                 }
             }
             if (sum <= 1e-6f) return herm;
-            float nx = Math.Min(tx, 1 - tx), nz = Math.Min(tz, 1 - tz);
-            w *= Math.Min(1f, sum / WallMinWeight) * Grid.Smoothstep(0f, WallNodeR, (float)Math.Sqrt(nx * nx + nz * nz));
+            w *= Math.Min(1f, sum / WallMinWeight);
             return herm + w * (acc / sum - herm);
         }
 
-        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 0.75f, WallAlong = 2f, WallMinWeight = 0.05f, WallNodeR = 0.35f;
+        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f;
+
+        static float Edge(float d) => 1f - Grid.Smoothstep(WallEdge, 2f, Math.Abs(d));
 
         static float Bump(float u)
         {
