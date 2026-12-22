@@ -2926,12 +2926,13 @@ namespace Stabby.World
 
         public const float ReliefContrastMin = 1.3f;
 
-        static void CheckReliefContrast(GeneratedWorld w, TerrainDetail detail, List<string> e)
+        static void CheckReliefContrast(GeneratedWorld w, TerrainDetail detail, List<string> e) => CheckReliefContrast(w, detail, w.BiomeIds == null ? null : Relief.KindTable(w), e);
+
+        public static void CheckReliefContrast(GeneratedWorld w, TerrainDetail detail, int[] table, List<string> e)
         {
             if (w.Biome == null || w.BiomeIds == null) return;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            var table = Relief.KindTable(w);
             var adj = new bool[Relief.Kinds * Relief.Kinds];
             int Z(int i) => w.Biome[i] < 0 ? -1 : BiomeBorder.ZoneAt(w, i);
             for (int y = 0; y < n - 1; y++)
@@ -2943,11 +2944,19 @@ namespace Stabby.World
                     if (r >= 0 && table[r] != table[b]) { adj[table[b] * Relief.Kinds + table[r]] = true; adj[table[r] * Relief.Kinds + table[b]] = true; }
                     if (d >= 0 && table[d] != table[b]) { adj[table[b] * Relief.Kinds + table[d]] = true; adj[table[d] * Relief.Kinds + table[b]] = true; }
                 }
-            int reach = Math.Max(1, (int)Math.Round(Relief.BlendM / cm)) + 2, stride = Math.Max(1, n / 128);
+            int reach = Math.Max(1, (int)Math.Round(Relief.BlendM / cm)) + 2, stride = Math.Max(1, n / 512);
             var rough = new double[Relief.Kinds];
             var swell = new double[Relief.Kinds];
             var count = new int[Relief.Kinds];
             const float Fine = 4f, Broad = 20f;
+            var off = new[] { Fine, -Fine, Broad, -Broad };
+            bool Rocky(float px, float pz)
+            {
+                if (detail.OutcropAt(px, pz) > ReliefRockMax) return true;
+                foreach (float d in off)
+                    if (detail.OutcropAt(px + d, pz) > ReliefRockMax || detail.OutcropAt(px, pz + d) > ReliefRockMax) return true;
+                return false;
+            }
             float R(float px, float pz) => detail.Sample(px, pz) - detail.Smooth(px, pz);
             for (int y = reach; y < n - reach; y += stride)
                 for (int x = reach; x < n - reach; x += stride)
@@ -2963,7 +2972,9 @@ namespace Stabby.World
                             core = o >= 0 && table[o] == k && detail.Amplitude((y + dy) * n + x + dx) > 0;
                         }
                     if (!core) continue;
-                    float px = x * cm, pz = y * cm, c0 = R(px, pz);
+                    float px = x * cm, pz = y * cm;
+                    if (Rocky(px, pz)) continue;
+                    float c0 = R(px, pz);
                     rough[k] += 0.5 * (Math.Abs(R(px + Fine, pz) + R(px - Fine, pz) - 2 * c0) + Math.Abs(R(px, pz + Fine) + R(px, pz - Fine) - 2 * c0));
                     swell[k] += 0.5 * (Math.Abs(R(px + Broad, pz) + R(px - Broad, pz) - 2 * c0) + Math.Abs(R(px, pz + Broad) + R(px, pz - Broad) - 2 * c0));
                     count[k]++;

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Stabby.Content;
 
@@ -135,5 +136,28 @@ public class BiomeBorderTests
     public void VariantZonesLookDistinct()
     {
         Assert.Empty(WorldChecks.CheckZoneLooks(TestWorlds.Biomes, TestWorlds.Objects, TestWorlds.Surface));
+    }
+
+    [Fact]
+    public void KindsGivenTheSameSettingsLookAlike()
+    {
+        var p = TestWorlds.Default;
+        int n = p.W.Config.Size, reach = (int)Math.Round(Relief.BlendM / p.W.Config.CellMeters) + 2;
+        var same = (GeneratedWorld)typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.W, null)!;
+        same.Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        foreach (var d in same.Biomes)
+        {
+            d.ReliefKind = Relief.Rugged;
+            foreach (var v in d.Variants) v.ReliefKind = -1;
+        }
+        same.Variant = null;
+        same.Biome = new NodeGrid<int>(p.W.Biome.Layout);
+        for (int i = 0; i < n * n; i++)
+            same.Biome.Nodes[same.Biome.Layout.Nearest(i)] = p.W.Biome[i] < 0 ? -1 : i % n % reach < reach / 2 ? 0 : 1;
+        var table = Relief.KindTable(same);
+        for (int v = 0; v < Biomes.MaxVariants; v++) table[v] = Relief.Rolling;
+        var found = new List<string>();
+        WorldChecks.CheckReliefContrast(same, new TerrainDetail(same), table, found);
+        Assert.Contains(found, m => m.Contains("look alike"));
     }
 }

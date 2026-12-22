@@ -1,14 +1,14 @@
-generator 473
+generator 474
 Blocks 512 1
 BogPool 256 13
 Bones 256 13
-BridgedHall 1024 12
+BridgedHall 1024 7
 BurntCamp 256 13
 Butte 1024 7
 CastawayWreck 256 43
 CaveBranch 512 4
 CaveDripstone 512 5
-CaveFall 512 28
+CaveFall 512 29
 CaveLabyrinth 512 3
 CaveRocks 256 43
 CaveSink 512 3
@@ -23,11 +23,11 @@ FumaroleField 256 24
 GeyserAndMudPot 256 35
 Gin 256 1
 GreatMushroom 256 13
-HallPool 1024 12
+HallPool 1024 4
 HarbourAndDryTown 256 35
 HighPeaks 256 3
 HillsideRows 256 3
-IceCave 512 28
+IceCave 512 3
 Labyrinth 256 13
 LitCave 512 3
 Lodestone 256 13
@@ -61,5 +61,5 @@ Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 12
 Windmill 256 6
-output 473 256 13 b1ec7a0aff5dc335
+output 474 256 13 05867797c12043c4
 old LavaCave 512 27

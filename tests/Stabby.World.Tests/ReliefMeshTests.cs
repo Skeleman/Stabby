@@ -43,6 +43,33 @@ public class ReliefMeshTests
     }
 
     [Theory]
+    [InlineData(0f)]
+    [InlineData(0.9f)]
+    public void AFaultStepDoesNotSqueezeTheBlocksIntoRibs(float layering)
+    {
+        var rock = (float[])Fractures.Clone();
+        rock[1] = layering;
+        var offsets = new float[16];
+        for (int i = 0; i < 16; i++) offsets[i] = i % 4 >= 1 ? 220f : 0f;
+        var world = new ReliefWorld { Size = 4, Side = 32, CellM = 11f, TexelM = 11f, TileM = 11f, DirX = 0.8f, DirZ = 0.6f, BodySeed = 77u };
+        var lie = Lie.Of(14f, 0f, 14f, 0f, 1f);
+        float most = 0f, bump = 0f;
+        for (int body = 0; body < 40; body++)
+        {
+            var e = RockRelief.Edit(world, body, rock, offsets, 0f, 0f, 11f, 11f, 0.5f);
+            for (float y = 0f; y < 60f; y += 5f)
+                for (float x = 1f; x < 10f; x += 0.25f)
+                {
+                    float a = RockRelief.At(e, x, y, 5f, lie, 0f), b = RockRelief.At(e, x + 0.25f, y, 5f, lie, 0f);
+                    most = Math.Max(most, Math.Abs(b - a));
+                    bump = Math.Max(bump, Math.Abs(a));
+                }
+        }
+        Assert.True(most < 1f, $"the relief jumps {most:F2} m within 0.25 m of wall");
+        if (layering == 0f) Assert.True(bump > 1f, $"massive rock lost its blocks, at most {bump:F2} m");
+    }
+
+    [Theory]
     [InlineData(3f, 1f)]
     [InlineData(9f, 1f)]
     [InlineData(9f, 0.5f)]

@@ -117,6 +117,24 @@ namespace Stabby.World
         static readonly float[] CaveRock = { 0.7f, 1.5f, 0.8f, 1.2f, 0.15f };
         const float KarstWaterCells = 8f, KarstBonus = 0.6f, SeaCaveCells = 4f, SeaCaveBonus = 0.6f, CaveSampleCap = 48f;
 
+        float CaveAffinity(int i)
+        {
+            int rk = Rock[i];
+            float a = CaveRock[rk];
+            if (rk == (int)RockKind.Limestone && toWater[i] <= KarstWaterCells) a += KarstBonus;
+            if (toSea[i] <= SeaCaveCells) a += rk == (int)RockKind.Shale ? 0.5f * SeaCaveBonus : SeaCaveBonus;
+            return a;
+        }
+
+        public int CaveMouth(List<int> mouths, float roll)
+        {
+            float sum = 0f;
+            foreach (int m in mouths) sum += CaveAffinity(m >> 3);
+            float left = roll * sum;
+            for (int k = 0; k < mouths.Count; k++) if ((left -= CaveAffinity(mouths[k] >> 3)) < 0f) return k;
+            return mouths.Count - 1;
+        }
+
         public RockKind CaveSite(List<int> mouths, out float affinity)
         {
             int step = Math.Max(1, (int)(mouths.Count / CaveSampleCap)), seen = 0;
@@ -126,9 +144,7 @@ namespace Stabby.World
             for (int k = 0; k < mouths.Count; k += step)
             {
                 int i = mouths[k] >> 3, rk = Rock[i];
-                float a = CaveRock[rk];
-                if (rk == (int)RockKind.Limestone && toWater[i] <= KarstWaterCells) a += KarstBonus;
-                if (toSea[i] <= SeaCaveCells) a += rk == (int)RockKind.Shale ? 0.5f * SeaCaveBonus : SeaCaveBonus;
+                float a = CaveAffinity(i);
                 share[rk] += a; sum += a; seen++;
             }
             affinity = sum / seen;

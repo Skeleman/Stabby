@@ -396,12 +396,24 @@ namespace Stabby.World
                     float bottom = floor - Underground.PoolDipM - depth;
                     var e = Underground.PoolDisc(x, z, floor, rp, depth, seed);
                     if (!Underground.Seated(rock.Ground, list, Features.LatticeStepM, e, floor, reach, bottom, near, 0, keep)) continue;
+                    if (Tight(rock.Ground.Detail, edits, made, e, g)) continue;
                     made.Add(e);
                     Inflow(w, rock, near, gi, e, made);
                     return true;
                 }
             }
             return Spring(w, rock, edits, gi, b, made);
+        }
+
+        static bool Tight(TerrainDetail detail, FeatureEdit[] edits, List<FeatureEdit> made, FeatureEdit pool, CaveGraph g)
+        {
+            var all = new List<FeatureEdit>(edits);
+            all.AddRange(made);
+            all.RemoveAll(Channel);
+            all.Add(pool);
+            var items = all.ToArray();
+            foreach (var edge in g.Edges) if (Underground.Cramped(detail, items, g, edge) != null) return true;
+            return false;
         }
 
         static bool Spring(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, int gi, CaveBrook b, List<FeatureEdit> made)

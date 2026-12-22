@@ -277,7 +277,7 @@ namespace Stabby.World
             public bool Build()
             {
                 if (Mouths.Count == 0) return false;
-                int first = (int)(R.NextFloat() * Mouths.Count);
+                int first = GeoFields.Of(W).CaveMouth(Mouths, R.NextFloat());
                 if (!Mouth(Mouths[first], out var m)) return false;
                 Mouths.RemoveAt(first);
                 G.Nodes.Add(m);
