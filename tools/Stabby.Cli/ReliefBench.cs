@@ -241,6 +241,30 @@ static class ReliefBench
         Window(w, u, hx, hy, hz, nx, nz, ttx, ttz, say);
     }
 
+    static float Repeat(float[] d, int n, int dx, int dy)
+    {
+        double mean = d.Average(), v = d.Sum(x => (x - mean) * (x - mean)) / d.Length;
+        if (v <= 1e-9) return 0f;
+        var r = new float[41];
+        for (int lag = 1; lag <= 40; lag++)
+        {
+            double c = 0;
+            int m = 0;
+            for (int j = 0; j + lag * dy < n; j++)
+                for (int i = 0; i + lag * dx < n; i++)
+                {
+                    c += (d[j * n + i] - mean) * (d[(j + lag * dy) * n + i + lag * dx] - mean);
+                    m++;
+                }
+            r[lag] = (float)(c / Math.Max(1, m) / v);
+        }
+        int z = 1;
+        while (z <= 40 && r[z] > 0f) z++;
+        float best = 0f;
+        for (int lag = z; lag <= 40; lag++) best = Math.Max(best, r[lag]);
+        return best;
+    }
+
     static void Window(GeneratedWorld w, Setup u, float hx, float hy, float hz, float nx, float nz, float tx, float tz, Action<string> say)
     {
         float half = WallRelief.HalfM + 90f;
@@ -267,6 +291,21 @@ static class ReliefBench
         say($"close window: {count} relief edits");
         WallRelief.Report("without relief", dMain, n, say);
         WallRelief.Report("with relief", dRelief, n, say);
+        var diff = new float[n * n];
+        for (int q = 0; q < diff.Length; q++) diff[q] = dRelief[q] - dMain[q];
+        var dump = Environment.GetEnvironmentVariable("STABBY_WINDOW_DUMP");
+        if (!string.IsNullOrEmpty(dump)) { System.IO.File.WriteAllLines(dump, new[] { n.ToString(System.Globalization.CultureInfo.InvariantCulture) }.Concat(dRelief.Select(v => v.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)))); System.IO.File.WriteAllLines(dump + ".main", new[] { n.ToString(System.Globalization.CultureInfo.InvariantCulture) }.Concat(dMain.Select(v => v.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)))); }
+        var ex = new float[n * n];
+        var ey = new float[n * n];
+        for (int j = 0; j < n - 1; j++)
+            for (int i = 0; i < n - 1; i++)
+            {
+                ex[j * n + i] = Math.Abs(diff[j * n + i + 1] - diff[j * n + i]);
+                ey[j * n + i] = Math.Abs(diff[(j + 1) * n + i] - diff[j * n + i]);
+            }
+        say($"repeat score (second autocorrelation peak of edge strength, 1 = perfect repeat): across {Repeat(ex, n, 1, 0):F2}, up {Repeat(ey, n, 0, 1):F2}; offset {Repeat(diff, n, 1, 0):F2}/{Repeat(diff, n, 0, 1):F2}");
+        foreach (var g in relief.GroupBy(e => (e.T, e.S, e.Coarse, e.Bed)).OrderByDescending(g => g.Count()).Take(3))
+            say($"  sets {g.Key.T:F0}/{g.Key.S:F0} m, bed {g.Key.Coarse:F0} m, layering {g.Key.Bed:F2}: {g.Count()} tiles");
         double sq = 0;
         int m = 0;
         int size = w.Config.Size;

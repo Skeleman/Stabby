@@ -106,6 +106,19 @@ int GeologyRun()
                     Console.WriteLine(FormattableString.Invariant($"shape {e.Shape} kind {e.Kind} x {e.MinX:F0}-{e.MaxX:F0} y {e.MinY:F0}-{e.MaxY:F0} z {e.MinZ:F0}-{e.MaxZ:F0}"));
             return 0;
         }
+        if (opts.ContainsKey("scar-sizes"))
+        {
+            var sides = back.Bake.Ground.Edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve).Select(e => (side: Math.Max(e.MaxX - e.MinX, Math.Max(e.MaxY - e.MinY, e.MaxZ - e.MinZ)), bound: WorldChecks.ScarBound(e))).OrderBy(v => v.side).ToArray();
+            float At(double q) => sides.Length == 0 ? 0f : sides[Math.Min(sides.Length - 1, (int)(q * sides.Length))].side;
+            Console.WriteLine(FormattableString.Invariant($"scars {sides.Length}: over 30 m {sides.Count(v => v.side > 30f)}, over 50 m {sides.Count(v => v.side > 50f)}; p50/p90/p99/p99.9 {At(0.5):F0}/{At(0.9):F0}/{At(0.99):F0}/{At(0.999):F0} m; over bound {sides.Count(v => v.side > v.bound)}"));
+            if (opts.TryGetValue("scar-near", out var near))
+            {
+                var xz = near.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                foreach (var e in back.Bake.Ground.Edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve && Math.Abs(0.5f * (e.MinX + e.MaxX) - xz[0]) < xz[2] && Math.Abs(0.5f * (e.MinZ + e.MaxZ) - xz[1]) < xz[2]).OrderByDescending(e => Math.Max(e.MaxX - e.MinX, Math.Max(e.MaxY - e.MinY, e.MaxZ - e.MinZ))).Take(6))
+                    Console.WriteLine(FormattableString.Invariant($"  scar at {0.5f * (e.MinX + e.MaxX):F0},{0.5f * (e.MinY + e.MaxY):F0},{0.5f * (e.MinZ + e.MaxZ):F0} box {e.MaxX - e.MinX:F0}x{e.MaxY - e.MinY:F0}x{e.MaxZ - e.MinZ:F0} size {e.Coarse:F1} thin {e.W:F1}"));
+            }
+            return 0;
+        }
         if (opts.TryGetValue("steep-chunks", out var steepArg))
         {
             WallRelief.Steep(back, steepArg, Console.WriteLine);

@@ -89,8 +89,8 @@
       "weathersTo": "red-earth",
       "members": [
         { "stratum": "red-sandstone", "thicknessM": 20, "strength": 0.55 },
-        { "stratum": "rust-mudstone", "thicknessM": 6, "strength": 0.12 },
-        { "stratum": "buff-sandstone", "thicknessM": 12, "strength": 0.6 }
+        { "stratum": "rust-mudstone", "thicknessM": 6, "strength": 0.12, "continuity": 0.15 },
+        { "stratum": "buff-sandstone", "thicknessM": 12, "strength": 0.6, "continuity": 0.5 }
       ]
     },
     {
@@ -109,7 +109,7 @@
       "weathersTo": "stony-soil",
       "members": [
         { "stratum": "basalt", "thicknessM": 40, "strength": 0.9 },
-        { "stratum": "rust-mudstone", "thicknessM": 4, "strength": 0.15 }
+        { "stratum": "rust-mudstone", "thicknessM": 4, "strength": 0.15, "continuity": 0.25 }
       ]
     },
     {
@@ -164,8 +164,8 @@
       "weathersTo": "stony-soil",
       "members": [
         { "stratum": "buff-sandstone", "thicknessM": 140, "strength": 0.6 },
-        { "stratum": "dark-shale", "thicknessM": 10, "strength": 0.08 },
-        { "stratum": "grey-limestone", "thicknessM": 50, "strength": 0.8 }
+        { "stratum": "dark-shale", "thicknessM": 10, "strength": 0.08, "continuity": 0.2 },
+        { "stratum": "grey-limestone", "thicknessM": 50, "strength": 0.8, "continuity": 0.45 }
       ]
     },
     {

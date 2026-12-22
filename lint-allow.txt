@@ -29,6 +29,8 @@ WorldView.linear converts the Viewer ambient colours on the main thread in Begin
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassGreen colour patches scale with the coat width w, a macro pattern
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmTone biome tone mottle is a macro pattern at the coat patch wavelength, like TmGrassGreen
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGroundPatch damp, dry, worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmFacies floor picks the 1400 m facies lattice cell, smoothstepped value noise that only scales bed thickness, so no line shows
+shared:unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmHash bit-matches Noise.Hash so the drawn facies match the geology the CPU eroded
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldCell floor picks the 4 field texels for the border weights; callers pass the border-warped UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTone floor picks the 4 index texels for contact tone only; bilinear weights under an object base never show a line

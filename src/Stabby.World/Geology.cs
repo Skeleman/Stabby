@@ -8,6 +8,7 @@ namespace Stabby.World
         public string Stratum;
         public float ThicknessM;
         public float Strength;
+        public float Continuity = 1;
     }
 
     public sealed class FractureDef
@@ -52,8 +53,8 @@ namespace Stabby.World
 
     public sealed class BedDef
     {
-        public int Formation, Member, Stratum;
-        public float BottomM, TopM, Strength;
+        public int Formation, Member, Stratum, Cycle;
+        public float BottomM, TopM, Strength, Continuity;
     }
 
     public sealed class GeologyLibrary
@@ -98,6 +99,7 @@ namespace Stabby.World
                     if (string.IsNullOrEmpty(m.Stratum) || !strata.Add(m.Stratum)) errors.Add($"formation {f.Id}: stratum '{m.Stratum}' missing or repeated");
                     if (!(m.ThicknessM >= 0.5f && m.ThicknessM <= 3000f)) errors.Add($"formation {f.Id} member {m.Stratum}: thicknessM {m.ThicknessM} outside 0.5..3000");
                     if (!(m.Strength >= 0 && m.Strength <= 0.99f)) errors.Add($"formation {f.Id} member {m.Stratum}: strength {m.Strength} outside 0..0.99");
+                    if (!(m.Continuity >= 0 && m.Continuity <= 1)) errors.Add($"formation {f.Id} member {m.Stratum}: continuity {m.Continuity} outside 0..1");
                 }
                 if (f.Cycles < 0 || f.Cycles > 60) errors.Add($"formation {f.Id}: cycles {f.Cycles} outside 0..60");
                 if (!(f.CycleVary >= 0 && f.CycleVary <= 1)) errors.Add($"formation {f.Id}: cycleVary {f.CycleVary} outside 0..1");
@@ -154,6 +156,8 @@ namespace Stabby.World
                 int fi = Formations.IndexOf(f);
                 if (f.WeathersTo != null && lib.Find(f.WeathersTo)?.Ground == null) errors.Add($"formation {f.Id}: weathersTo '{f.WeathersTo}' is not a ground material");
                 for (int cy = 0; cy < Math.Max(1, f.Cycles); cy++)
+                {
+                    int first = Beds.Count;
                     for (int mi = 0; mi < f.Members.Count; mi++)
                     {
                         var m = f.Members[mi];
@@ -162,10 +166,11 @@ namespace Stabby.World
                         if (!ordered.Contains(s)) ordered.Add(s);
                         float t = m.ThicknessM * (1 + 0.5f * f.CycleVary * Vary(fi, cy, mi));
                         float str = Math.Min(0.99f, Math.Max(0f, m.Strength * (1 + 0.25f * f.CycleVary * Vary(fi, cy, mi + 32))));
-                        Beds.Add(new BedDef { Formation = fi, Member = mi, BottomM = y, TopM = y + t, Strength = str });
+                        Beds.Add(new BedDef { Formation = fi, Member = mi, Cycle = first, BottomM = y, TopM = y + t, Strength = str, Continuity = m.Continuity });
                         at.Add(s);
                         y += t;
                     }
+                }
             }
             foreach (var s in lib.Strata)
                 if (!ordered.Contains(s)) errors.Add($"strata {s.Id}: in no formation of column {col.Id}");
@@ -198,6 +203,51 @@ namespace Stabby.World
             return bands;
         }
 
+        public float[] Shift(float stepM)
+        {
+            int count = Math.Max(1, (int)Math.Ceiling(SpanM / stepM));
+            var shift = new float[count + 1];
+            var top = new float[Beds.Count];
+            for (int a = 0, b; a < Beds.Count; a = b)
+            {
+                float kept = 0, lost = 0;
+                for (b = a; b < Beds.Count && Beds[b].Cycle == Beds[a].Cycle; b++)
+                {
+                    float t = Beds[b].TopM - Beds[b].BottomM;
+                    kept += t * Beds[b].Continuity;
+                    lost += t * (1 - Beds[b].Continuity);
+                }
+                float y = Beds[a].BottomM;
+                for (int k = a; k < b; k++)
+                {
+                    float t = Beds[k].TopM - Beds[k].BottomM;
+                    y += kept > 0 ? t * Beds[k].Continuity * (1 + lost / kept) : t;
+                    top[k] = y;
+                }
+            }
+            for (int i = 0, k = 0; i <= count; i++)
+            {
+                float z = Math.Min(SpanM, i * stepM);
+                while (k < Beds.Count - 1 && z >= top[k]) k++;
+                float lo = k == 0 ? 0 : top[k - 1], hi = top[k], t = Beds[k].TopM - Beds[k].BottomM;
+                shift[i] = hi > lo ? Beds[k].BottomM + (z - lo) * t / (hi - lo) - z : 0;
+            }
+            return shift;
+        }
+
+        public int[] Cycles(float stepM)
+        {
+            int count = Math.Max(1, (int)Math.Ceiling(SpanM / stepM));
+            var r = new int[count];
+            for (int i = 0, k = 0; i < count; i++)
+            {
+                float z = i * stepM;
+                while (k < Beds.Count - 1 && z >= Beds[k].TopM) k++;
+                r[i] = Beds[k].Cycle;
+            }
+            return r;
+        }
+
         public float[] LayeringBands(float stepM)
         {
             var bands = BedBands(stepM);
@@ -218,7 +268,8 @@ namespace Stabby.World
 
     public sealed class Geology
     {
-        public const float BandStepM = 0.5f, BandBlendM = 4f;
+        public const float BandStepM = 0.5f, BandBlendM = 4f, FaciesM = 1400f, FaciesLo = 0.3f, FaciesHi = 0.7f;
+        public const uint FaciesKey = 0x632BE5ABu;
 
         readonly List<FormationDef> formations;
         readonly FormationDef[] body;
@@ -226,7 +277,11 @@ namespace Stabby.World
         readonly int[] weathersTo;
         readonly int[] bed;
         readonly RockKind[] rock;
-        readonly float[] band;
+        readonly float[] band, shift;
+        readonly int[] cycle;
+        readonly uint facies;
+        readonly int n;
+        readonly float cm;
         public readonly float Norm, BaseM, SpanM;
 
         public Geology(WorldConfig c, MaterialLibrary lib)
@@ -240,6 +295,11 @@ namespace Stabby.World
             SpanM = g.SpanM;
             weathersTo = formations.ConvertAll(f => f.WeathersTo == null ? -1 : lib.Materials.FindIndex(m => m.Id == f.WeathersTo)).ToArray();
             bed = g.BedBands(BandStepM);
+            shift = g.Shift(BandStepM);
+            cycle = g.Cycles(BandStepM);
+            facies = FaciesSeed(c.Seed);
+            n = c.Size;
+            cm = c.CellMeters;
             rock = Array.ConvertAll(bed, k => MaterialLibrary.RockOf(lib.Strata[beds[k].Stratum]));
             int count = bed.Length, reach = (int)(BandBlendM / BandStepM);
             band = new float[count];
@@ -258,8 +318,36 @@ namespace Stabby.World
 
         public FormationDef Body(RockKind rock) => body[(int)rock];
 
+        public static uint FaciesSeed(ulong worldSeed) => Rng.Stream(worldSeed, "facies").NextU32();
+
+        public static float Facies(uint seed, int cycle, float x, float z)
+        {
+            uint key = seed + (uint)cycle * FaciesKey;
+            x = x / FaciesM + Noise.Hash(key, 0, 1) * (1f / uint.MaxValue);
+            z = z / FaciesM + Noise.Hash(key, 1, 0) * (1f / uint.MaxValue);
+            int x0 = (int)Math.Floor(x), z0 = (int)Math.Floor(z);
+            float fx = x - x0, fz = z - z0;
+            fx = fx * fx * (3 - 2 * fx);
+            fz = fz * fz * (3 - 2 * fz);
+            const float unit = 1f / uint.MaxValue;
+            float a = Noise.Hash(key, x0, z0) * unit, b = Noise.Hash(key, x0 + 1, z0) * unit, c = Noise.Hash(key, x0, z0 + 1) * unit, d = Noise.Hash(key, x0 + 1, z0 + 1) * unit;
+            float ab = a + (b - a) * fx, cd = c + (d - c) * fx, v = ab + (cd - ab) * fz;
+            float t = Math.Min(1f, Math.Max(0f, (v - FaciesLo) / (FaciesHi - FaciesLo)));
+            return t * t * (3 - 2 * t);
+        }
+
+        public float Shifted(int i, float z)
+        {
+            float u = z / BandStepM;
+            if (!(u >= 0) || u >= cycle.Length) return z;
+            int k = (int)u;
+            float p = shift[k] + (shift[k + 1] - shift[k]) * (u - k);
+            return p == 0 ? z : z + p * Facies(facies, cycle[k], i % n * cm, i / n * cm);
+        }
+
         public void At(int i, float z, ref GeoSample s)
         {
+            z = Shifted(i, z);
             float u = z / BandStepM;
             int k = Math.Min(band.Length - 1, Math.Max(0, (int)Math.Floor(u)));
             float t = Math.Min(1f, Math.Max(0f, u - k));

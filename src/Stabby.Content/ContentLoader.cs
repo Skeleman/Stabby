@@ -61,7 +61,7 @@ namespace Stabby.Content
                 }
                 foreach (var m in f.Objects("members", true))
                 {
-                    d.Members.Add(new MemberDef { Stratum = m.String("stratum", ""), ThicknessM = m.Float("thicknessM", 0), Strength = m.Float("strength", 0) });
+                    d.Members.Add(new MemberDef { Stratum = m.String("stratum", ""), ThicknessM = m.Float("thicknessM", 0), Strength = m.Float("strength", 0), Continuity = m.Float("continuity", 1) });
                     m.End();
                 }
                 g.Formations.Add(d);

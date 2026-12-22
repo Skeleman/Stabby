@@ -268,10 +268,11 @@ namespace Stabby.World
             return true;
         }
 
-        static bool Scar(Poly poly, float round, float loose, out FeatureEdit e)
+        static bool Scar(Poly poly, float round, float size, out FeatureEdit e)
         {
-            if (!Emit(poly, FeatureEdit.Carve, BlockInsideShare * round, loose, out e)) return false;
+            if (!Emit(poly, FeatureEdit.Carve, BlockInsideShare * round, size + BlockCapM, out e)) return false;
             e.R += BlockLipShare * round * e.W;
+            e.Coarse = size;
             return true;
         }
 
@@ -566,10 +567,10 @@ namespace Stabby.World
                 odds *= BlockDownFade;
                 float a = Draw(aM, small, ref r), b = Draw(bM, small, ref r), c = Math.Min(Draw(cM, small, ref r), top - s.Foot - BlockFootClearM), most = BlockAspect * Math.Min(a, Math.Min(b, c));
                 if (most < BlockAspect * BlockScreeM) return;
-                float drawn = a + b + c;
                 a = Math.Min(a, most);
                 b = Math.Min(b, most);
                 c = Math.Min(c, most);
+                a = Math.Min(a, Math.Min(b, c));
                 float bottom = top - c, sBot = s.FaceAt(bottom), sBack = Math.Min(sTop, sBot) - a, run = Math.Max(0f, sBot - sTop);
                 if (k > 0 && run > c * BlockSteepRun) return;
                 var poly = Sides(s, faceSet, endSet, spread, a, b, sBack, bottom + 0.5f * c, ref r);
@@ -602,7 +603,7 @@ namespace Stabby.World
                     poly.Raw(left.X, left.Y, left.Z, Moved(left, poly, capX, capY, capZ));
                     poly.Raw(right.X, right.Y, right.Z, Moved(right, poly, capX, capY, capZ));
                 }
-                if (!Scar(poly, round, drawn + Math.Abs(sBot - sTop) + BlockCapM, out var scar)) return;
+                if (!Scar(poly, round, a + b + c, out var scar)) return;
                 made.Add(scar);
                 Fallen(w, s, block, faceSet, endSet, bedSet, spread, round, b, ref r, made);
                 cap = floor;
@@ -628,7 +629,7 @@ namespace Stabby.World
             poly.Add(nx, ny, nz, bx, bottom, bz);
             poly.Add(-nx, -ny, -nz, bx, top, bz);
             Front(poly, s, sTop, sBot, top, bottom, Reach(a, b, spread), true);
-            if (Scar(poly, round, a + b + c + Math.Abs(sBot - sTop) + BlockCapM, out var scar)) made.Add(scar);
+            if (Scar(poly, round, a + b + c, out var scar)) made.Add(scar);
         }
 
         static bool Centre(Poly p, float[] vx, float[] vy, float[] vz, out float size, out float diag, out float thin)

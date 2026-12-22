@@ -15,6 +15,9 @@ namespace Stabby.Viewer
         public float3[] Bands;
         public float[] Hardness;
         public float PeriodM;
+        public float[] BedTable;
+        public int BedN;
+        public uint FaciesSeed;
         public byte[] Forest, Tone, RockTone, RockMass, Wall;
         public byte[][] ForestMips;
         public ushort[] NoiseG, NoiseV;
@@ -82,7 +85,7 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f;
 
-        static Texture2D strataTexture, patternTexture, forestTexture, levelTexture, toneTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
+        static Texture2D strataTexture, bedTexture, patternTexture, forestTexture, levelTexture, toneTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
 
         public static byte[] Forest;
         public static int ForestN, ForestBuilds;
@@ -208,6 +211,10 @@ namespace Stabby.Viewer
             }
             patternTexture.SetPixels32(pp);
             patternTexture.Apply(false);
+            if (bedTexture == null) bedTexture = new Texture2D(s.BedN, 2, TextureFormat.RGBAFloat, false, true) { name = "BedTable", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+            else bedTexture.Reinitialize(s.BedN, 2);
+            bedTexture.SetPixelData(s.BedTable, 0);
+            bedTexture.Apply(false);
             yield return "strata bands";
             yield return "strata coats";
             if (forestTexture != null) UnityEngine.Object.Destroy(forestTexture);
@@ -252,6 +259,9 @@ namespace Stabby.Viewer
             yield return "strata noise";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
             Shader.SetGlobalTexture("_StabbyRockPat", patternTexture);
+            Shader.SetGlobalTexture("_StabbyBedTable", bedTexture);
+            Shader.SetGlobalInteger("_StabbyFaciesSeed", unchecked((int)s.FaciesSeed));
+            Shader.SetGlobalVector("_StabbyFacies", new Vector4(1f / Geology.FaciesM, Geology.FaciesLo, 1f / (Geology.FaciesHi - Geology.FaciesLo), s.BedN));
             Shader.SetGlobalVector("_StabbyMassKey", s.MassKey);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
@@ -666,6 +676,23 @@ namespace Stabby.Viewer
                 hard[k] = bed.Strength;
                 pattern[k] = PatternSlot(slots, st.Rock == null ? -1 : (int)MaterialLibrary.RockOf(st), geo.Formations[bed.Formation].Layering);
             }
+            var shift = geo.Shift(BandStepM);
+            var cyc = geo.Cycles(BandStepM);
+            int bn = ids.Length + 1;
+            var table = new float[bn * 8];
+            for (int k = 0; k < bn; k++)
+            {
+                int kk = Math.Min(k, ids.Length - 1);
+                var bed = geo.Beds[ids[kk]];
+                var f = geo.Formations[bed.Formation];
+                table[4 * k] = shift[k];
+                table[4 * k + 1] = bed.BottomM;
+                table[4 * k + 2] = bed.TopM;
+                table[4 * k + 3] = cyc[kk] * 4096 + ids[kk];
+                table[4 * (bn + k)] = Math.Min(1f, f.Weathering);
+                table[4 * (bn + k) + 1] = f.Layering;
+                table[4 * (bn + k) + 2] = bed.Strength;
+            }
             var d = lib.Surface;
             var r = d.Rock;
             float wind = math.radians(d.WindDeg);
@@ -697,7 +724,7 @@ namespace Stabby.Viewer
             for (int k = 0, m = w.Config.Size; k < GroundMips && m > 1; k++, m /= 2) mips.Add(SurfaceDetail.GroundMip(k == 0 ? forest : mips[k - 1], m));
             var look = new StrataLook
             {
-                Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
+                Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM, BedTable = table, BedN = bn, FaciesSeed = Geology.FaciesSeed(w.Config.Seed),
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
                 Forest = forest, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),

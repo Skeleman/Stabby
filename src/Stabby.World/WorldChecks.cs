@@ -1405,6 +1405,20 @@ namespace Stabby.World
         public const float FaceRingM = 12f, FaceBelowM = 6f, FaceShare = 0.25f;
         public const int FaceLeast = 40;
 
+        public static float ScarBound(in FeatureEdit b) => RockSlabs.BlockLoose * (b.Coarse + RockSlabs.BlockCapM) + 2f * b.R;
+
+        static void CheckScarsBounded(EditGrid grid, List<string> e)
+        {
+            int all = 0, over = 0;
+            foreach (var b in grid.Edits)
+            {
+                if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Carve) continue;
+                all++;
+                if (Math.Max(b.MaxX - b.MinX, Math.Max(b.MaxY - b.MinY, b.MaxZ - b.MinZ)) > ScarBound(b)) over++;
+            }
+            if (over > 0) e.Add($"block scars reach past their block: {over} of {all} carves are larger than their block allows");
+        }
+
         static void CheckScarsDownFace(TerrainDetail detail, EditGrid grid, List<string> e)
         {
             int all = 0, below = 0;
@@ -1826,7 +1840,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckBouldersRest(w, detail, grid, f), f => CheckScarsDownFace(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckBouldersRest(w, detail, grid, f), f => CheckScarsDownFace(detail, grid, f), f => CheckScarsBounded(grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 foreach (var x in edits)
                     if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && x.Shape != FeatureEdit.Block && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
             }
