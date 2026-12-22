@@ -105,6 +105,7 @@ namespace Stabby.Game.Editor
                 cam.transform.SetPositionAndRotation(new Vector3(F(1), F(2), F(3)), new Quaternion(F(4), F(5), F(6), F(7)));
                 for (var w = Settle(120); w.MoveNext();) yield return null;
                 GameStatus.Lines["~strataranges bench " + p[0]] = Bench(cam, "strataranges " + p[0]);
+                GameStatus.Lines["~strataranges memory " + p[0]] = ObjectScale.Memory();
             }
         }
     }

@@ -24,9 +24,10 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file] [--rows file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file] [--rows file]\n       stabby grid --map file [--heights prefix] [--patch name,x,z,degrees,along,across,step;...] [--out prefix]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--coarse sets the coarse erosion grid (512)\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -453,6 +454,7 @@ WorldConfig Config(ulong seed, int size) => new WorldConfig
     Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size),
     UniformRainMm = float.Parse(Opt("rain", "0"), CultureInfo.InvariantCulture),
     PlateUplift = Opt("plates", "1") != "0",
+    ErosionSize = int.Parse(Opt("coarse", new WorldConfig().ErosionSize.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture),
 };
 
 void Errors(GeneratedWorld g, GeneratedWorld d)
