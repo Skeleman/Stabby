@@ -132,7 +132,7 @@ namespace Stabby.World
     public static partial class RockSlabs
     {
         public const float BlockLipM = 40f, BlockFlat = 0.5f, BlockTopShare = 0.5f, BlockCornerShare = 0.9f, BlockCornerM = 12f, BlockCornerInM = 1f, BlockDownShare = 0.45f, BlockDownFade = 0.7f, BlockWetShare = 0.7f, BlockWetM = 3f;
-        public const float BlockSmall = 0.08f, BlockBig = 0.52f, BlockLeanSpread = 0.21f, BlockShiftShare = 0.25f, BlockSkinM = 1f, BlockSinkShare = 0.2f, BlockWearShare = 0.4f, BlockInsideShare = 0.25f, BlockLipShare = 2f, BlockAspect = 2.5f, BlockBreak = 3f, BlockCutLo = 0.2f, BlockCutHi = 0.4f, BlockScatter = 0.6f, BlockWalkM = 300f, BlockTiltDeg = 8f, BlockStandShare = 1.5f, BlockOctaves = 3, FaceEpsM = 0.01f, BlockSeated = 2, BlockSliver = 5f, BlockIdleM = 12f, BlockAlong = 0.7f, BlockSide = 0.3f, BlockScreeM = 1f, BlockThinM = 0.3f;
+        public const float BlockSmall = 0.08f, BlockBig = 0.52f, BlockLeanSpread = 0.21f, BlockShiftShare = 0.25f, BlockSkinM = 1f, BlockSinkShare = 0.2f, BlockWearShare = 0.4f, BlockInsideShare = 0.25f, BlockLipShare = 2f, BlockAspect = 2.5f, BlockBreak = 3f, BlockCutLo = 0.2f, BlockCutHi = 0.4f, BlockTouchShare = 0.2f, BlockWalkM = 300f, BlockTiltDeg = 8f, BlockStandShare = 1.5f, FaceEpsM = 0.01f, BlockSeated = 2, BlockSliver = 5f, BlockIdleM = 12f, BlockAlong = 0.7f, BlockSide = 0.3f, BlockScreeM = 1f, BlockThinM = 0.3f;
         public const float BlockSiteLo = 0.3f, BlockSiteHi = 0.9f, BlockTangentM = 6f, BlockStepM = 0.5f, BlockRollShare = 1f, BlockFootClearM = 1f;
         public const float BlockCapM = 2f, BlockLoose = 2f;
         public const float BlockSteepRun = 1f;
@@ -288,13 +288,8 @@ namespace Stabby.World
 
         public static bool Gentle(TerrainDetail d, float x, float z, float half, float repose)
         {
-            for (int o = 0; o < BlockOctaves; o++)
-            {
-                float h = Math.Max(1f, half / (1 << o));
-                Slope(d, x, z, h, out float gx, out float gz);
-                if (gx * gx + gz * gz > repose * repose) return false;
-            }
-            return true;
+            Slope(d, x, z, Math.Max(1f, half), out float gx, out float gz);
+            return gx * gx + gz * gz <= repose * repose;
         }
 
         public const int RestOk = 0, RestStands = 1, RestSteep = 2, RestHovers = 3;
@@ -649,35 +644,60 @@ namespace Stabby.World
             }
         }
 
-        static bool Settle(GeneratedWorld w, TerrainDetail d, float x, float z, float half, float extra, float repose, List<FeatureEdit> laid, Func<float, float, FeatureEdit?> place, out FeatureEdit e)
+        static readonly (float X, float Z)[] Around = { (1f, 0f), (0.7071f, 0.7071f), (0.7071f, -0.7071f), (0f, 1f), (0f, -1f), (-0.7071f, 0.7071f), (-0.7071f, -0.7071f), (-1f, 0f) };
+
+        static bool Settle(GeneratedWorld w, TerrainDetail d, float x, float z, float half, float repose, List<FeatureEdit> laid, Func<float, float, FeatureEdit?> place, out FeatureEdit e)
         {
             e = default;
-            float h = Math.Max(1f, half), step = 2f * BlockStepM, past = 0f, low = float.MaxValue, idle = 0f, cm = w.Config.CellMeters;
+            float h = Math.Max(1f, half), step = 2f * BlockStepM, low = float.MaxValue, idle = 0f, cm = w.Config.CellMeters;
             var down = w.Water?.Receiver;
             int jumps = 0;
+            bool Fits(float px, float pz, out FeatureEdit f, out int hit)
+            {
+                hit = -1;
+                if (!(place(px, pz) is FeatureEdit p) || Rests(d, p, repose) != RestOk || FeatureEdit.Floats(d, new List<FeatureEdit> { p }, p, NearField.NodeStep(0), out _, out _, out _))
+                {
+                    f = default;
+                    return false;
+                }
+                f = p;
+                float fx = BlockTouchShare * (p.Bx - p.Ax), fz = BlockTouchShare * (p.Bz - p.Az);
+                hit = laid.FindIndex(q => q.Ax + BlockTouchShare * (q.Bx - q.Ax) < p.Bx - fx && p.Ax + fx < q.Bx - BlockTouchShare * (q.Bx - q.Ax) && q.Az + BlockTouchShare * (q.Bz - q.Az) < p.Bz - fz && p.Az + fz < q.Bz - BlockTouchShare * (q.Bz - q.Az));
+                return true;
+            }
             for (float went = 0f; went < BlockWalkM; went += step)
             {
                 int c = CellAt(w, x, z);
                 if (c < 0) return false;
                 float l = Slope(d, x, z, h, out float gx, out float gz), g = d.Sample(x, z);
-                bool gentle = Gentle(d, x, z, half, repose);
-                if (gentle && (past >= extra || l < 1e-4f) && place(x, z) is FeatureEdit f && Rests(d, f, repose) == RestOk && !FeatureEdit.Floats(d, new List<FeatureEdit> { f }, f, NearField.NodeStep(0), out _, out _, out _))
+                if (l <= repose && Fits(x, z, out var f, out int hit))
                 {
-                    int hit = laid.FindIndex(q => q.Ax < f.Bx && f.Ax < q.Bx && q.Az < f.Bz && f.Az < q.Bz);
                     if (hit < 0)
                     {
                         e = f;
                         return true;
                     }
-                    float ax = x - 0.5f * (laid[hit].Ax + laid[hit].Bx), az = z - 0.5f * (laid[hit].Az + laid[hit].Bz), al = (float)Math.Sqrt(ax * ax + az * az);
-                    if (al > 1e-4f)
+                    var q = laid[hit];
+                    float qx = 0.5f * (q.Ax + q.Bx), qz = 0.5f * (q.Az + q.Bz), ax = x - qx, az = z - qz, al = (float)Math.Sqrt(ax * ax + az * az), reach = (1f - BlockTouchShare) * (0.5f * Math.Max(q.Bx - q.Ax, q.Bz - q.Az) + half);
+                    if (al < 1e-4f)
                     {
-                        x += step * ax / al;
-                        z += step * az / al;
-                        continue;
+                        ax = 1f;
+                        az = 0f;
+                        al = 1f;
                     }
+                    for (int k = 0; k < Around.Length; k++)
+                    {
+                        float bx = Around[k].X * ax / al - Around[k].Z * az / al, bz = Around[k].X * az / al + Around[k].Z * ax / al, px = qx + reach * bx, pz = qz + reach * bz;
+                        if (Slope(d, px, pz, h, out _, out _) <= repose && Fits(px, pz, out var b, out int bhit) && bhit < 0)
+                        {
+                            e = b;
+                            return true;
+                        }
+                    }
+                    x += step * ax / al;
+                    z += step * az / al;
+                    continue;
                 }
-                if (gentle) past += step;
                 if (g < low - BlockStepM)
                 {
                     low = g;
@@ -712,7 +732,7 @@ namespace Stabby.World
             float yaw = r.Range(0f, 360f), az = r.Range(0f, 360f), lean = BlockTiltDeg * r.Range(-1f, 1f);
             var d = s.Detail;
             var laid = new List<FeatureEdit>();
-            if (!Settle(w, d, x, z, 0.5f * diag, 0f, repose, laid, (px, pz) => Place(block, d, px, pz, yaw, az, lean, round), out var whole)) return;
+            if (!Settle(w, d, x, z, 0.5f * diag, repose, laid, (px, pz) => Place(block, d, px, pz, yaw, az, lean, round), out var whole)) return;
             float drop = block.Cy - d.Sample(0.5f * (whole.Ax + whole.Bx), 0.5f * (whole.Az + whole.Bz));
             int cuts = 0;
             for (float need = BlockBreak * size; drop > need; need *= 2f) cuts++;
@@ -773,7 +793,7 @@ namespace Stabby.World
                 var p = sized[i].Poly;
                 float jx = rx + r.Range(-0.5f, 0.5f) * sized[i].Diag * s.Tx, jz = rz + r.Range(-0.5f, 0.5f) * sized[i].Diag * s.Tz;
                 float py = r.Range(0f, 360f), pa = r.Range(0f, 360f), pl = BlockTiltDeg * r.Range(-1f, 1f);
-                if (Settle(w, d, jx, jz, 0.5f * sized[i].Diag, i * BlockScatter * size, repose, laid, (px, pz) => Place(p, d, px, pz, py, pa, pl, round), out var rock))
+                if (Settle(w, d, jx, jz, 0.5f * sized[i].Diag, repose, laid, (px, pz) => Place(p, d, px, pz, py, pa, pl, round), out var rock))
                 {
                     made.Add(rock);
                     laid.Add(rock);

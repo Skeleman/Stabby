@@ -7,7 +7,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float StrataRangesHour = 14f;
+        const float StrataRangesHour = 12f;
 
         static System.Collections.IEnumerator StrataRangesTour(Camera cam, string dir)
         {

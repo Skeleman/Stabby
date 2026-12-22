@@ -122,6 +122,9 @@ int GeologyRun()
             var rises = new List<float>();
             var riseShare = new List<float>();
             var dist = new List<float>();
+            var beyond = new List<float>();
+            var past = new List<float>();
+            float repose = back.Config.ReposeSlope;
             var per = new Dictionary<int, int>();
             foreach (var b in edits)
             {
@@ -148,6 +151,20 @@ int GeologyRun()
                             }
                         }
                 dist.Add(best < 0 ? float.PositiveInfinity : (float)Math.Sqrt(bd));
+                if (best >= 0)
+                {
+                    float len = (float)Math.Sqrt(bd), ux = len > 0f ? (b.P - scars[best].P) / len : 0f, uz = len > 0f ? (b.D - scars[best].D) / len : 0f, foot = len, last = 0f;
+                    for (float t = 0f; t < len; t += 1f)
+                    {
+                        float x = scars[best].P + t * ux, z = scars[best].D + t * uz;
+                        float sx = (detail.Sample(x + 2f, z) - detail.Sample(x - 2f, z)) / 4f, sz = (detail.Sample(x, z + 2f) - detail.Sample(x, z - 2f)) / 4f;
+                        bool steep = sx * sx + sz * sz > repose * repose;
+                        if (!steep && foot >= len) foot = t;
+                        if (steep) last = t;
+                    }
+                    beyond.Add(len - Math.Min(foot, len));
+                    past.Add(len - last);
+                }
                 if (best >= 0) per[best] = per.GetValueOrDefault(best) + 1;
             }
             string Q(List<float> v)
@@ -162,6 +179,8 @@ int GeologyRun()
             Console.WriteLine($"  top above local ground m: {Q(rises)}");
             Console.WriteLine($"  top above local ground over shortest side: {Q(riseShare)}");
             Console.WriteLine($"  distance to nearest scar m: {Q(dist)}");
+            Console.WriteLine($"  beyond first gentle ground m: {Q(beyond)}");
+            Console.WriteLine($"  beyond last steep ground m: {Q(past)}");
             Console.WriteLine($"  pieces per scar with pieces: {Q(per.Values.Select(v => (float)v).ToList())}");
             Console.WriteLine($"  longest span over 4 m: {spans.Count(v => v > 4f)}, over 8 m: {spans.Count(v => v > 8f)}");
             if (opts.TryGetValue("focus", out var scarAt))
@@ -195,6 +214,8 @@ int GeologyRun()
                         if (sl < slope) { slope = sl; cx = x; cz = z; }
                     }
                 float cy = detail.Sample(cx, cz) + 2.5f, ty = detail.Sample(fx, fz) + 1f;
+                if (opts.TryGetValue("sun", out var sun) && sun.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray() is var sv && ((cx - fx) * sv[0] + (cz - fz) * sv[1]) / MathF.Sqrt((cx - fx) * (cx - fx) + (cz - fz) * (cz - fz)) < 0.5f) continue;
+                if (opts.TryGetValue("below", out var below) && ty > float.Parse(below, CultureInfo.InvariantCulture)) continue;
                 float dx = fx - cx, dy = ty - cy, dz = fz - cz, dl = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
                 float yaw = MathF.Atan2(dx, dz), pitch = -MathF.Asin(dy / dl);
                 float qx = MathF.Cos(yaw / 2) * MathF.Sin(pitch / 2), qy = MathF.Sin(yaw / 2) * MathF.Cos(pitch / 2), qz = -MathF.Sin(yaw / 2) * MathF.Sin(pitch / 2), qw = MathF.Cos(yaw / 2) * MathF.Cos(pitch / 2);
