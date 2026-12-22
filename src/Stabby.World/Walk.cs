@@ -41,7 +41,7 @@ namespace Stabby.World
         internal static float Density<TE>(TE e, Column c, float y) where TE : struct, IEditList
         {
             float d = (c.H - y) / c.Slope;
-            return c.Edited ? Features.Edit(e, d, c.X, y, c.Z) : d;
+            return c.Edited ? Features.Edit(e, d, c.X, y, c.Z, false, c.Slope) : d;
         }
 
         public static float Solid<TG, TE>(TG g, TE e, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList

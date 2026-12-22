@@ -21,6 +21,7 @@ namespace Stabby.World
             "GeneratedWorld.SketchInBackground",
             "RockMass.Of",
             "GeoFields.RockBlocks",
+            "RockDescriptor.Build",
             "WallDetail.Field",
             "WaterQuery.BeachGrid",
             "Features.Place",

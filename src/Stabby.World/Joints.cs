@@ -24,14 +24,9 @@ namespace Stabby.World
             bodySeed = Rng.Stream(worldSeed, "rock-joint-bodies").NextU32();
         }
 
-        float Draw(int body, int use) => Noise.Hash(bodySeed, body, use) * (1f / uint.MaxValue);
+        public void Strike(float deg, out float x, out float z) => RockRelief.Strike(DirX, DirZ, deg, out x, out z);
 
-        public void Strike(float deg, out float x, out float z)
-        {
-            float t = FMath.Radians(deg), c = FMath.Cos(t), s = FMath.Sin(t);
-            x = DirX * c - DirZ * s;
-            z = DirZ * c + DirX * s;
-        }
+        public uint BodySeed => bodySeed;
 
         public void Regional(GeologyLibrary g, out float x, out float z)
         {
@@ -50,25 +45,7 @@ namespace Stabby.World
             Strike(count > 0 ? sum / count : 90f, out x, out z);
         }
 
-        public JointSet Set(int body, FractureDef f, int index)
-        {
-            int use = 8 * index;
-            var j = new JointSet { SpacingM = f.SpacingM, Spread = f.Spread };
-            Strike(f.StrikeDeg + f.Spread * StrikeSpreadDeg * (2f * Draw(body, use) - 1f), out j.X, out j.Z);
-            float side = Draw(body, use + 1) < 0.5f ? -1f : 1f, jitter = f.Spread * DipSpreadDeg * (2f * Draw(body, use + 2) - 1f);
-            if (f.Gentle)
-            {
-                float d = FMath.Radians(Math.Max(0f, Math.Min(FractureDef.GentleDeg - 1f, f.DipDeg + jitter))), slope = side * FMath.Sin(d) / FMath.Cos(d);
-                j.SlopeX = -j.Z * slope;
-                j.SlopeZ = j.X * slope;
-            }
-            else
-            {
-                float d = FMath.Radians(Math.Max(FractureDef.GentleDeg, Math.Min(90f, f.DipDeg + jitter)));
-                j.Lean = side * FMath.Cos(d) / FMath.Sin(d);
-            }
-            return j;
-        }
+        public JointSet Set(int body, FractureDef f, int index) => RockRelief.Set(bodySeed, DirX, DirZ, body, f.SpacingM, f.StrikeDeg, f.DipDeg, f.Spread, index);
 
         public void Body(int body, FormationDef f, float wx, float wz, out JointSet face, out JointSet end, out JointSet bed)
         {

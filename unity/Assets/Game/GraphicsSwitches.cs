@@ -66,4 +66,18 @@ namespace Stabby.Game
             if (shadowRes != null) { asset.mainLightShadowmapResolution = shadowRes.Value; shadowRes = null; }
         }
     }
+
+    public static class ReliefSwitch
+    {
+        static float? step;
+
+        public static float StepM
+        {
+            get
+            {
+                if (step == null) step = int.TryParse(GraphicsSwitches.Arg("relief", "STABBY_RELIEF"), out int rings) && rings > 0 ? NearField.NodeStep(rings - 1) : 0f;
+                return step.Value;
+            }
+        }
+    }
 }

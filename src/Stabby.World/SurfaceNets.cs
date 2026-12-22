@@ -410,7 +410,7 @@ namespace Stabby.World
                 for (int i = 0; i < hw; i++)
                 {
                     var near = new CellEdits<TEdits>(edits, row, (bx + i) * s, (bx + i) * s);
-                    NodeRange(near, H(ref sink, rw, i, k), s, bx + i, bz + k, out int lo, out int hi);
+                    NodeRange(near, H(ref sink, rw, i, k), sink.GetFloat(rw * rw + k * hw + i), s, bx + i, bz + k, out int lo, out int hi);
                     sink.SetInt(nodes + NodeInts * (k * hw + i) + 3, lo);
                     sink.SetInt(nodes + NodeInts * (k * hw + i) + 4, hi);
                 }
@@ -664,13 +664,22 @@ namespace Stabby.World
             {
                 var e = edits.At(q);
                 if (e.MaxX < ci * s || e.MinX > (ci + 1) * s || e.MaxZ < ck * s || e.MinZ > (ck + 1) * s) continue;
+                if (e.Shape == FeatureEdit.Panels)
+                {
+                    float hi = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11)), l = (float)Math.Sqrt(1f + (hi - lo) * (hi - lo) / (s * s));
+                    int more = (int)Math.Ceiling(Math.Min(RockRelief.Most * l, Features.SlopeGoneM + RockRelief.Most) / s) + 1;
+                    j = Math.Min(j, (int)Math.Floor(lo / s) - more);
+                    end = Math.Max(end, (int)Math.Ceiling(hi / s) + more);
+                    continue;
+                }
                 j = Math.Min(j, (int)Math.Floor(e.MinY / s) - 1);
                 end = Math.Max(end, (int)Math.Floor(e.MaxY / s) + 2);
             }
         }
 
-        static void NodeRange<TEdits>(TEdits edits, float h, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
+        static void NodeRange<TEdits>(TEdits edits, float h, float l, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
         {
+            int relief = 0;
             float x = ni * s, z = nk * s;
             int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1, clear = int.MaxValue;
             bool raised = false;
@@ -680,6 +689,11 @@ namespace Stabby.World
             {
                 var e = edits.At(q);
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
+                if (e.Shape == FeatureEdit.Panels)
+                {
+                    if (l > RockRelief.GateLo) relief = (int)Math.Ceiling(Math.Min(RockRelief.Most * l, Features.SlopeGoneM + RockRelief.Most) / s) + 1;
+                    continue;
+                }
                 float yLo, yHi, open = float.MinValue;
                 if (e.Shape == FeatureEdit.Slabs) e.SlabColumn(x, z, ref wave, out yLo, out yHi, out open);
                 else e.Column(x, z, out yLo, out yHi);
@@ -691,8 +705,8 @@ namespace Stabby.World
                 }
             }
             if (!raised) top = Math.Max(bottom, Math.Min(top, clear));
-            lo = bottom;
-            hi = top;
+            lo = bottom - relief;
+            hi = top + relief;
         }
 
         static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, int ci, int j, int ck, float s,

@@ -11,7 +11,7 @@ static class WallRelief
         public float HeightAt(float x, float z) => Detail.Smooth(x, z);
     }
 
-    const float HalfM = 60f, OutM = 80f, Coarse = 1f, Fine = 0.05f;
+    internal const float HalfM = 60f, OutM = 80f, Coarse = 1f, Fine = 0.05f;
 
     public static void Print(GeneratedWorld w, string pose, Action<string> say)
     {
@@ -80,7 +80,7 @@ static class WallRelief
         }
     }
 
-    static float Depth(float bx, float y, float bz, float nx, float nz, Func<float, float, float, float> solid)
+    internal static float Depth(float bx, float y, float bz, float nx, float nz, Func<float, float, float, float> solid)
     {
         if (solid(bx + nx * OutM, y, bz + nz * OutM) > 0f) return float.NaN;
         float prev = OutM;
@@ -122,7 +122,7 @@ static class WallRelief
         return o;
     }
 
-    static void Report(string name, float[] d, int n, Action<string> say)
+    internal static void Report(string name, float[] d, int n, Action<string> say)
     {
         var b1 = Box(d, n, 1);
         var b15 = Box(d, n, 15);

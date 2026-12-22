@@ -546,7 +546,7 @@ namespace Stabby.Game
         public static JobHandle Schedule(TerrainChunk c, BlobAssetReference<TerrainLookData> look, int rows, int threads, TerrainBuild b, NativeList<TerrainVertex> verts, NativeList<int> tris, NativeArray<float3> bounds, JobHandle after = default)
         {
             int slabCount = (c.Cells + rows) / rows, batch = (slabCount + threads - 1) / threads;
-            var layout = new TerrainLayoutJob { Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
+            var layout = new TerrainLayoutJob { ReliefStepM = ReliefSwitch.StepM, Chunk = c, Rows = rows, Edits = b.Edits, Light = b.Light, Cells = b.Cells, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Slabs = b.Slabs, Verts = verts, Tris = tris }.Schedule(after);
             var ranges = new TerrainRangeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats }.Schedule(b.Slabs, batch, layout);
             var reach = new TerrainReachJob { Chunk = c.Nets, Edits = b.Edits, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes, Verts = verts, Tris = tris }.Schedule(ranges);
             var nodes = new TerrainLatticeJob { Slabs = b.Slabs.AsDeferredJobArray(), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows, Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray() }.Schedule(b.Slabs, batch, reach);
@@ -635,6 +635,7 @@ namespace Stabby.Game
         public NativeList<int> Slabs;
         public NativeList<TerrainVertex> Verts;
         public NativeList<int> Tris;
+        public float ReliefStepM;
 
         public void Execute()
         {
@@ -645,17 +646,31 @@ namespace Stabby.Game
             Edits.Clear();
             Light.Clear();
             Slabs.Clear();
+            var cached = Chunk.Read(Cells);
+            cached.Fill(Cells);
+            if (s <= ReliefStepM && g.RockBody.Length > 0) Relief(ref g, cached, chunk);
             for (int f = 0; f < g.Edits.Length; f++)
             {
                 ref var e = ref g.Edits[f];
                 if (e.MeshedIn(s, x0m, z0m, x1m, z1m)) { Edits.Add(e.AtStep(s)); Light.Add(g.CaveLight[f]); }
             }
-            var cached = Chunk.Read(Cells);
-            cached.Fill(Cells);
             var sink = new TerrainSink { Verts = Verts, Tris = Tris, Ints = Ints, Floats = Floats, Nodes = Nodes };
             if (Edits.Length == 0) { SurfaceNets.Heightfield(cached, chunk, ref sink); return; }
             SurfaceNets.LayoutColumns(cached, chunk, ref sink);
             Slabs.ResizeUninitialized((w + Rows - 1) / Rows);
+        }
+
+        unsafe void Relief<T>(ref GroundData g, T cols, NetsChunk chunk) where T : struct, IColumnField
+        {
+            int tiles = (int)math.ceil((chunk.Cells + 2) * chunk.StepM / g.Rock.TileM) + 2;
+            var into = new NativeArray<FeatureEdit>(tiles * tiles, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var body = new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length);
+            var formation = new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length);
+            var offsets = new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length);
+            var fractures = new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length);
+            int n = RockRelief.Chunk(cols, chunk.StepM, chunk.X0 - 1, chunk.Z0 - 1, chunk.Cells + 2, g.Rock, body, formation, offsets, fractures, new Span<FeatureEdit>(into.GetUnsafePtr(), into.Length));
+            for (int k = 0; k < n; k++) { Edits.Add(into[k]); Light.Add(default); }
+            into.Dispose();
         }
     }
 
@@ -789,7 +804,7 @@ namespace Stabby.Game
             for (int q = 0; q < edits.Count; q++)
             {
                 ref var e = ref edits.Ref(q);
-                if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
+                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Panels && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
                     if (e.Shape == FeatureEdit.Slabs)
                     {

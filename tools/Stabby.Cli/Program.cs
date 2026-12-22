@@ -93,6 +93,19 @@ int GeologyRun()
             WallRelief.Print(back, wallPose, Console.WriteLine);
             return 0;
         }
+        if (opts.TryGetValue("relief-bench", out var benchPose))
+        {
+            ReliefBench.Run(back, benchPose, opts.TryGetValue("flat", out var flatAt) ? flatAt : null, float.Parse(Opt("tile", "0"), CultureInfo.InvariantCulture), Console.WriteLine);
+            return 0;
+        }
+        if (opts.TryGetValue("edits-near", out var nearArg))
+        {
+            var p = nearArg.Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            foreach (var e in back.Bake.Ground.Edits)
+                if (e.MaxX > p[0] - p[2] && e.MinX < p[0] + p[2] && e.MaxZ > p[1] - p[2] && e.MinZ < p[1] + p[2])
+                    Console.WriteLine(FormattableString.Invariant($"shape {e.Shape} kind {e.Kind} x {e.MinX:F0}-{e.MaxX:F0} y {e.MinY:F0}-{e.MaxY:F0} z {e.MinZ:F0}-{e.MaxZ:F0}"));
+            return 0;
+        }
         if (opts.TryGetValue("steep-chunks", out var steepArg))
         {
             WallRelief.Steep(back, steepArg, Console.WriteLine);

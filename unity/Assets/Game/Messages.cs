@@ -71,6 +71,10 @@ namespace Stabby.Game
         public BlobArray<int> EditStart, EditItems;
         public BlobArray<float2> CaveLight;
         public BlobArray<RoadSegment> Roads;
+        public BlobArray<ushort> RockBody;
+        public BlobArray<byte> RockFormation;
+        public BlobArray<float> RockFractures;
+        public ReliefWorld Rock;
     }
 
     public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
@@ -206,6 +210,16 @@ namespace Stabby.Game
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
+            var rd = g.Detail;
+            int side = rd.RockBody == null ? 0 : (int)math.round(math.sqrt(rd.RockBody.Length));
+            var rb = b.Allocate(ref root.RockBody, side * side);
+            var rf = b.Allocate(ref root.RockFormation, side * side);
+            for (int i = 0; i < side * side; i++) { rb[i] = rd.RockBody[i]; rf[i] = rd.RockFormation[i]; }
+            var fractures = RockDescriptor.Fractures(w.Materials?.Geology);
+            var rt = b.Allocate(ref root.RockFractures, fractures.Length);
+            for (int i = 0; i < fractures.Length; i++) rt[i] = fractures[i];
+            var joints = new Joints(w.Config.Seed);
+            root.Rock = new ReliefWorld { Size = n, Side = side, CellM = c.CellMeters, TexelM = side == 0 ? 0 : n * c.CellMeters / side, TileM = c.CellMeters, DirX = joints.DirX, DirZ = joints.DirZ, BodySeed = joints.BodySeed };
             return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b, Rebuilt = rebuilt };
         }
 

@@ -1,0 +1,210 @@
+using System;
+using System.Threading.Tasks;
+
+namespace Stabby.World
+{
+    public sealed class RockDescriptor
+    {
+        public int Side;
+        public float TexelM;
+        public ushort[] Body;
+        public byte[] Formation;
+
+        public static RockDescriptor Build(GeneratedWorld w)
+        {
+            GenerationOnly.Ran("RockDescriptor.Build");
+            var c = w.Config;
+            int n = c.Size, f = Math.Max(1, n / WallDetail.Texels), side = n / f;
+            float tm = f * c.CellMeters;
+            var mass = RockMass.Of(w);
+            var blocks = mass.Blocks;
+            var lib = w.Materials?.Geology;
+            var d = new RockDescriptor { Side = side, TexelM = tm, Body = new ushort[side * side], Formation = new byte[side * side] };
+            Parallel.For(0, side, z =>
+            {
+                for (int x = 0; x < side; x++)
+                {
+                    int k = z * side + x, ci = Math.Min(n - 1, z * f + f / 2) * n + Math.Min(n - 1, x * f + f / 2);
+                    d.Body[k] = (ushort)Math.Min(ushort.MaxValue, blocks.At((x + 0.5f) * tm, (z + 0.5f) * tm));
+                    var fm = mass.FormationAt(ci, w.Height[ci]);
+                    int fi = lib == null || fm == null ? -1 : lib.Formations.IndexOf(fm);
+                    d.Formation[k] = (byte)(fi < 0 ? 255 : fi);
+                }
+            });
+            return d;
+        }
+
+        public static float[] Fractures(GeologyLibrary lib)
+        {
+            int count = lib?.Formations.Count ?? 0;
+            var t = new float[Math.Max(1, count) * RockRelief.FormationFloats];
+            for (int f = 0; f < count; f++)
+            {
+                var fm = lib.Formations[f];
+                int o = f * RockRelief.FormationFloats, sets = Math.Min(RockRelief.MostSets, fm.Fractures.Count);
+                t[o] = sets;
+                t[o + 1] = fm.Layering;
+                for (int k = 0; k < sets; k++)
+                {
+                    var s = fm.Fractures[k];
+                    int p = o + 2 + 4 * k;
+                    t[p] = s.SpacingM; t[p + 1] = s.StrikeDeg; t[p + 2] = s.DipDeg; t[p + 3] = s.Spread;
+                }
+            }
+            return t;
+        }
+    }
+
+    public struct ReliefWorld
+    {
+        public int Size, Side;
+        public float CellM, TexelM, TileM, DirX, DirZ;
+        public uint BodySeed;
+    }
+
+    public static class RockRelief
+    {
+        public const int MostSets = 3, FormationFloats = 2 + 4 * MostSets;
+        public const float GateLo = 1.3f, GateHi = 2f;
+        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 2f, CrackM = 0.6f, CrackHalfM = 1.2f;
+        public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
+        public const float Most = PanelHi + LedgeM + CrackM;
+        const ulong LedgeKey = 0x9E3779B97F4A7C15UL;
+
+        public static float Draw(uint bodySeed, int body, int use) => Noise.Hash(bodySeed, body, use) * (1f / uint.MaxValue);
+
+        public static void Strike(float dirX, float dirZ, float deg, out float x, out float z)
+        {
+            float t = FMath.Radians(deg), c = FMath.Cos(t), s = FMath.Sin(t);
+            x = dirX * c - dirZ * s;
+            z = dirZ * c + dirX * s;
+        }
+
+        public static JointSet Set(uint bodySeed, float dirX, float dirZ, int body, float spacingM, float strikeDeg, float dipDeg, float spread, int index)
+        {
+            int use = 8 * index;
+            var j = new JointSet { SpacingM = spacingM, Spread = spread };
+            Strike(dirX, dirZ, strikeDeg + spread * Joints.StrikeSpreadDeg * (2f * Draw(bodySeed, body, use) - 1f), out j.X, out j.Z);
+            float side = Draw(bodySeed, body, use + 1) < 0.5f ? -1f : 1f, jitter = spread * Joints.DipSpreadDeg * (2f * Draw(bodySeed, body, use + 2) - 1f);
+            if (dipDeg < FractureDef.GentleDeg)
+            {
+                float d = FMath.Radians(Math.Max(0f, Math.Min(FractureDef.GentleDeg - 1f, dipDeg + jitter))), slope = side * FMath.Sin(d) / FMath.Cos(d);
+                j.SlopeX = -j.Z * slope;
+                j.SlopeZ = j.X * slope;
+            }
+            else
+            {
+                float d = FMath.Radians(Math.Max(FractureDef.GentleDeg, Math.Min(90f, dipDeg + jitter)));
+                j.Lean = side * FMath.Cos(d) / FMath.Sin(d);
+            }
+            return j;
+        }
+
+        public static int Chunk<TCols>(TCols columns, float s, int x0, int z0, int cells, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, Span<FeatureEdit> into)
+            where TCols : struct, IColumnField
+        {
+            float xa = x0 * s, za = z0 * s, xb = (x0 + cells) * s, zb = (z0 + cells) * s, tm = rw.TileM > 0f ? rw.TileM : rw.TexelM;
+            int tiles = (int)Math.Round(rw.Side * rw.TexelM / tm);
+            int t0 = Math.Max(0, (int)Math.Floor(xa / tm)), t1 = Math.Min(tiles - 1, (int)Math.Floor(xb / tm));
+            int u0 = Math.Max(0, (int)Math.Floor(za / tm)), u1 = Math.Min(tiles - 1, (int)Math.Floor(zb / tm));
+            int count = 0;
+            for (int u = u0; u <= u1; u++)
+                for (int t = t0; t <= t1 && count < into.Length; t++)
+                {
+                    float ex0 = t * tm, ez0 = u * tm, ex1 = ex0 + tm, ez1 = ez0 + tm;
+                    int i0 = Math.Max(x0, (int)Math.Floor(ex0 / s)), i1 = Math.Min(x0 + cells, (int)Math.Ceiling(ex1 / s));
+                    int k0 = Math.Max(z0, (int)Math.Floor(ez0 / s)), k1 = Math.Min(z0 + cells, (int)Math.Ceiling(ez1 / s));
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    bool steep = false;
+                    for (int k = k0; k <= k1; k++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            float h = columns.Height(i, k);
+                            lo = Math.Min(lo, h);
+                            hi = Math.Max(hi, h);
+                            if (!steep) steep = Features.Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s) >= GateLo;
+                        }
+                    if (!steep) continue;
+                    int ti = Math.Min(rw.Side - 1, (int)((ex0 + 0.5f * tm) / rw.TexelM)), ui = Math.Min(rw.Side - 1, (int)((ez0 + 0.5f * tm) / rw.TexelM));
+                    int fi = formation[ui * rw.Side + ti];
+                    if (fi == 255 || (fi + 1) * FormationFloats > fractures.Length) continue;
+                    var e = Edit(rw, body[ui * rw.Side + ti], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, ex0, ez0, ex1, ez1, s);
+                    e.Ay = lo - Most;
+                    e.By = hi + Most;
+                    into[count++] = e;
+                }
+            return count;
+        }
+
+        public static FeatureEdit Edit(in ReliefWorld rw, int body, ReadOnlySpan<float> f, ReadOnlySpan<float> offsets, float x0, float z0, float x1, float z1, float s)
+        {
+            int sets = (int)f[0];
+            JointSet a = default, b = default, bed = default;
+            int steep = 0;
+            for (int k = 0; k < sets; k++)
+            {
+                int p = 2 + 4 * k;
+                var j = Set(rw.BodySeed, rw.DirX, rw.DirZ, body, f[p], f[p + 1], f[p + 2], f[p + 3], k);
+                if (f[p + 2] < FractureDef.GentleDeg) bed = j;
+                else if (steep++ == 0) a = j;
+                else b = j;
+            }
+            if (steep == 0) a = new JointSet { X = 1f, SpacingM = 20f };
+            if (steep < 2) b = new JointSet { X = -a.Z, Z = a.X, SpacingM = a.SpacingM };
+            if (bed.SpacingM <= 0f) bed.SpacingM = Math.Max(a.SpacingM, b.SpacingM);
+            float least = Math.Min(Math.Min(a.SpacingM, b.SpacingM), bed.SpacingM);
+            var e = new FeatureEdit
+            {
+                Kind = FeatureEdit.Add, Shape = FeatureEdit.Panels,
+                Ax = x0, Az = z0, Bx = x1, Bz = z1,
+                W = a.X, H = a.Z, P = a.Lean, T = Math.Max(1f, a.SpacingM),
+                D = b.X, F = b.Z, N = b.Lean, S = Math.Max(1f, b.SpacingM),
+                Coarse = Math.Max(1f, bed.SpacingM), Bed = f[1], Step = s,
+                Above = Math.Max(PanelLo, Math.Min(PanelHi, PanelShare * least)),
+                TopLo = Pack(Offset(rw, offsets, x0, z0), Offset(rw, offsets, x1, z0)),
+                TopHi = Pack(Offset(rw, offsets, x0, z1), Offset(rw, offsets, x1, z1)),
+                JointNear = Rng.Mix((ulong)(uint)body * 0x100000001UL ^ rw.BodySeed),
+            };
+            return e;
+        }
+
+        static float Offset(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z)
+        {
+            int n = rw.Size;
+            int i = Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / rw.CellM))), k = Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / rw.CellM)));
+            return offsets.Length == n * n ? offsets[k * n + i] : 0f;
+        }
+
+        static ulong Pack(float a, float b) => (ulong)(uint)(int)Math.Round(a * Fixed) | (ulong)(uint)(int)Math.Round(b * Fixed) << 32;
+
+        static float Lo(ulong v) => (int)(uint)(v & 0xFFFFFFFFUL) / Fixed;
+
+        static float Hi(ulong v) => (int)(uint)(v >> 32) / Fixed;
+
+        public static float Rock(in FeatureEdit e, float x, float y, float z)
+        {
+            float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az);
+            float o0 = Lo(e.TopLo) + (Hi(e.TopLo) - Lo(e.TopLo)) * u, o1 = Lo(e.TopHi) + (Hi(e.TopHi) - Lo(e.TopHi)) * u;
+            return y + o0 + (o1 - o0) * v;
+        }
+
+        public static float At(in FeatureEdit e, float x, float y, float z, float slope)
+        {
+            if (x < e.Ax || x >= e.Bx || z < e.Az || z >= e.Bz || slope <= GateLo) return 0f;
+            float g = FeatureEdit.Smooth(GateLo, GateHi, slope), r = Rock(e, x, y, z), s = e.Step;
+            float a = (-e.H * x + e.W * z + e.P * r) / e.T, b = (-e.F * x + e.D * z + e.N * r) / e.S, c = r / e.Coarse;
+            float ia = (float)Math.Floor(a), ib = (float)Math.Floor(b), ic = (float)Math.Floor(c);
+            float least = Math.Min(Math.Min(e.T, e.S), e.Coarse);
+            float body = FeatureEdit.Smooth(FadeLo * s, FadeHi * s, least) * (e.Above * Signed(e.JointNear, (int)ia, (int)ib, (int)ic) + LedgeM * e.Bed * Signed(e.JointNear ^ LedgeKey, 0, 0, (int)ic));
+            float near = Math.Min(Math.Min(a - ia, 1f + ia - a) * e.T, Math.Min(b - ib, 1f + ib - b) * e.S);
+            float crack = FeatureEdit.Smooth(FadeLo * s, FadeHi * s, 2f * CrackHalfM) * CrackM * Math.Max(0f, 1f - near / CrackHalfM);
+            return g * (body - crack);
+        }
+
+        static float Signed(ulong key, int a, int b, int c)
+        {
+            ulong h = Rng.Mix(key ^ (ulong)(uint)a * 0x9E3779B1UL ^ (ulong)(uint)b * 0x85EBCA77UL << 16 ^ (ulong)(uint)c * 0xC2B2AE3DUL << 32);
+            return (h >> 40) * (2f / (1UL << 24)) - 1f;
+        }
+    }
+}
