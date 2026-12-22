@@ -40,7 +40,7 @@ tail -n +2 "$csv" | tail -7 | awk -F, -v row="$row" '
   git log --oneline --merges --first-parent "$from..$sha" | head -15
 done
 echo "$row" >> "$csv"
-awk -F, -v ram="$(awk '/^MemTotal/ { print $2 / 1048576 }' /proc/meminfo)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" '$10 != "" { p[$9, n[$9]++ % 5] = $10 }
+awk -F, -v ram="$(awk '/^MemTotal/ { print $2 / 1048576 }' /proc/meminfo)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" '$10 != "" { k = $9; sub(/:.*/, "", k); p[k, n[k]++ % 5] = $10 }
   END { for (k in n) { m = 0; for (i = 0; i < 5; i++) if (p[k, i] + 0 > m) m = p[k, i] + 0; line = line (line ? ", " : "") k " " m " GB"
       if (k != "merge" && k != "alone" && m > top) { top = m; tk = k } }
     printf "headroom: recent peaks %s on %.0f GB RAM\n", line ? line : "none recorded", ram

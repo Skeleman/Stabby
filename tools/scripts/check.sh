@@ -5,14 +5,17 @@
 # at 256 and 2 at 512 ending at TestWorlds.DefaultSeed for --merge and --full, and the default seed alone at each size for a lane
 # check (STABBY_SEEDS="25 5" overrides; STABBY_ROTATE="10 2" swaps that many for date-rotated seeds from sweep-seeds.sh; daily.sh uses both).
 # Tests follow tools/scripts/test-impact.txt for every diff: source files map to coverage areas (Trait Area on each test class, enforced by TestImpactTests) or test classes (core generation files, and src/, content/ or tools/Stabby.Cli files it does not map, run all; build and global files run all); Category=Daily tests run only with --full (daily.sh); Category=Sweep tests skip
-# when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. Two check or slot.sh jobs run at once machine-wide
-# (STABBY_CHECK_SLOTS, 1 to 3); an extra slot.sh job waits until free RAM covers its kind's recent peak (max of the last 5 in stabby-checks.csv)
-# plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) when a kind has no peak yet. Children see STABBY_SLOT and a .NET heap cap; the test assembly exits without it (or CI).
+# when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. How many check and slot.sh jobs run
+# at once follows free memory and cores (slot-lock.sh): a job starts when free RAM covers its command's recent peak (max of its last 5 rows in
+# stabby-checks.csv, else of its kind's) plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) with no peak yet;
+# from the third job on, its recorded cores must also fit, unless it needs at most a tenth of them and ends before the longest running job.
+# Children see STABBY_SLOT and a .NET heap cap; the test assembly exits without it (or CI).
 # A check, alone or not, compares free RAM with that full-speed need; below it, it runs REDUCED instead of waiting: heap cap = free - growth - headroom - 2 GB
 # (STABBY_CHECK_REST_GB), at most STABBY_TEST_HEAP_GB (24), and Unity and sweeps start after the tests; it waits only while that cap is
 # under STABBY_CHECK_HEAP_FLOOR_GB (8). Reduced rows carry kind <kind>-reduced (kept out of full-speed peaks), lock/need holds the chosen
-# need for other jobs' growth, and the csv's last column is the heap cap. STABBY_CHECK_FREE_GB pretends a free amount (testing). A --merge check takes the next free slot ahead of queued lane jobs, never beside another merge or alone job, and blocks new jobs while it runs (a check already running beside it costs it 85 to 140-160 s);
-# while it waits, no new check starts. slot.sh shares these slots. Each holder's recorder writes lock/beat every 15 s with its
+# need for other jobs' growth, and csv column 16 is the heap cap. STABBY_CHECK_FREE_GB pretends a free amount (testing). A --merge check takes the next free slot ahead of queued lane jobs, never beside another merge or alone job, and blocks new jobs while it runs;
+# while it waits, no new check starts. Scripts from before extra slots see only the first two, so a third job starts only while a script that knows about it holds one of them.
+# Each holder's recorder writes lock/beat every 2 to 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
 # recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC); it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each
 # take, free and cut.
@@ -34,7 +37,7 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; passes="$common/stabb
 t_wait=$SECONDS; failed=""
 mode=scoped; [ $merge = 1 ] && mode=merge; [ $full = 1 ] && mode=full
 kind=check-$mode; [ $merge = 1 ] && kind=merge; kind=${STABBY_JOB_KIND:-$kind}
-row() { local r; r="$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv),${heapused}"; echo "$r" >> "$common/stabby-checks.csv"; bash tools/scripts/check-archive.sh out/check "$r" "${failed# }" "$3"; rowed=1; }
+row() { local r; r="$(date '+%F %T'),$(git branch --show-current),$mode,${gen:-0},$1,$2,$3,${failed# },$kind,$(peak_gb),$([ "$3" = 1 ] && bash tools/scripts/fail-classes.sh out/check "$failed" --csv),$(peak_gb cpeak),$(bash tools/scripts/build-summary.sh out/check/builds.log --csv),${heapused},$(cores_used)"; echo "$r" >> "$common/stabby-checks.csv"; bash tools/scripts/check-archive.sh out/check "$r" "${failed# }" "$3"; rowed=1; }
 . "$(dirname "$0")/slot-lock.sh"; scale=1; heapused=""
 [ $plan = 0 ] && { take_slot || { failed=lock; row $((SECONDS - t_wait)) 0 1; exit 1; }; rm -f out/check/cut out/check/hang; touch out/check/start; }
 export STABBY_SLOT=1

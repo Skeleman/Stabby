@@ -16,8 +16,8 @@ compile, with summary lines only. Logs go to `out/check/`.
   diff with `STABBY_PLAN_RANGE=<base>..<tip>` or `STABBY_PLAN_FILES="a b"`.
 - `--full`: every phase, every test, `Category=Daily` included (daily.sh uses it).
 - `--merge`: build and Unity always; all tests and sweeps only when the diff
-  can change generation. Reads the world cache read-only. Merge checks take
-  the next free slot and never run beside another merge.
+  can change generation. Reads the world cache read-only. Goes ahead of
+  waiting lane jobs and never runs beside another merge.
 - `--no-unity` skips the Unity compile; `--probe` builds each kind and size
   alone to record clean memory peaks.
 
@@ -26,6 +26,10 @@ scoped check unless the diff maps to generator code. `--plan` shows which ran.
 
 Heavy jobs hold a slot: `check.sh` takes its own; run anything else heavy as
 `bash tools/scripts/slot.sh dotnet test ...`. Never start `check.sh` inside a slot.
+How many run at once follows free memory and cores, from the recorded peak, run
+time and cores of the same command in `.git/stabby-checks.csv` (column 9 is
+`kind:command detail`, 17 the mean cores). A command with no history is judged by
+its kind. `python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
 
 ## Time budgets
 
