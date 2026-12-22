@@ -372,15 +372,10 @@ int Bake()
     var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials);
     long decodeMs = sw.ElapsedMilliseconds;
     if (opts.ContainsKey("errors")) Errors(w, raised);
-    raised.Objects = objects;
-    raised.Caves = caves;
-    raised.SketchInBackground();
+    raised.ReadyToPlace(objects, caves);
     sw.Restart();
     int mound = Mound.Raise(raised);
-    var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), biomes, materials);
-    played.Objects = objects;
-    played.Caves = caves;
-    played.SketchInBackground();
+    var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), biomes, materials).ReadyToPlace(objects, caves);
     float cm = played.Config.CellMeters, spawnX = mound >= 0 ? mound % played.Config.Size * cm : float.NaN, spawnZ = mound >= 0 ? mound / played.Config.Size * cm : float.NaN;
     var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out _, spawnX: spawnX, spawnZ: spawnZ);
     long groundMs = sw.ElapsedMilliseconds + decodeMs;

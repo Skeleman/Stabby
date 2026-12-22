@@ -88,6 +88,14 @@ namespace Stabby.World
             Bake = null;
         }
 
+        public GeneratedWorld ReadyToPlace(ObjectLibrary objects, CaveLibrary caves)
+        {
+            Objects = objects;
+            Caves = caves;
+            SketchInBackground();
+            return this;
+        }
+
         public void SketchInBackground(bool runtime = false)
         {
             GenerationOnly.Ran("GeneratedWorld.SketchInBackground");

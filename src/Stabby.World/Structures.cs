@@ -30,7 +30,7 @@ namespace Stabby.World
     public struct StructureRoom
     {
         public float X0, Y0, Z0, X1, Y1, Z1;
-        public byte Floor, Openness;
+        public byte Floor, Openness, Pad0, Pad1;
     }
 
     public struct InteriorPortal
@@ -44,7 +44,7 @@ namespace Stabby.World
     {
         public ushort X, Y, Z;
         public sbyte Dx, Dz;
-        public byte Role, Room, Flags;
+        public byte Role, Room, Flags, Pad;
     }
 
     public sealed class InteriorTemplate

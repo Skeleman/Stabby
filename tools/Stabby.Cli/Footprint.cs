@@ -207,11 +207,9 @@ static class Footprint
         gen.Visit(w, "W");
         rep.Rows.AddRange(gen.Rows);
         sw.Restart();
-        var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials);
-        raised.Objects = objects; raised.Caves = caves;
+        var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials).ReadyToPlace(objects, caves);
         int mound = Mound.Raise(raised);
-        var played = WorldFile.Read(WorldFile.Write(raised, 0, mound, null), biomes, materials);
-        played.Objects = objects; played.Caves = caves;
+        var played = WorldFile.Read(WorldFile.Write(raised, 0, mound, null), biomes, materials).ReadyToPlace(objects, caves);
         w = null; raised = null;
         float cm = c.CellMeters;
         var ground = GroundBake.Run(played, 0, true, out var bakeDetail, spawnX: mound >= 0 ? mound % c.Size * cm : float.NaN, spawnZ: mound >= 0 ? mound / c.Size * cm : float.NaN);
