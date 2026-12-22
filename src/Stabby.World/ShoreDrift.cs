@@ -76,6 +76,17 @@ namespace Stabby.World
             bool moved = false;
             var got = new float[cells.Length];
             Parallel.For(0, cells.Length, k => got[k] = width[k] * Sample(held, coast, cells[k]));
+            var waiting = new List<int>();
+            bool Fill(int i)
+            {
+                if (!Joins(i)) return false;
+                laid[i] = true; beach[i] = true; sea[i] = false; moved = true;
+                float to = Erosion.MinLandHeight;
+                sed.Add(i, to - h[i], Sample(grade, coast, i));
+                h[i] = to;
+                sand += to * area;
+                return true;
+            }
             foreach (int k in order)
             {
                 int i = cells[k];
@@ -88,14 +99,12 @@ namespace Stabby.World
                     sed.Strip(i, sed.Depth[i]);
                     h[i] = Bed(0);
                 }
-                else if (d < got[k] && Joins(i))
-                {
-                    laid[i] = true; beach[i] = true; sea[i] = false; moved = true;
-                    float to = Erosion.MinLandHeight;
-                    sed.Add(i, to - h[i], Sample(grade, coast, i));
-                    h[i] = to;
-                    sand += to * area;
-                }
+                else if (d < got[k] && !Fill(i)) waiting.Add(i);
+            }
+            for (int before = -1; waiting.Count != before;)
+            {
+                before = waiting.Count;
+                waiting.RemoveAll(Fill);
             }
             var land = new bool[n * n];
             for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
