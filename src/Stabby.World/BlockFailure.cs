@@ -586,9 +586,8 @@ namespace Stabby.World
             ux /= ul; uy /= ul;
             if (!lone && rock.NearestJoint(iT, 0.5f * (top + low), ux, uy, out float jx, out float jy))
             {
-                ux += JointPull * (jx - ux); uy += JointPull * (jy - uy);
-                ul = Math.Max(1e-3f, (float)Math.Sqrt(ux * ux + uy * uy));
-                ux /= ul; uy /= ul;
+                float px = ux + JointPull * (jx - ux), py = uy + JointPull * (jy - uy), ahead = Math.Max(1e-3f, px * ux + py * uy);
+                ux = px / ahead; uy = py / ahead;
             }
             ux *= c.CellMeters; uy *= c.CellMeters;
             float volume = 0;

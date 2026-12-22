@@ -10,7 +10,7 @@ namespace Stabby.World
         public const float MinLandHeight = 0.5f;
         public const float CorridorGradient = 0.003f;
         public const int OffshoreBlurPasses = 4;
-        public const float JointRun = 1.5f;
+        public const float JointRun = 1.5f, JointFlow = 0.75f;
         const float MaxDiffuseRate = 0.125f, LooseHardness = 0.1f, BreachM2 = 1e5f, RubbleGrade = 0.3f;
 
         public static float[] InitialHeight(WorldConfig c, WorldSketch s)
@@ -315,7 +315,7 @@ namespace Stabby.World
             int x = i % n, y = i / n;
             if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return 1;
             float gx = h[i + 1] - h[i - 1], gy = h[i + n] - h[i - n], g = gx * gx + gy * gy, across = gx * zone.X + gy * zone.Z;
-            return (1 + (g <= 0 ? 0 : JointRun * zone.Density * (1 - across * across / g))) / (1 + 0.5f * JointRun * zone.Mean);
+            return (1 + (g <= 0 ? 0 : JointRun * zone.Density * (1 - across * across / g))) / (1 + JointFlow * JointRun * zone.Mean);
         }
 
         static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)

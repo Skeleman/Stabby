@@ -76,7 +76,7 @@ namespace Stabby.World
         public const float ShoreStockLo = 0.4f, ShoreStockHi = 0.7f, StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float JointContrast = 0.18f, CrackLoss = 0.35f, HardMost = 0.98f;
+        public const float JointContrast = 0.18f, CrackLoss = 0.35f, CrackRoom = 0.9f;
         public const float StocksPerAge = 3f, AgeStrength = 0.4f, CoreShare = 0.25f, DikesNearHotspot = 4f, DikeChance = 0.6f, DikeReachM = 9000f, SwarmReach = 1.2f;
         public const int SwarmMin = 2, SwarmMax = 6;
         public const int MaxBodies = 512;
@@ -548,7 +548,7 @@ namespace Stabby.World
 
         public float Bulk(int i, float h) => Bulk(i, h, out _);
 
-        static float Cracked(float hard, in FractureZone zone) => Math.Min(HardMost, hard * (1 + CrackLoss * (zone.Mean - zone.Density)));
+        static float Cracked(float hard, in FractureZone zone) => hard + (zone.Mean - zone.Density) * Math.Min(CrackLoss * hard, CrackRoom * (1 - hard) / Math.Max(1e-3f, zone.Mean));
 
         public FractureZone Fracture(int i, float h)
         {

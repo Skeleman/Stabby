@@ -5,7 +5,7 @@ namespace Stabby.Cli;
 
 static class FaceRelief
 {
-    const float SteepSlope = 1f, TallM = 80f, TallReachM = 120f, BareM = 1f, GullyM = 3f, GullyReachM = 60f, ChannelM2 = 20000f, FootSlope = 0.7f, FootReachM = 40f, LoneSpacingM = 600f;
+    const float SteepSlope = 1f, TallM = 80f, TallReachM = 120f, BareM = 1f, GullyM = 3f, GullyReachM = 60f, ChannelM2 = 20000f, FootSlope = 0.7f, FootReachM = 40f, LoneSpacingM = 600f, SummitM = 700f, SummitReachM = 300f;
 
     public static void Print(GeneratedWorld w, Action<string> o)
     {
@@ -103,6 +103,7 @@ static class FaceRelief
         var tops = h.Where(v => v > 0).ToArray();
         Array.Sort(tops);
         o(Inv($"land height mean {tops.Average():F0} m, p90 {tops[(int)(0.9f * tops.Length)]:F0}, p99 {tops[(int)(0.99f * tops.Length)]:F0}, max {tops[tops.Length - 1]:F0}"));
+        Summits(w, h, o);
         o(Inv($"land {land}, steep share {100.0 * steeps / land:F2}%, steep bare rock share {100.0 * rocks / land:F2}%, tall face cells {talls}"));
         o(Inv($"face relief rms across the wall: 25-100 m band {Math.Sqrt(f2 / Math.Max(1, c2)):F2} m, 100-400 m band {Math.Sqrt(w2 / Math.Max(1, c2)):F2} m"));
         o(Inv($"gullies {GullyM:F0} m deep or more: {1000.0 * gullies / (Math.Max(1, c2) * cm):F2} per km of face"));
@@ -206,6 +207,39 @@ static class FaceRelief
                 if (d >= BareM) covered++;
             }
         o(Inv($"wall feet: {foot} cells, {100.0 * covered / Math.Max(1, foot):F0}% under {BareM:F0} m or more of loose ground, mean {depth / Math.Max(1, foot):F2} m"));
+    }
+
+    static void Summits(GeneratedWorld w, float[] h, Action<string> o)
+    {
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters;
+        int r = (int)(SummitReachM / cm);
+        var top = new List<(float y, float near, float far)>();
+        for (int y = r; y < n - r; y++)
+            for (int x = r; x < n - r; x++)
+            {
+                int i = y * n + x;
+                if (h[i] < SummitM) continue;
+                bool best = true;
+                for (int dy = -r; dy <= r && best; dy++)
+                    for (int dx = -r; dx <= r && best; dx++)
+                        best = dx * dx + dy * dy > r * r || h[i + dy * n + dx] < h[i] || dx == 0 && dy == 0;
+                if (!best) continue;
+                float Ring(float m)
+                {
+                    float sum = 0;
+                    for (int k = 0; k < 24; k++)
+                    {
+                        double a = k * Math.PI / 12;
+                        sum += h[(int)Math.Round(y + Math.Sin(a) * m / cm) * n + (int)Math.Round(x + Math.Cos(a) * m / cm)];
+                    }
+                    return h[i] - sum / 24;
+                }
+                top.Add((h[i], Ring(50), Ring(150)));
+            }
+        if (top.Count == 0) return;
+        var ten = top.OrderByDescending(t => t.y).Take(10).ToArray();
+        o(Inv($"summits over {SummitM:F0} m: {top.Count}, ten highest mean {ten.Average(t => t.y):F0} m; mean drop {top.Average(t => t.near):F1} m at 50 m, {top.Average(t => t.far):F0} m at 150 m from the top"));
     }
 
     static double Turn(double d)
