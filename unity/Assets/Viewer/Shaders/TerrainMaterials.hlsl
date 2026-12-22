@@ -1429,7 +1429,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
-    [branch] if (!TmP(8192)) TmGroundAt(wa, fp, rk, TmP(262144), gd);
+    [branch] if (!TmP(8192)) TmGroundAt(wa, hw, fp, rk, TmP(262144), gd);
     float ug = smoothstep(0.15, 0.6, tmRoof);
     tmCave = ug;
     [branch] if (ug > 0) TmCaveGround(wa, n, fp, rk, ug, coatColor, grassColor, gd);
