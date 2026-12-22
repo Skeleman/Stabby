@@ -1206,10 +1206,17 @@ namespace Stabby.World
             }
             if (sum <= 1e-6f) return herm;
             w *= Math.Min(1f, sum / WallMinWeight);
+            int rx = tx < 0.5f ? x0 : x0 + 1, rz = tz < 0.5f ? z0 : z0 + 1;
+            float nx = gx - rx, nz = gz - rz, nd = nx * nx + nz * nz;
+            if (nd < WallNodeR * WallNodeR)
+            {
+                int node = Clamp(rz, n) * n + Clamp(rx, n);
+                if (c.Height(node) < WaterQuery.SeaLevel || LakeLevel(c, node) > NoLake) w *= Grid.Smoothstep(0f, WallNodeR, (float)Math.Sqrt(nd));
+            }
             return herm + w * (acc / sum - herm);
         }
 
-        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f;
+        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f, WallNodeR = 0.35f;
 
         static float Edge(float d) => 1f - Grid.Smoothstep(WallEdge, 2f, Math.Abs(d));
 
