@@ -123,7 +123,7 @@ fit_mode() {
   return 1
 }
 take_slot() {
-  local n s need mine; t_wait=$SECONDS; told=0; owner=$BASHPID; mine=$(kind_peak "$kind")
+  local n s need total mine; t_wait=$SECONDS; told=0; owner=$BASHPID; mine=$(kind_peak "$kind")
   while :; do
     owners=""; holders=""; mheld=""; grow=0; nohist=0; wm=""; [ $merge = 0 ] && wm=$(waiting_merge); n=0
     for s in "${slots[@]}"; do [ -d "$s" ] && held "$s" && n=$((n + 1)); done
@@ -135,9 +135,9 @@ take_slot() {
     elif [ $n -ge ${#slots[@]} ]; then why="for the checks in${owners}"
     elif [ $n -ge 1 ] && { [ $nohist = 1 ] || [ -z "$mine" ]; } && [ "$(free_gb)" -lt "$minfree" ]; then why="for $minfree GB free to run beside the checks in${owners} (no peak history)"
     elif [ -n "$scale" ] && ! fit_mode; then :
-    elif [ -z "$scale" ] && [ $n -ge 1 ] && [ $nohist = 0 ] && [ -n "$mine" ] && need=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + b + h }') &&
-      awk -v f="$(free_kb)" -v n="$need" 'BEGIN { exit !(f / 1048576 < n) }'; then
-      why="for $need GB free physical and commit ($kind peak $mine + running jobs' remaining growth $grow + headroom $headroom) beside the checks in${owners}"
+    elif [ -z "$scale" ] && [ $n -ge 1 ] && [ $nohist = 0 ] && [ -n "$mine" ] && total=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + b + h }') &&
+      awk -v f="$(free_kb)" -v n="$total" 'BEGIN { exit !(f / 1048576 < n) }'; then
+      why="for $total GB free physical and commit ($kind peak $mine + running jobs' remaining growth $grow + headroom $headroom) beside the checks in${owners}"
     elif mkdir "$s" 2> /dev/null; then lock=$s; break
     else why="for the checks in${owners}"; fi
     [ $merge = 1 ] && [ -z "$(waiting_merge)" ] && echo "$owner $ROOT $mode" > "$mwait"
