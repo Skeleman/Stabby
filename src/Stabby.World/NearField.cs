@@ -1176,8 +1176,46 @@ namespace Stabby.World
         {
             int n = c.N, x0 = (int)Math.Floor(gx), z0 = (int)Math.Floor(gz);
             float tx = gx - x0, tz = gz - z0;
-            float r0 = Row(c, n, z0 - 1, x0, tx), r1 = Row(c, n, z0, x0, tx), r2 = Row(c, n, z0 + 1, x0, tx), r3 = Row(c, n, z0 + 2, x0, tx);
-            return Hermite(r0, r1, r2, r3, tz);
+            Span<float> h = stackalloc float[16];
+            for (int j = 0; j < 4; j++)
+            {
+                int r = Clamp(z0 - 1 + j, n) * n;
+                for (int i = 0; i < 4; i++) h[j * 4 + i] = c.Height(r + Clamp(x0 - 1 + i, n));
+            }
+            float r0 = Hermite(h[0], h[1], h[2], h[3], tx), r1 = Hermite(h[4], h[5], h[6], h[7], tx);
+            float r2 = Hermite(h[8], h[9], h[10], h[11], tx), r3 = Hermite(h[12], h[13], h[14], h[15], tx);
+            float herm = Hermite(r0, r1, r2, r3, tz);
+            float g00x = 0.5f * (h[6] - h[4]), g10x = 0.5f * (h[7] - h[5]), g01x = 0.5f * (h[10] - h[8]), g11x = 0.5f * (h[11] - h[9]);
+            float g00z = 0.5f * (h[9] - h[1]), g10z = 0.5f * (h[10] - h[2]), g01z = 0.5f * (h[13] - h[5]), g11z = 0.5f * (h[14] - h[6]);
+            float gxs = Lerp2(g00x, g10x, g01x, g11x, tx, tz), gzs = Lerp2(g00z, g10z, g01z, g11z, tx, tz);
+            float grade = (float)Math.Sqrt(gxs * gxs + gzs * gzs) / c.CellMeters;
+            if (grade <= WallGradeLo) return herm;
+            float w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
+            float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, acc = 0;
+            for (int j = 0; j < 4; j++)
+            {
+                float dz = j - 1 - tz, bz = Bump(0.5f * dz);
+                if (bz <= 0) continue;
+                for (int i = 0; i < 4; i++)
+                {
+                    float dx = i - 1 - tx, s = dx * ux + dz * uz, t = dz * ux - dx * uz;
+                    float k = bz * Bump(0.5f * dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
+                    sum += k;
+                    acc += k * h[j * 4 + i];
+                }
+            }
+            if (sum <= 1e-6f) return herm;
+            float nx = Math.Min(tx, 1 - tx), nz = Math.Min(tz, 1 - tz);
+            w *= Math.Min(1f, sum / WallMinWeight) * Grid.Smoothstep(0f, WallNodeR, (float)Math.Sqrt(nx * nx + nz * nz));
+            return herm + w * (acc / sum - herm);
+        }
+
+        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 0.75f, WallAlong = 2f, WallMinWeight = 0.05f, WallNodeR = 0.35f;
+
+        static float Bump(float u)
+        {
+            float a = 1 - u * u;
+            return a <= 0 ? 0 : a * a;
         }
 
         static float BaseGrade<T>(T c, float gx, float gz, float runM) where T : struct, INearCells
@@ -1188,11 +1226,6 @@ namespace Stabby.World
             return Math.Min((float)Math.Sqrt(sx * sx + sz * sz), ToeDrop * (float)Math.Sqrt(dx * dx + dz * dz)) / (2 * e);
         }
 
-        static float Row<T>(T c, int n, int z, int x0, float t) where T : struct, INearCells
-        {
-            int r = Clamp(z, n) * n;
-            return Hermite(c.Height(r + Clamp(x0 - 1, n)), c.Height(r + Clamp(x0, n)), c.Height(r + Clamp(x0 + 1, n)), c.Height(r + Clamp(x0 + 2, n)), t);
-        }
 
         static float Tangent(float p0, float p1, float p2)
         {
