@@ -1,3 +1,4 @@
+using Stabby.Content;
 using Stabby.World;
 using Xunit;
 
@@ -31,5 +32,31 @@ public class ShoreDriftTests
         Assert.Equal(grows, WaterQuery.Wash(1.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
         Assert.True(WaterQuery.Wash(3.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
         Assert.Equal(0, WaterQuery.Wash(1.2f, WaterQuery.BeachFarM, grade));
+    }
+
+    [Fact]
+    public void WavesWearASeaFloorWithoutRipples()
+    {
+        const int n = 96;
+        var c = new WorldConfig { Seed = 5, Size = n, CellMeters = 11.25f };
+        var rock = new RockMass(c, 1, new List<RockBody>(), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), null);
+        var sea = new bool[n * n]; var h = new float[n * n];
+        for (int i = 0; i < n * n; i++) { sea[i] = i % n >= 16; h[i] = sea[i] ? -1f : 3f; }
+        new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Waves(h, null, 0);
+        int cells = 0, bent = 0;
+        for (int y = 2; y < n - 2; y++)
+            for (int x = 24; x < n - 2; x++)
+            {
+                int i = y * n + x;
+                cells++;
+                if (Bend(h, i, 1) || Bend(h, i, n)) bent++;
+            }
+        Assert.True(bent <= 0.04f * cells, $"the worn floor ripples at {bent} of {cells} cells");
+    }
+
+    static bool Bend(float[] h, int i, int step)
+    {
+        float a = h[i - 2 * step] + h[i] - 2 * h[i - step], b = h[i - step] + h[i + step] - 2 * h[i], c = h[i] + h[i + 2 * step] - 2 * h[i + step];
+        return a * b < 0 && b * c < 0 && Math.Min(Math.Abs(b), Math.Min(Math.Abs(a), Math.Abs(c))) > 0.05f;
     }
 }

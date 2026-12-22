@@ -26,7 +26,9 @@ stay), and one row of bank wear.
    Done as: cliff shores also get a granite stock (own stream) so small
    islands keep firm waterline rock; low firm shores notch too.
 3. **Eroded seabed** (done, GV 447). Waves cut the near-shore floor to wave base by
-   hardness and the sand budget not kept on the beach settles on the shelf.
+   the rock's bulk hardness averaged with the neighbouring cells, since a wave
+   scours a wider patch than one block; wearing cell by cell left ripples. The
+   sand budget not kept on the beach settles on the shelf.
    Retires: Seabed profile noise, SmoothSeabed, DeepenNearShore,
    AddSeaRidges (drowned ranges come from the uplift field), OpenMouths
    (river incision to the cut base level).

@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace Stabby.World
 {
-    sealed class BlockFailure
+    public sealed class BlockFailure
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
@@ -244,12 +244,26 @@ namespace Stabby.World
         {
             Array.Clear(carry, 0, carry.Length);
             for (int b = 0; b < count; b++) if (spill[b] > 0) carry[front[b]] += ShelfSandShare * spill[b];
+            Array.Clear(dep, 0, dep.Length);
             Parallel.For(0, order.Length, k =>
             {
                 int i = order[k];
-                float to = WaveBase(off[i]);
-                if (h[i] <= to) return;
-                float cut = Math.Min(h[i] - to, c.FloorWearM * RockMass.Erodible(rock.Bulk(i, h[i])));
+                if (h[i] > WaveBase(off[i])) dep[i] = c.FloorWearM * RockMass.Erodible(rock.Bulk(i, h[i]));
+            });
+            Parallel.For(0, order.Length, k =>
+            {
+                int i = order[k];
+                if (dep[i] <= 0) return;
+                float rate = 4 * dep[i], all = 4;
+                for (int d = 0; d < 8; d++)
+                {
+                    float near = dep[i + Grid.DY[d] * n + Grid.DX[d]];
+                    if (near <= 0) continue;
+                    int share = d % 2 == 0 ? 2 : 1;
+                    rate += share * near;
+                    all += share;
+                }
+                float cut = Math.Min(h[i] - WaveBase(off[i]), rate / all);
                 sed?.Strip(i, cut);
                 h[i] -= cut;
                 carry[i] += ShelfSandShare * cut;
