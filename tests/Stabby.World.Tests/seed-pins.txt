@@ -1,4 +1,4 @@
-generator 469
+generator 484
 BogPool 256 13
 Bones 256 13
 BridgedHall 1024 3
@@ -20,17 +20,17 @@ EveryKind 256 6
 FullSizeHall 2048 2
 FumaroleField 256 24
 GeyserAndMudPot 256 35
-Gin 256 13
+Gin 256 43
 GreatMushroom 256 13
 HallPool 1024 3
 HarbourAndDryTown 256 35
 HighPeaks 256 3
-HillsideRows 256 13
+HillsideRows 256 14
 IceCave 512 4
-Labyrinth 256 20
-LavaCave 512 12
+Labyrinth 256 43
+LavaCave 512 47
 LitCave 512 3
-Lodestone 256 13
+Lodestone 256 6
 LoneInn 256 26
 MineTown 256 13
 Monument 256 13
@@ -39,15 +39,15 @@ OldLava 256 1
 Overhangs 512 12
 Overlook 256 14
 PetrifiedForest 256 28
-PoolAndBrook 256 13
+PoolAndBrook 256 43
 Quicksand 256 2
 RimLip 256 45
 RiverAndCoastTown 256 13
 RiverDeltas 256 26
 RoadTunnel 1024 3
 SaltTower 256 13
-Settled 256 28
-Shipwreck 256 43
+Settled 256 43
+Shipwreck 256 13
 ShrineAndMarket 256 26
 Slabs 512 1
 SlotCanyon 256 28
@@ -55,11 +55,11 @@ SplitFalls 256 43
 StairWalls 256 13
 SteppedTown 48 2
 SunkenTemple 2048 1
-TollHouse 256 20
+TollHouse 256 13
 TownReasons 256 13
 Trundler 256 24
 Volcano 256 6
 Watchtower 256 13
 WideCavePool 512 12
 Windmill 256 6
-output 469 256 13 a4684d0796635f1b
+output 484 256 13 f37aa7bb09db6c0f
