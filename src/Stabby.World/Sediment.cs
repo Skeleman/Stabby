@@ -39,13 +39,24 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, ErosionLedger ledger = null)
+        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, float[] fall, float[] low, float[] q, float stream, ErosionLedger ledger = null)
         {
             silt.Mark(stack, recv, sea, pool, h);
             float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * c.TimeStepYears;
+            Parallel.For(0, n * n, i =>
+            {
+                low[i] = float.MaxValue;
+                int r = recv[i];
+                if (sea[i] || r == i) { fall[i] = 0; return; }
+                bool steep = h[i] - (sea[r] ? 0 : h[r]) > c.ReposeSlope * Drainage.StepLength(n, i, r, c.CellMeters);
+                fall[i] = steep ? flux[i] : Math.Min(fall[i], flux[i]);
+                flux[i] -= fall[i];
+            });
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i], end = silt.End[i];
+                if (fall[i] > 0) Rest(c, n, i, r, end < 0 && q[i] < stream, sea, h, flux, sed, fall, low);
+                low[r] = Math.Min(low[r], h[i]);
                 if (end >= 0)
                 {
                     if (end != i) continue;
@@ -70,6 +81,22 @@ namespace Stabby.World
                 if (!sea[r]) flux[r] += f;
                 else ledger?.Out(ErosionLedger.Transport, true, f);
             }
+        }
+
+        static void Rest(WorldConfig c, int n, int i, int r, bool dry, bool[] sea, float[] h, float[] flux, Sediment sed, float[] fall, float[] low)
+        {
+            float f = fall[i], area = c.CellMeters * c.CellMeters;
+            fall[i] = 0;
+            if (dry && !sea[i] && r != i)
+            {
+                float to = Math.Min(low[i], (sea[r] ? 0 : h[r]) + c.ReposeSlope * Drainage.StepLength(n, i, r, c.CellMeters));
+                float dep = Math.Min(f / area, Math.Max(0, to - h[i]));
+                h[i] += dep;
+                sed?.Add(i, dep, TalusGrade(1f));
+                f -= dep * area;
+                if (!sea[r]) { fall[r] += f; return; }
+            }
+            flux[i] += f;
         }
 
         public byte[] Grades(int n, float[] h, bool[] sea)

@@ -359,6 +359,8 @@ namespace Stabby.World
             var pool = new float[n * n];
             var silt = new PoolSilt(n);
             var open = new float[n * n];
+            var fall = new float[n * n];
+            var low = new float[n * n];
             var ground = deposit ?? sed;
             var regolith = ground != null ? new Regolith(c, rock, sea) : null;
             float area = c.CellMeters * c.CellMeters;
@@ -441,7 +443,7 @@ namespace Stabby.World
                 Array.Copy(h, open, h.Length);
                 for (int pass = 0; pass < c.BlockPasses; pass++)
                 {
-                    double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null, pass == 0 ? plucked : null);
+                    double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, fall, rec ? sed : null, pass == 0 ? plucked : null);
                     ledger?.Out(ErosionLedger.Falls, true, lost);
                     ledger?.Drop(ErosionLedger.Falls, blocks.HeldM3);
                 }
@@ -455,7 +457,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
-                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger);
+                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, fall, low, q, stream, ledger);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 blocks.Faces(face);

@@ -418,7 +418,7 @@ namespace Stabby.World
 
         float Level(float[] h, int i) => sea[i] ? 0 : h[i];
 
-        public double Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, Sediment sed, float[] plucked = null)
+        public double Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, float[] fall, Sediment sed, float[] plucked = null)
         {
             Array.Copy(h, src, h.Length);
             Parallel.For(0, count, b => fell[b] = (Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed)) + Take(b, plucked));
@@ -428,7 +428,11 @@ namespace Stabby.World
                 if (fell[b] > 0)
                 {
                     float piled = Pour(b, h, step, sed);
-                    if (!sea[foot[b]]) flux[foot[b]] += Math.Max(0, fell[b] - piled);
+                    if (!sea[foot[b]])
+                    {
+                        flux[foot[b]] += Math.Max(0, fell[b] - piled);
+                        fall[foot[b]] += Math.Max(0, fell[b] - piled);
+                    }
                     else lost += Math.Max(0, fell[b] - piled);
                 }
             return lost;
