@@ -299,8 +299,22 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(12f, seed: (ulong)s)).FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0));
-        Assert.True(box != null, "no 12 degree hamlet sandbox of 32 keeps a stepped hillside lane");
+        static bool Winds(ObjectField f, float[] l)
+        {
+            for (int from = 0; from + 3 < l.Length; from += 4)
+            {
+                float climbs = 0;
+                for (int k = from; k + 3 < l.Length && (k == from || (l[k] == l[k - 2] && l[k + 1] == l[k - 1])); k += 4)
+                {
+                    climbs += f.LaneSteepM(l[k], l[k + 1], l[k + 2], l[k + 3]);
+                    if (climbs < f.LaneSteepM(l[from], l[from + 1], l[k + 2], l[k + 3]) - 0.5f) return true;
+                }
+            }
+            return false;
+        }
+        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(12f, seed: (ulong)s))
+            .FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0) && b.Place.Field.TownPlans().Any(p => Winds(b.Place.Field, p.Lanes)));
+        Assert.True(box != null, "no 12 degree hamlet sandbox of 32 keeps a stepped lane and one that goes round a climb");
         var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, box.Span), field, errors);
