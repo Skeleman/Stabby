@@ -741,7 +741,7 @@ namespace Stabby.World
             return cz * n + cx;
         }
 
-        public static void CheckShoreGround(GeneratedWorld w, byte[] ground, List<string> e)
+        public static void CheckShoreGround(GeneratedWorld w, SparseBytes ground, List<string> e)
         {
             var s = w.Materials?.Surface;
             if (s == null || ground == null || w.Biome == null || w.BiomeIds == null) return;
@@ -3128,7 +3128,7 @@ namespace Stabby.World
             var s = w.Sketch;
             var hy = w.Water;
 
-            var island = Components(n, w.Sea);
+            var island = Components(n, w.Sea.Dense());
             for (int k = 0; k < s.Landmasses.Count; k++)
             {
                 var m = s.Landmasses[k];
@@ -3142,7 +3142,7 @@ namespace Stabby.World
             }
             CheckShores(w, island, e);
             CheckBeachShelf(w, e);
-            var offshore = Erosion.Offshore(n, w.Sea);
+            var offshore = Erosion.Offshore(n, w.Sea.Dense());
             CheckBeachTerrace(w, offshore, e);
             CheckBeachRipple(w, offshore, e);
             if (s.Landmasses.Count > 1)
@@ -3331,7 +3331,7 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dy * dy);
         }
 
-        static bool WaterWithin(int n, Hydrology hy, bool[] sea, int cx, int cy, int r)
+        static bool WaterWithin(int n, Hydrology hy, CellBits sea, int cx, int cy, int r)
         {
             for (int y = Math.Max(0, cy - r); y <= Math.Min(n - 1, cy + r); y++)
                 for (int x = Math.Max(0, cx - r); x <= Math.Min(n - 1, cx + r); x++)

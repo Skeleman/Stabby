@@ -184,7 +184,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CarveOverTheSeaFails()
     {
         var s = Branched.Value;
-        int n = s.W.Config.Size, c = Array.FindIndex(s.W.Sea, x => x);
+        int n = s.W.Config.Size, c = Array.IndexOf(s.W.Sea.Dense(), true);
         float cm = s.W.Config.CellMeters, x = c % n * cm, z = c / n * cm;
         var edits = (FeatureEdit[])s.Edits.Clone();
         int k = Array.FindIndex(edits, e => e.Shape == FeatureEdit.Cave);

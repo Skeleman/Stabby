@@ -280,7 +280,8 @@ static class TestSeeds
     {
         var s = w.Materials.Surface;
         var t = w.Materials.GroundTable();
-        return w.Ground.Any(g => g < t.Count && t[g].Id == s.OldLava) && !w.Ground.Any(g => g < t.Count && t[g].Id == s.FreshLava);
+        var ground = w.Ground.Dense();
+        return ground.Any(g => g < t.Count && t[g].Id == s.OldLava) && !ground.Any(g => g < t.Count && t[g].Id == s.FreshLava);
     }
 
     public static bool NaturalTunnels(CaveGraph g) => g.Edges.Count >= 2 && !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g);

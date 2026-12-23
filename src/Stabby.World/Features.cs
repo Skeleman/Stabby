@@ -948,6 +948,14 @@ namespace Stabby.World
             return (float)Math.Sqrt(a * a + b * b);
         }
 
+        float PadRise(float p) => H * p / T * (Kind == Carve ? p / T : 1f);
+
+        public float Lay(float x, float z, float h)
+        {
+            float p = PadGap(x, z, out float top);
+            return p >= T ? h : Kind == Carve ? Math.Min(h, top + PadRise(p)) : Math.Max(h, top - PadRise(p));
+        }
+
         public const float PadSteepM = 0.3f;
 
         public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
@@ -972,7 +980,7 @@ namespace Stabby.World
             float p = PadGap(x, z, out float top, out int sides);
             dist = R;
             if (p >= T) return false;
-            float rise = H * p / T * (Kind == Carve ? p / T : 1f);
+            float rise = PadRise(p);
             int cut = Kind == Carve && p > 0f ? sides & PadCuts : 0;
             if (cut != 0)
             {
@@ -1413,6 +1421,7 @@ namespace Stabby.World
                     if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
                     continue;
                 }
+                if (sink > 0f) Resolve(ref d, ref hole, ref low, ref k, ref sink);
                 if (hole == float.MaxValue && e.Beyond(x, z, d)) continue;
                 if (!e.Reach(x, y, z, out float dist, out float floor) && !e.Flank(dist))
                 {
@@ -1432,7 +1441,15 @@ namespace Stabby.World
                     k = e.CutBlend(was, c, k, kc);
                 }
             }
-            return (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
+            Resolve(ref d, ref hole, ref low, ref k, ref sink);
+            return d;
+        }
+
+        static void Resolve(ref float d, ref float hole, ref float low, ref float k, ref float sink)
+        {
+            d = (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
+            hole = low = float.MaxValue;
+            k = sink = 0f;
         }
 
         static void Fill(float rock, ref float d, ref float hole, ref float low, ref float k)
@@ -1474,6 +1491,7 @@ namespace Stabby.World
                         if (e.Contains(x, y, z)) sink[t] = Math.Max(sink[t], e.Groove(x, z));
                         continue;
                     }
+                    if (sink[t] > 0f) Resolve(ref d[t], ref hole[t], ref low[t], ref k[t], ref sink[t]);
                     if (hole[t] == float.MaxValue && e.Beyond(x, z, d[t])) continue;
                     float dist, floor = float.MaxValue;
                     if (e.Shape == FeatureEdit.Slabs ? !e.SlabReach(ref slab, y, out dist) : !e.Reach(c, ref rn, x, y, z, out dist, out floor) && !e.Flank(dist)) continue;
@@ -1491,7 +1509,7 @@ namespace Stabby.World
                     }
                 }
             }
-            for (int t = 0; t < n; t++) d[t] = (hole[t] < float.MaxValue ? FeatureEdit.Cut(d[t], Math.Max(hole[t], low[t]), k[t]) : d[t]) - sink[t];
+            for (int t = 0; t < n; t++) Resolve(ref d[t], ref hole[t], ref low[t], ref k[t], ref sink[t]);
         }
 
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField

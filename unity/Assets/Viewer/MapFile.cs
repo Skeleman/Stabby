@@ -13,14 +13,17 @@ namespace Stabby.Viewer
 
     public static class MapFile
     {
-        public static string PathFor(ulong seed, int size) =>
-            Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", $"seed{seed}-{size}{DensitySuffix}.stabbymap"));
+        static string Baked(string name) => Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", name));
 
-        public static string MeshBakePath => Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "out", "maps", MeshBake.FileName));
+        static string Source(string name) => Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "src", name));
+
+        public static string PathFor(ulong seed, int size) => Baked($"seed{seed}-{size}{DensitySuffix}.stabbymap");
+
+        public static string MeshBakePath => Baked(MeshBake.FileName);
 
         public static ulong? MeshCodeKey()
         {
-            var dir = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", "..", "src", "Stabby.World"));
+            var dir = Source("Stabby.World");
             if (!Directory.Exists(dir)) return null;
             var files = new List<(string, byte[])>();
             foreach (var f in Directory.GetFiles(dir, "*.cs")) files.Add((Path.GetFileName(f), File.ReadAllBytes(f)));
@@ -33,17 +36,37 @@ namespace Stabby.Viewer
             catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException) { return null; }
         }
 
-        public static void SaveMeshBake(byte[] bytes)
+        public static void SaveMeshBake(byte[] bytes) => Save(MeshBakePath, "object mesh bake", s => s.Write(bytes, 0, bytes.Length));
+
+        static ulong? TextureCodeKey() => Directory.Exists(Source("Stabby.World")) ? SurfaceTextures.CodeKey(f => File.ReadAllBytes(Source(f))) : (ulong?)null;
+
+        static ulong MaterialsKey() => WorldFile.ContentHash(File.ReadAllBytes(ContentFiles.MaterialsPath));
+
+        public static bool LoadTextures(IReadOnlyList<SurfaceTexture> all, Func<int, PixelSpan> into)
         {
-            var tmp = MeshBakePath + ".tmp";
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(MeshBakePath));
-                File.WriteAllBytes(tmp, bytes);
-                if (File.Exists(MeshBakePath)) File.Delete(MeshBakePath);
-                File.Move(tmp, MeshBakePath);
+                if (!File.Exists(Baked(SurfaceTextures.FileName))) return false;
+                using var s = File.OpenRead(Baked(SurfaceTextures.FileName));
+                return SurfaceTextures.Read(s, TextureCodeKey(), MaterialsKey(), all, into);
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { UnityEngine.Debug.LogWarning("object mesh bake not saved: " + e.Message); }
+            catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException) { return false; }
+        }
+
+        public static void SaveTextures(IReadOnlyList<SurfaceTexture> all, Func<int, PixelSpan> pixels) =>
+            Save(Baked(SurfaceTextures.FileName), "ground textures", s => SurfaceTextures.Write(s, TextureCodeKey() ?? 0, MaterialsKey(), all, pixels));
+
+        static void Save(string path, string what, Action<Stream> write)
+        {
+            var tmp = path + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using (var s = File.Create(tmp)) write(s);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tmp, path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { UnityEngine.Debug.LogWarning(what + " not saved: " + e.Message); }
         }
 
         static string DensitySuffix => ContentFiles.ObjectDensity == 1f ? "" : "-d" + ContentFiles.ObjectDensity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);

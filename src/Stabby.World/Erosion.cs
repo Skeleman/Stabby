@@ -93,24 +93,7 @@ namespace Stabby.World
             cc.Size = m;
             cc.CellMeters = c.CellMeters * f;
             var cs = Coarse(s, f, m);
-            var hc = new float[m * m];
-            Parallel.For(0, m, cy =>
-            {
-                for (int cx = 0; cx < m; cx++)
-                {
-                    int ci = cy * m + cx;
-                    bool land = cs.Land[ci];
-                    double sum = 0; int count = 0;
-                    for (int dy = 0; dy < f; dy++)
-                        for (int dx = 0; dx < f; dx++)
-                        {
-                            int i = (cy * f + dy) * n + cx * f + dx;
-                            if (s.Land[i] != land) continue;
-                            sum += h[i]; count++;
-                        }
-                    hc[ci] = (float)(sum / count);
-                }
-            });
+            var hc = Fold(h, s.Land, n, n, f, out _);
             var cl = climate(cc, hc, SeaOf(cs.Land));
             float[] pc = cl.PrecipitationMm, tc = cl.TemperatureC;
             var start = (float[])hc.Clone();
@@ -154,7 +137,7 @@ namespace Stabby.World
                         if (sea[i]) h[i] = Math.Min(-1f, h[i] + Bilerp(floor, a, m, tx, ty));
                         continue;
                     }
-                    h[i] += Spline(hc, m, u, v);
+                    h[i] += Spline(hc, m, m, u, v);
                     float lie = Bilerp(loose.Depth, a, m, tx, ty);
                     if (lie > 0) sed?.Add(i, lie, Math.Max(0f, Bilerp(loose.Grain, a, m, tx, ty)) / lie);
                 }
@@ -169,12 +152,37 @@ namespace Stabby.World
             SmoothRills(n, c.CellMeters, h, land);
         }
 
-        static float Spline(float[] v, int m, float x, float y)
+        internal static float[] Fold(float[] v, bool[] land, int w, int h, int f, out bool[] dry)
         {
-            int cx = Math.Max(1, Math.Min(m - 2, (int)(x + 0.5f))), cy = Math.Max(1, Math.Min(m - 2, (int)(y + 0.5f)));
+            int cw = w / f, ch = h / f;
+            var mean = new float[cw * ch];
+            var own = dry = new bool[cw * ch];
+            Parallel.For(0, ch, cy =>
+            {
+                for (int cx = 0; cx < cw; cx++)
+                {
+                    double up = 0, down = 0;
+                    int count = 0, ci = cy * cw + cx;
+                    for (int dy = 0; dy < f; dy++)
+                        for (int dx = 0; dx < f; dx++)
+                        {
+                            int i = (cy * f + dy) * w + cx * f + dx;
+                            if (land[i]) { up += v[i]; count++; }
+                            else down += v[i];
+                        }
+                    own[ci] = 2 * count > f * f;
+                    mean[ci] = (float)(own[ci] ? up / count : down / (f * f - count));
+                }
+            });
+            return mean;
+        }
+
+        internal static float Spline(float[] v, int w, int h, float x, float y)
+        {
+            int cx = Math.Max(1, Math.Min(w - 2, (int)(x + 0.5f))), cy = Math.Max(1, Math.Min(h - 2, (int)(y + 0.5f)));
             float tx = x - cx, ty = y - cy, sum = 0;
             for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++) sum += v[(cy + dy) * m + cx + dx] * Bell(dx - tx) * Bell(dy - ty);
+                for (int dx = -1; dx <= 1; dx++) sum += v[(cy + dy) * w + cx + dx] * Bell(dx - tx) * Bell(dy - ty);
             return sum;
         }
 

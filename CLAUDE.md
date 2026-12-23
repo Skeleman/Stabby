@@ -140,8 +140,8 @@
     it, or the change raises it with the reason in the commit message.
     A test not listed there has the default budget, 10 s
     (`tools/scripts/budget.sh`).
-    Feature tests run on `TestWorlds.Default` unless they need another seed
-    or size, and say why.
+    Feature tests run on a small authored world (`Sandbox` or `Mini`) unless
+    the fact is about what generation makes by itself, and say why.
     Expensive invariants belong in sweep check groups, not per-seed tests.
     A check passes or fails by test results and new world violations. A
     violation main already has for the same seed, size and content is

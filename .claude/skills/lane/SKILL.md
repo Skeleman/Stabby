@@ -42,6 +42,15 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    check.sh summary lines, sweep numbers, GeneratorVersion, shot paths, open
    issues. No narration.
 
+## Clean up as you go
+
+Before the final hand-back, delete what you made and no longer need: old
+shots, maps, builds and scratch files, and stop every process and window
+you started. Commit or name in the hand-back anything that must outlive the
+worktree: once the branch merges the supervisor removes the tree with
+everything in it (`tools/scripts/tidy.sh`), Unity's uncommitted rewrites
+included.
+
 ## Time budgets
 
 New tests and checks fit `tools/scripts/time-budget.txt` (CLAUDE.md rule 14;

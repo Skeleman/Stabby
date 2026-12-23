@@ -39,6 +39,10 @@ public class SlabTests
     public void ColumnSamplesMatchPointSamples()
     {
         var edits = new EditArray { Items = [Stack(0, 14, 3), Stack(14, 25, 8)] };
+        var tread = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, R = 0.5f, T = 0.7f, W = 1.65f, H = 0.7f, Ax = 4, Ay = 58, Az = 8, Bx = 20, By = 58, Bz = 8 };
+        var fill = tread;
+        fill.Kind = FeatureEdit.Add;
+        var worn = new EditArray { Items = [FeatureEdit.TrailPiece(0, 8, 25, 8, 1.2f, 0.3f, 57, 59, 0.4f), tread, fill] };
         const int rows = 80;
         Span<float> d = stackalloc float[rows], hole = stackalloc float[rows], low = stackalloc float[rows], k = stackalloc float[rows], sink = stackalloc float[rows];
         for (float x = -3; x < 28; x += 1.7f)
@@ -46,7 +50,10 @@ public class SlabTests
             {
                 Features.EditColumn(edits, 58, 1, x, z, 1, -5, rows, d, hole, low, k, sink);
                 for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(edits, 58 - (t - 5), x, t - 5, z) > 0, d[t] > 0);
+                Features.EditColumn(worn, 58, 1, x, z, 1, -5, rows, d, hole, low, k, sink);
+                for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(worn, 58 - (t - 5), x, t - 5, z), d[t]);
             }
+        Assert.True(Features.Edit(worn, 0.1f, 12, 57.9f, 8) > 0, "the groove wears a tread that lies on worn ground");
     }
 
     [Fact]

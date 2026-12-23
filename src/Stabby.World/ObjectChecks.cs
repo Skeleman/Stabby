@@ -590,6 +590,15 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var ground = new DetailGround { Detail = field.GroundDetail };
+            foreach (var f in grid.Edits)
+            {
+                if (!f.Tread || f.Kind != FeatureEdit.Carve) continue;
+                float x = 0.5f * (f.Ax + f.Bx), z = 0.5f * (f.Az + f.Bz), level = f.Ay;
+                var cell = grid.Cell(x, z);
+                for (int q = 0; q < cell.Count; q++) if (cell.At(q).Tread) level = cell.At(q).Lay(x, z, level);
+                float y = Walk.Surface(ground, cell, Features.LatticeStepM, x, z, f.MaxY, f.MinY);
+                if (Math.Abs(y - level) > PadFlatM) return $"step tread at {x:F0},{z:F0} lies {y - level:F2} m off its level";
+            }
             for (int k = 0; k < pads.Length; k++)
             {
                 var f = pads[k];

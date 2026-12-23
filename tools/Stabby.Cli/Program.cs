@@ -68,6 +68,11 @@ int FootprintRun()
     }
     var worlds = Opt("worlds", string.Join(',', Opt("sizes", Opt("size", "512")).Split(',').Select(z => $"{Opt("seed", "3")}:{z}"))).Split(',').Select(x => x.Split(':')).ToList();
     bool logged = opts.TryGetValue("log", out var log);
+    if (opts.TryGetValue("map", out var map))
+    {
+        Footprint.Print([Footprint.OfMap(map, biomes, materials)], Console.WriteLine, int.Parse(Opt("top", "20"), CultureInfo.InvariantCulture));
+        return 0;
+    }
     Footprint.Report Of(string[] x) => Footprint.Measure(Config(ulong.Parse(x[0], CultureInfo.InvariantCulture), int.Parse(x[1], CultureInfo.InvariantCulture)), biomes, materials, objects, caves, !logged);
     int jobs = int.Parse(Opt("jobs", "1"), CultureInfo.InvariantCulture);
     var reps = new Footprint.Report[worlds.Count];
@@ -247,17 +252,29 @@ Checked Bake()
     violations.AddRange(WorldChecks.Run(played, ground.Edits, ground.Caves, ground.Discoveries, ground.Roads).Select(v => "baked: " + v));
     long checkMs = sw.ElapsedMilliseconds;
     sw.Restart();
-    var srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src", "Stabby.World");
-    var meshPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, MeshBake.FileName);
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(srcDir, "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
-    File.WriteAllBytes(meshPath, meshBytes);
+    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
+    File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
     long meshMs = sw.ElapsedMilliseconds;
+    sw.Restart();
+    var textures = SurfaceTextures.All(materials);
+    var pixels = textures.Select(SurfaceTextures.Compute).ToList();
+    long fillMs = sw.ElapsedMilliseconds;
+    var texturePath = Path.Combine(outDir, SurfaceTextures.FileName);
+    ulong textureCode = SurfaceTextures.CodeKey(f => File.ReadAllBytes(Path.Combine(srcDir, f))), textureContent = WorldFile.ContentHash(files[1]);
+    using (var s = File.Create(texturePath)) SurfaceTextures.Write(s, textureCode, textureContent, textures, i => () => pixels[i]);
+    var stored = textures.Select(t => new uint[t.Length]).ToList();
+    sw.Restart();
+    bool same;
+    using (var s = File.OpenRead(texturePath)) same = SurfaceTextures.Read(s, textureCode, textureContent, textures, i => () => stored[i]);
+    long textureMs = sw.ElapsedMilliseconds;
+    same &= pixels.Zip(stored).All(p => p.First.AsSpan().SequenceEqual(p.Second));
     sw.Restart();
     var back = WorldFile.Read(File.ReadAllBytes(path), biomes, materials);
     long readMs = sw.ElapsedMilliseconds;
-    bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
+    same &= back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)
@@ -493,7 +510,7 @@ Checked? Sweep()
 
 Dictionary<string, object> Metrics(GeneratedWorld w, List<BiomeDef> defs, long ms, List<string> violations)
 {
-    int n = w.Config.Size, land = w.Sea.Count(s => !s);
+    int n = w.Config.Size, land = w.Sea.Dense().Count(s => !s);
     float riverKm = w.Water.Rivers.Sum(r => (r.Cells.Count - 1) * w.Config.CellMeters) / 1000f;
     var shares = new Dictionary<string, float>();
     foreach (var d in defs) shares[d.Id] = 0;
@@ -550,7 +567,7 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
     Field("rain mm", g.Climate.PrecipitationMm.Nodes, d.Climate.PrecipitationMm.Nodes, false);
     Exact("biome", g.Biome.Nodes, d.Biome.Nodes);
     Exact("lake id", Enumerable.Range(0, cells).Select(g.Water.Lake).ToArray(), Enumerable.Range(0, cells).Select(d.Water.Lake).ToArray());
-    Exact("sea", g.Sea, d.Sea);
+    Exact("sea", g.Sea.Dense(), d.Sea.Dense());
     Exact("river", Enumerable.Range(0, cells).Select(g.Water.River).ToArray(), Enumerable.Range(0, cells).Select(d.Water.River).ToArray());
 }
 

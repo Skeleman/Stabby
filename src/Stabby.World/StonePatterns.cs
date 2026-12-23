@@ -112,13 +112,6 @@ namespace Stabby.World
             }
         }
 
-        public static void Bake(ReadOnlySpan<float> p, int size, Span<uint> albedo, Span<uint> relief)
-        {
-            var h = new float[size * size];
-            for (int y = 0; y < size; y++) Row(p, size, y, h.AsSpan(y * size, size), albedo.Slice(y * size, size));
-            for (int y = 0; y < size; y++) Relief(p, h, size, y, relief.Slice(y * size, size));
-        }
-
         public static void Shade(uint albedo, uint relief, out float r, out float g, out float b)
         {
             float ao = (relief >> 24) / 255f;
