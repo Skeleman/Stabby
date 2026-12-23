@@ -52,7 +52,7 @@ public class PadWorkTests
     [Fact]
     public void FillEdgesAreWalledAndTheCheckFailsWithoutWalls()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         var field = p.Field.Fresh(p.Edits, p.Field.Discoveries());
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
         Assert.Contains(field.EdgeWalls, w => w.Piece.Variant != ObjectField.PadSpoilVariant);
@@ -64,7 +64,7 @@ public class PadWorkTests
     [Fact]
     public void PlotWithoutABuildingGetsTheSameEdges()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         float cm = p.W.Config.CellMeters, span = p.W.Config.Size * cm;
         var detail = new TerrainDetail(p.W);
         float Ground(float x, float z) => ObjectField.GroundAt(detail, cm, x, z);

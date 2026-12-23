@@ -68,7 +68,7 @@ namespace Stabby.Game
         public const ulong Seed = 3;
         public const string SeedVariable = "STABBY_SEED";
         public static ulong ActiveSeed => ulong.TryParse(System.Environment.GetEnvironmentVariable(SeedVariable), out var s) && s != 0 ? s : Seed;
-        public const int Size = 2048;
+        public const int Size = Stabby.World.WorldConfig.GameSize;
         public const int PieceBytes = 1024;
         public const int PiecesPerTick = 256, BacklogBytes = 96 * 1024;
         public const int ReliableWindow = 128;

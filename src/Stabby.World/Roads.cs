@@ -925,36 +925,32 @@ namespace Stabby.World
         string StepFault(float x0, float z0, float x1, float z1, float h0, float h1, float u0, float u1, out bool ford, bool bridge, float most = 0)
         {
             ford = false;
+            int last;
             float len = (float)Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
             if (!bridge && Math.Abs(h1 - h0) > (most > 0 ? most : grade) * len) return "is too steep";
             if (detail.DuneNear(Math.Min(x0, x1), Math.Min(z0, z1), Math.Max(x0, x1), Math.Max(z0, z1))) return "crosses dunes";
-            int last = -1;
             for (int t = 0; t <= 2; t++)
             {
                 float x = x0 + (x1 - x0) * 0.5f * t, z = z0 + (z1 - z0) * 0.5f * t;
                 if (x < 0 || z < 0 || x >= worldM || z >= worldM) return "leaves the map";
                 int i = Cell(z) * n + Cell(x);
                 if (w.Sea[i] || w.Water.Lake(i) >= 0) return "crosses standing water";
-                if (i == last) continue;
-                last = i;
-                for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+            }
+            float bx0 = Math.Min(x0, x1) - RoadHalfM, bz0 = Math.Min(z0, z1) - RoadHalfM, bx1 = Math.Max(x0, x1) + RoadHalfM, bz1 = Math.Max(z0, z1) + RoadHalfM;
+            foreach (int e in EditBins.Ids(bx0, bz0, bx1, bz1))
+            {
+                ref var f = ref EditBins.Edits[e];
+                if (!Bulk(f) || f.Shape == FeatureEdit.Vault || f.Link || bx1 < f.MinX || bx0 > f.MaxX || bz1 < f.MinZ || bz0 > f.MaxZ) continue;
+                if (f.MinY < Math.Max(h0, h1) + RoadEditY && f.MaxY > Math.Min(u0, u1) - RoadEditY) return $"meets a feature edit of shape {f.Shape}";
+            }
+            if (!bridge)
+                foreach (int p in Rivers.Near(bx0, bz0, bx1, bz1))
                 {
-                    int item = blockItems[k];
-                    if (item < 0)
-                    {
-                        var f = solid[~item];
-                        if (f.Shape == FeatureEdit.Vault || f.Link) continue;
-                        if (Math.Max(x0, x1) + RoadHalfM < f.MinX || Math.Min(x0, x1) - RoadHalfM > f.MaxX || Math.Max(z0, z1) + RoadHalfM < f.MinZ || Math.Min(z0, z1) - RoadHalfM > f.MaxZ) continue;
-                        if (f.MinY < Math.Max(h0, h1) + RoadEditY && f.MaxY > Math.Min(u0, u1) - RoadEditY) return $"meets a feature edit of shape {f.Shape}";
-                        continue;
-                    }
-                    if (bridge) continue;
-                    float g = phw[item] + RoadHalfM;
-                    if (SegmentSegment2(x0, z0, x1, z1, pax[item], paz[item], pbx[item], pbz[item]) >= g * g) continue;
-                    if (phw[item] > FordHalfM) return "crosses a river too wide to ford";
+                    float g = Rivers.Half[p] + RoadHalfM;
+                    if (SegmentSegment2(x0, z0, x1, z1, Rivers.Ax[p], Rivers.Az[p], Rivers.Bx[p], Rivers.Bz[p]) >= g * g) continue;
+                    if (Rivers.Half[p] > FordHalfM) return "crosses a river too wide to ford";
                     ford = true;
                 }
-            }
             foreach (var p in TownPlans())
             {
                 float g = p.Radius + RoadHalfM;

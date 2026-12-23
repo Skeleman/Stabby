@@ -172,7 +172,7 @@ namespace Stabby.World
             }
             int cx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), cz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f));
             if (w.Sea[cz * n + cx] || w.Water.Lake(cz * n + cx) >= 0) return "stands in water";
-            if (RiverGap(o.X, o.Z) <= 10f * u + 1) return "stands on a river bed";
+            if (RiverGap(o.X, o.Z, 10f * u + 1) <= 10f * u + 1) return "stands on a river bed";
             float sr = SiteRadius(o);
             foreach (var f in edits)
                 if ((f.Shape == FeatureEdit.Cave || f.Shape == FeatureEdit.CaveRoom || f.Shape == FeatureEdit.Sink || f.Shape == FeatureEdit.Shaft || f.Shape == FeatureEdit.Mine) && o.X + sr >= f.MinX && o.X - sr <= f.MaxX && o.Z + sr >= f.MinZ && o.Z - sr <= f.MaxZ) return "stands over a cave";

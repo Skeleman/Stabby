@@ -101,7 +101,7 @@ public class AreaGridTests
     [Fact]
     public void StaticLayerFilesEveryTownAnchorUnderItsCell()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         var area = field.AreaIndex();
         Assert.Null(AreaStatic.Fault(area, plans));
@@ -118,7 +118,7 @@ public class AreaGridTests
     [Fact]
     public void StaticLayerFaultCatchesAMisfiledAnchor()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         var a = AreaStatic.Build(plans);
         int i = Enumerable.Range(1, a.Cells - 1).First(k => a.Start[k + 1] - a.Start[k] >= 2);

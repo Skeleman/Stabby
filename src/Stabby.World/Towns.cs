@@ -466,8 +466,8 @@ namespace Stabby.World
             }
             if (mine) q += TownMineQ;
             bool water = false;
-            for (int p = 0; p < pax.Count && !river; p++)
-                if (Distance(p, x, z) - phw[p] < TownRiverM) { water = true; river = Millable(p); }
+            for (int p = 0; p < Rivers.Count && !river; p++)
+                if (Rivers.Distance(p, x, z) - Rivers.Half[p] < TownRiverM) { water = true; river = Millable(p); }
             if (water || WellGap(x, z) < TownRiverM) q++;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0, fertile = NeedTerm(NeedFertile, x, z);
             bool coast = false;
@@ -585,10 +585,10 @@ namespace Stabby.World
         void Orient(float bx, float bz, float reach, ref float ux, ref float uz)
         {
             float dx = 0, dz = 0, best = float.MaxValue;
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                float d = Distance(p, bx, bz) - phw[p];
-                if (d < reach && d < best) { best = d; dx = pbx[p] - pax[p]; dz = pbz[p] - paz[p]; }
+                float d = Rivers.Distance(p, bx, bz) - Rivers.Half[p];
+                if (d < reach && d < best) { best = d; dx = Rivers.Bx[p] - Rivers.Ax[p]; dz = Rivers.Bz[p] - Rivers.Az[p]; }
             }
             if (best == float.MaxValue)
             {
@@ -882,8 +882,8 @@ namespace Stabby.World
             int steps = Math.Max(1, (int)Math.Ceiling(r / TownOutlineStepM));
             float stepM = r / steps, inner = Math.Max(plan.PlazaM, plan.SquareM) + plan.LaneWidthM, relief = TownOutlineRelief * t.ReliefM, grade = TownOutlineGrade * stepM;
             var near = new List<int>();
-            for (int p = 0; p < pax.Count; p++)
-                if (Distance(p, plan.X, plan.Z) < r + 2 * phw[p] + BankReachM + RiverClearM) near.Add(p);
+            for (int p = 0; p < Rivers.Count; p++)
+                if (Rivers.Distance(p, plan.X, plan.Z) < r + 2 * Rivers.Half[p] + BankReachM + RiverClearM) near.Add(p);
             plan.Stops = 0;
             for (int k = 0; k < rays; k++)
             {
@@ -899,8 +899,8 @@ namespace Stabby.World
                     foreach (int p in near)
                     {
                         if (stop) break;
-                        float d = Distance(p, x, z);
-                        stop = d < phw[p] + RiverClearM || (d < 2 * phw[p] + BankReachM && g < psurf[p] + ShoreClearM);
+                        float d = Rivers.Distance(p, x, z);
+                        stop = d < Rivers.Half[p] + RiverClearM || (d < 2 * Rivers.Half[p] + BankReachM && g < Rivers.Surface[p] + ShoreClearM);
                     }
                     if (stop) { edge[k] = good; plan.Stops |= 1 << k; break; }
                     good = q * stepM; prev = g;
@@ -1781,10 +1781,10 @@ namespace Stabby.World
                     lo = Math.Min(lo, g); hi = Math.Max(hi, g);
                 }
             if (hi - lo > t.ReliefM) return float.MaxValue;
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                float d = Distance(p, x, z) - 0.5f * radius;
-                if (d < phw[p] + RiverClearM || (d < 2 * phw[p] + BankReachM && lo < psurf[p] + ShoreClearM)) return float.MaxValue;
+                float d = Rivers.Distance(p, x, z) - 0.5f * radius;
+                if (d < Rivers.Half[p] + RiverClearM || (d < 2 * Rivers.Half[p] + BankReachM && lo < Rivers.Surface[p] + ShoreClearM)) return float.MaxValue;
             }
             float water = TownWater(x, z, t.WaterM);
             if (water > t.WaterM) return float.MaxValue;
@@ -1834,11 +1834,11 @@ namespace Stabby.World
         public float TownWater(float x, float z, float reach)
         {
             float best = WaterCells(x, z, reach, false);
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                float ax = Math.Min(pax[p], pbx[p]), bx = Math.Max(pax[p], pbx[p]), az = Math.Min(paz[p], pbz[p]), bz = Math.Max(paz[p], pbz[p]);
+                float ax = Math.Min(Rivers.Ax[p], Rivers.Bx[p]), bx = Math.Max(Rivers.Ax[p], Rivers.Bx[p]), az = Math.Min(Rivers.Az[p], Rivers.Bz[p]), bz = Math.Max(Rivers.Az[p], Rivers.Bz[p]);
                 if (x < ax - reach || x > bx + reach || z < az - reach || z > bz + reach) continue;
-                best = Math.Min(best, Math.Max(0, Distance(p, x, z) - phw[p]));
+                best = Math.Min(best, Math.Max(0, Rivers.Distance(p, x, z) - Rivers.Half[p]));
             }
             return Math.Min(best, WellGap(x, z));
         }

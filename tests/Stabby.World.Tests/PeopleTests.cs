@@ -28,7 +28,7 @@ public class PeopleTests
     [Fact]
     public void TownsGetOneCapitalOnePrimaryPerPeopleAndMixes()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         Assert.Null(ObjectField.PeopleRankFault(plans, TestWorlds.Objects.Peoples.Count));
         Assert.Single(plans, p => p.Rank == TownPlan.Capital);

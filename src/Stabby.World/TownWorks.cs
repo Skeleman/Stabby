@@ -148,25 +148,25 @@ namespace Stabby.World
             return new ObjectInstance { Def = d, Variant = TownStyle(plan), X = x, Y = y - lib.Objects[d].Placement.Sink * size, Z = z, Size = size, Qw = qa, Qy = qb };
         }
 
-        bool Millable(int p) => phw[p] > MillInsetM + 0.5f;
+        bool Millable(int p) => Rivers.Half[p] > MillInsetM + 0.5f;
 
         bool TownMillAt(TownPlan plan, out ObjectInstance mill)
         {
             mill = default;
             var spots = new List<(float d2, float wx, float wz, float ux, float uz)>();
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                if (Distance(p, plan.X, plan.Z) - phw[p] >= TownRiverM + WorkReachM || !Millable(p)) continue;
-                float ex = pbx[p] - pax[p], ez = pbz[p] - paz[p], len = (float)Math.Sqrt(ex * ex + ez * ez);
+                if (Rivers.Distance(p, plan.X, plan.Z) - Rivers.Half[p] >= TownRiverM + WorkReachM || !Millable(p)) continue;
+                float ex = Rivers.Bx[p] - Rivers.Ax[p], ez = Rivers.Bz[p] - Rivers.Az[p], len = (float)Math.Sqrt(ex * ex + ez * ez);
                 if (len < 1e-3f) continue;
                 float tx = ex / len, tz = ez / len;
                 int steps = Math.Max(1, (int)(len / WorkStepM));
                 for (int s = 0; s <= steps; s++)
                 {
-                    float cx = pax[p] + ex * s / steps, cz = paz[p] + ez * s / steps;
+                    float cx = Rivers.Ax[p] + ex * s / steps, cz = Rivers.Az[p] + ez * s / steps;
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        float ux = -side * tz, uz = side * tx, inset = phw[p] - MillInsetM;
+                        float ux = -side * tz, uz = side * tx, inset = Rivers.Half[p] - MillInsetM;
                         float wx = cx + ux * inset, wz = cz + uz * inset, bx = wx + ux * MillSetM, bz = wz + uz * MillSetM;
                         float d2 = (bx - plan.X) * (bx - plan.X) + (bz - plan.Z) * (bz - plan.Z);
                         spots.Add((d2, wx, wz, ux, uz));

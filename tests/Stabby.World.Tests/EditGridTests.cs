@@ -105,7 +105,7 @@ public class EditGridTests
     public void AHoodooNeckHoldsAMeshNodeAtEveryStepItIsDrawnAt()
     {
         int seen = 0;
-        foreach (var e in TestWorlds.RockDefault.Edits)
+        foreach (var e in Mini.Dry.With("a hoodoo with a neck", p => p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo && e.P > 0f)).Edits)
         {
             if (e.Shape != FeatureEdit.Hoodoo || e.P <= 0f) continue;
             seen++;

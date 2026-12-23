@@ -37,30 +37,17 @@ namespace Stabby.World
 
         public static void Build(FeatureEdit[] edits, float worldM, out int across, out int[] start, out int[] items)
         {
-            int a = across = CellsAcross(worldM);
-            start = new int[a * a + 1];
-            for (int q = 0; q < edits.Length; q++)
-            {
-                Span(edits[q], a, out int x0, out int x1, out int z0, out int z1);
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++) start[z * a + x + 1]++;
-            }
-            for (int c = 0; c < a * a; c++) start[c + 1] += start[c];
-            items = new int[start[a * a]];
-            var fill = (int[])start.Clone();
-            for (int q = 0; q < edits.Length; q++)
-            {
-                Span(edits[q], a, out int x0, out int x1, out int z0, out int z1);
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++) items[fill[z * a + x]++] = q;
-            }
+            across = CellsAcross(worldM);
+            MetreBins.Build(edits.Length, q => Reach(edits[q]), across, out start, out items);
         }
 
-        static void Span(FeatureEdit f, int across, out int x0, out int x1, out int z0, out int z1)
+        static MetreBox Reach(FeatureEdit f)
         {
-            x0 = CellOf(f.MinX - PadM, across); x1 = CellOf(f.MaxX + PadM, across);
-            z0 = CellOf(f.MinZ - PadM, across); z1 = CellOf(f.MaxZ + PadM, across);
+            float ext = f.Crusts ? f.CrustExtent : 0f;
+            return new MetreBox { X0 = Math.Min(f.MinX, f.Ax - ext) - PadM, Z0 = Math.Min(f.MinZ, f.Az - ext) - PadM, X1 = Math.Max(f.MaxX, f.Ax + ext) + PadM, Z1 = Math.Max(f.MaxZ, f.Az + ext) + PadM };
         }
+
+        public BinIds Ids(float x0, float z0, float x1, float z1) => new BinIds(Start, Items, Across, x0, z0, x1, z1);
 
         public EditIds Cell(float x, float z)
         {

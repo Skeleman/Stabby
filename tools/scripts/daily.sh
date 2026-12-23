@@ -3,7 +3,9 @@
 # merge checks sweep 6 and 2). Records the last passing commit; on a failure lists the merges since it,
 # so the culprit is among them. Appends one
 # timing row to stabby-timings.csv and prints a TREND warning for any value 25% over its 7-run median. Records the footprint rows
-# (footprint-daily.sh) and prints FOOTPRINT WARN lines that never fail the daily. Its sweeps write main's violation list (tools/Stabby.Cache/MainList.cs):
+# (footprint-daily.sh) and prints FOOTPRINT WARN lines that never fail the daily, and one FEATURE WARN line naming features no sweep seed holds,
+# except those the 256 and 512 worlds have never held (big), which only a game-size sweep shows.
+# Its sweeps write main's violation list (tools/Stabby.Cache/MainList.cs):
 # a violation main did not have before fails once, and every known one is listed each day until it is fixed.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; tree="$common/stabby-daily"; last="$common/stabby-daily-pass"
@@ -14,6 +16,9 @@ sha=$(git -C "$tree" rev-parse --short HEAD)
 mkdir -p "$tree/out"
 (cd "$tree" && STABBY_JOB_KIND=daily STABBY_SEEDS="25 5" STABBY_ROTATE="10 2" bash tools/scripts/check.sh "" --full --no-unity --probe) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
 log="$tree/out/check"
+missing() { sed -n -E 's/^ *WARN features found in none of [0-9]+ seeds: //p' "$log/sweep$1.log" 2> /dev/null | tr ',' '\n' | sed 's/^ *//' | sort; }
+big="cave bridge|crossroads town|hall cave|hall pool|sunken-temple"
+gone=$(comm -12 <(missing 256) <(missing 512) | grep -vxE "$big" | paste -sd, -); [ -n "$gone" ] && echo "FEATURE WARN: none of today's sweep seeds holds: $gone"
 total=$(sed -n -E 's/^total: ([0-9]+) s$/\1/p' "$tree/out/daily.txt")
 tests=$(head -1 "$log/tests.sum" 2> /dev/null | sed -n -E 's/.*, ([0-9]+) s$/\1/p')
 slow=$(sed -n -E 's/^slowest: //p' "$log/tests.sum" 2> /dev/null | awk -F', ' '{ for (i = 1; i <= 3; i++) { split($i, a, " "); printf ",%s,%s", a[1], a[2] } }')
