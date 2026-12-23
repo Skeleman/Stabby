@@ -24,10 +24,11 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "creatures": return CreaturesRun();
     case "known": return Known();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine($"usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0] [--holds file]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine($"usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0] [--holds file]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n       stabby creatures [--map file,file] [--seed 3] [--size 2048]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -133,6 +134,14 @@ int LedgerRun()
     File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
     Console.WriteLine($"-> {dir}");
     return 0;
+}
+
+int CreaturesRun()
+{
+    int bad = 0;
+    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", "2048")}.stabbymap").Split(','))
+        bad += CreatureCost.Run(map, biomes, materials, objects, caves, creatures, Console.WriteLine);
+    return bad;
 }
 
 int GeologyRun()
