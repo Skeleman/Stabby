@@ -30,6 +30,8 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    Run every other heavy command (CLI sweeps, out/*.sh sheet scripts, batch Unity
    runs and captures) through `bash tools/scripts/slot.sh <cmd...>` so they take a check slot.
    GPU timing and density benches run under `slot.sh --alone`, which waits until nothing else holds a slot.
+   Captures use plain `slot.sh`: the queue fits them by their recorded memory. `--alone` stops every other lane,
+   so build and warm up first and keep it to the timing itself.
 4. Shots: capture once on final code (the project runs D3D11 only; d3d12
    fence timeouts crashed captures), view each at <= 1280 px, once. Kill a hung or
    crashed capture editor by its PID.
