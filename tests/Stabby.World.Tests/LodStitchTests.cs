@@ -125,8 +125,8 @@ public class LodStitchTests
         }
         EditArray fine = Meshed(step), coarse = Meshed(2f * step);
         int n = equal ? 1 : 2, away = n * o + (side % 2 == 0 ? -1 : n), closing = 0;
-        Add(2f * step, o, o);
-        for (int q = n * o; q < n * o + n; q++) Add(equal ? 2f * step : step, alongX ? q : away, alongX ? away : q);
+        for (int q = 0; q <= 2 * o; q++) Add(2f * step, alongX ? q : o, alongX ? o : q);
+        for (int q = n * o - o; q < n * o + n + o; q++) Add(equal ? 2f * step : step, alongX ? q : away, alongX ? away : q);
         Assert.Equal((rocks || relief) && close, closing > 0);
         return edges.Count(e => e.Value != 0 && Near(e.Key.Item1) && Near(e.Key.Item2));
 

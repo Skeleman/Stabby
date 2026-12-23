@@ -201,7 +201,7 @@ public class ObjectTests
         string key = $"\"id\": \"oak\", \"key\": {oak.Key},";
         Assert.Contains("oak: key 0 must be 1-" + ObjectIds.MaxKey + "", Fault(key, "\"id\": \"oak\","));
         Assert.Contains($"oak: key {other.Key} is also {other.Id}", Fault(key, $"\"id\": \"oak\", \"key\": {other.Key},"));
-        Assert.Contains($"oak: key {oak.Key} is retired", Fault("\"retiredKeys\": [],", $"\"retiredKeys\": [{oak.Key}],"));
+        Assert.Contains($"oak: key {oak.Key} is retired", Fault("\"retiredKeys\": [", $"\"retiredKeys\": [{oak.Key}, "));
         Assert.Equal(Objects.Objects.Count, Objects.Objects.Select(o => o.Key).Distinct().Count());
         for (int d = 0; d < Objects.Objects.Count; d++) Assert.Equal(d, Objects.IndexOfKey(Objects.Objects[d].Key));
         Assert.Equal(-1, Objects.IndexOfKey(ObjectIds.MaxKey));
@@ -888,7 +888,7 @@ public class ObjectTests
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
     {
-        var pin = Mini.DryHills.With("cliffs that dropped blocks, and both dry or wet land and other land", p => p.W.Falls.Length > 0 && Enumerable.Range(0, p.W.Height.Length).Where(i => p.W.Biome[i] >= 0).Select(i => Sparse(p.W.BiomeIds[p.W.Biome[i]])).Distinct().Count() == 2);
+        var pin = Mini.DryHills.At(2);
         var (w, _, _, field) = pin;
         int n = w.Config.Size, talus = Objects.Objects.FindIndex(o => o.Id == "talus"), rock = Objects.Objects.FindIndex(o => o.Id == "small-rock");
         var pl = Objects.Objects[talus].Placement;
