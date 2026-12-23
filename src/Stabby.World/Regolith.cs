@@ -64,7 +64,8 @@ namespace Stabby.World
                     {
                         sent[i] = 0;
                         share[i] = 0;
-                        if (sea[i] || D[i] <= ThinM) continue;
+                        float room = Math.Min(D[i], h[i] - Erosion.MinLandHeight);
+                        if (sea[i] || room <= ThinM) continue;
                         float o = 0, wet = 0;
                         for (int d = 0; d < 8; d++)
                         {
@@ -74,7 +75,7 @@ namespace Stabby.World
                             if (sea[j]) wet += m;
                         }
                         if (o <= 0) continue;
-                        float s = Math.Min(1f, D[i] / o);
+                        float s = Math.Min(1f, room / o);
                         sent[i] = o;
                         share[i] = s;
                         off += wet * s;

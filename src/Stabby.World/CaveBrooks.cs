@@ -112,7 +112,7 @@ namespace Stabby.World
                 {
                     var s = Trace(w, rock, edits, caves, gi, src);
                     if (s == null) continue;
-                    if (made != null ? !Seat(w, rock, edits, g, gi, src, s, made) : !Headed(edits, g.Nodes[src], s)) continue;
+                    if (made != null ? !Seat(w, rock, edits, caves, gi, src, s, made) : !Headed(edits, g.Nodes[src], s)) continue;
                     list.Add(s);
                     break;
                 }
@@ -356,9 +356,9 @@ namespace Stabby.World
             }.Finer();
         }
 
-        static bool Seat(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, CaveGraph g, int gi, int src, CaveBrook b, List<FeatureEdit> made)
+        static bool Seat(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, CaveGraph[] caves, int gi, int src, CaveBrook b, List<FeatureEdit> made)
         {
-            var n = g.Nodes[src];
+            var n = caves[gi].Nodes[src];
             var holds = new List<FeatureEdit>();
             FeatureEdit room = default;
             float big = 0f;
@@ -369,7 +369,7 @@ namespace Stabby.World
                 else if (e.Shape == FeatureEdit.Cave && (Underground.Same(e.Ax, e.Az, n.X, n.Z) || Underground.Same(e.Bx, e.Bz, n.X, n.Z))) holds.Add(Underground.Same(e.Ax, e.Az, n.X, n.Z) ? e : Flip(e));
             }
             if (big > 0f) holds.Insert(0, room);
-            if (holds.Count == 0) return Spring(w, rock, edits, gi, b, made);
+            if (holds.Count == 0) return Spring(w, rock, edits, caves, gi, b, made);
             float m = HeadGatherM, x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
             foreach (var h in holds) { x0 = Math.Min(x0, h.MinX); x1 = Math.Max(x1, h.MaxX); z0 = Math.Min(z0, h.MinZ); z1 = Math.Max(z1, h.MaxZ); }
             var near = new List<FeatureEdit>();
@@ -396,27 +396,16 @@ namespace Stabby.World
                     float bottom = floor - Underground.PoolDipM - depth;
                     var e = Underground.PoolDisc(x, z, floor, rp, depth, seed);
                     if (!Underground.Seated(rock.Ground, list, Features.LatticeStepM, e, floor, reach, bottom, near, 0, keep)) continue;
-                    if (Tight(rock.Ground.Detail, edits, made, e, g)) continue;
+                    if (Narrows(w, rock.Ground.Detail, edits, caves, made, e)) continue;
                     made.Add(e);
                     Inflow(w, rock, near, gi, e, made);
                     return true;
                 }
             }
-            return Spring(w, rock, edits, gi, b, made);
+            return Spring(w, rock, edits, caves, gi, b, made);
         }
 
-        static bool Tight(TerrainDetail detail, FeatureEdit[] edits, List<FeatureEdit> made, FeatureEdit pool, CaveGraph g)
-        {
-            var all = new List<FeatureEdit>(edits);
-            all.AddRange(made);
-            all.RemoveAll(Channel);
-            all.Add(pool);
-            var items = all.ToArray();
-            foreach (var edge in g.Edges) if (Underground.Cramped(detail, items, g, edge) != null) return true;
-            return false;
-        }
-
-        static bool Spring(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, int gi, CaveBrook b, List<FeatureEdit> made)
+        static bool Spring(GeneratedWorld w, Rocks rock, FeatureEdit[] edits, CaveGraph[] caves, int gi, CaveBrook b, List<FeatureEdit> made)
         {
             var p = b.Points;
             int rows = p.Length / Raw, k = 1;
@@ -464,9 +453,23 @@ namespace Stabby.World
                 Ax = ax, Ay = ay, Az = az, Bx = bx, By = ay + WallRiseM, Bz = bz,
                 S = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "cave-brook-walls").NextU64() ^ (ulong)gi)).NextFloat(),
             }.Finer();
-            if (!Features.Inside(hole, w.Config.CellMeters)) return false;
+            if (!Features.Inside(hole, w.Config.CellMeters) || Narrows(w, rock.Ground.Detail, edits, caves, made, hole)) return false;
             made.Add(hole);
             return true;
+        }
+
+        static bool Narrows(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, List<FeatureEdit> made, FeatureEdit hole)
+        {
+            float cm = w.Config.CellMeters;
+            int tile = Features.TileOf(hole, cm);
+            var holes = made.FindAll(e => Features.TileOf(e, cm) == tile);
+            holes.Add(hole);
+            var all = Features.Sunk(Array.FindAll(edits, e => Features.TileOf(e, cm) == tile), holes.ToArray());
+            foreach (var g in caves)
+                if (g.Tile == tile)
+                    foreach (var edge in g.Edges)
+                        if (Underground.Along(new[] { hole }, edge).Length > 0 && Underground.Cramped(detail, all, g, edge) != null) return true;
+            return false;
         }
 
         public static bool WallHole(FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Sink && e.R == WallHoleM / Features.CaveHollow;

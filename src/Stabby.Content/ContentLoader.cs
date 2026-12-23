@@ -569,7 +569,7 @@ namespace Stabby.Content
             }
             else d.Rock = null;
             var shore = e.Object("shore");
-            if (shore != null) { d.ShoreMaterial = shore.String("material", ""); d.ShoreAboveWaterM = shore.Float("aboveWaterM", 2.2f); shore.End(); }
+            if (shore != null) { d.ShoreMaterial = shore.String("material", ""); d.ShoreGravel = shore.String("gravel", ""); d.ShoreAboveWaterM = shore.Float("aboveWaterM", 2.2f); shore.End(); }
             var litter = e.Object("litter");
             if (litter != null) { d.NeedleLitter = litter.String("needle", ""); d.LeafLitter = litter.String("leaf", ""); d.LitterCue = litter.Float("cue", 0.45f); litter.End(); }
             var erupted = e.Object("erupted");

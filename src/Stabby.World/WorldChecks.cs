@@ -10,7 +10,7 @@ namespace Stabby.World
         public const float SurfaceTolerance = 1e-3f;
         public const float CorridorFollowShare = 0.7f;
         public const float LowCoastShare = 0.5f;
-        public const float CliffMinRise = 30f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
+        public const float CliffMinRise = 30f, CliffBeachM = 90f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
         public const int ShoreToeMinPairs = 20;
 
         static int FirstUndrained(GeneratedWorld w)
@@ -105,7 +105,7 @@ namespace Stabby.World
             if (clock.Start("erosion")) CheckErosion(w, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
-            if (clock.Start("surface")) { CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
+            if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
             CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock);
             clock.Stop();
             return e;
@@ -126,6 +126,7 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++)
                 if (w.Sea[i] != WorldChunks.SeaFromHeight(w, i)) { e.Add($"cell {i} at {w.Height[i]:F2} m disagrees with sea from height (sea {w.Sea[i]}, lake {hy.Lake(i)})"); break; }
 
+            CheckLeastHeight(w, e);
             CheckRills(w, e);
             CheckRockMass(w, e);
             CheckRockAgrees(w, e);
@@ -254,6 +255,19 @@ namespace Stabby.World
             for (int i = 0; i < w.Ground.Length; i++)
                 if (w.Ground[i] >= count) { bad++; at = at < 0 ? i : at; }
             if (bad > 0) e.Add($"{bad} cells carry no ground index or one outside the table, first at cell {at}");
+        }
+
+        static void CheckLeastHeight(GeneratedWorld w, List<string> e)
+        {
+            int low = 0, at = -1;
+            float least = Erosion.MinLandHeight - SurfaceTolerance - (w.HeightScale < 0 ? 0 : (float)ChunkCodes.Step(w.HeightScale));
+            for (int i = 0; i < w.Height.Length; i++)
+            {
+                if (w.Sea[i] || w.Water.Lake(i) >= 0 || w.Height[i] >= least) continue;
+                low++;
+                if (at < 0 || w.Height[i] < w.Height[at]) at = i;
+            }
+            if (low > 0) e.Add($"{low} land cells lie under {Erosion.MinLandHeight} m, lowest cell {at} at {w.Height[at]:F2} m");
         }
 
         static void CheckRills(GeneratedWorld w, List<string> e)
@@ -784,6 +798,22 @@ namespace Stabby.World
         {
             int cx = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(x / cm + 0.5f))), cz = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(z / cm + 0.5f)));
             return cz * n + cx;
+        }
+
+        public static void CheckShoreGround(GeneratedWorld w, byte[] ground, List<string> e)
+        {
+            var s = w.Materials?.Surface;
+            if (s == null || ground == null || w.Biome == null || w.BiomeIds == null) return;
+            var table = w.Materials.GroundTable();
+            int n = w.Config.Size, bad = 0, first = 0;
+            for (int i = 0; i < ground.Length; i++)
+            {
+                if (w.Sea[i] || w.Biome[i] < 0 || WaterQuery.Wash(w, i % n, i / n, w.Height[i] + SurfaceDetail.ShoreJitterM) <= 0.5f) continue;
+                string id = ground[i] < table.Count ? table[ground[i]].Id : "";
+                if (id == s.ShoreMaterial || id == s.ShoreGravel || EruptionLayers.At(w.Erupted, i % n, i / n, w.Height[i]) != EruptionLayers.None) continue;
+                if (bad++ == 0) first = i;
+            }
+            if (bad > 0) e.Add($"{bad} washed shore cells wear ground that is neither sand nor gravel, first {first % n},{first / n}");
         }
 
         static void CheckNearField(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
@@ -1485,8 +1515,8 @@ namespace Stabby.World
             {
                 if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Carve) continue;
                 all++;
-                float cx = 0.5f * (b.Ax + b.Bx), cz = 0.5f * (b.Az + b.Bz), top = Math.Max(b.Ay, b.By), most = float.MinValue;
-                for (int k = 0; k < 8; k++) most = Math.Max(most, detail.Smooth(cx + FaceRingM * Ring[k].X, cz + FaceRingM * Ring[k].Z));
+                float cx = 0.5f * (b.Ax + b.Bx), cz = 0.5f * (b.Az + b.Bz), top = Math.Max(b.Ay, b.By), most = float.MinValue, ring = FaceRingM + 0.5f * Math.Max(Math.Abs(b.Bx - b.Ax), Math.Abs(b.Bz - b.Az));
+                for (int k = 0; k < 8; k++) most = Math.Max(most, detail.Smooth(cx + ring * Ring[k].X, cz + ring * Ring[k].Z));
                 if (most > top + FaceBelowM) below++;
             }
             if (all >= FaceLeast && below < FaceShare * all) e.Add($"block scars sit only at wall tops: {below} of {all} lie below their face top");
@@ -3218,10 +3248,10 @@ namespace Stabby.World
             }
         }
 
-        static void CheckShores(GeneratedWorld w, int[] island, List<string> e)
+        public static void CheckShores(GeneratedWorld w, int[] island, List<string> e)
         {
             int n = w.Config.Size, need = Math.Max(3, n / 40);
-            float beachMax = Erosion.MinLandHeight + 2.5f + w.Config.BeachGrade * w.Config.CellMeters;
+            float beachMax = Erosion.MinLandHeight + 2.5f + w.Config.BeachGrade * w.Config.CellMeters, beachReach = CliffBeachM + w.Config.CellMeters;
             int beaches = 0, shores = 0;
             for (int k = 0; k < w.Sketch.Landmasses.Count; k++)
             {
@@ -3234,17 +3264,21 @@ namespace Stabby.World
                     {
                         int i = y * n + x;
                         if (island[i] != a) continue;
-                        bool coast = false, shallow = true;
+                        bool coast = false, shallow = true, foot = false;
                         for (int d = 0; d < 8; d++)
                         {
                             int j = (y + Grid.DY[d]) * n + x + Grid.DX[d];
-                            if (!w.Sea[j]) continue;
+                            if (!w.Sea[j])
+                            {
+                                foot |= w.Height[j] <= beachMax && w.SeaDistanceM(j) < beachReach;
+                                continue;
+                            }
                             coast = true;
                             if (w.Height[j] < -BeachMaxDepth) shallow = false;
                         }
+                        if ((coast || foot) && w.Height[i] >= CliffMinRise) cliff++;
                         if (!coast) continue;
                         shore++;
-                        if (w.Height[i] >= CliffMinRise) cliff++;
                         if (w.Height[i] <= beachMax && shallow) beach++;
                     }
                 if (cliff < need) e.Add($"landmass {k} has {cliff} cliff cells");

@@ -365,6 +365,7 @@ public class CarvedMeshTests
     [Fact]
     public void CaveRockHasNoJumpBetweenItsBeds()
     {
+        MergedChecks.Step("LedgesFadeAcrossTheWholeCellBesideOneHugeSlip", LedgesFadeAcrossTheWholeCellBesideOneHugeSlip);
         var room = Maze.Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
         const float step = 0.01f;
         float worst = 0f;
@@ -380,5 +381,19 @@ public class CarvedMeshTests
         }
         output.WriteLine($"room radius {room.HoleR:F1} m, largest change over {step} m is {worst:F3} m");
         Assert.InRange(worst, 0.001f, 8 * step);
+    }
+
+    static void LedgesFadeAcrossTheWholeCellBesideOneHugeSlip()
+    {
+        const int steps = 1000;
+        float most = 0, last = NearField.LedgeKeep(0f, 765f, 0f, 8.7f, 0f, 0.3f), first = last;
+        for (int k = 1; k <= steps; k++)
+        {
+            float keep = NearField.LedgeKeep(0f, 765f, 0f, 8.7f, k / (float)steps, 0.3f);
+            most = Math.Max(most, Math.Abs(keep - last) * steps);
+            last = keep;
+        }
+        Assert.True(first > 0.99f && last < 0.3f, $"ledge keeps {first} then {last}");
+        Assert.True(most < 1.5f, $"the ledge fades at {most} per cell");
     }
 }

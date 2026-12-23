@@ -1233,10 +1233,8 @@ namespace Stabby.World
 
         public const float WalkStride = 0.5f, ClearSide = 0.75f, ClearStep = 0.4f, ClearProbe = 0.25f;
 
-        public static string Cramped(TerrainDetail detail, FeatureEdit[] edits, CaveGraph g, CaveEdge edge)
+        internal static FeatureEdit[] Along(FeatureEdit[] edits, CaveEdge edge)
         {
-            var ground = new DetailGround { Detail = detail };
-            float s = Features.LatticeStepM;
             var p = edge.Points;
             float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
             for (int q = 0; q + 2 < p.Length; q += 3)
@@ -1245,9 +1243,15 @@ namespace Stabby.World
                 z0 = Math.Min(z0, p[q + 2]); z1 = Math.Max(z1, p[q + 2]);
             }
             x0 -= ClearSide + 1f; z0 -= ClearSide + 1f; x1 += ClearSide + 1f; z1 += ClearSide + 1f;
-            var near = new List<FeatureEdit>();
-            foreach (var f in edits) if (f.MaxX >= x0 && f.MinX <= x1 && f.MaxZ >= z0 && f.MinZ <= z1) near.Add(f);
-            var list = new EditArray { Items = near.ToArray() };
+            return Array.FindAll(edits, f => f.MaxX >= x0 && f.MinX <= x1 && f.MaxZ >= z0 && f.MinZ <= z1);
+        }
+
+        public static string Cramped(TerrainDetail detail, FeatureEdit[] edits, CaveGraph g, CaveEdge edge)
+        {
+            var ground = new DetailGround { Detail = detail };
+            float s = Features.LatticeStepM;
+            var p = edge.Points;
+            var list = new EditArray { Items = Along(edits, edge) };
             for (int q = 3; q + 2 < p.Length; q += 3)
             {
                 float ex = p[q] - p[q - 3], ey = p[q + 1] - p[q - 2], ez = p[q + 2] - p[q - 1], run = (float)Math.Sqrt(ex * ex + ez * ez);
