@@ -203,11 +203,11 @@ The first eight go through erosion, climate and water. The boxes from `Basin` do
 | Farm | one town mark on flat forest ground beside a pond | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
 | DryFarm | the same on steppe | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
 
-Four seeds of each recipe are tried, so one unlucky seed does not fail a test. There is no pin file for them. The search held 61 seed pins, and three open generation branches each had to move 15 to 17 of them. Two are left. The merge check read 25 different generated worlds before and reads five now: seeds 4, 13 and 14 at 256 cells, 2 and 3 at 1024.
+Four seeds of each recipe are tried, so one unlucky seed does not fail a test. There is no pin file for them. The search held 63 seed pins, and three open generation branches each had to move 15 or 16 of them. Two are left. The merge check read 25 different generated worlds before and reads five now: seeds 4, 13 and 14 at 256 cells, 2 and 3 at 1024.
 
 ## Where the authored world is not cheaper
 
-- A cached 256 world loads in 0.5 s, less than any of the first eight takes to place. So a run without a generator change gains little. The 708 tests of the merge check took 195 and 156 s before, 133 and 150 s after, with other jobs running. After a generator change they took 499 s before and 267 s after, because five generated worlds are built instead of 25. The search for moved pins comes on top of that; it now covers two pins instead of 61. The worlds they keep on disk shrank from 3.6 GB to 0.7 GB.
+- A cached 256 world loads in 0.5 s, less than any of the first eight takes to place. So a run without a generator change gains little. The 708 tests of the merge check took 195 and 156 s before, 133 and 150 s after, with other jobs running. After a generator change they took 499 s before and 267 s after, because five generated worlds are built instead of 25. The search for moved pins comes on top of that; it now covers two pins instead of 63. The worlds they keep on disk shrank from 3.6 GB to 0.7 GB.
 - `Object.TorsAndHoodoosStandAsSolidAdds`, `Object.TorBasesSitWholeOnGroundAndAPieceOverASlopeFails` and `Object.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch` read rock shapes only. A 256 world reaches that stage in 2.7 s, a little more than `Isle` takes to place. Other tests build `Isle` anyway, so these three add nothing.
 - `Road.RoadTunnelsAreWalkableAndMeetTheirRoads` and `Object.CenotesDropToWalkablePools` keep their 1024 seeds: no authored world showed the first, and the second is a rule for large worlds.
 
