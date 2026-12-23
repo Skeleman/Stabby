@@ -426,6 +426,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Carry, h, sea, flux);
                 Breach(c, stack, recv, sea, src, h, plucked, null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
+                ledger?.Hand(ErosionLedger.Breach, ErosionLedger.Falls, plucked);
                 Array.Copy(h, open, h.Length);
                 for (int pass = 0; pass < c.BlockPasses; pass++)
                 {

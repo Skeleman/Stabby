@@ -84,7 +84,7 @@ and review the new sheets.
 | Scenario | Seed | Seeds of 100 showing it |
 |---|---|---|---|
 | river-through-range | 49 | 1 |
-| river-by-highland | 8 | 7 |
+| river-by-highland | 13 | 41 |
 | lake-outlet-river | 3 | 100 |
 | cliff-meets-beach-or-valley | 5 | 100 |
 | narrow-channel | 4 | 51 |
