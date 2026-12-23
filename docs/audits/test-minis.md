@@ -1,6 +1,6 @@
 # Which tests need a generated world
 
-Every test or merged step that read `TestSeeds` or a whole generated world at generator 482: 160 of them. A small authored world is the default; a seed needs a reason. "Goes to" says where each one now runs:
+Every test or merged step that read `TestSeeds` or a whole generated world at generator 482: 160 of them. "Joined since" below the table lists what changed after that. A small authored world is the default; a seed needs a reason. "Goes to" says where each one now runs:
 
 - **sandbox** (42): a small box authored straight as ground and water, without erosion (`Sandbox`, and the boxes in `Mini`).
 - **mini** (96): a small world grown from an authored sketch by the real stages (`Mini`). The sketch sets the starting land and rock, never the finished feature.
@@ -175,9 +175,27 @@ Every test or merged step that read `TestSeeds` or a whole generated world at ge
 
 Three tests came to main after this survey: `EditGrid.AHoodooNeckHoldsAMeshNodeAtEveryStepItIsDrawnAt` runs on `Dry`, `FineGrid.TheWidestButteFitsAFeatureTile` and `SurfaceNets.NearMeshFollowsJointedRock` on a `Sandbox`.
 
+## Joined since, 2026-12-23
+
+The slowest tests of the table were joined, moved to a smaller world, or dropped where a sweep check asks the same.
+
+| Rows above | Now in |
+|---|---|
+| the 23 `Discovery` rows about one kind each (`StoneRings...` to `QuicksandPatches...`) | `Discovery.FeaturePassDiscoveriesStayValidOnTheFinalEdits`: every kind stands on at least one shared small world, and every site passes the sweep's own check. `Discovery.EveryLandmarkMeetsTheSharedBoundaryRules` reads their shapes. What only a test knew is now in `DiscoveryChecks`, so the sweeps ask it as well: the depth of bogs and quicksand, a shrine that faces its road, where fallen and ancient trees stand, and vent pools away from rivers |
+| `Cave.HallsBuildAtFullSize` | `Cave.SeedsGrowEveryClassAndPass` |
+| the three `DungeonLink` rows on worlds | `DungeonLink.LinksStayDarkAndSurfacedOrStrayOnesAreCaught` |
+| `World.DryHillsPlaceOverhangsAndCaves` | `World.DryHillsGrowRimLipsOverhangsAndCaves` |
+| `TestWorlds.RockStageOnFreshWorldMatchesGroundCacheLoad` | `TestWorlds.CachedWorldsMatchFresh`, on seed 13 at 128 cells |
+| `GroundBake.LoadedWorldReadyToPlaceMatchesTheHost`, `Discovery.LoadedWorldPlacesTheSameDiscoveries` | `Discovery.LoadedWorldPlacesTheSameEditsAndDiscoveries`, on `Seeded` |
+| `LoneAnchor.LoneKindsHoldUniqueAnchorsThatDecodeToTheirDefinition` | the sweep's object id and anchor checks, and `Town.TownObjectsHoldAnchorsThatResolveToTheirChunk` |
+
+These stayed but left their seeds: the other `GroundBake` rows run on a 1440 m box with a hill town beside bogs, `DensityBudget.DoubleDensityDoublesScatterAndBarelyMovesStructures` on `Dry`, `Object.CenotesDropToWalkablePools` on `Main`, `Vents` and, for the rule of two to four cenotes, two flat boxes of 1024 cells, and `Road.RoadTunnelsAreWalkableAndMeetTheirRoads` on `Ridge`.
+
+The merge check now builds these from a seed's own sketch: seed 13 at 256 cells (ground only), at 128 and at 64, seeds 1 and 2 at 256 cells of 5.6 m, and `Seeded`.
+
 ## Tests that needed a whole 2048 world
 
-`Cave.HallsBuildAtFullSize`, `Discovery.SunkenTemplesStepDownIntoLakes` and `Discovery.VentPoolsHoldWaterAtTheGameCell` (it was `VentPoolsHoldWaterOnSeed2At2048`) moved first. All three now run on boxes at the game cell size. `Discovery.FumaroleFieldsSitOnHotspotGround` was pinned at 256, not 2048. No feature test reads a 2048 world any more.
+`Cave.HallsBuildAtFullSize`, `Discovery.SunkenTemplesStepDownIntoLakes` and `Discovery.VentPoolsHoldWaterAtTheGameCell` (it was `VentPoolsHoldWaterOnSeed2At2048`) moved first, all to boxes at the game cell size. `Discovery.FumaroleFieldsSitOnHotspotGround` was pinned at 256, not 2048. No feature test reads a 2048 world any more.
 
 ## The small worlds
 
@@ -201,14 +219,15 @@ The first eight go through erosion, climate and water. The boxes from `Basin` do
 | Steps | one town mark on an 8 degree slope with low ridges running down it, beside a pond | 48 | 11.25 | 3 | <0.1-0.1 | 0.1-0.2 | 0.3-0.7 |
 | Farm | one town mark on flat forest ground beside a pond | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
 | DryFarm | the same on steppe | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
+| Ridge | a 50 m ridge between two flat valleys, each with a town mark, a pond and a sea corner | 160 | 11.25 | 1 | <0.1 | 0.1 | 0.3-0.6 |
+| Seeded | the land its own seed draws, so a saved copy can be loaded back | 96 | 90 | 1 | | | |
 
-Four seeds of each recipe are tried, so one unlucky seed does not fail a test. There is no pin file for them. The search held 63 seed pins, and three open generation branches each had to move 15 or 16 of them. Two are left. The merge check read 25 different generated worlds before and reads five now: seeds 4, 13 and 14 at 256 cells, 2 and 3 at 1024.
+"Tests" counts the rows of the survey; `Ridge` and `Seeded` came later. Two seeds of each recipe are shared by the run, and a search tries up to four, so one unlucky seed does not fail a test. There is no pin file for them. The search held 63 seed pins, and three open generation branches each had to move 15 or 16 of them. None is left. The merge check read 25 different generated worlds before.
 
 ## Where the authored world is not cheaper
 
-- A cached 256 world loads in 0.5 s, less than any of the first eight takes to place. So a run without a generator change gains little. The 708 tests of the merge check took 195 and 156 s before, 133 and 150 s after, with other jobs running. After a generator change they took 499 s before and 267 s after, because five generated worlds are built instead of 25. The search for moved pins comes on top of that; it now covers two pins instead of 63. The worlds they keep on disk shrank from 3.6 GB to 0.7 GB.
+- A cached 256 world loads in 0.5 s, less than any of the first eight takes to place. So a run without a generator change gains little. The 708 tests of the merge check took 195 and 156 s before, 133 and 150 s after, with other jobs running. After a generator change they took 499 s before and 267 s after, because five generated worlds are built instead of 25. The search for moved pins came on top of that; it has none left to look for. The worlds they keep on disk shrank from 3.6 GB to 0.7 GB.
 - `Object.TorsAndHoodoosStandAsSolidAdds`, `Object.TorBasesSitWholeOnGroundAndAPieceOverASlopeFails` and `Object.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch` read rock shapes only. A 256 world reaches that stage in 2.7 s, a little more than `Isle` takes to place. Other tests build `Isle` anyway, so these three add nothing.
-- `Road.RoadTunnelsAreWalkableAndMeetTheirRoads` and `Object.CenotesDropToWalkablePools` keep their 1024 seeds: no authored world showed the first, and the second is a rule for large worlds.
 
 ## The tightenings, splits and hypotheses of the coupling audit
 
@@ -230,7 +249,7 @@ A generator change reshuffles what a seed grows, much like building every small 
 
 In the first version of the move, 21 failed on seeds 5-8 and 6 on seeds 9-12, because their worlds held too few of the feature.
 
-`Town.TownsAreDeterministicAcrossFields` is unchanged from main. It asks for a town in each of eight boxes, but 3 of 24 flat boxes and 1 of 24 boxes on 8 degrees grow none. So about every second generator change will fail it. It should ask for a town in the eight boxes together.
+`Town.TownsAreDeterministicAcrossFields` asked for a town in each of eight boxes, but 3 of 24 flat boxes and 1 of 24 boxes on 8 degrees grow none, so about every second generator change would have failed it. It now asks for a town in the eight boxes together.
 
 A test may pool the seeds of two recipes that other tests build anyway: that costs little and makes a miss rare. The town, discovery and landmark tests do. Layouts that did not make a rare feature more common, so nobody need try them again: a shore box of 1440 m or 2880 m for the castaway wreck, wider hotspots or four of them in the `Hotspot` box, and a cave chance of 1 on the mainland.
 
@@ -245,10 +264,9 @@ None of these is fixed here.
 
 ## Open points
 
-- `CLAUDE.md` rule 14 still sends feature tests to `TestWorlds.Default`. Proposed: "Feature tests run on a small authored world (`Sandbox` or `Mini`) unless the fact is about what generation makes by itself, and say why." The tests skill needs the same change where it tells the reader to add a `Want`.
-- The test that happens to build a shared world first carries the build in its own time; the tests that wait for it do not. Counting it as a wait for the first one too would stop SLOW flags that move from test to test.
-- These still name the 2048 world or its cell size as a number: the usage text and size list in `tools/Stabby.Cli/Program.cs`, `density-check.sh`, `play-build.sh` and `Features.LatticeStepM`.
-- When the job queue stops a silent job, the job's child processes keep running on Windows.
+- `CLAUDE.md` rule 14 still sends feature tests to `TestWorlds.Default`. Proposed: "Feature tests run on a small authored world (`Sandbox` or `Mini`) unless the fact is about what generation makes by itself, and say why." The tests skill already says so.
+- `Features.LatticeStepM` follows the game cell now. When the game moves to 4096 cells it becomes 5.6 m at every world size, and generated caves change with it.
+- No test uses the seed search of `TestSeeds` any more; `pins.sh` only renews the output pin.
 - `Cliffs.Place` has no caller.
 
 ## The river delta trial

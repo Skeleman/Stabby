@@ -78,8 +78,8 @@ public class ShedTests
         var lib = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
         Assert.Contains(lib.Objects, d => d.Placement.RainMinMm > 0);
         float rain = p.W.Climate.PrecipitationMm.Nodes.Average();
-        foreach (var d in lib.Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
-        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
+        foreach (var d in lib.ScaleDensity(0.1f).Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
+        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites).Adopt(p.Field.CachesWithoutChunks());
         var shed = new ObjectField(w, detail, p.Edits, lib, p.Sites);
         int across = full.ChunksAcross;
         var ids = Enumerable.Range(0, across * across).Where(i => i % 2 == 0).ToArray();
