@@ -112,8 +112,10 @@ Pick the first of these that shows the fact:
    across, built in well under a second.
 2. `Mini`: a small world from an authored sketch, run through every real stage.
    The sketch sets land, lift, rain and regions, never the finished feature.
-   Share a preset; each builds once per run. `Mini.With` tries four seeds of
-   one recipe and fails with "PRECONDITION UNMET" when none holds the feature.
+   Share a preset; each builds once per run. A test that reads no objects takes
+   `Mini.Ground`, which stops before anything is placed. `Mini.With` tries four
+   seeds of one recipe and fails with "PRECONDITION UNMET" when none holds the
+   feature.
    Its condition names the feature, never the test's own assertion.
 3. `TestWorlds.Default`: when the fact is about what generation makes by
    itself, a saved and reloaded world, or the cache.

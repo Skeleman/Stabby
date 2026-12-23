@@ -26,7 +26,7 @@ public class NaturalObjectTests
     [Fact]
     public void FallBouldersLieBelowTheirFallsAndThinTheScatter()
     {
-        var n = Mini.Main.Natural(Mini.Main.With("a fall that drops boulders", p => p.W.Falls.Any(f => f.BoulderM3 > 0)).Seed);
+        var n = Mini.Main.Natural(Mini.Main.Ground("a fall that drops boulders", g => g.Falls.Any(f => f.BoulderM3 > 0)).Config.Seed);
         var w = n.W;
         float cm = w.Config.CellMeters;
         var falls = w.Falls.Where(f => f.BoulderM3 > 0).ToArray();

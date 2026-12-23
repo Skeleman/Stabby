@@ -114,7 +114,7 @@ public class WaterQueryTests
     [Fact]
     public void SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon()
     {
-        var w = Mini.Isle.With("a river mouth", p => WaterQuery.Mouths(p.W).Count > 0).W;
+        var w = Mini.Isle.Ground("a river mouth", g => WaterQuery.Mouths(g).Count > 0);
         var mouths = WaterQuery.Mouths(w);
         Assert.NotEmpty(mouths);
         var plume = WaterQuery.Plume(w, mouths);

@@ -471,8 +471,8 @@ public class DiscoveryTests
         }
     }
 
-    static GeneratedWorld YoungVent => Mini.Vents.With("fresh lava and ash", p => EruptedGround(p.W) is { Fresh: > 0, Ash: > 0 }).W;
-    static GeneratedWorld QuietVent => Mini.Isle.With("old lava ground and no fresh lava", p => TestSeeds.OldLavaOnly(p.W)).W;
+    static GeneratedWorld YoungVent => Mini.Vents.Ground("fresh lava and ash", g => EruptedGround(g) is { Fresh: > 0, Ash: > 0 });
+    static GeneratedWorld QuietVent => Mini.Isle.Ground("old lava ground and no fresh lava", TestSeeds.OldLavaOnly);
 
     static (int Fresh, int Own, int Ash, int AshOwn, int Shed, List<string> Odd) EruptedGround(GeneratedWorld w)
     {

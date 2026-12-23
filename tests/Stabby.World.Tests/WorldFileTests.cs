@@ -12,7 +12,7 @@ public class WorldFileTests
     [Fact]
     public void BakedWorldLoadsBackStable()
     {
-        var host = Mini.Cold.With("moraines with kettles", p => p.W.Sketch.Moraines.Count > 0 && p.W.Sketch.Moraines.All(m => m.Kettles.Count > 0)).W;
+        var host = Mini.Cold.Ground("moraines with kettles", g => g.Sketch.Moraines.Count > 0 && g.Sketch.Moraines.All(m => m.Kettles.Count > 0));
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
         var loaded = WorldFile.Read(bytes, TestWorlds.Biomes, Materials);
 

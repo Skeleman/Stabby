@@ -17,8 +17,6 @@ public class WorldTests
     static WorldConfig Cfg(ulong seed, int size = 256) =>
         new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
 
-    static GeneratedWorld Gen(ulong seed, int size = 256) => TestWorlds.World(seed, size);
-
     [Fact]
     public void IslePlacesOverhangsAndCaves()
     {
@@ -50,10 +48,10 @@ public class WorldTests
     {
         int moraines = 0, kettles = 0, wet = 0, deltas = 0, channels = 0;
         var errors = new List<string>();
-        var cold = Mini.Cold.With("a moraine", p => p.W.Sketch.Moraines.Count > 0);
-        var coast = Mini.Coast.With("a delta with an islet", p => p.W.Water.Deltas.Any(d => d.Heads.Count > 0));
-        var peaks = Mini.Isle.With("windward and lee slopes", p => RainShadow(p.W) is { Windward: > 100, Lee: > 100 });
-        foreach (var (name, w) in new[] { ("cold", cold.W), ("coast", coast.W), ("isle", peaks.W) })
+        var cold = Mini.Cold.Ground("a moraine", g => g.Sketch.Moraines.Count > 0);
+        var coast = Mini.Coast.Ground("a delta with an islet", g => g.Water.Deltas.Any(d => d.Heads.Count > 0));
+        var peaks = Mini.Isle.Ground("windward and lee slopes", g => RainShadow(g) is { Windward: > 100, Lee: > 100 });
+        foreach (var (name, w) in new[] { ("cold", cold), ("coast", coast), ("isle", peaks) })
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -74,10 +72,10 @@ public class WorldTests
         Assert.True(moraines >= 1 && kettles >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water");
         Assert.Empty(errors);
         Assert.True(deltas >= 1 && channels >= 2 * deltas, $"{deltas} deltas with {channels} distributaries");
-        var rain = RainShadow(peaks.W);
+        var rain = RainShadow(peaks);
         Assert.True(rain.WindMm > 1.1 * rain.LeeMm, $"windward {rain.WindMm:F0} mm vs leeward {rain.LeeMm:F0} mm");
 
-        var broken = Mini.Coast.Fresh(coast.Seed);
+        var broken = Mini.Coast.Fresh(coast.Config.Seed);
         var hy = broken.Water;
         string before = string.Join(";", hy.Deltas.ConvertAll(d => d.Apex + ":" + string.Join(",", d.Heads) + "/" + string.Join(",", d.Branches)));
         WorldChunks.Relink(broken);
@@ -92,7 +90,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = Mini.Isle.With("a fall with four or more lip runs", p => p.W.Water.Rivers.Any(s => s.Falls.Any(f => Hydrology.LipRuns(f).Count >= 4))).W;
+        var w = Mini.Isle.Ground("a fall with four or more lip runs", g => g.Water.Rivers.Any(s => s.Falls.Any(f => Hydrology.LipRuns(f).Count >= 4)));
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -207,7 +205,7 @@ public class WorldTests
     [Fact]
     public void WorldsHaveRiversLakesAndMountains()
     {
-        var w = Mini.Main.At(1).W;
+        var w = Mini.Main.Ground(1);
         Assert.True(w.Water.Rivers.Count > 10, $"{w.Water.Rivers.Count} river reaches");
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
     }
@@ -331,7 +329,7 @@ public class WorldTests
         var json = File.ReadAllText(Path.Combine(root, "geology.json"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"cycles\": 16", "\"cycles\": 99"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"strength\": 0.85", "\"strength\": 1.5"), "test"));
-        var w = Mini.Main.At(1).W;
+        var w = Mini.Main.Ground(1);
         var lib = ContentLoader.LoadMaterials(root);
         var geo = new Geology(w.Config, lib);
         var g = new GeoSample();
@@ -353,7 +351,7 @@ public class WorldTests
             Assert.Equal(lib.Strata[s].ThicknessM / 0.5f, bands.Count(b => geo.Beds[b].Stratum == s), 2f * geo.Beds.Count);
         foreach (var f in geo.Formations)
             Assert.Equal(Math.Max(1, f.Cycles) * f.Members.Count, geo.Beds.Count(b => geo.Formations[b.Formation] == f));
-        var w = Mini.Main.At(1).W;
+        var w = Mini.Main.Ground(1);
         var a = lib.Offsets(w);
         Assert.Equal(a, lib.Offsets(w));
         Assert.Contains(a, v => Math.Abs(v) > 1f);

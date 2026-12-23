@@ -31,6 +31,7 @@ sealed class Mini
     public readonly int Cells;
     public readonly float CellMeters;
     readonly Func<ulong, GeneratedWorld> make;
+    readonly ConcurrentDictionary<ulong, Lazy<GeneratedWorld>> ground = new();
     readonly ConcurrentDictionary<ulong, Lazy<TestWorlds.Placed>> built = new();
     readonly ConcurrentDictionary<ulong, Lazy<TestWorlds.Natured>> natured = new();
 
@@ -41,6 +42,8 @@ sealed class Mini
     public float Span => Cells * CellMeters;
 
     public GeneratedWorld Fresh(ulong seed = 1) => WorldBudget.Fresh(Cells, "mini", () => make(seed));
+
+    public GeneratedWorld Ground(ulong seed) => Once(ground, seed, s => WorldGuard.Record($"mini-{Name}-{s}", make(s)));
 
     public TestWorlds.Natured Natural(ulong seed) => Once(natured, seed, Nature);
 
@@ -59,10 +62,14 @@ sealed class Mini
         }
     }
 
-    public TestWorlds.Placed With(string what, Func<TestWorlds.Placed, bool> has)
+    public GeneratedWorld Ground(string what, Func<GeneratedWorld, bool> has) => First(Ground, what, has);
+
+    public TestWorlds.Placed With(string what, Func<TestWorlds.Placed, bool> has) => First(At, what, has);
+
+    T First<T>(Func<ulong, T> at, string what, Func<T, bool> has)
     {
         for (ulong s = 1; s <= Tries; s++)
-            if (At(s) is var p && has(p)) return p;
+            if (at(s) is var p && has(p)) return p;
         throw new PreconditionUnmet($"none of the {Tries} authored {Name} worlds has {what}");
     }
 
@@ -70,7 +77,7 @@ sealed class Mini
 
     TestWorlds.Natured Nature(ulong seed)
     {
-        var w = WorldGuard.Record($"mini-{Name}-{seed}", make(seed));
+        var w = Ground(seed);
         var detail = new TerrainDetail(w);
         return new TestWorlds.Natured { W = w, Detail = detail, Stage = Features.Natural(w, detail, Features.Rock(w, detail)), Seed = seed, Size = Cells };
     }
