@@ -6,16 +6,18 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 491;
+        public const int GeneratorVersion = 498;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
+        public const int GameSize = 2048;
+        public const float GameCellMeters = MapMeters / GameSize;
         public int Size = 512;
         public float CellMeters = MapMeters / 512;
         public static float CellMetersFor(int size) => MapMeters / size;
 
         public const float ZoneMeters = 45f, ClimateMeters = 45f, LookMeters = 45f;
-        public static int StrideFor(float cellMeters, float meters) => Math.Max(1, (int)Math.Floor(meters / cellMeters + 0.5f));
+        public static int StrideFor(float cellMeters, float meters, int least = 1) => Math.Max(least, (int)Math.Floor(meters / cellMeters + 0.5f));
         public int ZoneStride => StrideFor(CellMeters, ZoneMeters);
         public int ClimateStride => StrideFor(CellMeters, ClimateMeters);
         public int LookStride => StrideFor(CellMeters, LookMeters);

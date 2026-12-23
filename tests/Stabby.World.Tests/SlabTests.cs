@@ -49,6 +49,8 @@ public class SlabTests
             }
     }
 
+    static TestWorlds.Placed Walls => Mini.HotCaves.With("rock blocks", p => p.Edits.Any(e => e.Shape == FeatureEdit.Block));
+
     static bool Carved(FeatureEdit e, float x, float y, float inward) => Features.Edit(new EditArray { Items = [e] }, 200 - y, x, y, inward) <= 0;
 
     [Fact]
@@ -100,7 +102,7 @@ public class SlabTests
     [Fact]
     public void PlacedBlocksMeshTheSameOnEveryPath()
     {
-        var p = TestSeeds.Pin(TestSeeds.Blocks);
+        var p = Walls;
         var at = p.Edits.Where(e => e.Shape == FeatureEdit.Block).OrderByDescending(e => e.W).First();
         for (int level = 0; level < 3; level++)
         {

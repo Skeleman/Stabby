@@ -31,6 +31,6 @@ unity/* -> LintTests|ChunkZipTests|RuntimeParityTests|PoolSizeTests
 tools/scripts/* -> TestImpactTests|Tools
 tools/perf/density-budgets.txt -> DensityBudgetTests
 tests/Stabby.World.Tests/BuildMemory.cs tests/Stabby.World.Tests/WorldBudget.cs tests/Stabby.World.Tests/Needs.cs tests/Stabby.World.Tests/needs.txt -> BuildMemoryTests|BuildLogTests
-tests/Stabby.World.Tests/Sandbox.cs tests/Stabby.World.Tests/SandboxTests.cs -> Tools|Creatures|Objects|Towns|Discoveries
+tests/Stabby.World.Tests/Sandbox.cs tests/Stabby.World.Tests/SandboxTests.cs tests/Stabby.World.Tests/Mini.cs -> Tools|Creatures|Objects|Towns|Discoveries|Caves|Materials|Mesh|Roads|Rock|Terrain|Water
 fallback -> ALL
 tests/Stabby.World.Tests/seed-pins.txt -> TestImpactTests

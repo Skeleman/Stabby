@@ -241,7 +241,7 @@ namespace Stabby.World
         static List<int> Mouths(GeneratedWorld w, int tx, int ty)
         {
             var list = new List<int>();
-            int n = w.Config.Size, t = Features.TileCells, m = Features.MarginCells;
+            int n = w.Config.Size, t = Features.TileCells(w.Config.CellMeters), m = Features.MarginCells(w.Config.CellMeters);
             for (int y = ty * t + m; y < (ty + 1) * t - m; y++)
                 for (int x = tx * t + m; x < (tx + 1) * t - m; x++)
                 {

@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float SpacingLoM = 9f, SpacingHiM = 24f, Jitter = 0.7f, OpenLo = 0.3f, OpenHi = 0.75f, OpenWaveM = 50f, OpenVary = 0.5f;
         public const float GrooveHardM = 1.5f, GrooveSoftM = 4f, StepSoftM = 0.6f, DepthFrac = 0.08f, DepthMaxM = 3f, Cross = 0.5f, BedBlendM = 6f, Flare = 1.5f;
-        public const float WobbleM = 1.6f, WobbleWaveM = 36f, RoundHardM = 0.8f, RoundSoftM = 2.5f, RoundFrac = 0.1f, RoundShare = 0.5f;
+        public const float WobbleM = 1.6f, WobbleWaveM = 36f, RoundHardM = 0.8f, RoundSoftM = 2.5f, RoundFrac = 0.1f, RoundShare = 0.5f, CreaseM = 0.5f;
         public const float RoughFloorM = 0.25f, RoughHardM = 0.5f, RoughFrac = 0.1f, RoughSoil = 0.3f, SlopeLo = 0.05f, SlopeHi = 0.6f, FlatShare = 0.3f;
         public const float DownFrac = DepthFrac * (1 + Cross) + RoughFrac + 2 * RoundShare * RoundFrac, UpFrac = RoughFrac;
 
@@ -53,7 +53,8 @@ namespace Stabby.World
             float o0 = bt < 1 ? Open(seed, edge, b0, along) : 0, o1 = bt > 0 ? Open(seed, edge, b0 + 1, along) : 0;
             float open = o0 + (o1 - o0) * bt;
             float soft = Math.Min(half, Math.Max(round, StepSoftM + width * (1 - open)));
-            edgeIn = Math.Max(0, Math.Min(half, round) - Math.Abs(d));
+            float reach = Math.Min(half, round);
+            edgeIn = Math.Abs(d) < reach ? Bow(reach) - Bow(d) : 0;
             float lo = Unit(Noise.Hash(seed, edge - 1, 4)) - 0.5f, hi = Unit(Noise.Hash(seed, edge, 4)) - 0.5f;
             step = lo + (hi - lo) * Grid.Smoothstep(-soft, soft, d);
             float t = Math.Min(1, Math.Abs(d) / Math.Min(half, width)), g = 1 - t * t;
@@ -64,6 +65,8 @@ namespace Stabby.World
 
         static float Open(uint seed, int edge, int bed, float along) =>
             Grid.Smoothstep(OpenLo, OpenHi, Unit(Noise.Hash(seed ^ (uint)bed * 0x9E3779B9u, edge, 2)) + OpenVary * Noise.Gradient(seed + 3u, along / OpenWaveM, edge * 7.31f + bed * 3.17f));
+
+        static float Bow(float d) => (float)Math.Sqrt(d * d + CreaseM * CreaseM);
 
         static float Unit(uint h) => h * (1f / uint.MaxValue);
     }

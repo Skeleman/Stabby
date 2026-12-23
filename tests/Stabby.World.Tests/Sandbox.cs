@@ -4,12 +4,12 @@ namespace Stabby.World.Tests;
 
 sealed class Sandbox
 {
-    public const int Cells = 24, TownCells = 48;
-    public const float CellMeters = 11.25f, BaseM = 40f, DryRainMm = 800f;
+    public const float CellMeters = WorldConfig.GameCellMeters, SpanM = 270f, TownSpanM = 540f, BaseM = 40f, DryRainMm = 800f;
+    public const int TownCells = (int)(TownSpanM / CellMeters);
 
     public readonly GeneratedWorld W;
     TerrainDetail? detail;
-    Placed? placed;
+    TestWorlds.Placed? placed;
 
     Sandbox(GeneratedWorld w) => W = w;
 
@@ -17,25 +17,17 @@ sealed class Sandbox
     public float Span => W.Config.Size * W.Config.CellMeters;
     public TerrainDetail Detail => detail ??= new TerrainDetail(W);
     public NearArrays Near => Detail.Cells;
-    public Placed Place => placed ??= Run();
+    public TestWorlds.Placed Place => placed ??= Run();
 
-    public sealed class Placed
+    TestWorlds.Placed Run()
     {
-        public required FeatureEdit[] Edits;
-        public required CaveGraph[] Graphs;
-        public required ObjectInstance[] Sites;
-        public required RoadSegment[] Roads;
-        public required ObjectField Field;
+        var edits = Features.Place(W, Detail, out var graphs, out var sites, out var roads, out var pass);
+        return new TestWorlds.Placed { W = W, Detail = Detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(W, Detail, edits, TestWorlds.Objects, sites), Seed = W.Config.Seed, Size = Size, pass = pass };
     }
 
-    Placed Run()
+    public static Sandbox Ground(Func<float, float, float> height, string? biome, Func<float, float, bool>? sea = null, float rainMm = DryRainMm, float spanM = SpanM, float cellMeters = CellMeters, ulong seed = 1, float seaTempC = 9f, IEnumerable<RegionSketch>? regions = null, bool terrainOnly = false, CaveLibrary? caves = null)
     {
-        var edits = Features.Place(W, Detail, out var graphs, out var sites, out var roads, out _);
-        return new Placed { Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(W, Detail, edits, TestWorlds.Objects, sites) };
-    }
-
-    public static Sandbox Ground(Func<float, float, float> height, string? biome, Func<float, float, bool>? sea = null, float rainMm = DryRainMm, int cells = Cells, float cellMeters = CellMeters, ulong seed = 1, float seaTempC = 9f, IEnumerable<RegionSketch>? regions = null, bool terrainOnly = false, CaveLibrary? caves = null)
-    {
+        int cells = (int)Math.Round(spanM / cellMeters);
         var c = new WorldConfig { Seed = seed, Size = cells, CellMeters = cellMeters, SeaLevelTempC = seaTempC, UniformRainMm = terrainOnly ? rainMm : 0f };
         var h = new float[cells * cells];
         var s = new bool[cells * cells];
@@ -49,58 +41,98 @@ sealed class Sandbox
         return new Sandbox(WorldGenerator.Authored(c, h, s, rainMm, TestWorlds.Biomes, TestWorlds.Materials, biome, TestWorlds.Objects, caves ?? TestWorlds.Caves, regions));
     }
 
-    public static Sandbox Flat(string biome = "temperate-forest", int cells = Cells, ulong seed = 1, float cellMeters = CellMeters) =>
-        Ground((_, _) => BaseM, biome, cells: cells, cellMeters: cellMeters, seed: seed);
+    public static Sandbox Flat(string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, float cellMeters = CellMeters) =>
+        Ground((_, _) => BaseM, biome, spanM: spanM, cellMeters: cellMeters, seed: seed);
 
-    public static Sandbox Slope(float degrees, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    public static Sandbox Slope(float degrees, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1)
     {
         float grade = (float)Math.Tan(degrees * Math.PI / 180);
-        return Ground((x, _) => BaseM + x * grade, biome, cells: cells, seed: seed);
+        return Ground((x, _) => BaseM + x * grade, biome, spanM: spanM, seed: seed);
     }
 
-    public static Sandbox Hills(float amplitudeM = 12f, float wavelengthM = 90f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    public static Sandbox Hills(float amplitudeM = 12f, float wavelengthM = 90f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1)
     {
         float k = (float)(2 * Math.PI) / wavelengthM;
-        return Ground((x, z) => BaseM + amplitudeM * (float)(Math.Sin(x * k) * Math.Cos(z * k * 0.7f)), biome, cells: cells, seed: seed);
+        return Ground((x, z) => BaseM + amplitudeM * (float)(Math.Sin(x * k) * Math.Cos(z * k * 0.7f)), biome, spanM: spanM, seed: seed);
     }
 
-    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1)
+    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1)
     {
-        float mid = cells * CellMeters * 0.5f;
+        float mid = spanM * 0.5f;
         return Ground((x, z) =>
         {
             float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / radiusM;
             return BaseM - depthM * Math.Max(0f, 1f - d * d);
-        }, biome, cells: cells, seed: seed);
+        }, biome, spanM: spanM, seed: seed);
     }
 
-    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", int cells = TownCells, ulong seed = 1)
+    public static Sandbox FedPond(float rainMm = 2e4f, string biome = "temperate-forest", ulong seed = 1)
     {
+        const float mid = MoundSpanM * 0.5f, at = 200f, radius = 120f, depth = 10f;
+        return Ground((x, z) =>
+        {
+            float d = MathF.Sqrt((x - mid) * (x - mid) + (z - at) * (z - at)) / radius;
+            return BaseM + z * 0.002f + MathF.Abs(x - mid) * 0.15f - depth * MathF.Max(0f, 1f - d * d);
+        }, biome, (_, z) => z < CellMeters, rainMm, MoundSpanM, seed: seed);
+    }
+
+    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", float spanM = TownSpanM, ulong seed = 1, float ridgeM = 0f)
+    {
+        const float ridgeEveryM = 60f, ridgeRunInM = 40f;
         float grade = (float)Math.Tan(degrees * Math.PI / 180), pond = 90f, radius = 80f;
         var box = Ground((x, z) =>
         {
-            float d = (float)Math.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius;
-            return BaseM + Math.Max(0f, x - pond - radius) * grade - 4f * Math.Max(0f, 1f - d * d);
-        }, biome, cells: cells, seed: seed);
-        box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = cells * 0.5f, Y = cells * 0.5f });
+            float d = (float)Math.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius, up = Math.Max(0f, x - pond - radius);
+            return BaseM + up * grade + ridgeM * MathF.Sin(z * 2f * MathF.PI / ridgeEveryM) * Math.Min(1f, up / ridgeRunInM) - 4f * Math.Max(0f, 1f - d * d);
+        }, biome, spanM: spanM, seed: seed);
+        box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = box.Size * 0.5f, Y = box.Size * 0.5f });
         return box;
     }
 
-    public static Sandbox Island(string? biome = "temperate-forest", float rainMm = DryRainMm, int cells = TownCells, float cellMeters = CellMeters, int rim = 4, ulong seed = 1, float seaTempC = 9f, Func<float, float, float>? land = null, IEnumerable<RegionSketch>? regions = null, bool terrainOnly = false, CaveLibrary? caves = null)
+    public const float BasinSpanM = 720f, MoundSpanM = 1440f, VentSpanM = 2880f;
+
+    public static Sandbox Basin(ulong seed = 1, string biome = "temperate-forest")
     {
-        float span = cells * cellMeters;
-        float Edge(float x, float z) => Math.Min(Math.Min(x, z), Math.Min(span - x, span - z)) / cellMeters;
+        const float mid = BasinSpanM * 0.5f, half = 200f, depth = 4f, bank = 0.15f, shelf = 1f, outlet = 17f;
+        return Ground((x, z) =>
+        {
+            float h = BaseM + Math.Clamp((Math.Max(Math.Abs(x - mid), Math.Abs(z - mid)) - half) * bank, -depth, shelf);
+            return x < mid && Math.Abs(z - mid) < outlet ? Math.Min(h, BaseM) : h;
+        }, biome, (x, z) => x < CellMeters && z > mid && z < mid + CellMeters, spanM: BasinSpanM, seed: seed);
+    }
+
+    public static Sandbox Mounds(string? caveClass = null, ulong seed = 1, string biome = "temperate-forest", float rainMm = 2500f, float seaTempC = 9f, float obsidianChance = 0f)
+    {
+        const float pitch = 360f, rise = 160f, top = 60f, foot = 175f;
+        var lib = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        lib.Chance = 1f;
+        if (obsidianChance > 0f) lib.ObsidianChance = obsidianChance;
+        foreach (var c in lib.Classes) c.Weight = caveClass == null || c.Id == caveClass ? 1f : 0f;
+        static float Off(float v) => v - pitch * (MathF.Floor(v / pitch) + 0.5f);
+        return Ground((x, z) => BaseM + rise * (1f - Grid.Smoothstep(top, foot, MathF.Sqrt(Off(x) * Off(x) + Off(z) * Off(z)))), biome, rainMm: rainMm, spanM: MoundSpanM, seed: seed, seaTempC: seaTempC, caves: lib);
+    }
+
+    public static Sandbox Vents(ulong seed = 1, string biome = "steppe")
+    {
+        var box = Hills(10f, 700f, biome, VentSpanM, seed);
+        box.W.Sketch.Hotspots.Add(new HotspotSketch { Kind = 2, X = box.Size * 0.5f, Y = box.Size * 0.5f, Radius = 100f / CellMeters });
+        return box;
+    }
+
+    public static Sandbox Island(string? biome = "temperate-forest", float rainMm = DryRainMm, float spanM = TownSpanM, float cellMeters = CellMeters, float rimM = 45f, ulong seed = 1, float seaTempC = 9f, Func<float, float, float>? land = null, IEnumerable<RegionSketch>? regions = null, bool terrainOnly = false, CaveLibrary? caves = null)
+    {
+        float Edge(float x, float z) => Math.Min(Math.Min(x, z), Math.Min(spanM - x, spanM - z));
         return Ground((x, z) =>
         {
             float e = Edge(x, z), top = land?.Invoke(x, z) ?? BaseM;
-            return e < 1f ? -10f : rim <= 1 ? top : Math.Min(top, -10f + (e - 1f) / (rim - 1) * (top + 10f));
-        }, biome, (x, z) => Edge(x, z) < 1f, rainMm, cells, cellMeters, seed, seaTempC, regions, terrainOnly, caves);
+            return e < cellMeters ? -10f : rimM <= cellMeters ? top : Math.Min(top, -10f + (e - cellMeters) / (rimM - cellMeters) * (top + 10f));
+        }, biome, (x, z) => Edge(x, z) < cellMeters, rainMm, spanM, cellMeters, seed, seaTempC, regions, terrainOnly, caves);
     }
 
-    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", int cells = Cells, ulong seed = 1, bool terrainOnly = false)
+    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, bool terrainOnly = false)
     {
-        float mid = cells * CellMeters * 0.5f;
-        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, cells, seed: seed, terrainOnly: terrainOnly);
+        float mid = spanM * 0.5f;
+        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, spanM, seed: seed, terrainOnly: terrainOnly);
     }
 
     public const float CliffX = 60f, FootM = 20f, PlateauM = 220f;

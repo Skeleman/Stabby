@@ -104,21 +104,51 @@ with `WorldGuard: <name>`. Use `TestWorlds.Fresh` when you need to change a
 world. `STABBY_WORLD_GUARD=0` disables the check; use it only to bisect, never
 to commit around a violation.
 
+## Worlds for a test
+
+Pick the first of these that shows the fact:
+
+1. `Sandbox`: authored ground without erosion, a few hundred metres to 3 km
+   across. Most build in under a second, the cave mounds in two or three.
+2. `Mini`: a small world from an authored sketch, run through every real stage.
+   The sketch sets land, lift, rain and regions, never the finished feature.
+   Share a preset; each builds once per run. A test that reads no objects takes
+   `Mini.Ground`, which stops before anything is placed. `Mini.With` tries four
+   seeds of one recipe and fails with "PRECONDITION UNMET" when none holds the
+   feature. Its condition names the feature, never the test's own assertion.
+3. `TestWorlds.Default`: when the fact is about what generation makes by
+   itself, a saved and reloaded world, or the cache.
+4. A `Want` and its pin: when only a searched seed shows it. Say why in the
+   commit message.
+
+Write sizes and limits in metres. `WorldConfig.GameSize` sets the cell size
+that ships, and `Sandbox.CellMeters` follows it.
+
+A feature tested on an authored world can vanish from real worlds without a
+failing test. The sweep prints "features found in N of M seeds" and the daily
+adds a FEATURE WARN line for a feature that no swept seed holds. The daily's 256
+and 512 worlds have never held a cave bridge, a cave hall or its pool, a sunken
+temple or a crossroads town, so `daily.sh` leaves those out; a game-size sweep
+shows them. New discoveries, edit shapes, cave classes and creatures join that
+list by themselves; any other feature needs a line in
+`WorldChecks.TallyFeatures`.
+
 ## Seed pins
 
-A test that needs a feature only the pipeline makes declares a `Want` in
-`TestSeeds` and reads it with `TestSeeds.Pin`; it never hard-codes a seed.
-`tests/Stabby.World.Tests/seed-pins.txt` holds the pinned seeds for the current
-`GeneratorVersion`. check.sh runs `pins.sh --if-stale` before the tests; run
-`bash tools/scripts/pins.sh` yourself after a generator change, `pins.sh <Want>`
-to recheck one pin, `pins.sh --all` to rescan from seed 1. Commit the new file.
+`TestSeeds` holds each `Want`; a test reads it with `TestSeeds.Pin` and never
+hard-codes a seed. `tests/Stabby.World.Tests/seed-pins.txt` holds the pinned
+seeds for the current `GeneratorVersion`. check.sh runs `pins.sh --if-stale`
+before the tests; run `bash tools/scripts/pins.sh` yourself after a generator
+change, `pins.sh <Want>` to recheck one pin, `pins.sh --all` to rescan from
+seed 1. Commit the new file.
 
 ## Adding a test
 
 1. Put it in a class with `[Trait("Area", "<Area>")]`. `TestImpactTests` fails
    if a test class has none; valid areas are listed there and in `test-impact.txt`.
 2. Mark the heaviest tests `[Trait("Tier", "T3")]` so scoped checks can skip them.
-3. Read worlds from `TestWorlds`, never mutate them, never pin a fingerprint.
+3. Read worlds from `Sandbox`, `Mini` or `TestWorlds` (see "Worlds for a
+   test"), never mutate them, never pin a fingerprint.
 4. Put invariants in `WorldChecks` so the CLI sweep checks them too.
 5. Stay inside the budget; add a `time-budget.txt` line only with a reason.
 6. Run `check.sh --plan` to confirm your test is selected, then `check.sh`.

@@ -1,12 +1,12 @@
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Objects")]
-public class WeatheringTests : IClassFixture<DefaultWorldFixture>
+public class WeatheringTests
 {
     [Fact]
     public void WeatherCodesDecodeAndSeaIsSalt()
     {
-        var d = TestWorlds.Default;
+        var d = Mini.Main.At(1);
         var w = d.W;
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;

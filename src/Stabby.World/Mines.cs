@@ -17,8 +17,8 @@ namespace Stabby.World
             var r = Rng.Stream(w.Config.Seed, "mines");
             var geo = GeoFields.Of(w);
             ulong seed = r.NextU64();
-            int n = w.Config.Size, tc = Features.TileCells, tm = Features.MarginCells, tiles = n / tc;
             float cm = w.Config.CellMeters;
+            int n = w.Config.Size, tc = Features.TileCells(cm), tm = Features.MarginCells(cm), tiles = n / tc;
             var taken = new HashSet<int>();
             foreach (var e in list) if (e.CaveCarve) taken.Add(Features.TileOf(e, cm));
             var picks = new List<KeyValuePair<float, int>>();

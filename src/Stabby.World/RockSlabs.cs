@@ -655,7 +655,7 @@ namespace Stabby.World
 
         static List<Wall> Walls(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> taken)
         {
-            int n = w.Config.Size, m = Features.MarginCells + (int)Math.Ceiling(OutMaxM / w.Config.CellMeters) + 1, reach = (int)Math.Ceiling(OutMaxM / w.Config.CellMeters);
+            int n = w.Config.Size, m = Features.EdgeCells + (int)Math.Ceiling(OutMaxM / w.Config.CellMeters) + 1, reach = (int)Math.Ceiling(OutMaxM / w.Config.CellMeters);
             float cm = w.Config.CellMeters;
             var rows = new List<(float Drop, int Cell)>[n];
             Parallel.For(m, n - m, y =>

@@ -82,6 +82,14 @@ Rules:
 - No `System.Random`, wall clock or file order dependence in tests.
 - Keep the suite under about a minute; a slow test is a bug.
 
+## Adding a case
+
+Extend an existing test with the same setup first: another assert, `InlineData`
+row or entry in its loop. Add a test method only when the case needs a different
+setup or area tag, and give the reason in the commit message. Start on a
+`Sandbox` or mini world; a test that builds a whole world needs a stated reason.
+A branch folds its own tests before it merges and reports its net count.
+
 ## Scope
 
 A test builds only what it asserts. Place solids only when it checks solids,
