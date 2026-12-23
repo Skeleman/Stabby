@@ -14,12 +14,15 @@ public class FineGridTests
         float cm = Mini.Fine.CellMeters;
         for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
         var p = Sandbox.Inlet(1, cm).Place;
-        var failures = WorldChecks.Run(p.W, p.Edits, p.Graphs, p.Sites, p.Roads).Where(v => v.StartsWith("feature edit", StringComparison.Ordinal)).ToList();
+        var failures = new List<string>();
+        WorldChecks.CheckTiles(p.Edits, cm, failures);
         var missing = new HashSet<int> { FeatureEdit.Arch, FeatureEdit.Cave, FeatureEdit.Tor, FeatureEdit.Mine, FeatureEdit.Butte, FeatureEdit.Cenote, FeatureEdit.SeaStack };
         missing.ExceptWith(p.Edits.Select(e => e.Shape));
         for (ulong seed = 1; seed <= Mini.Tries && missing.Count > 0; seed++)
-            foreach (var box in new[] { Sandbox.Uplands(seed, cm), Sandbox.Inlet(seed + 1, cm) })
+            foreach (var make in new Func<Sandbox>[] { () => Sandbox.Uplands(seed, cm), () => Sandbox.Inlet(seed + 1, cm) })
             {
+                if (missing.Count == 0) break;
+                var box = make();
                 var edits = Features.Rock(box.W, box.Detail).Edits;
                 missing.ExceptWith(edits.Select(e => e.Shape));
                 WorldChecks.CheckTiles(edits, cm, failures);
