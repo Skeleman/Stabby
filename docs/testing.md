@@ -140,9 +140,11 @@ list by themselves; any other feature needs a line in
 
 ## Seed pins
 
-`TestSeeds` holds each `Want`; a test reads it with `TestSeeds.Pin` and never
-hard-codes a seed. `tests/Stabby.World.Tests/seed-pins.txt` holds the pinned
-seeds for the current `GeneratorVersion`. check.sh runs `pins.sh --if-stale`
+No test needs a searched seed today: the last ones moved to small worlds and
+boxes on 2026-12-23. The way to add one stays. `TestSeeds` holds each `Want`; a
+test reads it with `TestSeeds.Pin` and never hard-codes a seed.
+`tests/Stabby.World.Tests/seed-pins.txt` holds the pinned seeds and the output
+pin for the current `GeneratorVersion`. check.sh runs `pins.sh --if-stale`
 before the tests; run `bash tools/scripts/pins.sh` yourself after a generator
 change, `pins.sh <Want>` to recheck one pin, `pins.sh --all` to rescan from
 seed 1. Commit the new file.

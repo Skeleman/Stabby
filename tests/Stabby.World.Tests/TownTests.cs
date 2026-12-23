@@ -407,8 +407,20 @@ public class TownTests
                 Assert.True(field.ChunkOf(o.Id) >= 0);
             }
         Assert.NotEmpty(ids);
-        var member = plans.SelectMany(p => p.Members).First(m => ObjectDeltas.TryFind(field, m.Id, out _));
+        var lone = field.LoneAnchors().ToLookup(a => a.Chunk);
+        var member = plans.SelectMany(p => p.Members).First(m => lone.Contains(field.ChunkOf(m.Id)) && ObjectDeltas.TryFind(field, m.Id, out _));
         Assert.True(ObjectDeltas.TryFind(field, member.Id, out var found));
         Assert.Equal((member.X, member.Z), (found.X, found.Z));
+        int chunk = field.ChunkOf(member.Id), across = field.ChunksAcross;
+        var emitted = field.Chunk(chunk % across, chunk / across).Where(o => field.IsLoneKind(o.Def)).ToArray();
+        Assert.NotEmpty(emitted);
+        foreach (var o in emitted)
+        {
+            Assert.True(ObjectIds.IsLone(o.Id), $"{Objects.Objects[o.Def].Id} holds {o.Id:x}");
+            Assert.Equal(o.Def, Objects.DefOf(o.Id));
+            Assert.Contains(lone[chunk], a => a.Id == o.Id);
+            Assert.True(ObjectDeltas.TryFind(field, o.Id, out found));
+            Assert.Equal((o.X, o.Z), (found.X, found.Z));
+        }
     }
 }

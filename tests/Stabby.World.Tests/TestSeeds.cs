@@ -17,8 +17,6 @@ static class TestSeeds
     public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
     public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16 };
 
-    public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
-
     public static IEnumerable<Want> All => Names.Value.Keys;
     static readonly Lazy<Dictionary<Want, string>> Names = new(() =>
     {
@@ -95,7 +93,7 @@ static class TestSeeds
     public static void ScanGroupsTogether()
     {
         var firsts = All.GroupBy(w => w.Size).Select(g => g.First()).OrderByDescending(w => w.Size).ToList();
-        Parallel.ForEach(firsts, new ParallelOptions { MaxDegreeOfParallelism = firsts.Count }, w =>
+        Parallel.ForEach(firsts, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, firsts.Count) }, w =>
         {
             try { _ = SeedOf(w); }
             catch (PreconditionUnmet) { }
