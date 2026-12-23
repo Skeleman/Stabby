@@ -53,7 +53,7 @@ stop_tree() { # stop_tree <pid>: scripts get TERM so their exit traps run, what 
 }
 record() {
   local me=$BASHPID rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog last=-1 sum=0 calm=1 t=$SECONDS nap thrash=$(( ${STABBY_TEST_HEAP_GB:-24} * 966367641 )); rec=$(cat /proc/$me/winpid); prog=$(date +%s)
-  [ $merge = 1 ] && calm=0
+  [[ $merge = 1 || $mode = alone ]] && calm=0
   trap 'gate_off; kill $sl 2> /dev/null; exit 0' TERM
   while [ -d "$lock" ] && read -r pp < /proc/$me/ppid && [ "$pp" = $owner ] && read -r op _ < "$lock/owner" && [ "$op" = $owner ]; do
     out=$(procs "$ps_record" "$ROOT" "$calm $rec $(kin $owner)"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
@@ -67,16 +67,25 @@ record() {
     cover; nap=$((2 + (SECONDS - t) / 4)); sleep $((nap > 15 ? 15 : nap)) & sl=$!; wait $sl
   done
 }
-hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; none for STABBY_HANG_SEC fails as hang, stopping HANG_CHILD and all it started, and recorded processes. A job whose slot another one freed is stopped too
-  local hf=$1 last="" sig idle=$SECONDS own lost=0; shift
-  while sleep ${STABBY_HANG_POLL:-15}; do
-    own=""; read -r own _ 2> /dev/null < "$lock/owner"; sig=$(stat -c %s "$@" 2> /dev/null | paste -sd, -)
+memory_cap() { # bytes this job may hold and why: 1.5 times its record and past the reserve the queue keeps free, without a record the room it was let in on
+  [ "${known:--}" = - ] && { [ -z "$freegb" ] || [ $((t_take - free_at)) -gt 5 ]; } && freegb=$(free_gb)
+  awk -v r="${known:--}" -v f="$freegb" -v g="$grow" -v h="$headroom" -v q="$need" -v m="$minfree" 'BEGIN {
+    if (r != "-") { x = r * 1.5 > r + h ? r * 1.5 : r + h; w = sprintf("its record of %.1f GB", r) }
+    else { x = f - g - h; if (q + 0 > x) x = q + 0; if (m > x) x = m + 0; w = sprintf("the %.1f GB it was let in on", x) }
+    printf "%.0f %s", x * 1073741824, w }'
+}
+hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; none for STABBY_HANG_SEC fails as hang, memory past memory_cap as runaway, both stopping HANG_CHILD and all it started, and recorded processes. A job whose slot another one freed is stopped too
+  local hf=$1 last="" sig idle=$SECONDS own lost=0 cap record p v end; shift; read -r cap record <<< "$(memory_cap)"
+  while sleep ${STABBY_HANG_POLL:-5}; do
+    own=""; p=0; v=0; read -r own _ 2> /dev/null < "$lock/owner"; read -r p 2> /dev/null < "$lock/peak"; read -r v 2> /dev/null < "$lock/cpeak"; sig=$(stat -c %s "$@" 2> /dev/null)
     if [ "$own" != $owner ]; then lost=$((lost + 1)); [ $lost = 1 ] && continue
-      [ -n "$HANG_CHILD" ] && { echo "another job freed its slot" > "$hf"; stop_tree "$HANG_CHILD"; }; return 0; fi
-    lost=0
-    if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
-    elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then
-      { echo "no log output for $((SECONDS - idle)) s; $(snapshot "$lock")"; for f; do [ -s "$f" ] && echo "${f##*/}: $(tail -1 "$f" | tr -d '\r' | cut -c1-200)"; done; } > "$hf"; [ -n "$HANG_CHILD" ] && { stop_tree "$HANG_CHILD" || kill "$HANG_CHILD" 2> /dev/null; }; reap "$lock" "$ROOT"; return 0; fi
+      [ -n "$HANG_CHILD" ] && { echo "hang, another job freed its slot" > "$hf"; stop_tree "$HANG_CHILD"; }; return 0; fi
+    lost=0; end=""; [ "${v:-0}" -gt "${p:-0}" ] && p=$v
+    if [ "${p:-0}" -gt "$cap" ]; then end="runaway, it grew to $(gb "$p") GB against $record"; slog runaway "${lock##*/}" "$ROOT" "$mode" $owner "${end#*, }"
+    elif [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
+    elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then end="hang, no log output for $((SECONDS - idle)) s"; fi
+    if [ -n "$end" ]; then
+      { echo "$end; $(snapshot "$lock")"; for f; do [ -s "$f" ] && echo "${f##*/}: $(tail -1 "$f" | tr -d '\r' | cut -c1-200)"; done; } > "$hf"; [ -n "$HANG_CHILD" ] && { stop_tree "$HANG_CHILD" || kill "$HANG_CHILD" 2> /dev/null; }; reap "$lock" "$ROOT"; return 0; fi
   done
 }
 free_kb() {
@@ -87,22 +96,24 @@ free_kb() {
 free_gb() { awk -v k="$(free_kb)" 'BEGIN { print int(k / 1048576) }'; }
 ram_gb() { awk '/^MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo; }
 headroom=$(awk -v r="$(ram_gb)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" 'BEGIN { printf "%.1f", r * f }')
-past() {
+past() { # past <kind>: peak GB, run s and cores of its last 5 runs, and its record: the highest of those peaks and its last 10 good runs', - with no good run
   [ -n "$1" ] && [ -f "$common/stabby-checks.csv" ] && awk -F, -v k="$1" '
-    function add(t,  i) { i = n[t]++ % 5; p[t, i] = $10 > $12 + 0 ? $10 + 0 : $12 + 0; r[t, i] = $6 + 0; c[t, i] = $17 + 0 }
+    function top() { return $10 > $12 + 0 ? $10 + 0 : $12 + 0 }
+    function add(t,  i) { i = n[t]++ % 5; p[t, i] = top(); r[t, i] = $6 + 0; c[t, i] = $17 + 0 }
     BEGIN { base = k; sub(/:.*/, "", base) }
     $10 == "" || ($17 == "" && $10 < 0.3 && $6 >= 30) { next }
-    $9 == k { add("own") }
+    $9 == k { add("own"); if ($7 == 0) good[m++ % 10] = top() }
     { b = $9; sub(/:.*/, "", b); if (b == base) add("base") }
     END { t = n["own"] ? "own" : "base"; if (!n[t]) exit
       for (i = 0; i < 5; i++) { if (p[t, i] > P) P = p[t, i]; if (r[t, i] > R) R = r[t, i]; if (c[t, i] > C) C = c[t, i] }
-      print P + 0, int(R), (C > 0 ? int(C + 0.95) : "-") }' "$common/stabby-checks.csv"
+      G = P; for (i in good) if (good[i] > G) G = good[i]
+      print P + 0, int(R), (C > 0 ? int(C + 0.95) : "-"), (m ? G + 0 : "-") }' "$common/stabby-checks.csv"
 }
 cores_used() { local u="" s; [ -n "$lock" ] && read -r u s 2> /dev/null < "$lock/cpu"; [ -n "$u" ] && awk -v u="$u" -v s="$s" 'BEGIN { if (s >= 5) printf "%.1f", u / 1000 / s }'; }
 peak_gb() { local b=""; [ -n "$lock" ] && read -r b 2> /dev/null < "$lock/${1:-peak}"; [ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'; }
 infra_re='Test Run Aborted|OutOfMemoryException|being used by another process|MSB302[17]|paging file is too small|: error (CS|NETSDK|MSB)[0-9]+'
 fail_class() { local fail=$1 why=" $2 "; shift 2; [ "$fail" = 0 ] && return 0
-  if [[ "$why" == *" lock "* || "$why" == *" killed "* || "$why" == *" hang "* ]] || grep -q -s -E "$infra_re" "$@"; then echo infra; else echo world-check; fi; }
+  if [[ "$why" == *" lock "* || "$why" == *" killed "* || "$why" == *" hang "* || "$why" == *" runaway "* ]] || grep -q -s -E "$infra_re" "$@"; then echo infra; else echo world-check; fi; }
 snapshot() {
   local f v out=""; for f in mem peak cpeak; do v=""; read -r v 2> /dev/null < "$1/$f"; out+="$f $(awk -v b="$v" 'BEGIN { if (b == "") printf "?"; else printf "%.1f", b / 1073741824 }') GB, "; done
   echo "${out}free $(free_gb) GB, procs $(cut -d' ' -f2 "$1/pids" 2> /dev/null | sort | uniq -c | awk '{ printf "%s%s x%s", s, $2, $1; s = " " }')"
@@ -177,20 +188,23 @@ held() {
   owners+=" ${otree:-another-tree}"; holders+="${holders:+, }${otree##*/} (${omode:-?}, pid ${opid:-?}, $(( age / 60 )) min)"; n=$((n + 1))
   read -r omem 2> /dev/null < "$1/mem"; read -r opriv 2> /dev/null < "$1/priv"; read -r kp kr kc 2> /dev/null < "$1/plan"
   if [ -z "$kp" ]; then
-    read -r kp kr kc <<< "$(past "$okind")"; read -r q 2> /dev/null < "$1/need"
+    read -r kp kr kc _ <<< "$(past "$okind")"; read -r q 2> /dev/null < "$1/need"
     [ -n "$q" ] && kp=$(awk -v q="$q" -v p="${kp:-$q}" 'BEGIN { print q < p ? q : p }')
   fi
   [ "${kc:--}" = - ] && kc=$(awk -v u="${bc:-0}" -v s="$age" -v c=$ncores 'BEGIN { print (u > 0 && s > 30 ? int(u / 1000 / s + 0.95) : int(c / 4)) }')
   [ "${kr:--}" = - ] && kr=600
   busy=$((busy + kc)); [ $((kr - age)) -gt $rest ] && rest=$((kr - age))
-  if [ "${kp:--}" = - ]; then nohist=1; else grow=$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" -v v="${opriv:-0}" 'BEGIN { d = p - (m > v ? m : v) / 1073741824; printf "%.1f", g + (d > 0 ? d : 0) }'); fi
+  [ "${kp:--}" = - ] && { nohist=1; kp=0; }
+  read -r grow kp <<< "$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" -v v="${opriv:-0}" 'BEGIN { u = (m > v ? m : v) / 1073741824; if (u > p) p = u; printf "%.1f %.1f", g + p - u, p }')"
+  running+="R $((kr > age ? kr - age : 0)) $kc $kp $otree"$'\n'
   [ "$omode" = alone ] && aheld+=" alone job in $otree"
   return 0
 }
-mwait="$common/stabby-check.merge-wait"
-rm_mwait() { local wpid=""; read -r wpid _ 2> /dev/null < "$mwait"; [ "$wpid" = $owner ] && rm -f "$mwait"; return 0; }
+mwait="$common/stabby-check.merge-wait"; wait_at="$common/stabby-check.wait"
+rm_mwait() { local wpid=""; read -r wpid _ 2> /dev/null < "$mwait"; [ "$wpid" = $owner ] && rm -f "$mwait"; rm -f "$wait_at$owner"; return 0; }
 waiting_merge() {
   local wpid="" wtree="" wmode=""; read -r wpid wtree wmode 2> /dev/null < "$mwait"
+  [ "$wmode" = alone ] && [ -f "$wait_at$wpid" ] && return 0
   [ -n "$wpid" ] && [ "$wpid" != $owner ] && kill -0 "$wpid" 2> /dev/null && [ -n "$(find "$mwait" -mmin -2 2> /dev/null)" ] &&
     echo "$([ "$wmode" = alone ] && echo "alone job" || echo "merge check") waiting in $wtree"
 }
@@ -209,7 +223,7 @@ fit_mode() {
   return 1
 }
 scan() {
-  local s; owners=""; holders=""; aheld=""; grow=0; nohist=0; n=0; busy=0; rest=0; spot=""; wm=""
+  local s; owners=""; holders=""; aheld=""; running=""; grow=0; nohist=0; n=0; busy=0; rest=0; spot=""; wm=""
   for s in "${low[@]}" $(extras); do [ -d "$s" ] && held "$s"; done
   for s in "${low[@]}"; do [ -d "$s" ] || { spot=$s; break; }; done
   if [ -z "$spot" ] && [ -n "$(cat "${low[@]/%//plan}" "${low[@]/%//for}" 2> /dev/null)" ]; then s=3; while [ -d "$low$s" ]; do s=$((s + 1)); done; spot=$low$s; fi
@@ -236,18 +250,41 @@ must_wait() {
     why="for $total GB free physical and commit ($kind peak $mine + running jobs' remaining growth $grow + headroom $headroom) beside the checks in${owners}"
   fi
 }
+older_first() { # sets why when starting now could delay a job that came earlier: by its record this one neither ends before the older one fits nor leaves it room then
+  local f at seen line list=""; [ $merge = 1 ] && return 1
+  for f in "$wait_at"[0-9]*; do
+    read -r at seen line 2> /dev/null < "$f" || continue
+    if ! kill -0 "${f#"$wait_at"}" 2> /dev/null || [ $((EPOCHSECONDS - seen)) -gt 120 ]; then rm -f "$f"
+    elif [ "$at" -lt $arrive ]; then list+="W $at $line"$'\n'; fi
+  done
+  [ -n "$list" ] || return 1
+  [ -n "$freegb" ] && [ $((SECONDS - free_at)) -le 5 ] || { why=measure; return 0; }
+  why=$(sort -k1,1 -k2,2n <<< "$running$list" | awk -v tree="$ROOT" -v mode="$mode" -v need="${need:-$least}" -v run="$mrun" -v cores=$mcores -v all=$ncores -v free="$freegb" -v grow="$grow" -v head="$headroom" '
+    $1 == "R" { left[++n] = $2; c[n] = $3; m[n] = $4; at[n] = $5; busy += $3; next }
+    NF { b = busy; room = free - grow - head
+      for (k = 0; k <= n; k++) { if (k) { b -= c[k]; room += m[k] }
+        here = 0; for (i = k + 1; i <= n; i++) here += at[i] == $3
+        if (!here && ($4 != "alone" || k == n) && (n - k < 2 || b + $7 <= all) && (room >= $5 || k == n && $4 ~ /^(adhoc|alone)$/)) break }
+      if (k > n || run != "-" && run + 0 <= (k ? left[k] : 0)) next
+      if (mode != "alone" && $4 != "alone" && $3 != tree && (k == n || b + $7 + cores <= all) && room >= $5 + need) next
+      sub(/.*\//, "", $3); print "for its turn behind " $3; exit }')
+  [ -n "$why" ]
+}
 take_slot() {
-  local n busy rest spot wm mine mrun mcores; t_wait=$SECONDS; told=0; owner=$BASHPID; freegb=""; free_at=0
-  read -r mine mrun mcores <<< "$(past "$kind")"; mine=${mine:--}; mrun=${mrun:--}; [ "${mcores:--}" = - ] && mcores=$((ncores / (${scale:-0} ? 2 : 4)))
+  local n busy rest spot wm mine mrun mcores least running arrive=${EPOCHREALTIME/[.,]/}; t_wait=$SECONDS; told=0; owner=$BASHPID; freegb=""; free_at=0
+  read -r mine mrun mcores known <<< "$(past "$kind")"; mine=${mine:--}; mrun=${mrun:--}; [ "${mcores:--}" = - ] && mcores=$((ncores / (${scale:-0} ? 2 : 4)))
+  least=$(awk -v p="$mine" -v m="$minfree" -v h="$headroom" -v f="${scale:+$((heap_floor + heap_rest))}" 'BEGIN { if (p == "-") p = m - h; print (f != "" && f + 0 < p + 0 ? f : p) }')
   while :; do
     why="for the slot gate"
     if gate_on; then
+      [ $merge = 1 ] || echo "$arrive $EPOCHSECONDS $ROOT $mode $least $mrun $mcores" > "$wait_at$owner"
       scan
-      if ! must_wait && mkdir "$spot" 2> /dev/null; then lock=$spot; break; fi
+      if ! must_wait && ! older_first && mkdir "$spot" 2> /dev/null; then lock=$spot; break; fi
       gate_off
       [ "$why" = measure ] && { freegb=$(awk -v k="$(free_kb)" 'BEGIN { printf "%.1f", k / 1048576 }'); free_at=$SECONDS; continue; }
     fi
-    [ $merge = 1 ] && [ -z "$(waiting_merge)" ] && echo "$owner $ROOT $mode" > "$mwait"
+    # An alone job marks this only for scripts from before the tickets, which leave it no room otherwise
+    [[ $merge = 1 || $mode = alone ]] && [ -z "$(waiting_merge)" ] && echo "$owner $ROOT $mode" > "$mwait"
     if [ $told = 0 ] || [ $((SECONDS - told)) -ge ${STABBY_SLOT_TELL:-300} ]; then
       say "lock: $([ $told = 0 ] || echo "still ")waiting $why${holders:+ (held by $holders)}$([ $told = 0 ] || echo ", $(( (SECONDS - t_wait) / 60 )) min so far")"
       [ $told = 0 ] && slog wait - "$ROOT" "$mode" $owner "$why${holders:+ (held by $holders)}"; told=$SECONDS

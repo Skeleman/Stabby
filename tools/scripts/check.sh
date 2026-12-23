@@ -9,6 +9,7 @@
 # at once follows free memory and cores (slot-lock.sh): a job starts when free RAM covers its command's recent peak (max of its last 5 rows in
 # stabby-checks.csv, else of its kind's) plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) with no peak yet;
 # from the third job on, its recorded cores must also fit, unless it needs at most a tenth of them and ends before the longest running job.
+# Waiting jobs start in the order they came: a later one goes first only if, by its record, it ends before the older one could start or leaves it room then.
 # Children see STABBY_SLOT and a .NET heap cap; the test assembly exits without it (or CI).
 # A check, alone or not, compares free RAM with that full-speed need; below it, it runs REDUCED instead of waiting: heap cap = free - growth - headroom - 2 GB
 # (STABBY_CHECK_REST_GB), at most STABBY_TEST_HEAP_GB (24), and Unity and sweeps start after the tests; it waits only while that cap is
@@ -17,8 +18,8 @@
 # while it waits only a job with a peak up to STABBY_CHECK_REST_GB that ends before the longest running one starts. Scripts from before extra slots see only the first two, so a third job starts only while a script that knows about it holds one of them.
 # Each holder's recorder writes lock/beat every 2 to 15 s with its
 # processes' CPU time; a holder whose job died, whose beat is 3 min old or whose CPU time has not moved for 10 min has its
-# recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC); it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each
-# take, free and cut.
+# recorded processes (lock/pids, this tree's only) stopped and loses the slot. A hang guard stops this check's recorded processes and fails it as hang when no test, sweep or Unity log has grown for 15 min (STABBY_HANG_SEC), or as runaway when its memory is past 1.5 times its record (the highest peak of its last 10 good and last 5 runs) and past that record plus a tenth of RAM, or with no good run past the free memory it was let in on; it touches lock/progress whenever a log grows, and a holder with no CPU or lock/progress change for 15 min loses the slot. Waits name the holders; stabby-slot.log records each
+# wait, take, free, cut and runaway.
 # Stale seed pins (seed-pins.txt for another GeneratorVersion, or an unpinned Want) are refreshed by pins.sh before the tests, timed on its own pins: line.
 # Exit 1 if anything fails. Logs in out/check/.
 # Without --full, sweeps run only the check groups tools/scripts/sweep-impact.txt maps the diff to; a file marked skin there (material colours, sheen, loaders) runs no sweep when its diff touches no strata, hardness or ground-layer text.
@@ -208,13 +209,13 @@ hang_guard out/check/hang out/check/pins.progress out/check/test.log out/check/s
 hg=$!
 touch out/check/busy
 if [ "$reduced" = 1 ]; then
-  phase_pins; phase_tests; rm -f out/check/busy; ph=""; [ $unity = 1 ] && { phase_unity & ph=$!; }
+  phase_pins; phase_tests; rm -f out/check/busy; ph=""; [ $unity = 1 ] && [ ! -f out/check/hang ] && { phase_unity & ph=$!; }
 else { { phase_pins; phase_tests; } & [ $unity = 1 ] && phase_unity & wait; rm -f out/check/busy; } & ph=$!; fi
 dflt="6 2"; [ $mode = scoped ] && dflt="1 1"
 read -r n256 n512 <<< "${STABBY_SEEDS:-$dflt}"
 read -r r256 r512 <<< "${STABBY_ROTATE:-0 0}"
 dseed=$(sed -n -E 's/.*const ulong DefaultSeed = ([0-9]+);.*/\1/p' tests/Stabby.World.Tests/TestWorlds.cs)
-sp=""; [ $gen = 1 ] && { phase_sweep $n256 256 $r256 & sp=$!; phase_sweep $n512 512 $r512 & sp="$sp $!"; }
+sp=""; [ $gen = 1 ] && [ ! -f out/check/hang ] && { phase_sweep $n256 256 $r256 & sp=$!; phase_sweep $n512 512 $r512 & sp="$sp $!"; }
 [ -n "$ph$sp" ] && wait $ph $sp
 wait $lp; kill $hg 2> /dev/null
 if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
@@ -222,7 +223,7 @@ if [ "$(cat out/check/lint.rc 2> /dev/null)" != 0 ]; then
   say "lint: FAILED, $(grep -c . <<< "$errs") problems: $(head -1 <<< "$errs")"; sed -n 2,6p <<< "$errs"; lintfail=1
 else say "lint: ok"; fi
 fail=0
-[ -f out/check/hang ] && { fail=1; failed="$failed hang"; say "hang: $(head -1 out/check/hang), stopped this check's processes"; }
+[ -f out/check/hang ] && { fail=1; read -r stop < out/check/hang; failed="$failed ${stop%%,*}"; say "$stop, stopped this check's processes"; }
 [ "$lintfail" = 1 ] && { fail=1; failed="$failed lint"; }
 if [ $probe = 1 ]; then
   s=$SECONDS; rm -f out/check/probe.log
