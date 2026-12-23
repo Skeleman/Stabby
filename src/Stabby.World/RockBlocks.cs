@@ -6,7 +6,7 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int BlockMost = 8, BlockOffsetMost = 127;
-        public const float FloatMarginM = 3f;
+        public const float FloatMarginM = 3f, BlockRoughM = 3.1f;
 
         public static void FloatBox(in FeatureEdit br, float sm, out float x0, out float z0, out float x1, out float z1)
         {
@@ -118,8 +118,11 @@ namespace Stabby.World
                 most = Math.Max(most, q);
                 if (q > 0f) sum += q * q;
             }
-            return (sum > 0f ? (float)Math.Sqrt(sum) : most) - F;
+            float d = (sum > 0f ? (float)Math.Sqrt(sum) : most) - F;
+            return Bed > 0f && d < 1f && d > -1f ? d + Bed * BlockRough((uint)Above, x, y, z) : d;
         }
+
+        static float BlockRough(uint key, float x, float y, float z) => 1.4f * Value(key, x / BlockRoughM, y / BlockRoughM, z / BlockRoughM) + 0.6f * Value(key ^ 0x7137449Bu, 2.7f * x / BlockRoughM, 2.7f * y / BlockRoughM, 2.7f * z / BlockRoughM) - 1f;
 
         bool BlockReach(float x, float y, float z, out float dist)
         {
@@ -143,7 +146,7 @@ namespace Stabby.World
 
         sealed class Poly
         {
-            public readonly Plane[] P = new Plane[FeatureEdit.BlockMost];
+            public readonly Plane[] P = new Plane[FeatureEdit.BlockMost + 1];
             public int N;
             public float Cx, Cy, Cz;
 
@@ -682,17 +685,15 @@ namespace Stabby.World
             float h = Math.Max(1f, half), step = 2f * BlockStepM, low = float.MaxValue, idle = 0f, cm = w.Config.CellMeters;
             var down = w.Water?.Receiver;
             int jumps = 0;
-            bool Fits(float px, float pz, out FeatureEdit f, out int hit)
+            bool Fits(float px, float pz, bool clear, out FeatureEdit f, out int hit)
             {
                 hit = -1;
-                if (!(place(px, pz) is FeatureEdit p) || Rests(d, p, repose) != RestOk || FeatureEdit.Floats(d, new List<FeatureEdit> { p }, p, NearField.NodeStep(0), out _, out _, out _))
-                {
-                    f = default;
-                    return false;
-                }
-                f = p;
+                f = default;
+                if (!(place(px, pz) is FeatureEdit p)) return false;
                 float fx = BlockTouchShare * (p.Bx - p.Ax), fz = BlockTouchShare * (p.Bz - p.Az);
                 hit = laid.FindIndex(q => q.Ax + BlockTouchShare * (q.Bx - q.Ax) < p.Bx - fx && p.Ax + fx < q.Bx - BlockTouchShare * (q.Bx - q.Ax) && q.Az + BlockTouchShare * (q.Bz - q.Az) < p.Bz - fz && p.Az + fz < q.Bz - BlockTouchShare * (q.Bz - q.Az));
+                if (clear && hit >= 0 || Rests(d, p, repose) != RestOk || FeatureEdit.Floats(d, new List<FeatureEdit> { p }, p, NearField.NodeStep(0), out _, out _, out _)) return false;
+                f = p;
                 return true;
             }
             for (float went = 0f; went < BlockWalkM; went += step)
@@ -700,7 +701,7 @@ namespace Stabby.World
                 int c = CellAt(w, x, z);
                 if (c < 0) return false;
                 float l = Slope(d, x, z, h, out float gx, out float gz), g = d.Sample(x, z);
-                if (l <= repose && Fits(x, z, out var f, out int hit))
+                if (l <= repose && Fits(x, z, false, out var f, out int hit))
                 {
                     if (hit < 0)
                     {
@@ -718,7 +719,7 @@ namespace Stabby.World
                     for (int k = 0; k < Around.Length; k++)
                     {
                         float bx = Around[k].X * ax / al - Around[k].Z * az / al, bz = Around[k].X * az / al + Around[k].Z * ax / al, px = qx + reach * bx, pz = qz + reach * bz;
-                        if (Slope(d, px, pz, h, out _, out _) <= repose && Fits(px, pz, out var b, out int bhit) && bhit < 0)
+                        if (Slope(d, px, pz, h, out _, out _) <= repose && Fits(px, pz, true, out var b, out _))
                         {
                             e = b;
                             return true;
@@ -831,7 +832,7 @@ namespace Stabby.World
             }
         }
 
-        static FeatureEdit? Place(Poly src, TerrainDetail d, float px, float pz, float yaw, float az, float lean, float round)
+        static FeatureEdit? Place(Poly src, TerrainDetail d, float px, float pz, float yaw, float az, float lean, float round, int face = -1)
         {
             var p = src.Copy();
             float[] vx = new float[CornerMost], vy = new float[CornerMost], vz = new float[CornerMost];
@@ -839,7 +840,7 @@ namespace Stabby.World
             int m = Corners(p.P, p.N, vx, vy, vz);
             for (int v = 0; v < m; v++) half = Math.Max(half, (float)Math.Sqrt(vx[v] * vx[v] + vy[v] * vy[v] + vz[v] * vz[v]));
             Slope(d, px, pz, Math.Max(1f, half), out float gx, out float gz);
-            int flat = Lay(p, vx, vy, vz, gx, gz, yaw, az, lean);
+            int flat = Lay(p, vx, vy, vz, gx, gz, yaw, az, lean, face);
             m = Corners(p.P, p.N, vx, vy, vz);
             if (m < 4) return null;
             Box(vx, vy, vz, m, out float x0, out float y0, out float z0, out float x1, out float y1, out float z1);
@@ -889,11 +890,11 @@ namespace Stabby.World
             return x < 0f ? 2f - p : y < 0f ? 4f + p : p;
         }
 
-        static int Lay(Poly p, float[] vx, float[] vy, float[] vz, float gx, float gz, float yawDeg, float az, float leanDeg)
+        static int Lay(Poly p, float[] vx, float[] vy, float[] vz, float gx, float gz, float yawDeg, float az, float leanDeg, int face)
         {
-            int m = Corners(p.P, p.N, vx, vy, vz), flat = 0;
+            int m = Corners(p.P, p.N, vx, vy, vz), flat = Math.Max(0, face);
             float most = 0f;
-            for (int k = 0; k < p.N; k++)
+            for (int k = 0; k < p.N && face < 0; k++)
             {
                 float a = Area(p.P[k], vx, vy, vz, m);
                 if (a > most) { most = a; flat = k; }

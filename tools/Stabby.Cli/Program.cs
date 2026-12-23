@@ -113,6 +113,11 @@ int LedgerRun()
 
 int GeologyRun()
 {
+    if (opts.TryGetValue("fall-bench", out var fallDir))
+    {
+        ReliefBench.Falls(biomes, materials, objects, caves, fallDir, float.Parse(Opt("base", "60"), CultureInfo.InvariantCulture), float.Parse(Opt("high", "70"), CultureInfo.InvariantCulture), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), float.Parse(Opt("step", "0.5"), CultureInfo.InvariantCulture), Opt("relief", "0") != "0", Console.WriteLine);
+        return 0;
+    }
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);

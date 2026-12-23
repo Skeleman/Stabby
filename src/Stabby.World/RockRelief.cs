@@ -94,7 +94,7 @@ namespace Stabby.World
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
         public const float Most = (1f + 2f * Tilt) * PanelHi + LedgeM;
         const int BordersAt = 16, OwnersAt = 24;
-        const ulong LedgeKey = 0x9E3779B97F4A7C15UL, AKey = 0xD1B54A32D192ED03UL, BKey = 0xABC98388FB8FAC03UL, CKey = 0x8CB92BA72F3D8DD7UL, TiltKey = 0xF1357AEA2E62A9C5UL;
+        internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, AKey = 0xD1B54A32D192ED03UL, BKey = 0xABC98388FB8FAC03UL, CKey = 0x8CB92BA72F3D8DD7UL, TiltKey = 0xF1357AEA2E62A9C5UL;
 
 
         public static int Room(float slope, float s) => slope > GateLo ? (int)Math.Ceiling(Most * slope / s) + 1 : 0;
@@ -432,7 +432,7 @@ namespace Stabby.World
 
         static bool Master(int edge) => (edge & (GroupMost - 1)) == 0;
 
-        static int Group(float u, ulong key, out float near)
+        internal static int Group(float u, ulong key, out float near)
         {
             int m = (int)Math.Floor(u / GroupMost);
             float lo = Edge(key, m * GroupMost, 0), hi = Edge(key, (m + 1) * GroupMost, 0);
@@ -461,7 +461,7 @@ namespace Stabby.World
             return a;
         }
 
-        static float Edge(ulong key, int i, int other) => i + Jitter * Signed(key, i, Master(i) ? 0 : other, 0);
+        internal static float Edge(ulong key, int i, int other) => i + Jitter * Signed(key, i, Master(i) ? 0 : other, 0);
 
         static bool Shut(ulong key, int i, int other, float share) => !Master(i) && 0.5f + 0.5f * Signed(key ^ TiltKey, i, other, 2) < share;
 
