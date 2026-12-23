@@ -283,7 +283,6 @@ take_slot() {
       gate_off
       [ "$why" = measure ] && { freegb=$(awk -v k="$(free_kb)" 'BEGIN { printf "%.1f", k / 1048576 }'); free_at=$SECONDS; continue; }
     fi
-    # An alone job marks this only for scripts from before the tickets, which leave it no room otherwise
     [[ $merge = 1 || $mode = alone ]] && [ -z "$(waiting_merge)" ] && echo "$owner $ROOT $mode" > "$mwait"
     if [ $told = 0 ] || [ $((SECONDS - told)) -ge ${STABBY_SLOT_TELL:-300} ]; then
       say "lock: $([ $told = 0 ] || echo "still ")waiting $why${holders:+ (held by $holders)}$([ $told = 0 ] || echo ", $(( (SECONDS - t_wait) / 60 )) min so far")"
