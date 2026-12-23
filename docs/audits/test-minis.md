@@ -188,6 +188,7 @@ The slowest tests of the table were joined, moved to a smaller world, or dropped
 | `TestWorlds.RockStageOnFreshWorldMatchesGroundCacheLoad` | `TestWorlds.CachedWorldsMatchFresh`, on seed 13 at 128 cells |
 | `GroundBake.LoadedWorldReadyToPlaceMatchesTheHost`, `Discovery.LoadedWorldPlacesTheSameDiscoveries` | `Discovery.LoadedWorldPlacesTheSameEditsAndDiscoveries`, on `Seeded` |
 | `LoneAnchor.LoneKindsHoldUniqueAnchorsThatDecodeToTheirDefinition` | the sweep's object id and anchor checks, and `Town.TownObjectsHoldAnchorsThatResolveToTheirChunk` |
+| `CaveRock.CavesFavourLimestoneAndBasaltAndAvoidShale` | the same test, on three `Sandbox.Mounds` boxes with strips of limestone, shale and basalt; it takes 4 s, so it runs with the normal tests |
 
 These stayed but left their seeds: the other `GroundBake` rows run on a 1440 m box with a hill town beside bogs, `DensityBudget.DoubleDensityDoublesScatterAndBarelyMovesStructures` on `Dry`, `Object.CenotesDropToWalkablePools` on `Main`, `Vents` and, for the rule of two to four cenotes, two flat boxes of 1024 cells, and `Road.RoadTunnelsAreWalkableAndMeetTheirRoads` on `Ridge`.
 
