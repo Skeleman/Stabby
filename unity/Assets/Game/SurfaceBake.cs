@@ -71,7 +71,7 @@ namespace Stabby.Game
             PixelSpan Span(int i) => () => all[i].Pixels.Span;
             try
             {
-                if (MapFile.LoadTextures(textures, Span)) how = $"read in {clock.Elapsed.TotalMilliseconds:F0} ms";
+                if (MapFile.LoadTextures(textures, Span)) Took("read", cancel);
                 else await Workers.RunLast("surface bake", () =>
                 {
                     Compute(all, save, cancel);
@@ -81,6 +81,11 @@ namespace Stabby.Game
             }
             catch (System.Exception ex) { if (!cancel.IsCancellationRequested) failure = ex; }
             return all;
+        }
+
+        static void Took(string what, CancellationToken cancel)
+        {
+            if (!cancel.IsCancellationRequested) how = $"{what} in {clock.Elapsed.TotalMilliseconds:F0} ms";
         }
 
         static void Compute(Entry[] all, bool save, CancellationToken cancel)
@@ -96,7 +101,7 @@ namespace Stabby.Game
                 var scratch = e.Of.Scratch > 0 ? Pixels.Alloc(e.Of.Scratch) : default;
                 try { e.Of.Fill(() => e.Pixels.Span, () => scratch.Span, Rows); }
                 finally { scratch.Free(); }
-                how = $"computed in {clock.Elapsed.TotalMilliseconds:F0} ms";
+                Took("computed", cancel);
                 e.Ready = !cancel.IsCancellationRequested && !save;
             }
         }
