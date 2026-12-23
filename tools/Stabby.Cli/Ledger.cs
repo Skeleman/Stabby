@@ -17,6 +17,16 @@ static class Ledger
         }
     }
 
+    public static IEnumerable<string> Costs(List<ErosionCost.Stage> stages)
+    {
+        foreach (var s in stages)
+        {
+            var per = Enumerable.Range(1, ErosionCost.Kinds - 1).Select(k => $"{ErosionCost.Names[k]} {(s.Steps > 0 ? s.Ms(k) / s.Steps : 0).ToString("F1", CultureInfo.InvariantCulture)}");
+            double step = Enumerable.Range(1, ErosionCost.Kinds - 1).Sum(k => s.Ms(k));
+            yield return $"erosion {s.Name} {s.Size} at {s.CellM.ToString("F2", CultureInfo.InvariantCulture)} m: {s.Steps} steps in {step:F0} ms, setup {s.Ms(ErosionCost.Setup):F0} ms, heap peak {s.PeakBytes >> 20} MB, ms per step: {string.Join(", ", per)}";
+        }
+    }
+
     public static float[] Slopes(GeneratedWorld w)
     {
         int n = w.Config.Size;

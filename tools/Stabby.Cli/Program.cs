@@ -397,10 +397,21 @@ int Bake()
     var sw = Stopwatch.StartNew();
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var stages = new List<string>();
+    var held = new List<string>();
     long last = 0;
-    var w = WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
+    GeneratedWorld w = null!;
+    var cost = ErosionCost.Measure(() => w = WorldGenerator.Generate(c, biomes, materials, sketch, s =>
+    {
+        long t = sw.ElapsedMilliseconds;
+        stages.Add($"{s} {t - last}");
+        last = t;
+        using var me = Process.GetCurrentProcess();
+        held.Add($"{s} {me.WorkingSet64 >> 20}/{me.PeakWorkingSet64 >> 20}");
+    }, objects, caves));
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
+    Console.WriteLine("stage MB held/peak: " + string.Join(", ", held));
+    foreach (var line in Ledger.Costs(cost)) Console.WriteLine(line);
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();

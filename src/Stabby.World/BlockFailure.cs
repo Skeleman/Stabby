@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -34,6 +35,7 @@ namespace Stabby.World
         public readonly bool[] Heap, Gone;
         public readonly List<Fall> Falls = new List<Fall>();
         public double HeldM3;
+        public long HeapTicks;
         readonly List<float> raised = new List<float>();
         readonly MinHeap toe = new MinHeap();
         readonly HashSet<int> met = new HashSet<int>();
@@ -459,6 +461,7 @@ namespace Stabby.World
             Parallel.For(0, count, b => fell[b] = (Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed)) + Take(b, plucked));
             double lost = 0;
             HeldM3 = 0;
+            long began = Stopwatch.GetTimestamp();
             for (int b = 0; b < count; b++)
                 if (fell[b] > 0)
                 {
@@ -470,6 +473,7 @@ namespace Stabby.World
                     }
                     else lost += loose;
                 }
+            HeapTicks += Stopwatch.GetTimestamp() - began;
             return lost;
         }
 
