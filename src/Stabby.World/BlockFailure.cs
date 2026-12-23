@@ -79,13 +79,18 @@ namespace Stabby.World
         public void Enter(BlockFailure from, float[] h)
         {
             bool split = up == null && from.up != null;
+            int f = n / from.n;
             for (int b = 0; b < count; b++)
             {
                 int p = split ? from.up[b] : b;
                 Heap[b] = from.Heap[p];
-                if (!from.Gone[p]) continue;
-                Gone[b] = true;
-                for (int k = start[b]; k < start[b + 1]; k++) Drown(cells[k], h);
+                Gone[b] = from.Gone[p];
+                if (!Heap[b] && !Gone[b]) continue;
+                for (int k = start[b]; k < start[b + 1]; k++)
+                {
+                    int i = cells[k], j = i / n / f * from.n + i % n / f;
+                    if (Gone[b] || from.sea[j] && from.inland[j] > 0) Drown(i, h);
+                }
             }
             if (!split)
             {

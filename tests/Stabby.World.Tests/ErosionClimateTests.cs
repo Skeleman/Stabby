@@ -81,7 +81,7 @@ public class ErosionClimateTests
     [Fact]
     public void CrackedRockErodesTheSameTwice()
     {
-        var c = new WorldConfig { Seed = TestWorlds.DefaultSeed, Size = 256, CellMeters = WorldConfig.CellMetersFor(4096), UniformRainMm = 1200f, ErosionSteps = 60 };
+        var c = new WorldConfig { Seed = TestWorlds.DefaultSeed, Size = 256, CellMeters = WorldConfig.CellMetersFor(4096), UniformRainMm = 1200f, ErosionStages = new[] { new ErosionStage(45f, 2e6f), new ErosionStage(22.5f, 5e5f), new ErosionStage(11.25f, 3e5f), new ErosionStage(5.625f, 2e5f) } };
         var a = WorldBudget.Generate(c, TestWorlds.Biomes, TestWorlds.Materials);
         int land = 0, cracked = 0;
         for (int i = 0; i < a.Height.Length; i++)

@@ -67,7 +67,7 @@ int LedgerRun()
     {
         int k = int.Parse(part, CultureInfo.InvariantCulture);
         var c = c0.Clone();
-        c.TimeStepYears /= k; c.ErosionSteps *= k; c.FineSteps *= k;
+        c.TimeStepYears /= k;
         var sw = Stopwatch.StartNew();
         var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves, new ErosionLedger());
         Say($"seed {c.Seed} at {c.Size}, time step 1/{k} ({c.ErosionSteps} steps of {c.TimeStepYears:F0} y), {sw.ElapsedMilliseconds} ms");

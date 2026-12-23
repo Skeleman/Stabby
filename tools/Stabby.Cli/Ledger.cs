@@ -9,11 +9,11 @@ static class Ledger
     {
         foreach (var line in w.Ledger.Report()) o(line);
         var stages = w.Ledger.Stages;
-        if (stages.Count == 2)
+        for (int k = 1; k < stages.Count; k++)
         {
-            var a = stages[0];
-            o($"  loose ground at {a.Name} stage end: {a.LooseM3 / 1e9:F4} km3 (deposited {a.Deposited / 1e9:F4}), at {stages[1].Name} stage end: {stages[1].LooseM3 / 1e9:F4} km3");
-            if (a.Size != stages[1].Size) o($"  upsample: coarse net {(a.Fill.Sum() - a.Cut.Sum() - a.Fill[ErosionLedger.Uplift]) / 1e9:F4} km3 without uplift, fine grid got {(stages[1].Fill[ErosionLedger.Upsample] - stages[1].Cut[ErosionLedger.Upsample]) / 1e9:F4} km3 with uplift ({(a.Fill.Sum() - a.Cut.Sum()) / 1e9:F4} coarse)");
+            ErosionLedger.Stage a = stages[k - 1], b = stages[k];
+            o($"  loose ground at {a.Name} end: {a.LooseM3 / 1e9:F4} km3 (deposited {a.Deposited / 1e9:F4}), at {b.Name} end: {b.LooseM3 / 1e9:F4} km3");
+            if (a.Size != b.Size) o($"  upsample: {a.Name} net {(a.Fill.Sum() - a.Cut.Sum()) / 1e9:F4} km3 with uplift, {b.Name} got {(b.Fill[ErosionLedger.Upsample] - b.Cut[ErosionLedger.Upsample]) / 1e9:F4} km3");
         }
     }
 
