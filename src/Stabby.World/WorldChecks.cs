@@ -1863,8 +1863,9 @@ namespace Stabby.World
             if (clock.Start("surface"))
             {
                 Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
-                foreach (var x in edits)
-                    if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                int told = e.Count;
+                CheckTiles(edits, cm, e);
+                if (e.Count > told) return;
             }
             if (clock.Start("work") && tally != null) TallyWork(w, detail, grid, tally);
             if (!clock.Start("meshing")) return;
@@ -2009,6 +2010,12 @@ namespace Stabby.World
             if (lo < bottom - x.R) { why = $" overhangs falling ground by {bottom - lo:F1} m"; return true; }
             if (hi - lo > Landforms.TorDrop * Landforms.TorMaxR * (1f + 0.08f)) { why = $" stands on a {hi - lo:F1} m drop"; return true; }
             return false;
+        }
+
+        public static void CheckTiles(FeatureEdit[] edits, float cm, List<string> e)
+        {
+            foreach (var x in edits)
+                if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
         }
 
         public static void CheckSeaStacks(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectField field, List<string> e)
