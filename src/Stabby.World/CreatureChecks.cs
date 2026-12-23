@@ -60,8 +60,8 @@ namespace Stabby.World
             }
 
             ulong root = CreaturePlan.Root(w);
-            int across = CreaturePlan.SitesAcross(w.Config.Size);
-            float cm = w.Config.CellMeters, siteM = CreaturePlan.SiteCells * cm;
+            float cm = w.Config.CellMeters, siteM = CreaturePlan.SiteCells(cm) * cm;
+            int across = CreaturePlan.SitesAcross(w.Config.Size, cm);
             var slice = new List<CreatureSpawn>();
             foreach (var kv in bySite)
             {
@@ -122,7 +122,7 @@ namespace Stabby.World
         {
             var wet = new WorldWet { World = w };
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters, reach = (HerdRoute.Cells + 1) * cm * 1.5f;
+            float cm = w.Config.CellMeters, reach = (HerdRoute.Cells + 1) * cm * CreaturePlan.Step(cm) * 1.5f;
             var done = new HashSet<int>();
             int moving = 0;
             foreach (var s in plan)
@@ -191,8 +191,8 @@ namespace Stabby.World
 
         static void DrinkSpotsHold(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, List<CreatureSpawn> plan, DrinkSpotList spots, List<string> e)
         {
-            int n = w.Config.Size, across = CreaturePlan.SitesAcross(n);
             float cm = w.Config.CellMeters, top = 0;
+            int n = w.Config.Size, span = CreaturePlan.SiteCells(cm), across = CreaturePlan.SitesAcross(n, cm);
             foreach (var def in lib.Bodies) top = Math.Max(top, Footing.Grade(def.MaxSlope));
             if (spots.Start == null || spots.Start.Length != across * across + 1 || spots.Start[0] != 0 || spots.Start[across * across] != spots.Count) { e.Add("drink spot site index does not cover the spot list"); return; }
             var keys = new HashSet<long>();
@@ -205,7 +205,7 @@ namespace Stabby.World
                     if (HerdMind.OffMap(n, cm, s.X, s.Z, out int c)) { e.Add("drink spot off the map" + at); continue; }
                     if (w.Sea[c]) e.Add("drink spot on sea" + at);
                     if (CreaturePlan.Wet(w, c)) e.Add("drink spot is not dry" + at);
-                    if (c % n / CreaturePlan.SiteCells + c / n / CreaturePlan.SiteCells * across != site) e.Add("drink spot filed under the wrong site" + at);
+                    if (c % n / span + c / n / span * across != site) e.Add("drink spot filed under the wrong site" + at);
                     bool bank = CreaturePlan.Bank(w, s.X, s.Z, s.WaterX, s.WaterZ);
                     if (!bank && !CreaturePlan.AtPool(w, cells, spots.Pools, s.X, s.Z, s.WaterX, s.WaterZ)) e.Add("drink spot is not beside drinkable water" + at);
                     if (!s.Fits(top) || Footing.SlopeSq(cells, s.X, s.Z) != s.Steep) e.Add("drink spot is not walkable" + at);

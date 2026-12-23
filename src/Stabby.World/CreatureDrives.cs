@@ -72,8 +72,8 @@ namespace Stabby.World
         public static int Nearest<TS, TG>(ref TS spots, ref TG ground, int size, float cellMeters, float x, float z, float grade, float reach)
             where TS : struct, IDrinkSpots where TG : struct, IHerdGround
         {
-            int across = CreaturePlan.SitesAcross(size);
-            float siteM = CreaturePlan.SiteCells * cellMeters, best = float.MaxValue;
+            int across = CreaturePlan.SitesAcross(size, cellMeters);
+            float siteM = CreaturePlan.SiteCells(cellMeters) * cellMeters, best = float.MaxValue;
             int x0 = Math.Max(0, (int)((x - reach) / siteM)), x1 = Math.Min(across - 1, (int)((x + reach) / siteM));
             int z0 = Math.Max(0, (int)((z - reach) / siteM)), z1 = Math.Min(across - 1, (int)((z + reach) / siteM));
             int found = -1;

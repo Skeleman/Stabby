@@ -83,7 +83,7 @@ namespace Stabby.Game
                     System.Func<ObjectField> make = () => parts.Objects(map, objects);
                     var field = await (entry == null ? GroundTasks.Start(make) : WorldStore.Objects(entry, make));
                     var spawns = CreaturePlan.Build(map, parts.Detail, lib, CreaturePlan.Pools(field, parts.Brooks), out var drinks);
-                    return new Built { Spawns = spawns, Drinks = drinks, Lib = lib, Across = CreaturePlan.SitesAcross(map.Config.Size), SiteMeters = CreaturePlan.SiteCells * map.Config.CellMeters, Ground = CreaturePlan.Ground(map) };
+                    return new Built { Spawns = spawns, Drinks = drinks, Lib = lib, Across = CreaturePlan.SitesAcross(map.Config.Size, map.Config.CellMeters), SiteMeters = CreaturePlan.SiteCells(map.Config.CellMeters) * map.Config.CellMeters, Ground = CreaturePlan.Ground(map) };
                 });
                 return;
             }

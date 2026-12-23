@@ -118,8 +118,8 @@ static class CreatureCost
         {
             var w = W;
             var lib = Lib;
-            int n = w.Config.Size, across = CreaturePlan.SitesAcross(n), sites = across * across;
             float cm = w.Config.CellMeters;
+            int n = w.Config.Size, across = CreaturePlan.SitesAcross(n, cm), sites = across * across;
             ulong root = CreaturePlan.Root(w);
             var list = new List<CreatureSpawn>();
             var drinks = Timed(out var drinkTime, out long[] drinkWork, () => CreaturePlan.Drinks(w, cells, lib, Pools));
@@ -194,7 +194,7 @@ static class CreatureCost
             float reach = 0;
             foreach (var def in lib.Bodies) reach = Math.Max(reach, CreaturePlan.DespawnReach(def));
             int mound = w.Bake != null && w.Bake.Mound >= 0 ? w.Bake.Mound : n / 2 * n + n / 2;
-            float px = mound % n * cm, pz = mound / n * cm, siteM = CreaturePlan.SiteCells * cm;
+            float px = mound % n * cm, pz = mound / n * cm, siteM = CreaturePlan.SiteCells(cm) * cm;
             int near = 0, nearSpawns = 0;
             for (int s = 0; s < sites; s++)
             {
