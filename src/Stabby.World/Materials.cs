@@ -406,6 +406,18 @@ namespace Stabby.World
             return g;
         }
 
+        public static int CanopyTile(byte[] forest, int i) => -(forest[4 * i] | forest[4 * i + 1] << 8 | forest[4 * i + 2] << 16);
+
+        public static byte[] GroundIds(byte[] forest)
+        {
+            var ids = new byte[forest.Length / 4];
+            Parallel.For(0, 64, t =>
+            {
+                for (int i = (int)((long)ids.Length * t / 64), end = (int)((long)ids.Length * (t + 1) / 64); i < end; i++) ids[i] = forest[4 * i + 3];
+            });
+            return ids;
+        }
+
         public static byte[] GroundMip(byte[] px, int n)
         {
             int h = Math.Max(n / 2, 1);

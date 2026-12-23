@@ -91,7 +91,7 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Larger than the drawn terrain |
 | 3 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
 | 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
-| 5 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
+| 5 | Ground ids (`_StabbyForest`), one byte with mips | GPU | 5.6 | 22 | x4 | biome zones, Height slope, Sea mask | derived. 26% of tiles vary: tiles would be 1.3 and 4.8 plus mips, open until the pattern lookup settles |
 | 6 | Strata offsets texture | GPU | 17 | 67 | x4 | Offsets | copy. Exact floats: 16 bits over the 8.1 km span would move bands by up to 6 cm |
 
 Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native) and seaCells (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
@@ -109,6 +109,7 @@ Removed since the first measurement, at 2048 and 4096:
 | Ground colours (`TerrainLookData.Colors`), one slot per cell for one value per 45 m node; 3.1 at both sizes now | native, and as much managed during load | 47 | 198 |
 | Plume texture, now 180 m tiles; 0.5% of tiles vary. Counted, seed 3 | GPU, and as much native during load | 16.6 | 66.7 |
 | Beach (`TerrainLookData`), now 180 m tiles; 4.0% vary. Counted, seed 3 | native, and as much managed during load | 16.0 | 64.1 |
+| Forest colours (broad, needle, wet), now 180 m tiles, 3.4 and 12.6; 23% vary. The far shade's own two-byte copy (8.4 and 33.6) is gone, it reads the same tiles. Counted, seed 3 | GPU, managed | 13.4 and 5.0 | 54.2 and 21.0 |
 | Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
 
 ### The second EditGrid

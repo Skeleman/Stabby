@@ -1421,7 +1421,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
     float2 lv = TmWaterLevel(wa);
     float hw = wp.y - lv.x;
-    float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
+    float4 fo = TmCanopy(wa);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, hw, fp, rk, TmP(262144), gd);

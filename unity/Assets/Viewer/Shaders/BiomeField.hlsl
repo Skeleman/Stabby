@@ -12,7 +12,10 @@ TEXTURE2D(_StabbyWaterAtlas);
 SAMPLER(sampler_StabbyWaterAtlas);
 float4 _StabbyWaterUV;
 TEXTURE2D(_StabbyForest);
-SAMPLER(sampler_StabbyForest);
+TEXTURE2D(_StabbyCanopyTable);
+TEXTURE2D(_StabbyCanopyAtlas);
+SAMPLER(sampler_StabbyCanopyAtlas);
+float4 _StabbyCanopyUV;
 float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64];
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
@@ -85,6 +88,15 @@ float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
 }
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
+
+float4 TmCanopy(float2 xz)
+{
+    float k;
+    float2 uv = TmTileUV(_StabbyCanopyTable, TmCoatUV(xz) - _StabbyCoatUV.y, _StabbyCanopyUV, k);
+    uint c = (uint)max(-k, 0);
+    if (k < 0.5) return float4(c & 255, c >> 8 & 255, c >> 16, 0) / 255;
+    return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
+}
 
 struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; };
 
