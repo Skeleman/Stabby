@@ -17,6 +17,8 @@ namespace Stabby.World
 
         public static Task Run(string name, Action f) => Own?.Run(name, f) ?? Task.Run(f);
 
+        public static Task RunLast(string name, Action f) => Own?.RunLast(name, f) ?? Task.Run(f);
+
         public static Task<T> Run<T>(string name, Func<T> f) => Own?.Run(name, f) ?? Task.Run(f);
 
         public static Task<T> Run<T>(string name, Func<Task<T>> f) => Own?.Run(name, f) ?? Task.Run(f);
@@ -42,12 +44,13 @@ namespace Stabby.World
         sealed class Kind : TaskScheduler
         {
             readonly WorkThreads all;
+            public readonly LinkedList<Piece> Queue;
             public readonly ParallelOptions Options;
             public WorkTally Tally = new WorkTally();
 
-            public Kind(WorkThreads all)
+            public Kind(WorkThreads all, LinkedList<Piece> queue)
             {
-                this.all = all;
+                (this.all, Queue) = (all, queue);
                 Options = new ParallelOptions { TaskScheduler = this };
             }
 
@@ -57,12 +60,12 @@ namespace Stabby.World
 
             protected override void QueueTask(Task t) => all.Queue(new Piece(this, t));
 
-            protected override bool TryDequeue(Task t) => all.Take(t) != null;
+            protected override bool TryDequeue(Task t) => all.Take(this, t) != null;
 
             protected override bool TryExecuteTaskInline(Task t, bool queued)
             {
                 if (!queued && Current == this) return TryExecuteTask(t);
-                var p = queued && all.Count > 0 ? all.Take(t) : new Piece(this, t);
+                var p = queued && all.Count > 0 ? all.Take(this, t) : new Piece(this, t);
                 return p != null && all.Execute(p);
             }
 
@@ -85,7 +88,7 @@ namespace Stabby.World
         [ThreadStatic] static long nested;
 
         readonly object gate = new object();
-        readonly LinkedList<Piece> queue = new LinkedList<Piece>();
+        readonly LinkedList<Piece> queue = new LinkedList<Piece>(), last = new LinkedList<Piece>();
         readonly Dictionary<string, Kind> kinds = new Dictionary<string, Kind>();
         readonly Thread[] threads;
         int allowed, busy, pooled, most, open;
@@ -105,10 +108,10 @@ namespace Stabby.World
 
         public static ParallelOptions Current => (TaskScheduler.Current as Kind)?.Options;
 
-        public ParallelOptions Unnamed => Of("unnamed").Options;
+        public ParallelOptions Unnamed => Of("unnamed", queue).Options;
         public int Count => threads.Length;
         public int Open => Volatile.Read(ref open);
-        public int Wanted => Volatile.Read(ref busy) + queue.Count;
+        public int Wanted => Volatile.Read(ref busy) + queue.Count + last.Count;
 
         public int Allowed
         {
@@ -125,22 +128,26 @@ namespace Stabby.World
             }
         }
 
-        public Task Run(string name, Action f)
+        public Task Run(string name, Action f) => Start(Of(name, queue), f);
+
+        public Task RunLast(string name, Action f) => Start(Of(name, last), f);
+
+        Task Start(Kind k, Action f)
         {
             Interlocked.Increment(ref open);
-            return Task.Factory.StartNew(_ => { try { f(); } finally { Interlocked.Decrement(ref open); } }, this, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Of(name));
+            return Task.Factory.StartNew(_ => { try { f(); } finally { Interlocked.Decrement(ref open); } }, this, CancellationToken.None, TaskCreationOptions.DenyChildAttach, k);
         }
 
         public Task<T> Run<T>(string name, Func<T> f)
         {
             Interlocked.Increment(ref open);
-            return Task.Factory.StartNew(_ => { try { return f(); } finally { Interlocked.Decrement(ref open); } }, this, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Of(name));
+            return Task.Factory.StartNew(_ => { try { return f(); } finally { Interlocked.Decrement(ref open); } }, this, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Of(name, queue));
         }
 
         public Task<T> Run<T>(string name, Func<Task<T>> f)
         {
             Interlocked.Increment(ref open);
-            return Task.Factory.StartNew(async _ => { try { return await f(); } finally { Interlocked.Decrement(ref open); } }, this, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Of(name)).Unwrap();
+            return Task.Factory.StartNew(async _ => { try { return await f(); } finally { Interlocked.Decrement(ref open); } }, this, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Of(name, queue)).Unwrap();
         }
 
         public void Close()
@@ -165,11 +172,11 @@ namespace Stabby.World
             return all;
         }
 
-        Kind Of(string name)
+        Kind Of(string name, LinkedList<Piece> at)
         {
             lock (gate)
             {
-                if (!kinds.TryGetValue(name, out var k)) kinds[name] = k = new Kind(this);
+                if (!kinds.TryGetValue(name, out var k)) kinds[name] = k = new Kind(this, at);
                 return k;
             }
         }
@@ -179,24 +186,24 @@ namespace Stabby.World
             lock (gate)
                 if (threads.Length > 0 && !closed)
                 {
-                    queue.AddLast(p);
+                    p.Kind.Queue.AddLast(p);
                     Monitor.Pulse(gate);
                     return;
                 }
             ThreadPool.UnsafeQueueUserWorkItem(x => OnPool((Piece)x), p);
         }
 
-        Piece Take(Task t)
+        Piece Take(Kind k, Task t)
         {
             lock (gate)
-                for (var n = queue.Last; n != null; n = n.Previous)
-                    if (n.Value.Task == t) { queue.Remove(n); return n.Value; }
+                for (var n = k.Queue.Last; n != null; n = n.Previous)
+                    if (n.Value.Task == t) { k.Queue.Remove(n); return n.Value; }
             return null;
         }
 
         Task[] Waiting(Kind k)
         {
-            lock (gate) return queue.Where(p => p.Kind == k).Select(p => p.Task).ToArray();
+            lock (gate) return k.Queue.Where(p => p.Kind == k).Select(p => p.Task).ToArray();
         }
 
         void Loop(string name)
@@ -208,14 +215,16 @@ namespace Stabby.World
                 lock (gate)
                 {
                     if (held) busy--;
-                    while (busy >= allowed || queue.Count == 0)
+                    while (busy >= allowed || queue.Count + last.Count == 0)
                     {
-                        if (closed && queue.Count == 0) return;
+                        if (closed && queue.Count + last.Count == 0) return;
                         Monitor.Wait(gate);
                     }
-                    p = queue.First.Value;
-                    queue.RemoveFirst();
-                    most = Math.Max(most, ++busy);
+                    var next = queue.Count > 0 ? queue : last;
+                    p = next.First.Value;
+                    next.RemoveFirst();
+                    busy++;
+                    Peak();
                 }
                 Execute(p);
             }
@@ -223,9 +232,9 @@ namespace Stabby.World
 
         void OnPool(Piece p)
         {
-            lock (gate) most = Math.Max(most, ++pooled);
+            Peak(1);
             Execute(p);
-            lock (gate) pooled--;
+            Peak(-1);
         }
 
         bool Execute(Piece p)
@@ -235,6 +244,16 @@ namespace Stabby.World
             bool ran = p.Kind.Execute(p.Task);
             End(p, from, outer, ran);
             return ran;
+        }
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD"), Conditional("STABBY_COUNTERS")]
+        void Peak(int pool = 0)
+        {
+            lock (gate)
+            {
+                pooled += pool;
+                most = Math.Max(most, busy + pooled);
+            }
         }
 
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD"), Conditional("STABBY_COUNTERS")]

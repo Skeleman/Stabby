@@ -25,7 +25,8 @@ public class WorkersTests
     [InlineData(4, 2)]
     public async Task NestedWorkFinishesWithinTheThreadCount(int threads, int allowed)
     {
-        var own = new WorkThreads(threads, ThreadPriority.Lowest) { Allowed = allowed };
+        var go = new SemaphoreSlim(0);
+        var own = new WorkThreads(threads, ThreadPriority.Normal) { Allowed = allowed };
         try
         {
             var runs = Enumerable.Range(0, 8).Select(r => own.Run("loops", () => Workers.For(0, 6, i => Workers.For(0, 6, Cell))))
@@ -38,7 +39,18 @@ public class WorkersTests
             var tally = own.Drain(out int atOnce);
             Assert.InRange(atOnce, 1, allowed);
             Assert.Equal((8, 4, 4), (tally["loops"].Starts, tally["waits"].Starts, tally["inner"].Starts));
+            for (int k = 0; k < allowed; k++) _ = own.Run("held", () => go.Wait(8000));
+            var order = new List<string>();
+            var last = own.RunLast("last", () => { order.Add("last"); Workers.For(0, 6, Cell); });
+            var first = own.Run("first", () => order.Add("first"));
+            go.Release();
+            await Task.WhenAll(first, last).WaitAsync(TimeSpan.FromSeconds(8));
+            Assert.Equal(["first", "last"], order);
         }
-        finally { own.Close(); }
+        finally
+        {
+            go.Release(allowed);
+            own.Close();
+        }
     }
 }

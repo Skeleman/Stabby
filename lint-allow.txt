@@ -122,8 +122,7 @@ WarpSystem.lists yields managed target lists the GC frees; nothing to release
 PoseWarpSystem debug pose key reads Input and moves the managed Camera
 ServerWarpSystem.Query handles one warp RPC per key press and matches the requesting player once
 WarpHud draws the debug lines with OnGUI, which runs once per frame and has no unmanaged form
-SurfaceBake.Thread until the ground textures come from a file
-StartupOccupancy.Timer until the ground textures come from a file
+StartupOccupancy.Thread its own sampler thread has to keep its rhythm while every worker is busy, started once per launch and only in a startup capture
 ClientMapSystem.StartFinish->GeneratedWorld.SketchInBackground debt: client regenerates the sketch after chunk sync for regions and names; card: bake sketch outputs play needs
 MapFile.LoadOrGenerate->WorldGenerator.Generate editor-only fallback when no current bake exists; builds throw MapFileException first
 Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key is stale; card: counted fallback in editor, error in builds
