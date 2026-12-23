@@ -362,7 +362,7 @@ namespace Stabby.Game.Editor
                     }
                     if (bestI >= 0) { spots.Add(("ground-" + name, bestP, bestN)); picked.Add(bestI); }
                 }
-                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ", cells " + (gi < 0 || map.Ground == null ? 0 : System.Array.FindAll(map.Ground, g => g == gi).Length) + ")");
+                if (picked.Count == 0) Debug.LogWarning("layers: no spot for " + name + " (steep " + cSteep + ", kind " + cKind + ", strata " + cStrata + ", cells " + (gi < 0 || map.Ground == null ? 0 : System.Array.FindAll(map.Ground.Dense(), g => g == gi).Length) + ")");
             }
             return spots;
         }
