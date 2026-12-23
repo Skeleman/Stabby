@@ -51,6 +51,9 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
             field.LiquidPools();
+            field.TownPlans();
+            field.Roads();
+            field.Discoveries();
             int a = WorldChunks.Across(w.Config.Size);
             for (int k = 0; k < a * a; k++)
                 foreach (var o in field.Chunk(k % a, k / a))
