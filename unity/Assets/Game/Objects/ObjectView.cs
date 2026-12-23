@@ -136,7 +136,7 @@ namespace Stabby.Game
         {
             public int Chunk;
             public float Base, Ms;
-            public float3 At;
+            public FineEye At;
             public NativeArray<long> Keys;
             public NativeArray<int3> Ranges;
             public NativeArray<ObjectSpawn> Objects;
@@ -188,7 +188,7 @@ namespace Stabby.Game
         NativeArray<bool> collectingChunk;
         NativeArray<float> heldBase, baseReachNative;
         float[] blockedSince;
-        NativeArray<float3> fineAt;
+        NativeArray<FineEye> fineAt;
         NativeList<SortKey> pickBest, pickShrink;
         NativeList<int> unloads;
         JobHandle chunkScan;
@@ -361,7 +361,7 @@ namespace Stabby.Game
             chunkLights = new List<Entity>[across * across];
             collectingChunk = new NativeArray<bool>(across * across, Allocator.Persistent);
             heldBase = new NativeArray<float>(across * across, Allocator.Persistent);
-            fineAt = new NativeArray<float3>(across * across, Allocator.Persistent);
+            fineAt = new NativeArray<FineEye>(across * across, Allocator.Persistent);
             pickBest = new NativeList<SortKey>(64, Allocator.Persistent);
             pickShrink = new NativeList<SortKey>(64, Allocator.Persistent);
             unloads = new NativeList<int>(16, Allocator.Persistent);
@@ -408,9 +408,7 @@ namespace Stabby.Game
                 rules[d] = kind.Rule();
                 baseReach[d] = field.SpawnReach(d);
                 reach[d] = baseReach[d] * GameSettings.GraphicsScale;
-                float t = span;
-                while (t > reach[d] / 3f && t * 0.5f >= minTile) t *= 0.5f;
-                tile[d] = t;
+                tile[d] = field.SpawnTile(d, reach[d], minTile);
             }
             tileNative = new NativeArray<float>(tile, Allocator.Persistent);
             baseReachNative = new NativeArray<float>(baseReach, Allocator.Persistent);
@@ -834,13 +832,13 @@ namespace Stabby.Game
 
         [System.ThreadStatic] static List<StructureLight> anchorScratch;
 
-        ChunkParts Collect(int c, float minBase, bool lights, float3 at, float q)
+        ChunkParts Collect(int c, float minBase, bool lights, FineEye at)
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var placed = ListPool.Rent<ObjectInstance>();
             try
             {
-                var r = Collect(c, placed, minBase, lights, at, q);
+                var r = Collect(c, placed, minBase, lights, at);
                 r.Ms = Since(t0);
                 r.At = at;
                 return r;
@@ -852,10 +850,10 @@ namespace Stabby.Game
 
         EntityArchetype lightArchetype;
 
-        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
+        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, FineEye eye)
         {
             int cx = c % across, cz = c / across;
-            field.PlaceInto(cx, cz, placed, minBase, eye.x, eye.z, field.FineReach * q + FineSlack);
+            field.PlaceInto(cx, cz, placed, minBase, eye.X, eye.Z, field.FineLimit(eye, field.FineReach));
             var emitters = lights ? LightsIn(placed) : null;
             int kept = 0;
             for (int i = 0; i < placed.Count; i++)
@@ -865,7 +863,7 @@ namespace Stabby.Game
                 if (field.Fine(o.Def))
                 {
                     float t = tile[o.Def];
-                    if (RectDistance(eye, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t) > baseReach[o.Def] * q + FineSlack) continue;
+                    if (!field.FineHeld(eye, o.Def, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t)) continue;
                 }
                 placed[kept++] = o;
             }
@@ -1031,7 +1029,7 @@ namespace Stabby.Game
                     if (collectingChunk[pick]) continue;
                     collectingChunk[pick] = true;
                     float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
-                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], new FineEye(cam.x, cam.z, q)));
                 }
             }
             pickBest.Clear();
@@ -1040,7 +1038,7 @@ namespace Stabby.Game
             Pending = 0;
             scanQ = q;
             scanRing = ring;
-            TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
+            TrimField(cam, ring * UnloadReach, (field.FineReach * q + field.FineSlack) * UnloadReach);
         }
 
         Task<int> trimTask;
@@ -1069,7 +1067,7 @@ namespace Stabby.Game
 
         JobHandle ScanChunks(float3 cam) => new ChunkScanJob
         {
-            Cam = cam, Q = scanQ, Ring = scanRing, Span = span, Across = across, FineReach = field.FineReach, FineSlack = FineSlack,
+            Cam = cam, Q = scanQ, Ring = scanRing, Span = span, Across = across, FineReach = field.FineReach,
             Loaded = loaded, Collecting = collectingChunk, FineAt = fineAt, BaseReach = baseReachNative, Held = heldBase, Best = pickBest, Shrink = pickShrink, Unload = unloads,
         }.Schedule();
 
@@ -1077,10 +1075,10 @@ namespace Stabby.Game
         struct ChunkScanJob : IJob
         {
             public float3 Cam;
-            public float Q, Ring, Span, FineReach, FineSlack;
+            public float Q, Ring, Span, FineReach;
             public int Across;
             [ReadOnly] public NativeArray<bool> Loaded, Collecting;
-            [ReadOnly] public NativeArray<float3> FineAt;
+            [ReadOnly] public NativeArray<FineEye> FineAt;
             [ReadOnly] public NativeArray<float> BaseReach;
             public NativeArray<float> Held;
             public NativeList<SortKey> Best, Shrink;
@@ -1103,7 +1101,7 @@ namespace Stabby.Game
                     bool grows = math.max(0f, d - Span) / Q < held;
                     if ((grows || want > held * ShrinkAt) && Same(held, want)) held = Held[c] = want;
                     grows = math.max(0f, d - Span) / Q < held;
-                    bool stale = held <= FineReach && math.distance(Cam.xz, FineAt[c].xz) > 0.5f * FineSlack;
+                    bool stale = held <= FineReach && FineAt[c].Stale(new FineEye(Cam.x, Cam.z, Q), FineReach);
                     if (grows || stale) { if (d < Ring) Best.Add(key); }
                     else if (want > held * ShrinkAt) Shrink.Add(key);
                 }
@@ -1119,8 +1117,6 @@ namespace Stabby.Game
             }
         }
 
-        float FineSlack => ObjectField.FineSlackShare * field.FineReach;
-
         float Need(float dist, float q) => math.max(0f, dist - span) / (q * UnloadReach);
 
         void DropParts(int c)
@@ -1133,7 +1129,7 @@ namespace Stabby.Game
             chunkKeys[c].Dispose();
         }
 
-        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => GroundTasks.Start(() => Collect(c, minBase, lights, at, q));
+        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, FineEye at) => GroundTasks.Start(() => Collect(c, minBase, lights, at));
 
         public const float StreamMs = 2.5f;
 
@@ -1164,7 +1160,7 @@ namespace Stabby.Game
         {
             int waiting = 0, frame = UnityEngine.Time.frameCount;
             farBlocked = 0;
-            float nearReady = field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack;
+            float nearReady = field.FineReach * math.max(reachQuality, 1e-3f) + field.FineSlack;
             float now = UnityEngine.Time.realtimeSinceStartup;
             bool watch = settled && !GameStatus.AfterTool;
             writes = new NativeList<SpawnWrite>(256, Allocator.TempJob);
@@ -1174,8 +1170,8 @@ namespace Stabby.Game
                 if (spawned.Contains(key)) continue;
                 int d = (int)(key >> 40), tx = (int)((key >> 20) & 0xFFFFF), tz = (int)(key & 0xFFFFF);
                 float t = tile[d];
-                int c = math.min(across - 1, (int)(tz * t / span)) * across + math.min(across - 1, (int)(tx * t / span));
-                if (!loaded[c] || baseReach[d] < heldBase[c])
+                int c = math.min(across - 1, (int)((tz + 0.5f) * t / span)) * across + math.min(across - 1, (int)((tx + 0.5f) * t / span));
+                if (!loaded[c] || baseReach[d] < heldBase[c] || field.Fine(d) && !field.FineHeld(fineAt[c], d, tx * t, tz * t, t))
                 {
                     waiting++;
                     why |= 8;
@@ -1444,7 +1440,7 @@ namespace Stabby.Game
             if (waiting > farBlocked) Pending = 1;
             if (instances != null)
             {
-                using (InstancesMarker.Auto()) instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack);
+                using (InstancesMarker.Auto()) instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + field.FineSlack);
                 LiveInstances = instances.Live;
                 InstanceDraws = instances.Draws;
                 InstancesVisible = instances.Visible;
