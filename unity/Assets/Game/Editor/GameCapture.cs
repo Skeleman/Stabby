@@ -1150,9 +1150,8 @@ namespace Stabby.Game.Editor
 
         static string Status()
         {
-            GameStatus.PutFrames();
             if (SystemCost.On) GameStatus.Lines["~syscost"] = SystemCost.Report();
-            return string.Join("\n", GameStatus.Lines.OrderBy(kv => kv.Key).Select(kv => kv.Value)) +
+            return GameStatus.Report() +
             $"\ncapsules {GameStatus.Capsules}, terrain {(GameStatus.TerrainBuilt ? "built" : "missing")}\n";
         }
 
