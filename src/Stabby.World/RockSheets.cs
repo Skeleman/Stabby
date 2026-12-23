@@ -116,6 +116,7 @@ namespace Stabby.World
                 int n = Corners(whole.P, whole.N, vx, vy, vz);
                 if (n < 4) continue;
                 Box(vx, vy, vz, n, out float bx0, out float by0, out float bz0, out float bx1, out float by1, out float bz1);
+                if (Math.Max(bx1 - bx0, Math.Max(by1 - by0, bz1 - bz0)) > BlockLoose * (wide + BlockCapM)) continue;
                 float far0 = 0f;
                 for (int k = 0; k < p.N; k++) far0 = Math.Max(far0, Math.Abs(p.P[k].O));
                 var e = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Block, R = 0.5f, Above = rough, P = x0, T = y0, D = z0, S = far0 / FeatureEdit.BlockOffsetMost, Coarse = wide, W = thick, H = thick, Ax = x0 + bx0, Ay = y0 + by0, Az = z0 + bz0, Bx = x0 + bx1, By = y0 + by1, Bz = z0 + bz1 };

@@ -431,16 +431,15 @@ namespace Stabby.World
         static void Falls(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list, Action<string> say)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
-            var caves = list.FindAll(e => e.CaveCarve);
-            var hangs = list.FindAll(e => e.Shape == FeatureEdit.Overhang);
             var index = new BoxIndex();
             var taken = new BoxIndex();
+            var kept = new BoxIndex();
             foreach (var e in list)
             {
                 index.Add(e);
                 if (e.Shape != FeatureEdit.Overhang) taken.Add(e);
+                if (Landforms.Of(e.Shape) || e.CaveCarve || e.Shape == FeatureEdit.Overhang) kept.Add(e);
             }
             var sites = Sites(w, detail, mass, taken, out int tested);
             long found = clock.ElapsedMilliseconds;
@@ -455,6 +454,7 @@ namespace Stabby.World
                 loose[k] = groups[k].Count == 0 || Leaves(detail, index, groups[k], NearField.NodeStep(0));
                 Interlocked.Add(ref took[3], System.Diagnostics.Stopwatch.GetTimestamp() - at);
             });
+            long traced = clock.ElapsedMilliseconds;
             var cut = new BoxIndex();
             var laid = new BoxIndex();
             var pile = new RockPile();
@@ -464,7 +464,7 @@ namespace Stabby.World
                 var group = groups[g];
                 if (group.Count > 0) bitten++;
                 if (loose[g]) continue;
-                if (group.Exists(e => forms.Exists(f => Features.Overlaps(f, group, 0)) || caves.Exists(c => Features.Overlaps(c, group, 0)) || Features.Overlaps(e, hangs, 0)) || SlotCanyons.Crosses(slots, group)) continue;
+                if (group.Exists(e => kept.Hits(e)) || SlotCanyons.Crosses(slots, group)) continue;
                 if (group.Exists(e => e.Kind == FeatureEdit.Carve && (cut.Hits(e, FallFinM) || laid.Hits(e)))) continue;
                 group.RemoveAll(e => e.Kind != FeatureEdit.Carve && (cut.Hits(e) || pile.Hits(e)));
                 falls++;
@@ -477,7 +477,7 @@ namespace Stabby.World
             }
             if (say == null) return;
             float S(int k) => took[k] / (float)System.Diagnostics.Stopwatch.Frequency;
-            say(FormattableString.Invariant($"spots {tested} tested | {sites.Count} traced | {bitten} failed | {falls} fallen, {scars} scars, {pile.Count} rocks; wall s: test {0.001f * found:F1}, all {0.001f * clock.ElapsedMilliseconds:F1} on {Environment.ProcessorCount} cores; cpu s: trace {S(0):F1}, cut {S(1):F1}, rubble {S(2):F1}, float {S(3):F1}"));
+            say(FormattableString.Invariant($"spots {tested} tested | {sites.Count} traced | {bitten} failed | {falls} fallen, {scars} scars, {pile.Count} rocks; wall s: test {0.001f * found:F1}, falls {0.001f * (traced - found):F1}, all {0.001f * clock.ElapsedMilliseconds:F1} on {Environment.ProcessorCount} cores; cpu s: trace {S(0):F1}, cut {S(1):F1}, rubble {S(2):F1}, float {S(3):F1}"));
         }
 
         sealed class BoxIndex

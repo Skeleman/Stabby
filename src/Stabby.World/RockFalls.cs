@@ -6,7 +6,7 @@ namespace Stabby.World
     public static partial class RockSlabs
     {
         public const float CrackTurnDeg = 5f, CrackTurnSpread = 14f, CrackCutLo = 0.3f, CrackCutHi = 0.7f, CellSliver = 3.5f, CellLeastM = 0.9f, CellRoughShare = 0.09f, CellRoughMost = 0.32f;
-        public const float FallAsked = 0.25f, FallDepthM = 0.03f, FallScoreMost = 3f, FallChain = 0.5f, FallPatchM = 9f, FallCellShare = 0.004f, FallTail = 0.8f, FallHighShare = 0.14f, FallPick = 6f, FallWetM = 5f, FallTiltDeg = 22f, FallSpotM = 1.5f, FallLineM = 3f, FallSkinM = 1.5f, FallSkinShare = 0.4f, FallLipM = 5f, FallCornerM = 8f, FallDropM = 4f, FallSoftShare = 0.85f, FallNamed = 0.3f, FallSliding = 0.08f, FallFinM = 3.5f, FallRoofM = 2f, FallRoughMost = 0.45f;
+        public const float FallAsked = 0.25f, FallDepthM = 0.09f, FallScoreMost = 3f, FallChain = 0.5f, FallPatchM = 9f, FallCellShare = 0.004f, FallTail = 0.8f, FallHighShare = 0.14f, FallPick = 6f, FallWetM = 5f, FallTiltDeg = 22f, FallSpotM = 1.5f, FallLineM = 3f, FallSkinM = 1.5f, FallSkinShare = 0.4f, FallLipM = 5f, FallCornerM = 8f, FallDropM = 4f, FallSoftShare = 0.85f, FallNamed = 0.3f, FallSliding = 0.08f, FallFinM = 3.5f, FallRoofM = 2f, FallRoughMost = 0.45f;
         public const float RockLeastM3 = 1.2f, RockTail = 0.9f, RockMostM3 = 45f, RunWide = 0.9f, RunOut = 1.5f, RunOutM = 3f, RunRiseM = 2f;
         public const int CrackTries = 16, FallTries = 60, FallBlank = 24, FallFound = 4, FallMisses = 4, RockMost = 60, RunTries = 10;
 
@@ -651,10 +651,10 @@ namespace Stabby.World
                     if (!Gentle(d, x, z, 0.5f * diag, w.Config.ReposeSlope)) continue;
                     if (!(Place(piece, d, x, z, yaw, az, lean, round, face) is FeatureEdit rock)) continue;
                     if (laid.Hits(rock)) continue;
-                    if (Rests(d, rock, w.Config.ReposeSlope) != RestOk) continue;
-                    if (FeatureEdit.Floats(d, new List<FeatureEdit> { rock }, rock, NearField.NodeStep(0), out _, out _, out _)) continue;
                     rock.Bed = Math.Min(CellRoughMost, CellRoughShare * rock.W);
                     rock.Above = net.Rough;
+                    if (Rests(d, rock, w.Config.ReposeSlope) != RestOk) continue;
+                    if (FeatureEdit.Floats(d, new List<FeatureEdit> { rock }, rock, NearField.NodeStep(0), out _, out _, out _)) continue;
                     laid.Add(rock);
                     into.Add(rock);
                     break;
