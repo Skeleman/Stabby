@@ -381,7 +381,7 @@ namespace Stabby.Game.Editor
                 routes.Add((name, st, dir, why));
                 lines.Add($"travel route {name}: start {st.x:F0},{st.y:F0} dir {dir.x:F2},{dir.y:F2}, {why}");
             }
-            var table = new List<string> { "route\tm/s\tframes\tworst dt ms\t>33 ms %\tp99 dt ms\tworst main ms\tworst at m\tbehind(worst) terrain/near/objpend\tmax terrain behind\tframes behind %" };
+            var table = new List<string> { "route\tm/s\tframes\tworst dt ms\t>33 ms %\tp99 dt ms\tworst main ms\tworst at m\tbehind(worst) terrain/near/objpend\tmax terrain behind\tframes behind %\tchunks applied\tmeshes made\tdestroyed" };
             var worstAll = new List<(float ms, string text)>();
             foreach (var (name, st, d, _) in routes)
                 foreach (float speed in TravelFilter("STABBY_TRAVEL_SPEEDS", new[] { "12", "30", "60" }).Select(float.Parse))
@@ -399,6 +399,7 @@ namespace Stabby.Game.Editor
                     var extra = new List<float[]>();
                     float along = 0;
                     bool first = true;
+                    var churn0 = Churn();
                     int gcRuns = System.GC.CollectionCount(0);
                     while (along < TravelM)
                     {
@@ -433,12 +434,13 @@ namespace Stabby.Game.Editor
                     int wi = 0;
                     for (int i = 1; i < frames.Count; i++) if (frames[i][0] > frames[wi][0]) wi = i;
                     if (frames.Count == 0) continue;
+                    var churn1 = Churn();
                     var we = extra[wi];
                     float maxBehind = extra.Max(e => e[1]);
                     float behindShare = extra.Count(e => e[1] > 0 || e[4] > 0) * 100f / extra.Count;
                     float worstMain = frames.Max(f => f[1]);
                     int over = frames.Count(f => f[0] > 33f);
-                    table.Add($"{name}\t{speed:F0}\t{frames.Count}\t{frames[wi][0]:F0}\t{over * 100f / frames.Count:F2}\t{Pct(dts, 0.99f):F1}\t{worstMain:F0}\t{we[0]:F0}\t{we[1]:F0}/{we[2]:F0}/{we[3]:F0}\t{maxBehind:F0}\t{behindShare:F1}");
+                    table.Add($"{name}\t{speed:F0}\t{frames.Count}\t{frames[wi][0]:F0}\t{over * 100f / frames.Count:F2}\t{Pct(dts, 0.99f):F1}\t{worstMain:F0}\t{we[0]:F0}\t{we[1]:F0}/{we[2]:F0}/{we[3]:F0}\t{maxBehind:F0}\t{behindShare:F1}\t{churn1.chunks - churn0.chunks}\t{churn1.made - churn0.made}\t{churn1.destroyed - churn0.destroyed}");
                     lines.Add(WalkReport($"{name} {speed:F0}", speed, TravelM, frames));
                     var parts = string.Join(", ", Enumerable.Range(2, WalkParts.Length + 1).Where(c => frames[wi][c] >= 0.5f).Select(c => $"{(c == 2 ? "other" : WalkParts[c - 3])} {frames[wi][c]:F1}"));
                     worstAll.Add((frames[wi][0], $"{name} {speed:F0} m/s: dt {frames[wi][0]:F0} ms (main {frames[wi][1]:F0}) at {we[0]:F0} m, {parts}{(frames[wi][WalkParts.Length + 3] > 0 ? ", GC" : "")}, alloc {frames[wi][WalkParts.Length + 4]:F0} KB, behind {we[1]:F0}/{we[2]:F0}/{we[3]:F0}"));
