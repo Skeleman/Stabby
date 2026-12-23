@@ -671,7 +671,7 @@ namespace Stabby.World
                 if (e.Shape == FeatureEdit.Panels)
                 {
                     float hi = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
-                    int more = RockRelief.Room(l, s);
+                    int more = RockRelief.Room(e, l, s);
                     j = Math.Min(j, (int)Math.Floor(lo / s) - more);
                     end = Math.Max(end, (int)Math.Ceiling(hi / s) + more);
                     continue;
@@ -693,7 +693,7 @@ namespace Stabby.World
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    relief = RockRelief.Room(l, s);
+                    relief = Math.Max(relief, RockRelief.Room(e, l, s));
                     continue;
                 }
                 e.Column(x, z, out float yLo, out float yHi);

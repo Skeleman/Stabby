@@ -33,7 +33,9 @@ namespace Stabby.World
         {
             float h = g.HeightAt(x, z);
             bool relieved = Relieved(g, x, z, h, ref tile);
-            return Over(e, new Column { X = x, Z = z, H = h, Relieved = relieved, Slope = relieved ? tile.Lie : SlopeAt(g, x, z, s) });
+            var c = Over(e, new Column { X = x, Z = z, H = h, Relieved = relieved, Slope = relieved ? tile.Lie : new Lie(1f, 0f, 0f) });
+            if (c.Edited && !relieved) c.Slope = SlopeAt(g, x, z, s);
+            return c;
         }
 
         internal static bool Relieved<TG>(TG g, float x, float z, float h, ref ReliefTile tile) where TG : struct, IGroundHeight => h > 0f && g.Relief(x, z, ref tile);
@@ -62,14 +64,17 @@ namespace Stabby.World
 
         internal static float Density<TE>(TE e, in ReliefTile tile, Column c, float y) where TE : struct, IEditList
         {
-            float d = c.Relieved ? Features.Level(c.H - y, c.Slope.L) + RockRelief.At(tile.Edit, c.X, y, c.Z, c.Slope, c.H - y) : (c.H - y) / c.Slope.L;
+            float d = c.Relieved ? Features.Level(c.H - y, c.Slope.L) : (c.H - y) / c.Slope.L;
+            if (c.Relieved && (c.Edited || Math.Abs(c.H - y) <= (RockRelief.Reach(tile.Edit) + 1f) * c.Slope.L)) d += RockRelief.At(tile.Edit, c.X, y, c.Z, c.Slope, c.H - y);
             return c.Edited ? Features.Edit(e, d, c.X, y, c.Z, false, c.Slope, c.H - y) : d;
         }
 
         public static float Solid<TG, TE>(TG g, TE e, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList
         {
             var tile = new ReliefTile();
-            return Density(e, tile, At(g, e, x, z, s, ref tile), y);
+            var c = At(g, e, x, z, s, ref tile);
+            if (!c.Edited && !c.Relieved) c.Slope = SlopeAt(g, x, z, s);
+            return Density(e, tile, c, y);
         }
 
         static float Above(Column c, float top) => c.Edited ? top : Math.Min(top, c.H + RockRelief.Most * c.Slope.L + Probe);
