@@ -148,7 +148,7 @@ namespace Stabby.World
         {
             var f = new Fnv();
             f.Mix(WorldConfig.GeneratorVersion);
-            f.Mix(Config.Seed); f.Mix((ulong)Config.Size); f.F(Config.CellMeters);
+            f.Mix(Rng.Stream(Config.Seed, "ground-key").NextU64()); f.Mix((ulong)Config.Size); f.F(Config.CellMeters);
             f.Fs(Height); f.Fs(rock);
             return f.H;
         }
