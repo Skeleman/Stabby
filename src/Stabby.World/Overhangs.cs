@@ -82,12 +82,18 @@ namespace Stabby.World
             return beds;
         }
 
+        static float Foot(GeneratedWorld w, TerrainDetail detail, float x, float z)
+        {
+            float reach = Math.Max(2f * StepM, w.Config.CellMeters);
+            return Outward(detail, x, z, out float hx, out float hz) ? Math.Max(0f, Math.Min(WaterQuery.SandTopM, detail.Sample(x + hx * reach, z + hz * reach))) : 0f;
+        }
+
         static float Swash(float depth) => SwashLoM + (SwashHiM - SwashLoM) * depth / MaxCutM;
 
         static List<Node> Run(GeneratedWorld w, TerrainDetail detail, RockMass mass, float x, float z, float y, float depth, bool wave, uint seed)
         {
             float rise = wave ? Swash(depth) : 0;
-            if (!At(w, detail, mass, x, z, wave ? SplashM + rise : y, depth, rise, out var start)) return null;
+            if (!At(w, detail, mass, x, z, wave ? Foot(w, detail, x, z) + SplashM + rise : y, depth, rise, out var start)) return null;
             var run = new List<Node> { start };
             for (int side = -1; side <= 1; side += 2)
             {
@@ -97,7 +103,7 @@ namespace Stabby.World
                     float d = depth * (0.55f + 0.9f * Grid.Smoothstep(-0.5f, 0.5f, Noise.Fbm(seed, side * k * 0.45f + 7.3f, 1.7f, 2)));
                     float px = at.X + side * at.Hz * StepM, pz = at.Z - side * at.Hx * StepM;
                     d = Math.Min(MaxCutM, d);
-                    float v = SplashM + Swash(d);
+                    float v = wave ? Foot(w, detail, px, pz) + SplashM + Swash(d) : 0;
                     if (!wave && !Follow(w, mass, px - at.Hx * 0.5f * d, pz - at.Hz * 0.5f * d, at.Y, out v) || !At(w, detail, mass, px, pz, v, d, wave ? Swash(d) : 0, out var next)) break;
                     if (!Features.Inside(side < 0 ? Cut(next, at, seed) : Cut(at, next, seed), w.Config.CellMeters)) break;
                     if (next.Hx * at.Hx + next.Hz * at.Hz < 0.5f || !(side < 0 ? Covered(detail, next, at) && Covered(detail, Tapered(next), at) : Covered(detail, at, next) && Covered(detail, at, Tapered(next)))) break;
