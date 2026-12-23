@@ -19,7 +19,7 @@ public class HouseholdTests
 
     void EveryTownHomeHoldsOneConsistentHousehold()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         float span = field.ChunkMeters;
         int across = field.ChunksAcross;
@@ -66,7 +66,7 @@ public class HouseholdTests
 
     void HouseholdsCarryCultureNamesAndOwnedJobs()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         var hs = field.Households();
         var peoples = TestWorlds.Objects.Peoples;

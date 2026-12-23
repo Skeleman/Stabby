@@ -5,14 +5,14 @@ using Stabby.World;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Objects")]
-public class ObjectTests : IClassFixture<DefaultWorldFixture>
+public class ObjectTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
 
-    static readonly Lazy<Sandbox> Chunked = new(() => Sandbox.Flat(cells: 128, cellMeters: 4f));
+    static readonly Lazy<Sandbox> Chunked = new(() => Sandbox.Flat(spanM: 512f, cellMeters: 4f));
 
     static readonly float[] RisingLods = { 10f, 50f };
     static readonly float[] ShortPath = { 0f, 0f, 0f, 1f, 0f, 0f };
@@ -386,7 +386,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void ObjectPlacementIsDeterministicAndVaried()
     {
-        var placed = TestSeeds.Pin(TestSeeds.EveryKind);
+        var placed = Mini.Dry.With("every scattered object kind", EveryKind);
         var (w, b) = (placed.W, placed.Field);
         var a = new ObjectField(w, placed.Detail, placed.Edits, Objects, placed.Sites);
         int n = a.ChunksAcross;
@@ -730,7 +730,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     public void TorsAndHoodoosStandAsSolidAdds()
     {
         int tors = 0, hoodoos = 0;
-        foreach (var e in TestWorlds.RockDefault.Edits)
+        foreach (var e in Mini.Isle.At(1).Edits)
         {
             if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
@@ -741,8 +741,9 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
     {
-        var p = TestWorlds.RockDefault;
+        var p = Mini.Isle.At(1);
         float cm = p.W.Config.CellMeters;
+        Assert.Contains(p.Edits, x => x.Shape == FeatureEdit.Tor);
         var e = new List<string>();
         WorldChecks.CheckLandforms(p.W, p.Detail, p.Edits, e);
         Assert.True(e.Count == 0, string.Join("; ", e));
@@ -764,7 +765,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Trait("Tier", "T3")]
     public void ButtesStandAsFlatToppedSolidOnDryAridGround()
     {
-        var at = TestSeeds.Rock(TestSeeds.Butte);
+        var at = Mini.Vents.With("a butte", p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));
         var (w, edits) = (at.W, at.Edits);
         int n = w.Config.Size, buttes = 0;
         float cm = w.Config.CellMeters;
@@ -783,13 +784,13 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             float rim = Landforms.ButteWall(e.D) + 1f;
             Assert.False(e.Reach(e.Ax + rim, e.Ay + 0.9f * rise, e.Az, out var side) && side < e.R, "butte walls stand steep above the talus");
         }
-        Assert.True(buttes > 0, $"seed {at.Seed} at 1024 holds no butte");
+        Assert.True(buttes > 0, "no butte");
     }
 
     [Fact]
     public void SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch()
     {
-        var (w, edits) = (TestWorlds.RockDefault.W, TestWorlds.RockDefault.Edits);
+        var (w, _, edits, _) = Mini.Isle.With("an arched stack", p => p.Edits.Any(e => e.Shape == FeatureEdit.SeaStack && e.P > 0f));
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
         var ground = (byte[])w.Ground.Clone();
@@ -815,8 +816,8 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             Assert.True(e.StackOpen(mx, e.T, mz), "arch hole is open at the waterline");
             Assert.False(e.StackOpen(mx, e.T + e.P + 3f, mz), "arch span is solid above the hole");
         }
-        Assert.True(tall >= SeaStacks.MinStacks, $"{tall} tall stacks on the default world");
-        Assert.True(arches > 0, "the default world holds a sea arch");
+        Assert.True(tall >= SeaStacks.MinStacks, $"{tall} tall stacks off the cliff");
+        Assert.True(arches > 0, "no stack holds an arch");
         var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);
         string Stacks(FeatureEdit[] list) => string.Join(" ", list.Where(e => e.Shape == FeatureEdit.SeaStack).Select(e => $"{e.Ax},{e.Az},{e.By}"));
         Assert.Equal(Stacks(edits), Stacks(Features.Rock(loaded, new TerrainDetail(loaded)).Edits));
@@ -828,7 +829,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     {
         var at = TestSeeds.Pin(TestSeeds.Cenotes);
         var (w, detail, edits, field) = (at.W, at.Detail, at.Edits, at.Field);
-        var small = TestWorlds.Default;
+        var small = Mini.Main.At(1);
         Assert.InRange(small.Edits.Count(e => e.Shape == FeatureEdit.Cenote), 0, 1);
         var cenotes = edits.Where(e => e.Shape == FeatureEdit.Cenote).ToList();
         Assert.InRange(cenotes.Count, 2, 4);
@@ -848,7 +849,7 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void SlotCanyonsWalkFromMouthToHead()
     {
-        var pin = TestSeeds.Pin(TestSeeds.SlotCanyon);
+        var pin = Mini.Dry.With("one to three slot canyons", p => p.Edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).Select(e => e.S).Distinct().Count() is >= 1 and <= 3);
         var (w, detail, edits, field) = (pin.W, pin.Detail, pin.Edits, pin.Field);
         var canyons = edits.Where(e => e.Shape == FeatureEdit.SlotCanyon).GroupBy(e => e.S).ToList();
         Assert.InRange(canyons.Count, 1, 3);
@@ -873,17 +874,21 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void BouldersLeaveNoFootGap()
     {
-        var box = Sandbox.Island(cells: 96, land: (x, z) => Sandbox.BaseM + 8f * (float)(Math.Sin(x / 70f) * Math.Cos(z / 50f)));
+        var box = Sandbox.Island(spanM: 1080f, land: (x, z) => Sandbox.BaseM + 8f * (float)(Math.Sin(x / 70f) * Math.Cos(z / 50f)));
         var edits = box.Place.Edits;
         Assert.Contains(edits, x => x.Shape == FeatureEdit.Boulder);
         var e = new List<string>();
         WorldChecks.CheckBoulders(box.W, box.Detail, new EditGrid(edits, box.Span), e);
         Assert.Empty(e);
     }
+
+    static bool Sparse(string biome) => biome is "desert" or "wetland" or "mangrove";
+
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
     {
-        var (w, _, _, field) = TestWorlds.Get(5, 512);
+        var pin = Mini.DryHills.With("cliffs that dropped slabs, and both dry or wet land and other land", p => p.Edits.Any(e => e.Shape == FeatureEdit.Slabs) && Enumerable.Range(0, p.W.Height.Length).Where(i => p.W.Biome[i] >= 0).Select(i => Sparse(p.W.BiomeIds[p.W.Biome[i]])).Distinct().Count() == 2);
+        var (w, _, _, field) = pin;
         int n = w.Config.Size, talus = Objects.Objects.FindIndex(o => o.Id == "talus"), rock = Objects.Objects.FindIndex(o => o.Id == "small-rock");
         var pl = Objects.Objects[talus].Placement;
         var perDef = new int[Objects.Objects.Count];
@@ -898,25 +903,25 @@ public class ObjectTests : IClassFixture<DefaultWorldFixture>
             if (field.Foot(pl, o.X, o.Z)) rockFoot++;
             int gx = Math.Min(n - 1, (int)(o.X / w.Config.CellMeters + 0.5f)), gz = Math.Min(n - 1, (int)(o.Z / w.Config.CellMeters + 0.5f));
             string b = w.BiomeIds[w.Biome[gz * n + gx]];
-            if (b == "desert" || b == "wetland" || b == "mangrove") rockSparse++; else rockDense++;
+            if (Sparse(b)) rockSparse++; else rockDense++;
         }
         int sparseCells = 0, denseCells = 0;
         for (int i = 0; i < n * n; i++)
         {
             if (w.Biome[i] < 0) continue;
             string b = w.BiomeIds[w.Biome[i]];
-            if (b == "desert" || b == "wetland" || b == "mangrove") sparseCells++; else denseCells++;
+            if (Sparse(b)) sparseCells++; else denseCells++;
         }
-        var report = $"talus {perDef[talus]}, small-rock {perDef[rock]}; seed 5 at 512 for its cliff share; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
+        var report = $"talus {perDef[talus]}, small-rock {perDef[rock]}; world {pin.Seed}; talus at feet {talusFoot}, small rocks at feet {rockFoot}, sparse {rockSparse}/{sparseCells} dense {rockDense}/{denseCells}";
         Assert.True(perDef[talus] > 1000, report);
         Assert.True(talusFoot * 2 > perDef[talus] * 0.35f * 2 && talusFoot * (double)perDef[rock] > 5.0 * rockFoot * perDef[talus], report);
-        Assert.True(sparseCells == 0 || rockSparse / (double)sparseCells < 0.4 * rockDense / denseCells, report);
+        Assert.True(rockSparse / (double)sparseCells < 0.4 * rockDense / denseCells, report);
     }
 
     [Fact]
     public void RiverBanksGrowReedsBarsDriftAndWetStones()
     {
-        var field = TestWorlds.Default.Field;
+        var field = Mini.Main.At(1).Field;
         var ids = new[] { "reeds", "driftwood", "drift-root", "river-gravel", "river-cobble", "wet-stone" };
         int a = field.ChunksAcross;
         var seen = ids.Select(id => Objects.Objects.FindIndex(o => o.Id == id)).ToDictionary(d => d, d => Enumerable.Range(0, a * a).AsParallel().Any(c => field.ChunkOf(c % a, c / a, d).Length > 0));

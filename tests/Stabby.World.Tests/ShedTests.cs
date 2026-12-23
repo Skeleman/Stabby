@@ -11,12 +11,12 @@ public class ShedTests
     [Fact]
     public void ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         var w = Released(p, out var detail);
         MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
-        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
+        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(Sandbox.FedPond()));
         MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p));
     }
 
@@ -48,10 +48,14 @@ public class ShedTests
             Assert.Equal(lists[i] ?? new List<int>(), got);
             Assert.Equal(got.Count > 0, cells.HasPiece(i));
         }
-        Assert.True(cells.PieceCells * 4L + cells.PieceBins * 4L + cells.PieceWords * 12L < n * n * 4L / 8, $"sparse river starts hold {cells.PieceCells} cells in {cells.PieceBins} bins against {n * n} dense starts");
+        var river = Enumerable.Range(0, n * n).Where(i => lists[i] != null).ToList();
+        int side = CellMap.Side, across = (n + side - 1) / side;
+        Assert.Equal(river.Count, cells.PieceCells);
+        Assert.Equal(across * across, cells.PieceBins);
+        Assert.Equal(CellMap.Words * (1 + river.Select(i => i / n / side * across + i % n / side).Distinct().Count()), cells.PieceWords);
     }
 
-    static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)
+    static void SparseLakeLevelMatchesDenseMask(Sandbox p)
     {
         var hy = p.W.Water;
         int n = p.W.Config.Size;

@@ -780,10 +780,8 @@ namespace Stabby.World
                     int v = 6 * f.Tris[t];
                     float x = f.Verts[v], y = f.Verts[v + 1], z = f.Verts[v + 2], wy = y + 0.5f;
                     Walk.Step(ground, none, LatticeStepM, ref x, ref wy, ref z, 0, 0, Walk.Reach);
-                    float h = d.Sample(x, z), s = NearStepM;
-                    float he = d.Sample(x + s, z), hw = d.Sample(x - s, z), hn = d.Sample(x, z + s), hs = d.Sample(x, z - s);
-                    float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * s), gz = (hn - hs) / (2 * s);
-                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
+                    bool off = MeshOff(d, x, y, z, out float h);
+                    if (Math.Abs(wy - h) > SeamEpsilonM && wy > y + 0.5f - Walk.Reach + SeamEpsilonM || off && !InFall(w, x, z, true)) return $"collision height {wy:F2} differs from mesh height {y:F2} at {x:F0},{z:F0}";
                 }
                 return null;
             }
@@ -828,6 +826,14 @@ namespace Stabby.World
                         run += len;
                     }
                 }
+        }
+
+        public static bool MeshOff(TerrainDetail d, float x, float y, float z, out float h)
+        {
+            h = d.Sample(x, z);
+            float he = d.Sample(x + NearStepM, z), hw = d.Sample(x - NearStepM, z), hn = d.Sample(x, z + NearStepM), hs = d.Sample(x, z - NearStepM);
+            float bend = Math.Max(Math.Abs(he + hw - 2 * h), Math.Abs(hn + hs - 2 * h)), gx = (he - hw) / (2 * NearStepM), gz = (hn - hs) / (2 * NearStepM);
+            return Math.Abs(h - y) / (float)Math.Sqrt(1 + gx * gx + gz * gz) > MeshTolerance + 0.25f * bend;
         }
 
         static void CheckRiverMouths(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
@@ -1784,7 +1790,7 @@ namespace Stabby.World
             if (clock.Start("sites")) CheckSiteGroup(w, detail, edits, grid, sites, field, e);
             if (clock.Start("roads"))
             {
-                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); } }
+                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); TallyFeatures(w, detail, edits, caves, roads, field, tally); } }
             }
             if (clock.Start("objects"))
             {
@@ -1817,7 +1823,7 @@ namespace Stabby.World
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 if (pooled != null) pooled.Spread = true;
-                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
+                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves)), tally));
             }
             if (clock.Start("surface"))
             {

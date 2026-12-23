@@ -8,13 +8,13 @@ public class LoneAnchorTests
 {
     static readonly ObjectLibrary Objects = TestWorlds.Objects;
 
-    public static TheoryData<string> Worlds => new() { "default", "LoneInn", "TollHouse" };
+    public static TheoryData<string> Worlds => new() { "default", "lone-inn", "toll-house" };
 
     static ObjectField FieldOf(string world) => world switch
     {
-        "LoneInn" => TestSeeds.Pin(TestSeeds.LoneInn).Field,
-        "TollHouse" => TestSeeds.Pin(TestSeeds.TollHouse).Field,
-        _ => TestWorlds.Get(TestWorlds.DefaultSeed).Item4,
+        "lone-inn" => Mini.Main.Find("lone-inn").Field,
+        "toll-house" => Mini.Fords.With("a toll house", p => p.Field.TollHouses().Length > 0).Field,
+        _ => Mini.Main.At(1).Field,
     };
 
     [Theory]

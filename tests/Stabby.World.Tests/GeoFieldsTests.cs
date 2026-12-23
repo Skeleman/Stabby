@@ -11,7 +11,7 @@ public class GeoFieldsTests
     [Fact]
     public void GeoFieldsAreDeterministicAndHoldEveryRockKind()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.Ground(1);
         var a = new GeoFields(w);
         var b = new GeoFields(w);
         Assert.Equal(a.Rock, b.Rock);
@@ -34,7 +34,7 @@ public class WallDetailTests
     [Fact]
     public void WallDetailFollowsRockAndWater()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.Ground(1);
         var a = WallDetail.Field(w, out int m);
         Assert.Equal(a, WallDetail.Field(w, out _));
         Assert.Equal(m * m * 4, a.Length);
@@ -94,7 +94,7 @@ public class PlantSoilTests
     [Fact]
     public void ForestZonesFollowRockAndFloodplains()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.Ground(1);
         var geo = GeoFields.Of(w);
         int b = Biomes.IndexOf(w.Biomes, "temperate-forest");
         var zones = w.Zones;

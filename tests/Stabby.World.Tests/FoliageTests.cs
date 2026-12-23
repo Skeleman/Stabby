@@ -3,14 +3,14 @@ using Stabby.World;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Objects")]
-public class FoliageTests : IClassFixture<DefaultWorldFixture>
+public class FoliageTests
 {
     static readonly string[] Ids = { "fern", "wildflowers-yellow", "wildflowers-white", "wildflowers-violet", "bush" };
 
     [Fact]
-    public void UndergrowthPlacesInDefaultWorld()
+    public void UndergrowthPlacesInItsBiomes()
     {
-        var field = TestWorlds.Default.Field;
+        var field = Mini.Main.At(1).Field;
         var lib = field.Library;
         var wanted = Ids.Select(id => lib.Objects.FindIndex(d => d.Id == id)).ToArray();
         var seen = new bool[lib.Objects.Count];
